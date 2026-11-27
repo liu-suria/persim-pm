@@ -6,6 +6,8 @@ import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
+import { loadProjectStatusConfigs } from '../project-config/status-config.js';
+import type { ProjectStatusConfigs } from '@persim/shared';
 
 export const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
 
@@ -22,6 +24,7 @@ interface PortableProjectBundle {
   charter: Record<string, unknown> | null;
   kpis: Array<Record<string, unknown>>;
   competitors: Array<Record<string, unknown>>;
+  statusConfigs?: Partial<ProjectStatusConfigs>;
 }
 
 function sanitizeSlug(raw: string): string {
@@ -103,6 +106,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       .prepare('SELECT name, url, strengths, weaknesses, differentiation FROM project_competitors WHERE project_id = ?')
       .all(projectId) as Array<Record<string, unknown>>;
 
+    const statusConfigs = loadProjectStatusConfigs(app.db, projectId);
+
     const bundle: PortableProjectBundle = {
       format: PORTABLE_BUNDLE_FORMAT,
       exportedAt: nowIso(),
@@ -116,6 +121,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       charter,
       kpis,
       competitors,
+      statusConfigs,
     };
 
     const safeFile = `${sanitizeSlug(String(project.slug || 'project'))}.persim.json`;
@@ -184,6 +190,22 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
             now,
             now
           );
+
+        // Preserve custom project status definitions (labels, defaults, role rules) when present in bundle
+        if (bundle.statusConfigs && typeof bundle.statusConfigs === 'object') {
+          for (const scope of ['version', 'requirement', 'page'] as const) {
+            const items = bundle.statusConfigs[scope];
+            if (Array.isArray(items) && items.length > 0) {
+              app.db
+                .prepare(
+                  `INSERT INTO project_standard_overrides (id, project_id, dimension, kind, key, label, value_json, updated_at)
+                   VALUES (?, ?, 'status_config', 'status_config', ?, ?, ?, ?)
+                   ON CONFLICT(project_id, kind, key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
+                )
+                .run(createId('pso'), newProjectId, scope, scope, JSON.stringify(items), now);
+            }
+          }
+        }
 
         const epMap = new Map<string, string>();
         for (const ep of Array.isArray(bundle.endpoints) ? bundle.endpoints : []) {

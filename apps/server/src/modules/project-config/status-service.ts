@@ -130,9 +130,14 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
         );
         for (const pg of children) {
           const pgRaw = (pg.review_status || 'ready').trim();
-          const matchesFrom = fromIsExactCustom
-            ? pgRaw.toLowerCase() === fromRaw.toLowerCase()
-            : pgRaw.toLowerCase() === fromRaw.toLowerCase() || normalizeReviewStatusForSync(pgRaw) === fromNorm;
+          const pgNorm = normalizeReviewStatusForSync(pgRaw);
+          const pgIsExactCustom =
+            pgRaw.toLowerCase() !== pgNorm.toLowerCase() &&
+            isValidProjectStatus(db, projectId, 'page', pgRaw);
+          const matchesFrom =
+            fromIsExactCustom || pgIsExactCustom
+              ? pgRaw.toLowerCase() === fromRaw.toLowerCase()
+              : pgRaw.toLowerCase() === fromRaw.toLowerCase() || pgNorm === fromNorm;
           if (!matchesFrom) continue;
           updatePage.run(status, ts, pg.id, projectId);
           syncedPageIds.push(pg.id);

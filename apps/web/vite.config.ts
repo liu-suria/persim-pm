@@ -1,9 +1,35 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+function resolveBackendPort(): number {
+  const fromEnv = (process.env.PERSIM_PORT ?? process.env.PORT ?? '').trim();
+  if (fromEnv) {
+    const n = Number(fromEnv);
+    if (Number.isInteger(n) && n > 0 && n <= 65535) return n;
+  }
+  try {
+    const rootEnvPath = resolve(__dirname, '../../.env');
+    if (existsSync(rootEnvPath)) {
+      const content = readFileSync(rootEnvPath, 'utf8');
+      for (const key of ['PERSIM_PORT', 'PORT']) {
+        const match = content.match(new RegExp(`^\\s*${key}\\s*=\\s*(\\d+)\\s*$`, 'm'));
+        if (match) {
+          const n = Number(match[1]);
+          if (Number.isInteger(n) && n > 0 && n <= 65535) return n;
+        }
+      }
+    }
+  } catch {
+    // fallback to default
+  }
+  return 4200;
+}
+
 // SURIA_API_TARGET lets e2e runs point the dev proxy at an isolated server.
-const apiTarget = process.env.SURIA_API_TARGET ?? 'http://127.0.0.1:4200';
+const apiTarget = process.env.SURIA_API_TARGET ?? `http://127.0.0.1:${resolveBackendPort()}`;
 
 export default defineConfig({
   build: {

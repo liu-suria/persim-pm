@@ -749,7 +749,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
   // Atomic retrospective follow-up promotion (creates/deduplicates requirement + updates retro follow_up_items_json in one transaction)
   app.post<{
     Params: { id: string; versionId: string };
-    Body: { key?: string; title?: string };
+    Body: { key?: string; title?: string; expectedUpdatedAt?: string };
   }>('/api/projects/:id/versions/:versionId/retrospective/promote-followup', async (request, reply) => {
     if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
     const project = resolveProject(request.params.id);
@@ -769,8 +769,17 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
 
     const outcome = runTransaction(app.db, () => {
       const retroRow = app.db
-        .prepare('SELECT id, follow_up_items_json FROM version_retrospectives WHERE version_id = ?')
-        .get(request.params.versionId) as { id: string; follow_up_items_json: string } | undefined;
+        .prepare('SELECT id, follow_up_items_json, updated_at FROM version_retrospectives WHERE version_id = ?')
+        .get(request.params.versionId) as { id: string; follow_up_items_json: string; updated_at: string } | undefined;
+      const expectedUpdatedAt = request.body?.expectedUpdatedAt;
+      if (expectedUpdatedAt !== undefined) {
+        if (expectedUpdatedAt === '' && retroRow) {
+          return { conflictUpdatedAt: retroRow.updated_at };
+        }
+        if (expectedUpdatedAt !== '' && retroRow && expectedUpdatedAt !== retroRow.updated_at) {
+          return { conflictUpdatedAt: retroRow.updated_at };
+        }
+      }
       const items = safeParseJsonArray<{ key: string; title: string; promotedRequirementId?: string }>(
         retroRow?.follow_up_items_json
       );
@@ -842,6 +851,9 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
       return { trashed: false as const, limitExceeded: false as const, deduplicated, requirement: req, updatedAt: now };
     });
 
+    if ('conflictUpdatedAt' in outcome && outcome.conflictUpdatedAt) {
+      return reply.code(409).send({ error: '版本复盘已被其他人更新，请刷新后再转入需求池', currentUpdatedAt: outcome.conflictUpdatedAt });
+    }
     if ('limitExceeded' in outcome && outcome.limitExceeded) {
       return reply.code(400).send({ error: '单次版本复盘最多支持 30 条后续改进项' });
     }

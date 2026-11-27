@@ -11,6 +11,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { MANUAL_MAX_PAYLOAD_BYTES } from '@persim/shared';
 import { type ProjectVersionItem } from '../../lib/api';
 import {
   v1FeaturesApi,
@@ -189,16 +190,25 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
     const expectedUpdatedAt = activeManual.updatedAt;
     const titleSnapshot = editTitle;
     const chunksSnapshot = editChunks;
+    // Do not duplicate base64 screenshots inside markdownBody on save; screenshots live in chunks[].screenshotDataUrl.
+    const md = buildManualMarkdown(titleSnapshot, chunksSnapshot, false);
+    const payload = {
+      title: titleSnapshot,
+      markdownBody: md,
+      chunks: chunksSnapshot,
+      expectedUpdatedAt,
+    };
+    const payloadBytes = new TextEncoder().encode(JSON.stringify(payload)).length;
+    if (payloadBytes > MANUAL_MAX_PAYLOAD_BYTES) {
+      onNotify(
+        `当前手册总大小（${(payloadBytes / (1024 * 1024)).toFixed(1)} MB）超过 ${MANUAL_MAX_PAYLOAD_BYTES / (1024 * 1024)} MB 上限，请压缩或删减部分截图后再保存`,
+        'error'
+      );
+      return;
+    }
     setSaving(true);
     try {
-      // Do not duplicate base64 screenshots inside markdownBody on save; screenshots live in chunks[].screenshotDataUrl.
-      const md = buildManualMarkdown(titleSnapshot, chunksSnapshot, false);
-      const updated = await v1FeaturesApi.updateVersionManual(projectId, manualIdAtSave, {
-        title: titleSnapshot,
-        markdownBody: md,
-        chunks: chunksSnapshot,
-        expectedUpdatedAt,
-      });
+      const updated = await v1FeaturesApi.updateVersionManual(projectId, manualIdAtSave, payload);
       setManuals((prev) => prev.map((m) => (m.id === updated.id ? { ...m, title: updated.title, updatedAt: updated.updatedAt } : m)));
       if (activeManualIdRef.current === manualIdAtSave) {
         const chunks = updated.chunks ?? [];

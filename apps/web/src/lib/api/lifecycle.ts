@@ -135,7 +135,11 @@ export const lifecycleApi = {
       { method: 'PUT', body: JSON.stringify(patch) }
     );
   },
-  promoteRetroFollowUp(projectId: string, versionId: string, input: { key: string; title: string }) {
+  promoteRetroFollowUp(
+    projectId: string,
+    versionId: string,
+    input: { key: string; title: string; expectedUpdatedAt?: string }
+  ) {
     return requestJson<{
       deduplicated: boolean;
       updatedAt?: string;

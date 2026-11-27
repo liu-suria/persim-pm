@@ -122,6 +122,7 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
       const res = await lifecycleApi.promoteRetroFollowUp(projectId, verAtPromote, {
         key: item.key,
         title: item.title,
+        expectedUpdatedAt: retro.updatedAt ?? '',
       });
       if (activeVerRef.current === verAtPromote) {
         setRetro((prev) =>

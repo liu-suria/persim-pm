@@ -240,21 +240,25 @@ export function useWorkOrdersState({
     );
   }, [selectedOrder, allPages]);
 
-  // Auto-sync selectedPageId when switching work order
+  // Reset order-specific UI state ONLY when switching project or work order (not when auxiliary page metadata arrives)
   useEffect(() => {
-    if (!selectedOrder) return;
-    if (selectedOrder.pageId && stagePages.some((p) => p.id === selectedOrder.pageId)) {
-      setSelectedPageId(selectedOrder.pageId);
-    } else {
-      setSelectedPageId((prev) =>
-        prev && stagePages.some((p) => p.id === prev) ? prev : stagePages[0]?.id ?? ''
-      );
-    }
     setActivePinId(null);
     setBriefData(null);
     setBriefCopied(false);
     setDetailTab('discussion');
-  }, [selectedOrder?.id, stagePages]);
+  }, [project.id, selectedOrder?.id]);
+
+  // Reconcile selectedPageId separately when eligible stage pages change, preserving any still-valid selection
+  useEffect(() => {
+    if (!selectedOrder) return;
+    setSelectedPageId((prev) => {
+      if (prev && stagePages.some((p) => p.id === prev)) return prev;
+      if (selectedOrder.pageId && stagePages.some((p) => p.id === selectedOrder.pageId)) {
+        return selectedOrder.pageId;
+      }
+      return stagePages[0]?.id ?? '';
+    });
+  }, [selectedOrder?.id, selectedOrder?.pageId, stagePages]);
 
   // Load PRD draft for linked requirement
   useEffect(() => {

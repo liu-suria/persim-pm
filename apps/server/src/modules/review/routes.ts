@@ -457,6 +457,17 @@ export async function registerReviewRoutes(
       return reply.code(403).send({ error: '当前账号无权操作该需求范围' });
     }
 
+    const canSyncPages =
+      syncMatchingPages &&
+      (kind !== 'requirement' ||
+        !memberStatusDenial(
+          app.db,
+          projectId,
+          'page',
+          status,
+          actorInfo.workbenchSession ? undefined : actorInfo.rolePermissions
+        ));
+
     const { syncedPageIds } = applyReviewStatusChange(app.db, {
       projectId,
       kind,
@@ -465,7 +476,7 @@ export async function registerReviewRoutes(
       actor: actorInfo.actor,
       origin: 'review',
       note: note || undefined,
-      syncMatchingPages,
+      syncMatchingPages: canSyncPages,
       excludeMemberId: actorInfo.memberSession?.memberId ?? null,
       excludeActorUsername: actorInfo.memberSession?.username ?? null
     });
