@@ -1,3 +1,4 @@
+import { browserSiteSettings } from './lib/review-links';
 import { markInboxRead, type Inbox } from './lib/inbox';
 import { WorkbenchAccess } from './components/workbench-access';
 import { toast } from './components/ui/feedback';
@@ -91,11 +92,7 @@ function PageLoadingFallback() {
   );
 }
 
-const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
-  workbenchUrl: typeof window !== 'undefined' ? window.location.origin : 'https://pm.example.com',
-  previewUrlTemplate: '{workbenchUrl}/preview/{slug}',
-  siteName: '柿柿 AI · 产品工作台',
-};
+const DEFAULT_SYSTEM_SETTINGS: SystemSettings = browserSiteSettings();
 
 export function App() {
   const [siteContext, setSiteContext] = useState<SiteContext | null>(null);
@@ -402,7 +399,7 @@ function WorkbenchApp({
   // Sync browser tab favicon & title with tri-site mode
   useEffect(() => {
     const targetProject = activeProject ?? projects[0] ?? null;
-    const baseSiteName = systemSettings.siteName || '柿柿 AI · 产品工作台';
+    const baseSiteName = systemSettings.siteName || DEFAULT_SYSTEM_SETTINGS.siteName;
     applySiteBrowserChrome(siteMode, {
       brandColor: targetProject?.brandColor,
       monogram: targetProject ? [...targetProject.name][0] : '柿',

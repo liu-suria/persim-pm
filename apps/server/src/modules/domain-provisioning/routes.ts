@@ -13,7 +13,7 @@ import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { normalizeHostname, setPendingReviewDomain, isWorkbenchHost } from '../isolation/host-guard.js';
-import { resolveSystemSettings } from '../system/routes.js';
+import { resolveSystemSettings } from '../system/site-settings.js';
 import { workbenchActor } from '../../utils/actor.js';
 
 const execFileAsync = promisify(execFile);

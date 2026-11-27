@@ -1,3 +1,4 @@
+import { browserSiteSettings } from '../lib/review-links';
 import { requestJson } from '../lib/api/client';
 import { Gauge, Settings2, Users } from 'lucide-react';
 import { MetricsTab } from './system/MetricsTab';
@@ -32,11 +33,7 @@ export function TriSiteBrandPage({
 }: TriSiteBrandPageProps) {
   const [activeTab, setActiveTab] = useState<CentralSettingsTab>('brand');
   const [localSettings, setLocalSettings] = useState<SystemSettings>(
-    systemSettings ?? {
-      workbenchUrl: typeof window !== 'undefined' ? window.location.origin : 'https://pm.example.com',
-      previewUrlTemplate: '{workbenchUrl}/preview/{slug}',
-      siteName: '柿柿 AI · 产品工作台',
-    }
+    systemSettings ?? browserSiteSettings()
   );
 
   const [settingsLoaded, setSettingsLoaded] = useState(false);

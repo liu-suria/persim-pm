@@ -7,6 +7,8 @@ import {
   type ProjectSummary,
   type RequirementItem,
   type RequirementStatus,
+  type PublicSiteSettings,
+  type SystemSettingsResponse,
 } from '@persim/shared';
 import type { SiteContextReview } from '../review-site/types';
 
@@ -179,16 +181,9 @@ export interface TodosResponse {
 // System Settings, Site Context & Notifications (v2.0.4)
 // ============================================================================
 
-export interface SystemSettings {
-  workbenchUrl: string;
-  previewUrlTemplate: string;
-  siteName: string;
-  proxyUrl?: string;
-  proxyConfigured?: boolean;
-  proxyForGithub?: boolean;
-}
+export type SystemSettings = SystemSettingsResponse;
 
-export interface SiteContextWorkbench extends SystemSettings {
+export interface SiteContextWorkbench extends PublicSiteSettings {
   mode: 'workbench';
 }
 

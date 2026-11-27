@@ -1,3 +1,4 @@
+import { resolveSystemSettings, stripTrailingSlash } from './site-settings.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { AUTO_BACKUP_FILE_RE, privateFile, protectBackupDirectory } from '../../db/private-storage.js';
 import { encryptSecretValue, isMasterKeyConfigured } from '../../utils/secret-box.js';
@@ -17,7 +18,7 @@ import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchVersion } from '../../version.js';
 import type { DbHealthResponse, DbMaintenanceResponse, SystemDiagnosticsResponse, SystemProxyTestResponse, SystemSettingsResponse } from '@persim/shared';
 import { maskProxyUrl, outbound, readSystemProxyConfig, sanitizeProxyUrlForAudit, validateProxyUrl } from '../../utils/outbound.js';
-import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
+import { requestHost, requestOrigin } from '../../utils/request-origin.js';
 import { randomBytes } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,7 +35,7 @@ import { formatBackupTimestamp, databaseBackupInfo, inspectSqliteHealth, isBacku
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
-import { DEFAULT_WORKBENCH_URL, resolveReviewSiteProject } from '../isolation/host-guard.js';
+import { resolveReviewSiteProject } from '../isolation/host-guard.js';
 import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
 import {
   normalizeScopeType,
@@ -43,67 +44,6 @@ import {
 } from '../project-config/permissions.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/guest-session.js';
 import { workbenchActor } from '../../utils/actor.js';
-
-const DEFAULT_PREVIEW_URL_TEMPLATE = '{workbenchUrl}/preview/{slug}';
-const DEFAULT_SITE_NAME = '柿柿 AI · 产品工作台';
-
-export interface SystemSettingsPayload {
-  workbenchUrl: string;
-  previewUrlTemplate: string;
-  siteName: string;
-}
-
-function stripTrailingSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}
-
-function readSettingsMap(db: DatabaseSync): Map<string, string> {
-  const rows = db
-    .prepare('SELECT key, value FROM system_settings')
-    .all() as Array<{ key: string; value: string }>;
-  const map = new Map<string, string>();
-  for (const row of rows) {
-    map.set(row.key, row.value);
-  }
-  return map;
-}
-
-export function resolveSystemSettings(
-  db: DatabaseSync,
-  request: FastifyRequest
-): SystemSettingsPayload {
-  const map = readSettingsMap(db);
-
-  let workbenchUrl = (map.get('workbenchUrl') ?? map.get('workbench_url') ?? '').trim();
-  if (!workbenchUrl) {
-    const envUrl = (process.env.SURIA_V2_PUBLIC_URL ?? '').trim();
-    if (envUrl) {
-      workbenchUrl = stripTrailingSlash(envUrl);
-    } else {
-      const host = requestHost(request);
-      const proto = requestProto(request);
-      if (host) {
-        workbenchUrl = `${proto}://${host}`;
-      } else {
-        workbenchUrl = DEFAULT_WORKBENCH_URL;
-      }
-    }
-  } else {
-    workbenchUrl = stripTrailingSlash(workbenchUrl);
-  }
-
-  const previewUrlTemplate =
-    (map.get('previewUrlTemplate') ?? map.get('preview_url_template') ?? '').trim() ||
-    DEFAULT_PREVIEW_URL_TEMPLATE;
-  const siteName =
-    (map.get('siteName') ?? map.get('site_name') ?? '').trim() || DEFAULT_SITE_NAME;
-
-  return {
-    workbenchUrl,
-    previewUrlTemplate,
-    siteName
-  };
-}
 
 interface SiteContextProjectRow {
   id: string;

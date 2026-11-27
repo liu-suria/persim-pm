@@ -1,3 +1,5 @@
+import { browserSiteSettings } from '../../lib/review-links';
+import { DEFAULT_SITE_SETTINGS } from '@persim/shared';
 import { TwoFactorCard } from '../system/TwoFactorCard';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Globe, Link2, PlugZap, Save, XCircle } from 'lucide-react';
@@ -11,7 +13,7 @@ import { Button } from '../../components/ui/Button';
 
 function resolvePreviewUrl(template: string, workbenchUrl: string, slug: string): string {
   const origin = workbenchUrl.replace(/\/+$/, '') || (typeof window !== 'undefined' ? window.location.origin : '');
-  const baseTemplate = (template || '').trim() || '{workbenchUrl}/preview/{slug}';
+  const baseTemplate = (template || '').trim() || DEFAULT_SITE_SETTINGS.previewUrlTemplate;
   return baseTemplate.replace(/\{workbenchUrl\}/g, origin).replace(/\{slug\}/g, slug);
 }
 
@@ -62,7 +64,7 @@ export function BrandTab({
   const exampleProject = activeProject ?? projects[0];
   const projectSlug = exampleProject?.slug || 'demo';
   const previewExampleName = exampleProject?.name || projectSlug;
-  const fallbackOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://pm.example.com';
+  const fallbackOrigin = browserSiteSettings().workbenchUrl;
   const liveWorkbenchUrl = (workbenchUrlInput.trim() || systemSettings.workbenchUrl || fallbackOrigin).replace(/\/+$/, '');
   const livePreviewUrl = resolvePreviewUrl(
     previewTemplateInput.trim() || systemSettings.previewUrlTemplate,

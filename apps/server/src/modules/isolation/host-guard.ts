@@ -1,3 +1,4 @@
+import { DEFAULT_SITE_SETTINGS } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createRevisionCache } from '../../db/revisions.js';
@@ -29,7 +30,6 @@ export function normalizeHostname(raw: string | string[] | undefined | null): st
   }
 }
 
-export const DEFAULT_WORKBENCH_URL = 'https://pm.example.com';
 
 function configuredWorkbenchUrl(db: DatabaseSync) {
   return db.prepare(`SELECT value FROM system_settings
@@ -45,7 +45,7 @@ export function isWorkbenchHost(db: DatabaseSync, host: string) {
   const configured = configuredWorkbenchUrl(db);
   const hostname = normalizeHostname(host);
   if (configured) return hostname !== null && hostname === normalizeHostname(String(configured));
-  return hostname === normalizeHostname(DEFAULT_WORKBENCH_URL) || hostname === 'localhost' ||
+  return hostname === normalizeHostname(DEFAULT_SITE_SETTINGS.workbenchUrl) || hostname === 'localhost' ||
     hostname === '127.0.0.1' || hostname === '[::1]';
 }
 

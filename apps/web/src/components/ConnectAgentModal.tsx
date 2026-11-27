@@ -1,3 +1,4 @@
+import { browserSiteSettings } from '../lib/review-links';
 import { formatShortTimestamp } from '../lib/format';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -98,7 +99,7 @@ export function ConnectAgentModal({
 
   const origin = (
     workbenchOrigin ||
-    (typeof window !== 'undefined' ? window.location.origin : 'https://pm.example.com')
+    browserSiteSettings().workbenchUrl
   ).replace(/\/+$/, '');
 
   const loadCredentials = useCallback(async () => {

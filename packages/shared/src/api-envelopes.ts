@@ -768,11 +768,20 @@ export interface AuditLogsListResponse {
   logs: AuditLogRecord[];
 }
 
-/** GET / PATCH /api/system/settings */
-export interface SystemSettingsResponse {
+export const DEFAULT_SITE_SETTINGS = {
+  workbenchUrl: 'https://pm.example.com',
+  previewUrlTemplate: '{workbenchUrl}/preview/{slug}',
+  siteName: '柿柿 AI · 产品工作台',
+} as const;
+
+export interface PublicSiteSettings {
   workbenchUrl: string;
   previewUrlTemplate: string;
   siteName: string;
+}
+
+/** GET / PATCH /api/system/settings */
+export interface SystemSettingsResponse extends PublicSiteSettings {
   proxyUrl?: string;
   proxyConfigured?: boolean;
   proxyForGithub?: boolean;

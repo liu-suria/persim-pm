@@ -1,3 +1,4 @@
+import { browserSiteSettings } from '../../lib/review-links';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -55,7 +56,7 @@ export function IntegrationsTab({
 }) {
   const workbenchOrigin = (
     workbenchUrl ||
-    (typeof window !== 'undefined' ? window.location.origin : 'https://pm.example.com')
+    browserSiteSettings().workbenchUrl
   ).replace(/\/+$/, '');
   const [items, setItems] = useState<IntegrationItem[]>([]);
   const [loading, setLoading] = useState(true);
