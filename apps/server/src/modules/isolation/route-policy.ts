@@ -109,7 +109,7 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'metrics', methods: ['GET'], pattern: /^\/api\/metrics$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
   // System-wide data / operations: never for project-scoped or non-admin workbench users.
   { id: 'audit-logs', methods: ANY, pattern: /^\/api\/audit-logs$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
-  { id: 'system-ops', methods: ANY, pattern: /^\/api\/system\/(?:backup|database-backup|database-restore|db-maintenance|db-health|diagnostics|proxy-test|offsite-backup(?:\/(?:test|run))?|manual-cleanup(?:\/[^/]+\/resolve)?)$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
+  { id: 'system-ops', methods: ANY, pattern: /^\/api\/system\/(?:backup|database-backup|database-restore|db-maintenance|db-health|diagnostics|proxy-test|ai-usage|storage(?:\/cleanup-orphans)?|logs|offsite-backup(?:\/(?:test|run))?|manual-cleanup(?:\/[^/]+\/resolve)?)$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
   { id: 'system-settings-write', methods: ['PATCH', 'PUT', 'POST'], pattern: /^\/api\/system\/settings$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
   { id: 'integrations', methods: ANY, pattern: /^\/api\/integrations(?:\/.*)?$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
 

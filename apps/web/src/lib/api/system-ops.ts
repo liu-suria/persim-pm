@@ -309,6 +309,42 @@ export const systemOpsApi = {
     );
   },
 
+  async getAiUsage() {
+    return requestJson<{
+      summary: { totalCalls: number; okCalls: number; fallbackCalls: number; errorCalls: number; totalTokens: number; avgLatencyMs: number };
+      byModel: Array<{ model: string; calls: number; errors: number; fallbacks: number; totalTokens: number; avgLatencyMs: number }>;
+      recent: Array<{ id: string; model: string; action: string; status: string; totalTokens: number; latencyMs: number; errorMessage: string; createdAt: string }>;
+    }>('/api/system/ai-usage');
+  },
+
+  async getSystemStorage() {
+    return requestJson<{
+      disk: { totalBytes: number; freeBytes: number; freePct: number; lowSpaceAlert: boolean };
+      databaseBytes: number;
+      backups: { files: number; bytes: number };
+      assets: { files: number; bytes: number };
+      orphans: { count: number; bytes: number };
+    }>('/api/system/storage');
+  },
+
+  async cleanupOrphanStorage() {
+    return requestJson<{ ok: boolean; removedCount: number; freedBytes: number }>(
+      '/api/system/storage/cleanup-orphans',
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  async getSystemLogs(params?: { level?: string; q?: string; limit?: number }) {
+    const qs = new URLSearchParams();
+    if (params?.level) qs.set('level', params.level);
+    if (params?.q) qs.set('q', params.q);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return requestJson<{
+      entries: Array<{ id: number; ts: string; level: 'info' | 'warn' | 'error'; reqId?: string; method?: string; route?: string; statusCode?: number; latencyMs?: number; message: string }>;
+    }>(`/api/system/logs${suffix}`);
+  },
+
   async getSystemDiagnostics(): Promise<SystemDiagnostics> {
     const raw = await requestJson<SystemDiagnosticsResponse>('/api/system/diagnostics');
     return {

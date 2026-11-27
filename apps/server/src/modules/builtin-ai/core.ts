@@ -1,9 +1,13 @@
+import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
+import { createId, nowIso } from '../../utils/ids.js';
 import { outbound, readSystemProxyConfig } from '../../utils/outbound.js';
 import { safeDecryptSecretValue } from '../../utils/secret-box.js';
 import { untrustedMaterial, untrustedPolicy } from '../prompts/untrusted.js';
 
 export interface BuiltinLlmConfig {
+  integrationId?: string;
+  projectId?: string;
   baseUrl: string;
   apiKey: string;
   model: string;
@@ -11,6 +15,9 @@ export interface BuiltinLlmConfig {
   systemPrompt?: string;
   useProxy?: boolean;
   proxyUrl?: string;
+  isFallback?: boolean;
+  fallbackConfigs?: BuiltinLlmConfig[];
+  db?: DatabaseSync;
 }
 
 export interface LlmChoiceMessage {
@@ -23,17 +30,66 @@ export interface LlmCompletionResponse {
     finish_reason?: string | null;
     message?: LlmChoiceMessage;
   }>;
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    total_tokens?: number;
+  };
+}
+
+function recordAiUsage(
+  db: DatabaseSync | undefined,
+  entry: {
+    projectId?: string;
+    integrationId?: string;
+    model: string;
+    action: string;
+    status: 'ok' | 'error' | 'fallback_ok';
+    usage?: LlmCompletionResponse['usage'];
+    latencyMs: number;
+    errorMessage?: string;
+  }
+) {
+  if (!db) return;
+  try {
+    const promptTokens = Number(entry.usage?.prompt_tokens ?? 0) || 0;
+    const completionTokens = Number(entry.usage?.completion_tokens ?? 0) || 0;
+    const totalTokens = Number(entry.usage?.total_tokens ?? promptTokens + completionTokens) || 0;
+    db.prepare(
+      `INSERT INTO ai_usage_logs
+         (id, project_id, integration_id, model, action, status, prompt_tokens, completion_tokens, total_tokens, latency_ms, error_message, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      createId('aiu'),
+      entry.projectId ?? null,
+      entry.integrationId ?? null,
+      entry.model.slice(0, 120),
+      entry.action.slice(0, 60),
+      entry.status,
+      promptTokens,
+      completionTokens,
+      totalTokens,
+      Math.max(0, Math.round(entry.latencyMs)),
+      (entry.errorMessage ?? '').slice(0, 300),
+      nowIso()
+    );
+  } catch {
+    // Non-fatal: never break AI responses if usage logging fails
+  }
 }
 
 export function loadActiveLlmConfig(app: FastifyInstance, projectId: string): BuiltinLlmConfig | null {
   const rows = app.db
     .prepare(
-      `SELECT config_json, project_id
+      `SELECT id, config_json, project_id
        FROM integrations
        WHERE provider = 'llm' AND enabled = 1 AND (project_id = ? OR project_id IS NULL)
        ORDER BY CASE WHEN project_id = ? THEN 0 ELSE 1 END, updated_at DESC`
     )
-    .all(projectId, projectId) as Array<{ config_json: string }>;
+    .all(projectId, projectId) as Array<{ id: string; config_json: string; project_id: string | null }>;
+
+  const sysProxy = readSystemProxyConfig(app.db).proxyUrl;
+  const parsedList: BuiltinLlmConfig[] = [];
 
   for (const row of rows) {
     try {
@@ -44,22 +100,35 @@ export function loadActiveLlmConfig(app: FastifyInstance, projectId: string): Bu
       if (baseUrl && apiKey && model) {
         const temp = Number(cfg.temperature);
         const useProxy = cfg.useProxy === true;
-        const sysProxy = useProxy ? readSystemProxyConfig(app.db).proxyUrl : '';
-        return {
+        parsedList.push({
+          integrationId: row.id,
+          projectId,
           baseUrl,
           apiKey,
           model,
           temperature: Number.isFinite(temp) ? Math.min(1.5, Math.max(0, temp)) : 0.35,
           systemPrompt: typeof cfg.systemPrompt === 'string' ? cfg.systemPrompt.trim() : undefined,
           useProxy,
-          proxyUrl: sysProxy || undefined,
-        };
+          proxyUrl: useProxy ? sysProxy || undefined : undefined,
+          isFallback: cfg.isFallback === true,
+          db: app.db,
+        });
       }
     } catch {
       // skip malformed
     }
   }
-  return null;
+  if (parsedList.length === 0) return null;
+
+  // Primary models first; only explicitly marked fallback models enter fallbackConfigs
+  const primaries = parsedList.filter((c) => !c.isFallback);
+  const explicitFallbacks = parsedList.filter((c) => c.isFallback);
+  const primary = primaries[0] ?? explicitFallbacks[0]!;
+  const fallbacks = explicitFallbacks.filter((c) => c !== primary);
+  return {
+    ...primary,
+    fallbackConfigs: fallbacks,
+  };
 }
 
 export const MISSING_LLM_ERROR = {
@@ -257,7 +326,7 @@ export function formatLlmCatchError(err: unknown, fallbackLabel = '调用内置 
   return `${fallbackLabel}，请检查模型配置或网络状态后重试`;
 }
 
-export async function callBuiltinLlmJson(
+async function executeSingleLlmJson(
   llm: BuiltinLlmConfig,
   opts: {
     systemPrompt: string;
@@ -265,12 +334,12 @@ export async function callBuiltinLlmJson(
     maxTokens?: number;
     temperature?: number;
     timeoutMs?: number;
-    /** The answer replaces a whole saved text, so the reply must say it ended normally. */
     requireStop?: boolean;
-  }
+  },
+  isFallbackAttempt: boolean
 ): Promise<
   | { ok: true; parsed: Record<string, unknown>; finishReason: string | null }
-  | { ok: false; status: number; error: string; finishReason?: string | null; preview?: string }
+  | { ok: false; status: number; error: string; retryable?: boolean; finishReason?: string | null; preview?: string }
 > {
   if (llm.useProxy && !llm.proxyUrl) {
     return {
@@ -279,6 +348,7 @@ export async function callBuiltinLlmJson(
       error: '当前启用的 AI 模型已勾选使用系统代理，但系统尚未配置代理地址，请前往「系统配置 → 网络代理配置」设置后再试',
     };
   }
+  const start = Date.now();
   const endpointUrl = `${llm.baseUrl.replace(/\/+$/, '')}/chat/completions`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90000);
@@ -320,12 +390,32 @@ export async function callBuiltinLlmJson(
     }
     if (!res.ok) {
       await res.body?.cancel();
-      return { ok: false, status: 502, error: formatLlmHttpError(res.status) };
+      const errText = formatLlmHttpError(res.status);
+      const retryable = res.status === 429 || res.status >= 500;
+      recordAiUsage(llm.db, {
+        projectId: llm.projectId,
+        integrationId: llm.integrationId,
+        model: llm.model,
+        action: 'builtin_llm_json',
+        status: 'error',
+        latencyMs: Date.now() - start,
+        errorMessage: `HTTP ${res.status}`,
+      });
+      return { ok: false, status: 502, error: errText, retryable };
     }
     let json: LlmCompletionResponse;
     try {
       json = (await res.json()) as LlmCompletionResponse;
     } catch {
+      recordAiUsage(llm.db, {
+        projectId: llm.projectId,
+        integrationId: llm.integrationId,
+        model: llm.model,
+        action: 'builtin_llm_json',
+        status: 'error',
+        latencyMs: Date.now() - start,
+        errorMessage: 'non-json response',
+      });
       return { ok: false, status: 502, error: '内置 AI 上游返回非 JSON 响应，请检查接口地址与模型配置' };
     }
     const finishReason = json.choices?.[0]?.finish_reason ?? null;
@@ -340,8 +430,6 @@ export async function callBuiltinLlmJson(
     if (finishReason !== 'stop' && (finishReason !== null || opts.requireStop)) {
       return { ok: false, status: 502, finishReason, error: `内置 AI 未完整结束答复（finish_reason=${finishReason ?? '未返回'}），请重试` };
     }
-    // Only the business material counts: a configured system prompt that mentions the tag must not
-    // switch the cleanup off.
     const extracted = extractJsonObjectFromLlmResponse(json, opts.userPrompt);
     if (!extracted.hadAnyOutput) {
       return { ok: false, status: 502, error: '内置 AI 返回内容为空，请检查模型配置后重试' };
@@ -356,15 +444,65 @@ export async function callBuiltinLlmJson(
         error: `内置 AI 返回格式不是有效的 JSON${reasonTag}，请重试`,
       };
     }
+    recordAiUsage(llm.db, {
+      projectId: llm.projectId,
+      integrationId: llm.integrationId,
+      model: llm.model,
+      action: 'builtin_llm_json',
+      status: isFallbackAttempt ? 'fallback_ok' : 'ok',
+      usage: json.usage,
+      latencyMs: Date.now() - start,
+    });
     return { ok: true, parsed: extracted.parsed, finishReason: extracted.finishReason };
   } catch (err) {
-    return { ok: false, status: 502, error: formatLlmCatchError(err) };
+    const errText = formatLlmCatchError(err);
+    const isAbort = err instanceof Error && (err.name === 'AbortError' || /abort|timeout/i.test(err.message));
+    const isLocalValidation =
+      err instanceof Error &&
+      /禁止连接|无效出站|代理地址|Invalid character in header|ERR_INVALID_CHAR/i.test(err.message);
+    recordAiUsage(llm.db, {
+      projectId: llm.projectId,
+      integrationId: llm.integrationId,
+      model: llm.model,
+      action: 'builtin_llm_json',
+      status: 'error',
+      latencyMs: Date.now() - start,
+      errorMessage: isAbort ? 'timeout' : isLocalValidation ? 'invalid_config' : 'transport_error',
+    });
+    return { ok: false, status: 502, error: errText, retryable: !isLocalValidation };
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function callBuiltinLlmText(
+export async function callBuiltinLlmJson(
+  llm: BuiltinLlmConfig,
+  opts: {
+    systemPrompt: string;
+    userPrompt: string;
+    maxTokens?: number;
+    temperature?: number;
+    timeoutMs?: number;
+    /** The answer replaces a whole saved text, so the reply must say it ended normally. */
+    requireStop?: boolean;
+  }
+): Promise<
+  | { ok: true; parsed: Record<string, unknown>; finishReason: string | null }
+  | { ok: false; status: number; error: string; finishReason?: string | null; preview?: string }
+> {
+  const first = await executeSingleLlmJson(llm, opts, false);
+  if (first.ok || !first.retryable || !llm.fallbackConfigs?.length) return first;
+  let last = first;
+  for (const fb of llm.fallbackConfigs) {
+    const attempt = await executeSingleLlmJson(fb, opts, true);
+    if (attempt.ok) return attempt;
+    last = attempt;
+    if (!attempt.retryable) break;
+  }
+  return last;
+}
+
+async function executeSingleLlmText(
   llm: BuiltinLlmConfig,
   opts: {
     systemPrompt: string;
@@ -373,10 +511,11 @@ export async function callBuiltinLlmText(
     temperature?: number;
     timeoutMs?: number;
     rejectTruncated?: boolean;
-  }
+  },
+  isFallbackAttempt: boolean
 ): Promise<
   | { ok: true; text: string; finishReason: string | null }
-  | { ok: false; status: number; error: string }
+  | { ok: false; status: number; error: string; retryable?: boolean }
 > {
   if (llm.useProxy && !llm.proxyUrl) {
     return {
@@ -385,6 +524,7 @@ export async function callBuiltinLlmText(
       error: '当前启用的 AI 模型已勾选使用系统代理，但系统尚未配置代理地址，请前往「系统配置 → 网络代理配置」设置后再试',
     };
   }
+  const start = Date.now();
   const endpointUrl = `${llm.baseUrl.replace(/\/+$/, '')}/chat/completions`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90000);
@@ -419,16 +559,34 @@ export async function callBuiltinLlmText(
     );
     if (!res.ok) {
       await res.body?.cancel();
-      return { ok: false, status: 502, error: formatLlmHttpError(res.status) };
+      const retryable = res.status === 429 || res.status >= 500;
+      recordAiUsage(llm.db, {
+        projectId: llm.projectId,
+        integrationId: llm.integrationId,
+        model: llm.model,
+        action: 'builtin_llm_text',
+        status: 'error',
+        latencyMs: Date.now() - start,
+        errorMessage: `HTTP ${res.status}`,
+      });
+      return { ok: false, status: 502, error: formatLlmHttpError(res.status), retryable };
     }
     let json: LlmCompletionResponse;
     try {
       json = (await res.json()) as LlmCompletionResponse;
     } catch {
+      recordAiUsage(llm.db, {
+        projectId: llm.projectId,
+        integrationId: llm.integrationId,
+        model: llm.model,
+        action: 'builtin_llm_text',
+        status: 'error',
+        latencyMs: Date.now() - start,
+        errorMessage: 'non-json response',
+      });
       return { ok: false, status: 502, error: '内置 AI 上游返回非 JSON 响应，请检查接口地址与模型配置' };
     }
     const finishReason = json.choices?.[0]?.finish_reason ?? null;
-    // Text replies replace business content, so only a reply that ended normally is accepted.
     if (finishReason === 'length') {
       return {
         ok: false,
@@ -436,12 +594,10 @@ export async function callBuiltinLlmText(
         error: '内置 AI 输出达到长度上限被截断（finish_reason=length），为避免覆盖为残缺正文已拦截，请分段润色或切换更大输出模型',
       };
     }
-    // A reply that replaces a whole document must say it ended normally; elsewhere a missing reason is tolerated.
     if (finishReason !== 'stop' && (finishReason !== null || opts.rejectTruncated)) {
       return { ok: false, status: 502, error: `内置 AI 未完整结束答复（finish_reason=${finishReason ?? '未返回'}），请缩短单次处理的内容后重试` };
     }
     const raw = stripOrphanThinkPrefix(extractLlmMessageContent(json), promptTextOf(opts.userContent));
-    // Only a reasoning block at the very start of the reply counts; tags like <analysis-panel> are content.
     if (/^\s*<\/?(?:thinking|analysis|reasoning)(?=[\s>])/i.test(stripThinkTags(raw))) {
       return { ok: false, status: 502, error: '内置 AI 答复含思考过程标记，请重试' };
     }
@@ -449,12 +605,60 @@ export async function callBuiltinLlmText(
     if (!content) {
       return { ok: false, status: 502, error: '内置 AI 返回内容为空，请检查模型配置后重试' };
     }
+    recordAiUsage(llm.db, {
+      projectId: llm.projectId,
+      integrationId: llm.integrationId,
+      model: llm.model,
+      action: 'builtin_llm_text',
+      status: isFallbackAttempt ? 'fallback_ok' : 'ok',
+      usage: json.usage,
+      latencyMs: Date.now() - start,
+    });
     return { ok: true, text: content, finishReason };
   } catch (err) {
-    return { ok: false, status: 502, error: formatLlmCatchError(err) };
+    const isAbort = err instanceof Error && (err.name === 'AbortError' || /abort|timeout/i.test(err.message));
+    const isLocalValidation =
+      err instanceof Error &&
+      /禁止连接|无效出站|代理地址|Invalid character in header|ERR_INVALID_CHAR/i.test(err.message);
+    recordAiUsage(llm.db, {
+      projectId: llm.projectId,
+      integrationId: llm.integrationId,
+      model: llm.model,
+      action: 'builtin_llm_text',
+      status: 'error',
+      latencyMs: Date.now() - start,
+      errorMessage: isAbort ? 'timeout' : isLocalValidation ? 'invalid_config' : 'transport_error',
+    });
+    return { ok: false, status: 502, error: formatLlmCatchError(err), retryable: !isLocalValidation };
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function callBuiltinLlmText(
+  llm: BuiltinLlmConfig,
+  opts: {
+    systemPrompt: string;
+    userContent: string | Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }>;
+    maxTokens?: number;
+    temperature?: number;
+    timeoutMs?: number;
+    rejectTruncated?: boolean;
+  }
+): Promise<
+  | { ok: true; text: string; finishReason: string | null }
+  | { ok: false; status: number; error: string }
+> {
+  const first = await executeSingleLlmText(llm, opts, false);
+  if (first.ok || !first.retryable || !llm.fallbackConfigs?.length) return first;
+  let last = first;
+  for (const fb of llm.fallbackConfigs) {
+    const attempt = await executeSingleLlmText(fb, opts, true);
+    if (attempt.ok) return attempt;
+    last = attempt;
+    if (!attempt.retryable) break;
+  }
+  return last;
 }
 
 // ── Field Normalizers & Sanitisers ────────────────────────────────────────────

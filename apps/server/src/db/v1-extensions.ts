@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { nowIso } from '../utils/ids.js';
 
-export const PERSIM_SCHEMA_VERSION = 103; // v1.0.3: full lifecycle closure (charter, KPIs, backlog, AC, retros)
+export const PERSIM_SCHEMA_VERSION = 109; // v1.0.9: AI usage & fallback observability logs
 
 const REQUIRED_LEGACY_TABLES = ['projects', 'requirements', 'pages', 'working_drafts', 'milestones'] as const;
 
@@ -115,6 +115,23 @@ const V1_EXTENSION_DDL = `
     updated_by TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS ai_usage_logs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT,
+    integration_id TEXT,
+    model TEXT NOT NULL,
+    action TEXT NOT NULL DEFAULT 'builtin_llm',
+    status TEXT NOT NULL CHECK (status IN ('ok', 'error', 'fallback_ok')),
+    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_created
+    ON ai_usage_logs(created_at DESC);
 
   CREATE TABLE IF NOT EXISTS project_kpis (
     id TEXT PRIMARY KEY,
