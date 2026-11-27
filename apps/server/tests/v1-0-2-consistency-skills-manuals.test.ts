@@ -103,14 +103,27 @@ test('v1.0.2: Unified Skills catalog, built-in L1 install & SKILL.md importer (s
     const catRes = await app.inject({ method: 'GET', url: '/api/skills/catalog' });
     assert.equal(catRes.statusCode, 200);
     const cat = catRes.json();
-    assert.equal(cat.bundledCount, 3);
-    assert.ok(cat.catalogCount >= cat.bundledCount);
+    assert.equal(cat.catalogCount, 220);
+    assert.ok(cat.bundledCount >= 14);
 
     // Install bundled L1 skill
     const instRes = await app.inject({ method: 'POST', url: '/api/skills/pm-critic/install-builtin', payload: {} });
     assert.equal(instRes.statusCode, 200);
     const inst = instRes.json();
     assert.equal(inst.slug, 'pm-critic');
+
+    // Batch install all bundled MIT L1 skills
+    const batchRes = await app.inject({ method: 'POST', url: '/api/skills/install-all-builtin', payload: {} });
+    assert.equal(batchRes.statusCode, 200);
+    assert.equal(batchRes.json().count, cat.bundledCount);
+
+    // SSRF guard: non-GitHub URLs must be rejected with 400
+    const ssrfRes = await app.inject({
+      method: 'POST',
+      url: '/api/skills/import-url',
+      payload: { url: 'http://127.0.0.1:4200/api/health' },
+    });
+    assert.equal(ssrfRes.statusCode, 400);
 
     // Verify single source of truth in knowledge_rules + skill_metadata
     const rule = app.db.prepare('SELECT id, category, enabled FROM knowledge_rules WHERE id = ?').get(inst.ruleId) as {

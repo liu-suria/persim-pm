@@ -56,6 +56,7 @@ export interface SkillCatalogItem {
   sourceUrl: string;
   tags: string[];
   bundledBody: boolean;
+  canRemoteInstall?: boolean;
   installed: boolean;
   enabled: boolean;
   ruleId: string | null;
@@ -162,6 +163,27 @@ export const v1FeaturesApi = {
     return requestJson<{ ok: boolean; ruleId: string; slug: string; title: string }>(
       `/api/skills/${encodeURIComponent(slug)}/install-builtin`,
       { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  installAllBuiltinSkills() {
+    return requestJson<{ ok: boolean; count: number }>('/api/skills/install-all-builtin', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  installRemoteSkill(slug: string) {
+    return requestJson<{ ok: boolean; ruleId: string; slug: string; title: string; fetchedUrl: string }>(
+      `/api/skills/${encodeURIComponent(slug)}/install-remote`,
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  importSkillFromUrl(input: { url: string; slug?: string }) {
+    return requestJson<{ ok: boolean; ruleId: string; slug: string; title: string; fetchedUrl: string }>(
+      '/api/skills/import-url',
+      { method: 'POST', body: JSON.stringify(input) }
     );
   },
 
