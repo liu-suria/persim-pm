@@ -8,7 +8,7 @@ import type { NotificationsListResponse, NotificationsReadAllResponse, OkIdRespo
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createId, nowIso } from '../../utils/ids.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/routes.js';
-import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/routes.js';
+import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
 import { memberNotificationFilter } from './visibility.js';
 import {
   DEFAULT_NOTIFICATION_RULES,

@@ -33,8 +33,8 @@ import {
   verifyTotp
 } from '../../utils/totp.js';
 import { createCredentialThrottle } from '../../utils/login-guard.js';
-import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/routes.js';
-import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/routes.js';
+import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/auth.js';
 import { isGuardedPath, matchRoutePolicy, routedPath, type RoutePolicyMatch } from '../isolation/route-policy.js';
 
 export const SESSION_COOKIE_NAME = 'suria_v2_session';

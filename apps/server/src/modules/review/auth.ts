@@ -19,7 +19,7 @@ import {
   type MemberScopeType,
   type RolePermissionSet
 } from '../project-config/permissions.js';
-import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/routes.js';
+import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
 import { loadPageEntries } from './helpers.js';
 
 export const GUEST_COOKIE_NAME = 'suria_v2_guest';

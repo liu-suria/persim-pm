@@ -8,7 +8,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { CONTRACT_EDITORS } from '../isolation/route-policy.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { createNotification } from '../notifications/routes.js';
-import { mapWorkOrderRow, type WorkOrderRow } from '../work-orders/routes.js';
+import { mapWorkOrderRow, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head']);

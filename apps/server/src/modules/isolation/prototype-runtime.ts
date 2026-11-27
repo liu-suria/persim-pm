@@ -22,7 +22,7 @@ import {
   resolveReviewActor,
   verifyGuestCookie
 } from '../review/auth.js';
-import { MEMBER_COOKIE_NAME } from '../project-config/routes.js';
+import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import {
   normalizeScopeType,
   parseScopeIdsJson,

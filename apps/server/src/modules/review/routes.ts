@@ -19,18 +19,6 @@ import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { registerReviewContentRoutes } from './content-routes.js';
 import { registerReviewExportRoutes } from './export-routes.js';
 
-export { computeReviewDataEtag, type ReviewDataEtagOptions } from './review-etag.js';
-
-export {
-  GUEST_COOKIE_NAME,
-  resolveReviewActor,
-  VALID_REVIEW_STATUSES,
-  verifyGuestCookie,
-  type EnrichedMemberPermissions,
-  type GuestSessionPayload,
-  type ReviewStatus
-} from './auth.js';
-
 export async function registerReviewRoutes(
   app: FastifyInstance,
   options: { dbPath?: string; requireAuth?: boolean } = {}

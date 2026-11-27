@@ -40,7 +40,6 @@ import {
 import { commandTransaction, CommandError, orderAccess, assertAcceptanceAccess, assertOrderAccess, acceptOrder, prepareAcceptance, readOrder, reopenOrder, returnOrder, submitOrder } from './work-order-commands.js';
 import { removeDeletedAttachmentFiles } from './attachment-files.js';
 
-export * from './work-order-pipeline.js';
 
 function pageScope(db: DatabaseSync, wo: WorkOrderRow) {
   const pages = db.prepare(`SELECT id, code, title FROM pages WHERE project_id = ? AND requirement_id = ?

@@ -13,7 +13,7 @@ import {
   formatAnnotationsChecklist,
   type AnnotationAnchorRow,
   type WorkOrderRow
-} from '../work-orders/routes.js';
+} from '../work-orders/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 
 const VALID_ANNOTATION_STATUSES = ['open', 'resolved', 'dismissed'] as const;

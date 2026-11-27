@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { MEMBER_COOKIE_NAME } from '../src/modules/project-config/routes.js';
+import { MEMBER_COOKIE_NAME } from '../src/modules/project-config/config-shared.js';
 
 function extractCookiePair(setCookieHeader: string | string[] | undefined, cookieName: string): string | null {
   if (!setCookieHeader) return null;

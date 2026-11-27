@@ -1,7 +1,7 @@
 import { getOpenDevIssueStatuses } from '../project-config/dictionaries.js';
 import type { FastifyInstance } from 'fastify';
 import { mapAnnotationRow } from '../annotations/routes.js';
-import type { AnnotationAnchorRow } from '../work-orders/routes.js';
+import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
 
 export async function registerMcpRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/agent/projects/:id/state', async (request, reply) => {

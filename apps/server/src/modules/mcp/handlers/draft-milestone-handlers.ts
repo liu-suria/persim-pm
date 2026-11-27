@@ -12,7 +12,7 @@ import {
   saveWorkingDraft
 } from '../../drafts/service.js';
 import { syncAutoPageLinksForPage } from '../../page-graph/service.js';
-import { recordWorkOrderOutput, type WorkOrderRow } from '../../work-orders/routes.js';
+import { recordWorkOrderOutput, type WorkOrderRow } from '../../work-orders/work-order-pipeline.js';
 import { workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 
 export function handleGetWorkingDraft(

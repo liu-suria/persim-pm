@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { canPairDevice, toolResult } from './handlers/shared.js';
 import { extractBearerToken } from '../dev-collab/dev-gateway-service.js';
 import { resolveDevToken } from '../dev-collab/token-access.js';
-import type { WorkOrderRow } from '../work-orders/routes.js';
+import type { WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
 import { isAnnotationWithinActorScope } from '../review/target-scope.js';
 import { pageInScope, workOrderInScope } from '../dev-collab/content-scope.js';

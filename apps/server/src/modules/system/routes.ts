@@ -35,13 +35,13 @@ import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/routes.js';
 import { DEFAULT_WORKBENCH_URL, resolveReviewSiteProject } from '../isolation/host-guard.js';
-import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/routes.js';
+import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
 import {
   normalizeScopeType,
   parseScopeIdsJson,
   resolveProjectRolePermissions
 } from '../project-config/permissions.js';
-import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/routes.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/auth.js';
 import { workbenchActor } from '../../utils/actor.js';
 
 const DEFAULT_PREVIEW_URL_TEMPLATE = '{workbenchUrl}/preview/{slug}';

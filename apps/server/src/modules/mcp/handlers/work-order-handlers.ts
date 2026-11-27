@@ -31,7 +31,7 @@ import {
   type AnnotationAnchorRow,
   type WorkOrderRow,
   type WorkOrderTaskStatus
-} from '../../work-orders/routes.js';
+} from '../../work-orders/work-order-pipeline.js';
 import { workOrderEditError, canAcceptWorkOrder, safeParseJson, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { transitionError } from '../../work-orders/status-machine.js';
 
