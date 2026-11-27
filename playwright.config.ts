@@ -5,11 +5,12 @@ import { defineConfig, devices } from '@playwright/test';
  * Vite dev server (port 5300, proxied to 4300), then walks the main workbench and review-site
  * flows that used to be checked by hand.
  */
-const API_PORT = 4300;
-const WEB_PORT = 5300;
+const API_PORT = Number(process.env.PERSIM_E2E_API_PORT ?? 4300);
+const WEB_PORT = Number(process.env.PERSIM_E2E_WEB_PORT ?? 5300);
 
 export default defineConfig({
   testDir: './e2e',
+  metadata: { apiURL: `http://127.0.0.1:${API_PORT}` },
   // e2e/auth runs with auth on via playwright.auth.config.ts (npm run test:e2e:auth).
   testIgnore: ['**/auth/**'],
   timeout: 60_000,

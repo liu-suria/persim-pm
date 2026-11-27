@@ -407,7 +407,7 @@ test('C13-C24 member count updates after submitting the short screen dialog', as
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(460);
   await dialog.getByPlaceholder('例如：client_wang').fill('test_member_count_' + Date.now());
-  await dialog.getByPlaceholder('至少 6 位').fill('TestFixture839!');
+  await dialog.getByPlaceholder('至少 8 位').fill('TestFixture839!');
   await dialog.getByRole('button', { name: '确认创建' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(nav).toContainText((before + 1) + ' 人');
@@ -616,7 +616,7 @@ test('V2191 an AI release-log draft is dropped when the linked requirements chan
     await new Promise<void>(resolve => { release = resolve; });
     return route.fulfill({ json: { ok: true, model: 'mock', title: 'TITLE-A', content: 'DETAIL-A' } });
   });
-  await page.goto(project + 'versions-logs');
+  await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).or(page.getByRole('button', { name: '更新日志管理' })).first().click();
   const boxes = page.locator('label input[type="checkbox"]');
   await boxes.nth(0).check();
@@ -653,7 +653,7 @@ test('V2191 an untouched AI release-log draft cannot be published under a differ
   await page.route('**/release-logs/polish', route => route.fulfill({ json: { ok: true, model: 'mock', title: 'TITLE-A', content: 'DETAIL-A' } }));
   let saved = false;
   await page.route('**/specs**', route => { if (route.request().method() !== 'GET') saved = true; return route.fallback(); });
-  await page.goto(project + 'versions-logs');
+  await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).or(page.getByRole('button', { name: '更新日志管理' })).first().click();
   const boxes = page.locator('label input[type="checkbox"]');
   await boxes.nth(0).check();
@@ -697,7 +697,7 @@ test('V2191 AI copy polish: a typed wording wins, and a re-run replaces the AI\'
 
 test('V2191 release-log AI guard: edits do not unlock another selection, order does not matter, the next log starts clean', async ({ page }) => {
   await page.route('**/release-logs/polish', route => route.fulfill({ json: { ok: true, model: 'mock', title: 'TITLE-A', content: 'DETAIL-A' } }));
-  await page.goto(project + 'versions-logs');
+  await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).or(page.getByRole('button', { name: '更新日志管理' })).first().click();
   const boxes = page.locator('label input[type="checkbox"]');
   const content = page.locator('textarea').first();
@@ -755,7 +755,7 @@ test('V2192 a re-draft that returns only a title keeps the old body blocked; edi
     round += 1;
     return route.fulfill({ json: { ok: true, model: 'mock', title: 'TITLE-' + round, content: round === 1 ? 'DETAIL-A' : '' } });
   });
-  await page.goto(project + 'versions-logs');
+  await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).or(page.getByRole('button', { name: '更新日志管理' })).first().click();
   const boxes = page.locator('label input[type="checkbox"]');
   const content = page.locator('textarea').first();
@@ -818,7 +818,7 @@ test('V2193 an AI release-log draft is applied whole or not at all', async ({ pa
     await new Promise<void>(resolve => { release = resolve; });
     return route.fulfill({ json: { ok: true, model: 'mock', title: 'TITLE-B', content: 'DETAIL-B' } });
   });
-  await page.goto(project + 'versions-logs');
+  await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).or(page.getByRole('button', { name: '更新日志管理' })).first().click();
   const title = page.locator('input[placeholder^="例如：发布"]');
   const content = page.locator('textarea').first();
@@ -842,7 +842,7 @@ test('V2193 re-drafting for another requirement set does not send the previous d
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { ok: true, model: 'mock', title: 'TITLE-' + sent.length, content: 'DETAIL-' + sent.length } });
   });
-  await page.goto(project + 'versions-logs');
+  await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).or(page.getByRole('button', { name: '更新日志管理' })).first().click();
   const boxes = page.locator('label input[type="checkbox"]');
   const content = page.locator('textarea').first();
@@ -866,7 +866,7 @@ test('V2194 re-drafting an edited published log for fewer requirements does not 
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { ok: true, model: 'mock', title: 'T-B', content: 'D-B' } });
   });
-  await page.goto(project + 'versions-logs');
+  await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).or(page.getByRole('button', { name: '更新日志管理' })).first().click();
   const boxes = page.locator('label input[type="checkbox"]');
   const content = page.locator('textarea').first();
@@ -891,7 +891,7 @@ test('V2195 a log rewritten from scratch after opening history keeps the new tex
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { ok: true, model: 'mock', title: 'T', content: 'D' } });
   });
-  await page.goto(project + 'versions-logs');
+  await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).or(page.getByRole('button', { name: '更新日志管理' })).first().click();
   const boxes = page.locator('label input[type="checkbox"]');
   const title = page.locator('input[placeholder^="例如：发布"]');
@@ -920,7 +920,7 @@ test('V2197 narrowing a published log asks first; text written for other require
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { ok: true, model: 'mock', title: 'T', content: 'D' } });
   });
-  await page.goto(project + 'versions-logs');
+  await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).or(page.getByRole('button', { name: '更新日志管理' })).first().click();
   const boxes = page.locator('label input[type="checkbox"]');
   const title = page.locator('input[placeholder^="例如：发布"]');

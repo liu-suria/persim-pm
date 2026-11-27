@@ -4,7 +4,6 @@ import { expect, test } from '@playwright/test';
 
 const SLUG = 'persim-demo';
 const PASSWORD = 'Password123!';
-const API = 'http://127.0.0.1:4300';
 
 const variantHtml = (label: string, color: string) =>
   `<!doctype html><html><body style="margin:0;background:${color};font:24px sans-serif"><h1>主视觉 ${label}</h1></body></html>`;
@@ -31,7 +30,7 @@ test('a reviewer compares draft hero visuals side by side and records a preferen
 
   // The AI delivers the variants as sub-screens of one page (style-a/b/c.html), via MCP.
   const token = await issueDevToken(request, playwright, baseURL, pid, { track: 'product', label: 'e2e-hero' });
-  const mcp = await playwright.request.newContext({ baseURL: API, extraHTTPHeaders: { authorization: `Bearer ${token}` } });
+  const mcp = await playwright.request.newContext({ baseURL: test.info().config.metadata.apiURL, extraHTTPHeaders: { authorization: `Bearer ${token}` } });
   const created = await mcp.post('/mcp', {
     data: {
       jsonrpc: '2.0',

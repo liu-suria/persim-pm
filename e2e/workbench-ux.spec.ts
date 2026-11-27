@@ -104,7 +104,7 @@ test('G06 G09 G15 project settings renders product endpoints and real configurat
 
 test('C29 publishing reports the delivery count from the receipt', async ({ page }) => {
   await page.route('**/release-notify', route => route.fulfill({ json: { ok: true, notifiedCount: 0 } }));
-  await page.goto(project + 'versions-logs');
+  await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).click();
   await page.getByPlaceholder(/例如：发布 REQ/).fill('送达回执测试');
   await page.getByRole('button', { name: '发布更新日志', exact: true }).click();
@@ -169,7 +169,7 @@ test('C29 retry sends the same saved log to the original audience', async ({ pag
       ? route.fulfill({ status: 503, json: { error: '通知暂时不可用' } })
       : route.fulfill({ json: { ok: true, notifiedCount: 1 } });
   });
-  await page.goto(project + 'versions-logs');
+  await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).click();
   await page.getByPlaceholder(/例如：发布 REQ/).fill('重试原通知');
   await page.getByRole('button', { name: '发布更新日志', exact: true }).click();
