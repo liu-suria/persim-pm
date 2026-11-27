@@ -71,7 +71,7 @@ export function isOffsiteCopyDue(dbPath: string, copyDir: string) {
 }
 
 
-function formatAutoBackupStamp(date: Date): string {
+export function formatBackupTimestamp(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return [
     date.getFullYear(),
@@ -160,7 +160,7 @@ function rotate(dir: string, keep: number) {
 function nextBackupName(dir: string) {
   const previous = listRollingBackups(dir)[0];
   const latest = previous && AUTO_BACKUP_FILE_RE.exec(previous.filename)!;
-  const now = formatAutoBackupStamp(new Date());
+  const now = formatBackupTimestamp(new Date());
   // Allocate a monotonically increasing name even over a backwards clock adjustment.
   const stamp = latest && latest[1] > now ? latest[1] : now;
   let sequence = latest && latest[1] === stamp ? Number(latest[2] ?? 0) + 1 : 0;

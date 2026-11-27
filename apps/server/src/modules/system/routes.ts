@@ -30,7 +30,7 @@ import { runSchemaMigrations } from '../../db/migrations.js';
 import { ensurePersimV1Baseline, PERSIM_SCHEMA_VERSION } from '../../db/v1-extensions.js';
 import { dispatchOutboundWebhookEvent } from './webhooks-and-updates.js';
 import { interruptActiveJobsInTx } from '../jobs/service.js';
-import { databaseBackupInfo, inspectSqliteHealth, isBackupDue, isOffsiteCopyDue, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
+import { formatBackupTimestamp, databaseBackupInfo, inspectSqliteHealth, isBackupDue, isOffsiteCopyDue, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/routes.js';
@@ -103,19 +103,6 @@ export function resolveSystemSettings(
     previewUrlTemplate,
     siteName
   };
-}
-
-function formatBackupTimestamp(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return [
-    date.getFullYear(),
-    pad(date.getMonth() + 1),
-    pad(date.getDate()),
-    '-',
-    pad(date.getHours()),
-    pad(date.getMinutes()),
-    pad(date.getSeconds())
-  ].join('');
 }
 
 interface SiteContextProjectRow {
