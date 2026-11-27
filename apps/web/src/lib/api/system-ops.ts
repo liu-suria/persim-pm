@@ -345,6 +345,46 @@ export const systemOpsApi = {
     }>(`/api/system/logs${suffix}`);
   },
 
+  async listSystemSessions() {
+    return requestJson<{
+      sessions: Array<{
+        id: string;
+        userId: string;
+        username: string;
+        displayName: string;
+        role: string;
+        createdAt: string;
+        expiresAt: string;
+        isCurrent: boolean;
+      }>;
+    }>('/api/system/sessions');
+  },
+
+  async revokeSystemSession(sessionId: string) {
+    return requestJson<{ ok: boolean; revokedCount: number }>(
+      `/api/system/sessions/${encodeURIComponent(sessionId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async revokeAllSystemSessions(input?: { userId?: string; keepCurrent?: boolean }) {
+    return requestJson<{ ok: boolean; revokedCount: number }>('/api/system/sessions/revoke-all', {
+      method: 'POST',
+      body: JSON.stringify(input ?? { keepCurrent: true }),
+    });
+  },
+
+  getPortableProjectExportUrl(projectId: string) {
+    return `/api/projects/${encodeURIComponent(projectId)}/export/portable`;
+  },
+
+  async importPortableProject(input: { bundle: unknown; newSlug?: string; newName?: string }) {
+    return requestJson<{ ok: boolean; projectId: string; slug: string; name: string; counts: Record<string, number> }>(
+      '/api/projects/import-portable',
+      { method: 'POST', body: JSON.stringify(input) }
+    );
+  },
+
   async getSystemDiagnostics(): Promise<SystemDiagnostics> {
     const raw = await requestJson<SystemDiagnosticsResponse>('/api/system/diagnostics');
     return {
