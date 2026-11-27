@@ -133,6 +133,24 @@ const V1_EXTENSION_DDL = `
   CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_created
     ON ai_usage_logs(created_at DESC);
 
+  CREATE TABLE IF NOT EXISTS requirement_qa_cases (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
+    category TEXT NOT NULL DEFAULT 'functional' CHECK (category IN ('functional', 'boundary', 'exception', 'permission')),
+    title TEXT NOT NULL,
+    precondition TEXT NOT NULL DEFAULT '',
+    steps TEXT NOT NULL DEFAULT '',
+    expected_result TEXT NOT NULL DEFAULT '',
+    priority TEXT NOT NULL DEFAULT 'p1' CHECK (priority IN ('p0', 'p1', 'p2')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'passed', 'failed', 'blocked')),
+    updated_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_req_qa_cases_req
+    ON requirement_qa_cases(requirement_id, created_at ASC);
+
   CREATE TABLE IF NOT EXISTS outbound_webhooks (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

@@ -55,6 +55,8 @@ import { registerPromptRoutes } from './modules/prompts/routes.js';
 import { registerPrototypeTemplateRoutes } from './modules/templates/routes.js';
 import { registerUiLibraryRoutes } from './modules/ui-library/routes.js';
 import { registerRequirementRoutes } from './modules/requirements/routes.js';
+import { registerQaCasesRoutes } from './modules/requirements/qa-cases-routes.js';
+import { registerCommandSearchRoutes } from './modules/search/command-search.js';
 import {
   activeReviewSnapshot,
   snapshotFile,
@@ -388,6 +390,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   await registerDevCollabRoutes(app);
   await registerDevGatewayRoutes(app);
   await registerBuiltinAiRoutes(app, { assetsRootDir });
+  await registerQaCasesRoutes(app);
+  await registerCommandSearchRoutes(app);
   await registerMcpRoutes(app);
   await registerProductMcpServer(app, { dbPath });
   await registerDevicePairingRoutes(app);

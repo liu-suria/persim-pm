@@ -22,6 +22,8 @@ import {
 import { api } from '../../lib/api';
 import { toast } from '../../components/ui/feedback';
 import { MarkdownRenderer } from '../../review-site/MarkdownRenderer';
+import { DiffCompareModal, type DiffVersionOption } from '../../components/DiffCompareModal';
+import { QaChecklistPanel } from '../../components/QaChecklistPanel';
 import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
 
@@ -538,6 +540,18 @@ export function PrdTab({ ws }: { ws: RequirementsWorkspace }) {
 
       {/* Full-Width PRD Reading Canvas (default) OR On-Demand Editor */}
       <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden">
+        {prdMilestones.length > 0 && (
+          <div className="px-4 py-2 border-b border-stone-100 bg-canvas/50 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-stone-500">
+              当前共 {prdMilestones.length} 个已定稿里程碑，可一键对比任意两个版本差异
+            </span>
+            <PrdDiffTrigger
+              reqTitle={selectedReq.title}
+              draftContent={prdContent}
+              milestones={prdMilestones}
+            />
+          </div>
+        )}
         {isEditingDraft ? (
           <textarea
             value={prdContent}
@@ -571,6 +585,49 @@ export function PrdTab({ ws }: { ws: RequirementsWorkspace }) {
           </div>
         )}
       </div>
+
+      {/* QA Checklist & Test Cases Panel (v1.0.14) */}
+      <QaChecklistPanel
+        projectId={project.id}
+        requirementId={selectedReq.id}
+        requirementCode={selectedReq.code}
+        onNotify={(msg, tone) => toast(msg, { tone })}
+      />
     </div>
+  );
+}
+
+function PrdDiffTrigger({
+  reqTitle,
+  draftContent,
+  milestones,
+}: {
+  reqTitle: string;
+  draftContent: string;
+  milestones: Array<{ id: string; version: number; content?: string }>;
+}) {
+  const [open, setOpen] = useState(false);
+  const versions: DiffVersionOption[] = [
+    { id: 'draft', label: '当前工作草稿', content: draftContent },
+    ...milestones.map((m) => ({ id: m.id, label: `v${m.version} 里程碑`, content: m.content ?? '' })),
+  ];
+  return (
+    <>
+      <Button variant="secondary" size="xs" icon={GitCompare} onClick={() => setOpen(true)}>
+        <span>版本 Diff 对比</span>
+      </Button>
+      {open && (
+        <DiffCompareModal
+          open={open}
+          mode="text"
+          title={reqTitle}
+          versions={versions}
+          initialLeftId={milestones[0]?.id}
+          initialRightId="draft"
+          onClose={() => setOpen(false)}
+          onNotify={(msg, tone) => toast(msg, { tone })}
+        />
+      )}
+    </>
   );
 }

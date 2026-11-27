@@ -8,6 +8,7 @@ import { pageMotionKey } from './types/nav';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectSummary, SiteMode } from '@persim/shared';
 import { ProjectPickerDialog } from './components/ProjectPickerDialog';
+import { CommandPaletteModal, type CommandPaletteItem } from './components/CommandPaletteModal';
 import {
   api,
   type AuthUser,
@@ -243,6 +244,18 @@ function WorkbenchApp({
   const { items: notifications, unreadCount } = inbox;
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  useEffect(() => {
+    const onCmdK = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onCmdK);
+    return () => window.removeEventListener('keydown', onCmdK);
+  }, []);
   const [connectAgentOpen, setConnectAgentOpen] = useState(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('connect') === 'device';
@@ -886,6 +899,31 @@ function WorkbenchApp({
         onSelectPrompt={id => void safeSetLocation({ scope: 'central', route: 'skills', target: { kind: 'prompt', id } })}
       />
         </Suspense>
+      )}
+
+      {commandOpen && (
+        <CommandPaletteModal
+          open={commandOpen}
+          onClose={() => setCommandOpen(false)}
+          onSelectItem={(item: CommandPaletteItem) => {
+            if (item.kind === 'project' && item.projectId) {
+              void navigateProject(item.projectId, 'overview');
+            } else if (item.kind === 'requirement' && item.projectId) {
+              void navigateProject(item.projectId, 'requirements', item.id);
+            } else if (item.kind === 'page' && item.projectId && item.requirementId) {
+              void navigateProject(item.projectId, 'requirements', item.requirementId, item.id);
+            } else if (item.kind === 'work_order' && item.projectId) {
+              void safeSetLocation({ scope: 'project', projectId: item.projectId, route: 'work-orders', workOrderId: item.id });
+            } else if (item.kind === 'skill') {
+              void safeSetLocation({ scope: 'central', route: 'skills' });
+            } else if (item.kind === 'action') {
+              if (item.actionId === 'new_project') setNewProjectOpen(true);
+              else if (item.actionId === 'open_skills') void safeSetLocation({ scope: 'central', route: 'skills' });
+              else if (item.actionId === 'open_settings') void safeSetLocation({ scope: 'central', route: 'system' });
+              else if (item.actionId === 'connect_agent') setConnectAgentOpen(true);
+            }
+          }}
+        />
       )}
 
       {pickProjectForWorkOrder && (

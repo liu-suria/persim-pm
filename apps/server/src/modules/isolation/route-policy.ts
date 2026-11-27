@@ -115,6 +115,9 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
 
   { id: 'global-knowledge-write', methods: ['POST'], pattern: /^\/api\/(?:lessons\/[^/]+\/adopt|knowledge\/(?:rules\/)?reset-builtins|knowledge\/rules\/[^/]+\/reset)$/, review: false, auth: 'workbench' },
   { id: 'knowledge-rule-write', methods: ['POST', 'PATCH', 'DELETE'], pattern: /^\/api\/(?:knowledge\/rules|knowledge-rules)(?:\/(?!purge-disabled$)[^/]+(?:\/rollback)?)?$/, review: false, auth: 'workbench' },
+  { id: 'command-search', methods: ['GET'], pattern: /^\/api\/system\/command-search$/, review: false, auth: 'workbench' },
+  { id: 'requirement-qa-cases-read', methods: ['GET'], pattern: proj('requirements/[^/]+/qa-cases'), review: false, projectFrom: 'param', auth: 'workbench' },
+  { id: 'requirement-qa-cases-write', methods: ['POST', 'PATCH', 'DELETE'], pattern: proj('requirements/[^/]+/(?:qa-cases(?:/[^/]+)?|generate-qa-cases)'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'requirement-polish-definition', methods: ['POST'], pattern: proj('requirements/polish-definition'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'builtin-ai-project-tools', methods: ['POST'], pattern: proj('(?:polish-summary|endpoints/polish-profile|pages/[^/]+/polish-spec|release-logs/polish|specs/extract-candidates)'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'work-order-project-pages', methods: ['GET'], pattern: proj('pages'), review: false, projectFrom: 'param', auth: 'workbench' },
