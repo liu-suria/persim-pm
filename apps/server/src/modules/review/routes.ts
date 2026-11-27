@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { reviewReadContext } from './visible-pages.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { dispatchRoutedNotification } from '../notifications/routes.js';
+import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { getProjectStatusLabel, isStatusAllowedForRole, isValidProjectStatus } from '../project-config/status-config.js';
 import { applyReviewStatusChange, memberStatusDenial } from '../project-config/status-service.js';
 import {

@@ -21,7 +21,7 @@ import {
 import { afterCommit, runTransaction } from '../../db/connection.js';
 import { dispatchOutboundWebhookEvent } from '../system/webhooks-and-updates.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import { dispatchRoutedNotification } from '../notifications/routes.js';
+import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { bumpPageVersionOnReconfirm } from '../requirements/page-code.js';
 
 interface WorkingDraftRow {

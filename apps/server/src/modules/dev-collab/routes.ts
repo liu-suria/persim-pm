@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { CONTRACT_EDITORS } from '../isolation/route-policy.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import { createNotification } from '../notifications/routes.js';
+import { createNotification } from '../notifications/delivery.js';
 import { mapWorkOrderRow, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 

@@ -9,7 +9,7 @@ import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { runSchemaMigrations } from '../src/db/migrations.js';
 import { savePersonalPushConfig } from '../src/modules/notifications/push-channels.js';
-import { createNotification } from '../src/modules/notifications/routes.js';
+import { createNotification } from '../src/modules/notifications/delivery.js';
 
 const password = 'Fixture-Only-2026';
 const host = 'review.security.test';

@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { createNotification, dispatchRoutedNotification } from '../notifications/routes.js';
+import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { getProjectNotificationRules } from '../notifications/rules.js';
 import type { RolePermissionSet } from './permissions.js';
 import { getProjectStatusLabel, isValidProjectStatus, isStatusAllowedForRole, lifecycleForReviewStatus } from './status-config.js';

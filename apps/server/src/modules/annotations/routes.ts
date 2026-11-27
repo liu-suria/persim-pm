@@ -7,7 +7,7 @@ import type { AnnotationCommentCreateResponse, AnnotationDeleteResponse, Annotat
 import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
-import { dispatchRoutedNotification } from '../notifications/routes.js';
+import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { annotationRequirementId, canAccessReviewTarget, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review/target-scope.js';
 import {
   formatAnnotationsChecklist,

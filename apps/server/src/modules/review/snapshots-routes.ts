@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { initializeMilestonePackages, upsertProjectReleaseLog } from '../drafts/service.js';
-import { createNotification } from '../notifications/routes.js';
+import { createNotification } from '../notifications/delivery.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { selectConfirmedRelease } from './confirmed-release.js';
 import type { ChangelogSuggestionsResponse, OkIdResponse, ReviewSnapshotResponse, ReviewSnapshotsListResponse } from '@persim/shared';

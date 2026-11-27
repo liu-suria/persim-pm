@@ -8,7 +8,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import { dispatchRoutedNotification } from '../notifications/routes.js';
+import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import {
   getProjectStatusLabel,
   isValidProjectStatus,

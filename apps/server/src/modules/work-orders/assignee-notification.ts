@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
-import { createNotification, type CreateNotificationInput } from '../notifications/routes.js';
+import { createNotification, type CreateNotificationInput } from '../notifications/delivery.js';
 
 export function notifyWorkOrder(db: DatabaseSync, input: CreateNotificationInput & { projectId: string; targetId: string }, actor: string) {
   const order = db.prepare('SELECT assignee,assignee_member_id FROM work_orders WHERE project_id=? AND id=?').get(input.projectId,input.targetId);

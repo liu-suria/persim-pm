@@ -20,7 +20,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { activeProjectRiskFlags, buildGovernanceVocabulary, projectRiskFlagMeta } from '../ai-governance/risk-flags.js';
-import { dispatchRoutedNotification } from '../notifications/routes.js';
+import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import {
   getProjectStatusLabel,
   isValidProjectStatus,
