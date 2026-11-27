@@ -754,6 +754,7 @@ export async function registerSystemRoutes(
           UPDATE users SET password_hash='', totp_secret=NULL, totp_enabled_at=NULL;
           UPDATE project_members SET password_hash='';
           UPDATE integrations SET config_json='{}', enabled=0;
+          UPDATE outbound_webhooks SET secret_enc='', enabled=0;
           DELETE FROM system_settings WHERE key GLOB 'push_channel:*' OR key IN ('proxyUrl', 'proxy_url', 'offsiteBackupConfig');
           DELETE FROM project_standard_overrides WHERE kind='member_push_channel';
           VACUUM;

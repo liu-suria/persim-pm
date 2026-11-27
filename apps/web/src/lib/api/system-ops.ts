@@ -385,6 +385,54 @@ export const systemOpsApi = {
     );
   },
 
+  async listWebhooks() {
+    return requestJson<{
+      eventTypes: string[];
+      webhooks: Array<{
+        id: string;
+        name: string;
+        url: string;
+        hasSecret: boolean;
+        events: string[];
+        useProxy: boolean;
+        enabled: boolean;
+        lastStatus: number | null;
+        lastError: string;
+        lastTriggeredAt: string | null;
+      }>;
+    }>('/api/system/webhooks');
+  },
+
+  async saveWebhook(input: { id?: string; name: string; url: string; secret?: string; events?: string[]; useProxy?: boolean; enabled?: boolean }) {
+    return requestJson<{ ok: boolean; id: string }>('/api/system/webhooks', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async deleteWebhook(id: string) {
+    return requestJson<{ ok: boolean }>(`/api/system/webhooks/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async testWebhook(id: string) {
+    return requestJson<{ ok: boolean; statusCode: number | null; latencyMs: number; message: string }>(
+      `/api/system/webhooks/${encodeURIComponent(id)}/test`,
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  async checkSystemUpdate(force = false) {
+    return requestJson<{
+      currentVersion: string;
+      latestVersion: string | null;
+      hasUpdate: boolean;
+      releaseUrl: string | null;
+      publishedAt: string | null;
+      checkedAt: string;
+      error?: string;
+    }>(`/api/system/update-check${force ? '?force=1' : ''}`);
+  },
+
   async getSystemDiagnostics(): Promise<SystemDiagnostics> {
     const raw = await requestJson<SystemDiagnosticsResponse>('/api/system/diagnostics');
     return {

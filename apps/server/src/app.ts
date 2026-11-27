@@ -5,6 +5,7 @@ import { registerObservability, resolveRequestId } from './modules/observability
 import { registerRateLimiting } from './utils/rate-limiter.js';
 import { registerSessionManagementRoutes } from './modules/auth/sessions-routes.js';
 import { registerPortableProjectRoutes } from './modules/projects/portable-bundle.js';
+import { registerWebhooksAndUpdateRoutes } from './modules/system/webhooks-and-updates.js';
 import { registerWorkbenchUserRoutes } from './modules/auth/users-routes.js';
 import { registerWorkbenchStandardsRoutes } from './modules/workbench-standards/routes.js';
 import { resolveRequireAuthDefault } from './utils/startup-checks.js';
@@ -239,6 +240,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   await registerSystemRoutes(app, { dbPath });
   await registerSessionManagementRoutes(app);
   await registerPortableProjectRoutes(app);
+  await registerWebhooksAndUpdateRoutes(app);
   await registerNotificationRoutes(app);
   await registerOpsRoutes(app, { dbPath });
   await registerFaviconRoutes(app);

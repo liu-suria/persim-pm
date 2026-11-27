@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { nowIso } from '../utils/ids.js';
 
-export const PERSIM_SCHEMA_VERSION = 109; // v1.0.9: AI usage & fallback observability logs
+export const PERSIM_SCHEMA_VERSION = 111; // v1.0.11: AI usage logs & outbound webhooks
 
 const REQUIRED_LEGACY_TABLES = ['projects', 'requirements', 'pages', 'working_drafts', 'milestones'] as const;
 
@@ -132,6 +132,21 @@ const V1_EXTENSION_DDL = `
   );
   CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_created
     ON ai_usage_logs(created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS outbound_webhooks (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    secret_enc TEXT NOT NULL DEFAULT '',
+    events_json TEXT NOT NULL DEFAULT '["*"]',
+    use_proxy INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_status INTEGER,
+    last_error TEXT NOT NULL DEFAULT '',
+    last_triggered_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
 
   CREATE TABLE IF NOT EXISTS project_kpis (
     id TEXT PRIMARY KEY,

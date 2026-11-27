@@ -6,6 +6,7 @@ import { type TriSiteBrandPageProps, resolvePreviewUrl } from '../TriSiteBrandPa
 import { DatabaseBackupWalCard } from './DatabaseBackupWalCard';
 import { SystemDiagnosticsCard } from './SystemDiagnosticsCard';
 import { AdminSecurityCard } from './AdminSecurityCard';
+import { WebhooksAndUpdateCard } from './WebhooksAndUpdateCard';
 import { Button } from '../../components/ui/Button';
 
 // ============================================================================
@@ -282,6 +283,9 @@ export function BrandTab({
 
       {/* System Health & Data Self-Check Card */}
       <SystemDiagnosticsCard onNotify={onNotify} />
+
+      {/* Outbound Webhooks & Release Update Checker (v1.0.11) */}
+      <WebhooksAndUpdateCard onNotify={onNotify} />
 
       {/* Admin Account & Security Card */}
       <AdminSecurityCard onNotify={onNotify} />
