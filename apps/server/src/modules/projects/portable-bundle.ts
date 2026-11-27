@@ -13,6 +13,7 @@ export const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
 
 interface PortableProjectBundle {
   format: typeof PORTABLE_BUNDLE_FORMAT;
+  bundleMode?: 'full' | 'template';
   exportedAt: string;
   project: Record<string, unknown>;
   endpoints: Array<Record<string, unknown>>;
@@ -39,8 +40,9 @@ function sanitizeSlug(raw: string): string {
 }
 
 export async function registerPortableProjectRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { id: string } }>('/api/projects/:id/export/portable', async (request, reply) => {
+  app.get<{ Params: { id: string }; Querystring: { mode?: string } }>('/api/projects/:id/export/portable', async (request, reply) => {
     const projectId = request.params.id;
+    const isTemplateMode = request.query?.mode === 'template';
     const project = app.db
       .prepare('SELECT id, slug, name, company, summary, brand_color, status FROM projects WHERE id = ? AND deleted_at IS NULL')
       .get(projectId) as Record<string, unknown> | undefined;
@@ -110,21 +112,22 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
 
     const bundle: PortableProjectBundle = {
       format: PORTABLE_BUNDLE_FORMAT,
+      bundleMode: isTemplateMode ? 'template' : 'full',
       exportedAt: nowIso(),
       project,
       endpoints,
-      requirements,
-      pages: livePages,
-      workingDrafts,
-      versions,
-      versionRequirements,
+      requirements: isTemplateMode ? [] : requirements,
+      pages: isTemplateMode ? [] : livePages,
+      workingDrafts: isTemplateMode ? [] : workingDrafts,
+      versions: isTemplateMode ? [] : versions,
+      versionRequirements: isTemplateMode ? [] : versionRequirements,
       charter,
-      kpis,
-      competitors,
+      kpis: isTemplateMode ? [] : kpis,
+      competitors: isTemplateMode ? [] : competitors,
       statusConfigs,
     };
 
-    const safeFile = `${sanitizeSlug(String(project.slug || 'project'))}.persim.json`;
+    const safeFile = `${sanitizeSlug(String(project.slug || 'project'))}${isTemplateMode ? '-template' : ''}.persim.json`;
     reply.header('Content-Disposition', `attachment; filename="${safeFile}"`);
     return bundle;
   });

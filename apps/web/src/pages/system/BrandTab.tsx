@@ -7,6 +7,7 @@ import { DatabaseBackupWalCard } from './DatabaseBackupWalCard';
 import { SystemDiagnosticsCard } from './SystemDiagnosticsCard';
 import { AdminSecurityCard } from './AdminSecurityCard';
 import { WebhooksAndUpdateCard } from './WebhooksAndUpdateCard';
+import { GovernanceOpsCard } from './GovernanceOpsCard';
 import { Button } from '../../components/ui/Button';
 
 // ============================================================================
@@ -286,6 +287,7 @@ export function BrandTab({
 
       {/* Outbound Webhooks & Release Update Checker (v1.0.11) */}
       <WebhooksAndUpdateCard onNotify={onNotify} />
+      <GovernanceOpsCard onNotify={onNotify} />
 
       {/* Admin Account & Security Card */}
       <AdminSecurityCard onNotify={onNotify} />

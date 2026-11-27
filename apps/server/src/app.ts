@@ -26,6 +26,10 @@ import { verifyPersimDatabaseBeforeWrite } from './db/v1-extensions.js';
 import { initSchema } from './db/schema.js';
 import { seedDemoIfEmpty } from './db/seed.js';
 import { registerAnnotationRoutes } from './modules/annotations/routes.js';
+import { registerAnnotationClusterRoutes } from './modules/annotations/cluster-routes.js';
+import { registerDocImportRoutes } from './modules/requirements/doc-import-routes.js';
+import { registerDigestRoutes } from './modules/system/digest-routes.js';
+import { registerAuditArchiveAndBudgetRoutes } from './modules/system/audit-and-budget-routes.js';
 import { registerAiGovernanceRoutes } from './modules/ai-governance/routes.js';
 import { registerBuiltinAiRoutes } from './modules/builtin-ai/routes.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
@@ -244,6 +248,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   await registerSessionManagementRoutes(app);
   await registerPortableProjectRoutes(app);
   await registerWebhooksAndUpdateRoutes(app);
+  await registerDigestRoutes(app);
+  await registerAuditArchiveAndBudgetRoutes(app);
   await registerNotificationRoutes(app);
   await registerOpsRoutes(app, { dbPath });
   await registerFaviconRoutes(app);
@@ -255,6 +261,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   await registerPrototypeTemplateRoutes(app);
   await registerUiLibraryRoutes(app);
   await registerRequirementRoutes(app, { dbPath });
+  await registerDocImportRoutes(app);
   await registerPageGraphRoutes(app, requireAuth, assetsRootDir);
   await registerDraftRoutes(app, { dbPath });
   await registerSearchRoutes(app);
@@ -262,6 +269,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   await registerWorkOrderRoutes(app, { dbPath });
   await registerAiGovernanceRoutes(app, { dbPath });
   await registerAnnotationRoutes(app);
+  await registerAnnotationClusterRoutes(app);
   await registerReviewRoutes(app, { dbPath, requireAuth });
   await registerVersionRoutes(app);
   registerAsyncJobRoutes(app);
