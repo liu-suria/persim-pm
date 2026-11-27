@@ -41,4 +41,6 @@ if (!report.ok) {
   console.error('[restore-drill] FAILED');
   process.exit(1);
 }
-console.log('[restore-drill] OK — to restore: stop the server, copy this file to DB_PATH (remove -wal/-shm), start the server.');
+console.log(
+  '[restore-drill] OK — to restore: stop the server, restore this SQLite file (removing -wal/-shm), restore the sibling <db>.files directory (pages & assets), and restore .persim-secret (or PERSIM_SECRET), then start the server.'
+);

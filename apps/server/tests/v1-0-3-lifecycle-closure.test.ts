@@ -193,6 +193,33 @@ test('v1.0.3: Idempotent Backlog promotion, Acceptance Criteria CRUD & Version R
       payload: { title: '重提', sourceType: 'retrospective', sourceRefId: `${verId}:fu-1` },
     });
     assert.equal(trashedPromote.statusCode, 409);
+
+    // 6. P1-4: Modifying content of a passed AC item resets status to pending & clears verifiedBy
+    app.db.prepare('UPDATE requirements SET deleted_at = NULL WHERE id = ?').run(reqId);
+    const editPassedAc = await app.inject({
+      method: 'PATCH',
+      url: `/api/projects/${projectId}/requirements/${reqId}/acceptance-items/${acId}`,
+      payload: { thenText: '1.0s 内看到内容骨架屏（收紧标准）' },
+    });
+    assert.equal(editPassedAc.statusCode, 200);
+    assert.equal(editPassedAc.json().status, 'pending');
+    assert.equal(editPassedAc.json().verifiedBy, '');
+
+    // 7. P1-9: Stale retro PUT preserves server-managed promotedRequirementId
+    const stalePut = await app.inject({
+      method: 'PUT',
+      url: `/api/projects/${projectId}/versions/${verId}/retrospective`,
+      payload: { followUpItems: [{ key: 'fu-atomic', title: '补充弱网降级提示（文案微调）' }] },
+    });
+    assert.equal(stalePut.statusCode, 200);
+    const retroCheck = await app.inject({
+      method: 'GET',
+      url: `/api/projects/${projectId}/versions/${verId}/retrospective`,
+    });
+    const stillLinked = (retroCheck.json().retrospective.followUpItems as Array<{ key: string; promotedRequirementId?: string }>).find(
+      (i) => i.key === 'fu-atomic'
+    );
+    assert.equal(stillLinked?.promotedRequirementId, atomicReqId);
   } finally {
     await app.close();
   }

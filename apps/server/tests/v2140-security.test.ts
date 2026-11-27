@@ -553,7 +553,7 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     assert.equal((await review('POST', '/review-contracts/' + published.id + '/ack', cookie, { expectedVersion: version })).statusCode, 403);
   });
 
-  it('B6 distinguishes legacy empty arrays from explicit selected-empty on create and update', async () => {
+  it('B6 fails closed on empty projectIds and requires explicit all mode for all-project access', async () => {
     const old = await account('old', []);
     const selected = await account('selected', [project]);
     const empty = (await ok('POST', '/api/workbench-users', { username: 'empty', role: 'pm', password, projectScopeMode: 'selected', projectIds: [] })).user;
@@ -561,12 +561,17 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     const none = await login('/api/auth/login', 'empty');
     const list = async (cookie: string) => (await ok('GET', '/api/projects', undefined, cookie)).projects.map((p: { id: string }) => p.id);
     assert.deepEqual(await list(none), []);
-    assert.deepEqual(new Set(await list(old.cookie)), new Set([project, other]));
+    // Empty projectIds without projectScopeMode fails closed to selected (0 projects).
+    assert.deepEqual(await list(old.cookie), []);
     assert.deepEqual(await list(selected.cookie), [project]);
+    // Revoking the last project preserves selected mode instead of escalating to all projects.
     await ok('PATCH', '/api/workbench-users/' + selected.id, { projectIds: [] });
-    assert.deepEqual(new Set(await list(selected.cookie)), new Set([project, other]));
+    assert.deepEqual(await list(selected.cookie), []);
     await ok('PATCH', '/api/workbench-users/' + selected.id, { projectIds: [other] });
     assert.deepEqual(await list(selected.cookie), [other]);
+    // Only explicit projectScopeMode: 'all' grants all projects.
+    await ok('PATCH', '/api/workbench-users/' + selected.id, { projectScopeMode: 'all', projectIds: [] });
+    assert.deepEqual(new Set(await list(selected.cookie)), new Set([project, other]));
     await ok('PATCH', '/api/workbench-users/' + selected.id, { projectScopeMode: 'selected', projectIds: [] });
     assert.deepEqual(await list(selected.cookie), []);
   });

@@ -51,21 +51,24 @@ export function workOrderInScope(db: DatabaseSync, scope: AgentContentScope, wo:
 export function releaseLogInScope(log: Record<string, unknown>, canReadProjectWide: boolean,
   seesRequirement: (id: string) => boolean, seesPage: (id: string) => boolean) {
   if (!log || typeof log !== 'object' || Array.isArray(log)) return false;
+  const hasRefs =
+    typeof log.requirementId === 'string' ||
+    typeof log.pageId === 'string' ||
+    (Array.isArray(log.requirementIds) && log.requirementIds.length > 0) ||
+    (Array.isArray(log.pageIds) && log.pageIds.length > 0);
   const scopeMode = typeof log.visibilityScope === 'string' ? log.visibilityScope : null;
   if (scopeMode !== null) {
     if (scopeMode === 'project_all') {
       if (!canReadProjectWide) return false;
     } else if (scopeMode === 'version_scoped') {
       if (!log.snapshotId || !log.versionId) return false;
-      const hasRefs =
-        typeof log.requirementId === 'string' ||
-        typeof log.pageId === 'string' ||
-        (Array.isArray(log.requirementIds) && log.requirementIds.length > 0) ||
-        (Array.isArray(log.pageIds) && log.pageIds.length > 0);
       if (!canReadProjectWide && !hasRefs) return false;
     } else {
       return false;
     }
+  } else if (!canReadProjectWide && !hasRefs) {
+    // P0-2 fail-closed: legacy release logs with no explicit scope and no requirement/page refs are project-wide.
+    return false;
   }
   if (log.projectWide === true && !canReadProjectWide) return false;
   function includesAll(single: unknown, list: unknown, sees: (id: string) => boolean) {

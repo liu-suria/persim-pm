@@ -11,7 +11,7 @@ const secretSource = ensurePersistentAppSecret(cfg.dbPath);
 if (secretSource === 'file') {
   console.log('[persim-pm] PERSIM_SECRET not set; using persisted secret next to the database');
 }
-const startupWarnings = collectStartupWarnings();
+const startupWarnings = collectStartupWarnings(process.env, { requireAuth: cfg.requireAuth });
 for (const w of startupWarnings) {
   const line = `[persim-pm] ${w.level === 'error' ? 'SECURITY' : 'WARN'}: ${w.message}`;
   if (w.level === 'error') console.error(line);

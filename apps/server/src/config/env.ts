@@ -163,8 +163,9 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
       : authRaw === '0' || authRaw === 'false'
         ? false
         : env.NODE_ENV !== 'test';
-  // Propagate resolved auth posture so downstream checks & factories agree with entrypoint.
-  if (env.NODE_ENV !== 'test' && !authRaw) {
+  // Always propagate resolved auth posture (including root .env PERSIM_AUTH=0) so downstream
+  // startup checks and factories agree 100% with the entrypoint.
+  if (env.NODE_ENV !== 'test') {
     env.PERSIM_AUTH = requireAuth ? '1' : '0';
     env.SURIA_V2_AUTH = requireAuth ? '1' : '0';
   }

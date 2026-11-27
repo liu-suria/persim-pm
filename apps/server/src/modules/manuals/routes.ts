@@ -371,6 +371,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
   app.patch<{
     Params: { id: string; manualId: string };
     Body: {
+      expectedUpdatedAt?: string;
       title?: string;
       audience?: ManualAudience;
       visibilityScope?: ManualVisibilityScope;
@@ -397,6 +398,9 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
     if (!existing) return reply.code(404).send({ error: '手册不存在' });
 
     const body = request.body ?? {};
+    if (body.expectedUpdatedAt && body.expectedUpdatedAt !== existing.updated_at) {
+      return reply.code(409).send({ error: '手册已被其他成员更新，请刷新后再保存', currentUpdatedAt: existing.updated_at });
+    }
     if (body.audience !== undefined && !VALID_AUDIENCES.has(body.audience)) {
       return reply.code(400).send({ error: '无效的目标受众（audience）' });
     }
@@ -421,6 +425,22 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
             return reply.code(400).send({ error: `章节 ID 重复：${ch.id.trim()}` });
           }
           seenIds.add(ch.id.trim());
+        }
+        if (ch.requirementId) {
+          const validReq = app.db
+            .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
+            .get(String(ch.requirementId), project.id);
+          if (!validReq) {
+            return reply.code(400).send({ error: `章节关联的需求不存在或不属于当前项目：${ch.requirementId}` });
+          }
+        }
+        if (ch.pageId) {
+          const validPage = app.db
+            .prepare('SELECT id FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
+            .get(String(ch.pageId), project.id);
+          if (!validPage) {
+            return reply.code(400).send({ error: `章节关联的页面不存在或不属于当前项目：${ch.pageId}` });
+          }
         }
         if (ch.screenshotDataUrl !== undefined && ch.screenshotDataUrl !== null && ch.screenshotDataUrl !== '') {
           if (typeof ch.screenshotDataUrl !== 'string' || !isValidImageDataUrl(ch.screenshotDataUrl)) {

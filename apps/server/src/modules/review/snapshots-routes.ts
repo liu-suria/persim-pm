@@ -124,8 +124,13 @@ function commitPreparedSnapshot(
     }
 
     const created = runTransaction(db, () => {
-      const currentRev = db.prepare('SELECT review_rev FROM projects WHERE id=?').get(projectId)?.review_rev;
-      if (currentRev !== prepared.projectReviewRev) {
+      const projRow = db.prepare('SELECT review_rev, deleted_at FROM projects WHERE id=?').get(projectId) as
+        | { review_rev: number; deleted_at: string | null }
+        | undefined;
+      if (!projRow || projRow.deleted_at) {
+        throw Object.assign(new Error('项目不存在或已移入回收站，取消发布'), { statusCode: 404 });
+      }
+      if (projRow.review_rev !== prepared.projectReviewRev) {
         throw Object.assign(new Error('冻结期间项目已变更，请重新生成快照'), { statusCode: 409 });
       }
 

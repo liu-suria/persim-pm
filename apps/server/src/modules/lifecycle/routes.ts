@@ -535,13 +535,25 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     }
     const now = nowIso();
     const actor = workbenchActor(request);
-    const nextStatus = body.status ?? existing.status;
-    const statusChanged = body.status !== undefined && body.status !== existing.status;
-    const nextVerifiedBy = statusChanged
-      ? nextStatus === 'passed' || nextStatus === 'failed'
-        ? actor
-        : ''
-      : existing.verified_by;
+    const nextTitle = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 200) : existing.title;
+    const nextGiven = typeof body.givenText === 'string' ? body.givenText.slice(0, 1000) : existing.given_text;
+    const nextWhen = typeof body.whenText === 'string' ? body.whenText.slice(0, 1000) : existing.when_text;
+    const nextThen = typeof body.thenText === 'string' ? body.thenText.slice(0, 1000) : existing.then_text;
+    const contentModified =
+      nextTitle !== existing.title ||
+      nextGiven !== existing.given_text ||
+      nextWhen !== existing.when_text ||
+      nextThen !== existing.then_text;
+
+    // P1-4: Modifying acceptance criteria text invalidates prior pass/fail sign-off unless explicitly re-verified.
+    let nextStatus = body.status ?? existing.status;
+    let nextVerifiedBy = existing.verified_by;
+    if (contentModified && body.status === undefined && (existing.status === 'passed' || existing.status === 'failed')) {
+      nextStatus = 'pending';
+      nextVerifiedBy = '';
+    } else if (body.status !== undefined && body.status !== existing.status) {
+      nextVerifiedBy = nextStatus === 'passed' || nextStatus === 'failed' ? actor : '';
+    }
 
     app.db
       .prepare(
@@ -550,10 +562,10 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
          WHERE id = ? AND project_id = ? AND requirement_id = ?`
       )
       .run(
-        typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 200) : existing.title,
-        typeof body.givenText === 'string' ? body.givenText.slice(0, 1000) : existing.given_text,
-        typeof body.whenText === 'string' ? body.whenText.slice(0, 1000) : existing.when_text,
-        typeof body.thenText === 'string' ? body.thenText.slice(0, 1000) : existing.then_text,
+        nextTitle,
+        nextGiven,
+        nextWhen,
+        nextThen,
         nextStatus,
         nextVerifiedBy,
         now,
@@ -680,12 +692,35 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     const now = nowIso();
     const actor = workbenchActor(request);
     const id = createId('retro');
-    runTransaction(app.db, () => {
+    const conflict = runTransaction(app.db, () => {
       const existing = app.db
-        .prepare('SELECT summary, what_went_well, what_to_improve, kpi_results_json, follow_up_items_json FROM version_retrospectives WHERE version_id = ?')
+        .prepare('SELECT summary, what_went_well, what_to_improve, kpi_results_json, follow_up_items_json, updated_at FROM version_retrospectives WHERE version_id = ?')
         .get(request.params.versionId) as
-        | { summary: string; what_went_well: string; what_to_improve: string; kpi_results_json: string; follow_up_items_json: string }
+        | { summary: string; what_went_well: string; what_to_improve: string; kpi_results_json: string; follow_up_items_json: string; updated_at: string }
         | undefined;
+      const expectedUpdatedAt = (body as { expectedUpdatedAt?: string }).expectedUpdatedAt;
+      if (expectedUpdatedAt && existing && expectedUpdatedAt !== existing.updated_at) {
+        return existing.updated_at;
+      }
+      // P1-9: Server-managed promotedRequirementId cannot be wiped or forged by client PUT.
+      const existingPromotedByKey = new Map<string, string>();
+      for (const prevItem of safeParseJsonArray<{ key: string; promotedRequirementId?: string }>(existing?.follow_up_items_json)) {
+        if (prevItem.key && prevItem.promotedRequirementId) {
+          existingPromotedByKey.set(prevItem.key, prevItem.promotedRequirementId);
+        }
+      }
+      const mergedFollowUps =
+        body.followUpItems !== undefined
+          ? body.followUpItems.map((it) => {
+              const serverPromoted = existingPromotedByKey.get(it.key.trim());
+              return {
+                key: it.key.trim(),
+                title: it.title.trim().slice(0, 200),
+                ...(serverPromoted ? { promotedRequirementId: serverPromoted } : {}),
+              };
+            })
+          : null;
+
       app.db
         .prepare(
           `INSERT INTO version_retrospectives (
@@ -709,12 +744,16 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
           body.whatWentWell !== undefined ? String(body.whatWentWell).slice(0, 4000) : (existing?.what_went_well ?? ''),
           body.whatToImprove !== undefined ? String(body.whatToImprove).slice(0, 4000) : (existing?.what_to_improve ?? ''),
           body.kpiResults !== undefined ? JSON.stringify(body.kpiResults) : (existing?.kpi_results_json ?? '[]'),
-          body.followUpItems !== undefined ? JSON.stringify(body.followUpItems) : (existing?.follow_up_items_json ?? '[]'),
+          mergedFollowUps !== null ? JSON.stringify(mergedFollowUps) : (existing?.follow_up_items_json ?? '[]'),
           actor,
           now,
           now
         );
+      return null;
     });
+    if (conflict) {
+      return reply.code(409).send({ error: '版本复盘已被更新，请刷新后重试', currentUpdatedAt: conflict });
+    }
     return { ok: true, updatedAt: now };
   });
 

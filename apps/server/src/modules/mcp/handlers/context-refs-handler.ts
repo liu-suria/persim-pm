@@ -303,7 +303,7 @@ export function handleGetProjectSpecs(
     return toolResult({ error: 'projectId is required' }, true);
   }
   const project = db
-    .prepare('SELECT id, slug, name, company, summary FROM projects WHERE id = ? OR slug = ?')
+    .prepare('SELECT id, slug, name, company, summary FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
     .get(projectIdOrSlug, projectIdOrSlug) as
     | { id: string; slug: string; name: string; company: string; summary: string }
     | undefined;
