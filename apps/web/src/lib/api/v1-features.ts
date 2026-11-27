@@ -64,8 +64,35 @@ export interface SkillCatalogItem {
 
 export interface SkillCatalogResponse {
   bundledCount: number;
+  remoteInstallableCount?: number;
   catalogCount: number;
   items: SkillCatalogItem[];
+}
+
+export interface BatchInstallSkillsResponse {
+  ok: boolean;
+  installedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  installed: Array<{ ruleId: string; slug: string; title: string }>;
+  skipped: Array<{ slug: string; title: string; reason: string }>;
+  failed: Array<{ slug?: string; title?: string; path?: string; error: string }>;
+}
+
+export interface ScanGithubRepoResponse {
+  ok: boolean;
+  repoFullName: string;
+  branch: string;
+  license: string;
+  totalDiscovered?: number;
+  truncated?: boolean;
+  skills: Array<{
+    path: string;
+    slug: string;
+    rawUrl: string;
+    htmlUrl: string;
+    alreadyInstalled: boolean;
+  }>;
 }
 
 export type ManualAudience = 'end_user' | 'ops' | 'internal';
@@ -178,6 +205,39 @@ export const v1FeaturesApi = {
       `/api/skills/${encodeURIComponent(slug)}/install-remote`,
       { method: 'POST', body: JSON.stringify({}) }
     );
+  },
+
+  batchInstallRemoteSkills(input: { slugs?: string[]; installAllRemote?: boolean; preserveExisting?: boolean }) {
+    return requestJson<BatchInstallSkillsResponse>('/api/skills/batch-install-remote', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  scanGithubRepoSkills(url: string) {
+    return requestJson<ScanGithubRepoResponse>('/api/skills/scan-repo', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    });
+  },
+
+  importGithubRepoBatch(input: {
+    repoFullName: string;
+    license: string;
+    overwrite?: boolean;
+    items: Array<{ rawUrl: string; slug?: string }>;
+  }) {
+    return requestJson<BatchInstallSkillsResponse>('/api/skills/import-repo-batch', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  importSkillsZip(input: { filename: string; zipBase64: string; overwrite?: boolean }) {
+    return requestJson<BatchInstallSkillsResponse & { totalFound: number }>('/api/skills/import-zip', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   },
 
   importSkillFromUrl(input: { url: string; slug?: string }) {

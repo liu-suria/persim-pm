@@ -147,6 +147,111 @@ test('v1.0.2: Unified Skills catalog, built-in L1 install & SKILL.md importer (s
       payload: { markdown: 'x'.repeat(130 * 1024) },
     });
     assert.equal(bigRes.statusCode, 400);
+
+    // v1.0.6: SSRF guards on scan-repo and import-repo-batch
+    const badScan = await app.inject({
+      method: 'POST',
+      url: '/api/skills/scan-repo',
+      payload: { url: 'http://169.254.169.254/latest/meta-data/' },
+    });
+    assert.equal(badScan.statusCode, 400);
+
+    const badRepoBatch = await app.inject({
+      method: 'POST',
+      url: '/api/skills/import-repo-batch',
+      payload: { items: [{ rawUrl: 'https://evil.example.com/SKILL.md', slug: 'evil' }] },
+    });
+    assert.equal(badRepoBatch.statusCode, 400);
+
+    // v1.0.6: batch-install-remote preserves already-installed bundled skills
+    const batchRemoteRes = await app.inject({
+      method: 'POST',
+      url: '/api/skills/batch-install-remote',
+      payload: { slugs: ['pm-critic'], preserveExisting: true },
+    });
+    assert.equal(batchRemoteRes.statusCode, 200);
+    assert.equal(batchRemoteRes.json().skippedCount, 1);
+
+    // v1.0.6: import-zip with stored ZIP (valid CRC-32) containing 2 valid SKILL.md + 1 path traversal entry
+    const crc32 = (buf: Buffer): number => {
+      let c = 0xffffffff;
+      for (let i = 0; i < buf.length; i++) {
+        c ^= buf[i]!;
+        for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+      }
+      return (c ^ 0xffffffff) >>> 0;
+    };
+    const makeStoredZip = (entries: Array<{ name: string; data: string }>): Buffer => {
+      const localParts: Buffer[] = [];
+      const cdParts: Buffer[] = [];
+      let offset = 0;
+      for (const e of entries) {
+        const nameBuf = Buffer.from(e.name, 'utf8');
+        const dataBuf = Buffer.from(e.data, 'utf8');
+        const crc = crc32(dataBuf);
+        const lh = Buffer.alloc(30 + nameBuf.length);
+        lh.writeUInt32LE(0x04034b50, 0);
+        lh.writeUInt16LE(20, 4);
+        lh.writeUInt16LE(0, 6);
+        lh.writeUInt16LE(0, 8);
+        lh.writeUInt32LE(crc, 14);
+        lh.writeUInt32LE(dataBuf.length, 18);
+        lh.writeUInt32LE(dataBuf.length, 22);
+        lh.writeUInt16LE(nameBuf.length, 26);
+        lh.writeUInt16LE(0, 28);
+        nameBuf.copy(lh, 30);
+        localParts.push(lh, dataBuf);
+
+        const cd = Buffer.alloc(46 + nameBuf.length);
+        cd.writeUInt32LE(0x02014b50, 0);
+        cd.writeUInt16LE(20, 4);
+        cd.writeUInt16LE(20, 6);
+        cd.writeUInt16LE(0, 8);
+        cd.writeUInt16LE(0, 10);
+        cd.writeUInt32LE(crc, 16);
+        cd.writeUInt32LE(dataBuf.length, 20);
+        cd.writeUInt32LE(dataBuf.length, 24);
+        cd.writeUInt16LE(nameBuf.length, 28);
+        cd.writeUInt32LE(offset, 42);
+        nameBuf.copy(cd, 46);
+        cdParts.push(cd);
+        offset += lh.length + dataBuf.length;
+      }
+      const cdBuf = Buffer.concat(cdParts);
+      const eocd = Buffer.alloc(22);
+      eocd.writeUInt32LE(0x06054b50, 0);
+      eocd.writeUInt16LE(entries.length, 8);
+      eocd.writeUInt16LE(entries.length, 10);
+      eocd.writeUInt32LE(cdBuf.length, 12);
+      eocd.writeUInt32LE(offset, 16);
+      return Buffer.concat([...localParts, cdBuf, eocd]);
+    };
+
+    const zipBuf = makeStoredZip([
+      { name: 'skills/zip-alpha/SKILL.md', data: '---\nname: zip-alpha\nstage: prd\nlicense: MIT\n---\n# Zip Alpha\nBody A' },
+      { name: 'skills/zip-beta/SKILL.md', data: '---\nname: zip-beta\nstage: review\nlicense: Apache-2.0\n---\n# Zip Beta\nBody B' },
+      { name: '../evil/SKILL.md', data: '# Should be ignored by traversal filter' },
+    ]);
+
+    const zipRes = await app.inject({
+      method: 'POST',
+      url: '/api/skills/import-zip',
+      payload: { filename: 'test-pack.zip', zipBase64: zipBuf.toString('base64') },
+    });
+    assert.equal(zipRes.statusCode, 201);
+    const zipBody = zipRes.json();
+    assert.equal(zipBody.installedCount, 2);
+    assert.equal(zipBody.skippedCount, 0);
+
+    // Re-importing same ZIP without overwrite skips both cleanly
+    const zipDupRes = await app.inject({
+      method: 'POST',
+      url: '/api/skills/import-zip',
+      payload: { filename: 'test-pack.zip', zipBase64: zipBuf.toString('base64'), overwrite: false },
+    });
+    assert.equal(zipDupRes.statusCode, 201);
+    assert.equal(zipDupRes.json().installedCount, 0);
+    assert.equal(zipDupRes.json().skippedCount, 2);
   } finally {
     await app.close();
   }

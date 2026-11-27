@@ -22,7 +22,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "消除通用紫蓝渐变、模板卡片感等“AI slop”，提升真实产品质感",
     "license": "MIT",
     "sourceRepo": "persim-pm/builtin",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -39,7 +39,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "按 P0-P3 分级巡检无障碍、响应性、主题色与布局溢出",
     "license": "MIT",
     "sourceRepo": "persim-pm/builtin",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/tests/oracle/workspaces/ctx-pin/.claude/skills/audit/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -56,7 +56,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "为偏平淡的营销/首页/大屏注入更强视觉层级与品牌张力",
     "license": "MIT",
     "sourceRepo": "persim-pm/builtin",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -73,7 +73,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "收敛过度花哨的阴影/渐变/动效，转向苹果式克制专业风",
     "license": "MIT",
     "sourceRepo": "persim-pm/builtin",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -88,9 +88,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "界面结构减法（impeccable simplify）",
     "stage": "prototype",
     "summary": "剥离冗余嵌套容器与干扰元素，聚焦核心用户任务",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -104,9 +104,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "信息层级与微文案清晰化（impeccable clarify）",
     "stage": "prototype",
     "summary": "优化按钮标签、空态引导、错误提示，做到“界面自己说明自己”",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -120,9 +120,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "语义色彩与对比度校准（impeccable colorize）",
     "stage": "prototype",
     "summary": "按 WCAG 校准主色/辅色/语义色对比度，避免发灰发脏",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -136,9 +136,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "克制微交互动效（impeccable animate）",
     "stage": "prototype",
     "summary": "为状态切换、弹窗、列表增删注入高性能 GPU 过渡动画",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -152,9 +152,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "核心信息提纯（impeccable distill）",
     "stage": "prototype",
     "summary": "提炼高密度数据页的视觉锚点与扫描路径",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -168,9 +168,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "恰到好处的愉悦反馈（impeccable delight）",
     "stage": "prototype",
     "summary": "在完成态、空态、里程碑节点设计克制的正向微反馈",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -184,9 +184,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "跨页视觉一致性归一化（impeccable normalize）",
     "stage": "prototype",
     "summary": "统一同端多页的间距、圆角、字号与按钮高度",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -200,9 +200,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "首次使用引导设计（impeccable onboard）",
     "stage": "prototype",
     "summary": "设计空项目/新功能的分步引导与空态转化路径",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -216,9 +216,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "字体排印与阅读节奏（impeccable typeset）",
     "stage": "prototype",
     "summary": "规范中英文混排、行高、tabular-nums 等宽数字与标题层级",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -232,9 +232,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "栅格与空间布局编排（impeccable arrange）",
     "stage": "prototype",
     "summary": "优化卡片密度、8pt 栅格对齐与非对称驾驶舱布局",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -250,7 +250,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "按 Vercel 官方 Web Interface Guidelines 逐条核查交互与无障碍",
     "license": "See source repo",
     "sourceRepo": "vercel-labs/agent-skills",
-    "sourceUrl": "https://github.com/vercel-labs/agent-skills",
+    "sourceUrl": "https://github.com/vercel-labs/agent-skills/blob/main/skills/web-design-guidelines/SKILL.md",
     "tags": [
       "prototype",
       "web",
@@ -267,7 +267,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "根据行业与品牌色自动生成成套表面色、边框、字色与状态色阶",
     "license": "See source repo",
     "sourceRepo": "anthropics/skills",
-    "sourceUrl": "https://github.com/anthropics/skills",
+    "sourceUrl": "https://github.com/anthropics/skills/blob/main/skills/theme-factory/SKILL.md",
     "tags": [
       "prototype",
       "theme",
@@ -281,7 +281,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "Tailwind v4 语义变量规范（tailwind-v4-design-tokens）",
     "stage": "prototype",
     "summary": "约束 AI 仅使用 @theme 语义变量与 OKLCH 色阶，禁用裸 hex",
-    "license": "See source repo",
+    "license": "BSD-3-Clause",
     "sourceRepo": "Lombiq/Tailwind-Agent-Skills",
     "sourceUrl": "https://github.com/Lombiq/Tailwind-Agent-Skills",
     "tags": [
@@ -299,7 +299,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "持久化设计系统真源（design-system-master-md）",
     "stage": "prototype",
     "summary": "生成 design-system/MASTER.md 及页面级覆盖规则，防跨页漂移",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "nextlevelbuilder/ui-ux-pro-max-skill",
     "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
     "tags": [
@@ -317,7 +317,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "Bento 卡片看板布局（bento-grid-dashboard）",
     "stage": "prototype",
     "summary": "将复杂运营数据组织为高可读的 Bento 栅格模块",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "nextlevelbuilder/ui-ux-pro-max-skill",
     "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
     "tags": [
@@ -405,7 +405,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "UX 界面微文案打磨（micro-copy-ux-writing）",
     "stage": "prototype",
     "summary": "将技术术语改写为自然、可操作、低焦虑的界面提示文案",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "VoltAgent/awesome-agent-skills",
     "sourceUrl": "https://github.com/VoltAgent/awesome-agent-skills",
     "tags": [
@@ -423,7 +423,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "多端响应式断点适配（responsive-breakpoint-matrix）",
     "stage": "prototype",
     "summary": "定义手机、窄窗、平板、宽屏四档断点下的栅格折行规则",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "VoltAgent/awesome-agent-skills",
     "sourceUrl": "https://github.com/VoltAgent/awesome-agent-skills",
     "tags": [
@@ -440,7 +440,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "复杂表单校验交互规范（form-validation-ux）",
     "stage": "prototype",
     "summary": "规范即时校验时机、错误锚点滚动、防重复提交与草稿自动保存",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "VoltAgent/awesome-agent-skills",
     "sourceUrl": "https://github.com/VoltAgent/awesome-agent-skills",
     "tags": [
@@ -457,7 +457,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "数据可视化图表选型（chart-data-viz-selector）",
     "stage": "prototype",
     "summary": "根据数据维度自动选择最合适图表类型与色盲友好配色",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "nextlevelbuilder/ui-ux-pro-max-skill",
     "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
     "tags": [
@@ -475,9 +475,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "设计决策说明文档（design-rationale）",
     "stage": "prototype",
     "summary": "阐述布局、信息层级与备选方案的取舍理由",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/develop-design-rationale/SKILL.md",
     "tags": [
       "prototype",
       "design",
@@ -493,7 +493,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "1 页纸梳理问题、方案、独特卖点、渠道、成本与收入结构",
     "license": "MIT",
     "sourceRepo": "persim-pm/builtin",
-    "sourceUrl": "https://github.com/phuryn/pm-skills",
+    "sourceUrl": "https://github.com/phuryn/pm-skills/blob/main/pm-product-strategy/skills/lean-canvas/SKILL.md",
     "tags": [
       "discovery",
       "lean",
@@ -560,9 +560,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "安索夫增长矩阵（ansoff-matrix）",
     "stage": "discovery",
     "summary": "评估市场渗透、产品开发、市场开发与多元化战略路径",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
-    "sourceUrl": "https://github.com/phuryn/pm-skills",
+    "sourceUrl": "https://github.com/phuryn/pm-skills/blob/main/pm-product-strategy/skills/ansoff-matrix/SKILL.md",
     "tags": [
       "discovery",
       "ansoff",
@@ -610,7 +610,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "一页纸立项提案（one-pager-pitch）",
     "stage": "discovery",
     "summary": "提炼 5 分钟能向管理层讲清的立项核心诉求与资源需求",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
     "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
     "tags": [
@@ -629,7 +629,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "按团队阶段自动推荐 RICE/ICE/Kano/MoSCoW，避免乱套框架",
     "license": "See source repo",
     "sourceRepo": "deanpeters/Product-Manager-Skills",
-    "sourceUrl": "https://github.com/deanpeters/Product-Manager-Skills",
+    "sourceUrl": "https://github.com/deanpeters/Product-Manager-Skills/blob/main/plugins/pm-develop/skills/prioritization-advisor/SKILL.md",
     "tags": [
       "discovery",
       "prioritization",
@@ -643,7 +643,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "Kano 模型需求分类（kano-model-classifier）",
     "stage": "discovery",
     "summary": "区分基本型、期望型、兴奋型与无差异需求",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
     "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
     "tags": [
@@ -660,7 +660,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "价值-成本四象限（value-effort-matrix）",
     "stage": "discovery",
     "summary": "快速识别速赢项（Quick Wins）与无底洞项",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
     "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
     "tags": [
@@ -729,7 +729,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "多端生态边界映射（platform-ecosystem-map）",
     "stage": "discovery",
     "summary": "划分小程序、App、PC 后台各自承载的业务场景与深度",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
     "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
     "tags": [
@@ -746,9 +746,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "极速立项冲刺工作流（foundation-sprint）",
     "stage": "discovery",
     "summary": "串联目标、差异化、假设与首期验证方案的 1 天冲刺法",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/_workflows/foundation-sprint.md",
     "tags": [
       "discovery",
       "foundation",
@@ -762,9 +762,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "竞品格局与机会点分析（discover-competitive-analysis）",
     "stage": "discovery",
     "summary": "结构化输出竞品功能矩阵、定价与差异化切入点",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/discover-competitive-analysis/SKILL.md",
     "tags": [
       "discovery",
       "discover",
@@ -779,9 +779,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "访谈原始记录提纯（discover-interview-synthesis）",
     "stage": "discovery",
     "summary": "从零散客户/客服录音文字中提取高频痛点与原话证据",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/discover-interview-synthesis/SKILL.md",
     "tags": [
       "discovery",
       "discover",
@@ -796,9 +796,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "干系人诉求汇总（discover-stakeholder-summary）",
     "stage": "discovery",
     "summary": "梳理老板、运营、销售、客服的真实诉求与冲突点",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/discover-stakeholder-summary/SKILL.md",
     "tags": [
       "discovery",
       "discover",
@@ -813,9 +813,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "JTBD 触发与切换分析（define-jtbd-canvas）",
     "stage": "discovery",
     "summary": "梳理触发事件、推力/拉力、焦虑与习惯阻力",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/define-jtbd-canvas/SKILL.md",
     "tags": [
       "discovery",
       "define",
@@ -830,9 +830,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "可证伪假设建模（define-hypothesis）",
     "stage": "discovery",
     "summary": "把模糊需求转成“如果我们做 X，Y 群体会提升 Z 指标”",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/define-hypothesis/SKILL.md",
     "tags": [
       "discovery",
       "define",
@@ -896,7 +896,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "前后台服务蓝图（service-blueprint）",
     "stage": "discovery",
     "summary": "串联前台用户触点、后台员工动作与底层系统支撑",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
     "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
     "tags": [
@@ -914,7 +914,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "按价值、可用性、可行性、商业可持续性识别最高危假设",
     "license": "See source repo",
     "sourceRepo": "deanpeters/Product-Manager-Skills",
-    "sourceUrl": "https://github.com/deanpeters/Product-Manager-Skills",
+    "sourceUrl": "https://github.com/deanpeters/Product-Manager-Skills/blob/main/plugins/pm-discover/skills/assumption-mapping/SKILL.md",
     "tags": [
       "discovery",
       "assumption",
@@ -928,7 +928,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "最小验证实验卡（experiment-design-card）",
     "stage": "discovery",
     "summary": "设计低成本验证方案（假门测试/原型走查）验证假设",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills",
     "tags": [
@@ -979,7 +979,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "5 天设计冲刺剧本（design-sprint-facilitator）",
     "stage": "discovery",
     "summary": "串联理解、发散、收敛、高保真原型与 5 人测试全流程",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
     "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
     "tags": [
@@ -998,7 +998,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "以挑剔的资深架构师/QA 视角红队审视 PRD，抓逻辑漏洞与歧义",
     "license": "MIT",
     "sourceRepo": "persim-pm/builtin",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/agents/pm-critic.md",
     "tags": [
       "prd",
       "pm",
@@ -1015,7 +1015,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "产出带行为契约、范围边界、数据口径与指标的工程级 PRD",
     "license": "MIT",
     "sourceRepo": "persim-pm/builtin",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/deliver-prd/SKILL.md",
     "tags": [
       "prd",
       "deliver"
@@ -1031,7 +1031,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "系统枚举网络中断、并发冲突、越权、空值、超长、撤回等场景",
     "license": "MIT",
     "sourceRepo": "persim-pm/builtin",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/deliver-edge-cases/SKILL.md",
     "tags": [
       "prd",
       "deliver",
@@ -1047,9 +1047,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "垂直可估算用户故事拆分（deliver-user-stories）",
     "stage": "prd",
     "summary": "将大需求拆分为可独立交付验收的垂直用户故事切片",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/deliver-user-stories/SKILL.md",
     "tags": [
       "prd",
       "deliver",
@@ -1064,9 +1064,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "项目不可违背宪章（speckit-constitution）",
     "stage": "prd",
     "summary": "沉淀全局架构、安全、体验底线，所有新需求不得违背",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "github/spec-kit",
-    "sourceUrl": "https://github.com/github/spec-kit",
+    "sourceUrl": "https://github.com/github/spec-kit/blob/main/presets/constitution-sync/commands/speckit.constitution.md",
     "tags": [
       "prd",
       "speckit",
@@ -1080,9 +1080,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "需求歧义结构化追问（speckit-clarify）",
     "stage": "prd",
     "summary": "扫描草案中所有模糊词（“尽快/合理/支持”），生成选择题追问",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "github/spec-kit",
-    "sourceUrl": "https://github.com/github/spec-kit",
+    "sourceUrl": "https://github.com/github/spec-kit/blob/main/templates/commands/clarify.md",
     "tags": [
       "prd",
       "speckit",
@@ -1096,9 +1096,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "跨产物漂移一致性检查（speckit-analyze）",
     "stage": "prd",
     "summary": "交叉核对立项目标、PRD、原型与任务清单是否出现需求漂移",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "github/spec-kit",
-    "sourceUrl": "https://github.com/github/spec-kit",
+    "sourceUrl": "https://github.com/github/spec-kit/blob/main/templates/commands/analyze.md",
     "tags": [
       "prd",
       "speckit",
@@ -1198,9 +1198,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "一页纸方案简报（develop-solution-brief）",
     "stage": "prd",
     "summary": "在写长 PRD 前先用 1 页纸对齐技术与业务的总体解法",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/develop-solution-brief/SKILL.md",
     "tags": [
       "prd",
       "develop",
@@ -1215,9 +1215,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "结构化方案发散（brainstorming-divergent）",
     "stage": "prd",
     "summary": "强制对同一痛点提出 3 种不同成本/体验的备选方案再收敛",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "obra/superpowers",
-    "sourceUrl": "https://github.com/obra/superpowers",
+    "sourceUrl": "https://github.com/obra/superpowers/blob/main/skills/brainstorming/SKILL.md",
     "tags": [
       "prd",
       "brainstorming",
@@ -1231,9 +1231,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "架构决策记录（ADR）（develop-adr）",
     "stage": "engineering",
     "summary": "记录关键技术选型的背景、备选方案与长期权衡",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/develop-adr/SKILL.md",
     "tags": [
       "engineering",
       "develop",
@@ -1247,9 +1247,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "技术预研 Spike 结论（develop-spike-summary）",
     "stage": "engineering",
     "summary": "规范限时技术探针的验证结论、风险与工时估算",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/develop-spike-summary/SKILL.md",
     "tags": [
       "engineering",
       "develop",
@@ -1264,9 +1264,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "规格到技术实现计划（speckit-plan）",
     "stage": "engineering",
     "summary": "从定稿 PRD 自动推导模块改动点、表结构与接口依赖",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "github/spec-kit",
-    "sourceUrl": "https://github.com/github/spec-kit",
+    "sourceUrl": "https://github.com/github/spec-kit/blob/main/presets/lean/commands/speckit.plan.md",
     "tags": [
       "engineering",
       "speckit",
@@ -1280,9 +1280,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "2~5 分钟原子任务拆解（writing-plans）",
     "stage": "engineering",
     "summary": "把大方案拆成极小、可独立验证的原子执行步骤",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "obra/superpowers",
-    "sourceUrl": "https://github.com/obra/superpowers",
+    "sourceUrl": "https://github.com/obra/superpowers/blob/main/skills/writing-plans/SKILL.md",
     "tags": [
       "engineering",
       "writing",
@@ -1296,9 +1296,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "并行分支隔离开发规范（using-git-worktrees）",
     "stage": "engineering",
     "summary": "规范多任务/多版本并行时的独立工作区隔离策略",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "obra/superpowers",
-    "sourceUrl": "https://github.com/obra/superpowers",
+    "sourceUrl": "https://github.com/obra/superpowers/blob/main/skills/using-git-worktrees/SKILL.md",
     "tags": [
       "engineering",
       "using",
@@ -1313,9 +1313,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "高质量评审反馈处理（receiving-code-review）",
     "stage": "engineering",
     "summary": "客观评估评审意见、验证假设再修复，避免盲目迎合",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "obra/superpowers",
-    "sourceUrl": "https://github.com/obra/superpowers",
+    "sourceUrl": "https://github.com/obra/superpowers/blob/main/skills/receiving-code-review/SKILL.md",
     "tags": [
       "engineering",
       "receiving",
@@ -1330,7 +1330,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "接口错误码与前端提示映射（api-error-code-contract）",
     "stage": "engineering",
     "summary": "统一后端错误码、HTTP 状态与前端用户可读提示文案",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "wshobson/agents",
     "sourceUrl": "https://github.com/wshobson/agents",
     "tags": [
@@ -1365,7 +1365,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "接口与数据向后兼容检查（backward-compat-check）",
     "stage": "engineering",
     "summary": "识别破坏性字段删除/类型变更，给出双写过渡方案",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "wshobson/agents",
     "sourceUrl": "https://github.com/wshobson/agents",
     "tags": [
@@ -1402,7 +1402,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "从性能、扩展性、安全隔离与单点故障视角审视 PRD",
     "license": "See source repo",
     "sourceRepo": "bmad-code-org/BMAD-METHOD",
-    "sourceUrl": "https://github.com/bmad-code-org/BMAD-METHOD",
+    "sourceUrl": "https://github.com/bmad-code-org/BMAD-METHOD/blob/main/skills/method/bmad-agent-architect/SKILL.md",
     "tags": [
       "engineering",
       "bmad",
@@ -1417,9 +1417,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "分支收口与合并核对（finishing-a-development-branch）",
     "stage": "engineering",
     "summary": "合并前核对测试、构建、文档、清理临时文件与回滚预案",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "obra/superpowers",
-    "sourceUrl": "https://github.com/obra/superpowers",
+    "sourceUrl": "https://github.com/obra/superpowers/blob/main/skills/finishing-a-development-branch/SKILL.md",
     "tags": [
       "engineering",
       "finishing",
@@ -1436,7 +1436,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "从 PRD 自动生成可客观验证的正常流、异常流与非功能 AC",
     "license": "MIT",
     "sourceRepo": "persim-pm/builtin",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/deliver-acceptance-criteria/SKILL.md",
     "tags": [
       "review",
       "deliver",
@@ -1454,7 +1454,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "在测试策略与报告中同步记录排期、依赖、风险与责任人",
     "license": "See source repo",
     "sourceRepo": "naodeng/awesome-qa-skills",
-    "sourceUrl": "https://github.com/naodeng/awesome-qa-skills",
+    "sourceUrl": "https://github.com/naodeng/awesome-qa-skills/blob/main/skills/en/testing-workflows/project-delivery-perspective/SKILL.md",
     "tags": [
       "review",
       "project",
@@ -1471,7 +1471,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "串联提测准入、用例执行、缺陷回归与测试总结",
     "license": "See source repo",
     "sourceRepo": "naodeng/awesome-qa-skills",
-    "sourceUrl": "https://github.com/naodeng/awesome-qa-skills",
+    "sourceUrl": "https://github.com/naodeng/awesome-qa-skills/blob/main/skills/en/testing-workflows/sprint-testing-workflow/SKILL.md",
     "tags": [
       "review",
       "sprint",
@@ -1488,7 +1488,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "定义灰度验证、核心主链路冒烟与回滚触发条件",
     "license": "See source repo",
     "sourceRepo": "naodeng/awesome-qa-skills",
-    "sourceUrl": "https://github.com/naodeng/awesome-qa-skills",
+    "sourceUrl": "https://github.com/naodeng/awesome-qa-skills/blob/main/skills/en/testing-workflows/release-testing-workflow/SKILL.md",
     "tags": [
       "review",
       "release",
@@ -1505,7 +1505,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "梳理每日阻塞 Bug、待回归项与风险同步",
     "license": "See source repo",
     "sourceRepo": "naodeng/awesome-qa-skills",
-    "sourceUrl": "https://github.com/naodeng/awesome-qa-skills",
+    "sourceUrl": "https://github.com/naodeng/awesome-qa-skills/blob/main/skills/en/testing-workflows/daily-testing-workflow/SKILL.md",
     "tags": [
       "review",
       "daily",
@@ -1522,7 +1522,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "检查测试范围是否覆盖高风险业务、权限越权与多端兼容",
     "license": "See source repo",
     "sourceRepo": "naodeng/awesome-qa-skills",
-    "sourceUrl": "https://github.com/naodeng/awesome-qa-skills",
+    "sourceUrl": "https://github.com/naodeng/awesome-qa-skills/blob/main/skills/en/testing-types/test-strategy-review/SKILL.md",
     "tags": [
       "review",
       "test",
@@ -1553,7 +1553,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "隐私脱敏与越权自检（security-privacy-audit）",
     "stage": "review",
     "summary": "检查手机号/身份证脱敏、水平越权、客户外链隔离",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "wshobson/agents",
     "sourceUrl": "https://github.com/wshobson/agents",
     "tags": [
@@ -1605,7 +1605,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "直接根据 PRD 主流程生成 Playwright 端到端测试草案",
     "license": "See source repo",
     "sourceRepo": "bmad-code-org/BMAD-METHOD",
-    "sourceUrl": "https://github.com/bmad-code-org/BMAD-METHOD",
+    "sourceUrl": "https://github.com/bmad-code-org/BMAD-METHOD/blob/main/skills/method/bmad-qa-generate-e2e-tests/SKILL.md",
     "tags": [
       "review",
       "bmad",
@@ -1640,7 +1640,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "将技术变更翻译成用户收益、入口路径与影响角色",
     "license": "MIT",
     "sourceRepo": "persim-pm/builtin",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/deliver-release-notes/SKILL.md",
     "tags": [
       "delivery",
       "deliver",
@@ -1656,9 +1656,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "跨部门上线准备清单（deliver-launch-checklist）",
     "stage": "delivery",
     "summary": "协调研发、测试、运营、客服、培训与应急预案就绪度",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
-    "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
+    "sourceUrl": "https://github.com/product-on-purpose/pm-skills/blob/main/skills/deliver-launch-checklist/SKILL.md",
     "tags": [
       "delivery",
       "deliver",
@@ -1729,7 +1729,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "规范封面、目录、页眉页脚、图注同页与分页防截断",
     "license": "See source repo",
     "sourceRepo": "anthropics/skills",
-    "sourceUrl": "https://github.com/anthropics/skills",
+    "sourceUrl": "https://github.com/anthropics/skills/blob/main/skills/pdf/SKILL.md",
     "tags": [
       "delivery",
       "pdf"
@@ -1744,7 +1744,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "summary": "生成带公式、筛选与条件格式的需求/验收/排期 Excel 表",
     "license": "See source repo",
     "sourceRepo": "anthropics/skills",
-    "sourceUrl": "https://github.com/anthropics/skills",
+    "sourceUrl": "https://github.com/anthropics/skills/blob/main/skills/xlsx/SKILL.md",
     "tags": [
       "delivery",
       "xlsx"
@@ -1757,7 +1757,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "系统内更新弹窗微文案（in-app-announcement-copy）",
     "stage": "delivery",
     "summary": "撰写 50 字内高点击率的系统内新功能引导浮层文案",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "coreyhaines31/marketingskills",
     "sourceUrl": "https://github.com/coreyhaines31/marketingskills",
     "tags": [
@@ -1775,7 +1775,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "客户邮件版发版月报（customer-email-changelog）",
     "stage": "delivery",
     "summary": "面向 ToB 客户管理层汇总月度/季度交付价值与里程碑",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills",
     "tags": [
@@ -1792,7 +1792,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "应急回滚操作手册（rollback-runbook-writer）",
     "stage": "delivery",
     "summary": "写明发版异常判定指标、回滚步骤、数据补偿与通知口径",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "wshobson/agents",
     "sourceUrl": "https://github.com/wshobson/agents",
     "tags": [
@@ -1809,7 +1809,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "帮助中心标准词条写作（help-center-article-seo）",
     "stage": "delivery",
     "summary": "按“标题即问题 + 3 步解法 + 关联词条”生成知识库文章",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "VoltAgent/awesome-agent-skills",
     "sourceUrl": "https://github.com/VoltAgent/awesome-agent-skills",
     "tags": [
@@ -1827,7 +1827,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "产品演示动线与口播稿（demo-script-storyboard）",
     "stage": "delivery",
     "summary": "按“痛点引入 → 关键页面演示 → 价值总结”串联演示脚本",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "product-on-purpose/pm-skills",
     "sourceUrl": "https://github.com/product-on-purpose/pm-skills",
     "tags": [
@@ -1878,7 +1878,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "产品战略画布（product-strategy）",
     "stage": "discovery",
     "summary": "用九个部分描述愿景、目标客户、取胜方式和防御能力。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-product-strategy/skills/product-strategy",
     "tags": [
@@ -1894,7 +1894,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "商业模式画布（business-model）",
     "stage": "discovery",
     "summary": "用九宫格梳理客户、价值、渠道、伙伴、收入和成本。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-product-strategy/skills/business-model",
     "tags": [
@@ -1910,7 +1910,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "价值主张（value-proposition）",
     "stage": "discovery",
     "summary": "按用户任务、使用前后变化和替代方案表达产品价值。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-product-strategy/skills/value-proposition",
     "tags": [
@@ -1926,7 +1926,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "市场规模估算（market-sizing）",
     "stage": "discovery",
     "summary": "用自上而下、自下而上的估算比较 TAM、SAM、SOM。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-market-research/skills/market-sizing",
     "tags": [
@@ -1942,7 +1942,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "定价策略（pricing-strategy）",
     "stage": "discovery",
     "summary": "对照付费意愿、竞品和价格弹性推导定价方案。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-product-strategy/skills/pricing-strategy",
     "tags": [
@@ -1958,7 +1958,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "波特五力（porters-five-forces）",
     "stage": "discovery",
     "summary": "分析行业竞争、买卖双方议价权、替代品和进入者。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-product-strategy/skills/porters-five-forces",
     "tags": [
@@ -1992,7 +1992,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "北极星指标与指标树（metrics-dashboard）",
     "stage": "discovery",
     "summary": "设计北极星、输入指标及告警阈值。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-product-discovery/skills/metrics-dashboard",
     "tags": [
@@ -2008,7 +2008,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "目标与关键结果（brainstorm-okrs）",
     "stage": "discovery",
     "summary": "把上层目标转成团队可衡量的关键结果。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/brainstorm-okrs",
     "tags": [
@@ -2024,7 +2024,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "成果路线图（outcome-roadmap）",
     "stage": "discovery",
     "summary": "把功能排期改写成分阶段要实现的用户或业务结果。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/outcome-roadmap",
     "tags": [
@@ -2040,7 +2040,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "优先级方法选型（prioritization-frameworks）",
     "stage": "discovery",
     "summary": "比较 RICE、MoSCoW、Kano 等方法及适用条件。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/prioritization-frameworks",
     "tags": [
@@ -2073,7 +2073,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "竞品横向分析（competitor-analysis）",
     "stage": "discovery",
     "summary": "比较多个竞品的强弱项、定位和差异化机会。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-market-research/skills/competitor-analysis",
     "tags": [
@@ -2089,7 +2089,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "单品深度拆解（competitive-teardown）",
     "stage": "discovery",
     "summary": "从定价、评价、体验等多个维度拆解一个竞争对手。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "alirezarezvani/claude-skills",
     "sourceUrl": "https://github.com/alirezarezvani/claude-skills/blob/main/product-team/skills/competitive-teardown/SKILL.md",
     "tags": [
@@ -2122,7 +2122,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "市场细分（market-segments）",
     "stage": "discovery",
     "summary": "按特征、待完成任务和产品适配度划分潜在客群。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-market-research/skills/market-segments",
     "tags": [
@@ -2138,7 +2138,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "用户画像（user-personas）",
     "stage": "discovery",
     "summary": "从研究数据提炼角色、目标、行为和痛点。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-market-research/skills/user-personas",
     "tags": [
@@ -2172,7 +2172,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "用户访谈提纲（interview-script）",
     "stage": "discovery",
     "summary": "围绕近期真实经历和 JTBD 设计访谈追问。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-product-discovery/skills/interview-script",
     "tags": [
@@ -2188,7 +2188,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "访谈纪要提炼（summarize-interview）",
     "stage": "discovery",
     "summary": "从访谈记录整理任务、满意度信号和后续行动。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-product-discovery/skills/summarize-interview",
     "tags": [
@@ -2204,7 +2204,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "调研问卷设计（survey-design）",
     "stage": "discovery",
     "summary": "从待决策问题出发编写问卷，考虑偏差、试填和样本。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/blob/main/pm-market-research/skills/survey-design/SKILL.md",
     "tags": [
@@ -2236,7 +2236,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "功能诉求归并（analyze-feature-requests）",
     "stage": "discovery",
     "summary": "把零散功能请求按主题、需求和战略关联归类。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-product-discovery/skills/analyze-feature-requests",
     "tags": [
@@ -2253,7 +2253,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "用户旅程图（customer-journey-map）",
     "stage": "discovery",
     "summary": "按阶段整理触点、行为、情绪和痛点。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-market-research/skills/customer-journey-map",
     "tags": [
@@ -2270,7 +2270,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "OST 机会解决方案树（opportunity-solution-tree）",
     "stage": "discovery",
     "summary": "将目标结果连接到机会、候选方案和验证实验。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-product-discovery/skills/opportunity-solution-tree",
     "tags": [
@@ -2287,7 +2287,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "假设验证排序（prioritize-assumptions）",
     "stage": "discovery",
     "summary": "按影响和风险给假设排序，并提出验证办法。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-product-discovery/skills/prioritize-assumptions",
     "tags": [
@@ -2303,7 +2303,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "PRD 起草（create-prd）",
     "stage": "prd",
     "summary": "把功能想法或问题整理成结构化产品需求文档。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/create-prd",
     "tags": [
@@ -2334,7 +2334,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "用户故事（user-stories）",
     "stage": "prd",
     "summary": "用 3C 和 INVEST 编写可讨论、可拆分、可测试的故事。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/user-stories",
     "tags": [
@@ -2463,7 +2463,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "产品埋点设计与审计（analytics）",
     "stage": "prd",
     "summary": "规划或核查事件追踪、指标口径和采集质量。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "coreyhaines31/marketingskills",
     "sourceUrl": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/analytics",
     "tags": [
@@ -2511,7 +2511,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "Why–What–Acceptance 需求条目（wwas）",
     "stage": "prd",
     "summary": "将待办写成原因、交付内容和接受条件三个部分。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/wwas",
     "tags": [
@@ -2526,7 +2526,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "界面设计知识库（ui-ux-pro-max）",
     "stage": "prototype",
     "summary": "检索适合 Web、移动端、桌面端的布局、字体、配色和交互指导。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "nextlevelbuilder/ui-ux-pro-max-skill",
     "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/SKILL.md",
     "tags": [
@@ -2694,9 +2694,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "跨设备适配工作流（impeccable adapt）",
     "stage": "prototype",
     "summary": "面向屏幕尺寸和设备输入方式调整界面。",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable#readme",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -2710,9 +2710,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "界面边界加固工作流（impeccable harden）",
     "stage": "prototype",
     "summary": "处理长文案、溢出、错误反馈和国际化等边缘情况。",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable#readme",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -2726,9 +2726,9 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "视觉与体验走查工作流（impeccable critique）",
     "stage": "prototype",
     "summary": "对现有界面的层级、布局和体验给出有依据的评价。",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "pbakaus/impeccable",
-    "sourceUrl": "https://github.com/pbakaus/impeccable#readme",
+    "sourceUrl": "https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/SKILL.md",
     "tags": [
       "prototype",
       "impeccable",
@@ -2742,7 +2742,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "无障碍测试规则（Playwright Accessibility Testing）",
     "stage": "prototype",
     "summary": "指导用 Playwright 编写无障碍检查。",
-    "license": "See source repo",
+    "license": "CC0-1.0",
     "sourceRepo": "PatrickJS/awesome-cursorrules",
     "sourceUrl": "https://github.com/PatrickJS/awesome-cursorrules/blob/main/rules/playwright-accessibility-testing-cursorrules-prompt-file.mdc",
     "tags": [
@@ -2825,7 +2825,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "架构决策记录（architecture-decision-records）",
     "stage": "engineering",
     "summary": "用 ADR 保存一个重要选择的背景、备选项和代价。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "wshobson/agents",
     "sourceUrl": "https://github.com/wshobson/agents/blob/main/plugins/documentation-generation/skills/architecture-decision-records/SKILL.md",
     "tags": [
@@ -2859,7 +2859,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "实现任务分解（speckit-tasks）",
     "stage": "engineering",
     "summary": "根据规格与技术计划生成带依赖顺序的实施任务。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "github/spec-kit",
     "sourceUrl": "https://github.com/github/spec-kit/blob/main/templates/commands/tasks.md",
     "tags": [
@@ -2892,7 +2892,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "技术评审准备（requesting-code-review）",
     "stage": "engineering",
     "summary": "带着规格、改动范围和实现背景发起代码评审。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "obra/superpowers",
     "sourceUrl": "https://github.com/obra/superpowers/tree/main/skills/requesting-code-review",
     "tags": [
@@ -2925,7 +2925,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "系统化联调排查（systematic-debugging）",
     "stage": "engineering",
     "summary": "从复现和证据入手定位根因，再验证修复。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "obra/superpowers",
     "sourceUrl": "https://github.com/obra/superpowers/tree/main/skills/systematic-debugging",
     "tags": [
@@ -2941,7 +2941,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "接口验证规则（Playwright API Testing）",
     "stage": "engineering",
     "summary": "指导编写对 API 请求、响应及断言的测试。",
-    "license": "See source repo",
+    "license": "CC0-1.0",
     "sourceRepo": "PatrickJS/awesome-cursorrules",
     "sourceUrl": "https://github.com/PatrickJS/awesome-cursorrules/blob/main/rules/playwright-api-testing-cursorrules-prompt-file.mdc",
     "tags": [
@@ -2991,7 +2991,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "业务测试场景（test-scenarios）",
     "stage": "review",
     "summary": "从用户故事推导正常、边界、异常场景。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/test-scenarios",
     "tags": [
@@ -3007,7 +3007,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "仿真测试数据（dummy-dataset）",
     "stage": "review",
     "summary": "生成符合给定结构的 CSV、JSON、SQL 等假数据。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/dummy-dataset",
     "tags": [
@@ -3125,7 +3125,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "人工 UAT 工作流（verify-work）",
     "stage": "review",
     "summary": "生成 UAT 脚本，逐项记录使用者观察到的结果和问题。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "gsd-build/get-shit-done",
     "sourceUrl": "https://github.com/gsd-build/get-shit-done/blob/main/get-shit-done/workflows/verify-work.md",
     "tags": [
@@ -3141,7 +3141,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "测试驱动修复（test-driven-development）",
     "stage": "review",
     "summary": "先用失败测试锁定行为，再实现并验证通过。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "obra/superpowers",
     "sourceUrl": "https://github.com/obra/superpowers/tree/main/skills/test-driven-development",
     "tags": [
@@ -3158,7 +3158,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "截图基线回归（pixel-perfect）",
     "stage": "review",
     "summary": "用 Playwright 将同状态截图与视觉基线逐像素比较。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "maxrihter/claude-skill-visual-regression",
     "sourceUrl": "https://github.com/maxrihter/claude-skill-visual-regression/blob/main/SKILL.md",
     "tags": [
@@ -3190,7 +3190,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "缺陷报告规则（QA Bug Report）",
     "stage": "review",
     "summary": "用统一结构记录环境、复现步骤、期望与实际行为。",
-    "license": "See source repo",
+    "license": "CC0-1.0",
     "sourceRepo": "PatrickJS/awesome-cursorrules",
     "sourceUrl": "https://github.com/PatrickJS/awesome-cursorrules/blob/main/rules/qa-bug-report-cursorrules-prompt-file.mdc",
     "tags": [
@@ -3207,7 +3207,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "完成前证据核对（verification-before-completion）",
     "stage": "review",
     "summary": "要求完成声明有当次执行的验证结果支撑。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "obra/superpowers",
     "sourceUrl": "https://github.com/obra/superpowers/tree/main/skills/verification-before-completion",
     "tags": [
@@ -3224,7 +3224,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "用户版发布说明（release-notes）",
     "stage": "delivery",
     "summary": "将工单、PRD 和变更记录改写为用户可读的版本说明。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/release-notes",
     "tags": [
@@ -3256,7 +3256,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "GTM 上市策略（gtm-strategy）",
     "stage": "delivery",
     "summary": "把目标市场、渠道、信息、指标和发布计划连起来。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-go-to-market/skills/gtm-strategy",
     "tags": [
@@ -3272,7 +3272,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "上线准备清单（launch）",
     "stage": "delivery",
     "summary": "规划内测、早期用户、公告时机和正式发布检查。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "coreyhaines31/marketingskills",
     "sourceUrl": "https://github.com/coreyhaines31/marketingskills/blob/main/skills/launch/SKILL.md",
     "tags": [
@@ -3287,7 +3287,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "首发客户选择（beachhead-segment）",
     "stage": "delivery",
     "summary": "选择最有机会验证产品价值的首批细分客户。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-go-to-market/skills/beachhead-segment",
     "tags": [
@@ -3303,7 +3303,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "销售竞品对战卡（competitive-battlecard）",
     "stage": "delivery",
     "summary": "生成面向销售的差异点、异议回应及应对策略。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-go-to-market/skills/competitive-battlecard",
     "tags": [
@@ -3335,7 +3335,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "操作指南与参考手册（technical-documentation）",
     "stage": "delivery",
     "summary": "按读者任务编写入门指南、操作步骤和参考说明。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "wondelai/skills",
     "sourceUrl": "https://github.com/wondelai/skills/blob/main/plugins/wondelai-skills/skills/technical-documentation/SKILL.md",
     "tags": [
@@ -3351,7 +3351,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "业务 SOP（process-doc）",
     "stage": "delivery",
     "summary": "将实际业务流程整理成 SOP、流程图和职责分工表。",
-    "license": "See source repo",
+    "license": "Apache-2.0",
     "sourceRepo": "anthropics/knowledge-work-plugins",
     "sourceUrl": "https://github.com/anthropics/knowledge-work-plugins/blob/main/operations/skills/process-doc/SKILL.md",
     "tags": [
@@ -3430,7 +3430,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "市场进入方式选择（gtm-motions）",
     "stage": "delivery",
     "summary": "比较产品驱动、销售驱动等获客和交付方式。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-go-to-market/skills/gtm-motions",
     "tags": [
@@ -3446,7 +3446,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "迭代与版本规划（sprint-plan）",
     "stage": "delivery",
     "summary": "结合容量、候选故事、依赖和风险规划 Sprint。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/sprint-plan",
     "tags": [
@@ -3462,7 +3462,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "迭代复盘（retro）",
     "stage": "delivery",
     "summary": "引导团队回顾本次迭代并形成改进行动。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/retro",
     "tags": [
@@ -3477,7 +3477,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "事前风险推演（pre-mortem）",
     "stage": "delivery",
     "summary": "假设项目已经失败，倒推出重要风险和预警信号。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/pre-mortem",
     "tags": [
@@ -3493,7 +3493,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "事故复盘（postmortem-writing）",
     "stage": "delivery",
     "summary": "按无责复盘方式记录影响、时间线、成因和整改项。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "wshobson/agents",
     "sourceUrl": "https://github.com/wshobson/agents/tree/main/plugins/incident-response/skills/postmortem-writing",
     "tags": [
@@ -3509,7 +3509,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "干系人沟通地图（stakeholder-map）",
     "stage": "delivery",
     "summary": "按影响力和关注程度设计沟通策略。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/stakeholder-map",
     "tags": [
@@ -3525,7 +3525,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "会议决议提炼（summarize-meeting）",
     "stage": "delivery",
     "summary": "从会议记录提取决定、待办和未解决问题。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills/summarize-meeting",
     "tags": [
@@ -3557,7 +3557,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "同期群分析（cohort-analysis）",
     "stage": "delivery",
     "summary": "比较不同批次用户的留存、采用和参与度变化。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-data-analytics/skills/cohort-analysis",
     "tags": [
@@ -3573,7 +3573,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "指标查询草拟（sql-queries）",
     "stage": "delivery",
     "summary": "将业务问题转成指定数据库方言的 SQL。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-data-analytics/skills/sql-queries",
     "tags": [
@@ -3589,7 +3589,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "A/B 实验结果分析（ab-test-analysis）",
     "stage": "delivery",
     "summary": "检查样本量、统计结果，并给出继续、停止或发布建议。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-data-analytics/skills/ab-test-analysis",
     "tags": [
@@ -3606,7 +3606,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "A/B 实验设计（ab-testing）",
     "stage": "delivery",
     "summary": "规划假设、分组、指标和停止规则，也支持解读实验。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "coreyhaines31/marketingskills",
     "sourceUrl": "https://github.com/coreyhaines31/marketingskills/tree/main/skills/ab-testing",
     "tags": [
@@ -3622,7 +3622,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "增长循环设计（growth-loops）",
     "stage": "delivery",
     "summary": "描述一个用户行为如何带来下一轮获客或使用。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "phuryn/pm-skills",
     "sourceUrl": "https://github.com/phuryn/pm-skills/tree/main/pm-go-to-market/skills/growth-loops",
     "tags": [
@@ -3638,7 +3638,7 @@ export const CURATED_SKILLS_CATALOG: CuratedSkillEntry[] = [
     "title": "流失预防（churn-prevention）",
     "stage": "delivery",
     "summary": "分析取消原因、挽留方案和续费失败恢复。",
-    "license": "See source repo",
+    "license": "MIT",
     "sourceRepo": "coreyhaines31/marketingskills",
     "sourceUrl": "https://github.com/coreyhaines31/marketingskills/blob/main/skills/churn-prevention/SKILL.md",
     "tags": [

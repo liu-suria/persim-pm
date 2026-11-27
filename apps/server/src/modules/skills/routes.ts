@@ -7,121 +7,21 @@ import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
 import { snapshotRuleVersion } from '../knowledge/knowledge-service.js';
 import { CURATED_SKILLS_CATALOG, type CuratedSkillEntry } from './catalog-index.js';
+import {
+  GithubRateLimitError,
+  MAX_REPO_SCAN_SKILLS,
+  MAX_SKILL_MD_BYTES,
+  fetchGithubSkillMarkdown,
+  resolveAllowedGithubRawUrls,
+  runWithGlobalGithubConcurrency,
+  scanGithubRepoSkills,
+} from './github-importer.js';
+import { MAX_ZIP_UPLOAD_BYTES, extractSkillFilesFromZip } from './zip-importer.js';
 
-const MAX_SKILL_MD_BYTES = 128 * 1024;
-const ALLOWED_GITHUB_HOSTS = new Set(['github.com', 'raw.githubusercontent.com']);
+export { resolveAllowedGithubRawUrls };
 
-/**
- * Convert a verified GitHub file or skill-directory URL into candidate raw.githubusercontent.com URLs.
- * Rejects non-HTTPS, non-GitHub hosts, dot-segments, and generic repo-root URLs (no README fallback).
- */
-export function resolveAllowedGithubRawUrls(rawUrl: string): string[] {
-  const trimmed = rawUrl.trim();
-  if (!trimmed || /%2f|%5c|\\/i.test(trimmed)) return [];
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return [];
-  }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return [];
-  const host = parsed.hostname.toLowerCase();
-  if (!ALLOWED_GITHUB_HOSTS.has(host)) return [];
-
-  const rawSegs = parsed.pathname.split('/').filter(Boolean);
-  if (rawSegs.some((s) => s === '.' || s === '..')) return [];
-
-  if (host === 'raw.githubusercontent.com') {
-    if (rawSegs.length < 4) return [];
-    return [`https://raw.githubusercontent.com/${rawSegs.join('/')}`];
-  }
-
-  // github.com/<owner>/<repo>/(blob|tree)/<ref>/<path...>
-  if (rawSegs.length < 5) return [];
-  const [owner, repo, mode, ref, ...rest] = rawSegs;
-  const cleanRepo = repo!.replace(/\.git$/i, '');
-  if (!ref || rest.length === 0) return [];
-  const subPath = rest.join('/');
-  if (mode === 'blob') {
-    return [`https://raw.githubusercontent.com/${owner}/${cleanRepo}/${ref}/${subPath}`];
-  }
-  if (mode === 'tree') {
-    return [`https://raw.githubusercontent.com/${owner}/${cleanRepo}/${ref}/${subPath}/SKILL.md`];
-  }
-  return [];
-}
-
-async function readResponseWithByteLimit(res: Response, maxBytes: number): Promise<string> {
-  if (!res.body) return '';
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        total += value.byteLength;
-        if (total > maxBytes) {
-          await reader.cancel().catch(() => {});
-          throw new Error('远程 SKILL.md 体积超过 128 KB 上限');
-        }
-        chunks.push(value);
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
-}
-
-async function fetchGithubSkillMarkdown(candidateUrls: string[]): Promise<{ markdown: string; fetchedUrl: string }> {
-  const deadline = Date.now() + 10000;
-  let lastError = '无法从 GitHub 拉取该技能文件';
-  for (const url of candidateUrls) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      lastError = '拉取超时（10s）';
-      break;
-    }
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'raw.githubusercontent.com') {
-      continue;
-    }
-    try {
-      const res = await fetch(url, {
-        method: 'GET',
-        redirect: 'manual',
-        signal: AbortSignal.timeout(remaining),
-        headers: { 'User-Agent': 'persim-pm-skill-installer/1.0' },
-      });
-      if (res.status >= 300 && res.status < 400) {
-        await res.body?.cancel().catch(() => {});
-        lastError = '源地址发生跨站重定向，已拒绝拉取';
-        continue;
-      }
-      if (!res.ok) {
-        await res.body?.cancel().catch(() => {});
-        lastError = `GitHub 返回状态码 ${res.status}`;
-        continue;
-      }
-      const cl = Number(res.headers.get('content-length') ?? 0);
-      if (Number.isFinite(cl) && cl > MAX_SKILL_MD_BYTES) {
-        await res.body?.cancel().catch(() => {});
-        throw new Error('远程 SKILL.md 体积超过 128 KB 上限');
-      }
-      const text = await readResponseWithByteLimit(res, MAX_SKILL_MD_BYTES);
-      if (!text.trim()) {
-        lastError = '远程文件内容为空';
-        continue;
-      }
-      return { markdown: text, fetchedUrl: url };
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err);
-    }
-  }
-  throw new Error(lastError);
-}
+const MAX_ZIP_BASE64_LENGTH = Math.ceil((MAX_ZIP_UPLOAD_BYTES * 4) / 3) + 4;
+const STRICT_BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 interface ParsedSkillMarkdown {
   slug: string;
@@ -181,6 +81,17 @@ export function parseSkillMarkdown(markdown: string, fallbackSlug?: string): Par
   return { slug, title, description, stage, license, tags, body: trimmed };
 }
 
+function extractOwnerRepoFromRawUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    const segs = parsed.pathname.split('/').filter(Boolean);
+    if (segs.length >= 2) return `${segs[0]}/${segs[1]}`;
+  } catch {
+    // ignore
+  }
+  return 'github-repo';
+}
+
 function upsertSkillRuleInTx(
   db: DatabaseSync,
   params: {
@@ -215,7 +126,6 @@ function upsertSkillRuleInTx(
         throw new Error('目标规则非全局作用域，拒绝覆盖');
       }
       if (params.preserveCustomIfInstalled) {
-        // Only ensure it is enabled without overwriting user-customized content
         db.prepare('UPDATE knowledge_rules SET enabled = 1, updated_at = ? WHERE id = ?').run(now, ruleId);
         return { ruleId, slug: params.slug, title: prevRule.title, updatedAt: now };
       }
@@ -281,13 +191,6 @@ function upsertSkillRuleInTx(
   return { ruleId, slug: params.slug, title: params.title, updatedAt: now };
 }
 
-function upsertSkillRule(
-  db: DatabaseSync,
-  params: Parameters<typeof upsertSkillRuleInTx>[1]
-) {
-  return runTransaction(db, () => upsertSkillRuleInTx(db, params));
-}
-
 export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { q?: string; stage?: string } }>('/api/skills/catalog', async (request) => {
     const q = (request.query.q ?? '').trim().toLowerCase();
@@ -310,8 +213,13 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
     });
 
     const bundledCount = CURATED_SKILLS_CATALOG.filter((i) => i.bundledBody).length;
+    const remoteInstallableCount = CURATED_SKILLS_CATALOG.filter(
+      (i) => !i.bundledBody && resolveAllowedGithubRawUrls(i.sourceUrl).length > 0
+    ).length;
+
     return {
       bundledCount,
+      remoteInstallableCount,
       catalogCount: CURATED_SKILLS_CATALOG.length,
       items: filtered.map((item) => {
         const inst = installedBySlug.get(item.slug);
@@ -344,28 +252,31 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
     );
     if (!entry) return reply.code(404).send({ error: '未找到对应的技能条目' });
     if (!entry.bundledBody || !entry.body) {
-      return reply.code(400).send({ error: '该技能为生态索引条目，请通过 SKILL.md 导入方式安装' });
+      return reply.code(400).send({ error: '该技能为生态索引条目，请通过远程拉取或 SKILL.md 导入方式安装' });
     }
     const actor = workbenchActor(request);
-    const result = upsertSkillRule(app.db, {
-      slug: entry.slug,
-      title: entry.title,
-      content: entry.body,
-      sourceRepo: entry.sourceRepo,
-      sourceUrl: entry.sourceUrl,
-      license: entry.license,
-      triggerStage: entry.stage,
-      tags: entry.tags,
-      author: actor,
-      reason: 'install_builtin_skill',
-    });
-    logAudit(app.db, {
-      projectId: null,
-      actor,
-      action: 'skills.install_builtin',
-      entityType: 'knowledge_rule',
-      entityId: result.ruleId,
-      payload: { slug: entry.slug },
+    const result = runTransaction(app.db, () => {
+      const res = upsertSkillRuleInTx(app.db, {
+        slug: entry.slug,
+        title: entry.title,
+        content: entry.body!,
+        sourceRepo: entry.sourceRepo,
+        sourceUrl: entry.sourceUrl,
+        license: entry.license,
+        triggerStage: entry.stage,
+        tags: entry.tags,
+        author: actor,
+        reason: 'install_builtin_skill',
+      });
+      logAudit(app.db, {
+        projectId: null,
+        actor,
+        action: 'skills.install_builtin',
+        entityType: 'knowledge_rule',
+        entityId: res.ruleId,
+        payload: { slug: entry.slug },
+      });
+      return res;
     });
     return { ok: true, ...result };
   });
@@ -376,7 +287,6 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
     }
     const actor = workbenchActor(request);
     const bundled = CURATED_SKILLS_CATALOG.filter((i) => i.bundledBody && i.body);
-    // Single atomic transaction for all bundled skills + batch audit log; preserves customized bodies.
     const installed = runTransaction(app.db, () => {
       const out: Array<{ ruleId: string; slug: string; title: string }> = [];
       for (const entry of bundled) {
@@ -401,7 +311,7 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
         action: 'skills.install_all_builtin',
         entityType: 'knowledge_rule',
         entityId: 'builtin-batch',
-        payload: { count: out.length },
+        payload: { count: out.length, ruleIds: out.map((x) => x.ruleId) },
       });
       return out;
     });
@@ -416,40 +326,465 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
     if (!entry) return reply.code(404).send({ error: '未找到对应的技能条目' });
     const candidates = resolveAllowedGithubRawUrls(entry.sourceUrl);
     if (candidates.length === 0) {
-      return reply.code(400).send({ error: '该条目的来源地址不是受支持的 GitHub 链接，请使用手动 SKILL.md 导入' });
+      return reply.code(400).send({ error: '该条目的来源地址不是受支持的精确 GitHub 技能路径，请使用整库扫描或离线 ZIP 导入' });
     }
     let fetched: { markdown: string; fetchedUrl: string };
     try {
       fetched = await fetchGithubSkillMarkdown(candidates);
     } catch (err) {
       return reply.code(502).send({
-        error: `在线拉取失败（${err instanceof Error ? err.message : '网络错误'}），请点击「导入 SKILL.md」手动粘贴`,
+        error: `在线拉取失败（${err instanceof Error ? err.message : '网络错误'}），可改用离线 ZIP 批量导入`,
       });
     }
     const parsed = parseSkillMarkdown(fetched.markdown, entry.slug);
     const actor = workbenchActor(request);
-    const result = upsertSkillRule(app.db, {
-      slug: entry.slug,
-      title: entry.title || parsed.title,
-      content: parsed.body,
-      sourceRepo: entry.sourceRepo,
-      sourceUrl: fetched.fetchedUrl,
-      license: parsed.license !== 'Unknown' ? parsed.license : entry.license,
-      triggerStage: entry.stage,
-      tags: entry.tags,
-      author: actor,
-      reason: 'install_remote_skill',
-    });
-    logAudit(app.db, {
-      projectId: null,
-      actor,
-      action: 'skills.install_remote',
-      entityType: 'knowledge_rule',
-      entityId: result.ruleId,
-      payload: { slug: entry.slug, fetchedUrl: fetched.fetchedUrl },
+    const result = runTransaction(app.db, () => {
+      const res = upsertSkillRuleInTx(app.db, {
+        slug: entry.slug,
+        title: entry.title || parsed.title,
+        content: parsed.body,
+        sourceRepo: entry.sourceRepo,
+        sourceUrl: fetched.fetchedUrl,
+        license: parsed.license !== 'Unknown' ? parsed.license : entry.license,
+        triggerStage: entry.stage,
+        tags: entry.tags,
+        author: actor,
+        reason: 'install_remote_skill',
+      });
+      logAudit(app.db, {
+        projectId: null,
+        actor,
+        action: 'skills.install_remote',
+        entityType: 'knowledge_rule',
+        entityId: res.ruleId,
+        payload: { slug: entry.slug, fetchedUrl: fetched.fetchedUrl },
+      });
+      return res;
     });
     return { ok: true, ...result, fetchedUrl: fetched.fetchedUrl };
   });
+
+  app.post<{ Body: { slugs?: string[]; installAllRemote?: boolean; preserveExisting?: boolean } }>(
+    '/api/skills/batch-install-remote',
+    async (request, reply) => {
+      if (request.workbenchProjectScope) {
+        return reply.code(403).send({ error: '项目受限账号无权修改全局技能库' });
+      }
+      const preserveExisting = request.body?.preserveExisting !== false;
+      const installAllRemote = request.body?.installAllRemote === true;
+      const requestedSlugs = Array.isArray(request.body?.slugs)
+        ? [...new Set(request.body.slugs.map((s) => String(s).trim()).filter(Boolean))]
+        : [];
+
+      const targets: CuratedSkillEntry[] = installAllRemote
+        ? CURATED_SKILLS_CATALOG.filter((item) => item.bundledBody || resolveAllowedGithubRawUrls(item.sourceUrl).length > 0)
+        : requestedSlugs
+            .map((slug) => CURATED_SKILLS_CATALOG.find((i) => i.slug === slug))
+            .filter((i): i is CuratedSkillEntry => Boolean(i));
+
+      if (targets.length === 0) {
+        return reply.code(400).send({ error: '未选中任何可安装的技能条目' });
+      }
+      if (targets.length > 250) {
+        return reply.code(400).send({ error: '单次批量安装最多支持 250 套技能' });
+      }
+
+      const installedRows = app.db.prepare('SELECT slug FROM skill_metadata').all() as Array<{ slug: string }>;
+      const installedSet = new Set(installedRows.map((r) => r.slug));
+
+      const skipped: Array<{ slug: string; title: string; reason: string }> = [];
+      const failed: Array<{ slug: string; title: string; error: string }> = [];
+      const toFetch: CuratedSkillEntry[] = [];
+      const bundledToInstall: CuratedSkillEntry[] = [];
+
+      for (const entry of targets) {
+        if (preserveExisting && installedSet.has(entry.slug)) {
+          skipped.push({ slug: entry.slug, title: entry.title, reason: '已安装（保留当前配置）' });
+          continue;
+        }
+        if (entry.bundledBody && entry.body) {
+          bundledToInstall.push(entry);
+          continue;
+        }
+        const candidates = resolveAllowedGithubRawUrls(entry.sourceUrl);
+        if (candidates.length === 0) {
+          failed.push({ slug: entry.slug, title: entry.title, error: '源地址缺少精确文件路径' });
+          continue;
+        }
+        toFetch.push(entry);
+      }
+
+      const reqAbort = new AbortController();
+      request.raw.once('close', () => {
+        if (!reply.raw.writableEnded) reqAbort.abort();
+      });
+
+      const batchExec = await runWithGlobalGithubConcurrency(toFetch, 45000, reqAbort.signal, async (entry, signal) => {
+        try {
+          const candidates = resolveAllowedGithubRawUrls(entry.sourceUrl);
+          const fetched = await fetchGithubSkillMarkdown(candidates, signal);
+          const parsed = parseSkillMarkdown(fetched.markdown, entry.slug);
+          return { ok: true as const, entry, fetched, parsed };
+        } catch (err) {
+          if (err instanceof GithubRateLimitError) {
+            reqAbort.abort();
+          }
+          return {
+            ok: false as const,
+            entry,
+            error: err instanceof Error ? err.message : '拉取失败',
+          };
+        }
+      });
+
+      const actor = workbenchActor(request);
+      const installed: Array<{ ruleId: string; slug: string; title: string }> = [];
+
+      runTransaction(app.db, () => {
+        for (const entry of bundledToInstall) {
+          const res = upsertSkillRuleInTx(app.db, {
+            slug: entry.slug,
+            title: entry.title,
+            content: entry.body!,
+            sourceRepo: entry.sourceRepo,
+            sourceUrl: entry.sourceUrl,
+            license: entry.license,
+            triggerStage: entry.stage,
+            tags: entry.tags,
+            author: actor,
+            reason: 'batch_install_builtin',
+            preserveCustomIfInstalled: preserveExisting,
+          });
+          installed.push({ ruleId: res.ruleId, slug: res.slug, title: res.title });
+        }
+
+        for (let i = 0; i < toFetch.length; i++) {
+          const entry = toFetch[i]!;
+          const item = batchExec.results[i];
+          if (!item) {
+            failed.push({ slug: entry.slug, title: entry.title, error: batchExec.abortedReason || '批量任务已中止' });
+            continue;
+          }
+          if (!item.ok) {
+            failed.push({ slug: entry.slug, title: entry.title, error: item.error });
+            continue;
+          }
+          const res = upsertSkillRuleInTx(app.db, {
+            slug: item.entry.slug,
+            title: item.entry.title || item.parsed.title,
+            content: item.parsed.body,
+            sourceRepo: item.entry.sourceRepo,
+            sourceUrl: item.fetched.fetchedUrl,
+            license: item.parsed.license !== 'Unknown' ? item.parsed.license : item.entry.license,
+            triggerStage: item.entry.stage,
+            tags: item.entry.tags,
+            author: actor,
+            reason: 'batch_install_remote',
+            preserveCustomIfInstalled: preserveExisting,
+          });
+          installed.push({ ruleId: res.ruleId, slug: res.slug, title: res.title });
+        }
+
+        logAudit(app.db, {
+          projectId: null,
+          actor,
+          action: 'skills.batch_install_remote',
+          entityType: 'knowledge_rule',
+          entityId: 'remote-batch',
+          payload: {
+            requested: targets.length,
+            installedCount: installed.length,
+            skippedCount: skipped.length,
+            failedCount: failed.length,
+            ruleIds: installed.map((x) => x.ruleId),
+          },
+        });
+      });
+
+      return {
+        ok: true,
+        installedCount: installed.length,
+        skippedCount: skipped.length,
+        failedCount: failed.length,
+        installed,
+        skipped,
+        failed,
+      };
+    }
+  );
+
+  app.post<{ Body: { url?: string } }>('/api/skills/scan-repo', async (request, reply) => {
+    if (request.workbenchProjectScope) {
+      return reply.code(403).send({ error: '项目受限账号无权导入全局技能' });
+    }
+    const url = typeof request.body?.url === 'string' ? request.body.url.trim() : '';
+    if (!url) return reply.code(400).send({ error: '请输入 GitHub 仓库地址' });
+    let scanResult: Awaited<ReturnType<typeof scanGithubRepoSkills>>;
+    try {
+      scanResult = await scanGithubRepoSkills(url);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '扫描仓库失败';
+      const status = msg.includes('仅支持') ? 400 : 502;
+      return reply.code(status).send({ error: msg });
+    }
+    const installedRows = app.db.prepare('SELECT slug FROM skill_metadata').all() as Array<{ slug: string }>;
+    const installedSet = new Set(installedRows.map((r) => r.slug));
+
+    return {
+      ok: true,
+      repoFullName: scanResult.repoFullName,
+      branch: scanResult.branch,
+      license: scanResult.license,
+      totalDiscovered: scanResult.totalDiscovered,
+      truncated: scanResult.truncated,
+      skills: scanResult.skills.map((s) => ({
+        ...s,
+        alreadyInstalled: installedSet.has(s.slug),
+      })),
+    };
+  });
+
+  app.post<{
+    Body: {
+      license?: string;
+      overwrite?: boolean;
+      items?: Array<{ rawUrl?: string; slug?: string }>;
+    };
+  }>('/api/skills/import-repo-batch', async (request, reply) => {
+    if (request.workbenchProjectScope) {
+      return reply.code(403).send({ error: '项目受限账号无权导入全局技能' });
+    }
+    const rawItems = Array.isArray(request.body?.items) ? request.body.items : [];
+    if (rawItems.length === 0) {
+      return reply.code(400).send({ error: '请至少选择一个要导入的技能文件' });
+    }
+    if (rawItems.length > MAX_REPO_SCAN_SKILLS) {
+      return reply.code(400).send({ error: `单次整库导入最多支持 ${MAX_REPO_SCAN_SKILLS} 套技能` });
+    }
+
+    const overwrite = request.body?.overwrite === true;
+    const defaultLicense = String(request.body?.license || 'See source repo').trim().slice(0, 40);
+
+    const validated = rawItems.map((item) => {
+      const url = typeof item?.rawUrl === 'string' ? item.rawUrl.trim() : '';
+      const candidates = resolveAllowedGithubRawUrls(url);
+      return {
+        rawUrl: url,
+        fallbackSlug: typeof item?.slug === 'string' ? item.slug.trim() : undefined,
+        candidates,
+      };
+    });
+
+    const invalid = validated.find((v) => v.candidates.length === 0);
+    if (invalid) {
+      return reply.code(400).send({ error: '包含不受支持的非 GitHub 文件链接，已拒绝批量导入' });
+    }
+
+    const reqAbort = new AbortController();
+    request.raw.once('close', () => {
+      if (!reply.raw.writableEnded) reqAbort.abort();
+    });
+
+    const batchExec = await runWithGlobalGithubConcurrency(validated, 45000, reqAbort.signal, async (item, signal) => {
+      try {
+        const res = await fetchGithubSkillMarkdown(item.candidates, signal);
+        const parsed = parseSkillMarkdown(res.markdown, item.fallbackSlug);
+        return { ok: true as const, res, parsed };
+      } catch (err) {
+        if (err instanceof GithubRateLimitError) {
+          reqAbort.abort();
+        }
+        return {
+          ok: false as const,
+          slug: item.fallbackSlug || item.rawUrl,
+          error: err instanceof Error ? err.message : '拉取失败',
+        };
+      }
+    });
+
+    const actor = workbenchActor(request);
+    const installed: Array<{ ruleId: string; slug: string; title: string }> = [];
+    const skipped: Array<{ slug: string; title: string; reason: string }> = [];
+    const failed: Array<{ slug: string; error: string }> = [];
+
+    runTransaction(app.db, () => {
+      const installedRows = app.db.prepare('SELECT slug FROM skill_metadata').all() as Array<{ slug: string }>;
+      const installedSet = new Set(installedRows.map((r) => r.slug));
+
+      for (let i = 0; i < validated.length; i++) {
+        const reqItem = validated[i]!;
+        const item = batchExec.results[i];
+        if (!item) {
+          failed.push({ slug: reqItem.fallbackSlug || reqItem.rawUrl, error: batchExec.abortedReason || '批量任务已中止' });
+          continue;
+        }
+        if (!item.ok) {
+          failed.push({ slug: item.slug, error: item.error });
+          continue;
+        }
+        if (!overwrite && installedSet.has(item.parsed.slug)) {
+          skipped.push({ slug: item.parsed.slug, title: item.parsed.title, reason: '已存在（未勾选覆盖）' });
+          continue;
+        }
+        // Derive provenance from the actual fetched URL rather than trusting client-supplied repoFullName
+        const actualRepo = extractOwnerRepoFromRawUrl(item.res.fetchedUrl);
+        const upserted = upsertSkillRuleInTx(app.db, {
+          slug: item.parsed.slug,
+          title: item.parsed.title,
+          content: item.parsed.body,
+          sourceRepo: actualRepo,
+          sourceUrl: item.res.fetchedUrl,
+          license: item.parsed.license !== 'Unknown' ? item.parsed.license : defaultLicense,
+          triggerStage: item.parsed.stage,
+          tags: item.parsed.tags,
+          author: actor,
+          reason: 'import_repo_batch',
+        });
+        installedSet.add(upserted.slug);
+        installed.push({ ruleId: upserted.ruleId, slug: upserted.slug, title: upserted.title });
+      }
+
+      logAudit(app.db, {
+        projectId: null,
+        actor,
+        action: 'skills.import_repo_batch',
+        entityType: 'knowledge_rule',
+        entityId: 'repo-batch',
+        payload: {
+          installedCount: installed.length,
+          skippedCount: skipped.length,
+          failedCount: failed.length,
+          ruleIds: installed.map((x) => x.ruleId),
+        },
+      });
+    });
+
+    return {
+      ok: true,
+      installedCount: installed.length,
+      skippedCount: skipped.length,
+      failedCount: failed.length,
+      installed,
+      skipped,
+      failed,
+    };
+  });
+
+  app.post<{ Body: { filename?: string; zipBase64?: string; overwrite?: boolean } }>(
+    '/api/skills/import-zip',
+    { bodyLimit: 16 * 1024 * 1024 },
+    async (request, reply) => {
+      if (request.workbenchProjectScope) {
+        return reply.code(403).send({ error: '项目受限账号无权导入全局技能' });
+      }
+      const rawBase64 = typeof request.body?.zipBase64 === 'string' ? request.body.zipBase64.trim() : '';
+      if (!rawBase64) {
+        return reply.code(400).send({ error: '请上传有效的 ZIP 压缩包' });
+      }
+      const cleanedBase64 = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+      if (
+        cleanedBase64.length === 0 ||
+        cleanedBase64.length > MAX_ZIP_BASE64_LENGTH ||
+        cleanedBase64.length % 4 !== 0 ||
+        !STRICT_BASE64_RE.test(cleanedBase64)
+      ) {
+        return reply.code(400).send({ error: 'ZIP Base64 格式无效或体积超过 10 MB 上限' });
+      }
+
+      const zipBuffer = Buffer.from(cleanedBase64, 'base64');
+      if (zipBuffer.length === 0 || zipBuffer.length > MAX_ZIP_UPLOAD_BYTES) {
+        return reply.code(400).send({ error: 'ZIP 文件内容为空或超过 10 MB 上限' });
+      }
+
+      let extracted: Awaited<ReturnType<typeof extractSkillFilesFromZip>>;
+      try {
+        extracted = await extractSkillFilesFromZip(zipBuffer);
+      } catch (err) {
+        return reply.code(400).send({ error: err instanceof Error ? err.message : '解析 ZIP 失败' });
+      }
+
+      if (extracted.files.length === 0) {
+        return reply.code(400).send({ error: 'ZIP 中未发现可导入的 SKILL.md 或 Markdown 技能文件' });
+      }
+
+      const overwrite = request.body?.overwrite === true;
+      const filename = String(request.body?.filename || 'skills-bundle.zip').trim().slice(0, 120);
+      const actor = workbenchActor(request);
+
+      const installed: Array<{ ruleId: string; slug: string; title: string }> = [];
+      const skipped: Array<{ slug: string; title: string; reason: string }> = extracted.skippedEntries.map((s) => ({
+        slug: s.path,
+        title: s.path,
+        reason: s.reason,
+      }));
+      const failed: Array<{ path: string; error: string }> = [];
+
+      runTransaction(app.db, () => {
+        const installedRows = app.db.prepare('SELECT slug FROM skill_metadata').all() as Array<{ slug: string }>;
+        const installedSet = new Set(installedRows.map((r) => r.slug));
+
+        for (const file of extracted.files) {
+          app.db.exec('SAVEPOINT zip_skill_item');
+          try {
+            const parsed = parseSkillMarkdown(file.markdown, file.fallbackSlug);
+            const catalogMatch = CURATED_SKILLS_CATALOG.find((c) => c.slug === parsed.slug);
+            if (!overwrite && installedSet.has(parsed.slug)) {
+              app.db.exec('RELEASE SAVEPOINT zip_skill_item');
+              skipped.push({ slug: parsed.slug, title: catalogMatch?.title || parsed.title, reason: '已存在（未勾选覆盖）' });
+              continue;
+            }
+            // Record true ZIP provenance rather than spoofing curated repo URLs
+            const upserted = upsertSkillRuleInTx(app.db, {
+              slug: parsed.slug,
+              title: catalogMatch?.title || parsed.title,
+              content: parsed.body,
+              sourceRepo: `zip:${filename}`,
+              sourceUrl: `zip://${filename}/${file.entryPath}`,
+              license: parsed.license !== 'Unknown' ? parsed.license : catalogMatch?.license || 'Unknown',
+              triggerStage: parsed.stage !== 'general' ? parsed.stage : catalogMatch?.stage || 'general',
+              tags: parsed.tags.length > 0 ? parsed.tags : catalogMatch?.tags || [],
+              author: actor,
+              reason: 'import_skill_zip',
+            });
+            app.db.exec('RELEASE SAVEPOINT zip_skill_item');
+            installedSet.add(upserted.slug);
+            installed.push({ ruleId: upserted.ruleId, slug: upserted.slug, title: upserted.title });
+          } catch (err) {
+            app.db.exec('ROLLBACK TO SAVEPOINT zip_skill_item');
+            app.db.exec('RELEASE SAVEPOINT zip_skill_item');
+            failed.push({ path: file.entryPath, error: err instanceof Error ? err.message : '导入失败' });
+          }
+        }
+
+        logAudit(app.db, {
+          projectId: null,
+          actor,
+          action: 'skills.import_zip',
+          entityType: 'knowledge_rule',
+          entityId: 'zip-batch',
+          payload: {
+            filename,
+            totalFound: extracted.files.length,
+            installedCount: installed.length,
+            skippedCount: skipped.length,
+            failedCount: failed.length,
+            ruleIds: installed.map((x) => x.ruleId),
+          },
+        });
+      });
+
+      return reply.code(201).send({
+        ok: true,
+        totalFound: extracted.files.length,
+        installedCount: installed.length,
+        skippedCount: skipped.length,
+        failedCount: failed.length,
+        installed,
+        skipped,
+        failed,
+      });
+    }
+  );
 
   app.post<{ Body: { url?: string; slug?: string; overwrite?: boolean } }>('/api/skills/import-url', async (request, reply) => {
     if (request.workbenchProjectScope) {
@@ -475,25 +810,28 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
       return reply.code(409).send({ error: `技能「${parsed.slug}」已存在，请先确认覆盖或修改技能标识` });
     }
     const actor = workbenchActor(request);
-    const result = upsertSkillRule(app.db, {
-      slug: parsed.slug,
-      title: parsed.title,
-      content: parsed.body,
-      sourceRepo: 'github-url',
-      sourceUrl: fetched.fetchedUrl,
-      license: parsed.license,
-      triggerStage: parsed.stage,
-      tags: parsed.tags,
-      author: actor,
-      reason: 'import_skill_url',
-    });
-    logAudit(app.db, {
-      projectId: null,
-      actor,
-      action: 'skills.import_url',
-      entityType: 'knowledge_rule',
-      entityId: result.ruleId,
-      payload: { slug: parsed.slug, fetchedUrl: fetched.fetchedUrl },
+    const result = runTransaction(app.db, () => {
+      const res = upsertSkillRuleInTx(app.db, {
+        slug: parsed.slug,
+        title: parsed.title,
+        content: parsed.body,
+        sourceRepo: extractOwnerRepoFromRawUrl(fetched.fetchedUrl),
+        sourceUrl: fetched.fetchedUrl,
+        license: parsed.license,
+        triggerStage: parsed.stage,
+        tags: parsed.tags,
+        author: actor,
+        reason: 'import_skill_url',
+      });
+      logAudit(app.db, {
+        projectId: null,
+        actor,
+        action: 'skills.import_url',
+        entityType: 'knowledge_rule',
+        entityId: res.ruleId,
+        payload: { slug: parsed.slug, fetchedUrl: fetched.fetchedUrl },
+      });
+      return res;
     });
     return reply.code(201).send({ ok: true, ...result, fetchedUrl: fetched.fetchedUrl });
   });
@@ -512,25 +850,28 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
       const rawSlug = typeof request.body?.slug === 'string' ? request.body.slug : undefined;
       const parsed = parseSkillMarkdown(markdown, rawSlug);
       const actor = workbenchActor(request);
-      const result = upsertSkillRule(app.db, {
-        slug: parsed.slug,
-        title: parsed.title,
-        content: parsed.body,
-        sourceRepo: 'imported-markdown',
-        sourceUrl: String(request.body?.sourceUrl ?? '').trim().slice(0, 300),
-        license: parsed.license,
-        triggerStage: parsed.stage,
-        tags: parsed.tags,
-        author: actor,
-        reason: 'import_skill_markdown',
-      });
-      logAudit(app.db, {
-        projectId: null,
-        actor,
-        action: 'skills.import_markdown',
-        entityType: 'knowledge_rule',
-        entityId: result.ruleId,
-        payload: { slug: parsed.slug, title: parsed.title },
+      const result = runTransaction(app.db, () => {
+        const res = upsertSkillRuleInTx(app.db, {
+          slug: parsed.slug,
+          title: parsed.title,
+          content: parsed.body,
+          sourceRepo: 'imported-markdown',
+          sourceUrl: String(request.body?.sourceUrl ?? '').trim().slice(0, 300),
+          license: parsed.license,
+          triggerStage: parsed.stage,
+          tags: parsed.tags,
+          author: actor,
+          reason: 'import_skill_markdown',
+        });
+        logAudit(app.db, {
+          projectId: null,
+          actor,
+          action: 'skills.import_markdown',
+          entityType: 'knowledge_rule',
+          entityId: res.ruleId,
+          payload: { slug: parsed.slug, title: parsed.title },
+        });
+        return res;
       });
       return reply.code(201).send({ ok: true, ...result, parsed: { stage: parsed.stage, license: parsed.license, tags: parsed.tags } });
     }
