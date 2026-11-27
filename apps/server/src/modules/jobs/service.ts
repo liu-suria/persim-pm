@@ -80,21 +80,30 @@ export function mapAsyncJobRow(row: AsyncJobRow): AsyncJobItem {
   };
 }
 
-/** Mark any queued/running jobs left over from a prior process crash or restart as failed. */
-export function resetStaleJobsOnStartup(db: DatabaseSync): number {
+/** Mark any queued/running jobs in `async_jobs` as failed with an explicit reason (safe inside or outside a transaction). */
+export function interruptActiveJobsInTx(
+  db: DatabaseSync,
+  errorCode = 'server_restarted',
+  errorText = '服务重启导致后台任务中断，请重新发起'
+): number {
   const now = nowIso();
   const res = db
     .prepare(
       `UPDATE async_jobs
        SET status = 'failed',
-           error_code = 'server_restarted',
-           error_text = '服务重启导致后台任务中断，请重新发起',
+           error_code = ?,
+           error_text = ?,
            finished_at = ?,
            updated_at = ?
        WHERE status IN ('queued', 'running')`
     )
-    .run(now, now);
+    .run(errorCode, errorText, now, now);
   return Number(res.changes ?? 0);
+}
+
+/** Mark any queued/running jobs left over from a prior process crash or restart as failed. */
+export function resetStaleJobsOnStartup(db: DatabaseSync): number {
+  return interruptActiveJobsInTx(db, 'server_restarted', '服务重启导致后台任务中断，请重新发起');
 }
 
 export function findActiveProjectJob(

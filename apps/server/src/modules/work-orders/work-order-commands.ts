@@ -3,7 +3,8 @@ import { resolveReviewActor } from '../review/auth.js';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review/target-scope.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { runTransaction } from '../../db/connection.js';
+import { afterCommit, runTransaction } from '../../db/connection.js';
+import { dispatchOutboundWebhookEvent } from '../system/webhooks-and-updates.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AcceptanceReceiptItem, HumanDeliveryCard, SubmissionReceipt, WorkOrderAction } from '@persim/shared';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
@@ -397,5 +398,14 @@ function applyAcceptance(
     targetTab: 'work-orders',
     targetId: wo.id
   }, actor);
+  afterCommit(db, () => {
+    void dispatchOutboundWebhookEvent(db, 'work_order.accepted', {
+      projectId: wo.project_id,
+      workOrderId: wo.id,
+      title: wo.title,
+      actor,
+      confirmedMilestonesCount: milestones.length,
+    });
+  });
   return milestones;
 }

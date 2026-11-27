@@ -29,6 +29,7 @@ import { initSchema } from '../../db/schema.js';
 import { runSchemaMigrations } from '../../db/migrations.js';
 import { ensurePersimV1Baseline, PERSIM_SCHEMA_VERSION } from '../../db/v1-extensions.js';
 import { dispatchOutboundWebhookEvent } from './webhooks-and-updates.js';
+import { interruptActiveJobsInTx } from '../jobs/service.js';
 import { databaseBackupInfo, inspectSqliteHealth, isBackupDue, isOffsiteCopyDue, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
@@ -763,12 +764,10 @@ export async function registerSystemRoutes(
                 // ignore if column absent in legacy schema
               }
             }
-            // Mark any imported unfinished background jobs interrupted so snapshot publishing is never stranded
-            if (destTableSet.has('jobs')) {
+            // Mark any imported unfinished background jobs in `async_jobs` interrupted so snapshot publishing is never stranded
+            if (destTableSet.has('async_jobs')) {
               try {
-                app.db
-                  .prepare("UPDATE main.jobs SET status = 'failed', error_message = 'interrupted by database restore', updated_at = ? WHERE status IN ('queued', 'running')")
-                  .run(nowIso());
+                interruptActiveJobsInTx(app.db, 'database_restored', '数据库恢复导致后台任务中断，请重新发起');
               } catch {
                 // ignore
               }

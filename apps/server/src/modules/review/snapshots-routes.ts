@@ -5,7 +5,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { selectConfirmedRelease } from './confirmed-release.js';
 import type { ChangelogSuggestionsResponse, OkIdResponse, ReviewSnapshotResponse, ReviewSnapshotsListResponse } from '@persim/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { runTransaction } from '../../db/connection.js';
+import { afterCommit, runTransaction } from '../../db/connection.js';
+import { dispatchOutboundWebhookEvent } from '../system/webhooks-and-updates.js';
 import { captureSharedProjectFiles, RetiredPageDependency } from './snapshot-content.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
@@ -174,6 +175,16 @@ function commitPreparedSnapshot(
 
     if (activate) {
       db.prepare("UPDATE review_snapshots SET status='active' WHERE id=?").run(id);
+      afterCommit(db, () => {
+        void dispatchOutboundWebhookEvent(db, 'release.published', {
+          projectId,
+          snapshotId: id,
+          versionLabel,
+          requirementCount: prepared.requirementCount,
+          pageCount: prepared.pageCount,
+          actor: createdBy,
+        });
+      });
     }
 
     logAudit(db, {

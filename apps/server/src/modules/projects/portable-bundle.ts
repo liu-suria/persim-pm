@@ -44,7 +44,12 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
     if (!project) return reply.code(404).send({ error: '项目不存在或已在回收站中' });
 
     const endpoints = app.db
-      .prepare('SELECT id, code, name, kind, brand_color, tech_stack, status, device_frame, description FROM endpoints WHERE project_id = ?')
+      .prepare(
+        `SELECT id, code, name, kind, brand_color, tech_stack, status, template_id, code_prefix,
+                viewport_width, viewport_height, device_frame, description, target_users_json,
+                supported_features, navigation_notes
+         FROM endpoints WHERE project_id = ?`
+      )
       .all(projectId) as Array<Record<string, unknown>>;
 
     const requirements = app.db
@@ -186,8 +191,11 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           epMap.set(String(ep.id ?? ''), newEpId);
           app.db
             .prepare(
-              `INSERT INTO endpoints (id, project_id, code, name, kind, brand_color, tech_stack, status, device_frame, description, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              `INSERT INTO endpoints (
+                 id, project_id, code, name, kind, brand_color, tech_stack, status,
+                 template_id, code_prefix, viewport_width, viewport_height, device_frame,
+                 description, target_users_json, supported_features, navigation_notes, created_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               newEpId,
@@ -198,8 +206,15 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               String(ep.brand_color ?? '#4F46E5'),
               String(ep.tech_stack ?? ''),
               ep.status === 'archived' ? 'archived' : 'active',
+              ep.template_id ? String(ep.template_id) : null,
+              String(ep.code_prefix ?? ''),
+              Number(ep.viewport_width ?? 0) || 0,
+              Number(ep.viewport_height ?? 0) || 0,
               String(ep.device_frame ?? 'auto'),
               String(ep.description ?? ''),
+              typeof ep.target_users_json === 'string' ? ep.target_users_json : '[]',
+              String(ep.supported_features ?? ''),
+              String(ep.navigation_notes ?? ''),
               now
             );
         }

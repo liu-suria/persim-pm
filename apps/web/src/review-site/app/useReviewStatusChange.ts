@@ -189,13 +189,16 @@ export function useReviewStatusChange({
     setStatusMenu(null);
 
     if (target.kind === 'requirement') {
-      const oldStatus = normalizeReviewStatus(target.currentStatus);
-      const newStatus = normalizeReviewStatus(nextStatus);
-      if (newStatus === oldStatus) return;
+      // Preserve exact project-configured status keys (e.g. distinct `approved` vs `ready`) instead of collapsing aliases
+      const oldStatus = String(target.currentStatus ?? '').trim() || normalizeReviewStatus(target.currentStatus);
+      const newStatus = String(nextStatus ?? '').trim();
+      if (!newStatus || newStatus === oldStatus) return;
 
-      const matchingPages = (reviewData?.pages ?? []).filter(
-        pg => pg.requirementId === target.id && normalizeReviewStatus(pg.status) === oldStatus
-      );
+      const matchingPages = (reviewData?.pages ?? []).filter((pg) => {
+        if (pg.requirementId !== target.id) return false;
+        const pgStatus = String(pg.status ?? '').trim();
+        return pgStatus === oldStatus || normalizeReviewStatus(pgStatus) === oldStatus;
+      });
       if (matchingPages.length > 0) {
         pendingNoteRef.current = note;
         setPendingStatusSync({

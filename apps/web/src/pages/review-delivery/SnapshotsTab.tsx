@@ -196,14 +196,25 @@ export function SnapshotsTab({
       let current = job;
       let pollFailures = 0;
       while (current.status === 'queued' || current.status === 'running') {
-        await new Promise((r) => setTimeout(r, 350));
+        const delayMs = pollFailures > 0 ? Math.min(3000, 500 * pollFailures) : 350;
+        await new Promise((r) => setTimeout(r, delayMs));
         if (!mountedRef.current || projectRef.current !== projectId) return;
         try {
           current = await api.getProjectAsyncJob(projectId, job.id);
           pollFailures = 0;
         } catch (pollErr) {
           pollFailures += 1;
-          if (pollFailures >= 3) throw pollErr;
+          if (pollFailures >= 6) {
+            setPublishJob((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    stageLabel: `网络波动，后台任务 ${job.id} 仍在执行，请稍后刷新查看结果`,
+                  }
+                : null
+            );
+            throw pollErr;
+          }
           continue;
         }
         if (!mountedRef.current || projectRef.current !== projectId) return;

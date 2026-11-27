@@ -10,8 +10,8 @@ import {
   api,
   type KnowledgeRuleItem,
   type PromptTemplateItem,
-  type RuleVersionItem,
 } from '../lib/api';
+import { RuleVersionHistoryModal } from './skills/RuleVersionHistoryModal';
 import { LintGuardsAndDialectTab } from '../components/ai-governance/LintGuardsAndDialectTab';
 import { LessonsLearningTab } from '../components/LessonsLearningTab';
 import { PrototypeTemplatesTab } from '../components/PrototypeTemplatesTab';
@@ -60,11 +60,8 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
   const [editRuleContent, setEditRuleContent] = useState('');
   const [savingRule, setSavingRule] = useState(false);
 
-  // Rule Version History Modal
+  // Rule Version History Modal (extracted to RuleVersionHistoryModal with ruleId-keyed race guard)
   const [historyRule, setHistoryRule] = useState<KnowledgeRuleItem | null>(null);
-  const [ruleVersions, setRuleVersions] = useState<RuleVersionItem[]>([]);
-  const [loadingVersions, setLoadingVersions] = useState(false);
-  const [rollingBackVersion, setRollingBackVersion] = useState<number | null>(null);
 
   // Prompt Templates Library state
   const [prompts, setPrompts] = useState<PromptTemplateItem[]>([]);
@@ -399,36 +396,8 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
     }
   };
 
-  const openRuleVersions = async (rule: KnowledgeRuleItem) => {
+  const openRuleVersions = (rule: KnowledgeRuleItem) => {
     setHistoryRule(rule);
-    setRuleVersions([]);
-    setLoadingVersions(true);
-    try {
-      const list = await api.listRuleVersions(rule.id);
-      setRuleVersions(list);
-    } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '加载规则版本历史失败', 'error');
-    } finally {
-      setLoadingVersions(false);
-    }
-  };
-
-  const handleRollbackRuleVersion = async (version: number) => {
-    if (!historyRule) return;
-    if (!(await confirmMessage(`确定将规则「${historyRule.title}」回滚至 v${version} 吗？`))) return;
-    setRollingBackVersion(version);
-    try {
-      const updated = await api.rollbackRuleVersion(historyRule.id, version, `回滚至 v${version}`);
-      setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      setHistoryRule(updated);
-      const list = await api.listRuleVersions(updated.id).catch(() => ruleVersions);
-      setRuleVersions(list);
-      onNotify?.(`已将规则「${updated.title}」回滚至 v${version}`, 'success');
-    } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '回滚规则版本失败', 'error');
-    } finally {
-      setRollingBackVersion(null);
-    }
   };
 
   // Prompt handlers
@@ -1428,81 +1397,15 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
       )}
 
       {/* Rule Version History Modal */}
-      {historyRule && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-stone-900/40"
-            onClick={() => setHistoryRule(null)}
-          />
-          <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <History className="w-4 h-4 text-brand shrink-0" />
-                <h3 className="text-sm font-bold text-stone-900 truncate">
-                  规则版本历史 · {historyRule.title}
-                </h3>
-              </div>
-              <Button variant="ghost" size="xs" icon={X} iconOnly aria-label="关闭" onClick={() => setHistoryRule(null)} />
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-3">
-              {loadingVersions ? (
-                <div className="py-10 text-center text-xs text-stone-400">
-                  <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-brand" />
-                  正在加载版本历史...
-                </div>
-              ) : ruleVersions.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-line py-10 text-center space-y-1.5">
-                  <History className="w-7 h-7 text-stone-300 mx-auto" />
-                  <div className="text-xs font-semibold text-stone-600">暂无历史版本快照</div>
-                  <p className="text-[11px] text-stone-400">
-                    每次编辑保存该规则时，系统都会自动留存一份不可变历史版本供随时回滚。
-                  </p>
-                </div>
-              ) : (
-                ruleVersions.map((ver, idx) => (
-                  <div
-                    key={ver.id || ver.version}
-                    className="rounded-xl border border-line bg-canvas/40 p-4 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-full bg-white border border-line text-brand-ink">
-                          v{ver.version}
-                        </span>
-                        {idx === 0 && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                            最新快照
-                          </span>
-                        )}
-                        <span className="text-xs font-semibold text-stone-900">{ver.title}</span>
-                      </div>
-                      <Button
-                        variant="soft"
-                        size="xs"
-                        icon={RotateCcw}
-                        loading={rollingBackVersion === ver.version}
-                        disabled={rollingBackVersion !== null}
-                        onClick={() => void handleRollbackRuleVersion(ver.version)}
-                      >
-                        <span>回滚到此版本</span>
-                      </Button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-500">
-                      <span>操作人：{ver.changedBy || 'pm'}</span>
-                      <span>时间：{formatShortTime(ver.createdAt)}</span>
-                      {ver.reason && <span>说明：{ver.reason}</span>}
-                    </div>
-                    <pre className="rounded-lg border border-line/80 bg-white p-3 text-[11px] font-mono text-stone-700 whitespace-pre-wrap break-words max-h-40 overflow-y-auto leading-relaxed">
-                      {ver.content}
-                    </pre>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <RuleVersionHistoryModal
+        rule={historyRule}
+        onClose={() => setHistoryRule(null)}
+        onRuleUpdated={(updated) => {
+          setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+          setHistoryRule(updated);
+        }}
+        onNotify={onNotify}
+      />
 
       {/* Create Prompt Modal */}
       {createPromptOpen && (

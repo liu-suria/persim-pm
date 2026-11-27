@@ -138,21 +138,35 @@ export function useWorkOrdersState({
     const current = ++requestId.current;
     setLoading(true);
     try {
-      const [orders, reqs, eps, pages] = await Promise.all([
-        api.listWorkOrders(project.id), api.listRequirements(project.id),
-        api.listEndpoints(project.id), api.listProjectPages(project.id),
+      const [ordersRes, reqsRes, epsRes, pagesRes] = await Promise.allSettled([
+        api.listWorkOrders(project.id),
+        api.listRequirements(project.id),
+        api.listEndpoints(project.id),
+        api.listProjectPages(project.id),
       ]);
       if (current !== requestId.current) return;
-      setWorkOrders(orders);
-      setRequirements(reqs);
-      setEndpoints(eps);
-      setAllPages(pages);
+      if (ordersRes.status === 'rejected') {
+        setLoadStatus('failed');
+        notify.current(
+          ordersRes.reason instanceof Error ? ordersRes.reason.message : '工单列表加载失败',
+          'error'
+        );
+        return;
+      }
+      setWorkOrders(ordersRes.value);
       setLoadStatus('ready');
-      setActiveDetailId(prev => orders.some(o => o.id === prev) ? prev : null);
-    } catch (error) {
-      if (current !== requestId.current) return;
-      setLoadStatus('failed');
-      notify.current(error instanceof Error ? error.message : '工单数据加载失败', 'error');
+      setActiveDetailId(prev => ordersRes.value.some(o => o.id === prev) ? prev : null);
+
+      const partialErrors: string[] = [];
+      if (reqsRes.status === 'fulfilled') setRequirements(reqsRes.value);
+      else partialErrors.push('需求列表');
+      if (epsRes.status === 'fulfilled') setEndpoints(epsRes.value);
+      else partialErrors.push('端配置');
+      if (pagesRes.status === 'fulfilled') setAllPages(pagesRes.value);
+      else partialErrors.push('页面列表');
+      if (partialErrors.length > 0) {
+        notify.current(`部分辅助数据（${partialErrors.join('、')}）加载失败，工单列表仍可正常浏览`, 'info');
+      }
     } finally {
       if (current === requestId.current) setLoading(false);
     }
