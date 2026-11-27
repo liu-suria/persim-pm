@@ -390,11 +390,12 @@ export function syncPipelinePhase(
     return pipeline;
   }
 
-  if (allDone) {
+  const isAuthorized = Boolean(pipeline.scopeConfirmed || pipeline.deliveryAuthorized);
+  if (allDone && isAuthorized) {
     pipeline.scopeConfirmed = true;
     pipeline.deliveryAuthorized = true;
     pipeline.phase = 'review';
-  } else if (discoveryDone || pipeline.scopeConfirmed || pipeline.deliveryAuthorized) {
+  } else if (isAuthorized) {
     pipeline.scopeConfirmed = true;
     pipeline.deliveryAuthorized = true;
     pipeline.phase = 'delivery';

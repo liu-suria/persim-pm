@@ -20,7 +20,7 @@ import {
 } from '../../lib/api/v1-features';
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
 import { confirmMessage } from '../../components/ui/feedback';
-import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
+import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { Button } from '../../components/ui/Button';
 import type { NotifyFn } from './types';
 
@@ -119,8 +119,21 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
     void loadManuals();
   }, [loadManuals]);
 
+  const { confirmLeaveIfDirty } = useUnsavedChanges();
+  const activeManualIdRef = useRef<string | null>(null);
+  activeManualIdRef.current = activeManual?.id ?? null;
+  const editRevRef = useRef(0);
+  const currentDraftJson = useMemo(() => JSON.stringify({ title: editTitle, chunks: editChunks }), [editTitle, editChunks]);
+  const prevDraftJsonRef = useRef(currentDraftJson);
+  if (prevDraftJsonRef.current !== currentDraftJson) {
+    prevDraftJsonRef.current = currentDraftJson;
+    editRevRef.current += 1;
+  }
+
   const openManual = useCallback(
     async (manualId: string) => {
+      if (activeManualIdRef.current === manualId) return;
+      if (!(await confirmLeaveIfDirty('切换图文手册'))) return;
       const seq = ++openSeqRef.current;
       try {
         const detail = await v1FeaturesApi.getVersionManual(projectId, manualId);
@@ -136,13 +149,13 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
         }
       }
     },
-    [projectId, onNotify]
+    [projectId, onNotify, confirmLeaveIfDirty]
   );
 
   const isDirty = useMemo(() => {
     if (!activeManual) return false;
-    return JSON.stringify({ title: editTitle, chunks: editChunks }) !== baseline;
-  }, [activeManual, editTitle, editChunks, baseline]);
+    return currentDraftJson !== baseline;
+  }, [activeManual, currentDraftJson, baseline]);
 
   useUnsavedChangesGuard(`release-manual:${projectId}`, isDirty, '图文培训手册');
 
@@ -151,6 +164,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
       onNotify('请先在「版本与规划」中创建一个版本', 'info');
       return;
     }
+    if (isDirty && !(await confirmLeaveIfDirty('生成新图文手册'))) return;
     setGenerating(true);
     try {
       const created = await v1FeaturesApi.generateVersionManual(projectId, selectedVersionId, { audience });
@@ -170,21 +184,33 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
 
   const handleSave = async () => {
     if (!activeManual || saving) return;
+    const manualIdAtSave = activeManual.id;
+    const revAtSave = editRevRef.current;
+    const expectedUpdatedAt = activeManual.updatedAt;
+    const titleSnapshot = editTitle;
+    const chunksSnapshot = editChunks;
     setSaving(true);
     try {
       // Do not duplicate base64 screenshots inside markdownBody on save; screenshots live in chunks[].screenshotDataUrl.
-      const md = buildManualMarkdown(editTitle, editChunks, false);
-      const updated = await v1FeaturesApi.updateVersionManual(projectId, activeManual.id, {
-        title: editTitle,
+      const md = buildManualMarkdown(titleSnapshot, chunksSnapshot, false);
+      const updated = await v1FeaturesApi.updateVersionManual(projectId, manualIdAtSave, {
+        title: titleSnapshot,
         markdownBody: md,
-        chunks: editChunks,
+        chunks: chunksSnapshot,
+        expectedUpdatedAt,
       });
-      setActiveManual(updated);
-      setEditTitle(updated.title);
-      const chunks = updated.chunks ?? [];
-      setEditChunks(chunks);
-      setBaseline(JSON.stringify({ title: updated.title, chunks }));
       setManuals((prev) => prev.map((m) => (m.id === updated.id ? { ...m, title: updated.title, updatedAt: updated.updatedAt } : m)));
+      if (activeManualIdRef.current === manualIdAtSave) {
+        const chunks = updated.chunks ?? [];
+        const savedBaseline = JSON.stringify({ title: updated.title, chunks });
+        setActiveManual((prev) => (prev && prev.id === manualIdAtSave ? { ...prev, ...updated } : prev));
+        setBaseline(savedBaseline);
+        // Only overwrite local editor state if the user did not type while the save was in flight
+        if (editRevRef.current === revAtSave) {
+          setEditTitle(updated.title);
+          setEditChunks(chunks);
+        }
+      }
       onNotify('图文手册已保存', 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '保存手册失败', 'error');
@@ -435,7 +461,11 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
           ) : (
             <div className="rounded-2xl border border-line bg-white overflow-hidden">
               <div className="p-4 border-b border-line bg-canvas/60 flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="release-manual-title-input" className="sr-only">
+                  手册标题
+                </label>
                 <input
+                  id="release-manual-title-input"
                   type="text"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}

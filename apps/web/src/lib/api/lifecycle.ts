@@ -125,7 +125,11 @@ export const lifecycleApi = {
       `/api/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/retrospective`
     );
   },
-  saveRetrospective(projectId: string, versionId: string, patch: Partial<VersionRetrospective>) {
+  saveRetrospective(
+    projectId: string,
+    versionId: string,
+    patch: Partial<VersionRetrospective> & { expectedUpdatedAt?: string }
+  ) {
     return requestJson<{ ok: boolean; updatedAt: string }>(
       `/api/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/retrospective`,
       { method: 'PUT', body: JSON.stringify(patch) }

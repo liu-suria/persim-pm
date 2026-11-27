@@ -209,8 +209,11 @@ export function ProjectCharterCard({ projectId, onNotify }: ProjectCharterCardPr
         <div className="pt-3 border-t border-line/70 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-stone-600 mb-1">产品愿景（Vision）</label>
+              <label htmlFor="charter-vision-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                产品愿景（Vision）
+              </label>
               <textarea
+                id="charter-vision-textarea"
                 rows={2}
                 value={charter.vision}
                 onChange={(e) => setCharter((c) => (c ? { ...c, vision: e.target.value } : c))}
@@ -218,8 +221,11 @@ export function ProjectCharterCard({ projectId, onNotify }: ProjectCharterCardPr
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-stone-600 mb-1">核心问题与机会（Problem Statement）</label>
+              <label htmlFor="charter-problem-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                核心问题与机会（Problem Statement）
+              </label>
               <textarea
+                id="charter-problem-textarea"
                 rows={2}
                 value={charter.problemStatement}
                 onChange={(e) => setCharter((c) => (c ? { ...c, problemStatement: e.target.value } : c))}
@@ -227,8 +233,11 @@ export function ProjectCharterCard({ projectId, onNotify }: ProjectCharterCardPr
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-stone-600 mb-1">目标用户画像（Target Users）</label>
+              <label htmlFor="charter-users-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                目标用户画像（Target Users）
+              </label>
               <textarea
+                id="charter-users-textarea"
                 rows={2}
                 value={charter.targetUsers}
                 onChange={(e) => setCharter((c) => (c ? { ...c, targetUsers: e.target.value } : c))}
@@ -236,8 +245,11 @@ export function ProjectCharterCard({ projectId, onNotify }: ProjectCharterCardPr
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-stone-600 mb-1">明确不做什么（Non-Goals）</label>
+              <label htmlFor="charter-nongoals-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                明确不做什么（Non-Goals）
+              </label>
               <textarea
+                id="charter-nongoals-textarea"
                 rows={2}
                 value={charter.nonGoals}
                 onChange={(e) => setCharter((c) => (c ? { ...c, nonGoals: e.target.value } : c))}

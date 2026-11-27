@@ -976,6 +976,8 @@ export interface WorkOrderRecord {
   projectId: string;
   requirementId: string | null;
   pageId: string | null;
+  linkedRequirementIds: string[];
+  linkedPageIds: string[];
   title: string;
   goal: string;
   workflowType: string;

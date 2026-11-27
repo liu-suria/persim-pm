@@ -551,10 +551,11 @@ export function MembersTab({
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
+                  maxLength={128}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="至少 6 位"
+                  placeholder="至少 8 位"
                   className="w-full rounded-xl border border-line px-3 py-2 text-xs focus:border-brand focus:outline-none"
                 />
               </div>
@@ -700,11 +701,12 @@ export function MembersTab({
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
+                maxLength={128}
                 autoFocus
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="输入至少 6 位新密码"
+                placeholder="输入至少 8 位新密码"
                 className="w-full rounded-xl border border-line px-3 py-2 text-xs focus:border-brand focus:outline-none"
               />
             </div>

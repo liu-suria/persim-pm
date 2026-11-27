@@ -70,8 +70,8 @@ export function AdminSecurityCard({
       onNotify('请填写当前密码与新密码', 'error');
       return;
     }
-    if (newPassword.length < 6) {
-      onNotify('新密码长度至少需要 6 位', 'error');
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      onNotify('新密码长度需在 8～128 位之间', 'error');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -145,11 +145,12 @@ export function AdminSecurityCard({
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
+              maxLength={128}
               autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="至少 6 位新密码"
+              placeholder="至少 8 位新密码"
               className="w-full rounded-xl border border-line bg-canvas/50 focus:bg-white px-3 py-2 text-xs text-stone-900 focus:border-brand focus:outline-none"
             />
           </div>
@@ -158,7 +159,8 @@ export function AdminSecurityCard({
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
+              maxLength={128}
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}

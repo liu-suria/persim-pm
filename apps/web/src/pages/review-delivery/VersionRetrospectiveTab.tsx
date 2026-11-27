@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, CheckCircle2, History, Loader2, Plus, Save } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, History, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import type { ProjectVersionItem } from '../../lib/api';
 import { lifecycleApi, type VersionRetrospective } from '../../lib/api/lifecycle';
 import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
@@ -65,15 +65,23 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
     setSelectedVerId(nextVerId);
   };
 
+  const MAX_RETRO_FOLLOW_UPS = 30;
+
   const handleSave = async () => {
     if (!retro || !selectedVerId || saving) return;
     const verAtSave = selectedVerId;
     const snapshotToSave = retro;
     setSaving(true);
     try {
-      await lifecycleApi.saveRetrospective(projectId, verAtSave, snapshotToSave);
+      const res = await lifecycleApi.saveRetrospective(projectId, verAtSave, {
+        ...snapshotToSave,
+        ...(snapshotToSave.updatedAt ? { expectedUpdatedAt: snapshotToSave.updatedAt } : {}),
+      });
       if (activeVerRef.current === verAtSave) {
-        setBaseline(JSON.stringify(snapshotToSave));
+        const nextUpdatedAt = res.updatedAt || snapshotToSave.updatedAt;
+        const savedSnapshot = { ...snapshotToSave, updatedAt: nextUpdatedAt };
+        setRetro((prev) => (prev ? { ...prev, updatedAt: nextUpdatedAt } : prev));
+        setBaseline(JSON.stringify(savedSnapshot));
       }
       onNotify('版本复盘已保存', 'success');
     } catch (err) {
@@ -85,12 +93,24 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
 
   const handleAddFollowUp = () => {
     if (!retro || !newFollowUp.trim()) return;
+    if (retro.followUpItems.length >= MAX_RETRO_FOLLOW_UPS) {
+      onNotify(`单次版本复盘最多支持 ${MAX_RETRO_FOLLOW_UPS} 条后续改进项`, 'error');
+      return;
+    }
     const key = `fu-${Date.now().toString(36)}`;
     setRetro({
       ...retro,
       followUpItems: [...retro.followUpItems, { key, title: newFollowUp.trim() }],
     });
     setNewFollowUp('');
+  };
+
+  const handleRemoveFollowUp = (key: string) => {
+    if (!retro) return;
+    setRetro({
+      ...retro,
+      followUpItems: retro.followUpItems.filter((it) => it.key !== key || Boolean(it.promotedRequirementId)),
+    });
   };
 
   const handlePromoteFollowUp = async (item: { key: string; title: string; promotedRequirementId?: string }) => {
@@ -174,8 +194,11 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
 
           <div className="space-y-3">
             <div>
-              <label className="block text-[11px] font-semibold text-stone-600 mb-1">复盘结论摘要</label>
+              <label htmlFor="retro-summary-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                复盘结论摘要
+              </label>
               <textarea
+                id="retro-summary-textarea"
                 rows={2}
                 value={retro.summary}
                 onChange={(e) => setRetro({ ...retro, summary: e.target.value })}
@@ -185,8 +208,11 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-stone-600 mb-1">做得好的地方（Keep）</label>
+                <label htmlFor="retro-keep-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                  做得好的地方（Keep）
+                </label>
                 <textarea
+                  id="retro-keep-textarea"
                   rows={3}
                   value={retro.whatWentWell}
                   onChange={(e) => setRetro({ ...retro, whatWentWell: e.target.value })}
@@ -194,8 +220,11 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-stone-600 mb-1">待改进项（Improve）</label>
+                <label htmlFor="retro-improve-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                  待改进项（Improve）
+                </label>
                 <textarea
+                  id="retro-improve-textarea"
                   rows={3}
                   value={retro.whatToImprove}
                   onChange={(e) => setRetro({ ...retro, whatToImprove: e.target.value })}
@@ -207,10 +236,16 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
 
           {/* Follow-up items -> idempotent backlog promote */}
           <div className="pt-3 border-t border-line/70 space-y-2.5">
-            <div className="text-xs font-semibold text-stone-700">后续改进项（支持一键幂等转入需求池）</div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-stone-700">后续改进项（支持一键幂等转入需求池）</span>
+              <span className="text-[11px] text-stone-400 font-mono">
+                {retro.followUpItems.length}/{MAX_RETRO_FOLLOW_UPS}
+              </span>
+            </div>
             <div className="flex gap-2">
               <input
                 type="text"
+                aria-label="新增后续改进项"
                 value={newFollowUp}
                 onChange={(e) => setNewFollowUp(e.target.value)}
                 onKeyDown={(e) => {
@@ -219,10 +254,20 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
                     handleAddFollowUp();
                   }
                 }}
-                placeholder="输入下期要跟进的改进需求，按回车添加..."
-                className="flex-1 rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs"
+                disabled={retro.followUpItems.length >= MAX_RETRO_FOLLOW_UPS}
+                placeholder={
+                  retro.followUpItems.length >= MAX_RETRO_FOLLOW_UPS
+                    ? `已达到 ${MAX_RETRO_FOLLOW_UPS} 条上限`
+                    : '输入下期要跟进的改进需求，按回车添加...'
+                }
+                className="flex-1 rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs disabled:opacity-60"
               />
-              <Button variant="secondary" size="sm" disabled={!newFollowUp.trim()} onClick={handleAddFollowUp}>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!newFollowUp.trim() || retro.followUpItems.length >= MAX_RETRO_FOLLOW_UPS}
+                onClick={handleAddFollowUp}
+              >
                 <Plus className="w-3.5 h-3.5" />
                 <span>添加</span>
               </Button>
@@ -242,19 +287,32 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
                         已转入需求池
                       </span>
                     ) : (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={promotingKey === it.key}
-                        onClick={() => void handlePromoteFollowUp(it)}
-                      >
-                        {promotingKey === it.key ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <ArrowUpRight className="w-3.5 h-3.5" />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={promotingKey === it.key}
+                          onClick={() => void handlePromoteFollowUp(it)}
+                        >
+                          {promotingKey === it.key ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          )}
+                          <span>转入需求池</span>
+                        </Button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFollowUp(it.key)}
+                            aria-label={`移除改进项：${it.title}`}
+                            title="移除"
+                            className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         )}
-                        <span>转入需求池</span>
-                      </Button>
+                      </div>
                     )}
                   </div>
                 ))}

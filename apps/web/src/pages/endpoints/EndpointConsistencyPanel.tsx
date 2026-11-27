@@ -40,11 +40,15 @@ export function EndpointConsistencyPanel({
   const [linting, setLinting] = useState(false);
 
   const [contract, setContract] = useState<ShellContract | null>(null);
+  const [loadedEpId, setLoadedEpId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState('');
   const [regionsText, setRegionsText] = useState('');
   const [goldenPages, setGoldenPages] = useState<GoldenPageSummary[]>([]);
   const [lintResult, setLintResult] = useState<EndpointConsistencyLintResult | null>(null);
   const [pinPageId, setPinPageId] = useState('');
   const loadSeqRef = useRef(0);
+  const activeEpIdRef = useRef(epId);
+  activeEpIdRef.current = epId;
 
   useEffect(() => {
     if (!epId && endpoints[0]) setEpId(endpoints[0].id);
@@ -53,17 +57,26 @@ export function EndpointConsistencyPanel({
   const loadConsistency = useCallback(async () => {
     if (!epId) return;
     const seq = ++loadSeqRef.current;
+    const targetEpId = epId;
     setLoading(true);
+    setLoadError('');
+    setContract(null);
+    setLoadedEpId(null);
+    setRegionsText('');
+    setGoldenPages([]);
     setLintResult(null);
     try {
-      const res = await v1FeaturesApi.getEndpointConsistency(projectId, epId);
+      const res = await v1FeaturesApi.getEndpointConsistency(projectId, targetEpId);
       if (seq !== loadSeqRef.current) return;
       setContract(res.shellContract);
+      setLoadedEpId(targetEpId);
       setRegionsText(res.shellContract.fixedRegions.join(', '));
       setGoldenPages(res.goldenPages);
     } catch (err) {
       if (seq === loadSeqRef.current) {
-        onNotify(err instanceof Error ? err.message : '加载端壳契约失败', 'error');
+        const msg = err instanceof Error ? err.message : '加载端壳契约失败';
+        setLoadError(msg);
+        onNotify(msg, 'error');
       }
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
@@ -75,24 +88,28 @@ export function EndpointConsistencyPanel({
   }, [loadConsistency]);
 
   const epPages = useMemo(() => pages.filter((p) => p.endpointId === epId), [pages, epId]);
+  const isCurrentLoaded = Boolean(epId && loadedEpId === epId && contract);
 
   const handleSaveContract = async () => {
-    if (!epId || !contract || saving) return;
+    if (!isCurrentLoaded || !contract || saving) return;
+    const originEpId = epId;
     setSaving(true);
     const parsedRegions = regionsText
       .split(/[,，]+/)
       .map((s) => s.trim())
       .filter(Boolean);
     try {
-      const res = await v1FeaturesApi.updateShellContract(projectId, epId, {
+      const res = await v1FeaturesApi.updateShellContract(projectId, originEpId, {
         variant: contract.variant,
         fixedRegions: parsedRegions,
         contentSlot: contract.contentSlot,
         notes: contract.notes,
       });
-      setContract(res.shellContract);
-      setRegionsText(res.shellContract.fixedRegions.join(', '));
-      setLintResult(null);
+      if (activeEpIdRef.current === originEpId) {
+        setContract(res.shellContract);
+        setRegionsText(res.shellContract.fixedRegions.join(', '));
+        setLintResult(null);
+      }
       onNotify(`已保存端壳契约 v${res.shellContract.version}`, 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '保存端壳契约失败', 'error');
@@ -102,11 +119,14 @@ export function EndpointConsistencyPanel({
   };
 
   const handlePinPage = async () => {
-    if (!epId || !pinPageId) return;
+    if (!isCurrentLoaded || !pinPageId) return;
+    const originEpId = epId;
     try {
-      const res = await v1FeaturesApi.pinGoldenPage(projectId, epId, { pageId: pinPageId });
-      setGoldenPages(res.goldenPages);
-      setPinPageId('');
+      const res = await v1FeaturesApi.pinGoldenPage(projectId, originEpId, { pageId: pinPageId });
+      if (activeEpIdRef.current === originEpId) {
+        setGoldenPages(res.goldenPages);
+        setPinPageId('');
+      }
       onNotify('已固定为视觉基准页', 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '固定基准页失败', 'error');
@@ -114,10 +134,13 @@ export function EndpointConsistencyPanel({
   };
 
   const handleUnpin = async (pageId: string) => {
-    if (!epId) return;
+    if (!isCurrentLoaded) return;
+    const originEpId = epId;
     try {
-      const res = await v1FeaturesApi.unpinGoldenPage(projectId, epId, pageId);
-      setGoldenPages(res.goldenPages);
+      const res = await v1FeaturesApi.unpinGoldenPage(projectId, originEpId, pageId);
+      if (activeEpIdRef.current === originEpId) {
+        setGoldenPages(res.goldenPages);
+      }
       onNotify('已取消基准页固定', 'info');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '取消失败', 'error');
@@ -125,11 +148,14 @@ export function EndpointConsistencyPanel({
   };
 
   const handleRunLint = async () => {
-    if (!epId || linting) return;
+    if (!isCurrentLoaded || linting) return;
+    const originEpId = epId;
     setLinting(true);
     try {
-      const res = await v1FeaturesApi.lintEndpointConsistency(projectId, epId);
-      setLintResult(res);
+      const res = await v1FeaturesApi.lintEndpointConsistency(projectId, originEpId);
+      if (activeEpIdRef.current === originEpId) {
+        setLintResult(res);
+      }
       onNotify(`端壳一致性检查完成：${res.passedCount}/${res.totalPages} 页通过`, 'info');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '运行检查失败', 'error');
@@ -168,8 +194,15 @@ export function EndpointConsistencyPanel({
         ))}
       </div>
 
-      {loading || !contract ? (
+      {loading ? (
         <div className="h-40 rounded-2xl border border-line bg-white animate-pulse" />
+      ) : loadError || !isCurrentLoaded || !contract ? (
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50/70 p-5 text-xs text-rose-800 flex items-center justify-between gap-3">
+          <span>{loadError || '端壳契约尚未加载完成，已禁用写入以防跨端覆盖'}</span>
+          <Button variant="secondary" size="sm" onClick={() => void loadConsistency()}>
+            重新加载
+          </Button>
+        </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {/* AppShell Contract Card */}

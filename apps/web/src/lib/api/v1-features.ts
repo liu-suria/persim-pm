@@ -289,6 +289,7 @@ export const v1FeaturesApi = {
       status: ManualStatus;
       markdownBody: string;
       chunks: Array<Partial<ManualChunkItem>>;
+      expectedUpdatedAt: string;
     }>
   ) {
     return requestJson<VersionManualItem>(

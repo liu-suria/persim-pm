@@ -61,8 +61,41 @@ export function DatabaseBackupWalCard({
     lastError: string | null;
   } | null>(null);
   const [offsiteLoaded, setOffsiteLoaded] = useState(false);
+  const [savedOffsiteSnapshot, setSavedOffsiteSnapshot] = useState('');
+  const [savedOffsiteLabel, setSavedOffsiteLabel] = useState('');
   const [offsiteOpen, setOffsiteOpen] = useState(false);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
+
+  const serializeOffsiteDraft = (vals: {
+    enabled: boolean;
+    provider: 's3' | 'webdav';
+    endpoint: string;
+    region: string;
+    bucket: string;
+    prefix: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    webdavUrl: string;
+    username: string;
+    password: string;
+    intervalHours: string;
+  }) => JSON.stringify(vals);
+
+  const currentOffsiteSnapshot = serializeOffsiteDraft({
+    enabled: offsiteEnabled,
+    provider,
+    endpoint,
+    region,
+    bucket,
+    prefix,
+    accessKeyId,
+    secretAccessKey,
+    webdavUrl,
+    username,
+    password,
+    intervalHours,
+  });
+  const offsiteDirty = offsiteLoaded && currentOffsiteSnapshot !== savedOffsiteSnapshot;
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -71,20 +104,44 @@ export function DatabaseBackupWalCard({
       const [h, off] = await Promise.all([api.getDbHealth(), api.getOffsiteBackup().catch(() => null)]);
       setHealth(h);
       if (off) {
+        const nextRegion = off.config.region || 'ap-guangzhou';
+        const nextPrefix = off.config.prefix || 'persim-backups/';
+        const nextInterval = String(off.config.intervalHours || 24);
         setOffsiteLoaded(true);
         setEncryptionEnabled(off.encryptionEnabled);
         setOffsiteEnabled(off.config.enabled);
         setProvider(off.config.provider);
         setEndpoint(off.config.endpoint);
-        setRegion(off.config.region || 'ap-guangzhou');
+        setRegion(nextRegion);
         setBucket(off.config.bucket);
-        setPrefix(off.config.prefix || 'persim-backups/');
+        setPrefix(nextPrefix);
         setAccessKeyId(off.config.accessKeyId);
         setSecretAccessKey(off.config.secretAccessKey);
         setWebdavUrl(off.config.webdavUrl);
         setUsername(off.config.username);
         setPassword(off.config.password);
-        setIntervalHours(String(off.config.intervalHours || 24));
+        setIntervalHours(nextInterval);
+        setSavedOffsiteSnapshot(
+          serializeOffsiteDraft({
+            enabled: off.config.enabled,
+            provider: off.config.provider,
+            endpoint: off.config.endpoint,
+            region: nextRegion,
+            bucket: off.config.bucket,
+            prefix: nextPrefix,
+            accessKeyId: off.config.accessKeyId,
+            secretAccessKey: off.config.secretAccessKey,
+            webdavUrl: off.config.webdavUrl,
+            username: off.config.username,
+            password: off.config.password,
+            intervalHours: nextInterval,
+          })
+        );
+        setSavedOffsiteLabel(
+          off.config.provider === 's3'
+            ? off.config.bucket ? `S3/COS · ${off.config.bucket}` : '未配置目标'
+            : off.config.webdavUrl ? `WebDAV · ${off.config.webdavUrl}` : '未配置目标'
+        );
         setOffsiteStatus(off.status);
       }
     } catch (err) {
@@ -163,14 +220,16 @@ export function DatabaseBackupWalCard({
   };
 
   const handleRunOffsite = async () => {
-    if (busyAction) return;
+    if (busyAction || !offsiteLoaded || offsiteDirty) return;
     setBusyAction('offsite-run');
     try {
       const res = await api.runOffsiteBackup();
-      await loadAll();
+      const off = await api.getOffsiteBackup().catch(() => null);
+      if (off) setOffsiteStatus(off.status);
       onNotify(`已上传异地备份 ${res.filename}（${formatBytes(res.sizeBytes)}）`, 'success');
     } catch (err) {
-      await loadAll();
+      const off = await api.getOffsiteBackup().catch(() => null);
+      if (off) setOffsiteStatus(off.status);
       onNotify(err instanceof Error ? err.message : '异地备份上传失败', 'error');
     } finally {
       setBusyAction(null);
@@ -187,8 +246,8 @@ export function DatabaseBackupWalCard({
     setBusyAction('restore');
     try {
       const res = await api.restoreDatabase({ backupFilename: filename });
-      await loadAll();
-      onNotify(res.message, 'success');
+      onNotify(`${res.message}，正在重新载入工作台…`, 'success');
+      window.setTimeout(() => window.location.reload(), 600);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '数据库恢复失败', 'error');
     } finally {
@@ -210,8 +269,8 @@ export function DatabaseBackupWalCard({
     try {
       const sqliteBase64 = await readFileAsBase64(file);
       const res = await api.restoreDatabase({ sqliteBase64 });
-      await loadAll();
-      onNotify(res.message, 'success');
+      onNotify(`${res.message}，正在重新载入工作台…`, 'success');
+      window.setTimeout(() => window.location.reload(), 600);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '上传恢复失败', 'error');
     } finally {
@@ -520,16 +579,25 @@ export function DatabaseBackupWalCard({
             </div>
           )}
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-brand-border/50">
-            <Button variant="secondary" size="sm" icon={PlugZap} loading={busyAction === 'offsite-test'} disabled={Boolean(busyAction)} type="button" onClick={() => void handleTestOffsite()}>
-              <span>测试连接</span>
-            </Button>
-            <Button variant="secondary" size="sm" icon={CloudUpload} loading={busyAction === 'offsite-run'} disabled={Boolean(busyAction)} type="button" onClick={() => void handleRunOffsite()}>
-              <span>立即异地备份</span>
-            </Button>
-            <Button variant="primary" size="sm" icon={Save} loading={busyAction === 'offsite-save'} disabled={!offsiteLoaded || Boolean(busyAction)} type="submit">
-              <span>保存异地配置</span>
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-brand-border/50">
+            <span className="text-[11px] text-stone-500">
+              {offsiteDirty
+                ? '目标配置已修改，请先点击「保存异地配置」再测试或执行上传'
+                : savedOffsiteLabel
+                  ? `当前生效目标：${savedOffsiteLabel}`
+                  : ''}
+            </span>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" size="sm" icon={PlugZap} loading={busyAction === 'offsite-test'} disabled={!offsiteLoaded || offsiteDirty || Boolean(busyAction)} type="button" onClick={() => void handleTestOffsite()}>
+                <span>测试连接</span>
+              </Button>
+              <Button variant="secondary" size="sm" icon={CloudUpload} loading={busyAction === 'offsite-run'} disabled={!offsiteLoaded || offsiteDirty || Boolean(busyAction)} type="button" onClick={() => void handleRunOffsite()}>
+                <span>立即异地备份</span>
+              </Button>
+              <Button variant="primary" size="sm" icon={Save} loading={busyAction === 'offsite-save'} disabled={!offsiteLoaded || Boolean(busyAction)} type="submit">
+                <span>保存异地配置</span>
+              </Button>
+            </div>
           </div>
         </form>
       )}

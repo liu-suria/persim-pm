@@ -339,8 +339,6 @@ export interface ConfirmAllMilestonesResult {
 
 export type WorkOrderItem = import('@persim/shared').WorkOrderRecord & {
   code?: string;
-  linkedRequirementIds?: string[];
-  linkedPageIds?: string[];
   annotationCount?: number;
 };
 

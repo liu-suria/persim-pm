@@ -117,10 +117,18 @@ export function PagesTab({ m }: { m: RequirementOverviewModel }) {
                           </td>
                         )}
                         <td className="px-5 py-3.5 text-right font-semibold text-[#b95400]">
-                          <span className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={`打开原型：${pg.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelect({ type: 'page', id: pg.id });
+                            }}
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b95400]"
+                          >
                             <span>打开原型</span>
-                            <span>→</span>
-                          </span>
+                            <span aria-hidden="true">→</span>
+                          </button>
                         </td>
                       </tr>
                     );
