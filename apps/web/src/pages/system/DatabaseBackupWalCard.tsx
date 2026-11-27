@@ -310,7 +310,7 @@ export function DatabaseBackupWalCard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <Button disabled={Boolean(busyAction) || loading} onClick={() => void handleMaintenance(false)}>
             {busyAction === 'wal' ? <Loader2 className="w-3.5 h-3.5 animate-spin text-brand" /> : <RefreshCw className="w-3.5 h-3.5 text-brand" />}
             <span>整理 WAL 日志</span>
