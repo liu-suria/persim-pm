@@ -1,3 +1,4 @@
+import { formatShortTimestamp } from "../lib/format";
 import { getPrdScoreMeta } from '../lib/prd-score';
 import { takeSkillsPromptHint } from './skills-hint';
 import { confirmMessage } from '../components/ui/feedback';
@@ -18,7 +19,7 @@ import { PrototypeTemplatesTab } from '../components/PrototypeTemplatesTab';
 import { SkillsCatalogPanel } from '../components/skills/SkillsCatalogPanel';
 import { useViewport } from '../hooks/useViewport';
 import { Button } from '../components/ui/Button';
-import { SAMPLE_PRD, PROMPT_ROLES, resolvePromptRole, categoryBadge, formatShortTime } from './skills-library/constants';
+import { SAMPLE_PRD, PROMPT_ROLES, resolvePromptRole, categoryBadge } from './skills-library/constants';
 interface SkillsLibraryPageProps {
   target?: import('../types/nav').SearchTarget;
   onOpenIdeaWizard: () => void;
@@ -668,7 +669,7 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
                 </span>
               </div>
               <div className="text-[11px] text-stone-400 mt-0.5">
-                最近更新：{formatShortTime(selectedPrompt.updatedAt)}
+                最近更新：{formatShortTimestamp(selectedPrompt.updatedAt)}
                 {isPromptDirty && <span className="ml-2 text-brand font-semibold">· 有未保存修改</span>}
               </div>
             </div>

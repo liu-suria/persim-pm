@@ -1,3 +1,4 @@
+import { formatShortTimestamp } from "../../lib/format";
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -28,7 +29,7 @@ import {
   type ProjectSpecItem,
   type SystemSettings,
 } from '../../lib/api';
-import { TRACK_META, formatDateTime, ModalFrame } from "./shared";
+import { TRACK_META, ModalFrame } from "./shared";
 import { Button } from '../../components/ui/Button';
 
 function normalizePublicOrigin(raw?: string | null): string | null {
@@ -691,8 +692,8 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
                       <code className="font-mono text-stone-700 bg-canvas px-1.5 py-0.5 rounded border border-line">
                         {t.tokenPrefix}••••••••
                       </code>
-                      <span>创建于 {formatDateTime(t.createdAt)}</span>
-                      {t.lastUsedAt && <span>最近使用 {formatDateTime(t.lastUsedAt)}</span>}
+                      <span>创建于 {formatShortTimestamp(t.createdAt)}</span>
+                      {t.lastUsedAt && <span>最近使用 {formatShortTimestamp(t.lastUsedAt)}</span>}
                     </div>
                   </div>
 

@@ -1,3 +1,4 @@
+import { formatShortTimestamp } from '../lib/format';
 import { buildPatternFromExample } from '@persim/shared';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
@@ -51,19 +52,6 @@ function getCategoryMeta(category: string) {
   );
 }
 
-function formatShortTime(iso?: string): string {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('zh-CN', {
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
-}
 
 export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningTabProps) {
   const [lessons, setLessons] = useState<WorkOrderLessonItem[]>([]);
@@ -442,7 +430,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
 
                     <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-400 pt-0.5">
                       <span>记录人：{lesson.createdBy || '未记录'}</span>
-                      <span>时间：{formatShortTime(lesson.createdAt)}</span>
+                      <span>时间：{formatShortTimestamp(lesson.createdAt)}</span>
                       {lesson.adoptedRuleId && (
                         <span className="text-emerald-700 font-medium">
                           已生成全局规则 ({lesson.adoptedRuleId})

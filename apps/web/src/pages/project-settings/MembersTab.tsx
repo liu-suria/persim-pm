@@ -1,3 +1,4 @@
+import { formatShortTimestamp } from "../../lib/format";
 import { useConfigAccess } from '../../components/workbench-access';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -10,7 +11,7 @@ import {
   type ProjectMemberRole,
   type ProjectVersionItem,
 } from '../../lib/api';
-import { ROLE_LABELS, ROLE_SELECT_OPTIONS, formatDateTime, ModalFrame } from "./shared";
+import { ROLE_LABELS, ROLE_SELECT_OPTIONS, ModalFrame } from "./shared";
 import { Button } from '../../components/ui/Button';
 
 export function MembersTab({
@@ -453,7 +454,7 @@ export function MembersTab({
                           />
                           <span>可下载 PRD</span>
                         </label>
-                        <span className="text-stone-400">创建于 {formatDateTime(m.createdAt)}</span>
+                        <span className="text-stone-400">创建于 {formatShortTimestamp(m.createdAt)}</span>
                       </div>
                     </div>
                   </div>

@@ -97,19 +97,6 @@ export const SPEC_SUBTABS: { id: SpecSubTab; label: string; placeholderKey: stri
   { id: 'reference_material', label: '原始资料与纪要', placeholderKey: '例如：meeting_20261122', placeholderLabel: '例如：11月售后退款业务评审会议纪要' },
 ];
 
-export function formatDateTime(iso?: string | null): string {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('zh-CN', {
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
-}
 
 export function ModalFrame({
   title,
@@ -133,4 +120,3 @@ export function ModalFrame({
     </div>
   );
 }
-

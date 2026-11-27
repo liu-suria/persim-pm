@@ -111,17 +111,3 @@ export function resolvePromptRole(rawRole: string): PromptRoleMeta {
 export function categoryBadge(cat: string) {
   return CATEGORY_LABELS[cat] ?? { label: cat || '通用规则', cls: 'bg-stone-100 text-stone-700 border-stone-200' };
 }
-
-export function formatShortTime(iso?: string): string {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('zh-CN', {
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
-}

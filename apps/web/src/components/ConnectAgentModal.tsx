@@ -1,3 +1,4 @@
+import { formatShortTimestamp } from '../lib/format';
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -69,19 +70,6 @@ function translatePairingError(code?: string, status?: number): string {
   }
 }
 
-function formatTime(iso?: string | null): string {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('zh-CN', {
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
-}
 
 export function ConnectAgentModal({
   open,
@@ -360,12 +348,12 @@ node ./shishi-mcp.mjs pair --origin "${origin}" --name "我的开发机"`;
                     <div className="text-sm font-bold text-stone-900 mt-0.5">{inspected.clientName}</div>
                   </div>
                   <span className="text-[11px] text-stone-500">
-                    截止 {formatTime(inspected.expiresAt)}
+                    截止 {formatShortTimestamp(inspected.expiresAt)}
                   </span>
                 </div>
 
                 <p className="text-xs text-stone-600">
-                  申请时间 {formatTime(inspected.requestedAt)} · 来源网段 {inspected.ipSummary ?? '未记录'}
+                  申请时间 {formatShortTimestamp(inspected.requestedAt)} · 来源网段 {inspected.ipSummary ?? '未记录'}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl bg-canvas p-3 text-xs">
                   <div>
@@ -550,8 +538,8 @@ node ./shishi-mcp.mjs pair --origin "${origin}" --name "我的开发机"`;
                           <code className="font-mono text-stone-600 bg-canvas px-1.5 py-0.5 rounded border border-line">
                             {cred.displayPrefix}••••
                           </code>
-                          <span>配对于 {formatTime(cred.createdAt)}</span>
-                          {cred.lastUsedAt && <span>最近调用 {formatTime(cred.lastUsedAt)}</span>}
+                          <span>配对于 {formatShortTimestamp(cred.createdAt)}</span>
+                          {cred.lastUsedAt && <span>最近调用 {formatShortTimestamp(cred.lastUsedAt)}</span>}
                         </div>
                       </div>
 

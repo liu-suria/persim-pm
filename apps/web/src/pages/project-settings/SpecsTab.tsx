@@ -1,3 +1,4 @@
+import { formatShortTimestamp } from "../../lib/format";
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -10,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { ProjectSummary } from '@persim/shared';
 import { api, type ProjectSpecItem } from '../../lib/api';
-import { SPEC_SUBTABS, formatDateTime, ModalFrame, type SpecSubTab } from './shared';
+import { SPEC_SUBTABS, ModalFrame, type SpecSubTab } from './shared';
 import { Button } from '../../components/ui/Button';
 
 const FIELD_TYPE_OPTIONS = [
@@ -725,7 +726,7 @@ export function SpecsTab({
                   </div>
                 )}
 
-                <div className="text-[10px] text-stone-400">更新于 {formatDateTime(item.updatedAt)}</div>
+                <div className="text-[10px] text-stone-400">更新于 {formatShortTimestamp(item.updatedAt)}</div>
               </div>
             );
           })}
