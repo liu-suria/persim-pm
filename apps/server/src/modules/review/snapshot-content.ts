@@ -10,7 +10,7 @@ import { readRootFile } from '../../utils/safe-file.js';
 import type { ReleaseMilestone } from './confirmed-release.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
-import { listProjectVersionsWithBindings } from '../versions/routes.js';
+import { listProjectVersionsWithBindings } from '../versions/version-query.js';
 import { endpointRenderCss, endpointRuntimeJs } from '../ui-library/render.js';
 
 export type Row = Record<string, unknown>;
@@ -474,7 +474,7 @@ export function prepareReviewContent(
     runtimes,
     projectName: String((db.prepare('SELECT name FROM projects WHERE id = ?').get(project.id) as { name?: string } | undefined)?.name ?? ''),
     // A version keeps requirements whose PRD or at least one prototype is in the release.
-    versions: listProjectVersionsWithBindings(app as FastifyInstance, project.id).map(v => ({ ...v, requirementIds: v.requirementIds.filter(id =>
+    versions: listProjectVersionsWithBindings(app.db, project.id).map(v => ({ ...v, requirementIds: v.requirementIds.filter(id =>
       reqIds.has(id) || pages.some(page => String(page.requirement_id) === id)) }))
   };
   return { catalog, files: capturedFiles, emptyPageCodes, sharedPaths: sharedFiles.map(([path]) => path), verifySharedFiles };

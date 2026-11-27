@@ -7,7 +7,7 @@ import { visibleReviewPages } from './visible-pages.js';
 import { listWorkbenchStandards } from '../workbench-standards/standards.js';
 import { loadProjectDictionaries } from '../project-config/dictionaries.js';
 import { loadProjectStatusConfigs } from '../project-config/status-config.js';
-import { listProjectVersionsWithBindings } from '../versions/routes.js';
+import { listProjectVersionsWithBindings } from '../versions/version-query.js';
 import type { EnrichedMemberPermissions, GuestSessionPayload, resolveReviewActor } from './auth.js';
 import { loadPageEntries } from './helpers.js';
 import {
@@ -80,7 +80,7 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
           };
         });
       })()
-    : listProjectVersionsWithBindings(app, projectId);
+    : listProjectVersionsWithBindings(app.db, projectId);
 
   const visibility = memberPermissions ?? guestSession;
   const versionKeys = visibility?.scopeType === 'version' ? new Set(visibility.scopeIds) : null;

@@ -1,3 +1,4 @@
+import { listProjectVersionsWithBindings, type ProjectVersionRow } from './version-query.js';
 import type { FastifyInstance } from 'fastify';
 import type { ProjectVersionDeleteResponse, ProjectVersionResponse, ProjectVersionsListResponse } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
@@ -6,77 +7,10 @@ import {
   isValidProjectStatus
 } from '../project-config/status-config.js';
 
-export const VALID_VERSION_STATUSES = [
-  'planning',
-  'in_progress',
-  'ready',
-  'published',
-  'done',
-  'deprecated'
-] as const;
-
-export type ProjectVersionStatus = (typeof VALID_VERSION_STATUSES)[number];
-
-interface ProjectVersionRow {
-  id: string;
-  project_id: string;
-  code: string;
-  title: string;
-  status: string;
-  notes: string;
-  planned_date: string | null;
-  launched_date: string | null;
-  sort_order: number;
-  created_at: string;
-  updated_at: string;
-}
-
 function resolveProject(app: FastifyInstance, idOrSlug: string): { id: string; slug: string } | undefined {
   return app.db
     .prepare('SELECT id, slug FROM projects WHERE id = ? OR slug = ?')
     .get(idOrSlug, idOrSlug) as { id: string; slug: string } | undefined;
-}
-
-export function listProjectVersionsWithBindings(app: FastifyInstance, projectId: string) {
-  const rows = app.db
-    .prepare(
-      `SELECT * FROM project_versions
-       WHERE project_id = ?
-       ORDER BY sort_order DESC, created_at DESC`
-    )
-    .all(projectId) as unknown as ProjectVersionRow[];
-
-  const bindings = app.db
-    .prepare(
-      `SELECT pvr.version_id, pvr.requirement_id
-       FROM project_version_requirements pvr
-       JOIN project_versions pv ON pv.id = pvr.version_id
-       JOIN requirements r ON r.id = pvr.requirement_id AND r.project_id = pv.project_id
-       WHERE pv.project_id = ?`
-    )
-    .all(projectId) as Array<{ version_id: string; requirement_id: string }>;
-
-  const reqsByVersion = new Map<string, string[]>();
-  for (const b of bindings) {
-    const arr = reqsByVersion.get(b.version_id) ?? [];
-    arr.push(b.requirement_id);
-    reqsByVersion.set(b.version_id, arr);
-  }
-
-  return rows.map(r => ({
-    id: r.id,
-    projectId: r.project_id,
-    code: r.code,
-    title: r.title,
-    status: r.status,
-    notes: r.notes,
-    plannedDate: r.planned_date,
-    launchedDate: r.launched_date,
-    sortOrder: Number(r.sort_order ?? 0),
-    requirementIds: reqsByVersion.get(r.id) ?? [],
-    createdAt: r.created_at,
-    updatedAt: r.updated_at
-  }));
 }
 
 function requestedBindings(app: FastifyInstance, projectId: string, input: unknown): string[] {
@@ -94,7 +28,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
   app.get<{ Params: { id: string } }>('/api/projects/:id/versions', async (request, reply) => {
     const project = resolveProject(app, request.params.id);
     if (!project) return reply.code(404).send({ error: 'Project not found' });
-    return { versions: listProjectVersionsWithBindings(app, project.id) } satisfies ProjectVersionsListResponse;
+    return { versions: listProjectVersionsWithBindings(app.db, project.id) } satisfies ProjectVersionsListResponse;
   });
 
   // POST /api/projects/:id/versions
@@ -178,7 +112,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       throw err;
     }
 
-    const created = listProjectVersionsWithBindings(app, project.id).find(v => v.id === id);
+    const created = listProjectVersionsWithBindings(app.db, project.id).find(v => v.id === id);
     if (!created) return reply.code(500).send({ error: 'Version not found after save' });
     return reply.code(201).send({ version: created } satisfies ProjectVersionResponse);
   });
@@ -261,7 +195,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       throw err;
     }
 
-    const updated = listProjectVersionsWithBindings(app, project.id).find(v => v.id === existing.id);
+    const updated = listProjectVersionsWithBindings(app.db, project.id).find(v => v.id === existing.id);
     if (!updated) return reply.code(500).send({ error: 'Version not found after save' });
     return { version: updated } satisfies ProjectVersionResponse;
   });
