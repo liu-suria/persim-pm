@@ -4,7 +4,7 @@ import { lintPageHtmlDraft, lintPrdMarkdownDraft } from '../../drafts/lint.js';
 import { mapOrderForReader } from '../../work-orders/work-order-pipeline.js';
 import { workOrderInScope, pageInScope, specInScope } from '../../dev-collab/content-scope.js';
 import { listProjectSpecs } from '../../../db/project-specs.js';
-import { workbenchStandardsForAgents } from '../../workbench-standards/routes.js';
+import { workbenchStandardsForAgents } from '../../workbench-standards/standards.js';
 import { projectRiskFlagMeta } from '../../ai-governance/risk-flags.js';
 import { acceptOrder, prepareAcceptance, readOrder, submitOrder } from '../../work-orders/work-order-commands.js';
 import { createId, nowIso, sha256 } from '../../../utils/ids.js';

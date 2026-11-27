@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { type ContractRow, mapContractRow } from '../dev-collab/routes.js';
 import { mapFlowRuleRow } from '../page-graph/flow-rules.js';
 import { visibleReviewPages } from './visible-pages.js';
-import { listWorkbenchStandards } from '../workbench-standards/routes.js';
+import { listWorkbenchStandards } from '../workbench-standards/standards.js';
 import { loadProjectDictionaries } from '../project-config/dictionaries.js';
 import { loadProjectStatusConfigs } from '../project-config/status-config.js';
 import { listProjectVersionsWithBindings } from '../versions/routes.js';

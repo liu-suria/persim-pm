@@ -1,4 +1,4 @@
-import { ensureWorkbenchStandardsTable } from '../modules/workbench-standards/routes.js';
+import { ensureWorkbenchStandardsTable } from '../modules/workbench-standards/standards.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { runSchemaMigrations } from './migrations.js';
 import { backfillSnapshotSummaries } from './snapshot-summaries.js';

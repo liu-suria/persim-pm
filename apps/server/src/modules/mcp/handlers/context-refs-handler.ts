@@ -1,6 +1,6 @@
 import { specInScope } from '../../dev-collab/content-scope.js';
 import { listProjectSpecs } from '../../../db/project-specs.js';
-import { workbenchStandardsForAgents } from '../../workbench-standards/routes.js';
+import { workbenchStandardsForAgents } from '../../workbench-standards/standards.js';
 import { logAudit } from '../../../utils/crypto.js';
 import { createId, nowIso } from '../../../utils/ids.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../../templates/design-system.js';

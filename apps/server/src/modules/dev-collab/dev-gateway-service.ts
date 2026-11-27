@@ -5,7 +5,7 @@ import { pageInScope, specInScope } from './content-scope.js';
 import { canAccessIssue } from '../review/target-scope.js';
 import { resolveDevToken } from './token-access.js';
 import { listProjectSpecs } from '../../db/project-specs.js';
-import { workbenchStandardsForAgents } from '../workbench-standards/routes.js';
+import { workbenchStandardsForAgents } from '../workbench-standards/standards.js';
 import { safeParseJson } from '../../utils/json.js';
 import { listEnabledDictionaryKeys } from '../project-config/dictionaries.js';
 import { listEnabledProjectStatuses } from '../project-config/status-config.js';

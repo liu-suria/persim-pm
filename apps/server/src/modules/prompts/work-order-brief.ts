@@ -1,5 +1,5 @@
 import { listProjectSpecs } from '../../db/project-specs.js';
-import { workbenchStandardsForAgents } from '../workbench-standards/routes.js';
+import { workbenchStandardsForAgents } from '../workbench-standards/standards.js';
 import { untrustedMaterial, untrustedPolicy } from './untrusted.js';
 /** Work-order brief assembly: picks the prompt roles, knowledge rules and project specs an AI agent gets for a work order. */
 import { specInScope, pageInScope, type AgentContentScope } from '../dev-collab/content-scope.js';
