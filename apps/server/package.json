@@ -8,7 +8,7 @@
     "start": "node --disable-warning=ExperimentalWarning dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "backup:drill": "tsx scripts/restore-drill.ts"
+    "backup:drill": "tsx src/cli/restore-drill.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
