@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { resolveSessionUser, SESSION_COOKIE_NAME } from './routes.js';
+import { resolveSessionUser, SESSION_COOKIE_NAME } from './workbench-session.js';
 
 export async function registerSessionManagementRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/system/sessions', async (request) => {

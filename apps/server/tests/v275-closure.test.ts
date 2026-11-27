@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { createSessionCookieForUser, SESSION_COOKIE_NAME } from '../src/modules/auth/routes.js';
+import { createSessionCookieForUser, SESSION_COOKIE_NAME } from '../src/modules/auth/workbench-session.js';
 import { hashPassword } from '../src/utils/crypto.js';
 import { collectStartupWarnings } from '../src/utils/startup-checks.js';
 

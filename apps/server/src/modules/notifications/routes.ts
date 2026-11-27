@@ -7,7 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { NotificationsListResponse, NotificationsReadAllResponse, OkIdResponse } from '@persim/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createId, nowIso } from '../../utils/ids.js';
-import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/routes.js';
+import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
 import { memberNotificationFilter } from './visibility.js';
 import {

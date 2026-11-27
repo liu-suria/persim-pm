@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { getJournalMode, runTransaction } from '../../db/connection.js';
 import { logAudit, signToken } from '../../utils/crypto.js';
 import { createId, sha256 } from '../../utils/ids.js';
-import { isSecureRequest, SESSION_COOKIE_NAME } from '../auth/routes.js';
+import { isSecureRequest, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { workbenchActor } from '../../utils/actor.js';
 
 const OPS_ENTER_TTL_MS = 2 * 60 * 1000;

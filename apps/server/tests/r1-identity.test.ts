@@ -2,7 +2,7 @@ import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import assert from 'node:assert/strict';
 import { beforeEach, afterEach, it } from 'node:test';
 import { createApp } from '../src/app.js';
-import { createSessionCookieForUser } from '../src/modules/auth/routes.js';
+import { createSessionCookieForUser } from '../src/modules/auth/workbench-session.js';
 import { loadProjectDictionaries, saveProjectDictionaries } from '../src/modules/project-config/dictionaries.js';
 import { resolveProjectRolePermissions } from '../src/modules/project-config/permissions.js';
 import { hashPassword } from '../src/utils/crypto.js';

@@ -1,6 +1,6 @@
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import type { DevTokenCreateResponse, DevTokenRevokeResponse, DevTokensListResponse } from '@persim/shared';
-import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/routes.js';
+import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { assertWorkbenchProjectAccess, getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { CONFIG_ADMINS } from '../isolation/route-policy.js';
 import { runTransaction } from '../../db/connection.js';

@@ -8,7 +8,7 @@ import { createApp, type CreateAppOptions } from '../src/app.js';
 import { runSchemaMigrations } from '../src/db/migrations.js';
 import { sha256 } from '../src/utils/ids.js';
 import { signToken } from '../src/utils/crypto.js';
-import { SESSION_COOKIE_NAME } from '../src/modules/auth/routes.js';
+import { SESSION_COOKIE_NAME } from '../src/modules/auth/workbench-session.js';
 import { setUserProjectIds } from '../src/modules/auth/project-scope.js';
 import { savePersonalPushConfig } from '../src/modules/notifications/push-channels.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from '../src/modules/review/prompt-builder.js';

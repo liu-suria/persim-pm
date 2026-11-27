@@ -4,7 +4,7 @@ import { activeMemberSession } from '../auth/review-credentials.js';
 import { requestHost, requestProto } from '../../utils/request-origin.js';
 import type { FastifyRequest } from 'fastify';
 import { GUEST_COOKIE_NAME, verifyGuestCookie, type GuestSessionPayload } from './guest-session.js';
-import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/routes.js';
+import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import {
   ALL_REVIEW_STATUSES,
   enrichRolePermissionsWithCustomStatuses,

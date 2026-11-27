@@ -7,7 +7,7 @@ import { nowIso, sha256 } from '../../utils/ids.js';
 import { isIP } from 'node:net';
 import { canPairDevice } from './handlers/shared.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
-import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/routes.js';
+import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { rejectNonWorkbenchHost, workbenchOrigin } from '../isolation/host-guard.js';
 import { buildWorkbenchMcpConnectorScript } from './connector-template.js';
 

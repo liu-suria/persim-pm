@@ -33,7 +33,7 @@ import { interruptActiveJobsInTx } from '../jobs/service.js';
 import { formatBackupTimestamp, databaseBackupInfo, inspectSqliteHealth, isBackupDue, isOffsiteCopyDue, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/routes.js';
+import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { DEFAULT_WORKBENCH_URL, resolveReviewSiteProject } from '../isolation/host-guard.js';
 import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
 import {
