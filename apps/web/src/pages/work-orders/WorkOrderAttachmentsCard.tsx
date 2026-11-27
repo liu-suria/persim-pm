@@ -1,12 +1,7 @@
+import { formatAttachmentSize } from '../../lib/format';
 import { useEffect, useState } from 'react';
 import { Download, FileText, Paperclip } from 'lucide-react';
 import { api, type WorkOrderAttachmentItem } from '../../lib/api';
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
-}
 
 export function WorkOrderAttachmentsCard({
   projectId,
@@ -71,7 +66,7 @@ export function WorkOrderAttachmentsCard({
                   {att.fileName}
                 </div>
                 <div className="text-[10px] text-stone-400">
-                  {formatBytes(att.sizeBytes)}
+                  {formatAttachmentSize(att.sizeBytes)}
                   {att.extractedText ? ' · 已解析文本' : ''}
                 </div>
               </div>
@@ -117,7 +112,7 @@ export function WorkOrderAttachmentsCard({
                 {att.fileName}
               </div>
               <div className="text-[10.5px] text-stone-400">
-                {formatBytes(att.sizeBytes)}
+                {formatAttachmentSize(att.sizeBytes)}
                 {att.extractedText ? ' · 已解析文本' : ''}
               </div>
             </div>

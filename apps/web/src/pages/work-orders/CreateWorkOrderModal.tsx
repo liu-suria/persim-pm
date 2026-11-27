@@ -1,3 +1,4 @@
+import { formatAttachmentSize } from '../../lib/format';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react';
 import {
@@ -71,12 +72,6 @@ function fileToBase64(file: File): Promise<string> {
     reader.onerror = () => reject(new Error(`读取文件失败：${file.name}`));
     reader.readAsDataURL(file);
   });
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
 }
 
 export function CreateWorkOrderModal({
@@ -443,7 +438,7 @@ export function CreateWorkOrderModal({
             `【已上传参考资料（共 ${attachments.length} 份）】`,
             ...attachments.map(
               (a, i) =>
-                `${i + 1}. ${a.fileName} (${a.isImage ? '参考图片' : '参考文档'}, ${formatFileSize(a.sizeBytes)})${
+                `${i + 1}. ${a.fileName} (${a.isImage ? '参考图片' : '参考文档'}, ${formatAttachmentSize(a.sizeBytes)})${
                   a.extractedText ? `\n   摘要：${a.extractedText.slice(0, 240).replace(/\s+/g, ' ')}…` : ''
                 }`
             ),
@@ -941,7 +936,7 @@ export function CreateWorkOrderModal({
                               {att.fileName}
                             </div>
                             <div className="text-[10px] text-stone-400">
-                              {formatFileSize(att.sizeBytes)}
+                              {formatAttachmentSize(att.sizeBytes)}
                               {att.extractedText ? ' · 已解析文本' : att.isImage ? ' · 图片' : ''}
                             </div>
                           </div>
