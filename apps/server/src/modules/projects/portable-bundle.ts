@@ -61,7 +61,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
     const liveReqIds = new Set(requirements.map((r) => String(r.id)));
 
     const pages = app.db
-      .prepare('SELECT id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file FROM pages WHERE project_id = ? AND deleted_at IS NULL')
+      .prepare('SELECT id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, source_page_id FROM pages WHERE project_id = ? AND deleted_at IS NULL')
       .all(projectId) as Array<Record<string, unknown>>;
     const livePageIds = new Set(pages.filter((p) => liveReqIds.has(String(p.requirement_id))).map((p) => String(p.id)));
     const livePages = pages.filter((p) => livePageIds.has(String(p.id)));
@@ -285,16 +285,24 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
         }
 
         const pageMap = new Map<string, string>();
+        const pendingSourceLinks: Array<{ newPageId: string; oldSourceId: string }> = [];
         for (const p of Array.isArray(bundle.pages) ? bundle.pages : []) {
           const mappedReqId = reqMap.get(String(p.requirement_id ?? ''));
           if (!mappedReqId) continue;
           const newPageId = createId('pg');
           pageMap.set(String(p.id ?? ''), newPageId);
           const mappedEpId = p.endpoint_id ? epMap.get(String(p.endpoint_id)) ?? null : null;
+          const versionNum = Number.isInteger(Number(p.version_num)) && Number(p.version_num) >= 1 ? Number(p.version_num) : 1;
+          const sortOrder = Number.isFinite(Number(p.sort_order)) ? Number(p.sort_order) : 0;
+          const isReusable = p.is_reusable ? 1 : 0;
+          const baseCode = typeof p.base_code === 'string' ? p.base_code : '';
+          if (typeof p.source_page_id === 'string' && p.source_page_id.trim()) {
+            pendingSourceLinks.push({ newPageId, oldSourceId: p.source_page_id.trim() });
+          }
           app.db
             .prepare(
-              `INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              `INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               newPageId,
@@ -307,9 +315,20 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               String(p.menu_path ?? ''),
               String(p.spec_md ?? ''),
               String(p.entry_file ?? 'index.html'),
+              versionNum,
+              sortOrder,
+              isReusable,
+              baseCode,
               now,
               now
             );
+        }
+        // Second pass: remap `source_page_id` after all new page IDs exist (handles any ordering)
+        for (const link of pendingSourceLinks) {
+          const mappedSourceId = pageMap.get(link.oldSourceId);
+          if (mappedSourceId) {
+            app.db.prepare('UPDATE pages SET source_page_id = ? WHERE id = ?').run(mappedSourceId, link.newPageId);
+          }
         }
 
         let draftsCount = 0;

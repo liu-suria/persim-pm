@@ -15,7 +15,7 @@ function resolveBackendPort(): number {
     if (existsSync(rootEnvPath)) {
       const content = readFileSync(rootEnvPath, 'utf8');
       for (const key of ['PERSIM_PORT', 'PORT']) {
-        const match = content.match(new RegExp(`^\\s*${key}\\s*=\\s*(\\d+)\\s*$`, 'm'));
+        const match = content.match(new RegExp(`^\\s*${key}\\s*=\\s*['"]?(\\d+)['"]?\\s*$`, 'm'));
         if (match) {
           const n = Number(match[1]);
           if (Number.isInteger(n) && n > 0 && n <= 65535) return n;

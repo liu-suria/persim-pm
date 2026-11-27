@@ -143,23 +143,13 @@ export function useWorkOrdersState({
       api.listRequirements(project.id),
       api.listEndpoints(project.id),
       api.listProjectPages(project.id),
-    ]).then(([reqsRes, epsRes, pagesRes]) => {
-      if (current !== requestId.current) return;
-      const partialErrors: string[] = [];
-      if (reqsRes.status === 'fulfilled') setRequirements(reqsRes.value);
-      else partialErrors.push('需求列表');
-      if (epsRes.status === 'fulfilled') setEndpoints(epsRes.value);
-      else partialErrors.push('端配置');
-      if (pagesRes.status === 'fulfilled') setAllPages(pagesRes.value);
-      else partialErrors.push('页面列表');
-      if (partialErrors.length > 0) {
-        notify.current(`部分辅助数据（${partialErrors.join('、')}）加载失败，工单列表仍可正常浏览`, 'info');
-      }
-    });
+    ]);
 
+    let ordersOk = false;
     try {
       const orders = await api.listWorkOrders(project.id);
       if (current !== requestId.current) return;
+      ordersOk = true;
       setWorkOrders(orders);
       setLoadStatus('ready');
       setActiveDetailId(prev => orders.some(o => o.id === prev) ? prev : null);
@@ -170,7 +160,22 @@ export function useWorkOrdersState({
     } finally {
       if (current === requestId.current) setLoading(false);
     }
-    void auxPromise;
+
+    const [reqsRes, epsRes, pagesRes] = await auxPromise;
+    if (current !== requestId.current) return;
+    const auxFailure = [reqsRes, epsRes, pagesRes].find(
+      (r): r is PromiseRejectedResult => r.status === 'rejected'
+    );
+    if (reqsRes.status === 'fulfilled') setRequirements(reqsRes.value);
+    if (epsRes.status === 'fulfilled') setEndpoints(epsRes.value);
+    if (pagesRes.status === 'fulfilled') setAllPages(pagesRes.value);
+    if (ordersOk && auxFailure) {
+      setLoadStatus('failed');
+      notify.current(
+        auxFailure.reason instanceof Error ? auxFailure.reason.message : '工单辅助数据加载失败',
+        'error'
+      );
+    }
   }, [project.id]);
 
   useEffect(() => {

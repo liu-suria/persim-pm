@@ -738,6 +738,19 @@ export async function registerSystemRoutes(
               app.db.exec(`DROP TRIGGER IF EXISTS main."${trig.name.replace(/"/g, '""')}"`);
             }
 
+            // Capture live max member session_version BEFORE clearing tables so repeated restores of the same backup remain strictly monotonic
+            let liveMaxSessionVer = 0;
+            if (destTableSet.has('project_members')) {
+              try {
+                const row = app.db
+                  .prepare('SELECT COALESCE(MAX(session_version), 0) AS m FROM main.project_members')
+                  .get() as { m?: number } | undefined;
+                liveMaxSessionVer = Number(row?.m ?? 0);
+              } catch {
+                liveMaxSessionVer = 0;
+              }
+            }
+
             // Clear every destination table first to prevent stale orphan rows
             for (const table of destTables) {
               const safeTable = `"${table.replace(/"/g, '""')}"`;
@@ -756,10 +769,12 @@ export async function registerSystemRoutes(
               restoredTables++;
             }
 
-            // Invalidate pre-restore review member cookies by bumping session_version
+            // Invalidate ALL pre-restore review member cookies (strictly monotonic even across repeated restores of the same backup)
             if (destTableSet.has('project_members')) {
               try {
-                app.db.exec('UPDATE main.project_members SET session_version = COALESCE(session_version, 0) + 1');
+                app.db
+                  .prepare('UPDATE main.project_members SET session_version = MAX(COALESCE(session_version, 0), ?) + 1')
+                  .run(liveMaxSessionVer);
               } catch {
                 // ignore if column absent in legacy schema
               }

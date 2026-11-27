@@ -1,3 +1,4 @@
+import { doesPageStatusMatchForCascade } from '@persim/shared';
 import { useRef, type Dispatch, type SetStateAction } from 'react';
 import type { PendingStatusSync } from '../SyncPagesStatusModal';
 import {
@@ -194,10 +195,29 @@ export function useReviewStatusChange({
       const newStatus = String(nextStatus ?? '').trim();
       if (!newStatus || newStatus === oldStatus) return;
 
+      const configuredReqKeys = new Set(
+        (reviewData?.statusConfigs?.requirement ?? []).map((item) => item.key.toLowerCase())
+      );
+      const configuredPageKeys = new Set(
+        (reviewData?.statusConfigs?.page ?? []).map((item) => item.key.toLowerCase())
+      );
+      const oldNorm = normalizeReviewStatus(oldStatus);
+      const reqIsExactCustom =
+        oldStatus.toLowerCase() !== oldNorm.toLowerCase() && configuredReqKeys.has(oldStatus.toLowerCase());
+
       const matchingPages = (reviewData?.pages ?? []).filter((pg) => {
         if (pg.requirementId !== target.id) return false;
-        const pgStatus = String(pg.status ?? '').trim();
-        return pgStatus === oldStatus || normalizeReviewStatus(pgStatus) === oldStatus;
+        const pgStatus = String(pg.status ?? 'ready').trim();
+        const pgNorm = normalizeReviewStatus(pgStatus);
+        const pgIsExactCustom =
+          pgStatus.toLowerCase() !== pgNorm.toLowerCase() && configuredPageKeys.has(pgStatus.toLowerCase());
+        return doesPageStatusMatchForCascade(
+          oldStatus,
+          pgStatus,
+          normalizeReviewStatus,
+          reqIsExactCustom,
+          pgIsExactCustom
+        );
       });
       if (matchingPages.length > 0) {
         pendingNoteRef.current = note;

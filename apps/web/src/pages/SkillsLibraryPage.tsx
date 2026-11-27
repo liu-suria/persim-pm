@@ -211,9 +211,11 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
     [prompts, selectedPromptId]
   );
 
-  // Sync editor fields when selectedPrompt changes
+  // Sync editor fields ONLY when switching selectedPromptId so toggling `enabled` or background refreshes never wipe unsaved typing
+  const hydratedPromptIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!selectedPrompt) {
+      hydratedPromptIdRef.current = null;
       setEditName('');
       setEditRole('prd');
       setEditCode('');
@@ -221,6 +223,8 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
       setEditContent('');
       return;
     }
+    if (hydratedPromptIdRef.current === selectedPrompt.id) return;
+    hydratedPromptIdRef.current = selectedPrompt.id;
     setEditName(selectedPrompt.name);
     setEditRole(resolvePromptRole(selectedPrompt.role).id);
     setEditCode(selectedPrompt.code);
@@ -430,7 +434,10 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
   const handleTogglePromptEnabled = async (prompt: PromptTemplateItem) => {
     setTogglingPromptId(prompt.id);
     try {
-      const updated = await api.updatePrompt(prompt.id, { enabled: !prompt.enabled });
+      const updated = await api.updatePrompt(prompt.id, {
+        enabled: !prompt.enabled,
+        expectedVersion: prompt.version,
+      });
       setPrompts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       onNotify?.(
         updated.enabled ? `已启用提示词「${updated.name}」` : `已停用提示词「${updated.name}」`,
