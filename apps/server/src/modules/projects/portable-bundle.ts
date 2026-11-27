@@ -1,8 +1,11 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
+import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
-import { createId, nowIso } from '../../utils/ids.js';
+import { createId, nowIso, sha256 } from '../../utils/ids.js';
 
 export const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
 
@@ -36,9 +39,9 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
   app.get<{ Params: { id: string } }>('/api/projects/:id/export/portable', async (request, reply) => {
     const projectId = request.params.id;
     const project = app.db
-      .prepare('SELECT id, slug, name, company, summary, brand_color, status FROM projects WHERE id = ?')
+      .prepare('SELECT id, slug, name, company, summary, brand_color, status FROM projects WHERE id = ? AND deleted_at IS NULL')
       .get(projectId) as Record<string, unknown> | undefined;
-    if (!project) return reply.code(404).send({ error: '项目不存在' });
+    if (!project) return reply.code(404).send({ error: '项目不存在或已在回收站中' });
 
     const endpoints = app.db
       .prepare('SELECT id, code, name, kind, brand_color, tech_stack, status, device_frame, description FROM endpoints WHERE project_id = ?')
@@ -47,14 +50,23 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
     const requirements = app.db
       .prepare('SELECT id, endpoint_id, code, title, summary, status, priority, doc_mode FROM requirements WHERE project_id = ? AND deleted_at IS NULL')
       .all(projectId) as Array<Record<string, unknown>>;
+    const liveReqIds = new Set(requirements.map((r) => String(r.id)));
 
     const pages = app.db
       .prepare('SELECT id, requirement_id, endpoint_id, code, title, menu_path, spec_md, entry_file FROM pages WHERE project_id = ? AND deleted_at IS NULL')
       .all(projectId) as Array<Record<string, unknown>>;
+    const livePageIds = new Set(pages.filter((p) => liveReqIds.has(String(p.requirement_id))).map((p) => String(p.id)));
+    const livePages = pages.filter((p) => livePageIds.has(String(p.id)));
 
-    const workingDrafts = app.db
+    // Only export drafts belonging to live (non-deleted) requirements and pages
+    const allDrafts = app.db
       .prepare('SELECT id, entity_type, entity_id, slot, content, content_hash FROM working_drafts WHERE project_id = ?')
       .all(projectId) as Array<Record<string, unknown>>;
+    const workingDrafts = allDrafts.filter((d) => {
+      const et = String(d.entity_type ?? '');
+      const eid = String(d.entity_id ?? '');
+      return et.startsWith('page') ? livePageIds.has(eid) : liveReqIds.has(eid);
+    });
 
     const versions = app.db
       .prepare('SELECT id, code, title, status, notes, sort_order FROM project_versions WHERE project_id = ?')
@@ -92,7 +104,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       project,
       endpoints,
       requirements,
-      pages,
+      pages: livePages,
       workingDrafts,
       versions,
       versionRequirements,
@@ -124,9 +136,30 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       const baseName = String(request.body?.newName || bundle.project.name || baseSlug).trim().slice(0, 120) || baseSlug;
 
       const result = runTransaction(app.db, () => {
+        const dbLoc = app.db.location();
+        const assetsRoot = dbLoc && dbLoc !== ':memory:' ? resolveAssetsRootDir(dbLoc) : null;
+        const privateRoot = assetsRoot ? join(dirname(assetsRoot), 'assets-private') : null;
+        const isSlugReserved = (candidate: string): boolean => {
+          if (app.db.prepare('SELECT id FROM projects WHERE slug = ?').get(candidate)) return true;
+          if (assetsRoot && existsSync(join(assetsRoot, candidate))) return true;
+          if (privateRoot && existsSync(join(privateRoot, candidate))) return true;
+          try {
+            if (
+              app.db
+                .prepare("SELECT 1 FROM manual_cleanup_queue WHERE status = 'pending' AND (path LIKE ? OR path LIKE ?)")
+                .get(`%/${candidate}`, `%/${candidate}/%`)
+            ) {
+              return true;
+            }
+          } catch {
+            // ignore if table absent
+          }
+          return false;
+        };
+
         let finalSlug = baseSlug;
         let suffix = 1;
-        while (app.db.prepare('SELECT id FROM projects WHERE slug = ?').get(finalSlug)) {
+        while (isSlugReserved(finalSlug)) {
           finalSlug = `${baseSlug.slice(0, 40)}-${++suffix}`;
         }
 
@@ -230,6 +263,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           const mappedEntityId =
             entityType.startsWith('page') ? pageMap.get(oldEntityId) : reqMap.get(oldEntityId);
           if (!mappedEntityId) continue;
+          const content = String(d.content ?? '');
           app.db
             .prepare(
               `INSERT INTO working_drafts (id, project_id, entity_type, entity_id, slot, content, content_hash, updated_at)
@@ -241,8 +275,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               entityType,
               mappedEntityId,
               String(d.slot ?? 'current'),
-              String(d.content ?? ''),
-              String(d.content_hash ?? ''),
+              content,
+              sha256(content),
               now
             );
           draftsCount++;
@@ -297,6 +331,50 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
             );
         }
 
+        let kpisCount = 0;
+        for (const k of Array.isArray(bundle.kpis) ? bundle.kpis : []) {
+          app.db
+            .prepare(
+              `INSERT INTO project_kpis (id, project_id, name, metric_unit, baseline_value, target_value, current_value, status, owner, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+              createId('kpi'),
+              newProjectId,
+              String(k.name ?? 'KPI').slice(0, 120),
+              String(k.metric_unit ?? ''),
+              String(k.baseline_value ?? ''),
+              String(k.target_value ?? ''),
+              String(k.current_value ?? ''),
+              ['on_track', 'at_risk', 'achieved', 'paused'].includes(String(k.status)) ? String(k.status) : 'on_track',
+              String(k.owner ?? ''),
+              now,
+              now
+            );
+          kpisCount++;
+        }
+
+        let competitorsCount = 0;
+        for (const c of Array.isArray(bundle.competitors) ? bundle.competitors : []) {
+          app.db
+            .prepare(
+              `INSERT INTO project_competitors (id, project_id, name, url, strengths, weaknesses, differentiation, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+              createId('cmp'),
+              newProjectId,
+              String(c.name ?? '竞品').slice(0, 120),
+              String(c.url ?? ''),
+              String(c.strengths ?? ''),
+              String(c.weaknesses ?? ''),
+              String(c.differentiation ?? ''),
+              now,
+              now
+            );
+          competitorsCount++;
+        }
+
         logAudit(app.db, {
           projectId: newProjectId,
           actor,
@@ -309,6 +387,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
             requirements: reqMap.size,
             pages: pageMap.size,
             drafts: draftsCount,
+            kpis: kpisCount,
+            competitors: competitorsCount,
           },
         });
 
@@ -322,6 +402,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
             pages: pageMap.size,
             drafts: draftsCount,
             versions: verMap.size,
+            kpis: kpisCount,
+            competitors: competitorsCount,
           },
         };
       });

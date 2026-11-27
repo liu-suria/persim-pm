@@ -19,7 +19,7 @@ export const DEFAULT_RATE_LIMIT_RULES: RateLimitRule[] = [
   {
     id: 'ai-generation',
     methods: new Set(['POST']),
-    pattern: /^\/api\/.*(?:polish-|humanize-|extract-candidates|manuals\/generate)/,
+    pattern: /^\/api\/.*(?:\/polish(?:-[a-z-]+)?$|\/humanize-[a-z-]+$|\/extract-candidates$|\/manuals\/generate$)/,
     limit: 30,
     windowMs: 60_000,
   },
@@ -44,28 +44,40 @@ const MAX_BUCKETS = 5000;
 export function createSlidingWindowLimiter(rules: RateLimitRule[] = DEFAULT_RATE_LIMIT_RULES) {
   const buckets = new Map<string, number[]>();
 
-  function pruneExpired(now: number) {
-    if (buckets.size <= MAX_BUCKETS) return;
+  function evictIfFull(now: number) {
+    if (buckets.size < MAX_BUCKETS) return;
+    // Bounded O(1)-amortized eviction: check oldest entries first, then hard-cap
+    let inspected = 0;
     for (const [k, hits] of buckets.entries()) {
+      inspected++;
       const fresh = hits.filter((ts) => now - ts < 120_000);
-      if (fresh.length === 0) buckets.delete(k);
-      else buckets.set(k, fresh);
-      if (buckets.size <= MAX_BUCKETS * 0.8) break;
+      if (fresh.length === 0 || buckets.size >= MAX_BUCKETS) {
+        buckets.delete(k);
+      }
+      if (buckets.size < MAX_BUCKETS && inspected >= 32) break;
+      if (inspected >= 128) break;
+    }
+    while (buckets.size >= MAX_BUCKETS) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      buckets.delete(oldestKey);
     }
   }
 
-  function check(method: string, path: string, clientKey: string, now = Date.now()): {
+  function check(method: string, routePath: string, clientKey: string, now = Date.now()): {
     allowed: boolean;
     retryAfterSec?: number;
     ruleId?: string;
   } {
-    const matched = rules.find((r) => r.methods.has(method.toUpperCase()) && r.pattern.test(path));
+    const matched = rules.find((r) => r.methods.has(method.toUpperCase()) && r.pattern.test(routePath));
     if (!matched) return { allowed: true };
 
-    pruneExpired(now);
     const key = `${matched.id}:${clientKey}`;
-    const existing = buckets.get(key) ?? [];
-    const recent = existing.filter((ts) => now - ts < matched.windowMs);
+    const existing = buckets.get(key);
+    if (!existing) {
+      evictIfFull(now);
+    }
+    const recent = (existing ?? []).filter((ts) => now - ts < matched.windowMs);
 
     if (recent.length >= matched.limit) {
       const oldest = recent[0] ?? now;
@@ -75,6 +87,8 @@ export function createSlidingWindowLimiter(rules: RateLimitRule[] = DEFAULT_RATE
     }
 
     recent.push(now);
+    // Refresh insertion order for FIFO/LRU-like eviction
+    buckets.delete(key);
     buckets.set(key, recent);
     return { allowed: true, ruleId: matched.id };
   }
@@ -87,9 +101,10 @@ export function registerRateLimiting(app: FastifyInstance, rules?: RateLimitRule
 
   app.addHook('preHandler', async (request: FastifyRequest, reply) => {
     if (process.env.PERSIM_DISABLE_RATE_LIMIT === '1') return;
-    const path = request.url.split('?')[0] ?? request.url;
+    const dispatchedRoute = (request.routeOptions as { url?: string } | undefined)?.url;
+    const canonicalPath = dispatchedRoute || (request.url.split('?')[0] ?? request.url);
     const actorKey = request.workbenchUser?.id ? `u:${request.workbenchUser.id}` : `ip:${request.ip || 'unknown'}`;
-    const res = limiter.check(request.method, path, actorKey);
+    const res = limiter.check(request.method, canonicalPath, actorKey);
     if (!res.allowed) {
       reply.header('Retry-After', String(res.retryAfterSec ?? 60));
       return reply.code(429).send({

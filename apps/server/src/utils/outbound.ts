@@ -197,8 +197,11 @@ function encodeIpv6Bytes(ip: string): Buffer {
   return buf;
 }
 
+const MAX_SOCKS5_HANDSHAKE_BYTES = 1024;
+
 class SocketByteReader {
   private buf: Buffer = Buffer.alloc(0);
+  private totalRead = 0;
   private pending: {
     count: number;
     resolve: (b: Buffer) => void;
@@ -211,6 +214,14 @@ class SocketByteReader {
 
   constructor(private socket: net.Socket) {
     this.onData = (chunk: Buffer) => {
+      this.totalRead += chunk.length;
+      if (this.totalRead > MAX_SOCKS5_HANDSHAKE_BYTES) {
+        const err = new Error('SOCKS5 握手响应超出安全字节上限');
+        this.closedError = err;
+        this.socket.destroy(err);
+        this.failPending(err);
+        return;
+      }
       this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk;
       this.flush();
     };

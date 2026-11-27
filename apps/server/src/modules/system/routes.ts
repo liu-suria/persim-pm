@@ -24,6 +24,10 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { getJournalMode, listTables } from '../../db/connection.js';
+import { initSchema } from '../../db/schema.js';
+import { runSchemaMigrations } from '../../db/migrations.js';
+import { ensurePersimV1Baseline, PERSIM_SCHEMA_VERSION } from '../../db/v1-extensions.js';
+import { dispatchOutboundWebhookEvent } from './webhooks-and-updates.js';
 import { databaseBackupInfo, inspectSqliteHealth, isBackupDue, isOffsiteCopyDue, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
@@ -528,6 +532,7 @@ export async function registerSystemRoutes(
         lastError: null,
       };
       saveOffsiteBackupStatus(app.db, status);
+      void dispatchOutboundWebhookEvent(app.db, 'backup.completed', { filename, sizeBytes: payload.length });
       logAudit(app.db, {
         actor: workbenchActor(request, undefined, 'admin'),
         action: 'system.offsite_backup_run',
@@ -551,6 +556,7 @@ export async function registerSystemRoutes(
         lastError: message,
       };
       saveOffsiteBackupStatus(app.db, status);
+      void dispatchOutboundWebhookEvent(app.db, 'backup.failed', { filename, error: message });
       return reply.code(502).send({ ok: false, error: message, status });
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
@@ -594,43 +600,57 @@ export async function registerSystemRoutes(
           writeFileSync(stagedPath, buf);
         }
 
-        // Verify candidate integrity, reject redacted exports, and verify required core tables
+        // Verify candidate integrity, reject redacted/newer schemas, migrate staged copy & check enabled admin
         let srcTables: string[] = [];
-        const verifyDb = new DatabaseSync(stagedPath, { readOnly: true });
+        const stagedDb = new DatabaseSync(stagedPath);
         try {
-          const check = verifyDb.prepare('PRAGMA integrity_check').get() as { integrity_check?: string } | undefined;
+          const check = stagedDb.prepare('PRAGMA integrity_check').get() as { integrity_check?: string } | undefined;
           if (check?.integrity_check !== 'ok') {
             return reply.code(400).send({ error: `备份文件完整性校验失败：${check?.integrity_check ?? 'corrupted'}` });
           }
-          const rows = verifyDb
+          const initialRows = stagedDb
             .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
             .all() as Array<{ name: string }>;
-          srcTables = rows.map((r) => r.name);
-          if (srcTables.includes('suria_redacted_export')) {
+          const initialTables = initialRows.map((r) => r.name);
+          if (initialTables.includes('suria_redacted_export')) {
             return reply.code(400).send({ error: '检测到脱敏导出快照（不含密码与密钥），为防止锁死管理员账号已拒绝直接还原，请使用完整备份快照' });
           }
+          for (const reqTbl of ['users', 'projects', 'system_settings']) {
+            if (!initialTables.includes(reqTbl)) {
+              return reply.code(400).send({ error: `备份文件缺少核心数据表 ${reqTbl}，已拒绝恢复` });
+            }
+          }
+          if (initialTables.includes('persim_meta')) {
+            const verRow = stagedDb.prepare("SELECT value FROM persim_meta WHERE key = 'schema_version'").get() as { value?: string } | undefined;
+            const srcVer = Number(verRow?.value ?? 0);
+            if (Number.isFinite(srcVer) && srcVer > PERSIM_SCHEMA_VERSION) {
+              return reply.code(400).send({ error: `备份版本（schema v${srcVer}）高于当前系统（v${PERSIM_SCHEMA_VERSION}），请先升级系统后再恢复` });
+            }
+          }
+          // Migrate staged copy through full schema history so legacy columns (e.g. project_scope_mode) are backfilled safely
+          initSchema(stagedDb);
+          runSchemaMigrations(stagedDb);
+          ensurePersimV1Baseline(stagedDb);
+
           const liveHasUsers =
             ((app.db.prepare('SELECT COUNT(*) AS cnt FROM users').get() as { cnt?: number } | undefined)?.cnt ?? 0) > 0;
-          if (liveHasUsers && srcTables.includes('users')) {
+          if (liveHasUsers) {
             const adminCount =
               (
-                verifyDb
-                  .prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND length(trim(password_hash)) > 0")
+                stagedDb
+                  .prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND disabled_at IS NULL AND length(trim(password_hash)) > 0")
                   .get() as { cnt?: number } | undefined
               )?.cnt ?? 0;
             if (adminCount === 0) {
-              return reply.code(400).send({ error: '备份文件中缺少有效的管理员账号凭证，已拒绝还原以防锁死系统' });
+              return reply.code(400).send({ error: '备份文件中缺少已启用且含有效凭证的管理员账号，已拒绝还原以防锁死系统' });
             }
           }
+          const migratedRows = stagedDb
+            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+            .all() as Array<{ name: string }>;
+          srcTables = migratedRows.map((r) => r.name);
         } finally {
-          verifyDb.close();
-        }
-
-        const requiredCore = ['users', 'projects', 'system_settings'];
-        for (const reqTbl of requiredCore) {
-          if (!srcTables.includes(reqTbl)) {
-            return reply.code(400).send({ error: `备份文件缺少核心数据表 ${reqTbl}，已拒绝恢复` });
-          }
+          stagedDb.close();
         }
 
         // Create pre-restore safety snapshot on disk before mutating live database
@@ -640,17 +660,23 @@ export async function registerSystemRoutes(
           safetyBackupFile = pre.backupFile;
         }
 
-        // Atomic in-process restore via ATTACH DATABASE inside exclusive transaction:
-        // 1. Delete ALL live tables first (so delete triggers never wipe newly restored rows)
-        // 2. Insert all shared tables
-        // 3. Run PRAGMA foreign_key_check before COMMIT
+        // Never revive ephemeral sessions, pairing grants, or exchange codes from an older backup
+        const EPHEMERAL_AUTH_TABLES = new Set([
+          'sessions',
+          'device_pairing_requests',
+          'device_pairing_reviews',
+          'device_pairing_decisions',
+          'oauth_codes',
+          'oauth_tokens',
+        ]);
+
         const destTables = (
           app.db
             .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
             .all() as Array<{ name: string }>
         ).map((r) => r.name);
         const destTableSet = new Set(destTables);
-        const sharedTables = srcTables.filter((t) => destTableSet.has(t));
+        const sharedTables = srcTables.filter((t) => destTableSet.has(t) && !EPHEMERAL_AUTH_TABLES.has(t));
         const escapedStaged = stagedPath.replace(/'/g, "''");
 
         const prevFk =
@@ -754,7 +780,7 @@ export async function registerSystemRoutes(
           UPDATE users SET password_hash='', totp_secret=NULL, totp_enabled_at=NULL;
           UPDATE project_members SET password_hash='';
           UPDATE integrations SET config_json='{}', enabled=0;
-          UPDATE outbound_webhooks SET secret_enc='', enabled=0;
+          DELETE FROM outbound_webhooks;
           DELETE FROM system_settings WHERE key GLOB 'push_channel:*' OR key IN ('proxyUrl', 'proxy_url', 'offsiteBackupConfig');
           DELETE FROM project_standard_overrides WHERE kind='member_push_channel';
           VACUUM;

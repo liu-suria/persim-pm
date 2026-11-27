@@ -5,7 +5,7 @@ import type { MetricsResponse } from '@persim/shared';
 import { inspectSqliteHealth, listRollingBackups } from '../../db/maintenance.js';
 import { workbenchVersion } from '../../version.js';
 import { existsSync, rmSync, statfsSync } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
+import { lstat, readdir, realpath, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { logAudit } from '../../utils/crypto.js';
@@ -312,15 +312,22 @@ export function registerObservability(app: FastifyInstance, options: { dbPath?: 
     const cutoff = Date.now() - 10 * 60 * 1000;
     const orphanFiles: Array<{ path: string; size: number }> = [];
     let totalBytes = 0;
-    const walk = async (d: string) => {
+    const walk = async (d: string, canonicalBase: string) => {
       try {
+        const dirLstat = await lstat(d);
+        if (dirLstat.isSymbolicLink() || !dirLstat.isDirectory()) return;
+        const realD = await realpath(d);
+        if (realD !== canonicalBase && !realD.startsWith(`${canonicalBase}/`)) return;
+
         const entries = await readdir(d, { withFileTypes: true });
         for (const ent of entries) {
+          if (ent.isSymbolicLink()) continue;
           const full = resolve(d, ent.name);
-          if (ent.isDirectory()) await walk(full);
-          else if (ent.isFile() && !referenced.has(full)) {
-            const st = await stat(full);
-            if (st.mtimeMs < cutoff) {
+          if (ent.isDirectory()) {
+            await walk(full, canonicalBase);
+          } else if (ent.isFile() && !referenced.has(full)) {
+            const st = await lstat(full);
+            if (!st.isSymbolicLink() && st.isFile() && st.mtimeMs < cutoff) {
               orphanFiles.push({ path: full, size: st.size });
               totalBytes += st.size;
             }
@@ -331,7 +338,12 @@ export function registerObservability(app: FastifyInstance, options: { dbPath?: 
       }
     };
     for (const dir of candidateDirs) {
-      await walk(dir);
+      try {
+        const canonicalBase = await realpath(dir);
+        await walk(dir, canonicalBase);
+      } catch {
+        // skip
+      }
     }
     return { orphanFiles, totalBytes };
   };

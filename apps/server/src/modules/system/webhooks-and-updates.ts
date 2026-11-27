@@ -5,7 +5,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { outbound, readSystemProxyConfig } from '../../utils/outbound.js';
-import { encryptSecretValue, safeDecryptSecretValue } from '../../utils/secret-box.js';
+import { decryptSecretValue, encryptSecretValue } from '../../utils/secret-box.js';
 import { workbenchVersion } from '../../version.js';
 
 export const WEBHOOK_EVENT_TYPES = [
@@ -62,9 +62,18 @@ export async function deliverSingleWebhook(
     'X-Persim-Event': event,
     'X-Persim-Timestamp': ts,
   };
-  const secret = safeDecryptSecretValue(row.secret_enc);
-  if (secret) {
-    headers['X-Persim-Signature'] = signWebhookPayload(secret, ts, rawBody);
+  if (row.secret_enc) {
+    let secret: string;
+    try {
+      secret = decryptSecretValue(row.secret_enc);
+    } catch {
+      const msg = 'Webhook 签名密钥无法解密，请检查 PERSIM_MASTER_KEY 配置，已中止无签名投递';
+      db.prepare('UPDATE outbound_webhooks SET last_status = NULL, last_error = ?, last_triggered_at = ? WHERE id = ?').run(msg, ts, row.id);
+      return { ok: false, statusCode: null, latencyMs: Date.now() - start, message: msg };
+    }
+    if (secret) {
+      headers['X-Persim-Signature'] = signWebhookPayload(secret, ts, rawBody);
+    }
   }
   const sysProxy = row.use_proxy === 1 ? readSystemProxyConfig(db).proxyUrl : '';
   if (row.use_proxy === 1 && !sysProxy) {

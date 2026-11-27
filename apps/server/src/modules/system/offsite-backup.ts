@@ -138,8 +138,8 @@ export async function uploadToOffsiteTarget(
   const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
   if (cfg.provider === 'webdav') {
     const base = cfg.webdavUrl.trim().replace(/\/+$/, '');
-    if (!base || !/^https?:\/\//i.test(base)) {
-      throw new Error('请填写有效的 WebDAV URL（http:// 或 https://）');
+    if (!base || !/^https:\/\//i.test(base)) {
+      throw new Error('为保护全量数据库与凭证传输安全，WebDAV 异地备份仅支持 https:// 地址');
     }
     const targetUrl = `${base}/${encodeURIComponent(safeName)}`;
     const headers: Record<string, string> = {
@@ -148,12 +148,16 @@ export async function uploadToOffsiteTarget(
     if (cfg.username || cfg.password) {
       headers.Authorization = `Basic ${Buffer.from(`${cfg.username}:${cfg.password}`, 'utf8').toString('base64')}`;
     }
-    const res = await outbound.fetch(targetUrl, {
-      method: 'PUT',
-      headers,
-      body: new Uint8Array(payload),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const res = await outbound.fetch(
+      targetUrl,
+      {
+        method: 'PUT',
+        headers,
+        body: new Uint8Array(payload),
+        signal: AbortSignal.timeout(timeoutMs),
+      },
+      { httpsOnly: true }
+    );
     if (!res.ok) {
       throw new Error(`WebDAV 上传失败（HTTP ${res.status}）`);
     }
@@ -162,8 +166,8 @@ export async function uploadToOffsiteTarget(
 
   // S3 / Tencent COS / Aliyun OSS (AWS Signature Version 4)
   const endpointRaw = cfg.endpoint.trim().replace(/\/+$/, '');
-  if (!endpointRaw || !/^https?:\/\//i.test(endpointRaw)) {
-    throw new Error('请填写有效的对象存储 Endpoint（例如 https://cos.ap-guangzhou.myqcloud.com）');
+  if (!endpointRaw || !/^https:\/\//i.test(endpointRaw)) {
+    throw new Error('为保护全量数据库传输安全，对象存储 Endpoint 仅支持 https:// 地址');
   }
   const bucket = cfg.bucket.trim().replace(/^\/+|\/+$/g, '');
   if (!bucket) throw new Error('请填写存储桶名称（Bucket）');
@@ -207,17 +211,21 @@ export async function uploadToOffsiteTarget(
 
   const authorization = `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId.trim()}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
-  const res = await outbound.fetch(targetUrl, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/octet-stream',
-      'x-amz-content-sha256': payloadHash,
-      'x-amz-date': amzDate,
-      Authorization: authorization,
+  const res = await outbound.fetch(
+    targetUrl,
+    {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'x-amz-content-sha256': payloadHash,
+        'x-amz-date': amzDate,
+        Authorization: authorization,
+      },
+      body: new Uint8Array(payload),
+      signal: AbortSignal.timeout(timeoutMs),
     },
-    body: new Uint8Array(payload),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+    { httpsOnly: true }
+  );
 
   if (!res.ok) {
     throw new Error(`对象存储上传失败（HTTP ${res.status}）`);

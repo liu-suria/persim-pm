@@ -2,12 +2,13 @@ import type { FastifyInstance } from 'fastify';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { SESSION_COOKIE_NAME } from './routes.js';
+import { resolveSessionUser, SESSION_COOKIE_NAME } from './routes.js';
 
 export async function registerSessionManagementRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/system/sessions', async (request) => {
     const now = nowIso();
-    const currentSid = String(request.cookies?.[SESSION_COOKIE_NAME] ?? '');
+    const resolved = resolveSessionUser(app.db, request.cookies?.[SESSION_COOKIE_NAME]);
+    const currentSid = resolved?.sid ?? '';
     const rows = app.db
       .prepare(
         `SELECT s.id, s.user_id, s.created_at, s.expires_at, u.username, u.display_name, u.role
@@ -63,7 +64,8 @@ export async function registerSessionManagementRoutes(app: FastifyInstance): Pro
   app.post<{ Body: { userId?: string; keepCurrent?: boolean } }>('/api/system/sessions/revoke-all', async (request) => {
     const targetUserId = typeof request.body?.userId === 'string' && request.body.userId.trim() ? request.body.userId.trim() : null;
     const keepCurrent = request.body?.keepCurrent !== false;
-    const currentSid = String(request.cookies?.[SESSION_COOKIE_NAME] ?? '');
+    const resolved = resolveSessionUser(app.db, request.cookies?.[SESSION_COOKIE_NAME]);
+    const currentSid = resolved?.sid ?? '';
 
     let info: { changes?: number | bigint };
     if (targetUserId && keepCurrent && currentSid) {
