@@ -1,6 +1,6 @@
 import { inspectScriptRequests } from './script-requests.js';
 import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-content.js';
-import { DraftError } from './service.js';
+import { DraftError } from './draft-error.js';
 
 type FileReader = (relativeToProject: string) => Buffer | undefined;
 

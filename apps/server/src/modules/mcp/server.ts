@@ -13,7 +13,7 @@ import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/routes.js';
 import { withPageFileTransaction, type StagePageFiles } from '../drafts/page-files.js';
 import { CommandError } from '../work-orders/work-order-commands.js';
 import { resolveReviewActor } from '../review/auth.js';
-import { DraftError } from '../drafts/service.js';
+import { DraftError } from '../drafts/draft-error.js';
 import { handleExtractPageCopyBundle } from './handlers/ai-governance-handlers.js';
 import {
   handleGetProjectSpecs,

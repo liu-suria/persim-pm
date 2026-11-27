@@ -11,21 +11,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { syncAutoPageLinksForPage } from '../page-graph/service.js';
 import { lintPageHtmlDraft, lintPrdMarkdownDraft } from './lint.js';
-import {
-  DraftError,
-  batchConfirmRequirementMilestones,
-  requirementChecklist,
-  ChecklistConflict,
-  confirmMilestone,
-  readEditableDraft,
-  externalDraftPrecondition,
-  isDraftEntityType,
-  listMilestones,
-  resolveEntityProjectId,
-  restorePreviousDraft,
-  saveWorkingDraft,
-  type BatchConfirmRequirementResult
-} from './service.js';
+import { DraftError } from './draft-error.js';
+import { batchConfirmRequirementMilestones, requirementChecklist, ChecklistConflict, confirmMilestone, readEditableDraft, externalDraftPrecondition, isDraftEntityType, listMilestones, resolveEntityProjectId, restorePreviousDraft, saveWorkingDraft, type BatchConfirmRequirementResult } from './service.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
 

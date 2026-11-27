@@ -1,3 +1,4 @@
+import { DraftError } from './draft-error.js';
 import { isValidProjectStatus } from '../project-config/status-config.js';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -22,15 +23,6 @@ import { dispatchOutboundWebhookEvent } from '../system/webhooks-and-updates.js'
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/routes.js';
 import { bumpPageVersionOnReconfirm } from '../requirements/page-code.js';
-
-export class DraftError extends Error {
-  statusCode: number;
-  constructor(statusCode: number, message: string) {
-    super(message);
-    this.statusCode = statusCode;
-    this.name = 'DraftError';
-  }
-}
 
 interface WorkingDraftRow {
   id: string;

@@ -18,7 +18,7 @@ import { dirname, join, relative } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
 import { sha256 } from '../../utils/ids.js';
-import { DraftError } from './service.js';
+import { DraftError } from './draft-error.js';
 import { pageResourceValidator } from './page-resources.js';
 
 interface PackageInput {
