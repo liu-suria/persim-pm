@@ -66,14 +66,15 @@ export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalPro
 
         <div className="p-5 space-y-4">
           {error && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
               {error}
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">项目名称 *</label>
+            <label htmlFor="new-project-name" className="block text-xs font-semibold text-stone-700 mb-1">项目名称 *</label>
             <input
+              id="new-project-name"
               type="text"
               autoFocus
               value={name}
@@ -84,8 +85,9 @@ export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalPro
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">所属公司 / 业务线</label>
+            <label htmlFor="new-project-company" className="block text-xs font-semibold text-stone-700 mb-1">所属公司 / 业务线</label>
             <input
+              id="new-project-company"
               type="text"
               value={company}
               onChange={(e) => setCompany(e.target.value)}
@@ -95,8 +97,9 @@ export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalPro
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">一句话简介</label>
+            <label htmlFor="new-project-summary" className="block text-xs font-semibold text-stone-700 mb-1">一句话简介</label>
             <textarea
+              id="new-project-summary"
               rows={2}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
@@ -119,6 +122,7 @@ export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalPro
                     }`}
                     style={{ backgroundColor: hex }}
                     aria-label={hex}
+                    aria-pressed={brandColor === hex}
                   />
                 ))}
               </div>

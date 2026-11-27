@@ -37,6 +37,7 @@ function readStoredViewMode(): ProjectsViewMode {
 }
 
 interface ProjectsListPageProps {
+  loading: boolean;
   projects: ProjectSummary[];
   onOpenProject: (projectId: string) => void;
   onOpenNewProject: () => void;
@@ -54,6 +55,7 @@ function formatDeletedTime(iso?: string | null): string {
 }
 
 export function ProjectsListPage({
+  loading,
   projects,
   onOpenProject,
   onOpenNewProject,
@@ -168,7 +170,7 @@ export function ProjectsListPage({
         (p.publicDomain || '').toLowerCase().includes(q)
       );
     });
-    return [...list].sort((a, b) => {
+    return list.sort((a, b) => {
       if (sortBy === 'name') return a.name.localeCompare(b.name, 'zh-CN');
       if (sortBy === 'requirements') return (b.requirementCount ?? 0) - (a.requirementCount ?? 0);
       if (sortBy === 'workOrders') {
@@ -191,13 +193,15 @@ export function ProjectsListPage({
     });
   }, [trashedProjects, query, statusFilter]);
 
-  const emptyProjects = query || statusFilter !== 'all' ? (
+  const emptyProjects = loading && projects.length === 0 ? (
+    <span role="status">正在加载项目…</span>
+  ) : query.trim() || statusFilter !== 'all' ? (
     <>没有符合条件的项目。<Button onClick={() => { setQuery(''); setStatusFilter('all'); }}>清空筛选</Button></>
   ) : (
-    <>暂无项目。<Button onClick={onOpenNewProject}>新建项目</Button></>
+    '暂无项目。'
   );
   const filterKey = JSON.stringify([query, statusFilter, sortBy]);
-  const page = usePagedList(statusFilter === 'trash' ? [] : filtered, filterKey);
+  const page = usePagedList(filtered, filterKey);
   const trashPage = usePagedList(filteredTrash, filterKey);
   return (
     <PageContainer>

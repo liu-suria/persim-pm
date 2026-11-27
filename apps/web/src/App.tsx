@@ -632,6 +632,7 @@ function WorkbenchApp({
         case 'projects':
           return (
             <ProjectsListPage
+              loading={loadingProjects}
               projects={projects}
               onOpenProject={(projectId) => navigateProject(projectId, 'overview')}
               onOpenNewProject={() => setNewProjectOpen(true)}

@@ -274,10 +274,24 @@ test('C26 composing Enter leaves the command palette open', async ({ page }) => 
 });
 
 test('C27 new project dialog cycles focus and restores the opener', async ({ page }) => {
+  const response = Promise.withResolvers<void>();
+  await page.route('**/api/projects', async route => {
+    await response.promise;
+    await route.fulfill({ json: { projects: [] } });
+  });
   await page.goto('/?tab=projects');
-  const opener = page.getByRole('main').getByRole('button', { name: '新建项目' });
+  const main = page.getByRole('main');
+  const opener = main.getByRole('button', { name: '新建项目' });
+  try {
+    await expect(main.getByRole('status')).toHaveText('正在加载项目…');
+    await expect(opener).toHaveCount(1);
+  } finally {
+    response.resolve();
+  }
+  await expect(main.getByText('暂无项目。')).toBeVisible();
   await opener.click();
   const dialog = page.getByRole('dialog', { name: '新建产品项目' });
+  await expect(dialog.getByLabel('项目名称 *')).toBeFocused();
   const focusables = dialog.locator('button:enabled, input:enabled, textarea:enabled, select:enabled').filter({ visible: true });
   await focusables.last().focus();
   await page.keyboard.press('Tab');
