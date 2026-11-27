@@ -42,9 +42,9 @@ test.describe('workbench', () => {
     [`/?project=${SLUG}&tab=requirements`, /PRD 文档/],
     [`/?project=${SLUG}&tab=page-graph`, /页面关系网/],
     [`/?project=${SLUG}&tab=work-orders`, /协作工单/],
-    [`/?project=${SLUG}&tab=review-delivery`, /版本与日志/],
+    [`/?project=${SLUG}&tab=review-delivery`, /版本与规划/],
     [`/?project=${SLUG}&tab=engineering`, /研发协同/],
-    [`/?project=${SLUG}&tab=settings`, /项目配置/],
+    [`/?project=${SLUG}&tab=settings`, /项目设置/],
     ['/?tab=skills', /产品方法库/],
     ['/?tab=system', /系统与站点设置/],
   ];

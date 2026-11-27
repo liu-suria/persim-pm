@@ -22,7 +22,7 @@ test('G06-G10 G15 mobile project navigation uses the same names and project acti
   await expect(page.getByText('4/4', { exact: true })).toHaveCount(0);
   await expect(page.getByText(/技术栈备注.*研发协同/)).toBeVisible();
   await page.getByRole('button', { name: '菜单', exact: true }).click();
-  await expect(page.getByRole('button', { name: '发布、分享与交付' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '发布与交付', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '实时预览' })).toHaveAttribute('href', /\/preview\//);
   await expect(page.getByRole('button', { name: /研发协同/ })).toBeVisible();
   await expect(page.getByRole('button', { name: '离线交付' })).toHaveCount(0);
