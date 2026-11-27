@@ -138,6 +138,7 @@ export const lifecycleApi = {
   promoteRetroFollowUp(projectId: string, versionId: string, input: { key: string; title: string }) {
     return requestJson<{
       deduplicated: boolean;
+      updatedAt?: string;
       requirement: { id: string; code: string; title: string; status: string; rice_score: number };
     }>(
       `/api/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/retrospective/promote-followup`,

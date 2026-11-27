@@ -75,7 +75,7 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
     try {
       const res = await lifecycleApi.saveRetrospective(projectId, verAtSave, {
         ...snapshotToSave,
-        ...(snapshotToSave.updatedAt ? { expectedUpdatedAt: snapshotToSave.updatedAt } : {}),
+        expectedUpdatedAt: snapshotToSave.updatedAt ?? '',
       });
       if (activeVerRef.current === verAtSave) {
         const nextUpdatedAt = res.updatedAt || snapshotToSave.updatedAt;
@@ -128,12 +128,29 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
           prev
             ? {
                 ...prev,
+                ...(res.updatedAt ? { updatedAt: res.updatedAt } : {}),
                 followUpItems: prev.followUpItems.map((it) =>
                   it.key === item.key ? { ...it, promotedRequirementId: res.requirement.id } : it
                 ),
               }
             : prev
         );
+        if (res.updatedAt) {
+          setBaseline((prevBase) => {
+            try {
+              const parsed = JSON.parse(prevBase) as VersionRetrospective;
+              return JSON.stringify({
+                ...parsed,
+                updatedAt: res.updatedAt,
+                followUpItems: (parsed.followUpItems ?? []).map((it) =>
+                  it.key === item.key ? { ...it, promotedRequirementId: res.requirement.id } : it
+                ),
+              });
+            } catch {
+              return prevBase;
+            }
+          });
+        }
       }
       onNotify(
         res.deduplicated

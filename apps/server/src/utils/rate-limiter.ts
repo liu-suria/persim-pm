@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { routedPath } from '../modules/isolation/route-policy.js';
 
 export interface RateLimitRule {
   id: string;
@@ -101,8 +102,8 @@ export function registerRateLimiting(app: FastifyInstance, rules?: RateLimitRule
 
   app.addHook('preHandler', async (request: FastifyRequest, reply) => {
     if (process.env.PERSIM_DISABLE_RATE_LIMIT === '1') return;
-    const dispatchedRoute = (request.routeOptions as { url?: string } | undefined)?.url;
-    const canonicalPath = dispatchedRoute || (request.url.split('?')[0] ?? request.url);
+    const canonicalPath = routedPath(request);
+    if (!canonicalPath) return;
     const actorKey = request.workbenchUser?.id ? `u:${request.workbenchUser.id}` : `ip:${request.ip || 'unknown'}`;
     const res = limiter.check(request.method, canonicalPath, actorKey);
     if (!res.allowed) {

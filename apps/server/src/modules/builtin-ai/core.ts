@@ -189,6 +189,7 @@ export function extractLlmMessageContent(json: LlmCompletionResponse): string {
 }
 
 function repairCommonJsonIssues(text: string): string {
+  // Single quote-aware pass: escape literal control chars inside strings AND strip trailing commas only outside strings
   let out = '';
   let inString = false;
   let escaped = false;
@@ -214,11 +215,23 @@ function repairCommonJsonIssues(text: string): string {
         out += ch;
       }
     } else {
-      if (ch === '"') inString = true;
-      out += ch;
+      if (ch === '"') {
+        inString = true;
+        out += ch;
+      } else if (ch === ',') {
+        // Look ahead past whitespace: if next non-whitespace token is `}` or `]`, drop this trailing comma
+        let j = i + 1;
+        while (j < text.length && /\s/.test(text[j]!)) j++;
+        if (j < text.length && (text[j] === '}' || text[j] === ']')) {
+          continue;
+        }
+        out += ch;
+      } else {
+        out += ch;
+      }
     }
   }
-  return out.replace(/,\s*([}\]])/g, '$1');
+  return out;
 }
 
 function parseJsonObjectLoose(candidate: string): Record<string, unknown> | null {

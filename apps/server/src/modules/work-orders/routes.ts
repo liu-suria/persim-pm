@@ -582,6 +582,9 @@ export async function registerWorkOrderRoutes(
         ...currentPipeline,
         ...(body.pipeline ?? {}),
         lane: currentPipeline.lane,
+        // Approval flags are strictly server-owned and may only change via the scope-confirmation action
+        scopeConfirmed: currentPipeline.scopeConfirmed,
+        deliveryAuthorized: currentPipeline.deliveryAuthorized,
         pageBaseline: currentPipeline.pageBaseline,
         scope: { ...currentPipeline.scope, ...(body.pipeline?.scope ?? {}) },
         tasks: Array.isArray(body.pipeline?.tasks) ? body.pipeline.tasks : currentPipeline.tasks,

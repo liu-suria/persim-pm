@@ -48,7 +48,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       .all(projectId) as Array<Record<string, unknown>>;
 
     const requirements = app.db
-      .prepare('SELECT id, endpoint_id, code, title, summary, status, priority, doc_mode FROM requirements WHERE project_id = ? AND deleted_at IS NULL')
+      .prepare('SELECT id, endpoint_id, endpoint_ids_json, code, title, summary, status, priority, doc_mode FROM requirements WHERE project_id = ? AND deleted_at IS NULL')
       .all(projectId) as Array<Record<string, unknown>>;
     const liveReqIds = new Set(requirements.map((r) => String(r.id)));
 
@@ -146,8 +146,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           try {
             if (
               app.db
-                .prepare("SELECT 1 FROM manual_cleanup_queue WHERE status = 'pending' AND (path LIKE ? OR path LIKE ?)")
-                .get(`%/${candidate}`, `%/${candidate}/%`)
+                .prepare("SELECT 1 FROM manual_cleanup_items WHERE disposition IS NULL AND (relative_path = ? OR relative_path LIKE ?)")
+                .get(candidate, `${candidate}/%`)
             ) {
               return true;
             }
@@ -209,15 +209,30 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           const newReqId = createId('req');
           reqMap.set(String(r.id ?? ''), newReqId);
           const mappedEpId = r.endpoint_id ? epMap.get(String(r.endpoint_id)) ?? null : null;
+          let rawEpIds: string[] = [];
+          if (typeof r.endpoint_ids_json === 'string' && r.endpoint_ids_json.trim()) {
+            try {
+              const parsed = JSON.parse(r.endpoint_ids_json);
+              if (Array.isArray(parsed)) rawEpIds = parsed.map(String);
+            } catch {
+              rawEpIds = [];
+            }
+          }
+          const mappedEpIds = Array.from(
+            new Set(
+              [...rawEpIds.map((oldId) => epMap.get(oldId)).filter((x): x is string => Boolean(x)), ...(mappedEpId ? [mappedEpId] : [])]
+            )
+          );
           app.db
             .prepare(
-              `INSERT INTO requirements (id, project_id, endpoint_id, code, title, summary, status, priority, doc_mode, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              `INSERT INTO requirements (id, project_id, endpoint_id, endpoint_ids_json, code, title, summary, status, priority, doc_mode, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               newReqId,
               newProjectId,
-              mappedEpId,
+              mappedEpId ?? mappedEpIds[0] ?? null,
+              JSON.stringify(mappedEpIds),
               String(r.code ?? 'REQ-1'),
               String(r.title ?? '未命名需求'),
               String(r.summary ?? ''),

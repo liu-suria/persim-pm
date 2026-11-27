@@ -699,8 +699,13 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
         | { summary: string; what_went_well: string; what_to_improve: string; kpi_results_json: string; follow_up_items_json: string; updated_at: string }
         | undefined;
       const expectedUpdatedAt = (body as { expectedUpdatedAt?: string }).expectedUpdatedAt;
-      if (expectedUpdatedAt && existing && expectedUpdatedAt !== existing.updated_at) {
-        return existing.updated_at;
+      if (expectedUpdatedAt !== undefined) {
+        if (expectedUpdatedAt === '' && existing) {
+          return existing.updated_at;
+        }
+        if (expectedUpdatedAt !== '' && existing && expectedUpdatedAt !== existing.updated_at) {
+          return existing.updated_at;
+        }
       }
       // P1-9: Server-managed promotedRequirementId cannot be wiped or forged by client PUT.
       const existingPromotedByKey = new Map<string, string>();
@@ -779,6 +784,17 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     const actor = workbenchActor(request);
 
     const outcome = runTransaction(app.db, () => {
+      const retroRow = app.db
+        .prepare('SELECT id, follow_up_items_json FROM version_retrospectives WHERE version_id = ?')
+        .get(request.params.versionId) as { id: string; follow_up_items_json: string } | undefined;
+      const items = safeParseJsonArray<{ key: string; title: string; promotedRequirementId?: string }>(
+        retroRow?.follow_up_items_json
+      );
+      const found = items.some((it) => it.key === key);
+      if (!found && items.length >= 30) {
+        return { limitExceeded: true as const };
+      }
+
       const existing = app.db
         .prepare(
           `SELECT r.id, r.code, r.title, r.status, r.deleted_at, m.rice_score
@@ -820,13 +836,6 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
       }
 
       // Atomically persist promotedRequirementId into version_retrospectives.follow_up_items_json
-      const retroRow = app.db
-        .prepare('SELECT id, follow_up_items_json FROM version_retrospectives WHERE version_id = ?')
-        .get(request.params.versionId) as { id: string; follow_up_items_json: string } | undefined;
-      const items = safeParseJsonArray<{ key: string; title: string; promotedRequirementId?: string }>(
-        retroRow?.follow_up_items_json
-      );
-      const found = items.some((it) => it.key === key);
       const nextItems = found
         ? items.map((it) => (it.key === key ? { ...it, promotedRequirementId: req.id } : it))
         : [...items, { key, title, promotedRequirementId: req.id }];
@@ -846,9 +855,12 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
           .run(createId('retro'), project.id, request.params.versionId, JSON.stringify(nextItems), actor, now, now);
       }
 
-      return { trashed: false as const, deduplicated, requirement: req };
+      return { trashed: false as const, limitExceeded: false as const, deduplicated, requirement: req, updatedAt: now };
     });
 
+    if ('limitExceeded' in outcome && outcome.limitExceeded) {
+      return reply.code(400).send({ error: '单次版本复盘最多支持 30 条后续改进项' });
+    }
     if (outcome.trashed) {
       return reply.code(409).send({
         error: `该复盘行动项已关联需求 ${outcome.requirement.code}（目前在回收站中），请先恢复`,
@@ -858,6 +870,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     return reply.code(outcome.deduplicated ? 200 : 201).send({
       deduplicated: outcome.deduplicated,
       requirement: outcome.requirement,
+      updatedAt: outcome.updatedAt,
     });
   });
 }

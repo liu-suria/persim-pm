@@ -87,6 +87,7 @@ describe('v2.14.2 工单流程闭环', () => {
       const wo = await order({ workflowType });
       const status = await request('PATCH', path(wo.id), { status: 'submitted' });
       assert.equal(status.statusCode, 409);
+      if (workflowType === 'product') await stage(wo.id, 'confirm_scope');
       for (const task of wo.pipeline.tasks) await stage(wo.id, 'complete_task', { taskId: task.id });
       const ready = await detail(wo.id);
       assert.equal(ready.pipeline.phase, 'review');

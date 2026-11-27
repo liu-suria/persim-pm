@@ -7,6 +7,7 @@ import {
   readOffsiteBackupStatus,
   saveOffsiteBackupConfig,
   saveOffsiteBackupStatus,
+  tryReadOffsiteBackupConfig,
   uploadToOffsiteTarget,
   type OffsiteBackupConfig,
 } from './offsite-backup.js';
@@ -18,7 +19,7 @@ import type { DbHealthResponse, DbMaintenanceResponse, SystemDiagnosticsResponse
 import { maskProxyUrl, outbound, readSystemProxyConfig, sanitizeProxyUrlForAudit, validateProxyUrl } from '../../utils/outbound.js';
 import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -199,17 +200,19 @@ export async function registerSystemRoutes(
       ticks += 1;
       tick(ticks % 6 === 0);
       // Scheduled cloud offsite backup check (v1.0.8)
-      const cloudCfg = readOffsiteBackupConfig(app.db);
-      if (cloudCfg.enabled) {
+      const cloudRead = tryReadOffsiteBackupConfig(app.db);
+      const cloudCfg = cloudRead.config;
+      if (cloudRead.ok && cloudCfg.enabled) {
         const cloudStatus = readOffsiteBackupStatus(app.db);
         const lastTs = cloudStatus.lastRunAt ? Date.parse(cloudStatus.lastRunAt) : 0;
         const intervalMs = Math.max(1, cloudCfg.intervalHours) * HOUR_MS;
         if (!shuttingDown && !activeCloudUpload && (!Number.isFinite(lastTs) || Date.now() - lastTs >= intervalMs)) {
-          activeCloudUpload = (async () => {
-            const tmpDir = mkdtempSync(join(tmpdir(), 'persim-cloud-sched-'));
+          const uploadJob = (async () => {
+            let tmpDir = '';
             const filename = `persim-pm-offsite-${formatBackupTimestamp(new Date())}-${randomBytes(3).toString('hex')}.sqlite`;
-            const tmpFile = join(tmpDir, filename);
             try {
+              tmpDir = mkdtempSync(join(tmpdir(), 'persim-cloud-sched-'));
+              const tmpFile = join(tmpDir, filename);
               privateFile(tmpFile, true, true);
               app.db.exec(`VACUUM INTO '${tmpFile.replace(/'/g, "''")}'`);
               const payload = readFileSync(tmpFile);
@@ -227,10 +230,12 @@ export async function registerSystemRoutes(
               }
               app.log.error({ err }, 'scheduled cloud offsite backup failed');
             } finally {
-              rmSync(tmpDir, { recursive: true, force: true });
-              activeCloudUpload = null;
+              if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
             }
-          })();
+          })().finally(() => {
+            if (activeCloudUpload === uploadJob) activeCloudUpload = null;
+          });
+          activeCloudUpload = uploadJob;
         }
       }
     }, HOUR_MS);
@@ -457,7 +462,13 @@ export async function registerSystemRoutes(
 
   app.put<{ Body: Partial<OffsiteBackupConfig> }>('/api/system/offsite-backup', async (request, reply) => {
     const body = request.body ?? {};
-    const existing = readOffsiteBackupConfig(app.db);
+    const existingRead = tryReadOffsiteBackupConfig(app.db);
+    if (!existingRead.ok && existingRead.decryptFailed) {
+      return reply.code(409).send({
+        error: '云端异地备份的加密配置无法使用当前 PERSIM_MASTER_KEY 解密，已中止保存以保护原密文，请检查主密钥环境变量',
+      });
+    }
+    const existing = existingRead.config;
     const preserve = (incoming: unknown, prev: string): string => {
       if (incoming === undefined) return prev;
       const s = String(incoming).trim();
@@ -590,6 +601,8 @@ export async function registerSystemRoutes(
 
       const tmpDir = mkdtempSync(join(tmpdir(), 'persim-restore-'));
       const stagedPath = join(tmpDir, 'restore-candidate.sqlite');
+      const stagedFilesDir = join(tmpDir, 'restore-candidate.files');
+      let hasStagedFiles = false;
       try {
         if (backupFilename) {
           if (!AUTO_BACKUP_FILE_RE.test(backupFilename)) {
@@ -602,7 +615,13 @@ export async function registerSystemRoutes(
           if (!existsSync(sourcePath)) {
             return reply.code(404).send({ error: '未找到指定的本地备份快照' });
           }
+          // Pin & stage both SQLite and its `.files` companion BEFORE pre-restore backup rotation runs
           copyFileSync(sourcePath, stagedPath);
+          const sourceFilesDir = `${sourcePath}.files`;
+          if (existsSync(sourceFilesDir)) {
+            cpSync(sourceFilesDir, stagedFilesDir, { recursive: true });
+            hasStagedFiles = true;
+          }
         } else {
           const cleaned = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
           if (!cleaned || cleaned.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned)) {
@@ -630,7 +649,7 @@ export async function registerSystemRoutes(
           if (initialTables.includes('suria_redacted_export')) {
             return reply.code(400).send({ error: '检测到脱敏导出快照（不含密码与密钥），为防止锁死管理员账号已拒绝直接还原，请使用完整备份快照' });
           }
-          for (const reqTbl of ['users', 'projects', 'system_settings']) {
+          for (const reqTbl of ['users', 'projects', 'endpoints', 'requirements', 'pages', 'system_settings']) {
             if (!initialTables.includes(reqTbl)) {
               return reply.code(400).send({ error: `备份文件缺少核心数据表 ${reqTbl}，已拒绝恢复` });
             }
@@ -650,14 +669,15 @@ export async function registerSystemRoutes(
           const liveHasUsers =
             ((app.db.prepare('SELECT COUNT(*) AS cnt FROM users').get() as { cnt?: number } | undefined)?.cnt ?? 0) > 0;
           if (liveHasUsers) {
-            const adminCount =
-              (
-                stagedDb
-                  .prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND disabled_at IS NULL AND length(trim(password_hash)) > 0")
-                  .get() as { cnt?: number } | undefined
-              )?.cnt ?? 0;
-            if (adminCount === 0) {
-              return reply.code(400).send({ error: '备份文件中缺少已启用且含有效凭证的管理员账号，已拒绝还原以防锁死系统' });
+            const adminRows = stagedDb
+              .prepare("SELECT password_hash FROM users WHERE role = 'admin' AND disabled_at IS NULL")
+              .all() as Array<{ password_hash?: string | null }>;
+            const hasUsableAdmin = adminRows.some((r) => {
+              const parts = String(r.password_hash ?? '').split('$');
+              return parts.length === 3 && parts[0] === 'scrypt' && Boolean(parts[1]) && /^[a-fA-F0-9]{128}$/.test(parts[2] ?? '');
+            });
+            if (!hasUsableAdmin) {
+              return reply.code(400).send({ error: '备份文件中缺少已启用且含有效 scrypt 凭证的管理员账号，已拒绝还原以防锁死系统' });
             }
           }
           const migratedRows = stagedDb
@@ -735,6 +755,25 @@ export async function registerSystemRoutes(
               restoredTables++;
             }
 
+            // Invalidate pre-restore review member cookies by bumping session_version
+            if (destTableSet.has('project_members')) {
+              try {
+                app.db.exec('UPDATE main.project_members SET session_version = COALESCE(session_version, 0) + 1');
+              } catch {
+                // ignore if column absent in legacy schema
+              }
+            }
+            // Mark any imported unfinished background jobs interrupted so snapshot publishing is never stranded
+            if (destTableSet.has('jobs')) {
+              try {
+                app.db
+                  .prepare("UPDATE main.jobs SET status = 'failed', error_message = 'interrupted by database restore', updated_at = ? WHERE status IN ('queued', 'running')")
+                  .run(nowIso());
+              } catch {
+                // ignore
+              }
+            }
+
             // Reinstall all triggers before committing
             for (const trig of existingTriggers) {
               app.db.exec(trig.sql);
@@ -758,6 +797,17 @@ export async function registerSystemRoutes(
             }
           }
           app.db.exec(`PRAGMA foreign_keys = ${prevFk ? 'ON' : 'OFF'}`);
+        }
+
+        // Restore staged `.files` companion (assets & assets-private) when present on disk
+        if (hasStagedFiles && dbPath && dbPath !== ':memory:') {
+          const dataRoot = dirname(resolve(dbPath));
+          for (const sub of ['assets', 'assets-private']) {
+            const srcSub = join(stagedFilesDir, sub);
+            if (existsSync(srcSub)) {
+              cpSync(srcSub, join(dataRoot, sub), { recursive: true, force: true });
+            }
+          }
         }
 
         logAudit(app.db, {

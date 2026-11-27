@@ -98,6 +98,15 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
     env.SURIA_V2_SECRET = secret;
   }
 
+  const masterKey = resolveLayered(env, dotenv, 'PERSIM_MASTER_KEY', 'SURIA_V2_MASTER_KEY');
+  if (masterKey) {
+    if (isPlaceholderSecret(masterKey)) {
+      throw new Error('拒绝启动：PERSIM_MASTER_KEY 不能使用公开占位值');
+    }
+    env.PERSIM_MASTER_KEY = masterKey;
+    env.SURIA_V2_MASTER_KEY = masterKey;
+  }
+
   const setupToken = resolveLayered(env, dotenv, 'PERSIM_SETUP_TOKEN', 'SURIA_V2_SETUP_TOKEN');
   if (setupToken) {
     if (isPlaceholderSecret(setupToken)) {

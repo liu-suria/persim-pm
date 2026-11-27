@@ -1,7 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { outbound } from '../../utils/outbound.js';
-import { encryptSecretValue, safeDecryptSecretValue } from '../../utils/secret-box.js';
+import { decryptSecretValue, encryptSecretValue, isEncryptedSecret, safeDecryptSecretValue } from '../../utils/secret-box.js';
 import { nowIso } from '../../utils/ids.js';
 
 export type OffsiteBackupProvider = 's3' | 'webdav';
@@ -48,24 +48,41 @@ export function defaultOffsiteBackupConfig(): OffsiteBackupConfig {
   };
 }
 
-export function readOffsiteBackupConfig(db: DatabaseSync): OffsiteBackupConfig {
+export function tryReadOffsiteBackupConfig(
+  db: DatabaseSync
+): { ok: true; config: OffsiteBackupConfig } | { ok: false; decryptFailed: boolean; config: OffsiteBackupConfig } {
   const row = db
     .prepare('SELECT value FROM system_settings WHERE key = ?')
     .get(CONFIG_KEY) as { value: string } | undefined;
-  if (!row?.value) return defaultOffsiteBackupConfig();
+  if (!row?.value) return { ok: true, config: defaultOffsiteBackupConfig() };
+  let raw = row.value;
+  if (isEncryptedSecret(raw)) {
+    try {
+      raw = decryptSecretValue(raw);
+    } catch {
+      return { ok: false, decryptFailed: true, config: defaultOffsiteBackupConfig() };
+    }
+  }
   try {
-    const raw = safeDecryptSecretValue(row.value);
     const parsed = JSON.parse(raw) as Partial<OffsiteBackupConfig>;
     return {
-      ...defaultOffsiteBackupConfig(),
-      ...parsed,
-      provider: parsed.provider === 'webdav' ? 'webdav' : 's3',
-      enabled: parsed.enabled === true,
-      intervalHours: Math.max(1, Math.min(168, Number(parsed.intervalHours) || 24)),
+      ok: true,
+      config: {
+        ...defaultOffsiteBackupConfig(),
+        ...parsed,
+        provider: parsed.provider === 'webdav' ? 'webdav' : 's3',
+        enabled: parsed.enabled === true,
+        intervalHours: Math.max(1, Math.min(168, Number(parsed.intervalHours) || 24)),
+      },
     };
   } catch {
-    return defaultOffsiteBackupConfig();
+    return { ok: false, decryptFailed: false, config: defaultOffsiteBackupConfig() };
   }
+}
+
+export function readOffsiteBackupConfig(db: DatabaseSync): OffsiteBackupConfig {
+  const res = tryReadOffsiteBackupConfig(db);
+  return res.config;
 }
 
 export function maskOffsiteBackupConfig(cfg: OffsiteBackupConfig): OffsiteBackupConfig {

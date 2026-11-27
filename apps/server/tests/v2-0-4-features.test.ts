@@ -105,7 +105,10 @@ describe('Suria PM v2.0.4 System Settings, Site Context, CRUD, Notifications & S
     assert.deepEqual(patchRes.json(), {
       workbenchUrl: 'https://pm.example.com',
       previewUrlTemplate: '{workbenchUrl}/r/{slug}',
-      siteName: '柿柿 AI · 企业工作台'
+      siteName: '柿柿 AI · 企业工作台',
+      proxyUrl: '',
+      proxyConfigured: false,
+      proxyForGithub: false
     });
 
     const reloaded = await app.inject({ method: 'GET', url: '/api/system/settings' });
