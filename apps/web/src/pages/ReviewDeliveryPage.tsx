@@ -1,6 +1,6 @@
 import { PageContainer, PageHeader, PageTabs } from '../components/ui/PageLayout';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, History, Link2, Package, Tag } from 'lucide-react';
+import { BookOpen, Camera, History, Link2, Package, Tag } from 'lucide-react';
 import type { ProjectSummary, RequirementItem } from '@persim/shared';
 import { api, type GuestLinkItem, type ProjectVersionItem } from '../lib/api';
 import { ReadError } from '../components/ui/ReadError';
@@ -9,6 +9,7 @@ import { requestJson } from '../lib/api/client';
 import { isGuestLinkExpired } from './review-delivery/types';
 import { GuestLinksTab } from './review-delivery/GuestLinksTab';
 import { ReleaseLogsTab } from './review-delivery/ReleaseLogsTab';
+import { ReleaseManualTab } from './review-delivery/ReleaseManualTab';
 import { SnapshotsTab } from './review-delivery/SnapshotsTab';
 import { SpecPackTab } from './review-delivery/SpecPackTab';
 import { VersionsTab } from './review-delivery/VersionsTab';
@@ -56,6 +57,7 @@ const SECTION_META: Record<
     tabs: [
       { id: 'snapshots', label: '正式发布记录', icon: Camera },
       { id: 'release-logs', label: '更新日志管理', icon: History },
+      { id: 'manual', label: '图文培训手册', icon: BookOpen },
       { id: 'guest-links', label: '客户分享链接', icon: Link2 },
       { id: 'spec-pack', label: '离线交付包与同步脚本', icon: Package },
     ],
@@ -295,6 +297,16 @@ export function ReviewDeliveryPage({
         <ReleaseLogsTab
           projectId={project.id}
           requirements={reqs.data}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* TAB 0.75: Zero-Headless Illustrated Release Manual */}
+      {activeTab === 'manual' && (
+        <ReleaseManualTab
+          projectId={project.id}
+          projectName={project.name}
+          versions={vers.data}
           onNotify={onNotify}
         />
       )}

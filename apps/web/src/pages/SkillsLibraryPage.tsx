@@ -15,6 +15,7 @@ import {
 import { LintGuardsAndDialectTab } from '../components/ai-governance/LintGuardsAndDialectTab';
 import { LessonsLearningTab } from '../components/LessonsLearningTab';
 import { PrototypeTemplatesTab } from '../components/PrototypeTemplatesTab';
+import { SkillsCatalogPanel } from '../components/skills/SkillsCatalogPanel';
 import { useViewport } from '../hooks/useViewport';
 import { Button } from '../components/ui/Button';
 import { SAMPLE_PRD, PROMPT_ROLES, resolvePromptRole, categoryBadge, formatShortTime } from './skills-library/constants';
@@ -28,7 +29,7 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
   const { isMobile } = useViewport();
   // v2.14.1: a search hit / deep link can ask for a specific prompt (consumed once).
   const [promptHint] = useState(() => takeSkillsPromptHint());
-  const [activeView, setActiveView] = useState<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox'>(
+  const [activeView, setActiveView] = useState<'rules' | 'catalog' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox'>(
     promptHint ? 'prompts' : 'rules'
   );
   const [sandboxText, setSandboxText] = useState(SAMPLE_PRD);
@@ -843,7 +844,7 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
     );
   };
 
-  const navGroups: Array<SectionNavGroup<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox'>> = [
+  const navGroups: Array<SectionNavGroup<'rules' | 'catalog' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox'>> = [
     {
       label: 'AI 能力资产',
       items: [
@@ -856,6 +857,11 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
               {rulesPool.length}
             </span>
           ),
+        },
+        {
+          id: 'catalog',
+          label: 'Skills 生态与导入',
+          icon: Sparkles,
         },
         {
           id: 'prompts',
@@ -923,6 +929,9 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
         <div key={activeView} className="ui-fade flex-1 min-w-0 w-full space-y-4">
 
       {/* View 1: Real Central Rules Library */}
+      {activeView === 'catalog' && (
+        <SkillsCatalogPanel onInstalled={() => void loadRules()} onNotify={onNotify} />
+      )}
       {activeView === 'rules' && (
         <div className="space-y-4">
           {/* Search + Category Filter Chips */}

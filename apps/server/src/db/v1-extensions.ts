@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { nowIso } from '../utils/ids.js';
 
-export const PERSIM_SCHEMA_VERSION = 100; // v1.0.0 baseline
+export const PERSIM_SCHEMA_VERSION = 102; // v1.0.2: consistency + skills metadata + version manuals
 
 const REQUIRED_LEGACY_TABLES = ['projects', 'requirements', 'pages', 'working_drafts', 'milestones'] as const;
 
@@ -45,6 +45,65 @@ const V1_EXTENSION_DDL = `
   CREATE UNIQUE INDEX IF NOT EXISTS idx_async_jobs_single_active
     ON async_jobs(project_id, kind)
     WHERE status IN ('queued', 'running');
+
+  CREATE TABLE IF NOT EXISTS endpoint_golden_pages (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    endpoint_id TEXT NOT NULL REFERENCES endpoints(id) ON DELETE CASCADE,
+    page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    note TEXT NOT NULL DEFAULT '',
+    pinned_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    UNIQUE(endpoint_id, page_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_endpoint_golden_pages_ep
+    ON endpoint_golden_pages(project_id, endpoint_id, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS skill_metadata (
+    rule_id TEXT PRIMARY KEY REFERENCES knowledge_rules(id) ON DELETE CASCADE,
+    slug TEXT NOT NULL UNIQUE,
+    source_repo TEXT NOT NULL DEFAULT 'builtin',
+    source_url TEXT NOT NULL DEFAULT '',
+    license TEXT NOT NULL DEFAULT 'MIT',
+    trigger_stage TEXT NOT NULL DEFAULT 'general',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    author TEXT NOT NULL DEFAULT 'persim-pm',
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS version_manuals (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    version_id TEXT NOT NULL REFERENCES project_versions(id) ON DELETE CASCADE,
+    snapshot_id TEXT,
+    title TEXT NOT NULL,
+    audience TEXT NOT NULL DEFAULT 'end_user' CHECK (audience IN ('end_user', 'ops', 'internal')),
+    visibility_scope TEXT NOT NULL DEFAULT 'project_all' CHECK (visibility_scope IN ('project_all', 'version_scoped', 'internal_only')),
+    show_on_review_site INTEGER NOT NULL DEFAULT 0,
+    markdown_body TEXT NOT NULL DEFAULT '',
+    highlights_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_version_manuals_project_ver
+    ON version_manuals(project_id, version_id, updated_at DESC);
+
+  CREATE TABLE IF NOT EXISTS version_manual_chunks (
+    id TEXT PRIMARY KEY,
+    manual_id TEXT NOT NULL REFERENCES version_manuals(id) ON DELETE CASCADE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    requirement_id TEXT,
+    page_id TEXT,
+    heading TEXT NOT NULL DEFAULT '',
+    body_md TEXT NOT NULL DEFAULT '',
+    annotations_json TEXT NOT NULL DEFAULT '[]',
+    screenshot_data_url TEXT,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_version_manual_chunks_manual
+    ON version_manual_chunks(manual_id, sort_order ASC);
 `;
 
 const BASELINE_HASH = createHash('sha256').update(V1_EXTENSION_DDL).digest('hex');
@@ -134,6 +193,12 @@ export function ensurePersimV1Baseline(db: DatabaseSync): void {
 
   if (!hasColumn(db, 'projects', 'normalized_hostname')) {
     db.exec('ALTER TABLE projects ADD COLUMN normalized_hostname TEXT');
+  }
+  if (!hasColumn(db, 'ui_libraries', 'shell_contract_json')) {
+    db.exec('ALTER TABLE ui_libraries ADD COLUMN shell_contract_json TEXT');
+  }
+  if (!hasColumn(db, 'ui_library_versions', 'shell_contract_json')) {
+    db.exec('ALTER TABLE ui_library_versions ADD COLUMN shell_contract_json TEXT');
   }
 
   // Recompute normalized_hostname across ALL rows (including public_domain IS NULL) in one atomic step

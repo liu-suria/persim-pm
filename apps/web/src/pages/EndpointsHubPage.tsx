@@ -8,6 +8,7 @@ import {
   LayoutTemplate,
   Monitor,
   Palette,
+  ShieldCheck,
   Smartphone,
   Tablet,
 } from 'lucide-react';
@@ -27,10 +28,13 @@ const StyleKitTab = lazy(() =>
 const UiLibraryTab = lazy(() =>
   import('./project-settings/UiLibraryTab').then((m) => ({ default: m.UiLibraryTab }))
 );
+const EndpointConsistencyPanel = lazy(() =>
+  import('./endpoints/EndpointConsistencyPanel').then((m) => ({ default: m.EndpointConsistencyPanel }))
+);
 
-export type EndpointsHubTab = 'overview' | 'endpoints' | 'style-kit' | 'ui-library';
+export type EndpointsHubTab = 'overview' | 'endpoints' | 'consistency' | 'style-kit' | 'ui-library';
 
-const VALID_TABS: EndpointsHubTab[] = ['overview', 'endpoints', 'style-kit', 'ui-library'];
+const VALID_TABS: EndpointsHubTab[] = ['overview', 'endpoints', 'consistency', 'style-kit', 'ui-library'];
 
 interface EndpointsHubPageProps {
   project: ProjectSummary;
@@ -198,6 +202,7 @@ export function EndpointsHubPage({
   const tabs: Array<{ id: EndpointsHubTab; label: string; icon: typeof LayoutGrid }> = [
     { id: 'overview', label: '多端总览与目录', icon: LayoutGrid },
     { id: 'endpoints', label: '产品端配置', icon: Layers },
+    { id: 'consistency', label: '端壳契约与基准页', icon: ShieldCheck },
     { id: 'style-kit', label: '视觉风格套件', icon: Palette },
     { id: 'ui-library', label: '界面模板库', icon: LayoutTemplate },
   ];
@@ -448,6 +453,16 @@ export function EndpointsHubPage({
             <EndpointsTab
               project={project}
               onCountChange={handleEndpointsCountChange}
+              onNotify={onNotify}
+            />
+          )}
+          {activeTab === 'consistency' && (
+            <EndpointConsistencyPanel
+              projectId={project.id}
+              endpoints={endpoints}
+              pages={pages}
+              initialEndpointId={focusedEndpointId}
+              onEndpointChange={handleEditorEndpointChange}
               onNotify={onNotify}
             />
           )}

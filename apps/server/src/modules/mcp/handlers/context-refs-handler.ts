@@ -6,6 +6,7 @@ import { createId, nowIso } from '../../../utils/ids.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../../templates/design-system.js';
 import { projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/agent-guide.js';
 import { loadProjectEndpointStyleKits } from '../../templates/routes.js';
+import { getEndpointConsistencySummary } from '../../endpoints/consistency-routes.js';
 import { safeParseJson, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 
 interface TargetPageRow {
@@ -340,22 +341,60 @@ export function handleGetProjectSpecs(
     navigation_notes?: string;
   }>;
 
-  const endpointStyleKits = loadProjectEndpointStyleKits(db, project.id).map(k => ({
-    endpointId: k.endpoint.id,
-    endpointCode: k.endpoint.code,
-    endpointName: k.endpoint.name,
-    presetKey: k.styleKit.presetKey,
-    tokens: k.styleKit.tokens,
-    componentNotes: k.styleKit.componentNotes,
-    summary: buildEndpointStyleSummary(k)
-  }));
+  const requestedEndpointId = typeof args.endpointId === 'string' ? args.endpointId.trim() : '';
+  const filteredEndpoints = requestedEndpointId
+    ? endpoints.filter((ep) => ep.id === requestedEndpointId || ep.code === requestedEndpointId)
+    : endpoints;
+  if (requestedEndpointId && filteredEndpoints.length === 0) {
+    return toolResult({ error: `Endpoint not found: ${requestedEndpointId}` }, true);
+  }
+  const resolvedEndpointId = filteredEndpoints[0]?.id ?? '';
+  const endpointConsistency =
+    requestedEndpointId && resolvedEndpointId
+      ? getEndpointConsistencySummary(db, project.id, resolvedEndpointId)
+      : null;
 
-  const uiLibraries = projectUiLibraries(db, project.id);
+  const allowedReqIds = ctx.auth?.allowedRequirementIds ?? null;
+  const scopedGoldenPages = endpointConsistency
+    ? endpointConsistency.goldenPages
+        .filter((g) => !allowedReqIds || allowedReqIds.has(g.requirementId))
+        .map((g) => ({
+          pageId: g.pageId,
+          code: g.code,
+          title: g.title,
+          note: g.note,
+        }))
+    : [];
+
+  const endpointStyleKits = loadProjectEndpointStyleKits(db, project.id)
+    .filter((k) => !requestedEndpointId || k.endpoint.id === resolvedEndpointId)
+    .map(k => ({
+      endpointId: k.endpoint.id,
+      endpointCode: k.endpoint.code,
+      endpointName: k.endpoint.name,
+      presetKey: k.styleKit.presetKey,
+      tokens: k.styleKit.tokens,
+      componentNotes: k.styleKit.componentNotes,
+      summary: buildEndpointStyleSummary(k)
+    }));
+
+  const uiLibraries = projectUiLibraries(db, project.id).filter(
+    (u) => !requestedEndpointId || u.endpointId === resolvedEndpointId
+  );
   return toolResult({
     project,
     uiKitGuide: SHARED_UI_KIT_GUIDE,
     // v2.15: endpoints with a published UI library build from it (get_ui_library); others use uiKitGuide.
     ...(uiLibraries.length ? { uiLibraryRules: UI_LIBRARY_AGENT_RULES, uiLibraries } : {}),
+    ...(endpointConsistency
+      ? {
+          endpointConsistency: {
+            endpointId: endpointConsistency.endpoint.id,
+            shellContract: endpointConsistency.shellContract,
+            goldenPages: scopedGoldenPages,
+          },
+        }
+      : {}),
     // Workbench-wide baseline every project inherits; `specs` are this project's refinements.
     workbenchStandards: workbenchStandardsForAgents(db, { externalDev: String(ctx.auth?.actor ?? '').startsWith('mcp:fullstack:') }),
     specs: specRows.map(s => ({
@@ -366,7 +405,7 @@ export function handleGetProjectSpecs(
       value: safeParseJson(s.value_json),
       updatedAt: s.updated_at
     })),
-    endpoints: endpoints.map(ep => {
+    endpoints: filteredEndpoints.map(ep => {
       const targetUsers = (() => {
         try {
           const parsed = JSON.parse(ep.target_users_json || '[]');

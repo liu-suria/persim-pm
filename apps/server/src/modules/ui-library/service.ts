@@ -612,12 +612,16 @@ export function publishLibrary(
     .get(library.id) as { content_hash: string } | undefined;
   if (last && last.content_hash === hash) throw new UiLibraryError('和上一个已发布版本相比没有改动', 409);
 
+  const shellContractRow = db
+    .prepare('SELECT shell_contract_json FROM ui_libraries WHERE id = ?')
+    .get(library.id) as { shell_contract_json: string | null } | undefined;
+
   const ts = nowIso();
   let resolvedGaps = 0;
   tx(db, () => {
     db.prepare(
-      `INSERT INTO ui_library_versions (id, library_id, version, note, snapshot_json, item_count, content_hash, published_by, published_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO ui_library_versions (id, library_id, version, note, snapshot_json, item_count, content_hash, published_by, published_at, shell_contract_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       createId('ulv'),
       library.id,
@@ -627,7 +631,8 @@ export function publishLibrary(
       doc.components.length + doc.scenes.length,
       hash,
       options.actor,
-      ts
+      ts,
+      shellContractRow?.shell_contract_json ?? null
     );
     db.prepare('UPDATE ui_libraries SET published_version = ?, draft_dirty = 0, updated_at = ? WHERE id = ?').run(version, ts, library.id);
     const codes = new Set(doc.components.map(c => c.code));

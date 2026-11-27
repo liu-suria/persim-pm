@@ -61,6 +61,9 @@ import { isPageFolderPath, mayReadLivePageFile, resolveReviewActor } from './mod
 import { registerReviewRoutes } from './modules/review/routes.js';
 import { registerVersionRoutes } from './modules/versions/routes.js';
 import { registerAsyncJobRoutes } from './modules/jobs/service.js';
+import { registerEndpointConsistencyRoutes } from './modules/endpoints/consistency-routes.js';
+import { registerSkillsCatalogRoutes } from './modules/skills/routes.js';
+import { registerManualRoutes } from './modules/manuals/routes.js';
 import { registerSearchRoutes } from './modules/search/routes.js';
 import { registerSystemRoutes } from './modules/system/routes.js';
 import { registerTodoRoutes } from './modules/todos/routes.js';
@@ -250,6 +253,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   await registerReviewRoutes(app, { dbPath, requireAuth });
   await registerVersionRoutes(app);
   registerAsyncJobRoutes(app);
+  await registerEndpointConsistencyRoutes(app);
+  await registerSkillsCatalogRoutes(app);
+  await registerManualRoutes(app);
 
   // Serve deduplicated static project assets (CSS/JS/images referenced by prototypes)
   const ASSET_MIME: Record<string, string> = {
