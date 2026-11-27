@@ -28,11 +28,6 @@ import { detectHeroVariants, STYLE_PICK_CATEGORY } from '../hero-variants/heroVa
 import { useInnerPhoneShell } from './useInnerPhoneShell';
 import { usePageLineage } from './usePageLineage';
 
-export const INNER_PHONE_SHELL_SELECTOR =
-  '.phone-frame, .phone-shell, .iphone-frame, .device-mockup, .screen-phone';
-
-export const INNER_PHONE_STRIP_CSS = `${INNER_PHONE_SHELL_SELECTOR} { border: none !important; box-shadow: none !important; border-radius: 0 !important; width: 100% !important; max-width: 100% !important; margin: 0 !important; }`;
-
 export interface PrototypeStageProps {
   projectId: string;
   page: ReviewPage;

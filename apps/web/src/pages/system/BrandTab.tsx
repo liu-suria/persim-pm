@@ -2,12 +2,19 @@ import { TwoFactorCard } from '../system/TwoFactorCard';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Globe, Link2, PlugZap, Save, XCircle } from 'lucide-react';
 import { api, type SystemSettings } from '../../lib/api';
-import { type TriSiteBrandPageProps, resolvePreviewUrl } from '../TriSiteBrandPage';
+import type { TriSiteBrandPageProps } from '../TriSiteBrandPage';
 import { DatabaseBackupWalCard } from './DatabaseBackupWalCard';
 import { SystemDiagnosticsCard } from './SystemDiagnosticsCard';
 import { AdminSecurityCard } from './AdminSecurityCard';
 import { WebhooksAndUpdateCard } from './WebhooksAndUpdateCard';
 import { Button } from '../../components/ui/Button';
+
+function resolvePreviewUrl(template: string, workbenchUrl: string, slug: string): string {
+  const origin = workbenchUrl.replace(/\/+$/, '') || (typeof window !== 'undefined' ? window.location.origin : '');
+  const baseTemplate = (template || '').trim() || '{workbenchUrl}/preview/{slug}';
+  return baseTemplate.replace(/\{workbenchUrl\}/g, origin).replace(/\{slug\}/g, slug);
+}
+
 
 // ============================================================================
 // Tab 1: 站点与系统配置（v2.15: 项目品牌色、Logo、简介只在「项目配置 → 项目与域名」里改）

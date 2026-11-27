@@ -1,8 +1,24 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { FileCode2, X } from 'lucide-react';
 import { api, type ApiContractItem } from '../../lib/api';
-import { SAMPLE_OPENAPI_SPEC } from '../DevCollabPage';
 import { Button } from '../../components/ui/Button';
+
+const SAMPLE_OPENAPI_SPEC = `{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Core Business API",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/orders": {
+      "get": { "summary": "查询订单列表" },
+      "post": { "summary": "创建新订单" }
+    },
+    "/api/v1/orders/{id}/status": {
+      "patch": { "summary": "更新订单履约状态" }
+    }
+  }
+}`;
 
 export function PublishContractModal({
   open,

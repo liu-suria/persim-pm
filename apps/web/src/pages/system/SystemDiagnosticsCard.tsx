@@ -11,7 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api, type SystemDiagnostics } from '../../lib/api';
-import { formatDateTime, formatBytes } from '../TriSiteBrandPage';
+import { formatDateTime, formatBytes } from './format';
 import { Button } from '../../components/ui/Button';
 
 export function SystemDiagnosticsCard({

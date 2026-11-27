@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Bug, X } from 'lucide-react';
 import { api, type DevIssueCategory, type DevIssueItem, type DevIssueTrack } from '../../lib/api';
-import { TRACK_LABELS, CATEGORY_META } from '../DevCollabPage';
+import { TRACK_LABELS, CATEGORY_META } from './issue-labels';
 import { Button } from '../../components/ui/Button';
 
 export function CreateDevIssueModal({

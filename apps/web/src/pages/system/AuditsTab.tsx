@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, Loader2, RefreshCw } from 'lucide-react';
 import { api, type AuditLogItem } from '../../lib/api';
-import { formatDateTime } from '../TriSiteBrandPage';
+import { formatDateTime } from './format';
 import { Button } from '../../components/ui/Button';
 
 // ============================================================================

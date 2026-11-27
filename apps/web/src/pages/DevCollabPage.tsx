@@ -1,3 +1,4 @@
+import { TRACK_LABELS, CATEGORY_META } from './dev-collab/issue-labels';
 import { ReadError } from '../components/ui/ReadError';
 import { endpointKindLabel } from '../lib/labels';
 import { confirmMessage } from '../components/ui/feedback';
@@ -54,38 +55,6 @@ interface DevCollabPageProps {
 }
 
 type DevTab = 'contracts' | 'issues';
-
-export const TRACK_LABELS: Record<DevIssueTrack, string> = {
-  product: '产品',
-  design: '设计',
-  frontend: '前端',
-  backend: '后端',
-  qa: '测试',
-};
-
-export const CATEGORY_META: Record<DevIssueCategory, { label: string; cls: string }> = {
-  clarification: { label: '口径澄清', cls: 'bg-brand-soft text-brand-ink' },
-  api_gap: { label: '接口缺口', cls: 'bg-amber-50 text-amber-700' },
-  ux_change: { label: '交互调整', cls: 'bg-violet-50 text-violet-700' },
-  bug: { label: '联调 Bug', cls: 'bg-rose-50 text-rose-700' },
-};
-
-export const SAMPLE_OPENAPI_SPEC = `{
-  "openapi": "3.1.0",
-  "info": {
-    "title": "Core Business API",
-    "version": "1.0.0"
-  },
-  "paths": {
-    "/api/v1/orders": {
-      "get": { "summary": "查询订单列表" },
-      "post": { "summary": "创建新订单" }
-    },
-    "/api/v1/orders/{id}/status": {
-      "patch": { "summary": "更新订单履约状态" }
-    }
-  }
-}`;
 
 function extractContractPathSummaries(contract: ApiContractItem): ContractPathSummary[] {
   if (Array.isArray(contract.pathsSummary) && contract.pathsSummary.length > 0) {

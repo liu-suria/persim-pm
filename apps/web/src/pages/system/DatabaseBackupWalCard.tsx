@@ -13,7 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { api, type DbHealthInfo } from '../../lib/api';
-import { formatBytes } from '../TriSiteBrandPage';
+import { formatBytes } from './format';
 import { Button } from '../../components/ui/Button';
 import { confirmMessage } from '../../components/ui/feedback';
 

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, type Dispatch, type SetStateAction } from 'react';
 import type { ReviewPage } from '../types';
-import { INNER_PHONE_SHELL_SELECTOR, INNER_PHONE_STRIP_CSS } from './usePrototypeStageModel';
+const INNER_PHONE_SHELL_SELECTOR =
+  '.phone-frame, .phone-shell, .iphone-frame, .device-mockup, .screen-phone';
+
+const INNER_PHONE_STRIP_CSS = `${INNER_PHONE_SHELL_SELECTOR} { border: none !important; box-shadow: none !important; border-radius: 0 !important; width: 100% !important; max-width: 100% !important; margin: 0 !important; }`;
 
 /**
  * Legacy mobile pages sometimes embed their own phone frame(s). Detect them, from the iframe

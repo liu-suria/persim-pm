@@ -2,6 +2,7 @@ import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Bot,
+  Bell,
   CheckCircle2,
   Cpu,
   Edit3,
@@ -13,8 +14,34 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api, type IntegrationItem, type IntegrationTestResult } from '../../lib/api';
-import { IntegrationProvider, PROVIDER_META, maskSecret, isSecretKey, formatDateTime } from '../TriSiteBrandPage';
+import { formatDateTime } from './format';
 import { Button } from '../../components/ui/Button';
+
+type IntegrationProvider = 'llm' | 'feishu' | 'bark' | 'mcp';
+
+const PROVIDER_META: Record<string, { label: string; cls: string; icon: typeof Bot }> = {
+  llm: { label: 'AI 模型 (LLM)', cls: 'bg-brand-soft text-brand-ink border-brand-border', icon: Bot },
+  feishu: { label: '飞书 Webhook', cls: 'bg-sky-50 text-sky-700 border-sky-200', icon: Bell },
+  bark: { label: 'Bark 推送', cls: 'bg-amber-50 text-amber-800 border-amber-200', icon: Bell },
+  mcp: { label: 'MCP 连接', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: Cpu },
+};
+
+function maskSecret(val: unknown): string {
+  const s = String(val ?? '').trim();
+  if (!s) return '未配置';
+  if (s.length <= 8) return '••••••••';
+  return `${s.slice(0, 4)}••••••${s.slice(-4)}`;
+}
+
+function isSecretKey(key: string): boolean {
+  const lower = key.toLowerCase();
+  return (
+    lower.includes('key') ||
+    lower.includes('secret') ||
+    lower.includes('token') ||
+    lower.includes('password')
+  );
+}
 
 // ============================================================================
 // Tab 2: AI 模型与通知渠道 (integrations)

@@ -4,7 +4,7 @@ import { MetricsTab } from './system/MetricsTab';
 import { WorkbenchAccountsTab } from './system/WorkbenchAccountsTab';
 import { PageContainer, PageHeader, SectionNav, type SectionNavGroup } from '../components/ui/PageLayout';
 import { useEffect, useState } from 'react';
-import { Activity, Bell, Bot, Cpu, Globe } from 'lucide-react';
+import { Activity, Bot, Globe } from 'lucide-react';
 import { APP_VERSION } from '../lib/app-version';
 import {
   type ProjectSummary,
@@ -23,48 +23,6 @@ export interface TriSiteBrandPageProps {
 }
 
 type CentralSettingsTab = 'brand' | 'integrations' | 'accounts' | 'metrics' | 'audits';
-export type IntegrationProvider = 'llm' | 'feishu' | 'bark' | 'mcp';
-
-export const PROVIDER_META: Record<string, { label: string; cls: string; icon: typeof Bot }> = {
-  llm: { label: 'AI 模型 (LLM)', cls: 'bg-brand-soft text-brand-ink border-brand-border', icon: Bot },
-  feishu: { label: '飞书 Webhook', cls: 'bg-sky-50 text-sky-700 border-sky-200', icon: Bell },
-  bark: { label: 'Bark 推送', cls: 'bg-amber-50 text-amber-800 border-amber-200', icon: Bell },
-  mcp: { label: 'MCP 连接', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: Cpu },
-};
-
-export function maskSecret(val: unknown): string {
-  const s = String(val ?? '').trim();
-  if (!s) return '未配置';
-  if (s.length <= 8) return '••••••••';
-  return `${s.slice(0, 4)}••••••${s.slice(-4)}`;
-}
-
-export function isSecretKey(key: string): boolean {
-  const lower = key.toLowerCase();
-  return (
-    lower.includes('key') ||
-    lower.includes('secret') ||
-    lower.includes('token') ||
-    lower.includes('password')
-  );
-}
-
-export function formatDateTime(iso?: string | null): string {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('zh-CN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
-}
-
 export function TriSiteBrandPage({
   projects,
   activeProject,
@@ -201,23 +159,3 @@ export function TriSiteBrandPage({
     </PageContainer>
   );
 }
-
-export function resolvePreviewUrl(template: string, workbenchUrl: string, slug: string): string {
-  const origin = workbenchUrl.replace(/\/+$/, '') || (typeof window !== 'undefined' ? window.location.origin : '');
-  const baseTemplate = (template || '').trim() || '{workbenchUrl}/preview/{slug}';
-  return baseTemplate.replace(/\{workbenchUrl\}/g, origin).replace(/\{slug\}/g, slug);
-}
-
-
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-
-
-
-
