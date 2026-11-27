@@ -1,4 +1,4 @@
-import { loadSingleEndpointStyleKit, persistEndpointStyleKit } from '../templates/routes.js';
+import { loadSingleEndpointStyleKit, persistEndpointStyleKit } from '../templates/endpoint-style-kits.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import type { EndpointUpdateResponse, OkResponse } from '@persim/shared';

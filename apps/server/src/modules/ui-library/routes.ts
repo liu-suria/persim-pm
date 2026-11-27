@@ -8,7 +8,7 @@ import type {
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { workbenchActor } from '../../utils/actor.js';
 import { compileDesignSystemCss } from '../templates/design-system.js';
-import { loadSingleEndpointStyleKit } from '../templates/routes.js';
+import { loadSingleEndpointStyleKit } from '../templates/endpoint-style-kits.js';
 import { UI_LIBRARY_LIMITS } from './document.js';
 import { convertLibraryPackage } from './package.js';
 import {

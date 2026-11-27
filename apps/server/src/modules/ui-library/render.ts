@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { fillEndpointSlots } from '@persim/shared';
-import { loadSingleEndpointStyleKit } from '../templates/routes.js';
+import { loadSingleEndpointStyleKit } from '../templates/endpoint-style-kits.js';
 import { compileLibraryCss, getPublishedSnapshot, libraryRuntimeJs } from './service.js';
 
 /** Theme CSS for rendering a prototype page: endpoint style kit + its published UI library. */

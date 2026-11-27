@@ -24,7 +24,7 @@ import {
 } from '../../prompts/work-order-brief.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../../templates/design-system.js';
 import { pageLibraryUsage, projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/agent-guide.js';
-import { loadProjectEndpointStyleKits } from '../../templates/routes.js';
+import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import {
   describePipelineProgress,
   ensureWorkOrderPipeline,

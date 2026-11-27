@@ -24,7 +24,7 @@ import {
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import { loadSingleEndpointStyleKit, persistEndpointStyleKit } from '../templates/routes.js';
+import { loadSingleEndpointStyleKit, persistEndpointStyleKit } from '../templates/endpoint-style-kits.js';
 import { resolveStyleKitTokenPatch, type EndpointStyleKit } from '../templates/design-system.js';
 import { UI_LIBRARY_LIMITS, UiLibraryError, type ValidatedDocument, normalizeComponent, normalizeScene, validateUiLibraryDocument } from './document.js';
 import { starterFamilyForKind, starterItems } from './starter-kit.js';

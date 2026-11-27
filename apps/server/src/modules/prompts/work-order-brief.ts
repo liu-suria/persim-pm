@@ -13,7 +13,7 @@ import { getWorkOrderPageGraphContext } from '../page-graph/service.js';
 import { loadProjectDictionaries } from '../project-config/dictionaries.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../templates/design-system.js';
 import { buildUiLibraryPromptBlock, formatPageLibraryUsage, pageLibraryUsage, projectUiLibraries, workOrderEndpointIds } from '../ui-library/agent-guide.js';
-import { loadProjectEndpointStyleKits } from '../templates/routes.js';
+import { loadProjectEndpointStyleKits } from '../templates/endpoint-style-kits.js';
 import { describePipelineProgress, ensureWorkOrderPipeline, type WorkOrderPhase, type WorkOrderPipeline, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import { VALID_PROMPT_ROLES, type PromptRole, type PromptTemplateRow } from './prompt-model.js';
 

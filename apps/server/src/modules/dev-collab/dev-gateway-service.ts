@@ -26,7 +26,7 @@ import {
   isValidProjectStatus,
   REQUIREMENT_LIFECYCLE_MAP
 } from '../project-config/status-config.js';
-import { loadProjectEndpointStyleKits } from '../templates/routes.js';
+import { loadProjectEndpointStyleKits } from '../templates/endpoint-style-kits.js';
 import {
   evaluateContractAlignmentAndDiff,
   mapContractRow,

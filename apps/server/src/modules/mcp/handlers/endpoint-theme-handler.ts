@@ -9,7 +9,7 @@ import {
   normalizeTokenValue
 } from '@persim/shared';
 import { STYLE_PRESETS } from '../../templates/design-system.js';
-import { loadSingleEndpointStyleKit, persistEndpointStyleKit } from '../../templates/routes.js';
+import { loadSingleEndpointStyleKit, persistEndpointStyleKit } from '../../templates/endpoint-style-kits.js';
 import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveProjectEndpointForMcp } from './ui-library-handlers.js';
 
