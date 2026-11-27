@@ -120,6 +120,95 @@ export async function deliverSingleWebhook(
   }
 }
 
+const RETRY_BACKOFF_SECONDS = [30, 120, 600, 1800, 3600];
+
+export async function processPendingWebhookDeliveries(db: DatabaseSync, limit = 10): Promise<number> {
+  const now = nowIso();
+  const pending = db
+    .prepare(
+      `SELECT d.id, d.webhook_id, d.event, d.payload_json, d.attempts, d.max_attempts,
+              w.name, w.url, w.secret_enc, w.events_json, w.use_proxy, w.enabled,
+              w.last_status, w.last_error, w.last_triggered_at, w.created_at, w.updated_at
+       FROM outbound_webhook_deliveries d
+       JOIN outbound_webhooks w ON w.id = d.webhook_id
+       WHERE d.status = 'pending' AND w.enabled = 1 AND (d.next_retry_at IS NULL OR d.next_retry_at <= ?)
+       ORDER BY d.created_at ASC
+       LIMIT ?`
+    )
+    .all(now, limit) as Array<{
+    id: string;
+    webhook_id: string;
+    event: string;
+    payload_json: string;
+    attempts: number;
+    max_attempts: number;
+    name: string;
+    url: string;
+    secret_enc: string;
+    events_json: string;
+    use_proxy: number;
+    enabled: number;
+    last_status: number | null;
+    last_error: string;
+    last_triggered_at: string | null;
+    created_at: string;
+    updated_at: string;
+  }>;
+
+  if (pending.length === 0) return 0;
+
+  await Promise.allSettled(
+    pending.map(async (item) => {
+      let payload: Record<string, unknown> = {};
+      try {
+        payload = JSON.parse(item.payload_json) as Record<string, unknown>;
+      } catch {
+        payload = {};
+      }
+      const row: OutboundWebhookRow = {
+        id: item.webhook_id,
+        name: item.name,
+        url: item.url,
+        secret_enc: item.secret_enc,
+        events_json: item.events_json,
+        use_proxy: item.use_proxy,
+        enabled: item.enabled,
+        last_status: item.last_status,
+        last_error: item.last_error,
+        last_triggered_at: item.last_triggered_at,
+        created_at: item.created_at,
+        updated_at: item.updated_at,
+      };
+      const nextAttempt = item.attempts + 1;
+      const res = await deliverSingleWebhook(db, row, item.event, payload);
+      const ts = nowIso();
+      if (res.ok) {
+        db.prepare(
+          `UPDATE outbound_webhook_deliveries
+           SET status = 'delivered', attempts = ?, last_status_code = ?, last_error = '', delivered_at = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(nextAttempt, res.statusCode, ts, ts, item.id);
+      } else if (nextAttempt >= item.max_attempts) {
+        db.prepare(
+          `UPDATE outbound_webhook_deliveries
+           SET status = 'failed', attempts = ?, last_status_code = ?, last_error = ?, next_retry_at = NULL, updated_at = ?
+           WHERE id = ?`
+        ).run(nextAttempt, res.statusCode, res.message.slice(0, 240), ts, item.id);
+      } else {
+        const delaySec = RETRY_BACKOFF_SECONDS[Math.min(nextAttempt - 1, RETRY_BACKOFF_SECONDS.length - 1)] ?? 600;
+        const retryAt = new Date(Date.now() + delaySec * 1000).toISOString();
+        db.prepare(
+          `UPDATE outbound_webhook_deliveries
+           SET status = 'pending', attempts = ?, last_status_code = ?, last_error = ?, next_retry_at = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(nextAttempt, res.statusCode, res.message.slice(0, 240), retryAt, ts, item.id);
+      }
+    })
+  );
+
+  return pending.length;
+}
+
 export async function dispatchOutboundWebhookEvent(
   db: DatabaseSync,
   event: string,
@@ -135,7 +224,18 @@ export async function dispatchOutboundWebhookEvent(
     }
   });
   if (matched.length === 0) return;
-  await Promise.allSettled(matched.map((row) => deliverSingleWebhook(db, row, event, payload)));
+
+  const ts = nowIso();
+  const payloadJson = JSON.stringify(payload);
+  const insertStmt = db.prepare(
+    `INSERT INTO outbound_webhook_deliveries
+     (id, webhook_id, event, payload_json, status, attempts, max_attempts, next_retry_at, last_error, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'pending', 0, 5, ?, '', ?, ?)`
+  );
+  for (const row of matched) {
+    insertStmt.run(createId('whd'), row.id, event, payloadJson, ts, ts, ts);
+  }
+  await processPendingWebhookDeliveries(db, matched.length + 5);
 }
 
 let updateCache: {
@@ -343,4 +443,85 @@ export async function registerWebhooksAndUpdateRoutes(app: FastifyInstance): Pro
       };
     }
   });
+
+  app.get<{ Querystring: { limit?: string } }>('/api/system/webhooks/deliveries', async (request) => {
+    const limit = Math.max(1, Math.min(100, Number(request.query.limit ?? 40) || 40));
+    const rows = app.db
+      .prepare(
+        `SELECT d.id, d.webhook_id, w.name AS webhook_name, w.url AS webhook_url, d.event,
+                d.status, d.attempts, d.max_attempts, d.next_retry_at, d.last_status_code,
+                d.last_error, d.created_at, d.updated_at, d.delivered_at
+         FROM outbound_webhook_deliveries d
+         LEFT JOIN outbound_webhooks w ON w.id = d.webhook_id
+         ORDER BY d.created_at DESC
+         LIMIT ?`
+      )
+      .all(limit) as Array<{
+      id: string;
+      webhook_id: string;
+      webhook_name: string | null;
+      webhook_url: string | null;
+      event: string;
+      status: string;
+      attempts: number;
+      max_attempts: number;
+      next_retry_at: string | null;
+      last_status_code: number | null;
+      last_error: string;
+      created_at: string;
+      updated_at: string;
+      delivered_at: string | null;
+    }>;
+    return {
+      deliveries: rows.map((r) => ({
+        id: r.id,
+        webhookId: r.webhook_id,
+        webhookName: r.webhook_name ?? '(已删除)',
+        webhookUrl: r.webhook_url ?? '',
+        event: r.event,
+        status: r.status,
+        attempts: r.attempts,
+        maxAttempts: r.max_attempts,
+        nextRetryAt: r.next_retry_at,
+        lastStatusCode: r.last_status_code,
+        lastError: r.last_error,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+        deliveredAt: r.delivered_at,
+      })),
+    };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/system/webhooks/deliveries/:id/retry', async (request, reply) => {
+    const existing = app.db
+      .prepare('SELECT id FROM outbound_webhook_deliveries WHERE id = ?')
+      .get(request.params.id);
+    if (!existing) return reply.code(404).send({ error: 'Delivery record not found' });
+    const now = nowIso();
+    app.db
+      .prepare(
+        `UPDATE outbound_webhook_deliveries
+         SET status = 'pending', next_retry_at = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(now, now, request.params.id);
+    await processPendingWebhookDeliveries(app.db, 10);
+    const updated = app.db
+      .prepare('SELECT status, attempts, last_status_code, last_error, delivered_at FROM outbound_webhook_deliveries WHERE id = ?')
+      .get(request.params.id) as
+      | { status: string; attempts: number; last_status_code: number | null; last_error: string; delivered_at: string | null }
+      | undefined;
+    return { ok: true, delivery: updated };
+  });
+
+  // Periodic background retry processor for pending webhook outbox deliveries
+  if (process.env.NODE_ENV !== 'test') {
+    const retryTimer = setInterval(() => {
+      void processPendingWebhookDeliveries(app.db, 10).catch(() => {});
+    }, 60_000);
+    retryTimer.unref();
+    app.addHook('onClose', async () => {
+      clearInterval(retryTimer);
+    });
+  }
 }

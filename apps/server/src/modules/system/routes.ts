@@ -30,6 +30,7 @@ import { runSchemaMigrations } from '../../db/migrations.js';
 import { ensurePersimV1Baseline, PERSIM_SCHEMA_VERSION } from '../../db/v1-extensions.js';
 import { dispatchOutboundWebhookEvent } from './webhooks-and-updates.js';
 import { interruptActiveJobsInTx } from '../jobs/service.js';
+import { buildFullRecoveryArchive, extractAndVerifyRecoveryArchive, isGzipBuffer } from '../../db/recovery-archive.js';
 import { databaseBackupInfo, inspectSqliteHealth, isBackupDue, isOffsiteCopyDue, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
@@ -590,6 +591,38 @@ export async function registerSystemRoutes(
     }
   });
 
+  // Full-machine disaster recovery archive download (.tar.gz: SQLite + assets + assets-private + SHA-256 manifest)
+  app.get('/api/system/full-backup-download', async (request, reply) => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'persim-fullbak-'));
+    const tmpSqlite = join(tmpDir, 'database.sqlite');
+    try {
+      privateFile(tmpSqlite, true, true);
+      app.db.exec(`VACUUM INTO '${tmpSqlite.replace(/'/g, "''")}'`);
+      const sqliteBuffer = readFileSync(tmpSqlite);
+      const isDisk = Boolean(dbPath && dbPath !== ':memory:');
+      const assetsDir = isDisk ? resolveAssetsRootDir(dbPath!) : undefined;
+      const privateAssetsDir = assetsDir ? join(dirname(assetsDir), 'assets-private') : undefined;
+      const { archiveBuffer, manifest } = buildFullRecoveryArchive({
+        sqliteBuffer,
+        assetsDir,
+        privateAssetsDir,
+      });
+      const filename = `persim-full-backup-${formatBackupTimestamp(new Date())}.tar.gz`;
+      logAudit(app.db, {
+        actor: workbenchActor(request, undefined, 'admin'),
+        action: 'system.full_backup_downloaded',
+        entityType: 'system_database',
+        entityId: filename,
+        payload: { fileCount: manifest.files.length, sizeBytes: archiveBuffer.length },
+      });
+      reply.header('Content-Type', 'application/gzip');
+      reply.header('Content-Disposition', `attachment; filename="${filename}"`);
+      return reply.send(archiveBuffer);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   app.post<{ Body: { backupFilename?: string; sqliteBase64?: string } }>(
     '/api/system/database-restore',
     { bodyLimit: 64 * 1024 * 1024 },
@@ -629,10 +662,23 @@ export async function registerSystemRoutes(
             return reply.code(400).send({ error: '上传文件 Base64 格式无效' });
           }
           const buf = Buffer.from(cleaned, 'base64');
-          if (buf.length < 100 || buf.subarray(0, 16).toString('utf8') !== 'SQLite format 3\0') {
-            return reply.code(400).send({ error: '上传文件不是有效的 SQLite 3 数据库文件' });
+          if (isGzipBuffer(buf)) {
+            // Full-machine `.tar.gz` recovery bundle: verify SHA-256 manifest before touching live state
+            try {
+              const extracted = extractAndVerifyRecoveryArchive(buf, stagedFilesDir);
+              copyFileSync(extracted.sqlitePath, stagedPath);
+              hasStagedFiles = true;
+            } catch (arcErr) {
+              return reply.code(400).send({
+                error: arcErr instanceof Error ? arcErr.message : '灾备归档校验失败',
+              });
+            }
+          } else {
+            if (buf.length < 100 || buf.subarray(0, 16).toString('utf8') !== 'SQLite format 3\0') {
+              return reply.code(400).send({ error: '上传文件不是有效的 SQLite 3 数据库或 .tar.gz 灾备归档' });
+            }
+            writeFileSync(stagedPath, buf);
           }
-          writeFileSync(stagedPath, buf);
         }
 
         // Verify candidate integrity, reject redacted/newer schemas, migrate staged copy & check enabled admin
@@ -707,6 +753,7 @@ export async function registerSystemRoutes(
           'device_pairing_decisions',
           'oauth_codes',
           'oauth_tokens',
+          'outbound_webhook_deliveries',
         ]);
 
         const destTables = (

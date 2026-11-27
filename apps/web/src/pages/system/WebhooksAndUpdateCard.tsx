@@ -234,7 +234,125 @@ export function WebhooksAndUpdateCard({
             ))}
           </div>
         )}
+
+        <WebhookOutboxPanel onNotify={onNotify} />
       </div>
+    </div>
+  );
+}
+
+interface OutboxDeliveryItem {
+  id: string;
+  webhookName: string;
+  event: string;
+  status: 'pending' | 'delivered' | 'failed';
+  attempts: number;
+  maxAttempts: number;
+  lastStatusCode: number | null;
+  lastError: string;
+  createdAt: string;
+}
+
+function WebhookOutboxPanel({
+  onNotify,
+}: {
+  onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [deliveries, setDeliveries] = useState<OutboxDeliveryItem[]>([]);
+
+  const loadDeliveries = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/system/webhooks/deliveries?limit=20', { credentials: 'include' });
+      if (res.ok) {
+        const data = (await res.json()) as { deliveries?: OutboxDeliveryItem[] };
+        setDeliveries(data.deliveries ?? []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) void loadDeliveries();
+  }, [open, loadDeliveries]);
+
+  const handleRetry = async (id: string) => {
+    setRetryingId(id);
+    try {
+      const res = await fetch(`/api/system/webhooks/deliveries/${encodeURIComponent(id)}/retry`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      onNotify('已触发手动重发', 'success');
+      await loadDeliveries();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '重发失败', 'error');
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  return (
+    <div className="pt-2 border-t border-line/60 space-y-2">
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="text-[11px] font-semibold text-stone-600 hover:text-brand transition"
+        >
+          {open ? '▾ 收起 Outbox 投递日志与重试队列' : '▸ 查看 Outbox 投递日志与失败重试队列'}
+        </button>
+        {open && (
+          <Button variant="ghost" size="xs" loading={loading} onClick={() => void loadDeliveries()}>
+            刷新日志
+          </Button>
+        )}
+      </div>
+      {open && (
+        deliveries.length === 0 ? (
+          <div className="text-[11px] text-stone-400 py-2">暂无持久化投递记录</div>
+        ) : (
+          <div className="divide-y divide-line/60 rounded-xl border border-line/80 bg-canvas/40 max-h-52 overflow-y-auto">
+            {deliveries.map((d) => (
+              <div key={d.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="min-w-0">
+                  <span className="font-semibold text-stone-800">{d.webhookName}</span>
+                  <span className="mx-1.5 font-mono text-stone-500">{d.event}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-semibold ${
+                      d.status === 'delivered'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : d.status === 'pending'
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-rose-50 text-rose-700'
+                    }`}
+                  >
+                    {d.status === 'delivered' ? '已送达' : d.status === 'pending' ? '重试中' : '失败'} ({d.attempts}/{d.maxAttempts})
+                  </span>
+                  {d.lastError && <span className="ml-1.5 text-rose-600">{d.lastError}</span>}
+                </div>
+                {d.status !== 'delivered' && (
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    loading={retryingId === d.id}
+                    onClick={() => void handleRetry(d.id)}
+                  >
+                    立即重发
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )
+      )}
     </div>
   );
 }

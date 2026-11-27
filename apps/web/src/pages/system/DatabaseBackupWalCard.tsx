@@ -327,6 +327,14 @@ export function DatabaseBackupWalCard({
           <Button variant="secondary" icon={CloudUpload} onClick={() => setOffsiteOpen((v) => !v)}>
             <span>{offsiteOpen ? '收起云端异地备份' : '云端异地备份配置'}</span>
           </Button>
+          <a
+            href="/api/system/full-backup-download"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white hover:bg-canvas px-3 py-1.5 text-xs font-semibold text-stone-700 transition"
+            title="打包下载 SQLite + 页面原型资源 + 附件 + SHA-256 校验清单 (.tar.gz)"
+          >
+            <Download className="w-3.5 h-3.5 text-brand" />
+            <span>下载整机灾备包 (.tar.gz)</span>
+          </a>
         </div>
       </div>
 
