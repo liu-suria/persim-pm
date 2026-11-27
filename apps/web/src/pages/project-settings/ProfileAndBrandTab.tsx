@@ -23,6 +23,7 @@ import { api, type ProvisionJob } from '../../lib/api';
 import { PRESET_COLORS } from "./shared";
 import { Button } from '../../components/ui/Button';
 import { LogoUploadField } from '../../components/LogoUploadField';
+import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 
 function buildHttpsUrl(domain: string): string {
   const trimmed = domain.trim();
@@ -90,6 +91,15 @@ export function ProfileAndBrandTab({
     setRequirementCodePrefix(project.requirementCodePrefix || '');
     setDomainInput(project.publicDomain || '');
   }, [project.id, project.name, project.company, project.summary, project.brandColor, project.logoUrl, project.publicDomain, project.requirementCodePrefix]);
+
+  const profileDirty =
+    name !== project.name ||
+    company !== (project.company || '') ||
+    summary !== (project.summary || '') ||
+    brandColor !== (project.brandColor || '#D95D39') ||
+    logoUrl !== (project.logoUrl || '') ||
+    requirementCodePrefix !== (project.requirementCodePrefix || '');
+  useUnsavedChangesGuard(`project-profile:${project.id}`, profileDirty, '项目档案');
 
   useEffect(() => {
     stopPolling();

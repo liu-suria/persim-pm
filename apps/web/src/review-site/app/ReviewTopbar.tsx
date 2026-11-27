@@ -281,6 +281,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                       open
                       initialTab="updates"
                       hideStatusTab={!canViewStatusLogs}
+                      isRestrictedScope={isGuest || Boolean(member?.scopeType && member.scopeType !== 'project')}
                       onClose={() => setHoverPanel(null)}
                       updateRecords={updateRecords}
                       statusHistory={statusHistory}
@@ -332,6 +333,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                         open
                         initialTab="status"
                         hideStatusTab={!canViewStatusLogs}
+                        isRestrictedScope={isGuest || Boolean(member?.scopeType && member.scopeType !== 'project')}
                         onClose={() => setHoverPanel(null)}
                         updateRecords={updateRecords}
                         statusHistory={statusHistory}

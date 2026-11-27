@@ -34,6 +34,8 @@ interface ReviewLogsModalProps {
   variant?: 'modal' | 'popover';
   initialTab?: ReviewLogsTab;
   hideStatusTab?: boolean;
+  /** When true, the viewer has restricted scope (guest or scoped member): never synthesize fallback logs from milestones. */
+  isRestrictedScope?: boolean;
   onClose: () => void;
   updateRecords?: ReviewUpdateRecord[];
   statusHistory?: ReviewStatusHistoryItem[];
@@ -81,6 +83,7 @@ export function ReviewLogsModal({
   variant = 'modal',
   initialTab = 'updates',
   hideStatusTab = false,
+  isRestrictedScope = true,
   onClose,
   updateRecords = [],
   statusHistory = [],
@@ -122,12 +125,15 @@ export function ReviewLogsModal({
     return map;
   }, [versions]);
 
-  // Synthesize update records from release_log specs, falling back to milestone groups if empty
+  // Synthesize update records from release_log specs; never synthesize fallback records for restricted scopes.
   const effectiveUpdates = useMemo<ReviewUpdateRecord[]>(() => {
     if (updateRecords.length > 0) {
       return updateRecords;
     }
-    // Fallback: synthesize from milestones grouped by requirement + date
+    if (isRestrictedScope) {
+      return [];
+    }
+    // Fallback for project-wide viewers when no explicit release logs exist yet
     const result: ReviewUpdateRecord[] = [];
     for (const ms of milestones.slice(0, 60)) {
       if (ms.entityType === 'requirement_prd') {
@@ -144,7 +150,7 @@ export function ReviewLogsModal({
       }
     }
     return result;
-  }, [milestones, pages, reqById, updateRecords]);
+  }, [isRestrictedScope, milestones, pages, reqById, updateRecords]);
 
   const filteredUpdates = useMemo(() => {
     return effectiveUpdates.filter(row => {
@@ -356,7 +362,11 @@ export function ReviewLogsModal({
           {activeTab === 'updates' ? (
             filteredUpdates.length === 0 ? (
               <div className="py-16 text-center text-xs text-[#8a949d]">
-                {search.trim() ? '没有匹配的更新日志' : '尚无更新日志记录'}
+                {search.trim()
+                  ? '没有匹配的更新日志'
+                  : isRestrictedScope
+                    ? '当前受限范围暂无可查看的更新日志'
+                    : '尚无更新日志记录'}
               </div>
             ) : (
               filteredUpdates.map(log => {

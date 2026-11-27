@@ -16,12 +16,15 @@ import { uiLibraryIssues } from '../../lib/api/ui-library';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { confirmMessage, promptAction } from '../../components/ui/feedback';
+import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { ENDPOINT_KIND_META, formatDateTime } from './shared';
 import { ItemEditor, draftFromItem, draftToPayload, newDraft, type ItemDraft } from './ui-library/ItemEditor';
 import { ImportDialog } from './ui-library/ImportDialog';
 
 interface UiLibraryTabProps {
   project: ProjectSummary;
+  initialEndpointId?: string;
+  onEndpointChange?: (endpointId: string) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -30,10 +33,10 @@ type Selection = { type: 'item'; code: string } | { type: 'new'; kind: UiLibrary
 const isMobileKind = (kind: string) => kind === 'mobile' || kind === 'miniprogram' || kind === 'h5';
 const familyPrefix = (kind: string) => (isMobileKind(kind) ? 'app' : 'admin');
 
-export function UiLibraryTab({ project, onNotify }: UiLibraryTabProps) {
+export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onNotify }: UiLibraryTabProps) {
   const { library: canEdit } = useConfigAccess();
   const [summaries, setSummaries] = useState<UiLibraryEndpointSummary[] | null>(null);
-  const [epId, setEpId] = useState('');
+  const [epId, setEpId] = useState(initialEndpointId ?? '');
   const activeEndpointId = useRef(epId);
   activeEndpointId.current = epId;
   const [detail, setDetail] = useState<UiLibraryDetailResponse | null>(null);
@@ -55,7 +58,11 @@ export function UiLibraryTab({ project, onNotify }: UiLibraryTabProps) {
     try {
       const res = await api.listUiLibraries(project.id);
       setSummaries(res.endpoints);
-      setEpId(cur => (cur && res.endpoints.some(e => e.endpoint.id === cur) ? cur : res.endpoints[0]?.endpoint.id ?? ''));
+      setEpId(cur => {
+        if (cur && res.endpoints.some(e => e.endpoint.id === cur)) return cur;
+        if (initialEndpointId && res.endpoints.some(e => e.endpoint.id === initialEndpointId)) return initialEndpointId;
+        return res.endpoints[0]?.endpoint.id ?? '';
+      });
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : '加载界面库失败');
     }
@@ -139,6 +146,7 @@ export function UiLibraryTab({ project, onNotify }: UiLibraryTabProps) {
   }, [endpoint, library]);
 
   const dirty = Boolean(draft && JSON.stringify(draft) !== baseline);
+  useUnsavedChangesGuard(`ui-library:${project.id}`, dirty, '界面模板库');
 
   const confirmLeave = async () =>
     !dirty ||
@@ -172,6 +180,7 @@ export function UiLibraryTab({ project, onNotify }: UiLibraryTabProps) {
     setShowImport(false);
     setShowHistory(false);
     setEpId(id);
+    onEndpointChange?.(id);
   };
 
   const create = async () => {

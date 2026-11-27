@@ -16,6 +16,7 @@ import {
   FolderKanban,
   GitBranch,
   Home,
+  Layers,
   LayoutDashboard,
   LogOut,
   MessageSquareCode,
@@ -168,8 +169,7 @@ export function DesktopShell({
     { route: 'system', label: '系统与站点设置', group: '系统', icon: SlidersHorizontal },
   ];
 
-  // Plan A: 8 streamlined entries; offline delivery lives inside「发布、分享与交付」as a tab,
-  // with live pending counts on AI work orders and dev collab.
+  // v1.0.1: 9-item lifecycle navigation grouped by stage (Overview / Plan & Author / Build & Deliver / Admin).
   const projectNavItems: {
     route: ProjectRoute;
     label: string;
@@ -178,28 +178,29 @@ export function DesktopShell({
     badge?: number;
     badgeTone?: 'brand' | 'amber';
   }[] = [
-    { route: 'overview', label: '概览', group: '创作', icon: LayoutDashboard },
-    { route: 'requirements', label: '需求与原型', group: '创作', icon: FileText },
-    { route: 'page-graph', label: '页面关系网', group: '创作', icon: Network },
+    { route: 'overview', label: PROJECT_ROUTE_LABELS.overview, group: '概览', icon: LayoutDashboard },
+    { route: 'versions', label: PROJECT_ROUTE_LABELS.versions, group: '规划与创作', icon: Tag },
+    { route: 'endpoints', label: PROJECT_ROUTE_LABELS.endpoints, group: '规划与创作', icon: Layers },
+    { route: 'requirements', label: PROJECT_ROUTE_LABELS.requirements, group: '规划与创作', icon: FileText },
+    { route: 'page-graph', label: PROJECT_ROUTE_LABELS['page-graph'], group: '规划与创作', icon: Network },
     {
       route: 'work-orders',
-      label: '协作工单',
-      group: '创作',
+      label: PROJECT_ROUTE_LABELS['work-orders'],
+      group: '规划与创作',
       icon: MessageSquareCode,
       badge: activeProject?.openWorkOrderCount,
       badgeTone: 'brand',
     },
-    { route: 'versions-logs', label: '版本与日志', group: '发布与交付', icon: Tag },
-    { route: 'snapshots-share', label: PROJECT_ROUTE_LABELS['snapshots-share'], group: '发布与交付', icon: Camera },
     {
       route: 'engineering',
-      label: '研发协同',
-      group: '协同与配置',
+      label: PROJECT_ROUTE_LABELS.engineering,
+      group: '研发与交付',
       icon: GitBranch,
       badge: activeProject?.openIssueCount,
       badgeTone: 'amber',
     },
-    { route: 'settings', label: '项目配置', group: '协同与配置', icon: Settings },
+    { route: 'delivery', label: PROJECT_ROUTE_LABELS.delivery, group: '研发与交付', icon: Camera },
+    { route: 'settings', label: PROJECT_ROUTE_LABELS.settings, group: '管理', icon: Settings },
   ];
 
   const currentTitle =
@@ -370,6 +371,7 @@ export function DesktopShell({
                   )}
                   <button
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => onNavigateCentral(item.route)}
                     title={collapsed ? item.label : undefined}
                     className={`w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition ${
@@ -388,9 +390,7 @@ export function DesktopShell({
             <div className="space-y-1">
               {projectNavItems.map((item, idx) => {
                 const Icon = item.icon;
-                const active =
-                  location.route === item.route ||
-                  (item.route === 'snapshots-share' && location.route === 'delivery-audit');
+                const active = location.route === item.route;
                 const firstInGroup = idx === 0 || projectNavItems[idx - 1].group !== item.group;
                 const badgeCount = item.badge && item.badge > 0 ? item.badge : 0;
                 return (
@@ -401,6 +401,7 @@ export function DesktopShell({
                   {collapsed && firstInGroup && idx > 0 && <div className="mx-2.5 mb-2 border-t border-line/70" aria-hidden />}
                   <button
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => onNavigateProject(location.projectId, item.route)}
                     title={collapsed ? `${item.label}${badgeCount > 0 ? ` (${badgeCount})` : ''}` : undefined}
                     className={`relative w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition ${

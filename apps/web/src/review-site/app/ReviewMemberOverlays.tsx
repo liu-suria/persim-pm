@@ -64,6 +64,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
     updateRecords,
     statusHistory,
     activeSnapshot,
+    member,
     canViewStatusLogs,
     canChangeStatus,
     allowedReviewStatuses,
@@ -130,6 +131,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             open={logsModalTab !== null}
             initialTab={canViewStatusLogs ? (logsModalTab ?? 'updates') : 'updates'}
             hideStatusTab={!canViewStatusLogs}
+            isRestrictedScope={isGuest || Boolean(member?.scopeType && member.scopeType !== 'project')}
             onClose={() => setLogsModalTab(null)}
             updateRecords={updateRecords}
             statusHistory={statusHistory}

@@ -40,6 +40,7 @@ interface ProjectOverviewPageProps {
   onOpenWorkOrders?: () => void;
   onOpenPageGraph?: () => void;
   onOpenVersions?: () => void;
+  onOpenEndpoints?: (subTab?: string) => void;
   onOpenSnapshots?: () => void;
   onOpenEngineering?: () => void;
   onNavigateTodo?: (item: TodoInboxItem) => void;
@@ -83,6 +84,7 @@ export function ProjectOverviewPage({
   onOpenWorkOrders,
   onOpenPageGraph,
   onOpenVersions,
+  onOpenEndpoints,
   onOpenSnapshots,
   onOpenEngineering,
   onNavigateTodo,
@@ -213,6 +215,10 @@ export function ProjectOverviewPage({
   };
 
   const openEndpointsSettings = () => {
+    if (onOpenEndpoints) {
+      onOpenEndpoints('endpoints');
+      return;
+    }
     requestSettingsSection('endpoints');
     onOpenSettings();
   };
