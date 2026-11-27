@@ -3,7 +3,8 @@ import type { FastifyRequest } from 'fastify';
 import { requestHost, requestOrigin } from '../../utils/request-origin.js';
 import { isWorkbenchHost, resolveReviewSiteProject } from '../isolation/host-guard.js';
 import { GUEST_COOKIE_NAME, resolveReviewActor, verifyGuestCookie } from './auth.js';
-import { activeReviewSnapshot, snapshotRows, type Snapshot } from './snapshot-content.js';
+import { snapshotRows } from './snapshot-rows.js';
+import { activeReviewSnapshot, type Snapshot } from './snapshot-content.js';
 
 export function visibleReviewPages(db: DatabaseSync, projectId: string, snapshot: Snapshot | undefined, scope: Set<string> | null) {
   const rows = snapshot ? snapshotRows(snapshot, 'pages') : db.prepare(

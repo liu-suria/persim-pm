@@ -4,7 +4,8 @@ import type { DevIssueRow, ContractRow } from '../dev-collab/routes.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import { resolveReviewActor } from './auth.js';
-import { activeReviewSnapshot, snapshotRows } from './snapshot-content.js';
+import { snapshotRows } from './snapshot-rows.js';
+import { activeReviewSnapshot } from './snapshot-content.js';
 
 export interface ReviewTargetScope {
   allowedRequirementIds: Set<string> | null;

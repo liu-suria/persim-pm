@@ -8,7 +8,8 @@ import {
   type EndpointMenuTree
 } from './page-graph-types.js';
 import { normalizeCanonicalKey } from './link-scan.js';
-import { snapshotRows, type Snapshot } from '../review/snapshot-content.js';
+import { snapshotRows } from '../review/snapshot-rows.js';
+import { type Snapshot } from '../review/snapshot-content.js';
 
 export function insertIntoMenuTree(
   roots: MenuTreeNode[],

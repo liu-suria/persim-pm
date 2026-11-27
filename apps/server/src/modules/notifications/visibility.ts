@@ -1,7 +1,8 @@
 import { releaseLogInScope, workOrderInScope } from '../dev-collab/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
-import { activeReviewSnapshot, snapshotRows } from '../review/snapshot-content.js';
+import { snapshotRows } from '../review/snapshot-rows.js';
+import { activeReviewSnapshot } from '../review/snapshot-content.js';
 import type { DevIssueRow } from '../dev-collab/routes.js';
 import { canAccessIssue, canAccessReviewTarget, isAnnotationWithinActorScope } from '../review/target-scope.js';
 import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';

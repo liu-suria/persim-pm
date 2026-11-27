@@ -10,12 +10,8 @@ import { loadProjectStatusConfigs } from '../project-config/status-config.js';
 import { listProjectVersionsWithBindings } from '../versions/version-query.js';
 import type { EnrichedMemberPermissions, GuestSessionPayload, resolveReviewActor } from './auth.js';
 import { loadPageEntries } from './helpers.js';
-import {
-  liveRequirementPageRefs,
-  snapshotDocument,
-  snapshotRows,
-  type Snapshot
-} from './snapshot-content.js';
+import { snapshotRows } from './snapshot-rows.js';
+import { liveRequirementPageRefs, snapshotDocument, type Snapshot } from './snapshot-content.js';
 
 export interface AssembleReviewDataParams {
   app: FastifyInstance;

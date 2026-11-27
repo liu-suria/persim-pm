@@ -2,13 +2,8 @@
 import { readReviewAsset } from '../../utils/assets-root.js';
 import { requestHost } from '../../utils/request-origin.js';
 import type { FastifyInstance } from 'fastify';
-import {
-  activeReviewSnapshot,
-  snapshotDocument,
-  snapshotFile,
-  snapshotRows,
-  pinAssetUrls
-} from './snapshot-content.js';
+import { snapshotRows } from './snapshot-rows.js';
+import { activeReviewSnapshot, snapshotDocument, snapshotFile, pinAssetUrls } from './snapshot-content.js';
 import { resolveReviewSiteProject } from '../isolation/host-guard.js';
 import {
   canViewUnconfirmedDrafts,

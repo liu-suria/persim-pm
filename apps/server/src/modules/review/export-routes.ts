@@ -2,7 +2,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { activeReviewSnapshot, snapshotDocument, snapshotFile, snapshotRows } from './snapshot-content.js';
+import { snapshotRows } from './snapshot-rows.js';
+import { activeReviewSnapshot, snapshotDocument, snapshotFile } from './snapshot-content.js';
 import { resolveReviewActor, resolveReviewPublicOrigin } from './auth.js';
 import { buildProtoSyncScript } from './proto-sync-script.js';
 import { buildSpecPackHtml } from './spec-pack.js';

@@ -1,4 +1,5 @@
-import { activeReviewSnapshot, snapshotDocument, snapshotFile, snapshotRows } from '../review/snapshot-content.js';
+import { snapshotRows } from '../review/snapshot-rows.js';
+import { activeReviewSnapshot, snapshotDocument, snapshotFile } from '../review/snapshot-content.js';
 import type { ReleaseMilestone } from '../review/confirmed-release.js';
 import { runTransaction } from '../../db/connection.js';
 import { pageInScope, specInScope } from './content-scope.js';

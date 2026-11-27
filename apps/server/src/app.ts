@@ -55,12 +55,8 @@ import { registerPromptRoutes } from './modules/prompts/routes.js';
 import { registerPrototypeTemplateRoutes } from './modules/templates/routes.js';
 import { registerUiLibraryRoutes } from './modules/ui-library/routes.js';
 import { registerRequirementRoutes } from './modules/requirements/routes.js';
-import {
-  activeReviewSnapshot,
-  snapshotFile,
-  pinAssetUrls,
-  snapshotRows
-} from './modules/review/snapshot-content.js';
+import { snapshotRows } from './modules/review/snapshot-rows.js';
+import { activeReviewSnapshot, snapshotFile, pinAssetUrls } from './modules/review/snapshot-content.js';
 import { isPageFolderPath, mayReadLivePageFile, resolveReviewActor } from './modules/review/auth.js';
 import { registerReviewRoutes } from './modules/review/routes.js';
 import { registerVersionRoutes } from './modules/versions/routes.js';

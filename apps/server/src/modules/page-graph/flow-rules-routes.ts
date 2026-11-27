@@ -3,7 +3,7 @@ import { CreateFlowRuleSchema, UpdateFlowRuleSchema } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { resolveReviewActor, GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/auth.js';
-import { snapshotRows } from '../review/snapshot-content.js';
+import { snapshotRows } from '../review/snapshot-rows.js';
 import { reviewFlowRows, reviewNotificationRows, visibleFlowRules, visibleNotifications } from './review-relations.js';
 import { reviewReadContext, visibleReviewPages } from '../review/visible-pages.js';
 import { CascadeConflict, checkRelatedPage, checkRequirement, deleteFlowRules, FlowError, mapFlowRuleRow, projectPage,

@@ -15,10 +15,8 @@ apps/server/src/modules/notifications/routes.ts -> apps/server/src/modules/notif
 apps/server/src/modules/notifications/routes.ts -> apps/server/src/modules/notifications/visibility.ts
 apps/server/src/modules/notifications/routes.ts -> apps/server/src/modules/review/target-scope.ts
 apps/server/src/modules/notifications/visibility.ts -> apps/server/src/modules/review/target-scope.ts
-apps/server/src/modules/page-graph/review-relations.ts -> apps/server/src/modules/review/snapshot-content.ts
 apps/server/src/modules/project-config/status-service.ts -> apps/server/src/modules/notifications/routes.ts
 apps/server/src/modules/review/auth.ts -> apps/server/src/modules/auth/review-credentials.ts
 apps/server/src/modules/review/auth.ts -> apps/server/src/modules/auth/routes.ts
-apps/server/src/modules/review/snapshot-content.ts -> apps/server/src/modules/page-graph/review-relations.ts
 apps/server/src/modules/review/target-scope.ts -> apps/server/src/modules/review/auth.ts
 apps/server/src/modules/work-orders/work-order-pipeline.ts -> apps/server/src/modules/drafts/service.ts

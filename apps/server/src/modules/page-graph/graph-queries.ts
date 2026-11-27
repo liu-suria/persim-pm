@@ -14,7 +14,8 @@ import { normalizeCanonicalKey, loadUnsyncedHtmlEdges, resolveTargetPage, scanEx
 import type { PageSourceReader } from './page-scripts.js';
 import { crossEndpoint } from './page-endpoint.js';
 import { reviewLinkRows, reviewFlowRows, visibleFlowRules, visiblePageLink } from './review-relations.js';
-import { snapshotRows, type Snapshot } from '../review/snapshot-content.js';
+import { snapshotRows } from '../review/snapshot-rows.js';
+import { type Snapshot } from '../review/snapshot-content.js';
 import { buildMenuTreeForPages } from './menu-tree.js';
 
 function readVisibleGraph(

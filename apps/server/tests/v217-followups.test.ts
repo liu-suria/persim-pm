@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from '../src/app.js';
-import { snapshotRows } from '../src/modules/review/snapshot-content.js';
+import { snapshotRows } from '../src/modules/review/snapshot-rows.js';
 import { pageSourceCacheSize, pageSourceReader } from '../src/modules/page-graph/page-scripts.js';
 import { activeReviewSnapshot } from '../src/modules/review/snapshot-content.js';
 import { buildProjectPageGraph, getPageLineageAndImpact } from '../src/modules/page-graph/graph-queries.js';
