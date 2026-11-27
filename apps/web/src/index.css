@@ -1,0 +1,243 @@
+@import "tailwindcss";
+
+/*
+ * v2.7.6 design tokens. Use these utilities (bg-brand, text-brand-ink, border-line, bg-canvas…)
+ * instead of hard-coded hex values; components/ui/* builds on them.
+ */
+@theme {
+  --color-brand: #d95d39;
+  --color-brand-hover: #c24b29;
+  --color-brand-ink: #c24b29;
+  /* v2.13.5: solid fills carrying small white text use ink (4.85:1); this is their hover/pressed shade. */
+  --color-brand-deep: #a63f21;
+  --color-brand-soft-hover: #f9e3d8;
+  --color-brand-soft: #fdf1ec;
+  --color-brand-border: #f5d5c8;
+  --color-canvas: #faf7f2;
+  --color-subtle: #f5efe6;
+  --color-line: #e8dfd5;
+  /* v2.17: the warm text greys used across the workbench (same values as --ink-* below), as utilities. */
+  --color-ink: #1c1917;
+  --color-ink-secondary: #57534e;
+  --color-ink-muted: #78716c;
+
+  /*
+   * v2.13 motion language — one set of curves and durations for the whole app.
+   *   instant 100ms : press / hover / tiny colour changes (things the hand does a lot)
+   *   fast    160ms : icon swaps, checks, tabs, small content changes, exits
+   *   base    240ms : popovers, toasts, drawers' content, layout shifts
+   *   slow    360ms : modals, sheets, page-level transitions
+   *   standard: decelerating ease-out for anything that appears or moves into place
+   *   spring  : iOS-sheet style curve for panels that slide in from an edge
+   *   exit    : quick accelerate for things leaving (always shorter than their entry)
+   * Bare `transition` / `duration-*` utilities inherit these defaults.
+   */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --default-transition-duration: 160ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/*
+ * v2.14.1 review-site accent scale, derived from each project's brand colour (--review-brand, set on the
+ * review-site root). `inline` makes utilities carry the expression itself, so the project's colour applies
+ * wherever --review-brand is in scope. Light steps mix toward white (tints), dark steps toward near-black so
+ * text stays readable on tints even for pale brand colours; 600 is the solid fill that carries white text.
+ */
+@theme inline {
+  --color-review-50: color-mix(in oklab, var(--review-brand, #d95d39) 6%, white);
+  --color-review-100: color-mix(in oklab, var(--review-brand, #d95d39) 13%, white);
+  --color-review-200: color-mix(in oklab, var(--review-brand, #d95d39) 26%, white);
+  --color-review-300: color-mix(in oklab, var(--review-brand, #d95d39) 42%, white);
+  --color-review-400: color-mix(in oklab, var(--review-brand, #d95d39) 66%, white);
+  --color-review-500: var(--review-brand, #d95d39);
+  --color-review-600: var(--review-solid, #ab4429);
+  --color-review-700: color-mix(in oklab, var(--review-solid, #ab4429) 88%, #1c1917);
+  --color-review-800: color-mix(in oklab, var(--review-brand, #d95d39) 58%, #1c1917);
+  --color-review-900: color-mix(in oklab, var(--review-brand, #d95d39) 44%, #1c1917);
+  --color-review-950: color-mix(in oklab, var(--review-brand, #d95d39) 30%, #1c1917);
+}
+
+@layer base {
+  :root {
+    --surface-canvas: #faf7f2;
+    --surface-card: #ffffff;
+    --surface-subtle: #f5efe6;
+    --border-warm: #e8dfd5;
+    --ink-primary: #1c1917;
+    --ink-secondary: #57534e;
+    --ink-muted: #78716c;
+    --brand-persimmon: #d95d39;
+    --brand-persimmon-hover: #c24b29;
+    --brand-persimmon-soft: #fdf1ec;
+    --brand-persimmon-border: #f5d5c8;
+
+    --dur-instant: 100ms;
+    --dur-fast: 160ms;
+    --dur-base: 240ms;
+    --dur-slow: 360ms;
+
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "PingFang SC",
+      "Hiragino Sans GB",
+      "Microsoft YaHei",
+      "Helvetica Neue",
+      sans-serif;
+    color-scheme: light;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+    overscroll-behavior-y: none;
+  }
+}
+
+.safe-pb {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+.safe-pb-sheet {
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* v2.7.14 login persimmon: gentle float (applied via motion-safe:, so reduced motion stays still). */
+@keyframes persimmon-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+/* ── v2.13 motion primitives ────────────────────────────────────────────────
+ * Overlays: mark the full-screen wrapper with `ui-overlay` (centered dialog), `ui-overlay ui-overlay-right`
+ * (edge drawer) or `ui-overlay ui-overlay-bottom` (bottom sheet). The first child is the scrim, the
+ * last child the panel. Entry runs on mount; exit is played by installOverlayExitMotion() (motion.ts)
+ * so callers can keep conditional rendering.
+ */
+@keyframes ui-fade-in { from { opacity: 0; } }
+@keyframes ui-fade-out { to { opacity: 0; } }
+@keyframes ui-dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@keyframes ui-dialog-rise { from { transform: translateY(8px) scale(0.97); } }
+@keyframes ui-dialog-out { to { opacity: 0; transform: translateY(4px) scale(0.98); } }
+@keyframes ui-drawer-in { from { transform: translateX(100%); } }
+@keyframes ui-drawer-out { to { transform: translateX(100%); } }
+@keyframes ui-drawer-left-in { from { transform: translateX(-100%); } }
+@keyframes ui-drawer-left-out { to { transform: translateX(-100%); } }
+@keyframes ui-sheet-in { from { transform: translateY(100%); } }
+@keyframes ui-sheet-out { to { transform: translateY(100%); } }
+@keyframes ui-pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes ui-rise-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes ui-check-in { from { opacity: 0; transform: scale(0.6); } }
+
+@layer components {
+.ui-overlay > :first-child { animation: ui-fade-in var(--dur-base) var(--ease-standard) backwards; }
+.ui-overlay > :last-child { animation: ui-dialog-in var(--dur-base) var(--ease-standard) backwards; }
+.ui-overlay.ui-overlay-right > :last-child { animation: ui-drawer-in var(--dur-slow) var(--ease-spring) backwards; }
+.ui-overlay.ui-overlay-bottom > :last-child { animation: ui-sheet-in var(--dur-slow) var(--ease-spring) backwards; }
+/* The grabber row of a bottom sheet is a drag handle (motion.ts): keep the browser from scrolling it. */
+.ui-overlay.ui-overlay-bottom > :last-child > :first-child { touch-action: none; }
+.ui-overlay.ui-overlay-left > :last-child { animation: ui-drawer-left-in var(--dur-slow) var(--ease-spring) backwards; }
+/* Wrapper is its own scrim and holds a single panel. */
+.ui-overlay.ui-overlay-solo { animation: ui-fade-in var(--dur-base) var(--ease-standard) backwards; }
+.ui-overlay.ui-overlay-solo > :last-child { animation: ui-dialog-rise var(--dur-base) var(--ease-standard) backwards; }
+/* Full-screen viewers: the whole surface fades, children stay put. */
+.ui-overlay.ui-overlay-fade { animation: ui-fade-in var(--dur-base) var(--ease-standard) backwards; }
+.ui-overlay.ui-overlay-fade > * { animation: none; }
+
+.ui-overlay-exiting { pointer-events: none; }
+.ui-overlay-exiting > :first-child { animation: ui-fade-out var(--dur-fast) var(--ease-exit) both; }
+.ui-overlay-exiting > :last-child { animation: ui-dialog-out var(--dur-fast) var(--ease-exit) both; }
+.ui-overlay-exiting.ui-overlay-right > :last-child { animation: ui-drawer-out var(--dur-base) var(--ease-exit) both; }
+.ui-overlay-exiting.ui-overlay-bottom > :last-child { animation: ui-sheet-out var(--dur-base) var(--ease-exit) both; }
+.ui-overlay-exiting.ui-overlay-left > :last-child { animation: ui-drawer-left-out var(--dur-base) var(--ease-exit) both; }
+.ui-overlay-exiting.ui-overlay-solo { animation: ui-fade-out var(--dur-fast) var(--ease-exit) both; }
+@keyframes ui-dialog-sink { to { transform: translateY(4px) scale(0.98); } }
+.ui-overlay-exiting.ui-overlay-solo > :last-child { animation: ui-dialog-sink var(--dur-fast) var(--ease-exit) both; }
+.ui-overlay-exiting.ui-overlay-fade { animation: ui-fade-out var(--dur-fast) var(--ease-exit) both; }
+.ui-overlay-exiting.ui-overlay-fade > * { animation: none; }
+
+/* Popovers / dropdown menus / inline panels that appear in place. */
+.ui-pop { animation: ui-pop-in var(--dur-fast) var(--ease-standard) backwards; transform-origin: top; }
+/* Toasts and content that rises into view. */
+.ui-rise { animation: ui-rise-in var(--dur-base) var(--ease-standard) backwards; }
+/* Content swap (tab panels, loaded data replacing a skeleton). */
+.ui-fade { animation: ui-fade-in var(--dur-fast) var(--ease-standard) backwards; }
+/* A check / success icon that replaces another icon. */
+.ui-check { animation: ui-check-in var(--dur-fast) var(--ease-spring) backwards; }
+/* Expand / collapse (components/ui/motion.tsx <Collapse>): grid row 0fr → 1fr, no height measuring. */
+.ui-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--dur-base) var(--ease-standard), opacity var(--dur-fast) var(--ease-exit);
+}
+.ui-collapse[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows var(--dur-base) var(--ease-standard), opacity var(--dur-base) var(--ease-standard);
+}
+.ui-collapse > .ui-collapse-inner { min-height: 0; overflow: hidden; }
+/* Disclosure arrows turn instead of swapping icons. */
+.ui-chevron { transition: rotate var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+.ui-chevron[data-open='true'] { rotate: 90deg; }
+.ui-chevron-down[data-open='true'] { rotate: 180deg; }
+/* Gliding tab underline (useSlidingIndicator). */
+.ui-tab-indicator { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 1px; pointer-events: none; will-change: transform; }
+/* SVG graphs: hover / selection highlights cross-fade instead of snapping. */
+.ui-graph :is(rect, path, line, circle, text) {
+  transition: opacity var(--dur-fast) var(--ease-standard), stroke var(--dur-fast) var(--ease-standard), fill var(--dur-fast) var(--ease-standard);
+}
+/* Progress / meter fills grow instead of jumping. */
+/* Sidebar labels appear after the rail has widened (expand), so text never squeezes mid-animation. */
+.ui-fade-late { animation-delay: 80ms; }
+.ui-meter { transition: width var(--dur-base) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard); }
+
+/* Numbers that tick: keep width steady so the layout never jumps. */
+.ui-num { font-variant-numeric: tabular-nums; }
+
+}
+
+/* Press feedback for the shared Button and anything opting in with ui-press. Kept outside the layers on
+ * purpose so it wins over a `transition` utility: press-in is instant, release eases back. */
+.ui-press {
+  transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-standard);
+}
+.ui-press:not(:disabled):active { scale: 0.97; transition-duration: var(--dur-instant); }
+/* Wide rows / full-width buttons press more lightly so the edge movement stays subtle. */
+.ui-press-soft:not(:disabled):active { scale: 0.985; }
+
+/* Measured (v2.13.2, headless Chromium): the 1–2px backdrop blur on overlay scrims cost 12–22 dropped
+ * frames per dialog open/close; without it 0. The tint carries the depth on its own, so scrims don't blur. */
+.ui-overlay > :first-child,
+.ui-overlay.ui-overlay-solo,
+.ui-overlay.ui-overlay-fade {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-spin { animation-duration: 1.2s !important; animation-iteration-count: infinite !important; }
+  .ui-press:not(:disabled):active, .ui-press-soft:not(:disabled):active { scale: none; }
+}

@@ -1,0 +1,463 @@
+/** Formal Review Site page / PRD content: lazy HTML, rendered page, page-local assets, PRD markdown. */
+import { readReviewAsset } from '../../utils/assets-root.js';
+import { requestHost } from '../../utils/request-origin.js';
+import type { FastifyInstance } from 'fastify';
+import {
+  activeReviewSnapshot,
+  snapshotDocument,
+  snapshotFile,
+  snapshotRows,
+  pinAssetUrls
+} from './snapshot-content.js';
+import { resolveReviewSiteProject } from '../isolation/host-guard.js';
+import {
+  canViewUnconfirmedDrafts,
+  GUEST_COOKIE_NAME,
+  confirmedLivePageFile,
+  isMainEntryFile,
+  resolveReviewActor,
+  verifyGuestCookie
+} from './auth.js';
+import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-content.js';
+import { previewBootstrap, sendPrototypeHtml } from '../isolation/prototype-runtime.js';
+import { endpointRenderCss, endpointRuntimeJs, fillPageIdentity, frozenPageIdentity, withLibraryRuntime } from '../ui-library/render.js';
+import { buildRenderedPageHtml, PAGE_ASSET_MIME } from './helpers.js';
+
+export function registerReviewContentRoutes(
+  app: FastifyInstance,
+  options: { assetsRootDir: string; requireAuth: boolean }
+): void {
+  const { assetsRootDir, requireAuth } = options;
+
+  // 6a. On-demand single page HTML content (fast lazy load for Formal Review Site)
+  app.get<{ Params: { id: string; pageId: string }; Querystring: { source?: string } }>(
+    '/api/projects/:id/review-pages/:pageId/content',
+    async (request, reply) => {
+      const project = app.db
+        .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
+        .get(request.params.id, request.params.id) as { id: string } | undefined;
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
+
+      let snapshot = activeReviewSnapshot(app.db, project.id);
+      let actorInfo = resolveReviewActor(app.db, request, project.id, snapshot?.manifest.catalog);
+      const isFormalReviewHost = Boolean(
+        request.reviewSiteProjectId ||
+          resolveReviewSiteProject(app.db, requestHost(request))
+      );
+      const guestSession = verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], project.id);
+      const canUseLiveSource =
+        !isFormalReviewHost &&
+        (Boolean(actorInfo.workbenchSession) ||
+          (!requireAuth && !actorInfo.memberSession && !guestSession));
+      const wantLive =
+        (request.query?.source === 'live' || request.query?.source === 'draft') && canUseLiveSource;
+      if (wantLive && snapshot) {
+        snapshot = undefined;
+        actorInfo = resolveReviewActor(app.db, request, project.id);
+      }
+      const page = snapshot
+        ? snapshotRows(snapshot, 'pages').find((p) => p.id === request.params.pageId)
+        : (app.db
+            .prepare('SELECT id, requirement_id FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
+            .get(request.params.pageId, project.id) as { id: string; requirement_id: string } | undefined);
+      if (!page) return reply.code(404).send({ error: 'Page not found' });
+
+      if (
+        actorInfo.allowedRequirementIds &&
+        !actorInfo.allowedRequirementIds.has(String(page.requirement_id))
+      ) {
+        return reply.code(403).send({ error: '该页面超出当前账号的授权范围' });
+      }
+
+      if (snapshot)
+        return {
+          pageId: page.id,
+          previewHtml: snapshotDocument(app.db, project.id, snapshot, 'pages', String(page.id)),
+          previewSource: 'snapshot'
+        };
+      if (wantLive) {
+        const liveDraft = app.db
+          .prepare(
+            `SELECT content FROM working_drafts
+             WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND slot = 'current'`
+          )
+          .get(project.id, String(page.id)) as { content: string } | undefined;
+        if (liveDraft) {
+          return { pageId: page.id, previewHtml: String(liveDraft.content ?? ''), previewSource: 'draft' };
+        }
+      }
+      const ms = app.db
+        .prepare(
+          `SELECT content FROM milestones
+           WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ?
+           ORDER BY version DESC LIMIT 1`
+        )
+        .get(project.id, String(page.id)) as { content: string } | undefined;
+      if (ms) {
+        return { pageId: page.id, previewHtml: String(ms.content ?? ''), previewSource: 'milestone' };
+      }
+      if (!canViewUnconfirmedDrafts(actorInfo, { requireAuth, guestSession, reviewHost: Boolean(request.reviewSiteProjectId) })) {
+        return { pageId: page.id, previewHtml: '', previewSource: 'empty' };
+      }
+      const draft = app.db
+        .prepare(
+          `SELECT content FROM working_drafts
+           WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND slot = 'current'`
+        )
+        .get(project.id, String(page.id)) as { content: string } | undefined;
+      return {
+        pageId: page.id,
+        previewHtml: draft ? String(draft.content ?? '') : '',
+        previewSource: draft ? 'draft' : 'empty'
+      };
+    }
+  );
+
+  // 6a-render. Serve single page (or sub-view ?entry=...) HTML directly over HTTP
+  app.get<{
+    Params: { id: string; pageId: string };
+    Querystring: { entry?: string; source?: string; viewport?: string; bootstrap?: string };
+  }>('/api/projects/:id/review-pages/:pageId/render', async (request, reply) => {
+    const project = app.db
+      .prepare('SELECT id, slug FROM projects WHERE id = ? OR slug = ?')
+      .get(request.params.id, request.params.id) as { id: string; slug: string } | undefined;
+    if (!project) return reply.code(404).type('text/plain').send('Project not found');
+
+    let snapshot = activeReviewSnapshot(app.db, project.id);
+    let actorInfo = resolveReviewActor(app.db, request, project.id, snapshot?.manifest.catalog);
+    const isFormalReviewHost = Boolean(
+      request.reviewSiteProjectId ||
+        resolveReviewSiteProject(app.db, requestHost(request))
+    );
+    const guestSession = verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], project.id);
+    const canPreviewDraft =
+      !isFormalReviewHost &&
+      (Boolean(actorInfo.workbenchSession) ||
+        (!requireAuth && !actorInfo.memberSession && !guestSession));
+    const wantDraft =
+      (request.query?.source === 'draft' || request.query?.source === 'live') && canPreviewDraft;
+    if (wantDraft && snapshot) {
+      snapshot = undefined;
+      actorInfo = resolveReviewActor(app.db, request, project.id);
+    }
+    const page = snapshot
+      ? snapshotRows(snapshot, 'pages').find((p) => p.id === request.params.pageId)
+      : (app.db
+          .prepare(
+            'SELECT id, code, title, entry_file, requirement_id, endpoint_id FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL'
+          )
+          .get(request.params.pageId, project.id) as
+          | {
+              id: string;
+              code: string;
+              title: string;
+              entry_file?: string;
+              requirement_id: string;
+              endpoint_id?: string | null;
+            }
+          | undefined);
+    if (!page) return reply.code(404).type('text/plain').send('Page not found');
+
+    if (
+      actorInfo.allowedRequirementIds &&
+      !actorInfo.allowedRequirementIds.has(String(page.requirement_id))
+    ) {
+      return reply.code(403).type('text/plain').send('无权查看该页面');
+    }
+
+    // v2.7.14: customers / guests only see confirmed content. Without a snapshot that is the
+    // latest page milestone; page files on disk and working drafts are unconfirmed.
+    const draftsAllowed = canViewUnconfirmedDrafts(actorInfo, { requireAuth, guestSession, reviewHost: Boolean(request.reviewSiteProjectId) });
+    const bootstrap = previewBootstrap(app, request, project, String(page.id), String(page.requirement_id), wantDraft, snapshot?.id, !draftsAllowed);
+    if (request.query.bootstrap === '1') return reply.header('Cache-Control','no-store').send(bootstrap);
+    let rawHtml = '';
+    const requestedEntry = (request.query?.entry ?? '').trim().replace(/^\/+/, '');
+    const defaultEntry =
+      String(page.entry_file ?? '')
+        .trim()
+        .replace(/^\/+/, '') || 'index.html';
+    const effectiveEntry = requestedEntry || defaultEntry;
+
+    const endpointKind = page.endpoint_id
+      ? String(
+          snapshot?.manifest.catalog?.endpoints?.find(e => String(e.id) === String(page.endpoint_id))
+            ?.kind ??
+            (
+              app.db
+                .prepare('SELECT kind FROM endpoints WHERE id = ?')
+                .get(String(page.endpoint_id)) as { kind?: string } | undefined
+            )?.kind ??
+            ''
+        ).trim()
+      : '';
+    const isMobileViewport =
+      request.query.viewport === 'mobile' || /^(?:mobile|miniprogram|h5)$/i.test(endpointKind);
+
+    if (snapshot) {
+      const pid = String(page.id);
+      let html: string | undefined;
+      if (effectiveEntry === defaultEntry)
+        html = snapshotDocument(app.db, project.id, snapshot, 'pages', pid);
+      else html = snapshotFile(app.db, snapshot.id, `assets/pages/${pid}/${effectiveEntry}`)?.toString();
+      if (html === undefined) return reply.code(404).send({ error: '此分屏不在该快照中' });
+      const rendered = buildRenderedPageHtml(
+        withLibraryRuntime(
+          frozenPageIdentity(snapshot.manifest.catalog, page.endpoint_id ? String(page.endpoint_id) : null, html),
+          snapshot.manifest.catalog?.runtimes?.[String(page.endpoint_id)] ?? ''
+        ),
+        String(page.title),
+        effectiveEntry,
+        snapshot.manifest.catalog?.themes[String(page.endpoint_id)],
+        isMobileViewport
+      );
+      return sendPrototypeHtml(reply, rendered, bootstrap);
+    }
+
+    // Workbench-only draft preview: read working_drafts FIRST before falling back to disk/milestones
+    if (wantDraft && (!requestedEntry || requestedEntry === defaultEntry)) {
+      const draft = app.db
+        .prepare(
+          `SELECT content FROM working_drafts
+             WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND slot = 'current'`
+        )
+        .get(project.id, String(page.id)) as { content: string } | undefined;
+      rawHtml = draft ? String(draft.content ?? '') : '';
+    }
+
+    if (!draftsAllowed) {
+      const confirmed = app.db
+        .prepare(
+          `SELECT content FROM milestones
+             WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ?
+             ORDER BY version DESC LIMIT 1`
+        )
+        .get(project.id, String(page.id)) as { content: string } | undefined;
+      // Any spelling of the main document (./index.html, INDEX.HTML, its index.html mirror) is the
+      // main document: it comes from the milestone, never from disk.
+      const isMain = !requestedEntry || isMainEntryFile(app.db, assetsRootDir, project.id, String(page.id), effectiveEntry);
+      if (!confirmed && !isMain) {
+        return reply.code(404).header('Cache-Control', 'no-store').send({ error: '页面尚未定稿' });
+      }
+      if (!confirmed || isMain) {
+        rawHtml = confirmed ? String(confirmed.content ?? '') : '';
+        const endpointCss = page.endpoint_id
+          ? endpointRenderCss(app.db, project.id, String(page.endpoint_id))
+          : undefined;
+        return sendPrototypeHtml(
+          reply,
+          buildRenderedPageHtml(withLibraryRuntime(fillPageIdentity(app.db, project.id, page.endpoint_id ? String(page.endpoint_id) : null, rawHtml), endpointRuntimeJs(app.db, page.endpoint_id ? String(page.endpoint_id) : null)), String(page.title), effectiveEntry, endpointCss, isMobileViewport),
+          bootstrap
+        );
+      }
+    }
+
+    if (!rawHtml && effectiveEntry && !effectiveEntry.includes('..')) {
+      rawHtml = readReviewAsset(app.db, assetsRootDir, String(project.slug), 'pages/' + page.id + '/' + effectiveEntry, String(page.id))?.toString('utf8') ?? '';
+    }
+
+    if (!rawHtml.trim() && requestedEntry && effectiveEntry !== defaultEntry) {
+      return reply.code(404).header('Cache-Control','no-store').send({error:'分屏文件缺失或内容为空：'+effectiveEntry});
+    }
+
+    if (!rawHtml) {
+      const ms = app.db
+        .prepare(
+          `SELECT content FROM milestones
+             WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ?
+             ORDER BY version DESC LIMIT 1`
+        )
+        .get(project.id, String(page.id)) as { content: string } | undefined;
+      rawHtml = ms ? String(ms.content ?? '') : '';
+    }
+    if (!rawHtml && draftsAllowed) {
+      const draft = app.db
+        .prepare(
+          `SELECT content FROM working_drafts
+             WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND slot = 'current'`
+        )
+        .get(project.id, String(page.id)) as { content: string } | undefined;
+      rawHtml = draft ? String(draft.content ?? '') : '';
+    }
+
+    const endpointThemeCss = page.endpoint_id
+      ? endpointRenderCss(app.db, project.id, String(page.endpoint_id))
+      : undefined;
+    const html = buildRenderedPageHtml(
+      withLibraryRuntime(fillPageIdentity(app.db, project.id, page.endpoint_id ? String(page.endpoint_id) : null, rawHtml), endpointRuntimeJs(app.db, page.endpoint_id ? String(page.endpoint_id) : null)),
+      String(page.title),
+      effectiveEntry,
+      endpointThemeCss,
+      isMobileViewport
+    );
+    return sendPrototypeHtml(reply, html, bootstrap);
+  });
+
+  // 6a-assets. Serve page-local auxiliary files (e.g. dynamic app.js, refund-dialogs.js, page.json)
+  app.get<{ Params: { id: string; pageId: string; '*': string } }>(
+    '/api/projects/:id/review-pages/:pageId/*',
+    async (request, reply) => {
+      const rel = (request.params['*'] ?? '').replace(/^\/+/, '');
+      if (!rel || rel === 'content' || rel === 'render' || rel.includes('..')) {
+        return reply.code(404).send({ error: 'Not found' });
+      }
+      const project = app.db
+        .prepare('SELECT id, slug FROM projects WHERE id = ? OR slug = ?')
+        .get(request.params.id, request.params.id) as { id: string; slug: string } | undefined;
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
+
+      const snap = activeReviewSnapshot(app.db, project.id);
+      const actorInfo = resolveReviewActor(app.db, request, project.id, snap?.manifest.catalog);
+      const pin = /^__review\/([^/]+)\/(.+)$/.exec(rel);
+      if (pin || (snap && (request.reviewSiteProjectId || !actorInfo.workbenchSession))) {
+        if (!snap || (pin && snap.id !== pin[1]))
+          return reply.code(409).send({ error: '评审快照已切换，请刷新' });
+        const row = snapshotRows(snap, 'pages').find((p) => p.id === request.params.pageId);
+        if (!row) return reply.code(404).send({ error: '快照未包含此页面' });
+        if (
+          actorInfo.allowedRequirementIds &&
+          !actorInfo.allowedRequirementIds.has(String(row.requirement_id))
+        )
+          return reply.code(403).send({ error: '无权查看该页面' });
+        const file = pin ? pin[2] : rel;
+        let bytes = snapshotFile(app.db, snap.id, `assets/pages/${row.id}/${file}`);
+        if (!bytes) {
+          const canonical = legacyContentPath(file);
+          if (canonical) bytes = verifiedLegacyContent(canonical,snapshotFile(app.db,snap.id,'assets/'+canonical));
+        }
+        if (!bytes) return reply.code(404).send({ error: '快照未包含此资源' });
+        const mime =
+          PAGE_ASSET_MIME[file.slice(file.lastIndexOf('.')).toLowerCase()] ?? 'application/octet-stream';
+        return reply
+          .type(mime)
+          .header('Cache-Control', 'no-store')
+          .send(
+            /javascript|css|html/.test(mime) ? pinAssetUrls(bytes.toString(), project.slug, snap.id) : bytes
+          );
+      }
+      const pageRow = app.db.prepare('SELECT requirement_id FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL')
+        .get(request.params.pageId, project.id) as {requirement_id: string}|undefined;
+      if (!pageRow) return reply.code(404).send({error: 'Page not found'});
+      if (actorInfo.allowedRequirementIds && !actorInfo.allowedRequirementIds.has(pageRow.requirement_id)) {
+        return reply.code(403).send({error: '该页面资源超出当前账号的授权范围'});
+      }
+      const assetGuest = verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], project.id);
+      if (
+        !canViewUnconfirmedDrafts(actorInfo, { requireAuth, guestSession: assetGuest, reviewHost: Boolean(request.reviewSiteProjectId) }) &&
+        !confirmedLivePageFile(app.db, assetsRootDir, project.id, String(request.params.pageId), rel)
+      ) {
+        return reply.code(404).header('Cache-Control', 'no-store').send({ error: '页面尚未定稿' });
+      }
+      const slug = String(project.slug);
+      let bytes = readReviewAsset(app.db, assetsRootDir, slug, 'pages/' + request.params.pageId + '/' + rel, request.params.pageId);
+      if (!bytes) {
+        const canonical = legacyContentPath(rel);
+        const shared = canonical && readReviewAsset(app.db, assetsRootDir, slug, canonical, request.params.pageId);
+        if (canonical && shared) bytes = verifiedLegacyContent(canonical, shared);
+      }
+      if (!bytes) return reply.code(404).header('Cache-Control','no-store').send({error:'Page asset not found'});
+      const ext = rel.slice(rel.lastIndexOf('.')).toLowerCase();
+      return reply
+        .header('Content-Type', PAGE_ASSET_MIME[ext] ?? 'application/octet-stream')
+        .header('Cache-Control', 'private, no-store')
+        .send(bytes);
+    }
+  );
+
+  // 6a-2. On-demand single requirement PRD markdown content
+  app.get<{ Params: { id: string; reqId: string }; Querystring: { source?: string } }>(
+    '/api/projects/:id/review-requirements/:reqId/content',
+    async (request, reply) => {
+      const project = app.db
+        .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
+        .get(request.params.id, request.params.id) as { id: string } | undefined;
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
+
+      let snapshot = activeReviewSnapshot(app.db, project.id);
+      let actorInfo = resolveReviewActor(app.db, request, project.id, snapshot?.manifest.catalog);
+      const guestSession = verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], project.id);
+      const isFormalReviewHost = Boolean(
+        request.reviewSiteProjectId ||
+          resolveReviewSiteProject(app.db, requestHost(request))
+      );
+      const canUseLiveSource =
+        !isFormalReviewHost &&
+        (Boolean(actorInfo.workbenchSession) ||
+          (!requireAuth && !actorInfo.memberSession && !guestSession));
+      const wantLive =
+        (request.query?.source === 'live' || request.query?.source === 'draft') && canUseLiveSource;
+      if (wantLive && snapshot) {
+        snapshot = undefined;
+        actorInfo = resolveReviewActor(app.db, request, project.id);
+      }
+
+      if (
+        (guestSession &&
+          !actorInfo.memberSession &&
+          !actorInfo.workbenchSession) ||
+        (actorInfo.memberPermissions && !actorInfo.memberPermissions.canViewPrd)
+      ) {
+        return { requirementId: request.params.reqId, previewMarkdown: null, previewSource: 'restricted' };
+      }
+
+      const reqRow = snapshot
+        ? snapshotRows(snapshot, 'requirements').find((r) => r.id === request.params.reqId)
+        : (app.db
+            .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
+            .get(request.params.reqId, project.id) as { id: string } | undefined);
+      if (!reqRow) return reply.code(404).send({ error: 'Requirement not found' });
+      if (actorInfo.allowedRequirementIds && !actorInfo.allowedRequirementIds.has(String(reqRow.id))) {
+        return reply.code(403).send({ error: '该需求超出当前账号的授权范围' });
+      }
+
+      if (snapshot)
+        return {
+          requirementId: reqRow.id,
+          previewMarkdown: snapshotDocument(app.db, project.id, snapshot, 'requirements', String(reqRow.id)),
+          previewSource: 'snapshot'
+        };
+      if (wantLive) {
+        const liveDraft = app.db
+          .prepare(
+            `SELECT content FROM working_drafts
+             WHERE project_id = ? AND entity_type = 'requirement_prd' AND entity_id = ? AND slot = 'current'`
+          )
+          .get(project.id, String(reqRow.id)) as { content: string } | undefined;
+        if (liveDraft && String(liveDraft.content ?? '').trim()) {
+          return {
+            requirementId: reqRow.id,
+            previewMarkdown: String(liveDraft.content ?? ''),
+            previewSource: 'draft'
+          };
+        }
+      }
+      const ms = app.db
+        .prepare(
+          `SELECT content FROM milestones
+           WHERE project_id = ? AND entity_type = 'requirement_prd' AND entity_id = ?
+           ORDER BY version DESC LIMIT 1`
+        )
+        .get(project.id, String(reqRow.id)) as { content: string } | undefined;
+      if (ms) {
+        return {
+          requirementId: reqRow.id,
+          previewMarkdown: String(ms.content ?? ''),
+          previewSource: 'milestone'
+        };
+      }
+      if (!canViewUnconfirmedDrafts(actorInfo, { requireAuth, guestSession, reviewHost: Boolean(request.reviewSiteProjectId) })) {
+        return { requirementId: reqRow.id, previewMarkdown: '', previewSource: 'empty' };
+      }
+      const draft = app.db
+        .prepare(
+          `SELECT content FROM working_drafts
+           WHERE project_id = ? AND entity_type = 'requirement_prd' AND entity_id = ? AND slot = 'current'`
+        )
+        .get(project.id, String(reqRow.id)) as { content: string } | undefined;
+      return {
+        requirementId: reqRow.id,
+        previewMarkdown: draft ? String(draft.content ?? '') : '',
+        previewSource: draft ? 'draft' : 'empty'
+      };
+    }
+  );
+}

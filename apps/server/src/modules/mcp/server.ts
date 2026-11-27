@@ -1,0 +1,400 @@
+import { FlowError } from '../page-graph/flow-rules.js';
+import type { DatabaseSync } from 'node:sqlite';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { runTransaction } from '../../db/connection.js';
+import { resolveDevToken } from '../dev-collab/token-access.js';
+import { resolveDeviceCredential } from './device-pairing.js';
+import { withAuditCredential } from '../../utils/crypto.js';
+import { nowIso, sha256 } from '../../utils/ids.js';
+import { workbenchVersion } from '../../version.js';
+import { activeReviewProject } from '../auth/review-credentials.js';
+import { getWorkbenchProjectScope } from '../auth/project-scope.js';
+import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/routes.js';
+import { withPageFileTransaction, type StagePageFiles } from '../drafts/page-files.js';
+import { CommandError } from '../work-orders/work-order-commands.js';
+import { resolveReviewActor } from '../review/auth.js';
+import { DraftError } from '../drafts/service.js';
+import { handleExtractPageCopyBundle } from './handlers/ai-governance-handlers.js';
+import {
+  handleGetProjectSpecs,
+  handleGetPrototypeTemplate,
+  handleLinkRequirementContextPages
+} from './handlers/context-refs-handler.js';
+import {
+  handleCreateOrUpdatePage,
+  handleCreateOrUpdateRequirement,
+  handleGetWorkingDraft,
+  handleSavePageDraft,
+  handleSavePrdDraft
+} from './handlers/draft-milestone-handlers.js';
+import {
+  handleListPageFlowRules,
+  handleUpsertPageFlowRules
+} from './handlers/flow-rules-handlers.js';
+import {
+  toolResult,
+  type ProductMcpActor,
+  type ProductToolContext,
+  type ProductToolResult
+} from './handlers/shared.js';
+import {
+  handleAdvanceWorkOrderTask,
+  handleConfirmWorkOrderScope,
+  handleGetWorkOrderBrief,
+  handleGetWorkOrderRelay,
+  handleListWorkOrders,
+  handleRecordWorkOrderConversation,
+  handleResolveWorkOrderAnnotation,
+  handleSubmitWorkOrder,
+  handleAcceptWorkOrder
+} from './handlers/work-order-handlers.js';
+import { ACCEPT_WORK_ORDER_TOOL, PRODUCT_TOOLS } from './tools.js';
+import { handleUpdateEndpointTheme } from './handlers/endpoint-theme-handler.js';
+import {
+  handleGetUiLibrary,
+  handleImportOrUpdateUiLibrary,
+  handlePublishUiLibrary,
+  handleReportMissingUiComponent
+} from './handlers/ui-library-handlers.js';
+import { UiLibraryError } from '../ui-library/service.js';
+import { registerDevMcpToolPolicy, productToolDenial, productContentViolation, toolScopeViolation, UI_CONFIG_WRITE_TOOLS } from './tool-scope.js';
+import { resolveAssetsRootDir } from '../../utils/assets-root.js';
+
+export type { ProductMcpActor, ProductToolContext, ProductToolResult };
+
+interface JsonRpcRequest {
+  jsonrpc?: string;
+  id?: string | number | null;
+  method?: string;
+  params?: Record<string, unknown>;
+}
+
+function extractBearerToken(request: FastifyRequest): string | null {
+  const auth = request.headers.authorization;
+  if (auth && typeof auth === 'string') {
+    const match = auth.match(/^Bearer\s+(.+)$/i);
+    if (match?.[1]?.trim()) return match[1].trim();
+  }
+  const headerToken = request.headers['x-dev-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) {
+    return headerToken.trim().startsWith('spk_') ? null : headerToken.trim();
+  }
+  const query = request.query as Record<string, unknown> | undefined;
+  if (query && typeof query.token === 'string' && query.token.trim()) {
+    return query.token.trim().startsWith('spk_') ? null : query.token.trim();
+  }
+  return null;
+}
+
+/**
+ * `touch` records the credential as used. A call authenticates up to three times (before the body,
+ * in the handler, again inside a write transaction to catch a revocation in between); only the
+ * first one, in onRequest, writes the timestamp.
+ */
+function authenticateProductMcp(
+  db: DatabaseSync,
+  request: FastifyRequest,
+  options: { touch?: boolean } = {}
+): ProductMcpActor | null {
+  const bearer = extractBearerToken(request);
+  if (bearer) {
+    if (bearer.startsWith('spk_')) {
+      const device = resolveDeviceCredential(db, bearer, { touch: options.touch === true });
+      if (!device) return null;
+      return {
+        actor: `mcp:device:${device.user.username}:${device.name}`,
+        source: 'device',
+        workbenchRole: device.user.role,
+        projectScope: device.projectScope
+      };
+    }
+
+    const row = resolveDevToken(db, bearer);
+    if (!row || !activeReviewProject(db, row.projectId) || !['product', 'fullstack'].includes(row.track)) {
+      return null;
+    }
+
+    if (options.touch) db.prepare('UPDATE dev_tokens SET last_used_at = ? WHERE id = ?').run(nowIso(), row.id);
+    return {
+      actor: `mcp:${row.track}:${row.label}`,
+      source: 'dev_token',
+      tokenProjectId: row.projectId,
+      tokenTrack: row.track as 'product' | 'fullstack',
+      workbenchRole: row.userRole,
+      memberRole: row.memberPermissions?.normalizedRole,
+      issuerRole: row.issuerRole,
+      tokenId: row.id,
+      allowedRequirementIds: row.allowedRequirementIds, canViewPrd: row.canViewPrd, canViewContracts: row.canViewContracts,
+      projectScope: new Set([row.projectId])
+    };
+  }
+
+  const session = resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
+  if (session) {
+    return {
+      actor: `mcp:session:${session.user.username}`,
+      source: 'session',
+      workbenchRole: session.user.role,
+      projectScope: getWorkbenchProjectScope(db, session.user)
+    };
+  }
+
+  return null;
+}
+
+export function executeProductTool(
+  db: DatabaseSync,
+  name: string,
+  args: Record<string, unknown>,
+  auth: ProductMcpActor,
+  assetsRootDir: string,
+  stageFiles?: StagePageFiles
+): ProductToolResult {
+  const ctx: ProductToolContext = {
+    db,
+    auth,
+    assetsRootDir: assetsRootDir ?? '/var/lib/persim-pm/assets',
+    stageFiles
+  };
+
+  const violation = productToolDenial(auth, name) ?? toolScopeViolation(db, args, auth.projectScope) ?? productContentViolation(db, name, args, auth);
+  if (violation) {
+    return toolResult({ error: violation }, true);
+  }
+
+  switch (name) {
+    case 'get_working_draft':
+      return handleGetWorkingDraft(ctx, args);
+    case 'get_work_order_relay':
+      return handleGetWorkOrderRelay(ctx, args);
+    case 'record_work_order_conversation':
+      return handleRecordWorkOrderConversation(ctx, args);
+    case 'confirm_work_order_scope':
+      return handleConfirmWorkOrderScope(ctx, args);
+    case 'advance_work_order_task':
+      return handleAdvanceWorkOrderTask(ctx, args);
+    case 'create_or_update_requirement':
+      return handleCreateOrUpdateRequirement(ctx, args);
+    case 'create_or_update_page':
+      return handleCreateOrUpdatePage(ctx, args);
+    case 'link_requirement_context_pages':
+      return handleLinkRequirementContextPages(ctx, args);
+    case 'resolve_work_order_annotation':
+      return handleResolveWorkOrderAnnotation(ctx, args);
+    case 'list_work_orders':
+      return handleListWorkOrders(ctx, args);
+    case 'get_work_order_brief':
+      return handleGetWorkOrderBrief(ctx, args);
+    case 'save_prd_draft':
+      return handleSavePrdDraft(ctx, args);
+    case 'save_page_draft':
+      return handleSavePageDraft(ctx, args);
+    case 'accept_work_order':
+      return handleAcceptWorkOrder(ctx, args);
+    case 'submit_work_order':
+      return handleSubmitWorkOrder(ctx, args);
+    case 'list_page_flow_rules':
+      return handleListPageFlowRules(ctx, args);
+    case 'upsert_page_flow_rules':
+      return handleUpsertPageFlowRules(ctx, args);
+    case 'extract_page_copy_bundle':
+      return handleExtractPageCopyBundle(ctx, args);
+    case 'get_prototype_template':
+      return handleGetPrototypeTemplate(ctx, args);
+    case 'get_project_specs':
+      return handleGetProjectSpecs(ctx, args);
+    case 'update_endpoint_theme':
+      return handleUpdateEndpointTheme(ctx, args);
+    case 'get_ui_library':
+      return handleGetUiLibrary(ctx, args);
+    case 'report_missing_ui_component':
+      return handleReportMissingUiComponent(ctx, args);
+    case 'import_or_update_ui_library':
+      return handleImportOrUpdateUiLibrary(ctx, args);
+    case 'publish_ui_library':
+      return handlePublishUiLibrary(ctx, args);
+    default:
+      return toolResult({ error: `Unknown tool: ${name}` }, true);
+  }
+}
+
+export async function registerProductMcpServer(
+  app: FastifyInstance,
+  options: { dbPath?: string } = {}
+): Promise<void> {
+  registerDevMcpToolPolicy(app);
+  const assetsRootDir = resolveAssetsRootDir(options.dbPath);
+
+  // Streamable HTTP GET probe: 401 when unauthenticated, 405 when authenticated
+  app.get('/mcp', async (request, reply) => {
+    if (request.reviewSiteProjectId) {
+      return reply.code(404).send({ error: 'Not Found' });
+    }
+    const auth = authenticateProductMcp(app.db, request);
+    if (!auth) {
+      return reply.code(401).send({ error: 'Unauthorized: valid Bearer product token or session required' });
+    }
+    return reply.code(405).header('Allow', 'POST').send({ error: 'Use POST for JSON-RPC Streamable HTTP requests' });
+  });
+
+  // Allow JSON escaping and the RPC envelope around 8 MiB of package file text. Credentials are
+  // checked in onRequest, before the body is read, so only an authenticated caller can make the
+  // server receive and parse a request that large.
+  app.post<{ Body: JsonRpcRequest }>('/mcp', {
+    bodyLimit: 8 * 1024 * 1024 * 6 + 64 * 1024,
+    onRequest: async (request, reply) => {
+      if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+      if (!authenticateProductMcp(app.db, request, { touch: true })) {
+        return reply.code(401).send({
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32001, message: 'Unauthorized: valid Bearer product token or session cookie required' }
+        });
+      }
+    }
+  }, async (request, reply) => {
+    if (request.reviewSiteProjectId) {
+      return reply.code(404).send({ error: 'Not Found' });
+    }
+
+    const body = (request.body && typeof request.body === 'object' ? request.body : {}) as JsonRpcRequest;
+    const id = body.id ?? null;
+
+    const auth = authenticateProductMcp(app.db, request);
+    if (!auth) {
+      return reply.code(401).send({
+        jsonrpc: '2.0',
+        id,
+        error: {
+          code: -32001,
+          message: 'Unauthorized: valid Bearer product token or session cookie required'
+        }
+      });
+    }
+
+    if (body.jsonrpc !== '2.0' || typeof body.method !== 'string') {
+      return reply.code(400).send({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32600, message: 'Invalid JSON-RPC 2.0 request' }
+      });
+    }
+
+    if (body.method === 'notifications/initialized') {
+      return reply.code(202).send();
+    }
+
+    if (body.method === 'ping') {
+      return { jsonrpc: '2.0', id, result: {} };
+    }
+
+    if (body.method === 'initialize') {
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          protocolVersion: '2024-11-05',
+          capabilities: {
+            tools: { listChanged: false }
+          },
+          serverInfo: {
+            name: 'suria-pm-product-mcp',
+            version: workbenchVersion
+          }
+        }
+      };
+    }
+
+    if (body.method === 'tools/list') {
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          tools: [...PRODUCT_TOOLS, ACCEPT_WORK_ORDER_TOOL].filter(tool => !productToolDenial(auth, tool.name))
+        }
+      };
+    }
+
+    if (body.method === 'tools/call') {
+      const params = body.params ?? {};
+      const toolName = typeof params.name === 'string' ? params.name : '';
+      const toolArgs =
+        params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+          ? (params.arguments as Record<string, unknown>)
+          : {};
+
+      if (!toolName) {
+        return reply.code(400).send({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32602, message: 'Tool name is required' }
+        });
+      }
+
+      const call = (stage?: StagePageFiles) => {
+        // A writer can wait on another connection. Re-read the actual issuer after acquiring its lock.
+        const current = app.db.isTransaction ? authenticateProductMcp(app.db, request) : auth;
+        if (!current) throw new CommandError('签发人已失去访问权限', 403);
+        // Only cookie-authenticated sessions inherit review-member restrictions from cookies.
+        // A device's project scope comes from its credential owner on this request.
+        if (current.source === 'session' && typeof toolArgs.workOrderId === 'string') {
+          const order = app.db.prepare('SELECT project_id FROM work_orders WHERE id=?').get(toolArgs.workOrderId.trim());
+          if (order) {
+            const reader = resolveReviewActor(app.db, request, String(order.project_id));
+            current.allowedRequirementIds = reader.allowedRequirementIds;
+            current.canViewPrd = reader.memberPermissions?.canViewPrd;
+          }
+        }
+        const execute = () => executeProductTool(app.db, toolName, toolArgs, current, assetsRootDir, stage);
+        if (!UI_CONFIG_WRITE_TOOLS.has(toolName)) return execute();
+        if (current.tokenId) return withAuditCredential(current.tokenId, execute);
+        const bearer = extractBearerToken(request);
+        if (!bearer) return execute();
+        const device = app.db.prepare('SELECT key_id FROM device_credentials WHERE token_hash = ?').get(sha256(bearer));
+        return device ? withAuditCredential(String(device.key_id), execute) : execute();
+      };
+      let result: ProductToolResult;
+      try {
+        if (toolName === 'create_or_update_page' || toolName === 'save_page_draft') {
+          result = withPageFileTransaction(app.db, assetsRootDir, call);
+        } else if (
+          toolName === 'accept_work_order' || toolName === 'submit_work_order' ||
+          toolName === 'resolve_work_order_annotation' ||
+          toolName === 'confirm_work_order_scope' ||
+          toolName === 'advance_work_order_task' ||
+          toolName === 'record_work_order_conversation' ||
+          toolName === 'create_or_update_requirement' ||
+          toolName === 'save_prd_draft' ||
+          toolName === 'link_requirement_context_pages' ||
+          toolName === 'upsert_page_flow_rules' ||
+          toolName === 'update_endpoint_theme' ||
+          toolName === 'import_or_update_ui_library' ||
+          toolName === 'publish_ui_library'
+        ) {
+          result = runTransaction(app.db, () => call());
+        } else {
+          result = call();
+        }
+      } catch (error) {
+        if (error instanceof UiLibraryError) {
+          result = toolResult({ status: error.statusCode, error: error.message, ...(error.issues.length ? { issues: error.issues } : {}) }, true);
+        } else if (!(error instanceof DraftError || error instanceof FlowError || error instanceof CommandError)) {
+          throw error;
+        } else {
+          result = toolResult({ status: error.statusCode, error: error.message }, true);
+        }
+      }
+      return {
+        jsonrpc: '2.0',
+        id,
+        result
+      };
+    }
+
+    return reply.code(404).send({
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32601, message: `Method not found: ${body.method}` }
+    });
+  });
+}

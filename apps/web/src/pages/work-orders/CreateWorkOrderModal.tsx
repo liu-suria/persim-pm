@@ -1,0 +1,1275 @@
+import { confirmMessage } from '../../components/ui/feedback';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  FilePlus2,
+  FileText,
+  FolderSync,
+  GitBranch,
+  Image as ImageIcon,
+  Layers,
+  Loader2,
+  MessageSquareCode,
+  Paperclip,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Terminal,
+  Trash2,
+  Upload,
+  Wand2,
+  X,
+} from 'lucide-react';
+import type { EndpointItem, PageItem, RequirementItem } from '@persim/shared';
+import { api, type WorkOrderAttachmentItem, type WorkOrderItem } from '../../lib/api';
+import { deriveWorkOrderTitle } from './constants';
+
+export interface CreateWorkOrderModalProps {
+  open: boolean;
+  projectId: string;
+  requirements: RequirementItem[];
+  endpoints: EndpointItem[];
+  pages: PageItem[];
+  defaultRequirementId?: string;
+  defaultPageId?: string;
+  onClose: () => void;
+  onCreated: (order: WorkOrderItem) => void;
+}
+
+type CollabScene = 'new' | 'existing' | 'project_tidy';
+type ExistingModifyMode = 'refactor' | 'quick_fix';
+
+const TIDY_SCOPE_OPTIONS: Array<{ id: string; label: string; desc: string }> = [
+  { id: 'brand', label: '品牌定位与项目简介校准', desc: '更新项目简介、业务边界、各产品端定位与视觉规范' },
+  { id: 'inventory', label: '现行功能与页面盘点', desc: '梳理各产品端已实现页面、合并重复状态、校准菜单目录' },
+  { id: 'flow', label: '流转泳道与关键跳转梳理', desc: '校准外部入口、条件分支、返回来源页与跨端联动' },
+  { id: 'glossary', label: '业务术语与公共规则沉淀', desc: '提炼高频业务词、通用弹窗与校验规则写入项目知识库' },
+];
+
+const EXAMPLE_IDEAS = [
+  '做一个扫码点餐与后厨分单提醒，减少高峰期漏单',
+  '给优惠券功能增加「订单退款自动退回未过期券」和「指定门店可用」限制',
+  '做一个企业采购申请与预算超支预警审批台',
+];
+
+const AGENT_FOCUS_OPTIONS = [
+  { id: 'clarify', label: '先提出 3~5 个针对性业务追问，确认定义后再出稿' },
+  { id: 'relation', label: '生成前先检索项目已有需求与页面关联关系（复用/跳转入口）' },
+  { id: 'benchmark', label: '联网对标行业成熟产品方案' },
+];
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error(`读取文件失败：${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+}
+
+export function CreateWorkOrderModal({
+  open,
+  projectId,
+  requirements,
+  endpoints,
+  pages,
+  defaultRequirementId,
+  defaultPageId,
+  onClose,
+  onCreated,
+}: CreateWorkOrderModalProps) {
+  const [step, setStep] = useState<1 | 2>(1);
+  const [scene, setScene] = useState<CollabScene>(defaultRequirementId ? 'existing' : 'new');
+  const [existingMode, setExistingMode] = useState<ExistingModifyMode>('refactor');
+  const [tidyScopes, setTidyScopes] = useState<string[]>(['brand', 'inventory', 'flow']);
+
+  // Reference attachments (persisted on server)
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [attachments, setAttachments] = useState<WorkOrderAttachmentItem[]>([]);
+  const [uploadingFiles, setUploadingFiles] = useState(false);
+
+  // Built-in AI prompt polisher state
+  const [polishing, setPolishing] = useState(false);
+  const [polishedModel, setPolishedModel] = useState<string | null>(null);
+  const [originalGoalBeforePolish, setOriginalGoalBeforePolish] = useState<string | null>(null);
+  const [polishError, setPolishError] = useState<string | null>(null);
+  const [polishElapsedSec, setPolishElapsedSec] = useState(0);
+
+  useEffect(() => {
+    if (!polishing) {
+      setPolishElapsedSec(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setPolishElapsedSec((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [polishing]);
+
+  // Target requirement (single: either new or existing)
+  const [targetReqId, setTargetReqId] = useState(defaultRequirementId ?? '');
+  const [newReqTitle, setNewReqTitle] = useState('');
+  const [selectedEndpointIds, setSelectedEndpointIds] = useState<string[]>([]);
+
+  // Reference context (multi-select requirements + multi-select pages, read-only for Agent reference)
+  const [refSectionOpen, setRefSectionOpen] = useState(false);
+  const [refSearch, setRefSearch] = useState('');
+  const [linkedRequirementIds, setLinkedRequirementIds] = useState<string[]>([]);
+  const [linkedPageIds, setLinkedPageIds] = useState<string[]>([]);
+  const [expandedRefReqIds, setExpandedRefReqIds] = useState<string[]>([]);
+
+  // Goal, discipline, title, priority
+  const [goal, setGoal] = useState('');
+  const [focusIds, setFocusIds] = useState<string[]>(['clarify', 'relation', 'benchmark']);
+  const [title, setTitle] = useState('');
+  const [priority, setPriority] = useState<'p0' | 'p1' | 'p2'>('p1');
+
+  // Step 2: created work order & relay prompt
+  const [createdOrder, setCreatedOrder] = useState<WorkOrderItem | null>(null);
+  const [relayPrompt, setRelayPrompt] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setStep(1);
+      setError(null);
+      setCreatedOrder(null);
+      setRelayPrompt('');
+      setCopied(false);
+      if (defaultRequirementId) {
+        setScene('existing');
+        setExistingMode('refactor');
+        setTargetReqId(defaultRequirementId);
+        if (defaultPageId) {
+          setLinkedPageIds([defaultPageId]);
+        } else {
+          setLinkedPageIds([]);
+        }
+      } else {
+        setScene('new');
+        setExistingMode('refactor');
+        setTargetReqId(requirements[0]?.id ?? '');
+        setLinkedPageIds([]);
+      }
+      setTidyScopes(['brand', 'inventory', 'flow']);
+      setAttachments([]);
+      setPolishedModel(null);
+      setOriginalGoalBeforePolish(null);
+      setPolishError(null);
+      setLinkedRequirementIds([]);
+      setExpandedRefReqIds([]);
+      setSelectedEndpointIds([]);
+      setNewReqTitle('');
+      setGoal('');
+      setTitle('');
+      setPriority('p1');
+      setFocusIds(['clarify', 'relation', 'benchmark']);
+      setRefSectionOpen(false);
+      setRefSearch('');
+    }
+  }, [open, defaultRequirementId, defaultPageId]);
+
+  const targetReqPages = useMemo(
+    () => (targetReqId ? pages.filter((p) => p.requirementId === targetReqId) : []),
+    [pages, targetReqId]
+  );
+
+  const filteredRefRequirements = useMemo(() => {
+    const q = refSearch.trim().toLowerCase();
+    return requirements.filter((r) => {
+      if (scene === 'existing' && r.id === targetReqId) return false;
+      if (!q) return true;
+      return r.code.toLowerCase().includes(q) || r.title.toLowerCase().includes(q);
+    });
+  }, [requirements, refSearch, scene, targetReqId]);
+
+  if (!open) return null;
+
+  const toggleEndpoint = (epId: string) => {
+    setSelectedEndpointIds((prev) =>
+      prev.includes(epId) ? prev.filter((id) => id !== epId) : [...prev, epId]
+    );
+  };
+
+  const toggleFocus = (id: string) => {
+    setFocusIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleRefRequirement = (reqId: string) => {
+    setLinkedRequirementIds((prev) => {
+      const exists = prev.includes(reqId);
+      if (exists) {
+        const reqPageIds = new Set(pages.filter((p) => p.requirementId === reqId).map((p) => p.id));
+        setLinkedPageIds((pPrev) => pPrev.filter((pid) => !reqPageIds.has(pid)));
+        return prev.filter((id) => id !== reqId);
+      }
+      setExpandedRefReqIds((ePrev) => (ePrev.includes(reqId) ? ePrev : [...ePrev, reqId]));
+      return [...prev, reqId];
+    });
+  };
+
+  const toggleRefPage = (pageId: string, ownerReqId?: string) => {
+    setLinkedPageIds((prev) => {
+      const exists = prev.includes(pageId);
+      if (exists) return prev.filter((id) => id !== pageId);
+      if (ownerReqId && scene !== 'existing' && !linkedRequirementIds.includes(ownerReqId)) {
+        setLinkedRequirementIds((rPrev) => [...rPrev, ownerReqId]);
+      }
+      if (ownerReqId && scene === 'existing' && ownerReqId !== targetReqId && !linkedRequirementIds.includes(ownerReqId)) {
+        setLinkedRequirementIds((rPrev) => [...rPrev, ownerReqId]);
+      }
+      return [...prev, pageId];
+    });
+  };
+
+  const toggleAllPagesOfReq = (reqId: string) => {
+    const reqPages = pages.filter((p) => p.requirementId === reqId);
+    if (reqPages.length === 0) return;
+    const allSelected = reqPages.every((p) => linkedPageIds.includes(p.id));
+    if (allSelected) {
+      const removeSet = new Set(reqPages.map((p) => p.id));
+      setLinkedPageIds((prev) => prev.filter((id) => !removeSet.has(id)));
+    } else {
+      const addIds = reqPages.map((p) => p.id);
+      setLinkedPageIds((prev) => Array.from(new Set([...prev, ...addIds])));
+      if ((scene !== 'existing' || reqId !== targetReqId) && !linkedRequirementIds.includes(reqId)) {
+        setLinkedRequirementIds((prev) => [...prev, reqId]);
+      }
+    }
+  };
+
+  const toggleTidyScope = (id: string) => {
+    setTidyScopes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleUploadFiles = async (files: FileList | File[]) => {
+    const arr = Array.from(files);
+    if (arr.length === 0) return;
+    setUploadingFiles(true);
+    setError(null);
+    // v2.14.x: each file stands on its own — a success shows up at once, a failure is named and the rest go on.
+    const failed: string[] = [];
+    for (const file of arr) {
+      if (file.size > 8 * 1024 * 1024) {
+        failed.push(`「${file.name}」超过 8 MB`);
+        continue;
+      }
+      try {
+        const dataBase64 = await fileToBase64(file);
+        const att = await api.uploadWorkOrderAttachment(projectId, {
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          dataBase64,
+        });
+        setAttachments((prev) => [...prev, att]);
+      } catch (err) {
+        failed.push(`「${file.name}」${err instanceof Error ? `：${err.message}` : '上传失败'}`);
+      }
+    }
+    if (failed.length > 0) {
+      setError(`${failed.length} 个附件没有传上去：${failed.join('；')}。可重新选择这些文件再试。`);
+    }
+    setUploadingFiles(false);
+  };
+
+  const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      void handleUploadFiles(e.target.files);
+    }
+    e.target.value = '';
+  };
+
+  const handlePasteInTextarea = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const pastedFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.kind === 'file') {
+        const f = item.getAsFile();
+        if (f) pastedFiles.push(f);
+      }
+    }
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      void handleUploadFiles(pastedFiles);
+    }
+  };
+
+  const handleRemoveAttachment = async (attId: string) => {
+    if (!(await confirmMessage('删除附件？此文件将从本次工单中移除，需要时须重新上传。', { confirmLabel: '删除附件', danger: true }))) return;
+    try {
+      await api.deleteWorkOrderAttachment(projectId, attId);
+      setAttachments((prev) => prev.filter((a) => a.id !== attId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '删除附件失败，请重试');
+    }
+  };
+
+  const handlePolishWithBuiltinAi = async () => {
+    const rawGoal = goal.trim();
+    if (!rawGoal && !(scene === 'project_tidy' && tidyScopes.length > 0)) {
+      setPolishError('请先输入几句想法（或勾选项目整理项），再点击「内置 AI 完善」');
+      return;
+    }
+    setPolishing(true);
+    setPolishError(null);
+    setError(null);
+    try {
+      const effectiveScene: 'new' | 'refactor' | 'quick_fix' | 'project_tidy' =
+        scene === 'existing' ? existingMode : scene;
+      const scopeLabels = TIDY_SCOPE_OPTIONS.filter((o) => tidyScopes.includes(o.id)).map((o) => o.label);
+      const res = await api.polishWorkOrderPrompt(projectId, {
+        scene: effectiveScene,
+        goal: rawGoal,
+        requirementId: scene === 'existing' ? targetReqId || undefined : undefined,
+        newReqTitle: scene === 'new' ? newReqTitle.trim() || undefined : undefined,
+        endpointIds: selectedEndpointIds,
+        tidyScopes: scene === 'project_tidy' ? scopeLabels : undefined,
+        attachmentIds: attachments.map((a) => a.id),
+      });
+      if (!res.polishedGoal || !res.polishedGoal.trim()) {
+        throw new Error('内置 AI 返回内容为空，请重试');
+      }
+      setOriginalGoalBeforePolish(goal);
+      setGoal(res.polishedGoal);
+      setPolishedModel(res.model);
+    } catch (err) {
+      setPolishError(err instanceof Error ? err.message : '调用内置 AI 完善失败，请稍后重试');
+    } finally {
+      setPolishing(false);
+    }
+  };
+
+  const handleUndoPolish = () => {
+    if (originalGoalBeforePolish !== null) {
+      setGoal(originalGoalBeforePolish);
+      setOriginalGoalBeforePolish(null);
+      setPolishedModel(null);
+    }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const rawGoal = goal.trim();
+    if (!rawGoal && !(scene === 'project_tidy' && tidyScopes.length > 0) && !title.trim() && !newReqTitle.trim()) {
+      setError('请先用一句话描述你的想法或要修改的内容');
+      return;
+    }
+    if (scene === 'existing' && !targetReqId) {
+      setError('请先选择要修改的目标需求（极速修补也必须归属到已有需求）');
+      return;
+    }
+
+    const selectedReq = requirements.find((r) => r.id === targetReqId);
+    const derivedReqTitle =
+      newReqTitle.trim() ||
+      (rawGoal.split(/[。；;！!？?\n]/)[0]?.trim().slice(0, 48) || title.trim().slice(0, 48));
+
+    const tidyScopeLabels = TIDY_SCOPE_OPTIONS.filter((o) => tidyScopes.includes(o.id)).map((o) => o.label);
+
+    const computedTitle =
+      title.trim() ||
+      (scene === 'new'
+        ? `新需求：${derivedReqTitle}`.slice(0, 56)
+        : scene === 'existing' && selectedReq
+          ? `${selectedReq.code} ${existingMode === 'quick_fix' ? '极速修补' : '需求重构'}：${deriveWorkOrderTitle(rawGoal, '') || selectedReq.title}`.slice(0, 56)
+          : `项目整理：${tidyScopeLabels.slice(0, 2).join('与') || deriveWorkOrderTitle(rawGoal, '项目资料与关联梳理')}`.slice(0, 56));
+
+    const workflowType =
+      scene === 'new'
+        ? 'product'
+        : scene === 'existing'
+          ? existingMode === 'quick_fix'
+            ? 'quick_fix'
+            : 'iteration'
+          : 'project_tidy';
+
+    const requirementMode: 'new' | 'existing' | 'none' =
+      scene === 'new' ? 'new' : scene === 'existing' ? 'existing' : 'none';
+
+    const isQuickFix = scene === 'existing' && existingMode === 'quick_fix';
+    const focusLines =
+      isQuickFix || scene === 'project_tidy'
+        ? []
+        : AGENT_FOCUS_OPTIONS.filter((opt) => focusIds.includes(opt.id)).map((opt) => `- ${opt.label}`);
+
+    const disciplineBlock =
+      scene === 'new'
+        ? [
+            '【Agent 执行纪律（新建需求流程）】',
+            '1. 请勿直接套用模板草率出稿！先读取项目规范与上传的参考附件，围绕上述想法提出 3~5 个针对性追问，确认细节并留档。',
+            '2. 细节对齐后，输出结构化需求定义并调用 confirm_work_order_scope 锁定定义。',
+            '3. 生成成果前，主动检索项目已有需求、现行页面目录与流转泳道，明确复用页面、外部入口与条件跳转关系，再生成原型与唯一 PRD。',
+          ]
+        : scene === 'existing' && existingMode === 'refactor'
+          ? [
+              '【Agent 执行纪律（需求重构 / 方向变更）】',
+              '1. 先读取目标需求的既有 PRD、现行页面与流转泳道（以及本单参考附件），梳理重构范围与影响面。',
+              '2. 如变更方向存在边界不清处，先简要追问确认并留档，锁定定义后再更新目标需求的页面与 PRD（严禁误改只读参考需求）。',
+            ]
+          : scene === 'existing' && existingMode === 'quick_fix'
+            ? [
+                '【Agent 执行纪律（⚡ 极速修补 · 2 步直出）】',
+                '1. 跳过冗长追问，直接读取目标需求与勾选页面的现状，按上述修补要求精准修改原型与 PRD 对应片段。',
+                '2. 完成后自检无回归并直接提交验收。',
+              ]
+            : [
+                '【Agent 执行纪律（项目整理 · 项目内部整理师）】',
+                ...(tidyScopeLabels.length > 0 ? [`本次整理范围：${tidyScopeLabels.join('、')}`] : []),
+                '1. 本单不新建业务需求，专注盘点与校准当前项目的现行资产（品牌定位/简介、现行页面目录与多状态合并、页面流转泳道与外部入口、公共规则与术语）。',
+                '2. 整理完成后输出清晰的《项目整理核查报告》，确保后续新建/修改需求时能够精准命中复用页面与关键跳转关系。',
+              ];
+
+    const attachmentBlock =
+      attachments.length > 0
+        ? [
+            '',
+            `【已上传参考资料（共 ${attachments.length} 份）】`,
+            ...attachments.map(
+              (a, i) =>
+                `${i + 1}. ${a.fileName} (${a.isImage ? '参考图片' : '参考文档'}, ${formatFileSize(a.sizeBytes)})${
+                  a.extractedText ? `\n   摘要：${a.extractedText.slice(0, 240).replace(/\s+/g, ' ')}…` : ''
+                }`
+            ),
+          ]
+        : [];
+
+    const assembledGoal = [
+      rawGoal || (scene === 'project_tidy' ? `执行项目整理：${tidyScopeLabels.join('、')}` : computedTitle),
+      ...attachmentBlock,
+      ...(disciplineBlock.length > 0 ? ['', ...disciplineBlock] : []),
+      ...(focusLines.length > 0 ? ['', '【本次重点要求】', ...focusLines] : []),
+    ].join('\n');
+
+    // Primary pageId only if user selected target requirement's own page in existing mode
+    const targetOwnSelectedPages =
+      scene === 'existing'
+        ? linkedPageIds.filter((pid) => targetReqPages.some((p) => p.id === pid))
+        : [];
+
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await api.createWorkOrder(projectId, {
+        title: computedTitle,
+        goal: assembledGoal,
+        brief: assembledGoal,
+        description: assembledGoal,
+        workflowType,
+        priority,
+        requirementMode,
+        requirementId: scene === 'existing' ? targetReqId : null,
+        pageId: targetOwnSelectedPages.length === 1 ? targetOwnSelectedPages[0] : null,
+        linkedRequirementIds,
+        linkedPageIds,
+        attachmentIds: attachments.map((a) => a.id),
+        newRequirement:
+          scene === 'new'
+            ? {
+                title: derivedReqTitle,
+                endpointId: selectedEndpointIds[0] ?? null,
+                endpointIds: selectedEndpointIds,
+                priority,
+                summary: rawGoal || derivedReqTitle,
+              }
+            : null,
+      });
+
+      const briefRes = await api.getWorkOrderBrief(created.id).catch(() => null);
+      setCreatedOrder(created);
+      setRelayPrompt(briefRes?.relayPrompt || briefRes?.brief || '');
+      setStep(2);
+      onCreated(created);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '创建协作工单失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCopyRelay = async () => {
+    if (!relayPrompt) return;
+    try {
+      await navigator.clipboard.writeText(relayPrompt);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      setError('浏览器剪贴板受限，请手动全选下方文本框复制');
+    }
+  };
+
+  return (
+    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
+      <div className="absolute inset-0 bg-stone-900/50" onClick={onClose} />
+      <div className="relative w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between bg-canvas">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-brand text-white flex items-center justify-center shrink-0">
+              <MessageSquareCode className="w-4 h-4" />
+            </span>
+            <div>
+              <h2 className="text-sm font-bold text-stone-900">
+                {step === 1 ? '新建协作工单' : '协作工单已创建 · 复制接力指令交给 Agent'}
+              </h2>
+              <p className="text-[11px] text-stone-500 mt-0.5">
+                {step === 1
+                  ? '一句话启动需求挖掘、旧需求迭代或方案探索；创建后即生成 MCP 接力指令'
+                  : '将下方指令粘贴给 AI Agent，按「追问确认定义 → 检索项目关联 → 输出页面与 PRD」推进'}
+              </p>
+            </div>
+          </div>
+          <button aria-label="关闭" title="关闭"
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Step progress bar */}
+        <div className="h-1 bg-stone-100">
+          <div
+            className="h-full bg-brand ui-meter"
+            style={{ width: step === 1 ? '50%' : '100%' }}
+          />
+        </div>
+
+        {step === 1 ? (
+          <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
+            <div className="flex-1 p-5 space-y-4 overflow-y-auto">
+              {error && (
+                <div className="ui-rise rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+                  {error}
+                </div>
+              )}
+
+              {/* 1. Collaboration Scene (3 Clear Goals) */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-stone-800">
+                  1. 本次协作目标
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(
+                    [
+                      {
+                        id: 'new' as const,
+                        title: '新建需求',
+                        desc: '从 0 到 1 孵化新功能，支持上传参考图/文档并生成原型与 PRD',
+                        icon: FilePlus2,
+                      },
+                      {
+                        id: 'existing' as const,
+                        title: '修改已有需求',
+                        desc: '选定已有需求，支持「需求重构/方向变更」或「极速修补」',
+                        icon: GitBranch,
+                      },
+                      {
+                        id: 'project_tidy' as const,
+                        title: '项目整理',
+                        desc: '项目内部整理师：校准品牌定位、现行功能与页面流转关系',
+                        icon: FolderSync,
+                      },
+                    ]
+                  ).map((item) => {
+                    const Icon = item.icon;
+                    const active = scene === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setScene(item.id)}
+                        className={`text-left rounded-xl border p-3 transition space-y-1 ${
+                          active
+                            ? 'border-brand bg-brand-soft/75 ring-1 ring-brand'
+                            : 'border-stone-200 bg-white hover:bg-canvas'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-stone-900">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Icon
+                              className={`w-3.5 h-3.5 ${active ? 'text-brand' : 'text-stone-400'}`}
+                            />
+                            <span>{item.title}</span>
+                          </span>
+                          {active && <Check className="w-3.5 h-3.5 text-brand shrink-0" />}
+                        </div>
+                        <div className="text-[11px] text-stone-500 leading-snug">{item.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Target Requirement Details */}
+              {scene === 'new' && (
+                <div className="rounded-xl border border-stone-200 bg-canvas/60 p-3.5 space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-800 mb-1">
+                      新需求名称（可选，留空则按想法首句自动提炼，编号自动沿用项目前缀）
+                    </label>
+                    <input
+                      type="text"
+                      value={newReqTitle}
+                      onChange={(e) => setNewReqTitle(e.target.value)}
+                      placeholder="例如：服务商月度结算对账与异常申诉"
+                      className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 focus:border-brand focus:outline-none"
+                    />
+                  </div>
+
+                  {endpoints.length > 0 && (
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-800 mb-1.5">
+                        所属产品端（可多选，不选则由 Agent 自动判断）
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {endpoints.map((ep) => {
+                          const checked = selectedEndpointIds.includes(ep.id);
+                          return (
+                            <button
+                              key={ep.id}
+                              type="button"
+                              onClick={() => toggleEndpoint(ep.id)}
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                                checked
+                                  ? 'border-brand bg-brand-soft text-brand-ink font-semibold'
+                                  : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
+                              }`}
+                            >
+                              <span
+                                className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
+                                  checked
+                                    ? 'bg-brand border-brand text-white'
+                                    : 'border-stone-300 bg-white'
+                                }`}
+                              >
+                                {checked && <Check className="w-2.5 h-2.5" />}
+                              </span>
+                              <span>{ep.name}</span>
+                              <span className="text-[10px] opacity-60 font-mono">{ep.code}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {scene === 'existing' && (
+                <div className="rounded-xl border border-stone-200 bg-canvas/60 p-3.5 space-y-3">
+                  {/* Existing Requirement Modify Sub-Mode */}
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-800 mb-1.5">
+                      修改方式
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setExistingMode('refactor')}
+                        className={`text-left rounded-xl border px-3 py-2 transition ${
+                          existingMode === 'refactor'
+                            ? 'border-brand bg-brand-soft text-brand-ink'
+                            : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">需求重构 / 方向变更</div>
+                        <div className="text-[11px] opacity-80 mt-0.5">调整交互方案、扩展核心流程，完整更新 PRD 与原型</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExistingMode('quick_fix')}
+                        className={`text-left rounded-xl border px-3 py-2 transition ${
+                          existingMode === 'quick_fix'
+                            ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                            : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">⚡ 极速修补</div>
+                        <div className="text-[11px] opacity-80 mt-0.5">针对局部文案、样式或小逻辑快速修补，跳过追问 2 步直出</div>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-800 mb-1">
+                      选择要修改的目标需求 *（必须归属到已有需求）
+                    </label>
+                    {requirements.length === 0 ? (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                        当前项目暂无已有需求，请切换为「新建需求」。
+                      </div>
+                    ) : (
+                      <select
+                        value={targetReqId}
+                        onChange={(e) => {
+                          setTargetReqId(e.target.value);
+                          setLinkedPageIds((prev) =>
+                            prev.filter((pid) => {
+                              const pg = pages.find((p) => p.id === pid);
+                              return pg && pg.requirementId !== targetReqId;
+                            })
+                          );
+                        }}
+                        className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 focus:border-brand focus:outline-none"
+                      >
+                        <option value="">请选择要修改的需求...</option>
+                        {requirements.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.code} · {r.title}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+
+                  {targetReqId && targetReqPages.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold text-stone-700">
+                          勾选本次重点修改的页面（可选，不选则覆盖该需求全部页面）
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleAllPagesOfReq(targetReqId)}
+                          className="text-[11px] font-medium text-brand hover:underline"
+                        >
+                          {targetReqPages.every((p) => linkedPageIds.includes(p.id))
+                            ? '取消全选'
+                            : '全选本需求页面'}
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-xl border border-stone-200/80 bg-white">
+                        {targetReqPages.map((pg) => {
+                          const checked = linkedPageIds.includes(pg.id);
+                          return (
+                            <button
+                              key={pg.id}
+                              type="button"
+                              onClick={() => toggleRefPage(pg.id, targetReqId)}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] transition ${
+                                checked
+                                  ? 'border-brand bg-brand-soft text-brand-ink font-semibold'
+                                  : 'border-stone-200 bg-stone-50/70 text-stone-600 hover:bg-stone-100'
+                              }`}
+                            >
+                              <span className="font-mono text-[10px]">{pg.code}</span>
+                              <span className="truncate max-w-[160px]">{pg.title}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {scene === 'project_tidy' && (
+                <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-3.5 space-y-2.5">
+                  <div className="text-xs font-semibold text-teal-900">
+                    选择本次「项目整理师」要梳理的项目资料（可多选）
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {TIDY_SCOPE_OPTIONS.map((opt) => {
+                      const checked = tidyScopes.includes(opt.id);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => toggleTidyScope(opt.id)}
+                          className={`text-left rounded-xl border p-2.5 transition ${
+                            checked
+                              ? 'border-teal-500 bg-white ring-1 ring-teal-400'
+                              : 'border-stone-200 bg-white/70 hover:bg-white'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-stone-800">
+                            <span>{opt.label}</span>
+                            {checked && <Check className="w-3.5 h-3.5 text-teal-600 shrink-0" />}
+                          </div>
+                          <div className="text-[11px] text-stone-500 mt-0.5 leading-snug">{opt.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Idea / Modification Description + Built-in AI Polisher */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-stone-800">
+                    2.{' '}
+                    {scene === 'existing'
+                      ? existingMode === 'quick_fix'
+                        ? '描述要极速修补的具体改动点 *'
+                        : '描述需求重构方向或扩展点 *'
+                      : scene === 'project_tidy'
+                        ? '补充本次项目整理的重点说明（可选）'
+                        : '用几句话说出你的想法（支持直接粘贴截图）*'}
+                  </label>
+                  <button
+                    type="button"
+                    disabled={polishing}
+                    onClick={() => void handlePolishWithBuiltinAi()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-400 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
+                    title="调用工作台配置的内置 AI，结合当前项目基础资料与上传附件帮你扩写完善提示词"
+                  >
+                    {polishing ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Wand2 className="w-3.5 h-3.5" />
+                    )}
+                    <span className="ui-num">
+                      {polishing
+                        ? `内置 AI 完善中…${polishElapsedSec > 0 ? ` ${polishElapsedSec}s` : ''}`
+                        : '✨ 内置 AI 完善'}
+                    </span>
+                  </button>
+                </div>
+
+                {polishError && (
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700 leading-relaxed">
+                    {polishError}
+                  </div>
+                )}
+
+                {polishedModel && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-[11px] text-emerald-800">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>已由内置 AI（{polishedModel}）结合项目资料完善，可继续手动微调</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleUndoPolish}
+                      className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-950 underline underline-offset-2 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>还原原话</span>
+                    </button>
+                  </div>
+                )}
+
+                <textarea
+                  rows={polishedModel ? 10 : 5}
+                  autoFocus
+                  value={goal}
+                  onChange={(e) => setGoal(e.target.value)}
+                  onPaste={handlePasteInTextarea}
+                  placeholder={
+                    scene === 'existing'
+                      ? '例如：在订单列表页增加「异常退款」筛选条件，并在详情抽屉补充退款凭证查看入口...'
+                      : scene === 'project_tidy'
+                        ? '例如：把最近的品牌定位更新下，顺便检查 C 端下单到支付的跳转关系有没有漏掉外部入口...'
+                        : '例如：我想做一个客户扫码提交售后工单的页面，师傅手机接单拍照完工，老板能看到进度...（可直接 ⌘V 粘贴截图）'
+                  }
+                  className={`w-full rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed text-stone-900 placeholder:text-stone-400 focus:border-brand focus:bg-white focus:outline-none transition ${
+                    polishedModel
+                      ? 'border-emerald-300 bg-white ring-1 ring-emerald-200/70'
+                      : 'border-line bg-canvas/70'
+                  }`}
+                />
+
+                {/* Reference Images & Documents Upload Zone */}
+                <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50/60 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-stone-700">
+                      <Paperclip className="w-3.5 h-3.5 text-brand" />
+                      <span>参考图片与文档（可选 · 自动解析并随工单持久化留存）</span>
+                    </div>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      accept="image/*,.md,.txt,.json,.csv,.html,.xml,.pdf,.doc,.docx"
+                      onChange={handleFileInputChange}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingFiles}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:border-brand/50 hover:text-stone-950 disabled:opacity-50 cursor-pointer"
+                    >
+                      {uploadingFiles ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Upload className="w-3 h-3" />
+                      )}
+                      <span>{uploadingFiles ? '上传中…' : '上传图片 / 文件'}</span>
+                    </button>
+                  </div>
+
+                  {attachments.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {attachments.map((att) => (
+                        <div
+                          key={att.id}
+                          className="group flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-[11px] shadow-2xs"
+                        >
+                          {att.isImage ? (
+                            <img
+                              src={att.url}
+                              alt={att.fileName}
+                              className="h-7 w-7 rounded object-cover border border-stone-100"
+                            />
+                          ) : (
+                            <span className="flex h-7 w-7 items-center justify-center rounded bg-amber-50 text-amber-700">
+                              <FileText className="h-3.5 w-3.5" />
+                            </span>
+                          )}
+                          <div className="min-w-0 max-w-[160px]">
+                            <div className="truncate font-medium text-stone-800" title={att.fileName}>
+                              {att.fileName}
+                            </div>
+                            <div className="text-[10px] text-stone-400">
+                              {formatFileSize(att.sizeBytes)}
+                              {att.extractedText ? ' · 已解析文本' : att.isImage ? ' · 图片' : ''}
+                            </div>
+                          </div>
+                          <button aria-label="移除附件"
+                            type="button"
+                            onClick={() => void handleRemoveAttachment(att.id)}
+                            className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            title="移除附件"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-[11px] text-stone-400">
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>支持上传竞品截图、手绘草图、Markdown/TXT/PDF 需求素材（≤ 8MB），也可在上方输入框直接粘贴截图</span>
+                    </div>
+                  )}
+                </div>
+
+                {scene === 'new' && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {EXAMPLE_IDEAS.map((sample) => (
+                      <button
+                        key={sample}
+                        type="button"
+                        onClick={() => setGoal(sample)}
+                        className="text-left text-[11px] rounded-lg border border-line bg-white hover:border-brand-border hover:bg-brand-soft/60 px-2.5 py-1 text-stone-600 transition"
+                      >
+                        {sample}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 4. Reference Requirements & Pages (Multi-select Read-Only Context) */}
+              {requirements.length > 0 && (
+                <div className="rounded-xl border border-stone-200 bg-white overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setRefSectionOpen((prev) => !prev)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left bg-canvas/60 hover:bg-canvas transition"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <BookOpen className="w-3.5 h-3.5 text-brand shrink-0" />
+                      <span className="text-xs font-semibold text-stone-800">
+                        3. 关联参考需求与参考页面（可选 · 帮 Agent 对齐已有实现，不修改参考需求）
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {(linkedRequirementIds.length > 0 || linkedPageIds.length > 0) && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand-soft text-brand-ink">
+                          {linkedRequirementIds.length} 需求 · {linkedPageIds.length} 页面
+                        </span>
+                      )}
+                      {refSectionOpen ? (
+                        <ChevronDown className="w-4 h-4 text-stone-400" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4 text-stone-400" />
+                      )}
+                    </div>
+                  </button>
+
+                  {refSectionOpen && (
+                    <div className="p-3 border-t border-stone-100 space-y-2.5">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={refSearch}
+                          onChange={(e) => setRefSearch(e.target.value)}
+                          placeholder="搜索要参考的需求编号或标题..."
+                          className="w-full rounded-lg border border-stone-200 bg-canvas/50 pl-8 pr-3 py-1.5 text-xs focus:bg-white focus:border-brand focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="max-h-48 overflow-y-auto space-y-1.5 pr-0.5">
+                        {filteredRefRequirements.length === 0 ? (
+                          <div className="py-4 text-center text-[11px] text-stone-400">
+                            没有匹配的可参考需求
+                          </div>
+                        ) : (
+                          filteredRefRequirements.map((req) => {
+                            const reqChecked = linkedRequirementIds.includes(req.id);
+                            const reqPages = pages.filter((p) => p.requirementId === req.id);
+                            const expanded = expandedRefReqIds.includes(req.id);
+                            const selectedPageCount = reqPages.filter((p) =>
+                              linkedPageIds.includes(p.id)
+                            ).length;
+
+                            return (
+                              <div
+                                key={req.id}
+                                className={`rounded-xl border transition ${
+                                  reqChecked
+                                    ? 'border-brand-border bg-brand-soft/35'
+                                    : 'border-stone-200/80 bg-white'
+                                }`}
+                              >
+                                <div className="px-2.5 py-2 flex items-center justify-between gap-2">
+                                  <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={reqChecked}
+                                      onChange={() => toggleRefRequirement(req.id)}
+                                      className="rounded border-stone-300 text-brand focus:ring-brand"
+                                    />
+                                    <span className="font-mono text-[10px] font-semibold text-stone-500 shrink-0">
+                                      {req.code}
+                                    </span>
+                                    <span className="text-xs font-medium text-stone-800 truncate">
+                                      {req.title}
+                                    </span>
+                                  </label>
+
+                                  {reqPages.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedRefReqIds((prev) =>
+                                          prev.includes(req.id)
+                                            ? prev.filter((id) => id !== req.id)
+                                            : [...prev, req.id]
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 text-[10px] font-medium text-stone-500 hover:text-brand px-1.5 py-0.5 rounded bg-stone-100/80 shrink-0"
+                                    >
+                                      <Layers className="w-3 h-3" />
+                                      <span>
+                                        {selectedPageCount > 0
+                                          ? `已选 ${selectedPageCount}/${reqPages.length} 页`
+                                          : `${reqPages.length} 页`}
+                                      </span>
+                                      {expanded ? (
+                                        <ChevronDown className="w-3 h-3" />
+                                      ) : (
+                                        <ChevronRight className="w-3 h-3" />
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+
+                                {expanded && reqPages.length > 0 && (
+                                  <div className="px-3 pb-2.5 pt-1 border-t border-stone-100 space-y-1.5">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[10px] text-stone-400">
+                                        勾选需要参考的具体页面：
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleAllPagesOfReq(req.id)}
+                                        className="text-[10px] font-medium text-brand hover:underline"
+                                      >
+                                        {selectedPageCount === reqPages.length ? '取消全选' : '全选'}
+                                      </button>
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {reqPages.map((pg) => {
+                                        const pgChecked = linkedPageIds.includes(pg.id);
+                                        return (
+                                          <button
+                                            key={pg.id}
+                                            type="button"
+                                            onClick={() => toggleRefPage(pg.id, req.id)}
+                                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition ${
+                                              pgChecked
+                                                ? 'border-brand bg-brand text-white font-medium'
+                                                : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
+                                            }`}
+                                          >
+                                            <span className="font-mono text-[10px] opacity-85">
+                                              {pg.code}
+                                            </span>
+                                            <span className="truncate max-w-[140px]">{pg.title}</span>
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 5. Agent Focus Options (benchmark checked by default!) */}
+              {!(scene === 'existing' && existingMode === 'quick_fix') && scene !== 'project_tidy' && (
+                <div className="rounded-xl border border-line bg-canvas/60 p-3 space-y-2">
+                  <div className="text-[11px] font-semibold text-stone-700">
+                    交给 Agent 时的协作纪律：
+                  </div>
+                  <div className="space-y-1.5">
+                    {AGENT_FOCUS_OPTIONS.map((opt) => (
+                      <label
+                        key={opt.id}
+                        className="flex items-center gap-2 text-xs text-stone-700 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={focusIds.includes(opt.id)}
+                          onChange={() => toggleFocus(opt.id)}
+                          className="rounded border-stone-300 text-brand focus:ring-brand"
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 6. Optional Title & Priority (NO Execution Agent field) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    协作工单标题（留空自动按第一句生成）
+                  </label>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="例如：服务商结算对账需求梳理与原型制作"
+                    className="w-full rounded-xl border border-stone-200 px-3 py-2 text-xs focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">优先级</label>
+                  <select
+                    value={priority}
+                    onChange={(e) => setPriority(e.target.value as 'p0' | 'p1' | 'p2')}
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs focus:border-brand focus:outline-none"
+                  >
+                    <option value="p0">P0 · 阻塞/紧急</option>
+                    <option value="p1">P1 · 核心迭代</option>
+                    <option value="p2">P2 · 优化体验</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-stone-100 bg-canvas/80 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-stone-500">
+                创建后直接生成 MCP 接力指令，复制到 Agent 即可开始追问与产出
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-stone-600 hover:bg-stone-50"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-hover disabled:opacity-60 text-white px-4 py-2 text-xs font-semibold shadow-xs"
+                >
+                  {busy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  <span>创建协作工单并生成接力指令</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        ) : (
+          <div className="ui-fade flex-1 flex flex-col min-h-0">
+            <div className="flex-1 p-5 space-y-4 overflow-y-auto">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs text-emerald-900">
+                  <div className="font-bold">
+                    协作工单「{createdOrder?.title}」已创建成功！
+                  </div>
+                  <p className="text-emerald-800 leading-relaxed">
+                    复制下方接力指令发给你的 AI Agent，Agent 会按项目规范与参考上下文先追问对齐细节、确认定义，再生成本需求的页面与 PRD 并自动归档到协作工单成果区。
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700">
+                    <Terminal className="w-3.5 h-3.5 text-brand" />
+                    <span>MCP 接力指令（直接粘贴发给 Agent）</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyRelay()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-soft hover:bg-brand-soft-hover text-brand-ink px-3 py-1.5 text-xs font-semibold transition"
+                  >
+                    {copied ? <Check className="ui-check w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copied ? '已复制接力指令' : '一键复制给 Agent'}</span>
+                  </button>
+                </div>
+                <textarea
+                  readOnly
+                  rows={10}
+                  value={relayPrompt}
+                  className="w-full rounded-xl border border-line bg-canvas p-3 font-mono text-[11px] leading-relaxed text-stone-800 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-stone-100 bg-canvas/80 flex justify-end">
+              <div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-hover text-white px-4 py-2 text-xs font-semibold shadow-xs transition"
+                >
+                  <span>进入协作工单详情</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

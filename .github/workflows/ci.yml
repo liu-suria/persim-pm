@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck · API tests · Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm --workspace=@persim/web run build
+
+  e2e:
+    name: Browser smoke (Playwright)
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm --workspace=@persim/shared run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          CI: 'true'
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  e2e-auth:
+    name: Browser sign-in (auth on)
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm --workspace=@persim/shared run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:auth
+        env:
+          CI: 'true'
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-auth
+          path: |
+            playwright-report-auth/
+            test-results/
+          retention-days: 7
+
+  visual:
+    name: Visual regression (PR base vs head)
+    # Report-only (owner decision, 2026-11-24): screenshot diffs are summarised on the run page
+    # and attached as an artifact, but never block a merge. Intentional UI / seed changes used
+    # to stall every PR on a manual `visual-approved` label.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Screenshot the PR base (baseline)
+        run: |
+          git worktree add ../base "${{ github.event.pull_request.base.sha }}"
+          # Run the head's visual suite against the base app so both sides use identical tests.
+          mkdir -p ../base/e2e
+          rm -rf ../base/e2e/visual
+          cp -r e2e/visual ../base/e2e/visual
+          cp playwright.config.ts playwright.visual.config.ts ../base/
+          cd ../base
+          npm ci
+          npm install --no-save @playwright/test@1.65.1
+          npx playwright install --with-deps chromium
+          npm --workspace=@persim/shared run build
+          VISUAL_BASELINE_DIR="$GITHUB_WORKSPACE/.visual-baseline" npx playwright test -c playwright.visual.config.ts --update-snapshots
+      - name: Compare the PR head against the baseline
+        id: compare
+        continue-on-error: true
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm --workspace=@persim/shared run build
+          VISUAL_BASELINE_DIR="$GITHUB_WORKSPACE/.visual-baseline" npm run test:visual
+      - name: Summarise visual differences
+        if: steps.compare.outcome == 'failure'
+        run: |
+          echo "::warning title=Visual diff::Screenshots differ from the PR base (non-blocking). Download the visual-diff artifact to review."
+          {
+            echo "### 视觉差异（仅提示，不阻塞合并）"
+            echo
+            ls test-results | sed 's/^/- /'
+            echo
+            echo "下载 visual-diff 制品查看 expected / actual / diff 截图。"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: steps.compare.outcome == 'failure'
+        with:
+          name: visual-diff
+          path: |
+            test-results/
+            .visual-baseline/
+          retention-days: 7

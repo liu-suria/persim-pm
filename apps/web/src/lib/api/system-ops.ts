@@ -1,0 +1,274 @@
+import { normalizeAuditItem, normalizeIntegrationItem } from '../api-normalizers';
+import type {
+  AuditLogItem,
+  AuthMeResponse,
+  IntegrationItem,
+  IntegrationTestResult,
+  NotificationsResponse,
+  ProvisionJob,
+  SaveIntegrationInput,
+  SiteContext,
+  SystemDiagnostics,
+  SystemSettings
+} from '../api-types';
+import type {
+  AuditLogsListResponse,
+  AuthMeApiResponse,
+  AuthUserResponse,
+  DbHealthResponse,
+  DbMaintenanceResponse,
+  DomainUnbindResponse,
+  IntegrationResponse,
+  IntegrationsListResponse,
+  IntegrationTestResponse,
+  NotificationsListResponse,
+  NotificationsReadAllResponse,
+  OkIdResponse,
+  OkResponse,
+  SystemDiagnosticsResponse,
+  SystemSettingsResponse
+} from '@persim/shared';
+import { requestJson } from './client';
+
+export interface DbBackupEntry {
+  filename: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface DbHealthInfo {
+  backupLabel: string;
+  backupScope: string;
+  ok: boolean;
+  walMode: boolean;
+  dbSizeBytes: number;
+  walSizeBytes: number;
+  shmSizeBytes: number;
+  backupCount: number;
+  backups: DbBackupEntry[];
+}
+
+export interface DbMaintenanceResult {
+  backupLabel: string;
+  backupScope: string;
+  ok: boolean;
+  dbSizeBytes: number;
+  walSizeBytes: number;
+  checkpointed: boolean;
+  backupFile?: string;
+  backupCount: number;
+}
+
+export const systemOpsApi = {
+  // Optional Auth
+  async getAuthMe(): Promise<AuthMeResponse> {
+    const data = await requestJson<AuthMeApiResponse>('/api/auth/me');
+    return { authRequired: data.authRequired, needsSetup: data.needsSetup, user: data.user };
+  },
+
+  async authSetup(input: {
+    username: string;
+    displayName?: string;
+    password: string;
+    setupToken?: string;
+  }): Promise<AuthMeResponse> {
+    const { setupToken, ...body } = input;
+    const data = await requestJson<AuthUserResponse>('/api/auth/setup', {
+      method: 'POST',
+      headers: setupToken ? { 'X-Suria-Setup-Token': setupToken } : undefined,
+      body: JSON.stringify(body),
+    });
+    return { authRequired: true, needsSetup: false, user: data.user };
+  },
+
+  async authLogin(input: { username: string; password: string; otp?: string }): Promise<AuthMeResponse> {
+    const data = await requestJson<AuthUserResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return { authRequired: true, needsSetup: false, user: data.user };
+  },
+
+  async authLogout(): Promise<void> {
+    await requestJson<OkResponse>('/api/auth/logout', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  async changeAdminPassword(
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ ok: boolean }> {
+    return requestJson<OkResponse>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+  },
+
+  // Integrations & Audit Logs
+  async listIntegrations(projectId?: string): Promise<IntegrationItem[]> {
+    const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+    const data = await requestJson<IntegrationsListResponse>(`/api/integrations${qs}`);
+    return data.integrations.map(normalizeIntegrationItem);
+  },
+
+  async saveIntegration(input: SaveIntegrationInput): Promise<IntegrationItem> {
+    const payload = {
+      ...input,
+      configJson: JSON.stringify(input.config ?? {}),
+    };
+    const data = await requestJson<IntegrationResponse>('/api/integrations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return normalizeIntegrationItem(data.integration);
+  },
+
+  async deleteIntegration(id: string): Promise<{ ok: boolean }> {
+    await requestJson<OkResponse>(`/api/integrations/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return { ok: true };
+  },
+
+  async testIntegration(id: string): Promise<IntegrationTestResult> {
+    return requestJson<IntegrationTestResponse>(
+      `/api/integrations/${encodeURIComponent(id)}/test`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }
+    );
+  },
+
+  async listAuditLogs(limit = 50): Promise<AuditLogItem[]> {
+    const data = await requestJson<AuditLogsListResponse>(
+      `/api/audit-logs?limit=${encodeURIComponent(String(limit))}`
+    );
+    return data.logs.map(normalizeAuditItem);
+  },
+
+  // Site Context, System Settings & Online Backup
+  async getSiteContext(params?: {
+    mode?: string | null;
+    projectId?: string | null;
+    guest?: string | null;
+  }): Promise<SiteContext> {
+    const qs = new URLSearchParams();
+    if (params?.mode) qs.set('mode', params.mode);
+    if (params?.projectId) qs.set('projectId', params.projectId);
+    if (params?.guest) qs.set('guest', params.guest);
+    const query = qs.toString();
+    return requestJson<SiteContext>(`/api/site-context${query ? `?${query}` : ''}`);
+  },
+
+  async getSystemSettings(): Promise<SystemSettings> {
+    return requestJson<SystemSettingsResponse>('/api/system/settings');
+  },
+
+  async updateSystemSettings(patch: Partial<SystemSettings>): Promise<SystemSettings> {
+    return requestJson<SystemSettingsResponse>('/api/system/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  getSystemBackupUrl(): string {
+    return '/api/system/database-backup';
+  },
+
+  // In-App Notifications
+  async listNotifications(params?: {
+    unreadOnly?: boolean;
+    limit?: number;
+    projectId?: string;
+  }): Promise<NotificationsResponse> {
+    const qs = new URLSearchParams();
+    if (params?.unreadOnly) qs.set('unreadOnly', '1');
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.projectId) qs.set('projectId', params.projectId);
+    const query = qs.toString();
+    const data = await requestJson<NotificationsListResponse>(
+      `/api/notifications${query ? `?${query}` : ''}`
+    );
+    return { items: data.items, unreadCount: data.unreadCount };
+  },
+
+  async markNotificationRead(id: string): Promise<{ ok: boolean; id: string }> {
+    return requestJson<OkIdResponse>(`/api/notifications/${encodeURIComponent(id)}/read`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  async markAllNotificationsRead(): Promise<{ ok: boolean }> {
+    const data = await requestJson<NotificationsReadAllResponse>('/api/notifications/read-all', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    return { ok: data.ok };
+  },
+
+  // Domain Provisioning
+  async provisionProjectDomain(projectId: string, domain: string): Promise<ProvisionJob> {
+    return requestJson<ProvisionJob>(
+      `/api/projects/${encodeURIComponent(projectId)}/domain/provision`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ domain }),
+      }
+    );
+  },
+
+  async getDomainProvisionJob(projectId: string, jobId: string): Promise<ProvisionJob> {
+    return requestJson<ProvisionJob>(
+      `/api/projects/${encodeURIComponent(projectId)}/domain/provision/${encodeURIComponent(jobId)}`
+    );
+  },
+
+  async unbindProjectDomain(projectId: string): Promise<{ ok: boolean }> {
+    const data = await requestJson<DomainUnbindResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/domain`,
+      { method: 'DELETE' }
+    );
+    return { ok: data.ok };
+  },
+
+  // SQLite Health & Rolling Snapshot Maintenance (v2.7.1)
+  async getDbHealth(): Promise<DbHealthInfo> {
+    return requestJson<DbHealthResponse>('/api/system/db-health');
+  },
+
+  async runDbMaintenance(createBackup = false): Promise<DbMaintenanceResult> {
+    return requestJson<DbMaintenanceResponse>('/api/system/db-maintenance', {
+      method: 'POST',
+      body: JSON.stringify({ createBackup }),
+    });
+  },
+
+  async getSystemDiagnostics(): Promise<SystemDiagnostics> {
+    const raw = await requestJson<SystemDiagnosticsResponse>('/api/system/diagnostics');
+    return {
+      ok: raw.integrityOk,
+      dbSizeBytes: raw.dbSizeBytes,
+      journalMode: raw.walMode ? 'WAL' : 'DELETE',
+      walMode: raw.walMode,
+      integrityOk: raw.integrityOk,
+      integrityMessage: raw.integrityMessage,
+      counts: {
+        projects: raw.counts.projects,
+        requirements: raw.counts.requirements,
+        pages: raw.counts.pages,
+        milestones: raw.counts.milestones,
+        workOrders: raw.counts.workOrders,
+        prompts: raw.counts.prompts,
+        knowledgeRules: raw.counts.rules,
+        projectMembers: raw.counts.members,
+      },
+      boundDomains: raw.boundDomains.filter(d => Boolean(d.publicDomain)),
+      doctor: raw.doctor,
+      checkedAt: new Date().toISOString(),
+    };
+  },
+};

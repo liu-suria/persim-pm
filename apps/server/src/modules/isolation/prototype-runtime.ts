@@ -1,0 +1,389 @@
+import { activeReviewProject, cookieRevoked, memberSessionCurrent } from '../auth/review-credentials.js';
+import { getWorkbenchProjectScope } from '../auth/project-scope.js';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { requestOrigin } from '../../utils/request-origin.js';
+import { dirname, extname, join, resolve, sep } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { createHash, randomBytes } from 'node:crypto';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import {
+  isolatePrototypeDocument,
+  prototypeAssetPath,
+  prototypePolicy,
+  prototypeSandbox,
+  rewritePrototypeAssetUrls,
+  type PrototypeBootstrap
+} from '@persim/shared';
+import {
+  confirmedLivePageFile,
+  GUEST_COOKIE_NAME,
+  isPageFolderPath,
+  memberRoleMayViewDrafts,
+  resolveReviewActor,
+  verifyGuestCookie
+} from '../review/auth.js';
+import { MEMBER_COOKIE_NAME } from '../project-config/routes.js';
+import {
+  normalizeScopeType,
+  parseScopeIdsJson,
+  resolveMemberAllowedRequirementIds
+} from '../project-config/permissions.js';
+import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-content.js';
+import { PAGE_ASSET_MIME } from '../review/helpers.js';
+import { activeReviewSnapshot, snapshotFile } from '../review/snapshot-content.js';
+import { isReviewAssetPath, resolveAssetsRootDir } from '../../utils/assets-root.js';
+import { routedPath } from './route-policy.js';
+
+const ADMIN_PATH = /^(?:\/api(?:\/|$)|\/(?:mcp|dev-mcp)(?:\?|$))/;
+// External developer clients use explicit bearer tokens, never an administrator cookie.
+export function tokenOnlyApi(path: string): boolean {
+  return /^(?:\/api\/dev(?:\/|\?|$)|\/(?:dev-mcp|mcp)(?:\?|$))/.test(path);
+}
+
+const MAX_GRANTS = 4096;
+const GRANT_LIFETIME = 2 * 60 * 60 * 1000;
+const ACTIVE_DOCUMENT = /^(?:text\/html|application\/xhtml\+xml|image\/svg\+xml)/i;
+
+type Subject = { kind: 'member' | 'session' | 'guest' | 'local'; id: string; until: number };
+interface Grant {
+  id: string;
+  key: string;
+  projectId: string;
+  slug: string;
+  pageId: string;
+  requirementId: string;
+  loginFingerprint?: string;
+  memberVersion?: number;
+  snapshotId?: string;
+  draft: boolean;
+  /** Issued to a reader who may not see drafts: live page files need a confirmed version. */
+  confirmedOnly: boolean;
+  subject: Subject;
+  /**
+   * A member grant issued while a workbench session was also present (off the review host): that
+   * session is what allowed draft files, so it must still be valid on every read.
+   */
+  draftSessionId?: string;
+  origin: string;
+  expires: number;
+}
+
+const RESOURCE_MIME: Record<string, string> = {
+  ...PAGE_ASSET_MIME,
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.ico': 'image/x-icon',
+  '.avif': 'image/avif',
+  '.mp4': 'video/mp4'
+};
+
+function localFile(projectRoot: string, relative: string): Buffer | undefined {
+  const path = resolve(projectRoot, relative);
+  if (!path.startsWith(projectRoot + sep) || !existsSync(path) || !statSync(path).isFile()) return undefined;
+  // Permit an explicitly mounted project directory but not links from the
+  // requested bundle into another page or anywhere outside the project.
+  if (realpathSync(path) !== resolve(realpathSync(projectRoot), relative)) return undefined;
+  return readFileSync(path);
+}
+
+function publicOrigin(request: FastifyRequest) {
+  return new URL(requestOrigin(request)).origin;
+}
+
+const registries = new WeakMap<FastifyInstance, { grants: Map<string, Grant>; keys: Map<string, string> }>();
+
+function issuingSubject(app: FastifyInstance, request: FastifyRequest, project: string): Subject {
+  const actor = resolveReviewActor(app.db, request, project);
+  const until = Date.now() + GRANT_LIFETIME;
+  if (actor.memberSession)
+    return { kind: 'member', id: actor.memberSession.memberId, until: actor.memberSession.exp };
+  const guest = verifyGuestCookie(request.cookies[GUEST_COOKIE_NAME], project);
+  // On the formal review host the review identity decides (canViewUnconfirmedDrafts, site-context).
+  if (guest && request.reviewSiteProjectId) return { kind: 'guest', id: guest.linkId, until: guest.exp };
+  if (actor.workbenchSession) return { kind: 'session', id: actor.workbenchSession.sid, until };
+  if (guest) return { kind: 'guest', id: guest.linkId, until: guest.exp };
+  // The entry route has already passed authentication. Anonymous issuance is
+  // therefore possible only in the existing explicitly unauthenticated local mode.
+  return { kind: 'local', id: '', until };
+}
+
+function sessionMayRead(db: DatabaseSync, sessionId: string, projectId: string): boolean {
+  const user = db.prepare(`SELECT u.id, u.role FROM sessions s JOIN users u ON s.user_id = u.id
+    WHERE s.id = ? AND s.expires_at > ? AND u.disabled_at IS NULL`).get(sessionId, new Date().toISOString()) as { id: string; role: string } | undefined;
+  if (!user) return false;
+  const scope = getWorkbenchProjectScope(db, user);
+  return !scope || scope.has(projectId);
+}
+
+function mayRead(db: DatabaseSync, g: Grant): boolean {
+  const now = new Date().toISOString();
+  if ((g.subject.kind === 'member' || g.subject.kind === 'guest') && !activeReviewProject(db, g.projectId)) return false;
+  if (g.loginFingerprint && cookieRevoked(db, g.loginFingerprint)) return false;
+  if (g.subject.kind === 'member' && !memberSessionCurrent(db, g.projectId, g.subject.id, g.memberVersion)) return false;
+  if (g.subject.kind === 'local') return true;
+  if (g.subject.kind === 'session') return sessionMayRead(db, g.subject.id, g.projectId);
+  if (g.draftSessionId && !sessionMayRead(db, g.draftSessionId, g.projectId)) return false;
+  const row =
+    g.subject.kind === 'member'
+      ? db
+          .prepare(
+            'SELECT scope_type, scope_ids_json FROM project_members WHERE id=? AND project_id=? AND enabled=1'
+          )
+          .get(g.subject.id, g.projectId)
+      : db
+          .prepare(
+            'SELECT scope_type, scope_ids_json FROM guest_links WHERE id=? AND project_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)'
+          )
+          .get(g.subject.id, g.projectId, now);
+  if (!row) return false;
+  const ids = resolveMemberAllowedRequirementIds(
+    db,
+    g.projectId,
+    normalizeScopeType(String(row.scope_type)),
+    parseScopeIdsJson(String(row.scope_ids_json)),
+    g.draft ? undefined : activeReviewSnapshot(db, g.projectId)?.manifest.catalog
+  );
+  return !ids || ids.has(g.requirementId);
+}
+
+/**
+ * Whether the grant's reader is held to confirmed page files right now. Fixed at issuance from the
+ * render entry's decision, and re-read for subjects whose rights can shrink: a guest link never
+ * sees drafts, and a member demoted to a customer-side role loses them on the next request.
+ */
+function confirmedOnlyNow(db: DatabaseSync, g: Grant): boolean {
+  if (g.confirmedOnly || g.subject.kind === 'guest') return true;
+  if (g.subject.kind !== 'member') return false;
+  if (g.draftSessionId) return false; // re-validated by mayRead on every read
+  const row = db.prepare('SELECT role FROM project_members WHERE id=? AND project_id=?').get(g.subject.id, g.projectId) as
+    | { role?: string | null }
+    | undefined;
+  return !row || !memberRoleMayViewDrafts(db, g.projectId, row.role);
+}
+
+// Keep only a scoped read capability and the existing session/member/link ID.
+// The browser and the registry never receive a new management credential.
+export function previewBootstrap(
+  app: FastifyInstance,
+  request: FastifyRequest,
+  project: { id: string; slug: string },
+  pageId: string,
+  requirementId: string,
+  draft: boolean,
+  snapshotId?: string,
+  confirmedOnly = true
+): PrototypeBootstrap {
+  const registry = registries.get(app)!;
+  const subject = issuingSubject(app, request, project.id);
+  // Off the review host a workbench session grants draft rights (canViewUnconfirmedDrafts); on the
+  // review host the member identity is what counts (site-context ignores the workbench there).
+  const actor = resolveReviewActor(app.db, request, project.id);
+  const workbenchSid = actor.workbenchSession?.sid;
+  const draftSessionId =
+    subject.kind === 'member' && !confirmedOnly && workbenchSid && !request.reviewSiteProjectId ? workbenchSid : undefined;
+  const origin = publicOrigin(request);
+  const loginCookie = subject.kind === 'member' ? request.cookies[MEMBER_COOKIE_NAME] :
+    subject.kind === 'guest' ? request.cookies[GUEST_COOKIE_NAME] : undefined;
+  const loginFingerprint = loginCookie ? createHash('sha256').update(loginCookie).digest('hex') : undefined;
+  const key = createHash('sha256')
+    .update(
+      JSON.stringify([
+        subject.kind,
+        subject.id,
+        draftSessionId,
+        loginFingerprint,
+        origin,
+        project.id,
+        pageId,
+        requirementId,
+        draft,
+        snapshotId,
+        confirmedOnly
+      ])
+    )
+    .digest('hex');
+  let grant = registry.grants.get(registry.keys.get(key) ?? '');
+  if (!grant || grant.expires <= Date.now()) {
+    for (const old of registry.grants.values()) {
+      if (old.expires <= Date.now() || registry.grants.size >= MAX_GRANTS) {
+        registry.keys.delete(old.key);
+        registry.grants.delete(old.id);
+      }
+    }
+    const id = randomBytes(24).toString('base64url');
+    grant = {
+      id,
+      key,
+      projectId: project.id,
+      slug: project.slug,
+      pageId,
+      requirementId,
+      draft,
+      snapshotId,
+      confirmedOnly,
+      subject,
+      draftSessionId,
+      loginFingerprint,
+      memberVersion: actor.memberSession?.version,
+      origin,
+      expires: Math.min(subject.until, Date.now() + GRANT_LIFETIME)
+    };
+    registry.grants.set(id, grant);
+    registry.keys.set(key, id);
+  }
+  return { assetRoot: origin + prototypeAssetPath + grant.id + '/', projectSlug: project.slug, snapshotId };
+}
+
+function protect(reply: FastifyReply, assetRoot = '', html = '', nested = false) {
+  reply.header(
+    'Content-Security-Policy',
+    'sandbox ' +
+      prototypeSandbox +
+      (nested ? '; ' : "; frame-ancestors 'self'; ") +
+      prototypePolicy(assetRoot, html)
+  );
+  reply.header('Referrer-Policy', 'no-referrer').header('X-Content-Type-Options', 'nosniff');
+}
+
+export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: PrototypeBootstrap) {
+  protect(reply, bootstrap.assetRoot, html);
+  return reply
+    .type('text/html; charset=utf-8')
+    .header('Cache-Control', 'no-store')
+    .send(isolatePrototypeDocument(html, bootstrap));
+}
+
+export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
+  const assets = resolveAssetsRootDir(dbPath);
+  const grants = new Map<string, Grant>();
+  registries.set(app, { grants, keys: new Map() });
+  app.addHook('onRequest', async (request, reply) => {
+    const src = request.headers.origin;
+    const path = routedPath(request);
+    // Browsers attach an Origin to credentialed fetches and cross-origin forms.
+    // Link navigation, ordinary local tooling and bearer-only API clients still work.
+    if (
+      ADMIN_PATH.test(path) &&
+      src &&
+      src !== publicOrigin(request) &&
+      !(
+        src !== 'null' &&
+        tokenOnlyApi(path) &&
+        !request.headers.cookie &&
+        /^Bearer\s+\S+$/i.test(request.headers.authorization ?? '')
+      )
+    )
+      return reply.code(403).send({ error: '此来源无权访问工作台接口' });
+  });
+  app.addHook('onSend', async (request, reply, payload) => {
+    const type = String(reply.getHeader('content-type') ?? '');
+    const path = routedPath(request);
+    if (
+      path.startsWith('/project-assets/') ||
+      /^\/api\/projects\/[^/]+\/review-pages\//.test(path)
+    ) {
+      reply.header('X-Content-Type-Options', 'nosniff');
+      if (ACTIVE_DOCUMENT.test(type) && !reply.hasHeader('Content-Security-Policy')) protect(reply);
+    }
+    return payload;
+  });
+  app.get<{ Params: { grant: string; bucket: string; '*': string } }>(
+    prototypeAssetPath + ':grant/:bucket/*',
+    { logLevel: 'silent' },
+    async (request, reply) => {
+      const g = grants.get(request.params.grant);
+      if (
+        !g ||
+        g.expires <= Date.now() ||
+        g.origin !== publicOrigin(request) ||
+        (request.reviewSiteProjectId && request.reviewSiteProjectId !== g.projectId)
+      )
+        return reply.code(404).send({ error: '原型资源已过期或不存在' });
+      const path = request.params['*'];
+      if (
+        !path ||
+        path.split('/').some((s) => !s || s === '.' || s === '..') ||
+        /[\\\x00-\x1f?#%]/.test(path)
+      )
+        return reply.code(400).send({ error: '无效的原型资源路径' });
+      if (request.params.bucket !== 'page' && request.params.bucket !== 'shared')
+        return reply.code(404).send({ error: '未知资源类型' });
+      if (
+        !isReviewAssetPath(path) ||
+        path.startsWith('__review/') ||
+        (request.params.bucket === 'page' && /^(?:render|content)$/.test(path)) ||
+        (request.params.bucket === 'shared' &&
+          isPageFolderPath(path) &&
+          !path.startsWith('pages/' + g.pageId + '/'))
+      )
+        return reply.code(403).send({ error: '超出页面资源范围' });
+      const snap = g.draft ? undefined : activeReviewSnapshot(app.db, g.projectId);
+      if (g.snapshotId !== snap?.id) return reply.code(409).send({ error: '快照已切换，请重新加载此原型' });
+      if (!mayRead(app.db, g)) return reply.code(403).send({ error: '原型会话已失效或范围已变更' });
+      const relative = path.split('/').map(encodeURIComponent).join('/');
+      const bundlePath = request.params.bucket === 'page' ? 'pages/' + g.pageId + '/' + path : path;
+      if (!snap) {
+        const current = app.db
+          .prepare('SELECT requirement_id FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL')
+          .get(g.pageId, g.projectId);
+        if (current?.requirement_id !== g.requirementId) return reply.code(404).send({ error: '页面已变更' });
+        // Same version rule as the render entry: live page files are unconfirmed work.
+        const fileInPage = request.params.bucket === 'page'
+          ? path
+          : path.startsWith('pages/' + g.pageId + '/') ? path.slice(('pages/' + g.pageId + '/').length) : undefined;
+        if (fileInPage !== undefined && confirmedOnlyNow(app.db, g) && !confirmedLivePageFile(app.db, assets, g.projectId, g.pageId, fileInPage))
+          return reply.code(404).header('Cache-Control', 'no-store').send({ error: '页面尚未定稿' });
+      }
+      const projectRoot = resolve(assets, g.slug.replace(/[^a-zA-Z0-9_-]/g, ''));
+      const read = (relative: string) =>
+        snap ? snapshotFile(app.db, snap.id, 'assets/' + relative) : localFile(projectRoot, relative);
+      let bytes = read(bundlePath);
+      if (!bytes) {
+        const alias = legacyContentPath(path);
+        if (alias) bytes = verifiedLegacyContent(alias, read(alias));
+      }
+      if (!bytes) return reply.code(404).send({ error: '原型资源不存在' });
+      const mime = RESOURCE_MIME[extname(path).toLowerCase()] ?? 'application/octet-stream';
+      const bootstrap = {
+        assetRoot: g.origin + prototypeAssetPath + g.id + '/',
+        projectSlug: g.slug,
+        snapshotId: g.snapshotId
+      };
+      const isHtmlDoc = /^text\/html/i.test(mime);
+      const isHashedStatic =
+        !isHtmlDoc &&
+        (/(?:^|\/)(?:review-shared-)?[a-f0-9]{16,}\.[a-z0-9]+$/i.test(path) ||
+          /(?:^|\/)[a-z0-9_-]+-[a-f0-9]{16,}\.[a-z0-9]+$/i.test(path));
+      const cacheControl = isHtmlDoc
+        ? 'private, no-cache'
+        : isHashedStatic
+          ? 'private, max-age=31536000, immutable'
+          : 'private, max-age=600, stale-while-revalidate=3600';
+      reply
+        .type(mime)
+        .header('Referrer-Policy', 'no-referrer')
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Cache-Control', cacheControl)
+        .header('Access-Control-Allow-Origin', '*')
+        .removeHeader('Access-Control-Allow-Credentials');
+      if (ACTIVE_DOCUMENT.test(mime)) protect(reply, bootstrap.assetRoot, bytes.toString(), true);
+      const etag = '"' + createHash('sha256').update(g.id).update(bytes).digest('base64url') + '"';
+      reply.header('ETag', etag);
+      if (request.headers['if-none-match'] === etag) return reply.code(304).send();
+      if (/^text\/html/i.test(mime)) {
+        const dir = relative.substring(0, relative.lastIndexOf('/') + 1);
+        return reply.send(
+          isolatePrototypeDocument(
+            bytes.toString(),
+            bootstrap,
+            bootstrap.assetRoot + request.params.bucket + '/' + dir
+          )
+        );
+      }
+      if (/javascript|css|json|svg/i.test(mime))
+        return reply.send(rewritePrototypeAssetUrls(bytes.toString(), bootstrap));
+      return reply.send(bytes);
+    }
+  );
+}

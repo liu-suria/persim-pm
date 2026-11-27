@@ -1,0 +1,401 @@
+import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
+import { resolveReviewActor } from '../review/auth.js';
+import { annotationRequirementId, isAnnotationWithinActorScope } from '../review/target-scope.js';
+import { resolveAssetsRootDir } from '../../utils/assets-root.js';
+import type { DatabaseSync } from 'node:sqlite';
+import { runTransaction } from '../../db/connection.js';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { AcceptanceReceiptItem, HumanDeliveryCard, SubmissionReceipt, WorkOrderAction } from '@persim/shared';
+import { createId, nowIso, sha256 } from '../../utils/ids.js';
+import { logAudit } from '../../utils/crypto.js';
+import { notifyWorkOrder } from './assignee-notification.js';
+import { workOrderInScope, pageInScope, type AgentContentScope } from '../dev-collab/content-scope.js';
+import { computeWorkOrderSiblingChecklist, updateWorkOrderSiblingChecks } from '../ai-governance/sibling-impact.js';
+import { actionBlock } from './status-machine.js';
+import {
+  CommandError, foreignWorkOrderReferences, acceptanceScope, buildDefaultPipeline, ensureWorkOrderPipeline, formatAnnotationsChecklist, mapOrderForReader,
+  openAnnotationsBlockingAccept, WORK_ORDER_SELECT, type AnnotationAnchorRow, type WorkOrderRow
+} from './work-order-pipeline.js';
+import { confirmMilestoneInTx, upsertProjectReleaseLog } from '../drafts/service.js';
+
+export { CommandError } from './work-order-pipeline.js';
+
+export function commandTransaction<T>(db: DatabaseSync, reply: FastifyReply, fn: () => T) {
+  try {
+    return runTransaction(db, fn);
+  } catch (err) {
+    if (err instanceof CommandError) return reply.code(err.statusCode).send({ error: err.message, code: err.code });
+    throw err;
+  }
+}
+
+export function readOrder(db: DatabaseSync, id: string) {
+  const row = db.prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`).get(id) as unknown as WorkOrderRow | undefined;
+  if (!row) throw new CommandError('工单不存在', 404);
+  return row;
+}
+
+function assertAction(db: DatabaseSync, wo: WorkOrderRow, action: WorkOrderAction) {
+  const pipeline = ensureWorkOrderPipeline(db, wo);
+  const error = actionBlock(wo.status, action, pipeline);
+  if (error) throw new CommandError(error);
+  return pipeline;
+}
+
+export interface OrderAccess extends AgentContentScope {
+  projectScope?: ReadonlySet<string> | null;
+}
+
+export function orderAccess(db: DatabaseSync, request: FastifyRequest, projectId: string) {
+  assertWorkbenchProjectAccess(request.workbenchProjectScope, projectId);
+  const actor = resolveReviewActor(db, request, projectId);
+  return { projectScope: request.workbenchProjectScope, allowedRequirementIds: actor.allowedRequirementIds,
+    canViewPrd: actor.memberPermissions?.canViewPrd };
+}
+
+export function assertOrderAccess(db: DatabaseSync, wo: WorkOrderRow, access: OrderAccess) {
+  if ((access.projectScope && !access.projectScope.has(wo.project_id)) || !workOrderInScope(db, access, wo) ||
+      foreignWorkOrderReferences(db, wo.project_id, [wo]).size) {
+    throw new CommandError('工单或交付物不在授权范围内', 403);
+  }
+}
+
+export function assertAcceptanceAccess(db: DatabaseSync, wo: WorkOrderRow, access: OrderAccess) {
+  assertOrderAccess(db, wo, access);
+  if (access.canViewPrd === false) {
+    const pipeline = ensureWorkOrderPipeline(db, wo);
+    if (pipeline.outputs.some(o => o.type === 'prd' || o.type === 'requirement') ||
+        (!pipeline.outputs.length && !wo.page_id && wo.requirement_id) ||
+        pipeline.acceptanceReceipt?.some(r => r.entityType === 'requirement_prd')) {
+      throw new CommandError('验收 PRD 交付物需要文档权限', 403);
+    }
+  }
+}
+
+interface PageDropWarning {
+  message: string;
+  droppedPages: Array<{ pageId: string; lastConfirmedVersion: number; label: string }>;
+  activePageCount: number;
+  confirmedPageCount: number;
+  allowPageDrop: boolean;
+}
+
+export function assertSiblingCheckAccess(db: DatabaseSync, orderId: string, access: OrderAccess, checks: unknown) {
+  if (access.allowedRequirementIds && Array.isArray(checks) && checks.length) {
+    const visible = new Set(computeWorkOrderSiblingChecklist(db, orderId)
+      .filter(i => !i.pageId || pageInScope(db, access, i.pageId)).map(i => i.id));
+    if (!checks.every(check => visible.has(check?.id))) throw new CommandError('关联项超出当前令牌的授权范围', 403);
+  }
+}
+
+// Callers hold a write transaction from the initial order read through the receipt and audit writes.
+export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Record<string, unknown>, actor: string, role: 'pm' | 'ai', access: OrderAccess) {
+  assertOrderAccess(db, existing, access);
+  assertSiblingCheckAccess(db, existing.id, access, args.siblingChecks);
+  const summary = typeof args.summary === 'string' ? args.summary.trim() : '';
+  const visibleChanges =
+    typeof args.visibleChanges === 'string' ? args.visibleChanges.trim() : '';
+  const alignedSiblings =
+    typeof args.alignedSiblings === 'string' ? args.alignedSiblings.trim() : '';
+  const pendingDecisions =
+    typeof args.pendingDecisions === 'string' ? args.pendingDecisions.trim() : '';
+
+  const fingerprint = sha256(JSON.stringify([actor, summary, visibleChanges, alignedSiblings, pendingDecisions,
+    args.siblingChecks ?? [], args.allowPageDrop === true]));
+  if (existing.status === 'awaiting_review' && existing.submission_json) {
+    const saved = JSON.parse(existing.submission_json) as {
+      fingerprint: string; receipt: SubmissionReceipt; pageDropWarning?: PageDropWarning
+    };
+    if (fingerprint === saved.fingerprint) {
+      return { workOrder: mapOrderForReader(existing, access), receipt: saved.receipt,
+        ...(!access.allowedRequirementIds && saved.pageDropWarning ? { pageDropWarning: saved.pageDropWarning } : {}) };
+    }
+  }
+  const currentPipeline = assertAction(db, existing, 'submit');
+  const ts = nowIso();
+  const humanCard: HumanDeliveryCard | null =
+    visibleChanges || alignedSiblings || summary
+      ? {
+          visibleChanges: visibleChanges || summary || '已完成本期原型与文档交付更新',
+          alignedSiblings: alignedSiblings || '已核对当前关联页面与基础状态',
+          ...(pendingDecisions ? { pendingDecisions } : {}),
+          submittedBy: actor,
+          submittedAt: ts
+        }
+      : null;
+
+  if (Array.isArray(args.siblingChecks) && args.siblingChecks.length > 0) {
+    updateWorkOrderSiblingChecks(
+      db,
+      existing.id,
+      args.siblingChecks as Array<{
+        id: string;
+        status: 'pending' | 'checked' | 'not_applicable';
+        note?: string;
+      }>
+    );
+  }
+
+  const effectiveSummary =
+    summary ||
+    (humanCard
+      ? `用户可见变化：${humanCard.visibleChanges}｜连带核对：${humanCard.alignedSiblings}${
+          humanCard.pendingDecisions ? `｜待拍板：${humanCard.pendingDecisions}` : ''
+        }`
+      : '');
+
+  const nextBrief = effectiveSummary
+    ? existing.brief.trim()
+      ? `${existing.brief.trimEnd()}\n\n---\n\n### Delivery Summary (${ts})\n${effectiveSummary}`
+      : `### Delivery Summary (${ts})\n${effectiveSummary}`
+    : existing.brief;
+
+  const pipeline = currentPipeline;
+  pipeline.deliveryAuthorized = true;
+  pipeline.phase = 'review';
+  pipeline.tasks = pipeline.tasks.map(t => ({ ...t, status: 'completed', updatedAt: ts }));
+
+  const humanJson = humanCard ? JSON.stringify(humanCard) : existing.human_delivery_json || '';
+
+  db.prepare(
+    `UPDATE work_orders SET status = 'awaiting_review', brief = ?, pipeline_json = ?, human_delivery_json = ?, updated_at = ? WHERE id = ?`
+  ).run(nextBrief, JSON.stringify(pipeline), humanJson, ts, existing.id);
+
+  db.prepare(
+      `INSERT INTO work_order_comments (id, work_order_id, author_name, author_role, content, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).run(createId('woc'), existing.id, actor, role, `【提交验收】${effectiveSummary || "已提交负责人验收"}`, ts);
+
+  logAudit(db, {
+    projectId: existing.project_id,
+    actor,
+    action: role === 'ai' ? 'mcp.submit_work_order' : 'work_order.stage.submit_review',
+    entityType: 'work_order',
+    entityId: existing.id,
+    payload: { summary }
+  });
+
+  let pageDropWarning: PageDropWarning | undefined;
+  if (existing.requirement_id) {
+    const activePages = db
+      .prepare('SELECT id, confirmed_version FROM pages WHERE requirement_id = ? AND deleted_at IS NULL')
+      .all(existing.requirement_id) as Array<{ id: string; confirmed_version: number }>;
+    const baseline = currentPipeline.pageBaseline;
+    const present = new Set(activePages.map(page => page.id));
+    const lookup = db.prepare('SELECT deleted_at FROM pages WHERE id=? AND project_id=?');
+    const droppedPages = (baseline?.requirementId === existing.requirement_id ? baseline.pages : [])
+      .filter(page => !present.has(page.pageId))
+      .map(page => {
+        const row = lookup.get(page.pageId, existing.project_id);
+        return { ...page, state: !row ? 'purged' : row.deleted_at ? 'recycled' : 'reassigned' };
+      });
+    const confirmedExistingCount = activePages.filter(
+      p => Number(p.confirmed_version ?? 0) > 0
+    ).length;
+    const activePageCount = activePages.length;
+    const confirmedPageCount = confirmedExistingCount + droppedPages.filter(p => p.lastConfirmedVersion > 0).length;
+    const allowPageDrop = Boolean(args.allowPageDrop);
+
+    if (droppedPages.length > 0 || activePageCount < confirmedPageCount) {
+      pageDropWarning = {
+        message: allowPageDrop
+          ? `已显式允许删减页面（allowPageDrop=true）：检测到 ${droppedPages.length} 个已纳入范围的页面已不在当前页面列表中（当前有效页面 ${activePageCount} 个，历史已确认页面 ${confirmedPageCount} 个）。`
+          : `页面防丢预警：检测到 ${droppedPages.length} 个已纳入范围的原型页面已缺失或被删除（当前有效页面 ${activePageCount} 个，历史已确认页面 ${confirmedPageCount} 个）。请核对是否为误删并补回页面，如确需删减请在调用时显式传入 allowPageDrop=true。`,
+        droppedPages,
+        activePageCount,
+        confirmedPageCount,
+        allowPageDrop
+      };
+    }
+  }
+
+  const receipt: SubmissionReceipt = { id: createId('submission'), submittedAt: ts, submittedBy: actor, summary: effectiveSummary };
+  db.prepare('UPDATE work_orders SET submission_json = ? WHERE id = ?')
+    .run(JSON.stringify({ receipt, fingerprint, pageDropWarning }), existing.id);
+  return { workOrder: mapOrderForReader(readOrder(db, existing.id), access), receipt, ...(pageDropWarning ? { pageDropWarning } : {}) };
+}
+
+export function returnOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, note: string, access: OrderAccess, withAnnotations = false) {
+  assertOrderAccess(db, wo, access);
+  const pipeline = assertAction(db, wo, 'return');
+  const ts = nowIso();
+  const annotations = withAnnotations ? db.prepare(
+    "SELECT * FROM annotations WHERE work_order_id = ? AND status = 'open' ORDER BY created_at, id"
+  ).all(wo.id) as unknown as AnnotationAnchorRow[] : [];
+  if (access.allowedRequirementIds && !annotations.every(row => isAnnotationWithinActorScope(db, wo.project_id, row,
+    { allowedRequirementIds: new Set(access.allowedRequirementIds), publishedPageIds: null }))) {
+    throw new CommandError('批注不在授权范围内', 403);
+  }
+  if (withAnnotations && !annotations.length && !note) throw new CommandError('没有未处理的批注，请填写返工说明后再发起返工', 400);
+  const checklistRows = access.canViewPrd === false ? annotations.map(a => a.target_type === 'requirement'
+    ? { ...a, anchor_text: annotationRequirementId(db, wo.project_id, a) ?? '' } : a) : annotations;
+  const checklist = withAnnotations ? formatAnnotationsChecklist(checklistRows, {
+    heading: '返工修改清单（基于 4D 画布批注）', note, timestamp: ts
+  }) : '';
+  const brief = [wo.brief.trimEnd(), checklist].filter(Boolean).join('\n\n---\n\n');
+  pipeline.phase = 'delivery';
+  pipeline.scopeConfirmed = pipeline.deliveryAuthorized = true;
+  const firstDelivery = pipeline.tasks.find(t => t.phase === 'delivery');
+  pipeline.tasks = pipeline.tasks.map(t => ({ ...t, updatedAt: ts,
+    status: t.phase === 'discovery' ? 'completed' : t.id === firstDelivery?.id ? 'working' : 'pending' }));
+  db.prepare(`UPDATE work_orders SET status = 'rework', brief = ?, pipeline_json = ?, submission_json = NULL,
+    rework_count = rework_count + 1, circuit_breaker_resolution = '', updated_at = ? WHERE id = ?`)
+    .run(withAnnotations ? brief : wo.brief, JSON.stringify(pipeline), ts, wo.id);
+  timeline(db, wo.id, actor, `【打回返工】${note || '已退回制作阶段'}`, ts);
+  logAudit(db, { projectId: wo.project_id, actor, action: withAnnotations ? 'work_order.rework_with_annotations' : 'work_order.stage.rework',
+    entityType: 'work_order', entityId: wo.id, payload: { note, annotationCount: annotations.length, annotationIds: annotations.map(a => a.id) } });
+  notifyWorkOrder(db, { projectId: wo.project_id, type: 'work_order.rework', title: `工单已打回返工：${wo.title}`,
+    body: note || `附带 ${annotations.length} 条画布批注`, targetTab: 'work-orders', targetId: wo.id }, actor);
+  return { workOrder: mapOrderForReader(readOrder(db, wo.id), access), annotationCount: annotations.length };
+}
+
+function timeline(db: DatabaseSync, id: string, actor: string, text: string, ts: string) {
+  db.prepare(`INSERT INTO work_order_comments (id, work_order_id, author_name, author_role, content, created_at)
+    VALUES (?, ?, ?, 'pm', ?, ?)`).run(createId('woc'), id, actor, text, ts);
+}
+
+export function reopenOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, rawReason: unknown, access: OrderAccess) {
+  assertOrderAccess(db, wo, access);
+  const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
+  if (!reason || Array.from(reason).length > 500) throw new CommandError('请填写重开原因，最多 500 字', 400);
+  const savedPipeline = wo.pipeline_json;
+  const previous = assertAction(db, wo, 'reopen');
+  const pipeline = wo.status === 'closed' ? buildDefaultPipeline('in_progress', wo.workflow_type, savedPipeline) : previous;
+  const ts = nowIso();
+  pipeline.phase = pipeline.scopeConfirmed ? 'delivery' : 'discovery';
+  const first = pipeline.tasks.find(t => t.phase === pipeline.phase && t.status !== 'completed')
+    ?? pipeline.tasks.find(t => t.phase === pipeline.phase);
+  if (first) first.status = 'working';
+  db.prepare("UPDATE work_orders SET status = 'in_progress', submission_json = NULL, pipeline_json = ?, updated_at = ? WHERE id = ?")
+    .run(JSON.stringify(pipeline), ts, wo.id);
+  timeline(db, wo.id, actor, `【重开工单】${reason}`, ts);
+  logAudit(db, { projectId: wo.project_id, actor, action: 'work_order.reopened', entityType: 'work_order', entityId: wo.id,
+    payload: { from: wo.status, to: 'in_progress', reason } });
+  notifyWorkOrder(db, { projectId: wo.project_id, type: 'work_order.reopened', title: `工单已重开：${wo.title}`,
+    body: `负责人：${wo.assignee}。重开原因：${reason}`, targetTab: 'work-orders', targetId: wo.id }, actor);
+  return { workOrder: mapOrderForReader(readOrder(db, wo.id), access) };
+}
+
+interface AcceptanceOptions {
+  note?: string;
+  confirmMilestones?: boolean;
+  revision?: string;
+  acceptWithOpenAnnotations?: boolean;
+}
+
+export function prepareAcceptance(db: DatabaseSync, wo: WorkOrderRow, options: AcceptanceOptions, access: OrderAccess) {
+  assertAcceptanceAccess(db, wo, access);
+  assertAction(db, wo, 'accept');
+  const blocked = openAnnotationsBlockingAccept(db, wo, options.acceptWithOpenAnnotations);
+  if (blocked) throw new CommandError(blocked, 409, 'open_annotations');
+  const scope = acceptanceScope(db, wo);
+  if (options.revision !== undefined && options.revision !== scope.revision)
+    throw new CommandError('交付内容已变更，请重新核对后验收');
+  return scope;
+}
+
+export function acceptOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, options: AcceptanceOptions, access: OrderAccess,
+  batch?: { scope: ReturnType<typeof acceptanceScope>; confirmed: Set<string> }) {
+  let milestones: ReturnType<typeof applyAcceptance> = [];
+  if (wo.status === 'accepted') assertAcceptanceAccess(db, wo, access);
+  else {
+    const scope = batch?.scope ?? prepareAcceptance(db, wo, options, access);
+    milestones = applyAcceptance(db, wo, scope, actor, options.note ?? '', options.confirmMilestones !== false, batch?.confirmed ?? new Set());
+  }
+  return { workOrder: mapOrderForReader(readOrder(db, wo.id), access), confirmedMilestones: milestones, confirmedMilestonesCount: milestones.length };
+}
+
+function applyAcceptance(
+  db: DatabaseSync,
+  wo: WorkOrderRow,
+  scope: ReturnType<typeof acceptanceScope>,
+  actor: string,
+  note: string,
+  confirm: boolean,
+  confirmed: Set<string>
+) {
+  const pipeline = ensureWorkOrderPipeline(db, wo);
+  const ts = nowIso();
+  const milestones = [];
+  const receipt: AcceptanceReceiptItem[] = [];
+  for (const target of scope.targets) {
+    const key = target.type + ':' + target.id;
+    const alreadyConfirmed = confirmed.has(key);
+    const decision = !confirm ? target.whenUnconfirmed
+      : alreadyConfirmed ? { action: 'reuse' as const, resultVersion: target.resultVersion, actionLabel: `复用 v${target.resultVersion}` }
+      : target;
+    let { action, actionLabel, resultVersion } = decision;
+    if (action === 'new') {
+      const milestone = confirmMilestoneInTx(db, {
+        projectId: wo.project_id, entityId: target.id, entityType: target.type,
+        expectedFinalizationRevision: target.draftRevision, assetsRootDir: resolveAssetsRootDir(db.location()),
+        note: note || wo.title, confirmedBy: actor
+      }, { skipAutoReleaseLog: true });
+      resultVersion = milestone.version;
+      if (milestone.reused) {
+        action = 'reuse';
+        actionLabel = `复用 v${resultVersion}`;
+      } else {
+        milestones.push({ entityId: milestone.entityId, entityType: milestone.entityType, version: milestone.version, label: milestone.label });
+      }
+      confirmed.add(key);
+    }
+    receipt.push({ entityType: target.type, entityId: target.id, action, actionLabel, resultVersion });
+  }
+  pipeline.acceptanceReceipt = receipt;
+  pipeline.scopeConfirmed = true;
+  pipeline.deliveryAuthorized = true;
+  pipeline.phase = 'review';
+  pipeline.tasks = pipeline.tasks.map((t) => ({ ...t, status: 'completed', updatedAt: ts }));
+  db
+    .prepare("UPDATE work_orders SET status='accepted', pipeline_json=?, updated_at=? WHERE id=?")
+    .run(JSON.stringify(pipeline), ts, wo.id);
+  // v2.7.14: acceptance no longer closes open annotations behind the reviewers' backs — they stay
+  // open (and in 待处理批注) unless the AI or a reviewer resolves them. See openAnnotationsBlockingAccept.
+  // A release log is visible only to people who can see every requirement and page it names, and its
+  // text is copied from the work order — so it names everything the work order drew on (main, linked
+  // and reference requirements and pages, and the accepted outputs). A work order tied to no
+  // requirement or page gets no automatic log: its text has no audience to bound it.
+  const parseIds = (raw: unknown) => {
+    try { const v: unknown = JSON.parse(String(raw ?? '[]')); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : []; }
+    catch { return []; }
+  };
+  const logRequirementIds = [...new Set([
+    ...(wo.requirement_id ? [wo.requirement_id] : []),
+    ...parseIds(wo.linked_requirement_ids_json),
+    ...scope.targets.filter((t) => t.type === 'requirement_prd').map((t) => t.id)
+  ])];
+  const logPageIds = [...new Set([
+    ...(wo.page_id ? [wo.page_id] : []),
+    ...parseIds(wo.linked_page_ids_json),
+    ...scope.targets.filter((t) => t.type === 'page_html').map((t) => t.id)
+  ])];
+  if (logRequirementIds.length || logPageIds.length) {
+    upsertProjectReleaseLog(db, {
+      projectId: wo.project_id,
+      title: wo.title,
+      content: note || wo.goal || '协作单已验收交付',
+      requirementIds: logRequirementIds,
+      pageIds: logPageIds,
+      publishedAt: ts
+    });
+  }
+  logAudit(db, {
+    projectId: wo.project_id,
+    actor,
+    action: 'work_order.accepted',
+    entityType: 'work_order',
+    entityId: wo.id,
+    payload: { note, targets: scope.targets, confirmedMilestonesCount: milestones.length }
+  });
+  timeline(db, wo.id, actor, note || '工单交付物已验收', ts);
+  notifyWorkOrder(db, {
+    projectId: wo.project_id,
+    type: 'work_order.accepted',
+    title: `工单已验收通过：${wo.title}`,
+    body: note || `本次验收定稿 ${milestones.length} 项里程碑。`,
+    targetTab: 'work-orders',
+    targetId: wo.id
+  }, actor);
+  return milestones;
+}

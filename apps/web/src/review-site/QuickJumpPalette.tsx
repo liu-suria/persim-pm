@@ -1,0 +1,319 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { resolvePageEntryCodes } from '@persim/shared';
+import { CornerDownLeft, FileText, Layers, Search, Tag, X } from 'lucide-react';
+import { normalizePageEntries } from './HistoryVersionCompareModal';
+import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewVersion } from './types';
+
+interface QuickJumpItem {
+  kind: 'page' | 'requirement' | 'version';
+  id: string;
+  entryFile?: string;
+  code: string;
+  legacyCode?: string;
+  title: string;
+  subtitle: string;
+  badge?: string;
+}
+
+export const QuickJumpPalette: React.FC<{
+  open: boolean;
+  pages: ReviewPage[];
+  requirements: ReviewRequirement[];
+  versions?: ReviewVersion[];
+  endpoints: ReviewEndpoint[];
+  onClose: () => void;
+  onSelectPage: (pageId: string, entryFile?: string) => void;
+  onSelectRequirement: (reqId: string) => void;
+  onSelectVersion?: (versionId: string) => void;
+}> = ({
+  open,
+  pages,
+  requirements,
+  versions = [],
+  endpoints,
+  onClose,
+  onSelectPage,
+  onSelectRequirement,
+  onSelectVersion,
+}) => {
+  const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const epMap = useMemo(() => new Map(endpoints.map(e => [e.id, e.name])), [endpoints]);
+  const reqMap = useMemo(() => new Map(requirements.map(r => [r.id, r])), [requirements]);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      setActiveIndex(0);
+      window.setTimeout(() => inputRef.current?.focus(), 20);
+    }
+  }, [open]);
+
+  const results = useMemo<QuickJumpItem[]>(() => {
+    const q = query.trim().toLowerCase();
+    const items: Array<QuickJumpItem & { score: number }> = [];
+
+    for (const p of pages) {
+      const code = (p.code || '').toLowerCase();
+      const baseCode = (p.baseCode || '').toLowerCase();
+      const legacy = (p.legacyCode || '').toLowerCase();
+      const title = (p.title || '').toLowerCase();
+      const req = reqMap.get(p.requirementId);
+      const epName = p.endpointId ? epMap.get(p.endpointId) || '' : '';
+
+      let score = 0;
+      if (!q) {
+        score = 10;
+      } else if (code === q || baseCode === q || legacy === q) {
+        score = 100;
+      } else if (code.startsWith(q) || baseCode.startsWith(q) || legacy.startsWith(q)) {
+        score = 80;
+      } else if (code.includes(q) || legacy.includes(q)) {
+        score = 60;
+      } else if (title.includes(q)) {
+        score = 50;
+      } else if (req && (req.code.toLowerCase().includes(q) || req.title.toLowerCase().includes(q))) {
+        score = 30;
+      }
+
+      if (score > 0) {
+        items.push({
+          kind: 'page',
+          id: p.id,
+          code: p.code,
+          legacyCode: p.legacyCode || undefined,
+          title: p.title,
+          subtitle: [epName, p.menuPath, req ? `${req.code} ${req.title}` : ''].filter(Boolean).join(' · '),
+          badge: p.entries && p.entries.length > 1 ? `${p.entries.length}态` : undefined,
+          score,
+        });
+      }
+
+      // Also match individual sub-view codes / titles (e.g. OP-023-v1-LIST, C-009-v1-EMPTY) when searching
+      if (q && p.entries && p.entries.length > 1) {
+        const resolvedEntries = resolvePageEntryCodes(
+          p.code,
+          normalizePageEntries(p.entries, p.title)
+        );
+        for (const en of resolvedEntries) {
+          const enCode = en.resolvedCode.toLowerCase();
+          const enTitle = (en.title || '').toLowerCase();
+          let enScore = 0;
+          if (enCode === q) enScore = 105;
+          else if (enCode.startsWith(q)) enScore = 85;
+          else if (enCode.includes(q)) enScore = 65;
+          else if (enTitle.includes(q)) enScore = 48;
+          else continue;
+          items.push({
+            kind: 'page',
+            id: p.id,
+            entryFile: en.file,
+            code: en.resolvedCode,
+            title: `${p.title} · ${en.title}`,
+            subtitle: [epName, p.menuPath, req ? `${req.code} ${req.title}` : ''].filter(Boolean).join(' · '),
+            badge: '子视图',
+            score: enScore,
+          });
+        }
+      }
+    }
+
+    for (const r of requirements) {
+      const code = (r.code || '').toLowerCase();
+      const title = (r.title || '').toLowerCase();
+      let score = 0;
+      if (!q) {
+        score = 5;
+      } else if (code === q) {
+        score = 95;
+      } else if (code.startsWith(q)) {
+        score = 75;
+      } else if (code.includes(q) || title.includes(q)) {
+        score = 45;
+      } else {
+        continue;
+      }
+      items.push({
+        kind: 'requirement',
+        id: r.id,
+        code: r.code,
+        title: r.title,
+        subtitle: r.docMode === 'quick_spec' ? '轻量变更单' : '需求总览 / PRD',
+        score,
+      });
+    }
+
+    if (onSelectVersion) {
+      for (const v of versions) {
+        const code = (v.code || '').toLowerCase();
+        const title = (v.title || '').toLowerCase();
+        let score = 0;
+        if (!q) {
+          score = 6;
+        } else if (code === q) {
+          score = 98;
+        } else if (code.startsWith(q)) {
+          score = 78;
+        } else if (code.includes(q) || title.includes(q)) {
+          score = 48;
+        } else {
+          continue;
+        }
+        items.push({
+          kind: 'version',
+          id: v.id,
+          code: v.code,
+          title: v.title,
+          subtitle: `上线版本 · ${v.requirementIds.length} 个需求${v.plannedDate ? ` · 计划 ${v.plannedDate}` : ''}`,
+          score,
+        });
+      }
+    }
+
+    items.sort((a, b) => b.score - a.score || a.code.localeCompare(b.code));
+    return items.slice(0, 20);
+  }, [pages, requirements, versions, onSelectVersion, epMap, reqMap, query]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
+
+  useEffect(() => {
+    itemRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex]);
+
+  if (!open) return null;
+
+  const commit = (item: QuickJumpItem | undefined) => {
+    if (!item) return;
+    if (item.kind === 'page') onSelectPage(item.id, item.entryFile);
+    else if (item.kind === 'version') onSelectVersion?.(item.id);
+    else onSelectRequirement(item.id);
+    onClose();
+  };
+
+  return (
+    <div
+      data-no-dirty-guard className="ui-overlay ui-overlay-solo fixed inset-0 z-[80] flex items-start justify-center bg-slate-900/45 pt-[12vh] px-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-2.5 border-b border-slate-200 px-4 py-3">
+          <Search className="h-4 w-4 text-review-600 shrink-0" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            onKeyDown={e => {
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                onClose();
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setActiveIndex(i => Math.min(results.length - 1, i + 1));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setActiveIndex(i => Math.max(0, i - 1));
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                commit(results[activeIndex]);
+              }
+            }}
+            placeholder="输入版本号、页面编号（如 C-020-v1）、旧编号、页面名或需求号…"
+            className="flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+          />
+          <button aria-label="关闭" title="关闭"
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="max-h-[55vh] overflow-y-auto py-1.5">
+          {results.length === 0 ? (
+            <div className="py-10 text-center text-xs text-slate-400">未找到匹配的版本、页面或需求</div>
+          ) : (
+            results.map((item, idx) => {
+              const isSelected = idx === activeIndex;
+              return (
+                <button
+                  key={`${item.kind}-${item.id}-${item.entryFile ?? ''}`}
+                  ref={el => {
+                    itemRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={() => commit(item)}
+                  className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-[var(--dur-instant)] cursor-pointer ${
+                    isSelected ? 'bg-review-50/90 text-review-950' : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                      item.kind === 'page'
+                        ? isSelected
+                          ? 'bg-review-600 text-white'
+                          : 'bg-slate-100 text-slate-600'
+                        : item.kind === 'version'
+                          ? isSelected
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-emerald-50 text-emerald-700'
+                          : isSelected
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-amber-50 text-amber-700'
+                    }`}
+                  >
+                    {item.kind === 'page' ? (
+                      <Layers className="h-3.5 w-3.5" />
+                    ) : item.kind === 'version' ? (
+                      <Tag className="h-3.5 w-3.5" />
+                    ) : (
+                      <FileText className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800 shrink-0">
+                        {item.code}
+                      </span>
+                      <span className="truncate text-xs font-semibold text-slate-900">{item.title}</span>
+                      {item.badge && (
+                        <span className="rounded-full bg-review-100 px-1.5 py-0.5 text-[10px] font-semibold text-review-700 shrink-0">
+                          {item.badge}
+                        </span>
+                      )}
+                      {item.legacyCode && (
+                        <span className="hidden sm:inline font-mono text-[10px] text-slate-400 shrink-0">
+                          原 {item.legacyCode}
+                        </span>
+                      )}
+                    </div>
+                    {item.subtitle && (
+                      <div className="mt-0.5 truncate text-[11px] text-slate-500">{item.subtitle}</div>
+                    )}
+                  </div>
+                  {isSelected && <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-review-500" />}
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-2 text-[11px] text-slate-400">
+          <span>↑↓ 选择 · Enter 跳转 · Esc 关闭</span>
+          <span>支持新编号、旧编号与中文模糊检索</span>
+        </div>
+      </div>
+    </div>
+  );
+};

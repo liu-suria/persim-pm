@@ -1,0 +1,34 @@
+{
+  "name": "persim-pm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "release:web": "node tools/web-release/index.mjs",
+    "dev:server": "npm --workspace=@persim/server run dev",
+    "dev:web": "npm --workspace=@persim/web run dev",
+    "build": "npm --workspace=@persim/shared run build && npm --workspace=@persim/server run build && npm --workspace=@persim/web run build",
+    "test": "npm --workspace=@persim/shared run build && npm --workspace=@persim/server run test",
+    "typecheck": "npm --workspace=@persim/shared run build && npm --workspace=@persim/server run typecheck && npm --workspace=@persim/web run typecheck",
+    "test:e2e": "playwright test",
+    "backup:drill": "npm --workspace=@persim/server run backup:drill --",
+    "test:visual": "playwright test -c playwright.visual.config.ts",
+    "test:e2e:auth": "playwright test -c playwright.auth.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "license": "MIT",
+  "description": "Persim PM — AI-native full-lifecycle product management & high-fidelity interactive prototyping workbench."
+}

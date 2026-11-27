@@ -1,0 +1,75 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { UnconfirmedReleaseItem } from '@persim/shared';
+import { pagePackageFingerprint, type SharedPackageFiles } from '../drafts/package-fingerprint.js';
+import { buildCurrentManifest } from './snapshot-manifest.js';
+
+export interface ReleaseMilestone {
+  id: string;
+  version: number;
+  label: string;
+  note: string;
+  content_hash: string;
+  confirmed_by: string;
+  confirmed_at: string;
+  entry_file: string | null;
+  package_hash: string | null;
+}
+
+/** Resolve exactly one immutable source per item. The draft participates only in the preflight. */
+export function selectConfirmedRelease(db: DatabaseSync, projectId: string, assetsRoot: string) {
+  const manifest = buildCurrentManifest(db, projectId);
+  const unconfirmed: UnconfirmedReleaseItem[] = [];
+  const milestones = new Map<string, ReleaseMilestone>();
+  const lookup = db.prepare(`SELECT m.id,m.label,m.note,m.version,m.confirmed_at,m.confirmed_by,m.content_hash,
+    a.entry_file, CASE WHEN json_valid(m.summary_json) THEN json_extract(m.summary_json,'$.packageHash') END AS package_hash
+    FROM milestones m LEFT JOIN milestone_page_packages a ON a.milestone_id=m.id
+    WHERE m.project_id=? AND m.entity_type=? AND m.entity_id=? AND (? IS NULL OR m.version=?)
+    ORDER BY m.version DESC LIMIT 1`);
+  const draft = db.prepare("SELECT content_hash,content FROM working_drafts WHERE entity_type=? AND entity_id=? AND slot='current'");
+  const readMilestone = db.prepare('SELECT content FROM milestones WHERE id=?');
+  const ownFiles = db.prepare('SELECT path,hash FROM milestone_asset_files WHERE milestone_id=? AND path LIKE ? ORDER BY path');
+  const sharedFiles: SharedPackageFiles = new Map();
+  for (const kind of ['requirements', 'pages'] as const) {
+    const page = kind === 'pages';
+    const type = page ? 'page_html' : 'requirement_prd';
+    for (const item of manifest[kind]) {
+      const version = page ? null : item.confirmedVersion;
+      const ms = lookup.get(projectId, type, item.id, version, version) as unknown as ReleaseMilestone | undefined;
+      let reason: UnconfirmedReleaseItem['reason'] | undefined;
+      if (!ms) {
+        reason = item.confirmedVersion ? 'milestone_missing' : 'never_confirmed';
+      } else {
+        milestones.set(item.id, ms);
+        const current = draft.get(type, item.id);
+        if (current && current.content_hash !== ms.content_hash) reason = 'draft_changed';
+        if (page) {
+          if (!ms.entry_file) reason = 'package_unavailable';
+          else if (!reason) {
+            const html = current?.content ?? readMilestone.get(ms.id)!.content;
+            try {
+              const fingerprint = pagePackageFingerprint(db, assetsRoot, item.id, String(html), sharedFiles);
+              // Project-level files are published from disk, so only the page's own folder counts here.
+              const prefix = 'pages/' + item.id + '/';
+              const confirmedOwn = (ownFiles.all(ms.id, prefix + '%') as Array<{ path: string; hash: string }>)
+                .map(f => [String(f.path), String(f.hash)]);
+              if (JSON.stringify(fingerprint?.own ?? []) !== JSON.stringify(confirmedOwn) || ('entryFile' in item && item.entryFile !== ms.entry_file)) {
+                reason = 'draft_changed';
+              }
+            } catch (error) {
+              if (!(error instanceof Error) || 'errcode' in error) throw error;
+              // The working tree can be incomplete during an edit. Its archived package is independent.
+              reason = 'draft_unverifiable';
+            }
+          }
+        }
+        item.contentHash = ms.content_hash;
+        item.confirmedVersion = ms.version;
+        item.confirmedAt = ms.confirmed_at;
+      }
+      if (reason) unconfirmed.push({id:item.id, code:item.code, title:item.title, type:page ? 'page' : 'requirement', reason});
+    }
+  }
+  manifest.requirements = manifest.requirements.filter(item => milestones.has(item.id));
+  manifest.pages = manifest.pages.filter(item => milestones.has(item.id));
+  return {manifest, milestones, unconfirmed};
+}

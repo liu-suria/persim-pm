@@ -1,0 +1,213 @@
+import { PROJECT_ROUTE_LABELS } from '../types/nav';
+import { reviewLoginPalette } from './brandPalette';
+import { ReadError } from '../components/ui/ReadError';
+import { reviewScrollbarCss } from '@persim/shared';
+import { lazy, Suspense, useCallback, useState, type CSSProperties } from 'react';
+import { AlertCircle, CheckCircle2, Lock, LogIn, RefreshCw } from 'lucide-react';
+import { ReviewLoginView } from './ReviewLoginView';
+import { WatermarkOverlay } from './WatermarkOverlay';
+import { ReviewStatusConfigProvider } from './statusConfig';
+import { ReviewMemberOverlays } from './app/ReviewMemberOverlays';
+import { ReviewNavPanels } from './app/ReviewNavPanels';
+import { ReviewStageContent } from './app/ReviewStageContent';
+import { ReviewTopbar } from './app/ReviewTopbar';
+import { useReviewSiteModel, type ReviewSiteAppProps } from './app/useReviewSiteModel';
+
+// The standalone PRD reader tab (?prd=<id>) loads its own chunk.
+const PrdReader = lazy(() => import('./PrdReader').then(m => ({ default: m.PrdReader })));
+
+export type { SiteContextReview } from './types';
+
+// v2.7.13: state, data loading, URL sync, permissions and status changes live in
+// useReviewSiteModel and its hooks; this file only lays out the topbar, navigation, stage
+// and member overlays.
+export function ReviewSiteApp(props: ReviewSiteAppProps) {
+  const m = useReviewSiteModel(props);
+  const { onRefreshContext } = props;
+  const {
+    project,
+    authenticated,
+    brandColor,
+    reviewData,
+    error,
+    isGuest,
+    isInternalPreview,
+    activeSnapshot,
+    fetchReviewData,
+    handleLogout,
+    scopedRequirements,
+    canViewPrd,
+    canDownloadPrd,
+    watermarkText,
+    authorName,
+    authorRole,
+    handleDownloadPrd,
+  } = m;
+
+  const solid = reviewLoginPalette(brandColor).ink;
+  const [guestMemberLoginOpen, setGuestMemberLoginOpen] = useState(false);
+
+  const handleMemberLoginFromGuest = useCallback(async () => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('guest')) {
+        url.searchParams.delete('guest');
+        const nextSearch = url.searchParams.toString();
+        window.history.replaceState(null, '', `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`);
+      }
+    }
+    setGuestMemberLoginOpen(false);
+    await onRefreshContext();
+  }, [onRefreshContext]);
+
+  // Unauthenticated -> Member Login View; or Guest explicitly clicked "成员登录"
+  if (!authenticated || (isGuest && guestMemberLoginOpen)) {
+    return (
+      <ReviewLoginView
+        project={project}
+        onRefreshContext={isGuest ? handleMemberLoginFromGuest : onRefreshContext}
+        onContinuePreview={isGuest ? () => setGuestMemberLoginOpen(false) : undefined}
+      />
+    );
+  }
+
+  if (error && !reviewData) return <ReadError message={error} retry={fetchReviewData} />;
+
+  const readerId = new URLSearchParams(window.location.search).get('prd');
+  if (readerId) {
+    if (!reviewData) return <main className="p-8">{error || '正在打开需求文档…'}</main>;
+    const requirement = scopedRequirements.find((r) => r.id === readerId);
+    if (!canViewPrd || !requirement) {
+      const home = new URL(window.location.href);
+      for (const key of ['prd', 'req', 'requirement', 'page', 'version', 'ver', 'tab', 'entry']) home.searchParams.delete(key);
+      home.searchParams.set('view', 'home');
+      return (
+        <main className="min-h-dvh grid place-items-center bg-canvas p-5">
+          <section className="max-w-md space-y-4 rounded-xl border border-line bg-white p-6 text-center">
+            <h1 className="font-semibold">无法打开需求文档</h1>
+            <p className="text-sm text-stone-600">此需求不存在，或当前账号没有查看权限。</p>
+            <div className="flex justify-center gap-4 text-sm">
+              <a className="font-semibold text-brand-ink" href={home.href}>返回评审站首页</a>
+              {!isInternalPreview && <button onClick={() => isGuest ? setGuestMemberLoginOpen(true) : void handleLogout()}>切换账号</button>}
+            </div>
+          </section>
+        </main>
+      );
+    }
+    return (
+      <ReviewStatusConfigProvider
+        value={reviewData?.statusConfigs}
+        dictionaries={reviewData?.dictionaries}
+      >
+        <Suspense fallback={<main className="p-8">正在打开需求文档…</main>}>
+          <div style={{ '--review-solid': solid, '--review-brand': brandColor } as CSSProperties}>
+            <PrdReader
+              projectId={project.id}
+              projectName={project.name}
+              requirement={requirement}
+              brandColor={brandColor}
+              canDownloadPrd={canDownloadPrd}
+              hideStatus={m.hideStatus}
+              onDownloadPrd={handleDownloadPrd}
+              readOnly={isGuest}
+              defaultAuthorName={authorName}
+              authorRole={authorRole}
+              watermarkText={watermarkText}
+            />
+          </div>
+        </Suspense>
+      </ReviewStatusConfigProvider>
+    );
+  }
+
+  // Formal Review Site (custom domain or guest share link) strictly serves only published frozen snapshots.
+  if (!isInternalPreview && reviewData && !activeSnapshot) {
+    return (
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#f3f5f7] px-6 text-center text-[#202d3d]">
+        <div className="w-full max-w-md rounded-2xl border border-[#dfe5ed] bg-white p-8 shadow-sm space-y-4">
+          <div
+            className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-xs"
+            style={{ backgroundColor: solid }}
+          >
+            <Lock className="h-6 w-6" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-lg font-bold text-[#1e293b]">尚未发布正式版本</h1>
+            <p className="text-xs leading-relaxed text-[#64748b]">
+              「{project.name}」尚未冻结并激活正式发布版本。请联系项目负责人前往工作台「{PROJECT_ROUTE_LABELS['snapshots-share']} → 正式发布记录」发布首个正式版本后再访问。
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => void fetchReviewData()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#202d3d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#334155] transition"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>刷新检查</span>
+            </button>
+            {!isGuest && (
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f8fafc] transition"
+              >
+                <span>切换账号</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <ReviewStatusConfigProvider
+      value={reviewData?.statusConfigs}
+      dictionaries={reviewData?.dictionaries}
+    >
+    <div
+      data-review-scrollbars="light"
+      className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[#f3f5f7] text-[#202d3d]"
+      style={
+        {
+          '--review-brand': brandColor,
+          '--review-solid': solid,
+          '--review-brand-soft': `${brandColor}18`
+        } as CSSProperties
+      }
+    >
+      <style>{reviewScrollbarCss}</style>
+      {/* Watermark overlay for guests */}
+      {watermarkText && <WatermarkOverlay text={watermarkText} />}
+
+      {/* Crisp 56px Minimalist White Topbar (completely omitted in Guest Mode!) */}
+      <ReviewTopbar m={m} />
+
+      {/* Guest-link floating Member Login entry at top-right */}
+      {isGuest && (
+        <button
+          type="button"
+          onClick={() => setGuestMemberLoginOpen(true)}
+          className="self-end shrink-0 mr-3.5 my-1.5 inline-flex items-center gap-1.5 rounded-full border border-[#dfe5ed] bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#334155] shadow-[0_4px_14px_rgba(15,23,42,0.08)] backdrop-blur-sm transition hover:border-[var(--review-brand)] hover:text-[var(--review-brand)]"
+        >
+          <LogIn className="h-3.5 w-3.5 shrink-0" />
+          <span>成员登录</span>
+        </button>
+      )}
+
+      {/* Main Body: 250px Dark Sidebar (except Home) + Flexible Stage */}
+      <main className="relative flex min-h-0 flex-1 overflow-hidden">
+        <ReviewNavPanels m={m} onMemberLogin={() => setGuestMemberLoginOpen(true)} />
+
+        {/* Right Stage */}
+        <ReviewStageContent m={m} />
+      </main>
+
+      {/* Right-click Floating Status Context Menu & Overlays (Member-only) */}
+      <ReviewMemberOverlays m={m} />
+
+    </div>
+    </ReviewStatusConfigProvider>
+  );
+}

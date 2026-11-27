@@ -1,0 +1,14 @@
+/** v2.7.12 shared display formatters. */
+
+/** "11/24 14:07" style; returns the input unchanged when it is not a valid date. */
+export function formatMonthDayTime(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
