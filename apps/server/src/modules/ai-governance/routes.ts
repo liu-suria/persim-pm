@@ -731,17 +731,57 @@ export async function registerAiGovernanceRoutes(
         }
         submitOrder(app.db, current, { summary: note }, workbenchActor(request), 'pm', access);
         // Spawn a lightweight P2 quick_fix follow-up work order & mark current work order awaiting_review
+        const srcRefs = app.db
+          .prepare('SELECT page_id, linked_requirement_ids_json, linked_page_ids_json, pipeline_json FROM work_orders WHERE id = ?')
+          .get(wo.id) as {
+            page_id?: string | null;
+            linked_requirement_ids_json?: string | null;
+            linked_page_ids_json?: string | null;
+            pipeline_json?: string | null;
+          } | undefined;
+        const inheritedReqIds = new Set<string>();
+        const inheritedPageIds = new Set<string>();
+        if (wo.requirement_id) inheritedReqIds.add(wo.requirement_id);
+        if (srcRefs?.page_id) inheritedPageIds.add(srcRefs.page_id);
+        try {
+          for (const id of JSON.parse(srcRefs?.linked_requirement_ids_json || '[]') as unknown[]) {
+            if (typeof id === 'string' && id) inheritedReqIds.add(id);
+          }
+          for (const id of JSON.parse(srcRefs?.linked_page_ids_json || '[]') as unknown[]) {
+            if (typeof id === 'string' && id) inheritedPageIds.add(id);
+          }
+          const pipe = JSON.parse(srcRefs?.pipeline_json || '{}') as {
+            outputs?: Array<{ type?: string; id?: string }>;
+            acceptanceReceipt?: Array<{ entityType?: string; entityId?: string }>;
+          };
+          for (const o of pipe.outputs ?? []) {
+            if (!o?.id) continue;
+            if (o.type === 'page' || o.type === 'page_html') inheritedPageIds.add(o.id);
+            else if (['requirement', 'prd', 'requirement_prd'].includes(String(o.type))) inheritedReqIds.add(o.id);
+          }
+          for (const r of pipe.acceptanceReceipt ?? []) {
+            if (!r?.entityId) continue;
+            if (r.entityType === 'page' || r.entityType === 'page_html') inheritedPageIds.add(r.entityId);
+            else if (['requirement', 'prd', 'requirement_prd'].includes(String(r.entityType))) inheritedReqIds.add(r.entityId);
+          }
+        } catch {
+          // ignore malformed legacy json
+        }
         app.db
           .prepare(
             `INSERT INTO work_orders (
-               id, project_id, requirement_id, title, goal, workflow_type,
-               brief, description, status, priority, assignee, created_by, pipeline_json, created_at, updated_at
-             ) VALUES (?, ?, ?, ?, ?, 'quick_fix', '', ?, 'open', 'p2', 'ai', 'pm', '{}', ?, ?)`
+               id, project_id, requirement_id, page_id, linked_requirement_ids_json, linked_page_ids_json,
+               title, goal, workflow_type, brief, description, status, priority, assignee, created_by,
+               pipeline_json, created_at, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'quick_fix', '', ?, 'open', 'p2', 'ai', 'pm', '{}', ?, ?)`
           )
           .run(
             createId('wo'),
             wo.project_id,
             wo.requirement_id,
+            srcRefs?.page_id ?? null,
+            JSON.stringify([...inheritedReqIds]),
+            JSON.stringify([...inheritedPageIds]),
             `[熔断放行后续微调] ${wo.title}`,
             note || '承接 2 轮熔断放行时剥离的非阻断细节优化',
             note || '承接 2 轮熔断放行时剥离的非阻断细节优化',

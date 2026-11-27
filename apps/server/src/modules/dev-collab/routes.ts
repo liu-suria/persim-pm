@@ -1021,18 +1021,28 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       issue.reply ? `\n#### 已有回复\n${issue.reply}` : ''
     ].filter(Boolean);
 
+    const contractReqId = issue.contract_id
+      ? ((app.db
+          .prepare('SELECT requirement_id FROM api_contracts WHERE id = ? AND project_id = ?')
+          .get(issue.contract_id, issue.project_id) as { requirement_id?: string | null } | undefined)?.requirement_id ?? null)
+      : null;
+    // Keep primary requirement_id strictly as issue.requirement_id so contract-only issues do not turn
+    // an unrelated contract requirement into a PRD acceptance target; record contractReqId in linked scope.
+    const linkedReqIds = [...new Set([issue.requirement_id, contractReqId].filter((id): id is string => Boolean(id)))];
+
     app.db
       .prepare(
         `INSERT INTO work_orders (
-           id, project_id, requirement_id, page_id, title, goal, workflow_type,
+           id, project_id, requirement_id, page_id, linked_requirement_ids_json, title, goal, workflow_type,
            brief, description, status, priority, assignee, created_by, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'p1', 'ai', ?, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'p1', 'ai', ?, ?, ?)`
       )
       .run(
         woId,
         issue.project_id,
         issue.requirement_id,
         issue.page_id,
+        JSON.stringify(linkedReqIds),
         title,
         goal,
         workflowType,

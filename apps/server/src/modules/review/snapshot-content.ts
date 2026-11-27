@@ -309,17 +309,20 @@ export function reviewEndpointStyles(db: DatabaseSync, projectId: string, endpoi
 }
 
 export function prepareReviewContent(
-  app: FastifyInstance,
+  app: Pick<FastifyInstance, 'db'>,
   project: { id: string; slug: string },
   manifest: Manifest,
   milestones: Map<string, ReleaseMilestone>,
   assetsRootDir: string,
-  inserted?: Set<string>
+  inserted?: Set<string>,
+  collectNewBlobs?: Map<string, Buffer>
 ) {
   const db = app.db;
   const hasBlob = db.prepare('SELECT 1 FROM review_content_blobs WHERE hash=?');
-  const addBlob = db.prepare('INSERT OR IGNORE INTO review_content_blobs(hash,bytes) VALUES(?,?)');
-  const readBlob = db.prepare(inserted
+  const addBlob = collectNewBlobs
+    ? null
+    : db.prepare('INSERT OR IGNORE INTO review_content_blobs(hash,bytes) VALUES(?,?)');
+  const readBlob = db.prepare(inserted || collectNewBlobs
     ? 'SELECT bytes FROM review_content_blobs WHERE hash=?'
     : 'SELECT bytes FROM milestone_asset_blobs WHERE hash=?');
   const capturedFiles = new Map<string, string>();
@@ -328,7 +331,13 @@ export function prepareReviewContent(
     const prior = capturedFiles.get(path);
     localBytes.set(hash, bytes);
     if (prior && prior !== hash) throw Object.assign(new Error('同一资源路径存在不同定稿内容，请统一依赖后重新定稿：' + path), {statusCode:409});
-    if (inserted && !hasBlob.get(hash) && addBlob.run(hash, bytes).changes) inserted.add(hash);
+    if (collectNewBlobs) {
+      if (!collectNewBlobs.has(hash) && !hasBlob.get(hash)) {
+        collectNewBlobs.set(hash, bytes);
+      }
+    } else if (inserted && addBlob && !hasBlob.get(hash) && addBlob.run(hash, bytes).changes) {
+      inserted.add(hash);
+    }
     capturedFiles.set(path, hash);
     return hash;
   }
@@ -465,7 +474,7 @@ export function prepareReviewContent(
     runtimes,
     projectName: String((db.prepare('SELECT name FROM projects WHERE id = ?').get(project.id) as { name?: string } | undefined)?.name ?? ''),
     // A version keeps requirements whose PRD or at least one prototype is in the release.
-    versions: listProjectVersionsWithBindings(app, project.id).map(v => ({ ...v, requirementIds: v.requirementIds.filter(id =>
+    versions: listProjectVersionsWithBindings(app as FastifyInstance, project.id).map(v => ({ ...v, requirementIds: v.requirementIds.filter(id =>
       reqIds.has(id) || pages.some(page => String(page.requirement_id) === id)) }))
   };
   return { catalog, files: capturedFiles, emptyPageCodes, sharedPaths: sharedFiles.map(([path]) => path), verifySharedFiles };
@@ -477,7 +486,7 @@ export function prepareReviewContent(
  * folder comes from its confirmed package instead, so other pages' folders, hidden files and reserved
  * upload folders are skipped here.
  */
-function captureSharedProjectFiles(assetsRootDir: string, slug: string, capture: (path: string, bytes: Buffer) => void) {
+export function captureSharedProjectFiles(assetsRootDir: string, slug: string, capture: (path: string, bytes: Buffer) => void) {
   if (!/^[\w-]+$/.test(slug)) return [];
   const root = join(assetsRootDir, slug);
   for (const dir of [assetsRootDir, root]) {

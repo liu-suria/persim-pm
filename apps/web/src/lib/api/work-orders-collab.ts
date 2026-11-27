@@ -728,6 +728,62 @@ export const workOrdersCollabApi = {
     return normalizeReviewSnapshot(data.snapshot);
   },
 
+  async createReviewSnapshotAsync(
+    projectId: string,
+    input: {
+      versionLabel: string;
+      note?: string;
+      activate?: boolean;
+      acknowledgeUnconfirmed?: boolean;
+      publishChangelog?: { title?: string; notes: string; notifyMembers?: boolean };
+    }
+  ): Promise<{
+    job: {
+      id: string;
+      status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+      progressPct: number;
+      stageLabel: string;
+      result?: { snapshot?: ReviewSnapshotResponse['snapshot'] } | null;
+      errorCode?: string | null;
+      errorText?: string | null;
+    };
+    reused?: boolean;
+  }> {
+    return requestJson(
+      `/api/projects/${encodeURIComponent(projectId)}/snapshots?async=1`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ ...input, async: true }),
+      }
+    );
+  },
+
+  async getProjectAsyncJob(
+    projectId: string,
+    jobId: string
+  ): Promise<{
+    id: string;
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    progressPct: number;
+    stageLabel: string;
+    result?: { snapshot?: ReviewSnapshotResponse['snapshot'] } | null;
+    errorCode?: string | null;
+    errorText?: string | null;
+  }> {
+    const data = await requestJson<{
+      job: {
+        id: string;
+        status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+        progressPct: number;
+        stageLabel: string;
+        result?: { snapshot?: ReviewSnapshotResponse['snapshot'] } | null;
+        errorCode?: string | null;
+        errorText?: string | null;
+      };
+    }>(`/api/projects/${encodeURIComponent(projectId)}/jobs/${encodeURIComponent(jobId)}`);
+    return data.job;
+  },
+
   async activateReviewSnapshot(projectId: string, snapId: string, options: { acknowledgeUnconfirmed?: boolean } = {}): Promise<ReviewSnapshotItem> {
     const data = await requestJson<ReviewSnapshotResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapId)}/activate`,

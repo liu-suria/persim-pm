@@ -1,12 +1,12 @@
-import { snapshotListDiff } from '../../db/snapshot-summaries.js';
+import { createHash } from 'node:crypto';
 import { initializeMilestonePackages, upsertProjectReleaseLog } from '../drafts/service.js';
 import { createNotification } from '../notifications/routes.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { selectConfirmedRelease } from './confirmed-release.js';
 import type { ChangelogSuggestionsResponse, OkIdResponse, ReviewSnapshotResponse, ReviewSnapshotsListResponse } from '@persim/shared';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
-import { prepareReviewContent, RetiredPageDependency } from './snapshot-content.js';
+import { captureSharedProjectFiles, RetiredPageDependency } from './snapshot-content.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { resolveReviewActor } from './auth.js';
@@ -17,21 +17,19 @@ import {
   type SnapshotManifest,
   safeParseJson,
   resolveProject,
-  diffManifests,
-  endpointStyleHashes,
   mapSnapshotListItem
 } from './snapshot-manifest.js';
 import { registerVerdictAndConsistencyRoutes } from './verdict-consistency-routes.js';
 import { workbenchActor } from '../../utils/actor.js';
-
-function emptyFrozenPageCodes(db: DatabaseSync, snapshotId: string, pages: SnapshotManifest['pages']) {
-  const read = db.prepare(`SELECT b.bytes FROM review_snapshot_files f JOIN review_content_blobs b ON b.hash=f.hash
-    WHERE f.snapshot_id=? AND f.path=?`);
-  return pages.filter(page => {
-    const row = read.get(snapshotId, 'documents/pages/' + page.id);
-    return !row || !Buffer.from(row.bytes as Uint8Array).toString().trim();
-  }).map(page => page.code);
-}
+import {
+  createAsyncJob,
+  getActiveJobWithHash,
+  markJobFailed,
+  markJobRunning,
+  markJobSucceeded,
+} from '../jobs/service.js';
+import { runSnapshotWorker, SnapshotWorkerError } from './snapshot-worker-runner.js';
+import type { ActivateCheckResult, PreparedPublishResult } from './snapshot-worker-task.js';
 
 class EmptyReleasePages extends Error {
   constructor(readonly pageCodes: string[]) { super('页面主入口为空：' + pageCodes.join('、')); }
@@ -43,31 +41,223 @@ class EmptyReleasePages extends Error {
 function publishReleaseDraft(db: DatabaseSync, projectId: string, id: string, ts: string) {
   const draft = db.prepare('SELECT log_json,notify_members FROM review_release_drafts WHERE snapshot_id=?').get(id);
   if (!draft) return;
-  const log = JSON.parse(String(draft.log_json)) as {title: string; content: string; requirementIds: string[]; pageIds: string[]};
+  const log = JSON.parse(String(draft.log_json)) as { title: string; content: string; requirementIds: string[]; pageIds: string[] };
   upsertProjectReleaseLog(db, { ...log, projectId, key: id, projectWide: true, publishedAt: ts });
   if (draft.notify_members) {
     const members = db.prepare("SELECT id FROM project_members WHERE project_id=? AND enabled=1 AND scope_type='project' AND can_view_prd=1").all(projectId);
-    createNotification(db, { projectId, type: 'release_published', title: log.title, body: log.content, targetTab: 'review',
-      targetId: id, entityType: 'release', entityId: id, targetMemberIds: members.length ? members.map(m => String(m.id)) : ['__none__'] });
+    createNotification(db, {
+      projectId, type: 'release_published', title: log.title, body: log.content, targetTab: 'review',
+      targetId: id, entityType: 'release', entityId: id, targetMemberIds: members.length ? members.map(m => String(m.id)) : ['__none__']
+    });
   }
   db.prepare('DELETE FROM review_release_drafts WHERE snapshot_id=?').run(id);
 }
 
+function sendWorkerError(reply: FastifyReply, error: unknown) {
+  if (error instanceof SnapshotWorkerError) {
+    if (error.code === 'unconfirmed_changes' || error.code === 'milestone_unavailable') {
+      return reply.code(409).send({ code: error.code, error: error.message, unconfirmed: error.unconfirmed ?? [] });
+    }
+    if (error.code === 'empty_release_pages') {
+      return reply.code(409).send({ error: error.message, code: error.code, pageCodes: error.pageCodes ?? [] });
+    }
+    if (error.code === 'retired_page_dependency') {
+      return reply.code(409).send({ code: error.code, error: error.message });
+    }
+    if (error.statusCode >= 400 && error.statusCode < 500) {
+      return reply.code(error.statusCode).send({ error: error.message, ...(error.code ? { code: error.code } : {}) });
+    }
+    throw error;
+  }
+  if (error instanceof Error && 'unconfirmed' in error) {
+    const unconfirmed = (error as { unconfirmed?: unknown }).unconfirmed;
+    return reply.code(409).send({ code: 'unconfirmed_changes', error: error.message, unconfirmed });
+  }
+  if (error instanceof EmptyReleasePages) return reply.code(409).send(error.response());
+  if (error instanceof RetiredPageDependency) return reply.code(409).send({ code: 'retired_page_dependency', error: error.message });
+  if (error instanceof Error && (error as { statusCode?: number }).statusCode === 409) {
+    return reply.code(409).send({ error: error.message });
+  }
+  throw error;
+}
+
+function commitPreparedSnapshot(
+  db: DatabaseSync,
+  assetsRootDir: string,
+  opts: {
+    projectId: string;
+    prepared: PreparedPublishResult;
+    versionLabel?: string;
+    note?: string;
+    activate: boolean;
+    createdBy: string;
+    changelog?: { title?: string; notes: string; notifyMembers?: boolean };
+    jobId?: string;
+  }
+): ReviewSnapshotResponse {
+  const { projectId, prepared, activate, createdBy, changelog, jobId } = opts;
+  const insertedHashes: string[] = [];
+  try {
+    // Write newly introduced blobs outside the final BEGIN IMMEDIATE writer lock to minimize lock duration.
+    if (prepared.newBlobs.length > 0) {
+      const insertBlob = db.prepare('INSERT OR IGNORE INTO review_content_blobs(hash,bytes) VALUES(?,?)');
+      for (const blob of prepared.newBlobs) {
+        const res = insertBlob.run(blob.hash, Buffer.from(blob.bytes));
+        if (Number(res.changes ?? 0) > 0) insertedHashes.push(blob.hash);
+      }
+    }
+
+    // Re-verify project shared files & live unconfirmed set before entering the short final transaction.
+    const latestShared = captureSharedProjectFiles(assetsRootDir, prepared.projectSlug, () => {})
+      .map(([path, hash]) => ['assets/' + path, hash] as [string, string])
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const latestSharedDigest = createHash('sha256').update(JSON.stringify(latestShared)).digest('hex');
+    if (latestSharedDigest !== prepared.sharedFilesDigest) {
+      throw Object.assign(new Error('发布期间项目共享文件发生变化，请重新发布'), { statusCode: 409 });
+    }
+    const rechecked = selectConfirmedRelease(db, projectId, assetsRootDir);
+    if (JSON.stringify(rechecked.unconfirmed) !== JSON.stringify(prepared.unconfirmed)) {
+      throw Object.assign(new Error('冻结期间草稿已变化，请核对排除清单'), {
+        statusCode: 409,
+        unconfirmed: rechecked.unconfirmed,
+      });
+    }
+
+    const created = runTransaction(db, () => {
+      const currentRev = db.prepare('SELECT review_rev FROM projects WHERE id=?').get(projectId)?.review_rev;
+      if (currentRev !== prepared.projectReviewRev) {
+        throw Object.assign(new Error('冻结期间项目已变更，请重新生成快照'), { statusCode: 409 });
+      }
+
+    const labels = db.prepare('SELECT version_label FROM review_snapshots WHERE project_id=?').all(projectId);
+    const highest = labels.reduce((max, row) => {
+      const match = /^R(\d+)$/i.exec(String(row.version_label));
+      return match && BigInt(match[1]) > max ? BigInt(match[1]) : max;
+    }, 0n);
+    const versionLabel = String(opts.versionLabel ?? '').trim() || `R${highest + 1n}`;
+    const note = String(opts.note ?? '').trim();
+
+    const id = createId('snap');
+    const ts = nowIso();
+    const status = activate ? 'active' : 'candidate';
+    const activatedAt = activate ? ts : null;
+
+    if (activate) {
+      db.prepare(
+        `UPDATE review_snapshots
+         SET status = 'archived'
+         WHERE project_id = ? AND status = 'active'`
+      ).run(projectId);
+    }
+
+    db.prepare(
+      `INSERT INTO review_snapshots
+        (id,project_id,version_label,note,status,manifest_json,diff_summary_json,created_by,created_at,activated_at,
+         requirement_count,page_count,list_diff_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(
+      id, projectId, versionLabel, note, 'candidate', prepared.manifestJson, prepared.fullDiff, createdBy, ts, activatedAt,
+      prepared.requirementCount, prepared.pageCount, prepared.listDiff
+    );
+
+    const linked = db.prepare(
+      `INSERT INTO review_snapshot_files(snapshot_id,path,hash)
+       SELECT ?, j.key, b.hash FROM json_each(?) j JOIN review_content_blobs b ON b.hash=j.value`
+    ).run(id, prepared.refsJson);
+    if (Number(linked.changes) !== prepared.filesSize) {
+      throw Object.assign(new Error('冻结期间资源已被清理，请重新生成快照'), { statusCode: 409 });
+    }
+
+    if (activate) {
+      db.prepare("UPDATE review_snapshots SET status='active' WHERE id=?").run(id);
+    }
+
+    logAudit(db, {
+      projectId,
+      actor: createdBy,
+      action: 'review_snapshot.created',
+      entityType: 'review_snapshot',
+      entityId: id,
+      payload: {
+        versionLabel,
+        status,
+        excludedUnconfirmed: prepared.unconfirmed,
+        requirementCount: prepared.requirementCount,
+        pageCount: prepared.pageCount
+      }
+    });
+
+    if (changelog) {
+      const log = {
+        title: changelog.title?.trim() || versionLabel,
+        content: changelog.notes.trim(),
+        requirementIds: [
+          ...prepared.diffSummary.addedRequirements,
+          ...prepared.diffSummary.changedRequirements,
+          ...prepared.diffSummary.removedRequirements
+        ].map(r => r.id),
+        pageIds: [
+          ...prepared.diffSummary.addedPages,
+          ...prepared.diffSummary.changedPages,
+          ...prepared.diffSummary.removedPages
+        ].map(p => p.id)
+      };
+      db.prepare('INSERT INTO review_release_drafts(snapshot_id,log_json,notify_members) VALUES (?,?,?)')
+        .run(id, JSON.stringify(log), changelog.notifyMembers ? 1 : 0);
+      if (activate) publishReleaseDraft(db, projectId, id, ts);
+    }
+
+    const snapshotRow = db.prepare(`SELECT ${snapshotListColumns} FROM review_snapshots WHERE id=?`).get(id) as unknown as SnapshotListRow;
+    const response: ReviewSnapshotResponse = {
+      snapshot: mapSnapshotListItem(snapshotRow, { ...prepared.diffSummary })
+    };
+
+    // Atomically mark async job succeeded inside the SAME transaction; if ownership was lost
+    // (e.g. another restart already marked it failed), roll back the entire snapshot publish.
+    if (jobId) {
+      const updatedJob = markJobSucceeded(db, jobId, response, '发布快照已完成');
+      if (!updatedJob) {
+        throw Object.assign(new Error('发布任务状态已失效（可能已被中断），已取消提交以避免重复发布'), { statusCode: 409 });
+      }
+    }
+
+    return response;
+    });
+
+    return created;
+  } catch (err) {
+    if (insertedHashes.length > 0) {
+      db.prepare(
+        `DELETE FROM review_content_blobs
+         WHERE hash IN (SELECT value FROM json_each(?))
+           AND NOT EXISTS (SELECT 1 FROM review_snapshot_files f WHERE f.hash = review_content_blobs.hash)`
+      ).run(JSON.stringify(insertedHashes));
+    }
+    throw err;
+  }
+}
+
 export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir: string): void {
   initializeMilestonePackages(app.db, assetsRootDir);
-  app.get<{Params: {id: string}}>('/api/projects/:id/snapshots/preflight', async (request, reply) => {
+
+  // Path 1: Preflight (offloaded to Worker thread — zero event-loop blocking)
+  app.get<{ Params: { id: string } }>('/api/projects/:id/snapshots/preflight', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({error:'Project not found'});
-    const {unconfirmed} = selectConfirmedRelease(app.db, project.id, assetsRootDir);
-    return {unconfirmed};
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    try {
+      return await runSnapshotWorker<{ unconfirmed: unknown[] }>(app.db, {
+        op: 'preflight',
+        projectId: project.id,
+        assetsRootDir,
+      });
+    } catch (error) {
+      return sendWorkerError(reply, error);
+    }
   });
 
   // 1. List immutable review snapshots (omit heavy manifest_json)
   app.get<{ Params: { id: string } }>('/api/projects/:id/snapshots', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
-    if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
-    }
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
 
     const rows = app.db
       .prepare(
@@ -82,117 +272,31 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
     } satisfies ReviewSnapshotsListResponse;
   });
 
-  // 2. Auto-changelog suggestions (compare live requirements & pages vs active snapshot)
+  // Path 2: Auto-changelog suggestions (offloaded to Worker thread — zero event-loop blocking)
   app.get<{ Params: { id: string } }>(
     '/api/projects/:id/snapshots/changelog-suggestions',
     async (request, reply) => {
       const project = resolveProject(app.db, request.params.id);
-      if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
-      }
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
 
-      const activeRow = app.db
-        .prepare(
-          `SELECT id, version_label, manifest_json FROM review_snapshots
-           WHERE project_id = ? AND status = 'active'
-           ORDER BY activated_at DESC, created_at DESC
-           LIMIT 1`
-        )
-        .get(project.id) as Pick<SnapshotRow, 'id' | 'version_label' | 'manifest_json'> | undefined;
-
-      const {manifest: currentManifest, milestones} = selectConfirmedRelease(app.db, project.id, assetsRootDir);
-      const endpoints = app.db.prepare('SELECT id, name FROM endpoints WHERE project_id=?').all(project.id);
-      const {catalog} = prepareReviewContent(app, project, currentManifest, milestones, assetsRootDir);
-      currentManifest.endpointStyleHashes = endpointStyleHashes(catalog);
-      const prevManifest = activeRow
-        ? safeParseJson<SnapshotManifest | null>(activeRow.manifest_json, null)
-        : null;
-
-      const diff = diffManifests(
-        currentManifest,
-        prevManifest,
-        activeRow ? { id: activeRow.id, versionLabel: activeRow.version_label } : null
-      );
-
-      const today = nowIso().slice(0, 10);
-      const suggestedTitle = activeRow
-        ? `基于 ${activeRow.version_label} 的评审更新（${today}）`
-        : `${project.name} 评审发布说明（${today}）`;
-
-      const lines: string[] = [];
-      if (diff.changedEndpointStyles?.length) {
-        lines.push('### 端主题或界面库运行时更新');
-        for (const id of diff.changedEndpointStyles) lines.push('- ' + (endpoints.find(ep => ep.id === id)?.name ?? id));
+      try {
+        return await runSnapshotWorker<ChangelogSuggestionsResponse>(app.db, {
+          op: 'changelog',
+          projectId: project.id,
+          assetsRootDir,
+        });
+      } catch (error) {
+        return sendWorkerError(reply, error);
       }
-      if (diff.sharedAssetsChanged) lines.push('### 共享资源更新','- 本次快照的项目共享资源有变更。');
-      if (diff.addedRequirements.length > 0) {
-        lines.push('### 新增需求');
-        for (const r of diff.addedRequirements) {
-          lines.push(`- [${r.code}] ${r.title}${r.confirmedVersion > 0 ? ` (v${r.confirmedVersion})` : ''}`);
-        }
-      }
-      if (diff.changedRequirements.length > 0) {
-        lines.push('### 更新需求');
-        for (const r of diff.changedRequirements) {
-          const verTag =
-            r.previousVersion !== undefined && r.previousVersion !== r.confirmedVersion
-              ? ` (v${r.previousVersion} → v${r.confirmedVersion})`
-              : '';
-          lines.push(`- [${r.code}] ${r.title}${verTag}`);
-        }
-      }
-      if (diff.removedRequirements.length > 0) {
-        lines.push('### 移除需求');
-        for (const r of diff.removedRequirements) {
-          lines.push(`- [${r.code}] ${r.title}`);
-        }
-      }
-      if (diff.addedPages.length > 0) {
-        lines.push('### 新增页面');
-        for (const p of diff.addedPages) {
-          lines.push(`- [${p.code}] ${p.title}${p.confirmedVersion > 0 ? ` (v${p.confirmedVersion})` : ''}`);
-        }
-      }
-      if (diff.changedPages.length > 0) {
-        lines.push('### 更新页面');
-        for (const p of diff.changedPages) {
-          const verTag =
-            p.previousVersion !== undefined && p.previousVersion !== p.confirmedVersion
-              ? ` (v${p.previousVersion} → v${p.confirmedVersion})`
-              : '';
-          const relTag = p.relationsOnly ? '（改版要点 / 跳转规则 / 页面通知调整）' : '';
-          lines.push(`- [${p.code}] ${p.title}${verTag}${relTag}${p.placementChanges?.length ? '（' + p.placementChanges.join('、') + '）' : ''}`);
-        }
-      }
-      if (diff.removedPages.length > 0) {
-        lines.push('### 移除页面');
-        for (const p of diff.removedPages) {
-          lines.push(`- [${p.code}] ${p.title}`);
-        }
-      }
-
-      for (const page of diff.incomparablePages ?? []) {
-        lines.push(`- [${currentManifest.pages.find(p => p.id === page.id)?.code ?? page.id}] 无法比较（${page.fields.join('、')}）`);
-      }
-
-      const suggestedContent =
-        lines.length > 0
-          ? lines.join('\n')
-          : activeRow
-            ? `相较当前生效快照（${activeRow.version_label}），暂无需求或页面变更。`
-            : '当前项目暂无需求或页面记录。';
-
-      return {
-        suggestedTitle,
-        suggestedContent,
-        diff
-      } satisfies ChangelogSuggestionsResponse;
     }
   );
 
-  // 3. Create (freeze) a new immutable review snapshot
+  // Path 3: Create (freeze) a new immutable review snapshot
+  // Supports both async mode (?async=1 or body.async=true -> 202 + job) and legacy sync response (201 + snapshot),
+  // both executing heavy scan/hash/validation off the main event loop via worker_threads.
   app.post<{
     Params: { id: string };
+    Querystring: { async?: string };
     Body: {
       versionLabel?: string;
       note?: string;
@@ -200,12 +304,11 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
       acknowledgeUnconfirmed?: boolean;
       publishChangelog?: { title?: string; notes: string; notifyMembers?: boolean };
       createdBy?: string;
+      async?: boolean;
     };
   }>('/api/projects/:id/snapshots', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
-    if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
-    }
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
 
     const body = request.body ?? {};
     const changelog = body.publishChangelog;
@@ -214,179 +317,182 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
       || (changelog.notifyMembers !== undefined && typeof changelog.notifyMembers !== 'boolean'))) {
       return reply.code(400).send({ error: '发布日志需要非空 notes 和有效的 title、notifyMembers' });
     }
-    const inserted = new Set<string>();
-    try {
-      const prevActive = app.db
-        .prepare(
-          `SELECT id, version_label, manifest_json FROM review_snapshots
-             WHERE project_id = ? AND status = 'active'
-             ORDER BY activated_at DESC, created_at DESC
-             LIMIT 1`
+
+    const actorInfo = resolveReviewActor(app.db, request, project.id);
+    const createdBy = workbenchActor(request, String(body.createdBy ?? '').trim() || actorInfo.actor);
+    const activate = body.activate === true;
+    const acknowledgeUnconfirmed = body.acknowledgeUnconfirmed === true;
+    const asyncMode = request.query?.async === '1' || request.query?.async === 'true' || body.async === true;
+
+    if (asyncMode) {
+      const payloadHash = createHash('sha256')
+        .update(
+          JSON.stringify({
+            versionLabel: String(body.versionLabel ?? '').trim(),
+            note: String(body.note ?? '').trim(),
+            activate,
+            acknowledgeUnconfirmed,
+            changelog: changelog ?? null,
+          })
         )
-        .get(project.id) as Pick<SnapshotRow, 'id' | 'version_label' | 'manifest_json'> | undefined;
-
-      const {manifest: currentManifest, milestones, unconfirmed} = selectConfirmedRelease(app.db, project.id, assetsRootDir);
-      if (unconfirmed.length && body.acknowledgeUnconfirmed !== true) {
-        return reply.code(409).send({code:'unconfirmed_changes', error:'存在未定稿改动，请核对排除清单', unconfirmed});
-      }
-      if (unconfirmed.some(item => item.reason === 'milestone_missing' || item.reason === 'package_unavailable')) {
-        return reply.code(409).send({code:'milestone_unavailable', error:'无法还原定稿，请重新核对并定稿', unconfirmed});
-      }
-      const prevManifest = prevActive
-        ? safeParseJson<SnapshotManifest | null>(prevActive.manifest_json, null)
-        : null;
-
-      const { catalog, files, emptyPageCodes, sharedPaths, verifySharedFiles } = prepareReviewContent(app, project, currentManifest, milestones, assetsRootDir, inserted);
-      if (body.activate === true && emptyPageCodes.length) throw new EmptyReleasePages(emptyPageCodes);
-      currentManifest.endpointStyleHashes = endpointStyleHashes(catalog);
-      const manifestJson = JSON.stringify({ ...currentManifest, confirmedOnly:true, catalog, sharedPaths });
-      const refsJson = JSON.stringify(Object.fromEntries(files));
-      const diffSummary = diffManifests(currentManifest, prevManifest,
-        prevActive ? { id: prevActive.id, versionLabel: prevActive.version_label } : null);
-      const fullDiff = JSON.stringify({...diffSummary, excludedUnconfirmed:unconfirmed});
-      const listDiff = JSON.stringify({...snapshotListDiff({ ...diffSummary }), excludedUnconfirmed:unconfirmed});
-      const checkRevision = () => {
-        if (app.db.prepare('SELECT review_rev FROM projects WHERE id=?').get(project.id)?.review_rev !== project.review_rev) {
-          throw Object.assign(new Error('冻结期间项目已变更，请重新生成快照'), { statusCode: 409 });
+        .digest('hex');
+      const active = getActiveJobWithHash(app.db, project.id, 'snapshot_publish');
+      if (active) {
+        if (active.payloadHash === payloadHash) {
+          return reply.code(202).send({ job: active.job, reused: true });
         }
-      };
-      checkRevision();
-      const verified = selectConfirmedRelease(app.db, project.id, assetsRootDir);
-      if (JSON.stringify(verified.unconfirmed) !== JSON.stringify(unconfirmed)) {
-        throw Object.assign(new Error('冻结期间草稿已变化，请核对排除清单'), {statusCode:409, unconfirmed:verified.unconfirmed});
-      }
-      verifySharedFiles();
-      const created = runTransaction(app.db, () => {
-        checkRevision();
-        const labels = app.db.prepare('SELECT version_label FROM review_snapshots WHERE project_id=?').all(project.id);
-        const highest = labels.reduce((max, row) => {
-          const match = /^R(\d+)$/i.exec(String(row.version_label));
-          return match && BigInt(match[1]) > max ? BigInt(match[1]) : max;
-        }, 0n);
-        const versionLabel = String(body.versionLabel ?? '').trim() || `R${highest + 1n}`;
-        const note = String(body.note ?? '').trim();
-        const activate = body.activate === true;
-
-        const actorInfo = resolveReviewActor(app.db, request, project.id);
-        const createdBy = workbenchActor(request, String(body.createdBy ?? '').trim() || actorInfo.actor);
-
-        const id = createId('snap');
-        const ts = nowIso();
-        const status = activate ? 'active' : 'candidate';
-        const activatedAt = activate ? ts : null;
-
-        if (activate) {
-          app.db
-            .prepare(
-              `UPDATE review_snapshots
-                   SET status = 'archived'
-                   WHERE project_id = ? AND status = 'active'`
-            )
-            .run(project.id);
-        }
-
-        app.db.prepare(`INSERT INTO review_snapshots
-          (id,project_id,version_label,note,status,manifest_json,diff_summary_json,created_by,created_at,activated_at,
-           requirement_count,page_count,list_diff_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-          .run(id, project.id, versionLabel, note, 'candidate', manifestJson, fullDiff, createdBy, ts, activatedAt,
-            currentManifest.requirements.length, currentManifest.pages.length, listDiff);
-        const linked = app.db.prepare(`INSERT INTO review_snapshot_files(snapshot_id,path,hash)
-          SELECT ?, j.key, b.hash FROM json_each(?) j JOIN review_content_blobs b ON b.hash=j.value`).run(id, refsJson);
-        if (Number(linked.changes) !== files.size) {
-          throw Object.assign(new Error('冻结期间资源已被清理，请重新生成快照'), { statusCode: 409 });
-        }
-        if (activate) {
-          app.db.prepare("UPDATE review_snapshots SET status='active' WHERE id=?").run(id);
-        }
-        logAudit(app.db, {
-          projectId: project.id,
-          actor: createdBy,
-          action: 'review_snapshot.created',
-          entityType: 'review_snapshot',
-          entityId: id,
-          payload: {
-            versionLabel,
-            status,
-            excludedUnconfirmed: unconfirmed,
-            requirementCount: currentManifest.requirements.length,
-            pageCount: currentManifest.pages.length
-          }
+        return reply.code(409).send({
+          code: 'publish_in_progress',
+          error: '当前项目已有另一个进行中的发布任务，请等待其完成后再提交不同配置',
+          activeJobId: active.job.id,
         });
-
-        if (changelog) {
-          const log = { title: changelog.title?.trim() || versionLabel, content: changelog.notes.trim(),
-            requirementIds: [...diffSummary.addedRequirements, ...diffSummary.changedRequirements, ...diffSummary.removedRequirements].map(r => r.id),
-            pageIds: [...diffSummary.addedPages, ...diffSummary.changedPages, ...diffSummary.removedPages].map(p => p.id) };
-          app.db.prepare('INSERT INTO review_release_drafts(snapshot_id,log_json,notify_members) VALUES (?,?,?)')
-            .run(id, JSON.stringify(log), changelog.notifyMembers ? 1 : 0);
-          if (activate) publishReleaseDraft(app.db, project.id, id, ts);
-        }
-        const snapshot = app.db.prepare(`SELECT ${snapshotListColumns} FROM review_snapshots WHERE id=?`).get(id) as unknown as SnapshotListRow;
-        return snapshot;
+      }
+      const job = createAsyncJob(app.db, {
+        projectId: project.id,
+        kind: 'snapshot_publish',
+        stageLabel: '准备发布快照',
+        payloadHash,
+        payload: { versionLabel: body.versionLabel ?? '', activate },
+        createdBy,
       });
-      return reply.code(201).send({
-        snapshot: mapSnapshotListItem(created, { ...diffSummary })
-      } satisfies ReviewSnapshotResponse);
+
+      // Detach background worker execution; main thread returns 202 immediately.
+      void (async () => {
+        try {
+          markJobRunning(app.db, job.id, 10, '启动后台打包线程');
+          const prepared = await runSnapshotWorker<PreparedPublishResult>(
+            app.db,
+            {
+              op: 'prepare_publish',
+              projectId: project.id,
+              assetsRootDir,
+              activate,
+              acknowledgeUnconfirmed,
+            },
+            (pct, stage) => {
+              try {
+                markJobRunning(app.db, job.id, pct, stage);
+              } catch {
+                // ignore if db closed
+              }
+            }
+          );
+          commitPreparedSnapshot(app.db, assetsRootDir, {
+            projectId: project.id,
+            prepared,
+            versionLabel: body.versionLabel,
+            note: body.note,
+            activate,
+            createdBy,
+            changelog,
+            jobId: job.id,
+          });
+        } catch (err) {
+          try {
+            if (err instanceof SnapshotWorkerError) {
+              markJobFailed(app.db, job.id, {
+                code: err.code ?? (err.statusCode === 409 ? 'release_conflict' : 'publish_failed'),
+                message: err.message,
+                details: err.unconfirmed ? { unconfirmed: err.unconfirmed } : err.pageCodes ? { pageCodes: err.pageCodes } : undefined,
+              });
+            } else if (err instanceof Error) {
+              markJobFailed(app.db, job.id, {
+                code: (err as { statusCode?: number }).statusCode === 409 ? 'release_conflict' : 'publish_failed',
+                message: err.message,
+              });
+            } else {
+              markJobFailed(app.db, job.id, { code: 'publish_failed', message: String(err) });
+            }
+          } catch {
+            // ignore if db closed
+          }
+        }
+      })();
+
+      return reply.code(202).send({ job });
+    }
+
+    try {
+      const prepared = await runSnapshotWorker<PreparedPublishResult>(app.db, {
+        op: 'prepare_publish',
+        projectId: project.id,
+        assetsRootDir,
+        activate,
+        acknowledgeUnconfirmed,
+      });
+      const response = commitPreparedSnapshot(app.db, assetsRootDir, {
+        projectId: project.id,
+        prepared,
+        versionLabel: body.versionLabel,
+        note: body.note,
+        activate,
+        createdBy,
+        changelog,
+      });
+      return reply.code(201).send(response);
     } catch (error) {
-      // Reclaim only blobs introduced by this capture and still unreferenced after rollback.
-      if (inserted.size) app.db.prepare(`DELETE FROM review_content_blobs WHERE hash IN (SELECT value FROM json_each(?))
-        AND NOT EXISTS (SELECT 1 FROM review_snapshot_files f WHERE f.hash=review_content_blobs.hash)`)
-        .run(JSON.stringify([...inserted]));
-      if (error instanceof Error && 'unconfirmed' in error) return reply.code(409).send({code:'unconfirmed_changes', error:error.message, unconfirmed:error.unconfirmed});
-      if (error instanceof EmptyReleasePages) return reply.code(409).send(error.response());
-      if (error instanceof RetiredPageDependency) return reply.code(409).send({code:'retired_page_dependency',error:error.message});
-      // Release conflicts carry a message the publisher can act on (re-confirm, publish again).
-      if (error instanceof Error && (error as { statusCode?: number }).statusCode === 409) return reply.code(409).send({error:error.message});
-      throw error;
+      return sendWorkerError(reply, error);
     }
   });
 
-  // 4. Activate / 1-click rollback to a snapshot
-  app.post<{ Params: { id: string; snapId: string }; Body: {acknowledgeUnconfirmed?: boolean} }>(
+  // Path 4: Activate / 1-click rollback to a snapshot (heavy candidate scan offloaded to Worker)
+  app.post<{ Params: { id: string; snapId: string }; Body: { acknowledgeUnconfirmed?: boolean } }>(
     '/api/projects/:id/snapshots/:snapId/activate',
     async (request, reply) => {
       const project = resolveProject(app.db, request.params.id);
-      if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
+
+      const acknowledgeUnconfirmed = request.body?.acknowledgeUnconfirmed === true;
+      let checked: ActivateCheckResult;
+      try {
+        checked = await runSnapshotWorker<ActivateCheckResult>(app.db, {
+          op: 'activate_check',
+          projectId: project.id,
+          snapId: request.params.snapId,
+          assetsRootDir,
+          acknowledgeUnconfirmed,
+        });
+      } catch (error) {
+        return sendWorkerError(reply, error);
+      }
+
+      if (checked.emptyPageCodes.length) {
+        return reply.code(409).send(new EmptyReleasePages(checked.emptyPageCodes).response());
+      }
+      if (checked.invalidAssetPath) {
+        return reply.code(409).send({ error: '旧快照含不在发布范围的页面资源，请迁移依赖并重新冻结：' + checked.invalidAssetPath });
       }
 
       return runTransaction(app.db, () => {
+        const liveProject = app.db
+          .prepare('SELECT id, review_rev FROM projects WHERE id = ? AND deleted_at IS NULL')
+          .get(project.id) as { id: string; review_rev: unknown } | undefined;
+        if (!liveProject) return reply.code(404).send({ error: 'Project not found' });
+        if (liveProject.review_rev !== checked.projectReviewRev) {
+          return reply.code(409).send({ error: '激活期间项目已变更，请重新预检后再激活' });
+        }
+
         const existing = app.db
           .prepare('SELECT * FROM review_snapshots WHERE id = ? AND project_id = ?')
           .get(request.params.snapId, project.id) as unknown as SnapshotRow | undefined;
-        if (!existing) {
-          return reply.code(404).send({ error: 'Snapshot not found' });
+        if (!existing) return reply.code(404).send({ error: 'Snapshot not found' });
+        if (existing.status !== checked.snapshotStatus) {
+          return reply.code(409).send({ error: '快照状态在激活前已发生变化，请刷新后重试' });
         }
 
         const ts = nowIso();
         const manifest = safeParseJson<Partial<SnapshotManifest> & { catalog?: unknown; confirmedOnly?: boolean }>(existing.manifest_json, {});
-        if (existing.status === 'candidate') {
-          if (!manifest.confirmedOnly) return reply.code(409).send({error:'旧候选快照未按定稿冻结，请重新生成快照'});
-          const {unconfirmed} = selectConfirmedRelease(app.db, project.id, assetsRootDir);
-          if (unconfirmed.length && request.body?.acknowledgeUnconfirmed !== true) {
-            return reply.code(409).send({code:'unconfirmed_changes', error:'存在未定稿改动，请核对排除清单', unconfirmed});
-          }
-          if (unconfirmed.length) {
-            const frozen = safeParseJson<{excludedUnconfirmed?: typeof unconfirmed}>(existing.list_diff_json ?? '{}', {});
-            const excluded = [...new Map([...(frozen.excludedUnconfirmed ?? []), ...unconfirmed].map(item => [item.id,item])).values()];
-            app.db.prepare(`UPDATE review_snapshots SET list_diff_json=json_set(COALESCE(list_diff_json,'{}'),'$.excludedUnconfirmed',json(?)),
-              diff_summary_json=json_set(diff_summary_json,'$.excludedUnconfirmed',json(?)) WHERE id=?`)
-              .run(JSON.stringify(excluded), JSON.stringify(excluded), existing.id);
-          }
+        if (existing.status === 'candidate' && checked.unconfirmed.length) {
+          const frozen = safeParseJson<{ excludedUnconfirmed?: typeof checked.unconfirmed }>(existing.list_diff_json ?? '{}', {});
+          const excluded = [...new Map([...(frozen.excludedUnconfirmed ?? []), ...checked.unconfirmed].map(item => [item.id, item])).values()];
+          app.db.prepare(
+            `UPDATE review_snapshots
+             SET list_diff_json=json_set(COALESCE(list_diff_json,'{}'),'$.excludedUnconfirmed',json(?)),
+                 diff_summary_json=json_set(diff_summary_json,'$.excludedUnconfirmed',json(?))
+             WHERE id=?`
+          ).run(JSON.stringify(excluded), JSON.stringify(excluded), existing.id);
         }
-        if (!manifest.catalog && existing.status !== 'active') {
-          return reply.code(409).send({ error: '此旧快照只有清单，未保存完整分屏和资源，无法完整回切' });
-        }
-        if (existing.status !== 'active') {
-          const missing = emptyFrozenPageCodes(app.db, existing.id, manifest.pages ?? []);
-          if (missing.length) return reply.code(409).send(new EmptyReleasePages(missing).response());
-          const pageIds = new Set(manifest.pages?.map(p => p.id));
-          const files = app.db.prepare("SELECT path FROM review_snapshot_files WHERE snapshot_id=? AND path LIKE 'assets/pages/%'").iterate(existing.id);
-          for (const file of files) {
-            const path = String(file.path);
-            if (!pageIds.has(path.split('/')[2])) return reply.code(409).send({ error: '旧快照含不在发布范围的页面资源，请迁移依赖并重新冻结：' + path });
-          }
-        }
+
         app.db
           .prepare(
             `UPDATE review_snapshots
@@ -433,16 +539,12 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
     '/api/projects/:id/snapshots/:snapId',
     async (request, reply) => {
       const project = resolveProject(app.db, request.params.id);
-      if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
-      }
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
 
       const existing = app.db
         .prepare('SELECT * FROM review_snapshots WHERE id = ? AND project_id = ?')
         .get(request.params.snapId, project.id) as unknown as SnapshotRow | undefined;
-      if (!existing) {
-        return reply.code(404).send({ error: 'Snapshot not found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'Snapshot not found' });
 
       if (existing.status === 'active') {
         return reply.code(400).send({ error: 'Cannot delete currently active snapshot' });

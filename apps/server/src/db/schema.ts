@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { runSchemaMigrations } from './migrations.js';
 import { backfillSnapshotSummaries } from './snapshot-summaries.js';
 import { ensureRevisionTriggers } from './revisions.js';
+import { ensurePersimV1Baseline } from './v1-extensions.js';
 
 export { runSchemaMigrations } from './migrations.js';
 
@@ -936,4 +937,5 @@ export function initSchema(db: DatabaseSync): void {
   ensureRevisionTriggers(db);
   ensureWorkbenchStandardsTable(db);
   backfillSnapshotSummaries(db);
+  ensurePersimV1Baseline(db);
 }

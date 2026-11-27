@@ -18,6 +18,7 @@ import {
   listTables,
   openDatabase
 } from './db/connection.js';
+import { verifyPersimDatabaseBeforeWrite } from './db/v1-extensions.js';
 import { initSchema } from './db/schema.js';
 import { seedDemoIfEmpty } from './db/seed.js';
 import { registerAnnotationRoutes } from './modules/annotations/routes.js';
@@ -59,6 +60,7 @@ import {
 import { isPageFolderPath, mayReadLivePageFile, resolveReviewActor } from './modules/review/auth.js';
 import { registerReviewRoutes } from './modules/review/routes.js';
 import { registerVersionRoutes } from './modules/versions/routes.js';
+import { registerAsyncJobRoutes } from './modules/jobs/service.js';
 import { registerSearchRoutes } from './modules/search/routes.js';
 import { registerSystemRoutes } from './modules/system/routes.js';
 import { registerTodoRoutes } from './modules/todos/routes.js';
@@ -148,6 +150,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
     domainProvisioningDeps
   } = options;
 
+  verifyPersimDatabaseBeforeWrite(dbPath);
   const db = openDatabase(dbPath);
   initSchema(db);
   const assetsRootDir = resolveAssetsRootDir(dbPath);
@@ -246,6 +249,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   await registerAnnotationRoutes(app);
   await registerReviewRoutes(app, { dbPath, requireAuth });
   await registerVersionRoutes(app);
+  registerAsyncJobRoutes(app);
 
   // Serve deduplicated static project assets (CSS/JS/images referenced by prototypes)
   const ASSET_MIME: Record<string, string> = {

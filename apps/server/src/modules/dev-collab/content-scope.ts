@@ -18,12 +18,13 @@ export function workOrderInScope(db: DatabaseSync, scope: AgentContentScope, wo:
 }) {
   const allowed = scope.allowedRequirementIds;
   if (!allowed) return true;
-  if (!wo.requirement_id && !wo.page_id) return false;
   if (wo.requirement_id && !allowed.has(wo.requirement_id)) return false;
   if (wo.page_id && !pageInScope(db, scope, wo.page_id)) return false;
   try {
     const reqs: unknown = JSON.parse(wo.linked_requirement_ids_json || '[]');
     const pages: unknown = JSON.parse(wo.linked_page_ids_json || '[]');
+    if (!Array.isArray(reqs) || !Array.isArray(pages)) return false;
+    if (!wo.requirement_id && !wo.page_id && reqs.length === 0 && pages.length === 0) return false;
     const pipeline = JSON.parse(wo.pipeline_json || '{}');
     if (!pipeline || typeof pipeline !== 'object' || Array.isArray(pipeline)) return false;
     const outputVisible = (kind: unknown, id: unknown) => typeof id === 'string' &&
@@ -33,17 +34,39 @@ export function workOrderInScope(db: DatabaseSync, scope: AgentContentScope, wo:
     const receipt = pipeline.acceptanceReceipt ?? [];
     return Array.isArray(outputs) && outputs.every(o => o && outputVisible(o.type, o.id)) &&
       Array.isArray(receipt) && receipt.every(r => r && outputVisible(r.entityType, r.entityId)) &&
-      Array.isArray(reqs) && reqs.every(id => allowed.has(id)) &&
-      Array.isArray(pages) && pages.every(id => typeof id === 'string' && pageInScope(db, scope, id));
+      reqs.every(id => typeof id === 'string' && allowed.has(id)) &&
+      pages.every(id => typeof id === 'string' && pageInScope(db, scope, id));
   } catch {
     return false;
   }
 }
 
-/** Release prose is indivisible. Every declared reference must be readable. */
+/**
+ * Release prose is indivisible.
+ * Explicit `visibilityScope` takes precedence:
+ * - 'project_all' requires project-wide PRD reading permission (`canReadProjectWide`).
+ * - 'version_scoped' requires explicit snapshotId + versionId AND non-empty readable references (or project-wide).
+ * - Unknown explicit scope values are rejected (fail closed).
+ */
 export function releaseLogInScope(log: Record<string, unknown>, canReadProjectWide: boolean,
   seesRequirement: (id: string) => boolean, seesPage: (id: string) => boolean) {
   if (!log || typeof log !== 'object' || Array.isArray(log)) return false;
+  const scopeMode = typeof log.visibilityScope === 'string' ? log.visibilityScope : null;
+  if (scopeMode !== null) {
+    if (scopeMode === 'project_all') {
+      if (!canReadProjectWide) return false;
+    } else if (scopeMode === 'version_scoped') {
+      if (!log.snapshotId || !log.versionId) return false;
+      const hasRefs =
+        typeof log.requirementId === 'string' ||
+        typeof log.pageId === 'string' ||
+        (Array.isArray(log.requirementIds) && log.requirementIds.length > 0) ||
+        (Array.isArray(log.pageIds) && log.pageIds.length > 0);
+      if (!canReadProjectWide && !hasRefs) return false;
+    } else {
+      return false;
+    }
+  }
   if (log.projectWide === true && !canReadProjectWide) return false;
   function includesAll(single: unknown, list: unknown, sees: (id: string) => boolean) {
     if (single != null && (typeof single !== 'string' || !sees(single))) return false;

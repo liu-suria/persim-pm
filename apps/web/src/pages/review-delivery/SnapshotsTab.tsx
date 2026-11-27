@@ -1,5 +1,5 @@
 import { confirmMessage } from '../../components/ui/feedback';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -98,6 +98,13 @@ export function SnapshotsTab({
   const [syncChangelog, setSyncChangelog] = useState(true);
   const [notifyMembers, setNotifyMembers] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [publishJob, setPublishJob] = useState<{
+    id: string;
+    status: string;
+    progressPct: number;
+    stageLabel: string;
+    collapsed?: boolean;
+  } | null>(null);
   // Releases freeze confirmed content only; this is what the next release would leave out.
   const [unconfirmed, setUnconfirmed] = useState<UnconfirmedReleaseItem[] | null>(null);
   const [showUnconfirmed, setShowUnconfirmed] = useState(false);
@@ -130,9 +137,20 @@ export function SnapshotsTab({
     }
   }, [projectId, onNotify]);
 
+  const mountedRef = useRef(true);
+  const projectRef = useRef(projectId);
+  projectRef.current = projectId;
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setPublishJob(null);
     void loadData();
-  }, [loadData]);
+  }, [loadData, projectId]);
 
   const handleCreateSnapshot = async (e: FormEvent) => {
     e.preventDefault();
@@ -159,7 +177,7 @@ export function SnapshotsTab({
         );
         if (!ok) return;
       }
-      const created = await api.createReviewSnapshot(projectId, {
+      const { job, reused } = await api.createReviewSnapshotAsync(projectId, {
         versionLabel: versionLabel.trim(),
         note: note.trim(),
         activate: activateNow,
@@ -168,8 +186,48 @@ export function SnapshotsTab({
           ? { publishChangelog: { title: versionLabel.trim(), notes: note.trim(), notifyMembers } }
           : {}),
       });
-      setVersionLabel('');
-      setNote('');
+      if (!mountedRef.current || projectRef.current !== projectId) return;
+      setPublishJob({
+        id: job.id,
+        status: job.status,
+        progressPct: job.progressPct,
+        stageLabel: job.stageLabel || '后台打包中',
+      });
+      let current = job;
+      let pollFailures = 0;
+      while (current.status === 'queued' || current.status === 'running') {
+        await new Promise((r) => setTimeout(r, 350));
+        if (!mountedRef.current || projectRef.current !== projectId) return;
+        try {
+          current = await api.getProjectAsyncJob(projectId, job.id);
+          pollFailures = 0;
+        } catch (pollErr) {
+          pollFailures += 1;
+          if (pollFailures >= 3) throw pollErr;
+          continue;
+        }
+        if (!mountedRef.current || projectRef.current !== projectId) return;
+        setPublishJob((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: current.status,
+                progressPct: current.progressPct,
+                stageLabel: current.stageLabel || '后台打包中',
+              }
+            : null
+        );
+      }
+      if (!mountedRef.current || projectRef.current !== projectId) return;
+      if (current.status !== 'succeeded' || !current.result?.snapshot) {
+        throw new Error(current.errorText || '冻结快照失败');
+      }
+      const created = current.result.snapshot;
+      setPublishJob(null);
+      if (!reused) {
+        setVersionLabel('');
+        setNote('');
+      }
       onNotify(
         created.status === 'active'
           ? `已发布 ${created.versionLabel}，并设为当前对外正式版${syncChangelog && note.trim() ? '；更新日志已同步' : ''}`
@@ -178,6 +236,7 @@ export function SnapshotsTab({
       );
       await Promise.all([loadData(), onChanged()]);
     } catch (err) {
+      setPublishJob(null);
       onNotify(err instanceof Error ? err.message : '冻结快照失败', 'error');
     } finally {
       setCreating(false);
@@ -267,6 +326,34 @@ export function SnapshotsTab({
 
   return (
     <div className="space-y-5">
+      {publishJob && (
+        <div className="rounded-xl border border-brand-border bg-brand-soft/60 px-4 py-3 text-xs text-stone-800 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-block w-2 h-2 rounded-full bg-brand shrink-0" />
+              <span className="font-semibold text-stone-900 truncate">
+                后台打包发布中：{publishJob.stageLabel}
+              </span>
+              <span className="text-stone-500 ui-num shrink-0">{publishJob.progressPct}%</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPublishJob((prev) => (prev ? { ...prev, collapsed: !prev.collapsed } : null))}
+              className="text-[11px] font-medium text-brand-ink hover:underline cursor-pointer shrink-0"
+            >
+              {publishJob.collapsed ? '展开进度' : '收起'}
+            </button>
+          </div>
+          {!publishJob.collapsed && (
+            <div className="h-1.5 rounded-full bg-white/90 overflow-hidden">
+              <div
+                className="h-full w-full origin-left bg-brand transition-transform duration-200"
+                style={{ transform: `scaleX(${Math.max(0.05, Math.min(1, publishJob.progressPct / 100))})` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
       {loadError && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-700">
           <div className="flex items-center gap-2">

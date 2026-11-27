@@ -149,6 +149,8 @@
   "PATCH /api/projects/:id/flow-rules/:ruleId -> flow-rules-edit [admin,pm,designer]",
   "GET /api/projects/:id/guest-links -> share-management [admin,pm]",
   "POST /api/projects/:id/guest-links -> share-management [admin,pm]",
+  "GET /api/projects/:id/jobs -> (default: workbench)",
+  "GET /api/projects/:id/jobs/:jobId -> (default: workbench)",
   "GET /api/projects/:id/members -> (default: workbench)",
   "POST /api/projects/:id/members -> members-write [admin,pm]",
   "DELETE /api/projects/:id/members/:memberId -> members-write [admin,pm]",

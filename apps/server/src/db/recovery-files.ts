@@ -8,9 +8,12 @@ const roots = ['assets','assets-private'] as const;
 const digest = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 
 function signingKey(dir: string) {
-  const secret = process.env.SURIA_V2_SECRET?.trim();
+  const secret = (process.env.PERSIM_SECRET ?? process.env.SESSION_SECRET ?? process.env.SURIA_V2_SECRET)?.trim();
   if (secret && secret.length >= 16) return secret;
-  return readRootFile(dir, '.suria-v2-secret')?.toString().trim();
+  return (
+    readRootFile(dir, '.persim-secret')?.toString().trim() ||
+    readRootFile(dir, '.suria-v2-secret')?.toString().trim()
+  );
 }
 
 /** Record the recovery inventory in the disposable backup. The signing secret stays in separate custody. */

@@ -10,9 +10,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listRollingBackups, runRestoreDrill } from '../src/db/maintenance.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
+import { resolveRuntimeConfig } from '../src/config/env.js';
+
 const arg = process.argv[2];
-const dbPath = process.env.DB_PATH ?? resolve(here, '..', 'data', 'suria-v2.db');
+const dbPath = resolveRuntimeConfig().dbPath;
 
 let target: string | undefined;
 if (arg) {
