@@ -1,0 +1,19 @@
+# 工程地图与变更所有权
+
+工作树起点为 4203bb8。运行 `node tools/architecture/check.mjs --graph` 可生成 JSON，列出三套产品源码中的每个 TS/TSX 模块，以及静态运行时、纯类型、字面量动态 import、相对模块 URL 依赖。混合导入记作运行时依赖。检查按声明扫描，非字面量、运行时事件、网络、CSS、数据库及工具脚本需结合下表阅读。执行 `npm run architecture:check` 可定位新增或已失效的环内依赖边。
+
+| 变更对象 | 权威来源与消费者 | 独立验收入口 |
+| --- | --- | --- |
+| 项目、需求、页面、工单及生命周期 | server/modules 下对应业务目录拥有写操作。SQLite 保存可编辑数据。工作台通过 HTTP、Agent 通过 MCP 提交操作 | server/tests 领域及跨项目隔离测试 |
+| 状态和字典 | shared/statuses 提供内置键与映射，project-config 保存项目自定义覆盖。工作台与评审页面读取合成结果 | custom-statuses、cascade 测试 |
+| 发布、预览、交付 | review 组装快照与清单，草稿由 drafts 管理，Worker 通过消息传入发布操作。正式访问绑定已激活快照，实时预览另有入口 | 快照历史、发布、回滚与 Worker 测试 |
+| 身份与权限 | auth 管理工作台会话，project-config 管理成员，review 管理访客。请求上下文和 SQLite 授权共同决定项目范围，浏览器缓存按访问者隔离 | route-policy-coverage、登录及评审测试 |
+| DB 和文件 | db/connection 拥有事务与提交后操作。schema、migrations 和 v1-extensions 处理历史结构，备份包含库及配套文件 | 历史数据库升级、恢复演练 |
+| API 与错误 | Fastify 注册 HTTP 端点，shared 中沉淀共用契约。web/lib/api/client 拥有普通 JSON 请求及错误映射。文件、流和条件请求有独立响应语义 | HTTP 注入、错误与 ETag 测试 |
+| 浏览器状态 | workbench-router 和评审 URL 状态拥有导航，编辑器拥有未保存输入。评审缓存依赖项目、身份、版本与 ETag；localStorage 另存视图偏好 | 前进后退、草稿保护、权限变化、304 |
+| UI 与设计 | 通用控件、反馈和布局由 web/components 管理，shared 的令牌供生成的原型等复用。页面拥有局部交互状态与展示策略 | 浏览器工作流及 PR 视觉报告 |
+| 配置 | config/env 解析进程变量和根 .env。CLI、服务启动及嵌入式工厂有不同默认值。PERSIM 与旧变量名受已有部署契约约束 | 配置优先级和启动检查 |
+| 异步与可观测性 | jobs、review Worker、notifications 分别持有任务进度、队列与通知投递。审计持久化，运行日志缓冲与请求 ID 提供诊断 | 队列失败、审计、可见性与重试 |
+| 本地工具与 CI | npm workspaces 按 shared、server、web 构建。Docker 使用编译产物。Playwright 登录与冒烟使用各自的端口和数据库。tools 包含发行、MCP 与 QA 工具 | npm ci、typecheck、test、build、Playwright |
+
+改一个概念时先找拥有状态或规则的模块，再定位所有入口。涉及数据库事务、Cookie、Worker 消息、外部 JSON 或历史文件名时，先固定输入输出及失败路径。并行修改按领域认领，涉及公共契约的变更在任务池中标注上下游；单批负责迁移全部消费者。
