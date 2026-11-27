@@ -6,13 +6,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { hashManagedPassword } from '../auth/routes.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import {
-  buildGuestCookieValue,
-  GUEST_COOKIE_NAME,
-  type GuestLinkRow,
-  isSecureGuestRequest,
-  mapGuestLinkRow
-} from './auth.js';
+import { buildGuestCookieValue, GUEST_COOKIE_NAME, type GuestLinkRow, isSecureGuestRequest, mapGuestLinkRow } from './guest-session.js';
 import { type GuestPageMeta, renderGuestHtmlPage, renderGuestPasscodeBody } from './guest-html.js';
 import { workbenchActor } from '../../utils/actor.js';
 

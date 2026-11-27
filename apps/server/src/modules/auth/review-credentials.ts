@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { sha256 } from '../../utils/ids.js';
 import { verifyMemberCookie } from '../project-config/config-shared.js';
 import { memberRoleEnabled, MEMBER_SCOPE_TYPES, resolveProjectRolePermissions } from '../project-config/permissions.js';
-import { verifyGuestCookie } from '../review/auth.js';
+import { verifyGuestCookie } from '../review/guest-session.js';
 
 export function initReviewCredentials(db: DatabaseSync) {
   if (!db.prepare('PRAGMA table_info(project_members)').all().some(col => col.name === 'session_version')) {

@@ -41,7 +41,7 @@ import {
   parseScopeIdsJson,
   resolveProjectRolePermissions
 } from '../project-config/permissions.js';
-import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/auth.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/guest-session.js';
 import { workbenchActor } from '../../utils/actor.js';
 
 const DEFAULT_PREVIEW_URL_TEMPLATE = '{workbenchUrl}/preview/{slug}';

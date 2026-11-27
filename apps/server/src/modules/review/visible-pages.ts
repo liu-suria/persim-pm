@@ -2,7 +2,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import { requestHost, requestOrigin } from '../../utils/request-origin.js';
 import { isWorkbenchHost, resolveReviewSiteProject } from '../isolation/host-guard.js';
-import { GUEST_COOKIE_NAME, resolveReviewActor, verifyGuestCookie } from './auth.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
+import { resolveReviewActor } from './auth.js';
 import { snapshotRows } from './snapshot-rows.js';
 import { activeReviewSnapshot, type Snapshot } from './snapshot-content.js';
 

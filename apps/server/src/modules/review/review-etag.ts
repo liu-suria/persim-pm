@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { FrozenCatalog } from './snapshot-content.js';
-import type { EnrichedMemberPermissions, GuestSessionPayload } from './auth.js';
+import type { GuestSessionPayload } from './guest-session.js';
+import type { EnrichedMemberPermissions } from './auth.js';
 
 export interface ReviewDataEtagOptions {
   lite?: boolean;

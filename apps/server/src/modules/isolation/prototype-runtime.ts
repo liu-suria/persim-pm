@@ -14,14 +14,8 @@ import {
   rewritePrototypeAssetUrls,
   type PrototypeBootstrap
 } from '@persim/shared';
-import {
-  confirmedLivePageFile,
-  GUEST_COOKIE_NAME,
-  isPageFolderPath,
-  memberRoleMayViewDrafts,
-  resolveReviewActor,
-  verifyGuestCookie
-} from '../review/auth.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/guest-session.js';
+import { confirmedLivePageFile, isPageFolderPath, memberRoleMayViewDrafts, resolveReviewActor } from '../review/auth.js';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import {
   normalizeScopeType,

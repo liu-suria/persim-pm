@@ -5,14 +5,8 @@ import type { FastifyInstance } from 'fastify';
 import { snapshotRows } from './snapshot-rows.js';
 import { activeReviewSnapshot, snapshotDocument, snapshotFile, pinAssetUrls } from './snapshot-content.js';
 import { resolveReviewSiteProject } from '../isolation/host-guard.js';
-import {
-  canViewUnconfirmedDrafts,
-  GUEST_COOKIE_NAME,
-  confirmedLivePageFile,
-  isMainEntryFile,
-  resolveReviewActor,
-  verifyGuestCookie
-} from './auth.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
+import { canViewUnconfirmedDrafts, confirmedLivePageFile, isMainEntryFile, resolveReviewActor } from './auth.js';
 import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-content.js';
 import { previewBootstrap, sendPrototypeHtml } from '../isolation/prototype-runtime.js';
 import { endpointRenderCss, endpointRuntimeJs, fillPageIdentity, frozenPageIdentity, withLibraryRuntime } from '../ui-library/render.js';
