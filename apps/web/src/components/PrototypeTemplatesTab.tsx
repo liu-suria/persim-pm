@@ -1,7 +1,7 @@
 import { confirmMessage } from './ui/feedback';
 import { IsolatedPrototypeFrame } from './IsolatedPrototypeFrame';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, LayoutTemplate, Loader2, Plus, Save, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Code2, Eye, LayoutTemplate, Loader2, Plus, Save, Trash2, X } from 'lucide-react';
 import { api, type PrototypeTemplateItem } from '../lib/api';
 import { Button } from './ui/Button';
 
@@ -30,6 +30,7 @@ export function PrototypeTemplatesTab({
   const [industryFilter, setIndustryFilter] = useState('all');
   const [selectedId, setSelectedId] = useState<string>('');
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [showSourceCode, setShowSourceCode] = useState(false);
 
   // Editor state
   const [name, setName] = useState('');
@@ -336,17 +337,42 @@ export function PrototypeTemplatesTab({
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-xs font-semibold text-stone-700">
-              固化 HTML + CSS 骨架模板（支持 {'{{BRAND_COLOR}}'} / {'{{ENDPOINT_NAME}}'} / {'{{PAGE_TITLE}}'} 变量）
-            </label>
-            <textarea
-              rows={10}
-              value={skeletonHtml}
-              onChange={(e) => setSkeletonHtml(e.target.value)}
-              className="w-full rounded-xl border border-line bg-canvas/40 p-3 font-mono text-[11px] leading-relaxed focus:bg-white focus:border-brand focus:outline-none"
-            />
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-stone-700">实时视觉骨架预览（所见即所得）</span>
+              <button
+                type="button"
+                onClick={() => setShowSourceCode(v => !v)}
+                className="inline-flex items-center gap-1 text-[11px] text-stone-500 hover:text-stone-800"
+              >
+                <Code2 className="w-3.5 h-3.5" />
+                <span>展开骨架源码 HTML/CSS（开发者高级选项，产品经理无需修改）</span>
+                {showSourceCode ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+            <div className={`rounded-xl border border-line bg-canvas overflow-hidden ${endpointKind === 'miniprogram' || endpointKind === 'mobile' ? 'flex justify-center p-3' : ''}`}>
+              <IsolatedPrototypeFrame
+                title="行业模板预览"
+                srcDoc={previewHtmlRendered}
+                className={`block bg-white ${endpointKind === 'miniprogram' || endpointKind === 'mobile' ? 'w-[390px] rounded-lg border border-line' : 'w-full'}`}
+                style={{ height: 300 }}
+              />
+            </div>
           </div>
+
+          {showSourceCode && (
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-stone-700">
+                固化 HTML + CSS 骨架模板（支持 {'{{BRAND_COLOR}}'} / {'{{ENDPOINT_NAME}}'} / {'{{PAGE_TITLE}}'} 变量）
+              </label>
+              <textarea
+                rows={10}
+                value={skeletonHtml}
+                onChange={(e) => setSkeletonHtml(e.target.value)}
+                className="w-full rounded-xl border border-line bg-canvas/40 p-3 font-mono text-[11px] leading-relaxed focus:bg-white focus:border-brand focus:outline-none"
+              />
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2 border-t border-line/80">
             {isCreating && (

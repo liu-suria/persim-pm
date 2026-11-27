@@ -1,7 +1,7 @@
 import { useConfigAccess } from '../../components/workbench-access';
 import { navigateChoices } from '../../components/ui/choice-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileUp, History, LayoutTemplate, Loader2, Plus, Rocket, Undo2 } from 'lucide-react';
+import { Download, FileUp, History, LayoutTemplate, Loader2, Plus, Rocket, Sparkles, Undo2, Zap } from 'lucide-react';
 import type {
   ProjectSummary,
   UiLibraryDetailResponse,
@@ -53,6 +53,19 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
   const [showHistory, setShowHistory] = useState(false);
   const [templates, setTemplates] = useState<PrototypeTemplateItem[]>([]);
   const [templateId, setTemplateId] = useState('');
+  const [autopilot, setAutopilot] = useState<Awaited<ReturnType<typeof api.getProjectAutopilotReadiness>> | null>(null);
+
+  const loadAutopilot = useCallback(async () => {
+    try {
+      setAutopilot(await api.getProjectAutopilotReadiness(project.id));
+    } catch {
+      // Non-critical readiness banner
+    }
+  }, [project.id]);
+
+  useEffect(() => {
+    void loadAutopilot();
+  }, [loadAutopilot]);
 
   const loadSummaries = useCallback(async () => {
     try {
@@ -257,10 +270,33 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
       applyDetail(res.detail);
       setDraft(null);
       setSelection(null);
+      void loadAutopilot();
       onNotify(`已发布 v${res.version}${res.resolvedGaps ? `，补齐 ${res.resolvedGaps} 个待补控件` : ''}`, 'success');
     } catch (err) {
       const list = uiLibraryIssues(err);
       onNotify(list.length ? `${err instanceof Error ? err.message : '发布失败'}：${list[0]!.message}` : err instanceof Error ? err.message : '发布失败', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const syncStarter = async () => {
+    if (!endpoint || !library) return;
+    setBusy(true);
+    try {
+      const res = await api.syncUiLibraryStarter(project.id, endpoint.id);
+      applyDetail(res.detail);
+      void loadAutopilot();
+      if (res.totalAdded === 0) {
+        onNotify('标准业务控件与场景页已全部齐备，无需补全', 'info');
+      } else {
+        onNotify(
+          `已补全 ${res.addedComponents.length} 个标准控件、${res.addedScenes.length} 个场景页（不覆盖已有修改），请发布生效`,
+          'success'
+        );
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '补全标准控件失败', 'error');
     } finally {
       setBusy(false);
     }
@@ -315,6 +351,42 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
 
   return (
     <div className="space-y-4">
+      {autopilot && (
+        <div className="rounded-2xl border border-brand-border/80 bg-brand-soft/40 px-4 py-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs">
+              <Zap className="w-4 h-4 text-brand shrink-0" />
+              <span className="font-semibold text-stone-900">AI 自运转协同就绪度：{autopilot.score}%</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                autopilot.level === 'autopilot'
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : autopilot.level === 'assisted'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-stone-100 text-stone-600'
+              }`}>
+                {autopilot.level === 'autopilot' ? '自运转就绪' : autopilot.level === 'assisted' ? '半自动协同' : '待配置'}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[10px] text-stone-600">
+              {autopilot.pillars.map(p => (
+                <span key={p.key} className="px-2 py-0.5 rounded-md bg-white/90 border border-line/70">
+                  {p.title} {p.score}/{p.maxScore}
+                </span>
+              ))}
+            </div>
+          </div>
+          {autopilot.matchedSkillsByStage.prototype.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-600">
+              <span className="text-stone-500">原型阶段自动协同 Skills：</span>
+              {autopilot.matchedSkillsByStage.prototype.slice(0, 6).map(s => (
+                <span key={s.id} className="px-2 py-0.5 rounded-full bg-white border border-brand-border/60 text-brand-ink text-[10px]" title={s.summary}>
+                  {s.title}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {!canEdit && <p className="text-xs text-stone-500">仅管理员、产品经理或设计可修改界面库。</p>}
       <div className="flex flex-wrap gap-2" onKeyDown={navigateChoices} role="tablist" aria-label="选择产品端">
         {summaries.map(s => (
@@ -367,7 +439,9 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
             </Button>
           </div>
           <p className="mt-3 text-[11px] text-stone-400">
-            含 {isMobileKind(endpoint.kind) ? '6 个控件（导航栏、卡片、底部操作栏等）、2 个场景页（列表、详情）' : '9 个控件（页头、筛选栏、数据表格等）、2 个场景页（列表、表单）'}
+            含 {isMobileKind(endpoint.kind)
+              ? '14 个标准控件（导航栏、搜索栏、金刚区、卡片、步进器、图片上传、时间轴、底部栏等）、4 个场景页（首页、列表、详情、表单）'
+              : '18 个标准控件（页头、筛选栏、数据表格、弹窗、抽屉、步骤条、详情网格、文件上传、批量操作、图表卡等）、4 个场景页（列表、表单、详情、看板）'}
           </p>
         </Card>
       ) : (
@@ -378,6 +452,9 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
                 <h2 className="text-sm font-semibold text-stone-900">{library.name}</h2>
                 <p className={`text-[11px] ${library.publishedVersion && !library.draftDirty ? 'text-stone-500' : 'text-amber-700'}`}>{status}</p>
               </div>
+              <Button disabled={!canEdit || busy} icon={Sparkles} onClick={() => void syncStarter()} title="把最新标准业务控件/场景页中本库缺少的项一键补入草稿，不覆盖已有修改">
+                一键补全标准控件
+              </Button>
               <Button disabled={!canEdit} icon={FileUp} onClick={() => setShowImport(true)}>
                 导入
               </Button>

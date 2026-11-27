@@ -30,6 +30,7 @@ import {
   publishLibrary,
   restoreVersionToDraft,
   saveItem,
+  syncStarterKitToLibrary,
   pageUiLibraryStatus,
   setGapStatus,
   updateLibraryMeta,
@@ -190,6 +191,20 @@ export async function registerUiLibraryRoutes(app: FastifyInstance): Promise<voi
       if (!library) return reply.code(404).send({ error: '该端还没有界面库' });
       if (!deleteItem(app.db, library, request.params.code)) return reply.code(404).send({ error: '条目不存在' });
       return { ok: true, library: getLibrary(app.db, ep.id) };
+    }
+  );
+
+  app.post<{ Params: EpParams }>(
+    '/api/projects/:id/endpoints/:epId/ui-library/sync-starter',
+    async (request, reply) => {
+      const ep = resolveEndpoint(request.params, reply);
+      if (!ep) return reply;
+      try {
+        const result = syncStarterKitToLibrary(app.db, ep, workbenchActor(request));
+        return { ...result, detail: detail(ep) };
+      } catch (err) {
+        return sendError(reply, err);
+      }
     }
   );
 

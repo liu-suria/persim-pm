@@ -490,6 +490,49 @@ export function createLibraryFromStarter(
   return { library: getLibrary(db, endpoint.id)!, warnings };
 }
 
+/** Non-destructively adds any missing built-in starter components/scenes into an existing library draft. */
+export function syncStarterKitToLibrary(
+  db: DatabaseSync,
+  endpoint: EndpointRow,
+  actor: string
+): { addedComponents: string[]; addedScenes: string[]; totalAdded: number } {
+  const library = getLibrary(db, endpoint.id);
+  if (!library) throw new UiLibraryError('该端还没有界面库', 404);
+  const existing = new Set(listItems(db, library.id).map(i => i.code));
+  const family = starterFamilyForKind(endpoint.kind);
+  const { components, scenes } = starterItems(family);
+  const missingComponents = components.filter(c => !existing.has(c.code));
+  const missingScenes = scenes.filter(s => !existing.has(s.code));
+  if (missingComponents.length === 0 && missingScenes.length === 0) {
+    return { addedComponents: [], addedScenes: [], totalAdded: 0 };
+  }
+  const maxOrder = (
+    db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM ui_library_items WHERE library_id = ?').get(library.id) as { m: number }
+  ).m;
+  tx(db, () => {
+    if (missingComponents.length > 0) insertItems(db, library.id, 'component', missingComponents, maxOrder + 1);
+    if (missingScenes.length > 0) insertItems(db, library.id, 'scene', missingScenes, maxOrder + 1 + missingComponents.length);
+    touchLibrary(db, library.id);
+    logAudit(db, {
+      projectId: endpoint.project_id,
+      actor,
+      action: 'ui_library.starter_synced',
+      entityType: 'ui_library',
+      entityId: library.id,
+      payload: {
+        endpointId: endpoint.id,
+        addedComponents: missingComponents.map(c => c.code),
+        addedScenes: missingScenes.map(s => s.code)
+      }
+    });
+  });
+  return {
+    addedComponents: missingComponents.map(c => c.code),
+    addedScenes: missingScenes.map(s => s.code),
+    totalAdded: missingComponents.length + missingScenes.length
+  };
+}
+
 export function updateLibraryMeta(
   db: DatabaseSync,
   library: UiLibraryRecord,

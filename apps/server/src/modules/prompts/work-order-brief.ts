@@ -13,6 +13,7 @@ import { getWorkOrderPageGraphContext } from '../page-graph/service.js';
 import { loadProjectDictionaries } from '../project-config/dictionaries.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../templates/design-system.js';
 import { buildUiLibraryPromptBlock, formatPageLibraryUsage, pageLibraryUsage, projectUiLibraries, workOrderEndpointIds } from '../ui-library/agent-guide.js';
+import { buildAutopilotSkillsPromptBlock } from '../skills/autopilot.js';
 import { loadProjectEndpointStyleKits } from '../templates/routes.js';
 import { describePipelineProgress, ensureWorkOrderPipeline, type WorkOrderPhase, type WorkOrderPipeline, type WorkOrderRow } from '../work-orders/routes.js';
 import { VALID_PROMPT_ROLES, type PromptRole, type PromptTemplateRow } from './prompt-model.js';
@@ -617,6 +618,14 @@ export function assembleWorkOrderBrief(
           .map(p => p.id);
         const usageLines = formatPageLibraryUsage(pageLibraryUsage(db, briefPageIds));
         if (usageLines.length) specLines.push('', '#### 各页用到的控件与库版本', ...usageLines);
+      }
+      const autopilotSkillsBlock = buildAutopilotSkillsPromptBlock(db, {
+        projectId: wo.project_id,
+        stage: 'prototype',
+        limit: 6
+      });
+      if (autopilotSkillsBlock) {
+        specLines.push('', '### 阶段自动协同 Skills', autopilotSkillsBlock);
       }
     }
     if (specs.length > 0) {

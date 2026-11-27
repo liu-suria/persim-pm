@@ -69,6 +69,7 @@ import { registerVersionRoutes } from './modules/versions/routes.js';
 import { registerAsyncJobRoutes } from './modules/jobs/service.js';
 import { registerEndpointConsistencyRoutes } from './modules/endpoints/consistency-routes.js';
 import { registerSkillsCatalogRoutes } from './modules/skills/routes.js';
+import { registerAutopilotRoutes } from './modules/skills/autopilot.js';
 import { registerManualRoutes } from './modules/manuals/routes.js';
 import { registerLifecycleRoutes } from './modules/lifecycle/routes.js';
 import { registerSearchRoutes } from './modules/search/routes.js';
@@ -266,6 +267,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   registerAsyncJobRoutes(app);
   await registerEndpointConsistencyRoutes(app);
   await registerSkillsCatalogRoutes(app);
+  await registerAutopilotRoutes(app);
   await registerManualRoutes(app);
   await registerLifecycleRoutes(app);
 
