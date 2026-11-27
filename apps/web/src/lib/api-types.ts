@@ -183,6 +183,9 @@ export interface SystemSettings {
   workbenchUrl: string;
   previewUrlTemplate: string;
   siteName: string;
+  proxyUrl?: string;
+  proxyConfigured?: boolean;
+  proxyForGithub?: boolean;
 }
 
 export interface SiteContextWorkbench extends SystemSettings {

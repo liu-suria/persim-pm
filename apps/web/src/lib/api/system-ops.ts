@@ -26,6 +26,7 @@ import type {
   OkIdResponse,
   OkResponse,
   SystemDiagnosticsResponse,
+  SystemProxyTestResponse,
   SystemSettingsResponse
 } from '@persim/shared';
 import { requestJson } from './client';
@@ -171,6 +172,13 @@ export const systemOpsApi = {
     return requestJson<SystemSettingsResponse>('/api/system/settings', {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    });
+  },
+
+  async testSystemProxy(proxyUrl?: string): Promise<SystemProxyTestResponse> {
+    return requestJson<SystemProxyTestResponse>('/api/system/proxy-test', {
+      method: 'POST',
+      body: JSON.stringify(proxyUrl !== undefined ? { proxyUrl } : {}),
     });
   },
 

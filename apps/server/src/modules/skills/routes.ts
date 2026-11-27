@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { createId, nowIso } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
+import { readSystemProxyConfig } from '../../utils/outbound.js';
 import { runTransaction } from '../../db/connection.js';
 import { snapshotRuleVersion } from '../knowledge/knowledge-service.js';
 import { CURATED_SKILLS_CATALOG, type CuratedSkillEntry } from './catalog-index.js';
@@ -191,6 +192,11 @@ function upsertSkillRuleInTx(
   return { ruleId, slug: params.slug, title: params.title, updatedAt: now };
 }
 
+function activeGithubProxyUrl(db: DatabaseSync): string | undefined {
+  const cfg = readSystemProxyConfig(db);
+  return cfg.proxyForGithub && cfg.proxyUrl ? cfg.proxyUrl : undefined;
+}
+
 export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { q?: string; stage?: string } }>('/api/skills/catalog', async (request) => {
     const q = (request.query.q ?? '').trim().toLowerCase();
@@ -330,7 +336,7 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
     }
     let fetched: { markdown: string; fetchedUrl: string };
     try {
-      fetched = await fetchGithubSkillMarkdown(candidates);
+      fetched = await fetchGithubSkillMarkdown(candidates, undefined, activeGithubProxyUrl(app.db));
     } catch (err) {
       return reply.code(502).send({
         error: `在线拉取失败（${err instanceof Error ? err.message : '网络错误'}），可改用离线 ZIP 批量导入`,
@@ -419,10 +425,11 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
         if (!reply.raw.writableEnded) reqAbort.abort();
       });
 
+      const githubProxy = activeGithubProxyUrl(app.db);
       const batchExec = await runWithGlobalGithubConcurrency(toFetch, 45000, reqAbort.signal, async (entry, signal) => {
         try {
           const candidates = resolveAllowedGithubRawUrls(entry.sourceUrl);
-          const fetched = await fetchGithubSkillMarkdown(candidates, signal);
+          const fetched = await fetchGithubSkillMarkdown(candidates, signal, githubProxy);
           const parsed = parseSkillMarkdown(fetched.markdown, entry.slug);
           return { ok: true as const, entry, fetched, parsed };
         } catch (err) {
@@ -521,7 +528,7 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
     if (!url) return reply.code(400).send({ error: '请输入 GitHub 仓库地址' });
     let scanResult: Awaited<ReturnType<typeof scanGithubRepoSkills>>;
     try {
-      scanResult = await scanGithubRepoSkills(url);
+      scanResult = await scanGithubRepoSkills(url, activeGithubProxyUrl(app.db));
     } catch (err) {
       const msg = err instanceof Error ? err.message : '扫描仓库失败';
       const status = msg.includes('仅支持') ? 400 : 502;
@@ -585,9 +592,10 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
       if (!reply.raw.writableEnded) reqAbort.abort();
     });
 
+    const githubProxy = activeGithubProxyUrl(app.db);
     const batchExec = await runWithGlobalGithubConcurrency(validated, 45000, reqAbort.signal, async (item, signal) => {
       try {
-        const res = await fetchGithubSkillMarkdown(item.candidates, signal);
+        const res = await fetchGithubSkillMarkdown(item.candidates, signal, githubProxy);
         const parsed = parseSkillMarkdown(res.markdown, item.fallbackSlug);
         return { ok: true as const, res, parsed };
       } catch (err) {
@@ -797,7 +805,7 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
     }
     let fetched: { markdown: string; fetchedUrl: string };
     try {
-      fetched = await fetchGithubSkillMarkdown(candidates);
+      fetched = await fetchGithubSkillMarkdown(candidates, undefined, activeGithubProxyUrl(app.db));
     } catch (err) {
       return reply.code(502).send({ error: `拉取失败：${err instanceof Error ? err.message : '网络错误'}` });
     }

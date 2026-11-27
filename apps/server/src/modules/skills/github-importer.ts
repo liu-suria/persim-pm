@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { outbound } from '../../utils/outbound.js';
 
 export const MAX_SKILL_MD_BYTES = 128 * 1024;
 export const MAX_REPO_SCAN_SKILLS = 150;
@@ -234,7 +235,8 @@ export class GithubRateLimitError extends Error {
 
 export async function fetchGithubSkillMarkdown(
   candidateUrls: string[],
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  proxyUrl?: string
 ): Promise<{ markdown: string; fetchedUrl: string }> {
   const deadline = Date.now() + 10000;
   let lastError = '无法从 GitHub 拉取该技能文件';
@@ -255,12 +257,22 @@ export async function fetchGithubSkillMarkdown(
       const timeoutSignal = AbortSignal.timeout(remaining);
       const combinedSignal = externalSignal ? AbortSignal.any([externalSignal, timeoutSignal]) : timeoutSignal;
       // Always fetch raw.githubusercontent.com anonymously so private repos can never be read
-      const res = await fetch(url, {
-        method: 'GET',
-        redirect: 'manual',
-        signal: combinedSignal,
-        headers: { 'User-Agent': 'persim-pm-skill-installer/1.0', Accept: 'text/plain' },
-      });
+      const res = proxyUrl
+        ? await outbound.fetch(
+            url,
+            {
+              method: 'GET',
+              signal: combinedSignal,
+              headers: { 'User-Agent': 'persim-pm-skill-installer/1.0', Accept: 'text/plain' },
+            },
+            { httpsOnly: true, proxyUrl, maxResponseBytes: MAX_SKILL_MD_BYTES }
+          )
+        : await fetch(url, {
+            method: 'GET',
+            redirect: 'manual',
+            signal: combinedSignal,
+            headers: { 'User-Agent': 'persim-pm-skill-installer/1.0', Accept: 'text/plain' },
+          });
       if (res.status >= 300 && res.status < 400) {
         await res.body?.cancel().catch(() => {});
         lastError = '源地址发生跨站重定向，已拒绝拉取';
@@ -301,7 +313,7 @@ export interface DiscoveredRepoSkill {
   htmlUrl: string;
 }
 
-export async function scanGithubRepoSkills(repoUrl: string): Promise<{
+export async function scanGithubRepoSkills(repoUrl: string, proxyUrl?: string): Promise<{
   repoFullName: string;
   branch: string;
   license: string;
@@ -320,12 +332,22 @@ export async function scanGithubRepoSkills(repoUrl: string): Promise<{
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw new Error('扫描 GitHub 仓库超时');
     const url = `https://api.github.com${apiPath}`;
-    const res = await fetch(url, {
-      method: 'GET',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(remaining),
-      headers: buildPublicApiHeaders(),
-    });
+    const res = proxyUrl
+      ? await outbound.fetch(
+          url,
+          {
+            method: 'GET',
+            signal: AbortSignal.timeout(remaining),
+            headers: buildPublicApiHeaders(),
+          },
+          { httpsOnly: true, proxyUrl, maxResponseBytes: MAX_GITHUB_API_BYTES }
+        )
+      : await fetch(url, {
+          method: 'GET',
+          redirect: 'manual',
+          signal: AbortSignal.timeout(remaining),
+          headers: buildPublicApiHeaders(),
+        });
     if (res.status >= 300 && res.status < 400) {
       await res.body?.cancel().catch(() => {});
       throw new Error('GitHub API 发生重定向，已拒绝');

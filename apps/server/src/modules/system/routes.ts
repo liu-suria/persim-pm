@@ -4,7 +4,8 @@ import { cleanupQueueStatus } from '../../db/cleanup-queue.js';
 import { cleanExpiredAttachments } from '../work-orders/attachment-files.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchVersion } from '../../version.js';
-import type { DbHealthResponse, DbMaintenanceResponse, SystemDiagnosticsResponse, SystemSettingsResponse } from '@persim/shared';
+import type { DbHealthResponse, DbMaintenanceResponse, SystemDiagnosticsResponse, SystemProxyTestResponse, SystemSettingsResponse } from '@persim/shared';
+import { maskProxyUrl, outbound, readSystemProxyConfig, sanitizeProxyUrlForAudit, validateProxyUrl } from '../../utils/outbound.js';
 import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -188,8 +189,23 @@ export async function registerSystemRoutes(
   }
 
   // 1. System Settings (Workbench-only; blocked on formal review hosts by host-guard)
+  const buildSystemSettingsResponse = (request: FastifyRequest): SystemSettingsResponse => {
+    const base = resolveSystemSettings(app.db, request);
+    const isAdmin = !request.workbenchUser || request.workbenchUser.role === 'admin';
+    if (!isAdmin) {
+      return base;
+    }
+    const proxy = readSystemProxyConfig(app.db);
+    return {
+      ...base,
+      proxyUrl: maskProxyUrl(proxy.proxyUrl),
+      proxyConfigured: Boolean(proxy.proxyUrl),
+      proxyForGithub: proxy.proxyForGithub,
+    };
+  };
+
   app.get('/api/system/settings', async request => {
-    return resolveSystemSettings(app.db, request) satisfies SystemSettingsResponse;
+    return buildSystemSettingsResponse(request);
   });
 
   app.patch<{
@@ -197,10 +213,13 @@ export async function registerSystemRoutes(
       workbenchUrl?: string;
       previewUrlTemplate?: string;
       siteName?: string;
+      proxyUrl?: string;
+      proxyForGithub?: boolean;
     };
   }>('/api/system/settings', async (request, reply) => {
     const body = request.body ?? {};
     const updates: Array<[string, string]> = [];
+    const auditPayload: Record<string, unknown> = {};
 
     if (body.workbenchUrl !== undefined) {
       if (typeof body.workbenchUrl !== 'string') {
@@ -213,6 +232,7 @@ export async function registerSystemRoutes(
           .send({ error: 'workbenchUrl must be a valid http:// or https:// URL' });
       }
       updates.push(['workbenchUrl', trimmed]);
+      auditPayload.workbenchUrl = trimmed;
     }
 
     if (body.previewUrlTemplate !== undefined) {
@@ -224,6 +244,7 @@ export async function registerSystemRoutes(
         return reply.code(400).send({ error: 'previewUrlTemplate cannot be empty' });
       }
       updates.push(['previewUrlTemplate', trimmed]);
+      auditPayload.previewUrlTemplate = trimmed;
     }
 
     if (body.siteName !== undefined) {
@@ -235,13 +256,53 @@ export async function registerSystemRoutes(
         return reply.code(400).send({ error: 'siteName cannot be empty' });
       }
       updates.push(['siteName', trimmed]);
+      auditPayload.siteName = trimmed;
+    }
+
+    if (body.proxyUrl !== undefined) {
+      if (typeof body.proxyUrl !== 'string') {
+        return reply.code(400).send({ error: 'proxyUrl must be a string' });
+      }
+      const trimmed = body.proxyUrl.trim();
+      const existingProxy = readSystemProxyConfig(app.db).proxyUrl;
+      if (!trimmed) {
+        updates.push(['proxyUrl', '']);
+        auditPayload.proxyUrl = '';
+        auditPayload.proxyHasAuth = false;
+      } else if (existingProxy && trimmed === maskProxyUrl(existingProxy)) {
+        // Masked value echoed back unchanged — preserve existing stored proxy with credentials
+      } else {
+        if (trimmed.includes('****')) {
+          return reply.code(400).send({ error: '修改代理地址或端口时请重新填写完整代理凭证，不要保留掩码 ****' });
+        }
+        let validated: string;
+        try {
+          validated = validateProxyUrl(trimmed);
+        } catch (err) {
+          return reply.code(400).send({ error: err instanceof Error ? err.message : '代理地址格式无效' });
+        }
+        updates.push(['proxyUrl', validated]);
+        const safeAudit = sanitizeProxyUrlForAudit(validated);
+        auditPayload.proxyUrl = safeAudit.origin;
+        auditPayload.proxyHasAuth = safeAudit.hasAuth;
+      }
+    }
+
+    if (body.proxyForGithub !== undefined) {
+      if (typeof body.proxyForGithub !== 'boolean') {
+        return reply.code(400).send({ error: 'proxyForGithub must be a boolean' });
+      }
+      updates.push(['proxyForGithub', body.proxyForGithub ? 'true' : 'false']);
+      auditPayload.proxyForGithub = body.proxyForGithub;
     }
 
     if (updates.length > 0) {
       const legacySnakeKeyMap: Record<string, string> = {
         workbenchUrl: 'workbench_url',
         previewUrlTemplate: 'preview_url_template',
-        siteName: 'site_name'
+        siteName: 'site_name',
+        proxyUrl: 'proxy_url',
+        proxyForGithub: 'proxy_for_github',
       };
       const ts = nowIso();
       const upsertStmt = app.db.prepare(
@@ -263,11 +324,66 @@ export async function registerSystemRoutes(
         action: 'system_settings.updated',
         entityType: 'system_settings',
         entityId: 'global',
-        payload: Object.fromEntries(updates)
+        payload: auditPayload,
       });
     }
 
-    return resolveSystemSettings(app.db, request) satisfies SystemSettingsResponse;
+    return buildSystemSettingsResponse(request);
+  });
+
+  app.post<{ Body: { proxyUrl?: string } }>('/api/system/proxy-test', async (request, reply) => {
+    const hasProxyParam = request.body?.proxyUrl !== undefined;
+    const rawIncoming = typeof request.body?.proxyUrl === 'string' ? request.body.proxyUrl.trim() : '';
+    const existingProxy = readSystemProxyConfig(app.db).proxyUrl;
+    let targetProxy = '';
+    if (!hasProxyParam) {
+      targetProxy = existingProxy;
+    } else if (!rawIncoming) {
+      targetProxy = '';
+    } else if (existingProxy && rawIncoming === maskProxyUrl(existingProxy)) {
+      targetProxy = existingProxy;
+    } else if (rawIncoming.includes('****')) {
+      return reply.code(400).send({ error: '修改代理地址或端口后请重新填写完整凭证后再测试' });
+    } else {
+      try {
+        targetProxy = validateProxyUrl(rawIncoming);
+      } catch (err) {
+        return reply.code(400).send({ error: err instanceof Error ? err.message : '代理地址格式无效' });
+      }
+    }
+    if (!targetProxy) {
+      return reply.code(400).send({ error: '请先填写代理地址后再测试连通性' });
+    }
+
+    const start = Date.now();
+    try {
+      const res = await outbound.fetch(
+        'https://api.github.com/zen',
+        {
+          method: 'GET',
+          headers: { 'User-Agent': 'persim-pm-proxy-test/1.0' },
+          signal: AbortSignal.timeout(8000),
+        },
+        { httpsOnly: true, proxyUrl: targetProxy, maxResponseBytes: 64 * 1024 }
+      );
+      const latencyMs = Date.now() - start;
+      return {
+        ok: res.ok,
+        statusCode: res.status,
+        latencyMs,
+        message: res.ok
+          ? `代理连通成功（经代理访问 GitHub 返回 HTTP ${res.status}）`
+          : `经代理访问 GitHub 返回 HTTP ${res.status}`,
+      } satisfies SystemProxyTestResponse;
+    } catch (err) {
+      const latencyMs = Date.now() - start;
+      return {
+        ok: false,
+        statusCode: null,
+        latencyMs,
+        message: err instanceof Error ? err.message : '代理连接失败',
+      } satisfies SystemProxyTestResponse;
+    }
   });
 
   // 2. SQLite Online Backup via VACUUM INTO
@@ -302,7 +418,7 @@ export async function registerSystemRoutes(
           UPDATE users SET password_hash='', totp_secret=NULL, totp_enabled_at=NULL;
           UPDATE project_members SET password_hash='';
           UPDATE integrations SET config_json='{}', enabled=0;
-          DELETE FROM system_settings WHERE key GLOB 'push_channel:*';
+          DELETE FROM system_settings WHERE key GLOB 'push_channel:*' OR key IN ('proxyUrl', 'proxy_url');
           DELETE FROM project_standard_overrides WHERE kind='member_push_channel';
           VACUUM;
         `);

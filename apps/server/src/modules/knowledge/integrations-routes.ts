@@ -1,4 +1,4 @@
-import { outbound } from '../../utils/outbound.js';
+import { outbound, readSystemProxyConfig } from '../../utils/outbound.js';
 import type { FastifyInstance } from 'fastify';
 import type { IntegrationResponse, IntegrationTestResponse, IntegrationsListResponse, OkResponse } from '@persim/shared';
 import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
@@ -306,11 +306,21 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
             headers.Authorization = `Bearer ${apiKey}`;
           }
         }
+        const useProxy = cfg.useProxy === true;
+        const sysProxyUrl = useProxy ? readSystemProxyConfig(app.db).proxyUrl : '';
+        if (useProxy && !sysProxyUrl) {
+          return {
+            ok: false,
+            statusCode: null,
+            latencyMs: Date.now() - start,
+            message: '该模型已勾选通过系统代理访问，请先在「系统设置 → 网络代理配置」填写代理地址'
+          } satisfies IntegrationTestResponse;
+        }
         res = await outbound.fetch(modelsUrl, {
           method: 'GET',
           headers,
           signal: AbortSignal.timeout(8000)
-        }, { model: true });
+        }, { model: true, proxyUrl: sysProxyUrl || undefined });
       } else {
         const targetUrl = pickConfigString(
           cfg,

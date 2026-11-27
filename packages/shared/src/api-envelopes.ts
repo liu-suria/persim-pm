@@ -773,6 +773,17 @@ export interface SystemSettingsResponse {
   workbenchUrl: string;
   previewUrlTemplate: string;
   siteName: string;
+  proxyUrl?: string;
+  proxyConfigured?: boolean;
+  proxyForGithub?: boolean;
+}
+
+/** POST /api/system/proxy-test */
+export interface SystemProxyTestResponse {
+  ok: boolean;
+  statusCode: number | null;
+  latencyMs: number;
+  message: string;
 }
 
 export interface SqliteBackupEntry {

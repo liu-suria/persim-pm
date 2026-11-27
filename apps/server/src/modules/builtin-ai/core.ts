@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { outbound } from '../../utils/outbound.js';
+import { outbound, readSystemProxyConfig } from '../../utils/outbound.js';
 import { untrustedMaterial, untrustedPolicy } from '../prompts/untrusted.js';
 
 export interface BuiltinLlmConfig {
@@ -8,6 +8,8 @@ export interface BuiltinLlmConfig {
   model: string;
   temperature?: number;
   systemPrompt?: string;
+  useProxy?: boolean;
+  proxyUrl?: string;
 }
 
 export interface LlmChoiceMessage {
@@ -40,12 +42,16 @@ export function loadActiveLlmConfig(app: FastifyInstance, projectId: string): Bu
       const model = String(cfg.model ?? '').trim();
       if (baseUrl && apiKey && model) {
         const temp = Number(cfg.temperature);
+        const useProxy = cfg.useProxy === true;
+        const sysProxy = useProxy ? readSystemProxyConfig(app.db).proxyUrl : '';
         return {
           baseUrl,
           apiKey,
           model,
           temperature: Number.isFinite(temp) ? Math.min(1.5, Math.max(0, temp)) : 0.35,
           systemPrompt: typeof cfg.systemPrompt === 'string' ? cfg.systemPrompt.trim() : undefined,
+          useProxy,
+          proxyUrl: sysProxy || undefined,
         };
       }
     } catch {
@@ -265,6 +271,13 @@ export async function callBuiltinLlmJson(
   | { ok: true; parsed: Record<string, unknown>; finishReason: string | null }
   | { ok: false; status: number; error: string; finishReason?: string | null; preview?: string }
 > {
+  if (llm.useProxy && !llm.proxyUrl) {
+    return {
+      ok: false,
+      status: 400,
+      error: '当前启用的 AI 模型已勾选使用系统代理，但系统尚未配置代理地址，请前往「系统配置 → 网络代理配置」设置后再试',
+    };
+  }
   const endpointUrl = `${llm.baseUrl.replace(/\/+$/, '')}/chat/completions`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90000);
@@ -295,7 +308,7 @@ export async function callBuiltinLlmJson(
             : requestPayloadBase
         ),
       },
-      { model: true }
+      { model: true, proxyUrl: llm.proxyUrl }
     );
 
   try {
@@ -364,6 +377,13 @@ export async function callBuiltinLlmText(
   | { ok: true; text: string; finishReason: string | null }
   | { ok: false; status: number; error: string }
 > {
+  if (llm.useProxy && !llm.proxyUrl) {
+    return {
+      ok: false,
+      status: 400,
+      error: '当前启用的 AI 模型已勾选使用系统代理，但系统尚未配置代理地址，请前往「系统配置 → 网络代理配置」设置后再试',
+    };
+  }
   const endpointUrl = `${llm.baseUrl.replace(/\/+$/, '')}/chat/completions`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90000);
@@ -394,7 +414,7 @@ export async function callBuiltinLlmText(
           ],
         }),
       },
-      { model: true }
+      { model: true, proxyUrl: llm.proxyUrl }
     );
     if (!res.ok) {
       await res.body?.cancel();
