@@ -50,13 +50,14 @@ export async function deliverSingleWebhook(
   db: DatabaseSync,
   row: OutboundWebhookRow,
   event: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  deliveryIdOverride?: string
 ): Promise<{ ok: boolean; statusCode: number | null; latencyMs: number; message: string }> {
   const start = Date.now();
   const ts = nowIso();
   const bodyObj = { event, timestamp: ts, version: workbenchVersion, data: payload };
   const rawBody = JSON.stringify(bodyObj);
-  const deliveryId = createId('whd');
+  const deliveryId = deliveryIdOverride || createId('whd');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'User-Agent': `persim-pm-webhook/${workbenchVersion}`,
@@ -157,8 +158,18 @@ export async function processPendingWebhookDeliveries(db: DatabaseSync, limit = 
 
   if (pending.length === 0) return 0;
 
+  // Atomically lease rows before network I/O so concurrent workers cannot double-deliver.
+  const leaseUntil = new Date(Date.now() + 60_000).toISOString();
+  const claimStmt = db.prepare(
+    `UPDATE outbound_webhook_deliveries
+     SET next_retry_at = ?, updated_at = ?
+     WHERE id = ? AND status = 'pending' AND (next_retry_at IS NULL OR next_retry_at <= ?)`
+  );
+  const claimed = pending.filter((item) => claimStmt.run(leaseUntil, now, item.id, now).changes === 1);
+  if (claimed.length === 0) return 0;
+
   await Promise.allSettled(
-    pending.map(async (item) => {
+    claimed.map(async (item) => {
       let payload: Record<string, unknown> = {};
       try {
         payload = JSON.parse(item.payload_json) as Record<string, unknown>;
@@ -180,19 +191,19 @@ export async function processPendingWebhookDeliveries(db: DatabaseSync, limit = 
         updated_at: item.updated_at,
       };
       const nextAttempt = item.attempts + 1;
-      const res = await deliverSingleWebhook(db, row, item.event, payload);
+      const res = await deliverSingleWebhook(db, row, item.event, payload, item.id);
       const ts = nowIso();
       if (res.ok) {
         db.prepare(
           `UPDATE outbound_webhook_deliveries
            SET status = 'delivered', attempts = ?, last_status_code = ?, last_error = '', delivered_at = ?, updated_at = ?
-           WHERE id = ?`
+           WHERE id = ? AND status = 'pending'`
         ).run(nextAttempt, res.statusCode, ts, ts, item.id);
       } else if (nextAttempt >= item.max_attempts) {
         db.prepare(
           `UPDATE outbound_webhook_deliveries
            SET status = 'failed', attempts = ?, last_status_code = ?, last_error = ?, next_retry_at = NULL, updated_at = ?
-           WHERE id = ?`
+           WHERE id = ? AND status = 'pending'`
         ).run(nextAttempt, res.statusCode, res.message.slice(0, 240), ts, item.id);
       } else {
         const delaySec = RETRY_BACKOFF_SECONDS[Math.min(nextAttempt - 1, RETRY_BACKOFF_SECONDS.length - 1)] ?? 600;
@@ -200,13 +211,13 @@ export async function processPendingWebhookDeliveries(db: DatabaseSync, limit = 
         db.prepare(
           `UPDATE outbound_webhook_deliveries
            SET status = 'pending', attempts = ?, last_status_code = ?, last_error = ?, next_retry_at = ?, updated_at = ?
-           WHERE id = ?`
+           WHERE id = ? AND status = 'pending'`
         ).run(nextAttempt, res.statusCode, res.message.slice(0, 240), retryAt, ts, item.id);
       }
     })
   );
 
-  return pending.length;
+  return claimed.length;
 }
 
 export async function dispatchOutboundWebhookEvent(
@@ -319,13 +330,24 @@ export async function registerWebhooksAndUpdateRoutes(app: FastifyInstance): Pro
     }
 
     if (existing) {
+      const nextEventsJson = JSON.stringify(events);
+      const targetChanged = existing.url !== url || existing.events_json !== nextEventsJson;
       app.db
         .prepare(
           `UPDATE outbound_webhooks
            SET name = ?, url = ?, secret_enc = ?, events_json = ?, use_proxy = ?, enabled = ?, updated_at = ?
            WHERE id = ?`
         )
-        .run(name, url, secretEnc, JSON.stringify(events), useProxy, enabled, now, id);
+        .run(name, url, secretEnc, nextEventsJson, useProxy, enabled, now, id);
+      if (targetChanged) {
+        app.db
+          .prepare(
+            `UPDATE outbound_webhook_deliveries
+             SET status = 'failed', last_error = 'Webhook 目标或订阅事件已变更，已取消旧队列', next_retry_at = NULL, updated_at = ?
+             WHERE webhook_id = ? AND status = 'pending'`
+          )
+          .run(now, id);
+      }
     } else {
       app.db
         .prepare(

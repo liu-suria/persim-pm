@@ -87,7 +87,7 @@ function collectFilesRecursive(rootDir: string, archivePrefix: string, out: Arra
       if (st.isDirectory()) {
         walk(full, nextRel);
       } else if (st.isFile()) {
-        if (out.length >= MAX_ARCHIVE_FILES) throw new Error('灾备归档文件数量超过上限');
+        if (out.length >= MAX_ARCHIVE_FILES - 1) throw new Error('灾备归档文件数量超过上限');
         out.push({ path: `${archivePrefix}/${nextRel}`, data: readFileSync(full) });
       }
     }
@@ -122,6 +122,9 @@ export function buildFullRecoveryArchive(opts: {
   };
   entries.push({ path: 'manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8') });
   const tarBuf = encodeTar(entries);
+  if (tarBuf.length > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+    throw new Error('灾备归档解压体积超过 128 MiB 上限，请先清理无用静态附件');
+  }
   const archiveBuffer = gzipSync(tarBuf, { level: 6 });
   return { archiveBuffer, manifest };
 }

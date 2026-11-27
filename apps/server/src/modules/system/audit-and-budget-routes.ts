@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
+import { routedPath } from '../isolation/route-policy.js';
 
 export interface AiModelPricing {
   inputUsdPer1M: number;
@@ -110,17 +111,51 @@ function csvCell(val: unknown): string {
 
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const PROJECT_ROUTE_RE = /^\/api\/projects\/([^/]+)(?:\/(.*))?$/;
+const FLAT_ENTITY_ROUTE_RE = /^\/api\/(requirements|pages|work-orders|annotations)\/([^/]+)(?:\/.*)?$/;
+const DRAFT_ROUTE_RE = /^\/api\/drafts\/([^/]+)\/([^/]+)(?:\/.*)?$/;
+
+function resolveFlatEntityProjectId(db: DatabaseSync, pathOnly: string): string | null {
+  const m = FLAT_ENTITY_ROUTE_RE.exec(pathOnly);
+  if (m) {
+    const resource = m[1]!;
+    const entityId = decodeURIComponent(m[2]!);
+    const table =
+      resource === 'requirements'
+        ? 'requirements'
+        : resource === 'pages'
+          ? 'pages'
+          : resource === 'work-orders'
+            ? 'work_orders'
+            : 'annotations';
+    const row = db.prepare(`SELECT project_id FROM ${table} WHERE id = ?`).get(entityId) as { project_id: string } | undefined;
+    return row?.project_id ?? null;
+  }
+  const dm = DRAFT_ROUTE_RE.exec(pathOnly);
+  if (dm) {
+    const entityType = decodeURIComponent(dm[1]!);
+    const entityId = decodeURIComponent(dm[2]!);
+    const table = entityType.startsWith('page') ? 'pages' : 'requirements';
+    const row = db.prepare(`SELECT project_id FROM ${table} WHERE id = ?`).get(entityId) as { project_id: string } | undefined;
+    return row?.project_id ?? null;
+  }
+  return null;
+}
 
 export async function registerAuditArchiveAndBudgetRoutes(app: FastifyInstance): Promise<void> {
-  // Readonly archive write-guard: rejects mutations against archived projects (except unarchiving itself).
+  // Readonly archive write-guard: rejects mutations against archived projects (project-nested & flat entity routes).
   app.addHook('preHandler', async (request, reply) => {
     if (!MUTATION_METHODS.has(request.method.toUpperCase())) return;
-    const pathOnly = request.url.split('?')[0] ?? request.url;
+    const pathOnly = routedPath(request);
+    let projectRef: string | null = null;
     const m = PROJECT_ROUTE_RE.exec(pathOnly);
-    if (!m) return;
-    const projectRef = decodeURIComponent(m[1]!);
-    const rest = m[2] ?? '';
-    if (rest === 'archive-readonly') return;
+    if (m) {
+      const rest = m[2] ?? '';
+      if (rest === 'archive-readonly') return;
+      projectRef = decodeURIComponent(m[1]!);
+    } else {
+      projectRef = resolveFlatEntityProjectId(app.db, pathOnly);
+    }
+    if (!projectRef) return;
     const row = app.db
       .prepare('SELECT status FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
       .get(projectRef, projectRef) as { status: string } | undefined;

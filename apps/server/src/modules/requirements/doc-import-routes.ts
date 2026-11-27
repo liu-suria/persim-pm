@@ -88,6 +88,14 @@ export async function registerDocImportRoutes(app: FastifyInstance): Promise<voi
         typeof request.body?.endpointId === 'string' && request.body.endpointId.trim()
           ? request.body.endpointId.trim()
           : null;
+      if (endpointId) {
+        const ownsEp = app.db
+          .prepare('SELECT id FROM endpoints WHERE id = ? AND project_id = ?')
+          .get(endpointId, project.id);
+        if (!ownsEp) {
+          return reply.code(400).send({ error: '指定的产品端不属于当前项目' });
+        }
+      }
       const endpointIdsJson = endpointId ? JSON.stringify([endpointId]) : '[]';
       const actor = workbenchActor(request);
       const ts = nowIso();
