@@ -317,26 +317,29 @@ export async function registerMemberRoutes(app: FastifyInstance): Promise<void> 
         return reply.code(404).send({ error: 'Member not found' });
       }
 
-      app.db.prepare('UPDATE dev_tokens SET revoked_at=? WHERE project_id=? AND review_owner=? AND revoked_at IS NULL')
-        .run(nowIso(), project.id, 'member:' + existing.id);
-      app.db.prepare('DELETE FROM project_members WHERE id = ?').run(existing.id);
-      app.db
-        .prepare(
-          `UPDATE oauth_tokens SET revoked_at = ? WHERE project_id = ? AND member_id = ? AND revoked_at IS NULL`
-        )
-        .run(nowIso(), project.id, existing.id);
-      app.db
-        .prepare(
-          `DELETE FROM project_standard_overrides
-           WHERE project_id = ? AND kind = 'member_push_channel' AND key = ?`
-        )
-        .run(project.id, `member:${existing.id}`);
-      logAudit(app.db, {
-        projectId: project.id,
-        action: 'member.delete',
-        entityType: 'project_member',
-        entityId: existing.id,
-        payload: { username: existing.username }
+      runTransaction(app.db, () => {
+        const ts = nowIso();
+        app.db.prepare('UPDATE dev_tokens SET revoked_at=? WHERE project_id=? AND review_owner=? AND revoked_at IS NULL')
+          .run(ts, project.id, 'member:' + existing.id);
+        app.db.prepare('DELETE FROM project_members WHERE id = ?').run(existing.id);
+        app.db
+          .prepare(
+            `UPDATE oauth_tokens SET revoked_at = ? WHERE project_id = ? AND member_id = ? AND revoked_at IS NULL`
+          )
+          .run(ts, project.id, existing.id);
+        app.db
+          .prepare(
+            `DELETE FROM project_standard_overrides
+             WHERE project_id = ? AND kind = 'member_push_channel' AND key = ?`
+          )
+          .run(project.id, `member:${existing.id}`);
+        logAudit(app.db, {
+          projectId: project.id,
+          action: 'member.delete',
+          entityType: 'project_member',
+          entityId: existing.id,
+          payload: { username: existing.username }
+        });
       });
       return { ok: true };
     }

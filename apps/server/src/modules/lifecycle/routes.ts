@@ -397,7 +397,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
       app.db
         .prepare(
           `INSERT INTO requirements (id, project_id, code, title, summary, status, priority, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'draft', 'medium', ?, ?)`
+           VALUES (?, ?, ?, ?, ?, 'draft', 'p1', ?, ?)`
         )
         .run(reqId, project.id, code, title, String(request.body?.summary ?? '').slice(0, 2000), now, now);
 
@@ -805,7 +805,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
         app.db
           .prepare(
             `INSERT INTO requirements (id, project_id, code, title, summary, status, priority, created_at, updated_at)
-             VALUES (?, ?, ?, ?, '', 'draft', 'medium', ?, ?)`
+             VALUES (?, ?, ?, ?, '', 'draft', 'p1', ?, ?)`
           )
           .run(reqId, project.id, code, title, now, now);
         app.db

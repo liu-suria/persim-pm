@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { getJournalMode, listTables } from '../../db/connection.js';
+import { getJournalMode, listTables, runTransaction } from '../../db/connection.js';
 import { initSchema } from '../../db/schema.js';
 import { runSchemaMigrations } from '../../db/migrations.js';
 import { ensurePersimV1Baseline, PERSIM_SCHEMA_VERSION } from '../../db/v1-extensions.js';
@@ -172,6 +172,8 @@ export async function registerSystemRoutes(
     }
     const HOUR_MS = 60 * 60 * 1000;
     let ticks = 0;
+    let shuttingDown = false;
+    let activeCloudUpload: Promise<void> | null = null;
     const tick = (forceCheckpoint: boolean) => {
       try {
         const due = isBackupDue(dbPath, schedule.intervalHours);
@@ -202,8 +204,8 @@ export async function registerSystemRoutes(
         const cloudStatus = readOffsiteBackupStatus(app.db);
         const lastTs = cloudStatus.lastRunAt ? Date.parse(cloudStatus.lastRunAt) : 0;
         const intervalMs = Math.max(1, cloudCfg.intervalHours) * HOUR_MS;
-        if (!Number.isFinite(lastTs) || Date.now() - lastTs >= intervalMs) {
-          void (async () => {
+        if (!shuttingDown && !activeCloudUpload && (!Number.isFinite(lastTs) || Date.now() - lastTs >= intervalMs)) {
+          activeCloudUpload = (async () => {
             const tmpDir = mkdtempSync(join(tmpdir(), 'persim-cloud-sched-'));
             const filename = `persim-pm-offsite-${formatBackupTimestamp(new Date())}-${randomBytes(3).toString('hex')}.sqlite`;
             const tmpFile = join(tmpDir, filename);
@@ -212,14 +214,21 @@ export async function registerSystemRoutes(
               app.db.exec(`VACUUM INTO '${tmpFile.replace(/'/g, "''")}'`);
               const payload = readFileSync(tmpFile);
               await uploadToOffsiteTarget(cloudCfg, filename, payload, 60000);
-              saveOffsiteBackupStatus(app.db, { lastRunAt: nowIso(), lastStatus: 'ok', lastFilename: filename, lastError: null });
+              if (!shuttingDown) {
+                saveOffsiteBackupStatus(app.db, { lastRunAt: nowIso(), lastStatus: 'ok', lastFilename: filename, lastError: null });
+                void dispatchOutboundWebhookEvent(app.db, 'backup.completed', { filename, sizeBytes: payload.length, scheduled: true });
+              }
               app.log.info({ filename }, 'scheduled cloud offsite backup uploaded');
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              saveOffsiteBackupStatus(app.db, { lastRunAt: nowIso(), lastStatus: 'error', lastFilename: filename, lastError: msg });
+              if (!shuttingDown) {
+                saveOffsiteBackupStatus(app.db, { lastRunAt: nowIso(), lastStatus: 'error', lastFilename: filename, lastError: msg });
+                void dispatchOutboundWebhookEvent(app.db, 'backup.failed', { filename, error: msg, scheduled: true });
+              }
               app.log.error({ err }, 'scheduled cloud offsite backup failed');
             } finally {
               rmSync(tmpDir, { recursive: true, force: true });
+              activeCloudUpload = null;
             }
           })();
         }
@@ -227,7 +236,11 @@ export async function registerSystemRoutes(
     }, HOUR_MS);
     interval.unref();
     app.addHook('onClose', async () => {
+      shuttingDown = true;
       clearInterval(interval);
+      if (activeCloudUpload) {
+        await activeCloudUpload.catch(() => {});
+      }
     });
   }
 
@@ -348,26 +361,28 @@ export async function registerSystemRoutes(
         proxyForGithub: 'proxy_for_github',
       };
       const ts = nowIso();
-      const upsertStmt = app.db.prepare(
-        `INSERT INTO system_settings (key, value, updated_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-      );
-      const deleteLegacyStmt = app.db.prepare('DELETE FROM system_settings WHERE key = ?');
-      for (const [key, value] of updates) {
-        upsertStmt.run(key, value, ts);
-        const legacyKey = legacySnakeKeyMap[key];
-        if (legacyKey) {
-          deleteLegacyStmt.run(legacyKey);
+      runTransaction(app.db, () => {
+        const upsertStmt = app.db.prepare(
+          `INSERT INTO system_settings (key, value, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+        );
+        const deleteLegacyStmt = app.db.prepare('DELETE FROM system_settings WHERE key = ?');
+        for (const [key, value] of updates) {
+          upsertStmt.run(key, value, ts);
+          const legacyKey = legacySnakeKeyMap[key];
+          if (legacyKey) {
+            deleteLegacyStmt.run(legacyKey);
+          }
         }
-      }
 
-      logAudit(app.db, {
-        actor: workbenchActor(request, undefined, 'admin'),
-        action: 'system_settings.updated',
-        entityType: 'system_settings',
-        entityId: 'global',
-        payload: auditPayload,
+        logAudit(app.db, {
+          actor: workbenchActor(request, undefined, 'admin'),
+          action: 'system_settings.updated',
+          entityType: 'system_settings',
+          entityId: 'global',
+          payload: auditPayload,
+        });
       });
     }
 
@@ -653,16 +668,19 @@ export async function registerSystemRoutes(
           stagedDb.close();
         }
 
-        // Create pre-restore safety snapshot on disk before mutating live database
+        // Create pre-restore safety snapshot honoring configured retention before mutating live database
         let safetyBackupFile: string | undefined;
         if (dbPath && dbPath !== ':memory:') {
-          const pre = runSqliteMaintenance(app.db, dbPath, { createBackup: true });
+          const schedule = resolveBackupSchedule();
+          const pre = runSqliteMaintenance(app.db, dbPath, { createBackup: true, maxBackups: schedule.keep });
           safetyBackupFile = pre.backupFile;
         }
 
-        // Never revive ephemeral sessions, pairing grants, or exchange codes from an older backup
+        // Never revive ephemeral sessions, trash views, ops exchange grants, pairing grants, or OAuth tokens
         const EPHEMERAL_AUTH_TABLES = new Set([
           'sessions',
+          'project_trash_views',
+          'ops_exchange_codes',
           'device_pairing_requests',
           'device_pairing_reviews',
           'device_pairing_decisions',
@@ -691,7 +709,15 @@ export async function registerSystemRoutes(
 
           app.db.exec('BEGIN IMMEDIATE');
           try {
-            // Clear every destination table first to prevent stale orphan rows & delete-trigger interference
+            // Suspend application-owned triggers inside the transaction so replay never mutates restored rows
+            const existingTriggers = app.db
+              .prepare("SELECT name, sql FROM main.sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL")
+              .all() as Array<{ name: string; sql: string }>;
+            for (const trig of existingTriggers) {
+              app.db.exec(`DROP TRIGGER IF EXISTS main."${trig.name.replace(/"/g, '""')}"`);
+            }
+
+            // Clear every destination table first to prevent stale orphan rows
             for (const table of destTables) {
               const safeTable = `"${table.replace(/"/g, '""')}"`;
               app.db.exec(`DELETE FROM main.${safeTable}`);
@@ -708,6 +734,12 @@ export async function registerSystemRoutes(
               app.db.exec(`INSERT INTO main.${safeTable} (${colList}) SELECT ${colList} FROM restore_src.${safeTable}`);
               restoredTables++;
             }
+
+            // Reinstall all triggers before committing
+            for (const trig of existingTriggers) {
+              app.db.exec(trig.sql);
+            }
+
             const fkViolations = app.db.prepare('PRAGMA main.foreign_key_check').all();
             if (fkViolations.length > 0) {
               throw new Error(`备份数据存在 ${fkViolations.length} 条外键完整性冲突，已回滚恢复`);
