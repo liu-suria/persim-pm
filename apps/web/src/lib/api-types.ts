@@ -816,6 +816,7 @@ export interface CreatePromptTemplateInput {
   isActive?: boolean;
   scope?: 'global' | 'project';
   projectId?: string | null;
+  expectedVersion?: number;
 }
 
 export interface UpdatePromptTemplatePatch {
@@ -831,6 +832,7 @@ export interface UpdatePromptTemplatePatch {
   isActive?: boolean;
   scope?: 'global' | 'project';
   projectId?: string | null;
+  expectedVersion?: number;
 }
 
 export interface WorkOrderBriefResult {

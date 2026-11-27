@@ -11,7 +11,7 @@ function resolveBackendPort(): number {
     if (Number.isInteger(n) && n > 0 && n <= 65535) return n;
   }
   try {
-    const rootEnvPath = resolve(__dirname, '../../.env');
+    const rootEnvPath = resolve(import.meta.dirname, '../../.env');
     if (existsSync(rootEnvPath)) {
       const content = readFileSync(rootEnvPath, 'utf8');
       for (const key of ['PERSIM_PORT', 'PORT']) {

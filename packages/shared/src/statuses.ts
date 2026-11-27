@@ -72,3 +72,21 @@ export function isDevIssueStatusOpen(key: string, isOpen?: boolean): boolean {
   if (isOpen !== undefined) return isOpen;
   return !(CLOSED_DEV_ISSUE_STATUS_KEYS as readonly string[]).includes(key);
 }
+
+/**
+ * Shared cascade-matching rule used by both preview dialogs and server mutations:
+ * exact configured custom keys on either side must match literally; otherwise fall back to legacy alias normalization.
+ */
+export function doesPageStatusMatchForCascade(
+  reqRawStatus: string,
+  pageRawStatus: string,
+  normalizeLegacy: (value: string) => string,
+  reqIsExactCustom: boolean,
+  pageIsExactCustom: boolean
+): boolean {
+  const fromRaw = reqRawStatus.trim();
+  const pgRaw = pageRawStatus.trim();
+  if (fromRaw.toLowerCase() === pgRaw.toLowerCase()) return true;
+  if (reqIsExactCustom || pageIsExactCustom) return false;
+  return normalizeLegacy(pgRaw) === normalizeLegacy(fromRaw);
+}

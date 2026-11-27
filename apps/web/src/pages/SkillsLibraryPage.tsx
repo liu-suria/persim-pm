@@ -416,6 +416,7 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
         slug: editCode.trim() || undefined,
         description: editDesc.trim(),
         content: editContent,
+        expectedVersion: selectedPrompt.version,
       });
       setPrompts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       onNotify?.(`已保存提示词「${updated.name}」（版本 v${updated.version}）`, 'success');

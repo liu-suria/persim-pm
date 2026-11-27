@@ -56,10 +56,12 @@ export async function deliverSingleWebhook(
   const ts = nowIso();
   const bodyObj = { event, timestamp: ts, version: workbenchVersion, data: payload };
   const rawBody = JSON.stringify(bodyObj);
+  const deliveryId = createId('whd');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'User-Agent': `persim-pm-webhook/${workbenchVersion}`,
     'X-Persim-Event': event,
+    'X-Persim-Delivery-Id': deliveryId,
     'X-Persim-Timestamp': ts,
   };
   if (row.secret_enc) {
@@ -124,17 +126,16 @@ export async function dispatchOutboundWebhookEvent(
   payload: Record<string, unknown>
 ): Promise<void> {
   const rows = db.prepare('SELECT * FROM outbound_webhooks WHERE enabled = 1').all() as unknown as OutboundWebhookRow[];
-  for (const row of rows) {
-    let events: string[] = [];
+  const matched = rows.filter((row) => {
     try {
-      events = JSON.parse(row.events_json);
+      const events = JSON.parse(row.events_json) as string[];
+      return Array.isArray(events) && (events.includes('*') || events.includes(event));
     } catch {
-      events = [];
+      return false;
     }
-    if (events.includes('*') || events.includes(event)) {
-      await deliverSingleWebhook(db, row, event, payload).catch(() => {});
-    }
-  }
+  });
+  if (matched.length === 0) return;
+  await Promise.allSettled(matched.map((row) => deliverSingleWebhook(db, row, event, payload)));
 }
 
 let updateCache: {

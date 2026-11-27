@@ -195,6 +195,7 @@ export function SnapshotsTab({
       });
       let current = job;
       let pollFailures = 0;
+      let pollLost = false;
       while (current.status === 'queued' || current.status === 'running') {
         const delayMs = pollFailures > 0 ? Math.min(3000, 500 * pollFailures) : 350;
         await new Promise((r) => setTimeout(r, delayMs));
@@ -205,6 +206,7 @@ export function SnapshotsTab({
         } catch (pollErr) {
           pollFailures += 1;
           if (pollFailures >= 6) {
+            pollLost = true;
             setPublishJob((prev) =>
               prev
                 ? {
@@ -213,7 +215,13 @@ export function SnapshotsTab({
                   }
                 : null
             );
-            throw pollErr;
+            onNotify(
+              pollErr instanceof Error
+                ? `状态轮询中断（后台任务 ${job.id} 仍在执行）：${pollErr.message}`
+                : `状态轮询中断，后台任务 ${job.id} 仍在执行`,
+              'info'
+            );
+            return;
           }
           continue;
         }
@@ -229,7 +237,7 @@ export function SnapshotsTab({
             : null
         );
       }
-      if (!mountedRef.current || projectRef.current !== projectId) return;
+      if (pollLost || !mountedRef.current || projectRef.current !== projectId) return;
       if (current.status !== 'succeeded' || !current.result?.snapshot) {
         throw new Error(current.errorText || '冻结快照失败');
       }

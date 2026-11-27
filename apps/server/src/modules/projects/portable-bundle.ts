@@ -56,7 +56,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       .all(projectId) as Array<Record<string, unknown>>;
 
     const requirements = app.db
-      .prepare('SELECT id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode FROM requirements WHERE project_id = ? AND deleted_at IS NULL')
+      .prepare('SELECT id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode, jtbd_json, pinned FROM requirements WHERE project_id = ? AND deleted_at IS NULL')
       .all(projectId) as Array<Record<string, unknown>>;
     const liveReqIds = new Set(requirements.map((r) => String(r.id)));
 
@@ -262,8 +262,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           );
           app.db
             .prepare(
-              `INSERT INTO requirements (id, project_id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              `INSERT INTO requirements (id, project_id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode, jtbd_json, pinned, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               newReqId,
@@ -277,6 +277,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               String(r.review_status || 'ready'),
               String(r.priority ?? 'p1'),
               String(r.doc_mode ?? 'prd'),
+              typeof r.jtbd_json === 'string' ? r.jtbd_json : null,
+              r.pinned ? 1 : 0,
               now,
               now
             );

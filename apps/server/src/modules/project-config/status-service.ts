@@ -1,3 +1,4 @@
+import { doesPageStatusMatchForCascade } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
@@ -134,11 +135,17 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
           const pgIsExactCustom =
             pgRaw.toLowerCase() !== pgNorm.toLowerCase() &&
             isValidProjectStatus(db, projectId, 'page', pgRaw);
-          const matchesFrom =
-            fromIsExactCustom || pgIsExactCustom
-              ? pgRaw.toLowerCase() === fromRaw.toLowerCase()
-              : pgRaw.toLowerCase() === fromRaw.toLowerCase() || pgNorm === fromNorm;
-          if (!matchesFrom) continue;
+          if (
+            !doesPageStatusMatchForCascade(
+              fromRaw,
+              pgRaw,
+              normalizeReviewStatusForSync,
+              fromIsExactCustom,
+              pgIsExactCustom
+            )
+          ) {
+            continue;
+          }
           updatePage.run(status, ts, pg.id, projectId);
           syncedPageIds.push(pg.id);
           const pgPrev = (pg.review_status || 'ready').trim();
