@@ -119,6 +119,9 @@ export async function outboundTarget(raw: string, policy: DestinationPolicy = {}
       modelAddress = value;
     }
   }
+  if (policy.model && !modelAddress && url.protocol !== 'https:') {
+    throw new Error('AI 模型出站请求必须使用 HTTPS 协议（本地 HTTP 服务请通过 SURIA_V2_MODEL_TARGETS 显式授权）');
+  }
   const addresses = modelAddress
     ? [modelAddress]
     : isIP(host)

@@ -20,17 +20,21 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
     }
   }
   if (!res.ok) {
-    const msg =
-      typeof data === 'object' && data !== null && 'error' in data
-        ? String((data as { error: unknown }).error)
-        : typeof data === 'object' && data !== null && 'message' in data
-          ? String((data as { message: unknown }).message)
-          : `请求失败 (${res.status})`;
-    throw new ApiError(
-      msg,
-      res.status,
-      typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : undefined
-    );
+    const obj = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : undefined;
+    const rawError = obj && typeof obj.error === 'string' ? obj.error.trim() : '';
+    const rawMessage = obj && typeof obj.message === 'string' ? obj.message.trim() : '';
+    const isGenericHttpError = /^(Bad Request|Unauthorized|Forbidden|Not Found|Conflict|Internal Server Error)$/i.test(rawError);
+    let msg = (isGenericHttpError && rawMessage) ? rawMessage : (rawError || rawMessage || `请求失败 (${res.status})`);
+    if (res.status >= 500) {
+      const reqId =
+        (obj && typeof obj.requestId === 'string' && obj.requestId.trim()) ||
+        res.headers.get('x-request-id')?.trim() ||
+        '';
+      if (reqId && !msg.includes(reqId)) {
+        msg = `${msg}（Request ID: ${reqId}）`;
+      }
+    }
+    throw new ApiError(msg, res.status, obj);
   }
   return data as T;
 }

@@ -278,12 +278,45 @@ export function registerObservability(app: FastifyInstance, options: { dbPath?: 
     return { files, bytes };
   };
 
+  const isManualCleanupProtected = (relPath: string): boolean => {
+    try {
+      return Boolean(
+        app.db
+          .prepare(
+            `SELECT 1 FROM manual_cleanup_items
+             WHERE relative_path = ? OR (kind = 'purge' AND instr(?, relative_path || '/') = 1)
+             LIMIT 1`
+          )
+          .get(relPath, relPath)
+      );
+    } catch {
+      return false;
+    }
+  };
+
+  const hasNoSymlinkChain = async (rootReal: string, relSegments: string[]): Promise<boolean> => {
+    let cur = rootReal;
+    for (const seg of relSegments) {
+      if (!seg || seg === '.' || seg === '..') return false;
+      cur = join(cur, seg);
+      const st = await lstat(cur);
+      if (st.isSymbolicLink()) return false;
+    }
+    const realFinal = await realpath(cur);
+    return realFinal === rootReal || realFinal.startsWith(`${rootReal}/`);
+  };
+
   const scanOrphanAttachmentsAsync = async (dbPath: string | undefined) => {
-    if (!dbPath || dbPath === ':memory:') return { orphanFiles: [] as Array<{ path: string; size: number }>, totalBytes: 0 };
+    if (!dbPath || dbPath === ':memory:') {
+      return {
+        orphanFiles: [] as Array<{ path: string; relPath: string; rootReal: string; size: number; dev: number; ino: number }>,
+        totalBytes: 0,
+      };
+    }
     const assetsRoot = resolveAssetsRootDir(dbPath);
     const privateRoot = join(dirname(assetsRoot), 'assets-private');
 
-    const referenced = new Set<string>();
+    const referencedRel = new Set<string>();
     const projectSlugs: string[] = [];
     try {
       const pRows = app.db.prepare('SELECT slug FROM projects').all() as Array<{ slug: string }>;
@@ -292,43 +325,55 @@ export function registerObservability(app: FastifyInstance, options: { dbPath?: 
         .prepare('SELECT storage_path FROM work_order_attachments WHERE storage_path IS NOT NULL')
         .all() as Array<{ storage_path: string }>;
       for (const r of rows) {
-        if (r.storage_path) {
-          referenced.add(resolve(privateRoot, r.storage_path));
-          referenced.add(resolve(assetsRoot, r.storage_path));
-        }
+        if (r.storage_path) referencedRel.add(r.storage_path.replace(/^\/+/, ''));
       }
     } catch {
       return { orphanFiles: [], totalBytes: 0 };
     }
 
-    const candidateDirs: string[] = [];
-    for (const slug of projectSlugs) {
-      const privDir = join(privateRoot, slug, 'work-order-attachments');
-      const legacyDir = join(assetsRoot, slug, 'work-order-attachments');
-      if (existsSync(privDir)) candidateDirs.push(privDir);
-      if (existsSync(legacyDir)) candidateDirs.push(legacyDir);
+    const roots: Array<{ dir: string; real: string }> = [];
+    for (const r of [privateRoot, assetsRoot]) {
+      try {
+        const st = await lstat(r);
+        if (!st.isSymbolicLink() && st.isDirectory()) {
+          roots.push({ dir: r, real: await realpath(r) });
+        }
+      } catch {
+        // root does not exist yet
+      }
     }
 
     const cutoff = Date.now() - 10 * 60 * 1000;
-    const orphanFiles: Array<{ path: string; size: number }> = [];
+    const orphanFiles: Array<{ path: string; relPath: string; rootReal: string; size: number; dev: number; ino: number }> = [];
     let totalBytes = 0;
-    const walk = async (d: string, canonicalBase: string) => {
-      try {
-        const dirLstat = await lstat(d);
-        if (dirLstat.isSymbolicLink() || !dirLstat.isDirectory()) return;
-        const realD = await realpath(d);
-        if (realD !== canonicalBase && !realD.startsWith(`${canonicalBase}/`)) return;
 
-        const entries = await readdir(d, { withFileTypes: true });
+    const walk = async (rootReal: string, relSegments: string[]) => {
+      try {
+        if (!(await hasNoSymlinkChain(rootReal, relSegments))) return;
+        const dirPath = join(rootReal, ...relSegments);
+        const dirLstat = await lstat(dirPath);
+        if (dirLstat.isSymbolicLink() || !dirLstat.isDirectory()) return;
+
+        const entries = await readdir(dirPath, { withFileTypes: true });
         for (const ent of entries) {
           if (ent.isSymbolicLink()) continue;
-          const full = resolve(d, ent.name);
+          const nextSegs = [...relSegments, ent.name];
+          const full = join(dirPath, ent.name);
           if (ent.isDirectory()) {
-            await walk(full, canonicalBase);
-          } else if (ent.isFile() && !referenced.has(full)) {
+            await walk(rootReal, nextSegs);
+          } else if (ent.isFile()) {
+            const relPath = nextSegs.join('/');
+            if (referencedRel.has(relPath) || isManualCleanupProtected(relPath)) continue;
             const st = await lstat(full);
             if (!st.isSymbolicLink() && st.isFile() && st.mtimeMs < cutoff) {
-              orphanFiles.push({ path: full, size: st.size });
+              orphanFiles.push({
+                path: full,
+                relPath,
+                rootReal,
+                size: st.size,
+                dev: Number(st.dev),
+                ino: Number(st.ino),
+              });
               totalBytes += st.size;
             }
           }
@@ -337,12 +382,10 @@ export function registerObservability(app: FastifyInstance, options: { dbPath?: 
         // ignore unreadable entries
       }
     };
-    for (const dir of candidateDirs) {
-      try {
-        const canonicalBase = await realpath(dir);
-        await walk(dir, canonicalBase);
-      } catch {
-        // skip
+
+    for (const root of roots) {
+      for (const slug of projectSlugs) {
+        await walk(root.real, [slug, 'work-order-attachments']);
       }
     }
     return { orphanFiles, totalBytes };
@@ -364,11 +407,18 @@ export function registerObservability(app: FastifyInstance, options: { dbPath?: 
       // statfs unavailable
     }
 
-    const [backupsStats, assetsStats, orphans] = await Promise.all([
+    const assetsRoot = isDisk ? resolveAssetsRootDir(dbPath!) : '';
+    const privateAssetsRoot = isDisk ? join(dirname(assetsRoot), 'assets-private') : '';
+    const [backupsStats, publicAssetsStats, privateAssetsStats, orphans] = await Promise.all([
       isDisk ? scanDirBytesAsync(join(dataDir, 'backups')) : Promise.resolve({ files: 0, bytes: 0 }),
-      isDisk ? scanDirBytesAsync(resolveAssetsRootDir(dbPath!)) : Promise.resolve({ files: 0, bytes: 0 }),
+      isDisk ? scanDirBytesAsync(assetsRoot) : Promise.resolve({ files: 0, bytes: 0 }),
+      isDisk ? scanDirBytesAsync(privateAssetsRoot) : Promise.resolve({ files: 0, bytes: 0 }),
       scanOrphanAttachmentsAsync(dbPath),
     ]);
+    const assetsStats = {
+      files: publicAssetsStats.files + privateAssetsStats.files,
+      bytes: publicAssetsStats.bytes + privateAssetsStats.bytes,
+    };
     const freePct = diskTotalBytes > 0 ? Math.round((diskFreeBytes / diskTotalBytes) * 1000) / 10 : 100;
 
     return {
@@ -394,6 +444,19 @@ export function registerObservability(app: FastifyInstance, options: { dbPath?: 
     let freedBytes = 0;
     for (const f of orphans.orphanFiles) {
       try {
+        // Re-verify retention, DB reference, symlink-free chain, and file identity (dev/ino) right before unlinking
+        if (
+          app.db.prepare('SELECT 1 FROM work_order_attachments WHERE storage_path = ? LIMIT 1').get(f.relPath) ||
+          isManualCleanupProtected(f.relPath)
+        ) {
+          continue;
+        }
+        const segs = f.relPath.split('/');
+        if (!(await hasNoSymlinkChain(f.rootReal, segs))) continue;
+        const st = await lstat(f.path);
+        if (st.isSymbolicLink() || !st.isFile() || Number(st.dev) !== f.dev || Number(st.ino) !== f.ino) {
+          continue;
+        }
         rmSync(f.path, { force: true });
         removedCount++;
         freedBytes += f.size;

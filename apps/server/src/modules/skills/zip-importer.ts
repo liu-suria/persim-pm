@@ -218,14 +218,21 @@ export async function extractSkillFilesFromZip(zipBuffer: Buffer): Promise<{
     });
   }
 
-  // O(N) directory set for SKILL.md priority (avoids nested O(N^2) prefix scans)
-  const skillMdDirs = new Set<string>();
+  // Treat any directory containing SKILL.md as a skill package boundary:
+  // exclude supporting Markdown files inside that package subtree while preserving nested SKILL.md packages.
+  const skillMdDirs: string[] = [];
   for (const c of candidates) {
-    if (c.isSkillMd) skillMdDirs.add(c.dirPrefix);
+    if (c.isSkillMd) skillMdDirs.push(c.dirPrefix);
   }
+  const isInsideSkillPackage = (dirPrefix: string): boolean => {
+    for (const pkgDir of skillMdDirs) {
+      if (pkgDir === '' || dirPrefix === pkgDir || dirPrefix.startsWith(pkgDir)) return true;
+    }
+    return false;
+  };
   const selected =
-    skillMdDirs.size > 0
-      ? candidates.filter((c) => c.isSkillMd || !skillMdDirs.has(c.dirPrefix))
+    skillMdDirs.length > 0
+      ? candidates.filter((c) => c.isSkillMd || !isInsideSkillPackage(c.dirPrefix))
       : candidates;
 
   if (selected.length > MAX_ZIP_SKILL_FILES) {
@@ -273,28 +280,31 @@ export async function extractSkillFilesFromZip(zipBuffer: Buffer): Promise<{
     }
   }
 
-  let totalProcessedBudget = 0;
+  let remainingBudget = MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES;
   const files: ExtractedZipSkillFile[] = [];
 
   for (const rec of verifiedRecords) {
     const { item, dataStart, dataEnd } = rec;
-    // Charge aggregate budget up-front even if decompression fails
-    totalProcessedBudget += Math.max(item.uncompressedSize, item.compressedSize);
-    if (totalProcessedBudget > MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES) {
+    const minDeclaredWork = Math.max(item.uncompressedSize, item.compressedSize);
+    if (minDeclaredWork > remainingBudget) {
       throw new Error('ZIP 解压总工作量超过 16 MB 上限，已拒绝导入');
     }
 
+    const perFileCap = Math.min(item.uncompressedSize + 1, MAX_ZIP_SINGLE_SKILL_BYTES + 1, remainingBudget + 1);
     const compressed = zipBuffer.subarray(dataStart, dataEnd);
     let contentBuf: Buffer;
     try {
       contentBuf =
         item.method === 0
           ? compressed
-          : await inflateRawAsync(compressed, { maxOutputLength: MAX_ZIP_SINGLE_SKILL_BYTES + 1 });
+          : await inflateRawAsync(compressed, { maxOutputLength: perFileCap });
     } catch {
+      // Charge worst-case cap consumed by the failed inflate attempt
+      remainingBudget = Math.max(0, remainingBudget - Math.max(minDeclaredWork, perFileCap));
       skippedEntries.push({ path: item.entryPath, reason: '解压失败或体积超限' });
       continue;
     }
+    remainingBudget = Math.max(0, remainingBudget - Math.max(contentBuf.length, item.compressedSize));
 
     if (contentBuf.length > MAX_ZIP_SINGLE_SKILL_BYTES) {
       skippedEntries.push({ path: item.entryPath, reason: '解压后超过 128 KB 上限' });

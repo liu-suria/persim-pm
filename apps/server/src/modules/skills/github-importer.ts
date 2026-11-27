@@ -385,7 +385,7 @@ export async function scanGithubRepoSkills(repoUrl: string, proxyUrl?: string): 
 
   const skillMds = mdFiles.filter((p) => /(^|\/)skill\.md$/i.test(p));
   const pool = skillMds.length > 0 ? skillMds : mdFiles;
-  const truncated = pool.length > MAX_REPO_SCAN_SKILLS;
+  const truncated = Boolean(treeData?.truncated) || pool.length > MAX_REPO_SCAN_SKILLS;
   const chosen = pool.slice(0, MAX_REPO_SCAN_SKILLS);
 
   const encodedOwner = encodeURIComponent(owner);

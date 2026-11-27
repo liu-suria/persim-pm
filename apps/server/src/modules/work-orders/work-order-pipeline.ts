@@ -234,13 +234,8 @@ export function buildDefaultPipeline(
             ...(match?.updatedAt ? { updatedAt: match.updatedAt } : {})
           };
         });
-        const discoveryTasks = tasks.filter(t => t.phase === 'discovery');
-        const discoveryDone =
-          discoveryTasks.length === 0 || discoveryTasks.every(t => t.status === 'completed');
         const allDone = tasks.every(t => t.status === 'completed');
-        const scopeConfirmed = Boolean(
-          effectiveLane === 'quick_fix' || parsed.scopeConfirmed || discoveryDone
-        );
+        const scopeConfirmed = Boolean(effectiveLane === 'quick_fix' || parsed.scopeConfirmed);
         const deliveryAuthorized = Boolean(
           effectiveLane === 'quick_fix' || parsed.deliveryAuthorized || scopeConfirmed
         );

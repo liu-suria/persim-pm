@@ -120,7 +120,6 @@ export function IntegrationsTab({
         projectId: item.projectId,
         provider: item.provider,
         name: item.name,
-        config: item.config ?? {},
         enabled: nextEnabled,
       });
       setItems((prev) => prev.map((x) => (x.id === saved.id ? saved : x)));

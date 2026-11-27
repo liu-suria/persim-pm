@@ -421,28 +421,46 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
       }
 
       const reqAbort = new AbortController();
-      request.raw.once('close', () => {
-        if (!reply.raw.writableEnded) reqAbort.abort();
-      });
+      let clientDisconnected = false;
+      const onClose = () => {
+        if (!reply.raw.writableEnded) {
+          clientDisconnected = true;
+          reqAbort.abort();
+        }
+      };
+      reply.raw.once('close', onClose);
 
       const githubProxy = activeGithubProxyUrl(app.db);
-      const batchExec = await runWithGlobalGithubConcurrency(toFetch, 45000, reqAbort.signal, async (entry, signal) => {
-        try {
-          const candidates = resolveAllowedGithubRawUrls(entry.sourceUrl);
-          const fetched = await fetchGithubSkillMarkdown(candidates, signal, githubProxy);
-          const parsed = parseSkillMarkdown(fetched.markdown, entry.slug);
-          return { ok: true as const, entry, fetched, parsed };
-        } catch (err) {
-          if (err instanceof GithubRateLimitError) {
-            reqAbort.abort();
+      let batchExec: Awaited<ReturnType<typeof runWithGlobalGithubConcurrency<
+        (typeof toFetch)[number],
+        | { ok: true; entry: (typeof toFetch)[number]; fetched: Awaited<ReturnType<typeof fetchGithubSkillMarkdown>>; parsed: ReturnType<typeof parseSkillMarkdown> }
+        | { ok: false; entry: (typeof toFetch)[number]; error: string }
+      >>>;
+      try {
+        batchExec = await runWithGlobalGithubConcurrency(toFetch, 45000, reqAbort.signal, async (entry, signal) => {
+          try {
+            const candidates = resolveAllowedGithubRawUrls(entry.sourceUrl);
+            const fetched = await fetchGithubSkillMarkdown(candidates, signal, githubProxy);
+            const parsed = parseSkillMarkdown(fetched.markdown, entry.slug);
+            return { ok: true as const, entry, fetched, parsed };
+          } catch (err) {
+            if (err instanceof GithubRateLimitError) {
+              reqAbort.abort();
+            }
+            return {
+              ok: false as const,
+              entry,
+              error: err instanceof Error ? err.message : '拉取失败',
+            };
           }
-          return {
-            ok: false as const,
-            entry,
-            error: err instanceof Error ? err.message : '拉取失败',
-          };
-        }
-      });
+        });
+      } finally {
+        reply.raw.off('close', onClose);
+      }
+
+      if (clientDisconnected || reply.raw.destroyed) {
+        return reply.code(499).send({ error: '客户端已断开连接，批量安装已中止' });
+      }
 
       const actor = workbenchActor(request);
       const installed: Array<{ ruleId: string; slug: string; title: string }> = [];
@@ -588,27 +606,45 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
     }
 
     const reqAbort = new AbortController();
-    request.raw.once('close', () => {
-      if (!reply.raw.writableEnded) reqAbort.abort();
-    });
+    let clientDisconnected = false;
+    const onClose = () => {
+      if (!reply.raw.writableEnded) {
+        clientDisconnected = true;
+        reqAbort.abort();
+      }
+    };
+    reply.raw.once('close', onClose);
 
     const githubProxy = activeGithubProxyUrl(app.db);
-    const batchExec = await runWithGlobalGithubConcurrency(validated, 45000, reqAbort.signal, async (item, signal) => {
-      try {
-        const res = await fetchGithubSkillMarkdown(item.candidates, signal, githubProxy);
-        const parsed = parseSkillMarkdown(res.markdown, item.fallbackSlug);
-        return { ok: true as const, res, parsed };
-      } catch (err) {
-        if (err instanceof GithubRateLimitError) {
-          reqAbort.abort();
+    let batchExec: Awaited<ReturnType<typeof runWithGlobalGithubConcurrency<
+      (typeof validated)[number],
+      | { ok: true; res: Awaited<ReturnType<typeof fetchGithubSkillMarkdown>>; parsed: ReturnType<typeof parseSkillMarkdown> }
+      | { ok: false; slug: string; error: string }
+    >>>;
+    try {
+      batchExec = await runWithGlobalGithubConcurrency(validated, 45000, reqAbort.signal, async (item, signal) => {
+        try {
+          const res = await fetchGithubSkillMarkdown(item.candidates, signal, githubProxy);
+          const parsed = parseSkillMarkdown(res.markdown, item.fallbackSlug);
+          return { ok: true as const, res, parsed };
+        } catch (err) {
+          if (err instanceof GithubRateLimitError) {
+            reqAbort.abort();
+          }
+          return {
+            ok: false as const,
+            slug: item.fallbackSlug || item.rawUrl,
+            error: err instanceof Error ? err.message : '拉取失败',
+          };
         }
-        return {
-          ok: false as const,
-          slug: item.fallbackSlug || item.rawUrl,
-          error: err instanceof Error ? err.message : '拉取失败',
-        };
-      }
-    });
+      });
+    } finally {
+      reply.raw.off('close', onClose);
+    }
+
+    if (clientDisconnected || reply.raw.destroyed) {
+      return reply.code(499).send({ error: '客户端已断开连接，批量导入已中止' });
+    }
 
     const actor = workbenchActor(request);
     const installed: Array<{ ruleId: string; slug: string; title: string }> = [];
@@ -735,22 +771,21 @@ export async function registerSkillsCatalogRoutes(app: FastifyInstance): Promise
           app.db.exec('SAVEPOINT zip_skill_item');
           try {
             const parsed = parseSkillMarkdown(file.markdown, file.fallbackSlug);
-            const catalogMatch = CURATED_SKILLS_CATALOG.find((c) => c.slug === parsed.slug);
             if (!overwrite && installedSet.has(parsed.slug)) {
               app.db.exec('RELEASE SAVEPOINT zip_skill_item');
-              skipped.push({ slug: parsed.slug, title: catalogMatch?.title || parsed.title, reason: '已存在（未勾选覆盖）' });
+              skipped.push({ slug: parsed.slug, title: parsed.title, reason: '已存在（未勾选覆盖）' });
               continue;
             }
-            // Record true ZIP provenance rather than spoofing curated repo URLs
+            // Record true ZIP provenance and preserve imported title/license without catalog spoofing
             const upserted = upsertSkillRuleInTx(app.db, {
               slug: parsed.slug,
-              title: catalogMatch?.title || parsed.title,
+              title: parsed.title,
               content: parsed.body,
               sourceRepo: `zip:${filename}`,
               sourceUrl: `zip://${filename}/${file.entryPath}`,
-              license: parsed.license !== 'Unknown' ? parsed.license : catalogMatch?.license || 'Unknown',
-              triggerStage: parsed.stage !== 'general' ? parsed.stage : catalogMatch?.stage || 'general',
-              tags: parsed.tags.length > 0 ? parsed.tags : catalogMatch?.tags || [],
+              license: parsed.license || 'Unknown',
+              triggerStage: parsed.stage || 'general',
+              tags: parsed.tags,
               author: actor,
               reason: 'import_skill_zip',
             });

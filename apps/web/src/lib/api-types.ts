@@ -777,7 +777,7 @@ export interface SaveIntegrationInput {
   projectId?: string | null;
   provider: string;
   name: string;
-  config: Record<string, unknown>;
+  config?: Record<string, unknown>;
   enabled?: boolean;
 }
 
