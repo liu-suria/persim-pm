@@ -10,6 +10,11 @@ const edges = [];
 const violations = [];
 const owner = file => roots.find(root => file.startsWith(root + '/'));
 
+const coreModules = new Set([
+  'auth/workbench-session', 'notifications/delivery', 'review/guest-session', 'review/snapshot-rows',
+  'templates/endpoint-style-kits', 'versions/version-query', 'workbench-standards/standards',
+].map(name => 'apps/server/src/modules/' + name + '.ts'));
+
 function record(from, spec, kind) {
   let to;
   if (spec === '@persim/shared') to = 'packages/shared/src/index.ts';
@@ -20,6 +25,9 @@ function record(from, spec, kind) {
   } else if (spec.startsWith('@persim/')) violations.push(`Private workspace import ${from} -> ${spec}`);
   if (!to) return;
   if (owner(from) !== owner(to) && spec !== '@persim/shared') violations.push(`Cross-workspace import ${from} -> ${to}`);
+  if (kind !== 'type' && coreModules.has(from) && /\/(?:routes|[^/]+-routes)\.tsx?$/.test(to)) {
+    violations.push(`Domain module depends on HTTP registration: ${from} -> ${to}`);
+  }
   edges.push({ from, to, kind });
 }
 
@@ -51,7 +59,7 @@ for (const file of files) {
 const graph = new Map([...files].map(file => [file, new Set()]));
 for (const {from, to, kind} of edges) if (kind === 'runtime') graph.get(from).add(to);
 
-// Tarjan's strongly connected components. Record edges, so a new cycle inside a legacy group still fails.
+// Tarjan's strongly connected components identify every edge that participates in a runtime cycle.
 const indices = new Map(), low = new Map(), stack = [], active = new Set();
 const cycles = [], cyclicEdges = [];
 function visit(file) {
@@ -85,11 +93,8 @@ if (process.argv.includes('--graph')) {
 } else if (process.argv.includes('--list-cycles')) {
   console.log(cyclicEdges.join('\n'));
 } else {
-  const baseline = readFileSync(new URL('./legacy-cycles.txt', import.meta.url), 'utf8').split('\n').filter(Boolean);
-  const allowed = new Set(baseline), actual = new Set(cyclicEdges);
-  for (const edge of actual) if (!allowed.has(edge)) violations.push('New cyclic dependency: ' + edge);
-  for (const edge of allowed) if (!actual.has(edge)) violations.push('Remove obsolete cycle exception: ' + edge);
-  console.log(`${files.size} source modules, ${cycles.length} cyclic groups, ${actual.size} cyclic edges`);
+  for (const edge of cyclicEdges) violations.push('Cyclic dependency: ' + edge);
+  console.log(`${files.size} source modules, ${cycles.length} cyclic groups, ${cyclicEdges.length} cyclic edges`);
 }
 if (violations.length) {
   console.error(violations.join('\n'));
