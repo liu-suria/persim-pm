@@ -46,6 +46,8 @@ export function IntegrationsTab({
   const [apiKey, setApiKey] = useState('');
   const [temperature, setTemperature] = useState('0.4');
   const [systemPrompt, setSystemPrompt] = useState('');
+  const [useProxy, setUseProxy] = useState(false);
+  const [isFallback, setIsFallback] = useState(false);
   const [webhookUrl, setWebhookUrl] = useState('');
   const [mcpEndpoint, setMcpEndpoint] = useState('');
   const [enabled, setEnabled] = useState(true);
@@ -75,6 +77,8 @@ export function IntegrationsTab({
     setApiKey('');
     setTemperature('0.4');
     setSystemPrompt('');
+    setUseProxy(false);
+    setIsFallback(false);
     setWebhookUrl('');
     setMcpEndpoint('');
     setEnabled(true);
@@ -92,6 +96,8 @@ export function IntegrationsTab({
     setModel(String(item.config?.model ?? ''));
     setTemperature(item.config?.temperature !== undefined ? String(item.config.temperature) : '0.4');
     setSystemPrompt(String(item.config?.systemPrompt ?? ''));
+    setUseProxy(item.config?.useProxy === true);
+    setIsFallback(item.config?.isFallback === true);
     setWebhookUrl(String(item.config?.webhookUrl ?? ''));
     setMcpEndpoint(String(item.config?.endpoint ?? ''));
     // Leave secret input empty so masked secrets are preserved unless explicitly replaced
@@ -114,7 +120,6 @@ export function IntegrationsTab({
         projectId: item.projectId,
         provider: item.provider,
         name: item.name,
-        config: item.config ?? {},
         enabled: nextEnabled,
       });
       setItems((prev) => prev.map((x) => (x.id === saved.id ? saved : x)));
@@ -147,6 +152,8 @@ export function IntegrationsTab({
         model: model.trim(),
         ...(Number.isFinite(parsedTemp) ? { temperature: Math.min(1.5, Math.max(0, parsedTemp)) } : {}),
         ...(systemPrompt.trim() ? { systemPrompt: systemPrompt.trim() } : {}),
+        ...(useProxy ? { useProxy: true } : {}),
+        ...(isFallback ? { isFallback: true } : {}),
         ...(nextApiKey ? { apiKey: nextApiKey } : {}),
       };
     } else if (provider === 'feishu' || provider === 'bark') {
@@ -285,9 +292,21 @@ export function IntegrationsTab({
                           {item.enabled ? '已启用' : '已停用'}
                         </span>
                       </div>
-                      <span className={`inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${meta.cls}`}>
-                        {meta.label}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border ${meta.cls}`}>
+                          {meta.label}
+                        </span>
+                        {item.provider === 'llm' && item.config?.useProxy === true && (
+                          <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-200">
+                            走系统代理
+                          </span>
+                        )}
+                        {item.provider === 'llm' && item.config?.isFallback === true && (
+                          <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-amber-50 text-amber-800 border-amber-200">
+                            备用降级
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -499,6 +518,34 @@ export function IntegrationsTab({
                       />
                     </div>
                   </div>
+                  <label className="flex items-start gap-2 rounded-xl border border-line bg-canvas/50 px-3 py-2.5 text-xs text-stone-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={useProxy}
+                      onChange={(e) => setUseProxy(e.target.checked)}
+                      className="mt-0.5 rounded border-stone-300 text-brand focus:ring-brand"
+                    />
+                    <span>
+                      <span className="font-semibold text-stone-800">通过系统代理请求该模型</span>
+                      <span className="block text-[11px] text-stone-500 mt-0.5">
+                        适用于 OpenAI / Anthropic / Gemini 等海外接口；国内模型保持不勾选直连即可。代理地址在「系统配置 → 网络代理配置」中统一设置。
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 rounded-xl border border-line bg-canvas/50 px-3 py-2.5 text-xs text-stone-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isFallback}
+                      onChange={(e) => setIsFallback(e.target.checked)}
+                      className="mt-0.5 rounded border-stone-300 text-brand focus:ring-brand"
+                    />
+                    <span>
+                      <span className="font-semibold text-stone-800">设为备用降级模型（Fallback）</span>
+                      <span className="block text-[11px] text-stone-500 mt-0.5">
+                        勾选后优先使用未勾选的主模型；当主模型超时、429 限流或 5xx 异常时自动无缝切换到此备用模型。
+                      </span>
+                    </span>
+                  </label>
                 </>
               )}
 

@@ -98,6 +98,15 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
     env.SURIA_V2_SECRET = secret;
   }
 
+  const masterKey = resolveLayered(env, dotenv, 'PERSIM_MASTER_KEY', 'SURIA_V2_MASTER_KEY');
+  if (masterKey) {
+    if (isPlaceholderSecret(masterKey)) {
+      throw new Error('拒绝启动：PERSIM_MASTER_KEY 不能使用公开占位值');
+    }
+    env.PERSIM_MASTER_KEY = masterKey;
+    env.SURIA_V2_MASTER_KEY = masterKey;
+  }
+
   const setupToken = resolveLayered(env, dotenv, 'PERSIM_SETUP_TOKEN', 'SURIA_V2_SETUP_TOKEN');
   if (setupToken) {
     if (isPlaceholderSecret(setupToken)) {
@@ -128,7 +137,9 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
     env.SURIA_V2_TRUST_PROXY = trustProxy;
   }
 
-  const port = Number(resolveLayered(env, dotenv, 'PERSIM_PORT', 'PORT') ?? 4200);
+  const rawPort = Number(resolveLayered(env, dotenv, 'PERSIM_PORT', 'PORT') ?? 4200);
+  const port = Number.isInteger(rawPort) && rawPort > 0 && rawPort <= 65535 ? rawPort : 4200;
+  env.PERSIM_PORT = String(port);
   const host = resolveLayered(env, dotenv, 'PERSIM_HOST', 'HOST') ?? '127.0.0.1';
 
   const rawDbPath = resolveLayered(env, dotenv, 'PERSIM_DB_PATH', 'DB_PATH');
@@ -163,8 +174,9 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
       : authRaw === '0' || authRaw === 'false'
         ? false
         : env.NODE_ENV !== 'test';
-  // Propagate resolved auth posture so downstream checks & factories agree with entrypoint.
-  if (env.NODE_ENV !== 'test' && !authRaw) {
+  // Always propagate resolved auth posture (including root .env PERSIM_AUTH=0) so downstream
+  // startup checks and factories agree 100% with the entrypoint.
+  if (env.NODE_ENV !== 'test') {
     env.PERSIM_AUTH = requireAuth ? '1' : '0';
     env.SURIA_V2_AUTH = requireAuth ? '1' : '0';
   }

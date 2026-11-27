@@ -25,7 +25,7 @@ export function SegmentedToggle<T extends string>({
   ariaLabel: string;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
-  const indicator = useSlidingIndicator(listRef, value);
+  const indicator = useSlidingIndicator(listRef, value, 'width');
   return (
     <div
       ref={listRef}

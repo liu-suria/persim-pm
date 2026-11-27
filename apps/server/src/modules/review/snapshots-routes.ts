@@ -5,7 +5,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { selectConfirmedRelease } from './confirmed-release.js';
 import type { ChangelogSuggestionsResponse, OkIdResponse, ReviewSnapshotResponse, ReviewSnapshotsListResponse } from '@persim/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { runTransaction } from '../../db/connection.js';
+import { afterCommit, runTransaction } from '../../db/connection.js';
+import { dispatchOutboundWebhookEvent } from '../system/webhooks-and-updates.js';
 import { captureSharedProjectFiles, RetiredPageDependency } from './snapshot-content.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
@@ -124,8 +125,13 @@ function commitPreparedSnapshot(
     }
 
     const created = runTransaction(db, () => {
-      const currentRev = db.prepare('SELECT review_rev FROM projects WHERE id=?').get(projectId)?.review_rev;
-      if (currentRev !== prepared.projectReviewRev) {
+      const projRow = db.prepare('SELECT review_rev, deleted_at FROM projects WHERE id=?').get(projectId) as
+        | { review_rev: number; deleted_at: string | null }
+        | undefined;
+      if (!projRow || projRow.deleted_at) {
+        throw Object.assign(new Error('项目不存在或已移入回收站，取消发布'), { statusCode: 404 });
+      }
+      if (projRow.review_rev !== prepared.projectReviewRev) {
         throw Object.assign(new Error('冻结期间项目已变更，请重新生成快照'), { statusCode: 409 });
       }
 
@@ -169,6 +175,16 @@ function commitPreparedSnapshot(
 
     if (activate) {
       db.prepare("UPDATE review_snapshots SET status='active' WHERE id=?").run(id);
+      afterCommit(db, () => {
+        void dispatchOutboundWebhookEvent(db, 'release.published', {
+          projectId,
+          snapshotId: id,
+          versionLabel,
+          requirementCount: prepared.requirementCount,
+          pageCount: prepared.pageCount,
+          actor: createdBy,
+        });
+      });
     }
 
     logAudit(db, {
@@ -519,6 +535,18 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
           entityId: existing.id,
           payload: { versionLabel: existing.version_label, previousStatus: existing.status }
         });
+        if (existing.status !== 'active') {
+          afterCommit(app.db, () => {
+            void dispatchOutboundWebhookEvent(app.db, 'release.published', {
+              projectId: project.id,
+              snapshotId: existing.id,
+              versionLabel: existing.version_label,
+              requirementCount: manifest.requirements?.length ?? 0,
+              pageCount: manifest.pages?.length ?? 0,
+              actor: actorInfo.actor || 'pm',
+            });
+          });
+        }
 
         const updated = app.db
           .prepare(`SELECT ${snapshotListColumns} FROM review_snapshots WHERE id=?`)

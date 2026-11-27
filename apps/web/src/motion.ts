@@ -1,11 +1,15 @@
 /**
- * v2.13 motion runtime.
+ * v1.0.1 Apple-grade motion runtime.
  *
  * Overlays in this app are rendered conditionally (`{open && <div className="ui-overlay">…}`), so React
- * removes them instantly and there is no chance to play an exit. Instead of rewriting ~45 call sites,
- * we watch for `.ui-overlay` elements leaving the document and put the detached node back for one
- * short exit animation. The node is inert and ignores the pointer while it fades, React never sees it
- * again (it no longer owns a removed node), and nothing runs when no overlay is mounted.
+ * removes them instantly and there is no chance to play an exit. We watch for `.ui-overlay` elements
+ * leaving the document and keep a detached ghost for one short exit animation.
+ *
+ * v1.0.1 improvements:
+ * - Rapid close -> reopen cancels any active exiting ghost of the same overlay kind so ghosts never
+ *   stack or flash white.
+ * - Bottom-sheet drag-to-dismiss cancels any pending spring-back timer on a new pointerdown (interruptible)
+ *   and respects `prefersReducedMotion()`.
  */
 
 const EXIT_MS = 260;
@@ -19,6 +23,14 @@ export function prefersReducedMotion(): boolean {
   }
 }
 
+function overlayKind(el: HTMLElement): string {
+  if (el.classList.contains('ui-overlay-bottom')) return 'bottom';
+  if (el.classList.contains('ui-overlay-right')) return 'right';
+  if (el.classList.contains('ui-overlay-left')) return 'left';
+  if (el.classList.contains('ui-overlay-fade')) return 'fade';
+  return 'dialog';
+}
+
 let installed = false;
 
 export function installOverlayExitMotion(): void {
@@ -27,15 +39,31 @@ export function installOverlayExitMotion(): void {
 
   const live = document.getElementsByClassName('ui-overlay');
   const known = new Set<HTMLElement>();
-  let ghosts = 0;
+  const activeGhosts = new Map<HTMLElement, { kind: string; timer: number }>();
+
+  const removeGhost = (ghost: HTMLElement) => {
+    const entry = activeGhosts.get(ghost);
+    if (!entry) return;
+    window.clearTimeout(entry.timer);
+    activeGhosts.delete(ghost);
+    ghost.remove();
+  };
+
+  const clearGhostsOfKind = (kind: string) => {
+    for (const [ghost, meta] of Array.from(activeGhosts.entries())) {
+      if (meta.kind === kind) removeGhost(ghost);
+    }
+  };
 
   const play = (el: HTMLElement) => {
-    if (prefersReducedMotion() || ghosts >= MAX_GHOSTS) return;
+    if (prefersReducedMotion() || activeGhosts.size >= MAX_GHOSTS) return;
     // An overlay nested in another known overlay leaves with its parent.
     for (const other of known) {
       if (other !== el && other.contains(el)) return;
     }
-    ghosts += 1;
+    const kind = overlayKind(el);
+    clearGhostsOfKind(kind);
+
     el.classList.add('ui-overlay-exiting');
     el.setAttribute('aria-hidden', 'true');
     el.setAttribute('inert', '');
@@ -45,10 +73,10 @@ export function installOverlayExitMotion(): void {
       frame.removeAttribute('srcdoc');
     });
     document.body.appendChild(el);
-    window.setTimeout(() => {
-      el.remove();
-      ghosts -= 1;
+    const timer = window.setTimeout(() => {
+      removeGhost(el);
     }, EXIT_MS);
+    activeGhosts.set(el, { kind, timer });
   };
 
   const observer = new MutationObserver(() => {
@@ -60,7 +88,13 @@ export function installOverlayExitMotion(): void {
     }
     for (let i = 0; i < live.length; i += 1) {
       const el = live[i] as HTMLElement;
-      if (!el.classList.contains('ui-overlay-exiting')) known.add(el);
+      if (!el.classList.contains('ui-overlay-exiting')) {
+        if (!known.has(el)) {
+          // A fresh overlay just mounted: immediately drop any exiting ghost of the same kind.
+          clearGhostsOfKind(overlayKind(el));
+        }
+        known.add(el);
+      }
     }
   });
   observer.observe(document.body, { childList: true, subtree: true });
@@ -74,6 +108,17 @@ export function installOverlayExitMotion(): void {
  */
 function installSheetDragToDismiss(): void {
   const HANDLE_PX = 64;
+  const springTimers = new WeakMap<HTMLElement, number>();
+  const activePointers = new WeakMap<HTMLElement, number>();
+
+  const cancelPendingSpring = (panel: HTMLElement) => {
+    const t = springTimers.get(panel);
+    if (t !== undefined) {
+      window.clearTimeout(t);
+      springTimers.delete(panel);
+    }
+  };
+
   document.addEventListener(
     'pointerdown',
     (down) => {
@@ -85,8 +130,12 @@ function installSheetDragToDismiss(): void {
       const scrim = overlay.firstElementChild as HTMLElement | null;
       if (!panel || !scrim || panel === scrim || !panel.contains(target)) return;
       if (target?.closest('button, a, input, textarea, select, [contenteditable]')) return;
+      if (activePointers.has(panel)) return;
       const top = panel.getBoundingClientRect().top;
       if (down.clientY - top > HANDLE_PX) return;
+
+      cancelPendingSpring(panel);
+      activePointers.set(panel, down.pointerId);
 
       const startY = down.clientY;
       let lastY = startY;
@@ -95,6 +144,7 @@ function installSheetDragToDismiss(): void {
       const height = panel.getBoundingClientRect().height || 1;
       panel.style.transition = 'none';
       panel.style.animation = 'none';
+      scrim.style.transition = 'none';
       try {
         panel.setPointerCapture(down.pointerId);
       } catch {
@@ -102,6 +152,7 @@ function installSheetDragToDismiss(): void {
       }
 
       const move = (e: PointerEvent) => {
+        if (e.pointerId !== activePointers.get(panel)) return;
         const dy = Math.max(0, e.clientY - startY);
         // Rubber-band upward so the sheet never detaches from the bottom edge.
         const up = Math.min(0, e.clientY - startY);
@@ -112,19 +163,43 @@ function installSheetDragToDismiss(): void {
         lastY = e.clientY;
         lastT = e.timeStamp;
       };
+
+      const springBack = () => {
+        cancelPendingSpring(panel);
+        if (prefersReducedMotion()) {
+          panel.style.transition = '';
+          panel.style.animation = 'none';
+          panel.style.transform = '';
+          scrim.style.transition = '';
+          scrim.style.opacity = '';
+          return;
+        }
+        panel.style.animation = 'none';
+        panel.style.transition = 'transform var(--dur-base) var(--ease-spring)';
+        scrim.style.transition = 'opacity var(--dur-base) var(--ease-standard)';
+        panel.style.transform = '';
+        scrim.style.opacity = '';
+        const timer = window.setTimeout(() => {
+          springTimers.delete(panel);
+          panel.style.transition = '';
+          scrim.style.transition = '';
+        }, EXIT_MS);
+        springTimers.set(panel, timer);
+      };
+
       const end = (e: PointerEvent) => {
+        if (e.pointerId !== activePointers.get(panel)) return;
+        activePointers.delete(panel);
         panel.removeEventListener('pointermove', move);
         panel.removeEventListener('pointerup', end);
         panel.removeEventListener('pointercancel', end);
+        panel.removeEventListener('lostpointercapture', end);
         const dy = Math.max(0, e.clientY - startY);
         const dismiss = e.type === 'pointerup' && (dy > height * 0.25 || velocity > 0.5);
         if (dismiss) {
-          // Continue from where the finger left it: the exit keyframes only define `to`, so they start
-          // from this inline offset instead of jumping back first.
           panel.style.transition = '';
-          panel.style.animation = '';
+          scrim.style.transition = '';
           scrim.click();
-          // The unsaved-input guard (overlay-behavior.ts) may keep the sheet open: spring back then.
           requestAnimationFrame(() => {
             if (overlay.isConnected && !overlay.classList.contains('ui-overlay-exiting')) springBack();
           });
@@ -132,21 +207,11 @@ function installSheetDragToDismiss(): void {
         }
         springBack();
       };
-      const springBack = () => {
-        panel.style.animation = 'none';
-        panel.style.transition = 'transform var(--dur-base) var(--ease-spring)';
-        scrim.style.transition = 'opacity var(--dur-base) var(--ease-standard)';
-        panel.style.transform = '';
-        scrim.style.opacity = '';
-        window.setTimeout(() => {
-          panel.style.transition = '';
-          panel.style.animation = '';
-          scrim.style.transition = '';
-        }, 260);
-      };
+
       panel.addEventListener('pointermove', move);
       panel.addEventListener('pointerup', end);
       panel.addEventListener('pointercancel', end);
+      panel.addEventListener('lostpointercapture', end);
     },
     { passive: true }
   );

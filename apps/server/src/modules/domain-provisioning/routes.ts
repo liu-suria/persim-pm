@@ -147,6 +147,15 @@ export function renderCaddySitesFile(domains: string[], upstream: string): strin
   return `${header}\n${blocks.join('\n\n')}\n`;
 }
 
+function resolveDefaultUpstream(explicit?: string | null): string {
+  const override = (explicit ?? process.env.SURIA_V2_UPSTREAM ?? '').trim();
+  if (override) return override;
+  const rawPort = (process.env.PERSIM_PORT ?? process.env.PORT ?? '').trim();
+  const portNum = Number(rawPort);
+  const port = Number.isInteger(portNum) && portNum > 0 && portNum <= 65535 ? portNum : 4200;
+  return `127.0.0.1:${port}`;
+}
+
 function defaultGetConfig(): DomainProvisioningConfig {
   return {
     serverIp: (process.env.SURIA_V2_SERVER_IP ?? '').trim(),
@@ -157,7 +166,7 @@ function defaultGetConfig(): DomainProvisioningConfig {
         /\/+$/,
         ''
       ),
-    upstream: (process.env.SURIA_V2_UPSTREAM ?? '').trim() || `127.0.0.1:${process.env.PORT || 4200}`,
+    upstream: resolveDefaultUpstream(),
     tlsMaxAttempts: DEFAULT_TLS_MAX_ATTEMPTS,
     tlsPollIntervalMs: DEFAULT_TLS_POLL_INTERVAL_MS,
     httpsTimeoutMs: DEFAULT_HTTPS_TIMEOUT_MS,
@@ -318,7 +327,7 @@ export async function registerDomainProvisioningRoutes(
     const caddySitesFile = (cfg.caddySitesFile ?? '').trim();
     const caddyMainConfig = (cfg.caddyMainConfig ?? '').trim() || '/etc/caddy/Caddyfile';
     const caddyAdminUrl = (cfg.caddyAdminUrl ?? '').trim() || 'http://127.0.0.1:2019';
-    const upstream = (cfg.upstream ?? '').trim() || `127.0.0.1:${process.env.PORT || 4200}`;
+    const upstream = resolveDefaultUpstream(cfg.upstream);
     const tlsMaxAttempts = cfg.tlsMaxAttempts ?? DEFAULT_TLS_MAX_ATTEMPTS;
     const tlsPollIntervalMs = cfg.tlsPollIntervalMs ?? DEFAULT_TLS_POLL_INTERVAL_MS;
     const httpsTimeoutMs = cfg.httpsTimeoutMs ?? DEFAULT_HTTPS_TIMEOUT_MS;
@@ -664,7 +673,7 @@ export async function registerDomainProvisioningRoutes(
       const reload = async () => deps.caddyLoad(adminUrl, await deps.caddyAdapt(configFile));
       let loadAttempted = false;
       try {
-        const upstream = cfg.upstream?.trim() || `127.0.0.1:${process.env.PORT || 4200}`;
+        const upstream = resolveDefaultUpstream(cfg.upstream);
         const remainingDomains = listExistingProjectDomains(app.db, project.id);
         mkdirSync(dirname(sitesFile), { recursive: true });
         writeFileSync(sitesFile, renderCaddySitesFile(remainingDomains, upstream), 'utf8');

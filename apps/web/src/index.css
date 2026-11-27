@@ -195,20 +195,33 @@
 .ui-chevron { transition: rotate var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
 .ui-chevron[data-open='true'] { rotate: 90deg; }
 .ui-chevron-down[data-open='true'] { rotate: 180deg; }
-/* Gliding tab underline (useSlidingIndicator). */
-.ui-tab-indicator { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 1px; pointer-events: none; will-change: transform; }
+/* Gliding tab underline (useSlidingIndicator: compositor-only translateX + scaleX). */
+.ui-tab-indicator { position: absolute; left: 0; bottom: 0; width: 1px; height: 2px; border-radius: 1px; transform-origin: left center; pointer-events: none; will-change: transform; }
 /* SVG graphs: hover / selection highlights cross-fade instead of snapping. */
 .ui-graph :is(rect, path, line, circle, text) {
   transition: opacity var(--dur-fast) var(--ease-standard), stroke var(--dur-fast) var(--ease-standard), fill var(--dur-fast) var(--ease-standard);
 }
-/* Progress / meter fills grow instead of jumping. */
 /* Sidebar labels appear after the rail has widened (expand), so text never squeezes mid-animation. */
 .ui-fade-late { animation-delay: 80ms; }
-.ui-meter { transition: width var(--dur-base) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard); }
+/* Progress / meter fills support both compositor scaleX and legacy width transitions. */
+.ui-meter { transform-origin: left center; transition: width var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard); }
 
 /* Numbers that tick: keep width steady so the layout never jumps. */
 .ui-num { font-variant-numeric: tabular-nums; }
 
+}
+
+/* Semantic dark theme tokens (foundation for opt-in dark surfaces; native color-scheme remains light until all components migrate). */
+:root[data-theme="dark"] {
+  --surface-canvas: #141210;
+  --surface-card: #1d1a17;
+  --surface-subtle: #26221e;
+  --border-warm: #35302a;
+  --ink-primary: #f5f0ea;
+  --ink-secondary: #c7bfb6;
+  --ink-muted: #9a9188;
+  --brand-persimmon-soft: #2e1d17;
+  --brand-persimmon-border: #5a3225;
 }
 
 /* Press feedback for the shared Button and anything opting in with ui-press. Kept outside the layers on
@@ -238,6 +251,6 @@
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
-  .animate-spin { animation-duration: 1.2s !important; animation-iteration-count: infinite !important; }
+  .ui-fade-late { animation-delay: 0ms !important; }
   .ui-press:not(:disabled):active, .ui-press-soft:not(:disabled):active { scale: none; }
 }

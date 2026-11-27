@@ -1,23 +1,28 @@
 import { PageContainer, PageHeader, PageTabs } from '../components/ui/PageLayout';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, History, Link2, Package, Tag } from 'lucide-react';
+import { BookOpen, Camera, History, Link2, Package, Tag } from 'lucide-react';
 import type { ProjectSummary, RequirementItem } from '@persim/shared';
 import { api, type GuestLinkItem, type ProjectVersionItem } from '../lib/api';
 import { ReadError } from '../components/ui/ReadError';
+import { useUnsavedChanges } from '../components/UnsavedChangesProvider';
 import { requestJson } from '../lib/api/client';
 import { isGuestLinkExpired } from './review-delivery/types';
 import { GuestLinksTab } from './review-delivery/GuestLinksTab';
 import { ReleaseLogsTab } from './review-delivery/ReleaseLogsTab';
+import { ReleaseManualTab } from './review-delivery/ReleaseManualTab';
 import { SnapshotsTab } from './review-delivery/SnapshotsTab';
 import { SpecPackTab } from './review-delivery/SpecPackTab';
+import { VersionRetrospectiveTab } from './review-delivery/VersionRetrospectiveTab';
 import { VersionsTab } from './review-delivery/VersionsTab';
 import type { ReviewTab, ShareDraft } from './review-delivery/types';
 
-export type ReviewDeliverySection = 'versions-logs' | 'snapshots-share' | 'delivery-audit';
+export type ReviewDeliverySection = 'versions' | 'delivery';
 
 interface ReviewDeliveryPageProps {
   project: ProjectSummary;
   section: ReviewDeliverySection;
+  initialSubTab?: string;
+  onSubTabChange?: (tab: ReviewTab) => void;
   onGoToBrandSettings: () => void;
   /** v2.15: page links and dead-link checks live on the page graph. */
   onGoToPageGraph?: () => void;
@@ -38,34 +43,25 @@ const SECTION_META: Record<
     tabs: Array<{ id: ReviewTab; label: string; icon: typeof Tag }>;
   }
 > = {
-  'versions-logs': {
-    title: '版本与日志',
-    description: '上线版本规划、需求版本归属与对外更新日志管理',
+  versions: {
+    title: '版本与规划',
+    description: '上线版本规划、需求版本归属、迭代进度与版本上线复盘',
     icon: Tag,
     defaultTab: 'versions',
     tabs: [
       { id: 'versions', label: '上线版本规划', icon: Tag },
-      { id: 'release-logs', label: '更新日志管理', icon: History },
+      { id: 'retro', label: '路线图与版本复盘', icon: History },
     ],
   },
-  'snapshots-share': {
-    title: '发布、分享与交付',
-    description: '正式发布版本冻结激活、客户水印分享链接与离线交付包一站闭环',
+  delivery: {
+    title: '发布与交付',
+    description: '正式发布快照冻结激活、更新日志、客户水印分享链接与离线交付包一站闭环',
     icon: Camera,
     defaultTab: 'snapshots',
     tabs: [
       { id: 'snapshots', label: '正式发布记录', icon: Camera },
-      { id: 'guest-links', label: '客户分享链接', icon: Link2 },
-      { id: 'spec-pack', label: '离线交付包与同步脚本', icon: Package },
-    ],
-  },
-  'delivery-audit': {
-    title: '发布、分享与交付',
-    description: '正式发布版本冻结激活、客户水印分享链接与离线交付包一站闭环',
-    icon: Package,
-    defaultTab: 'spec-pack',
-    tabs: [
-      { id: 'snapshots', label: '正式发布记录', icon: Camera },
+      { id: 'release-logs', label: '更新日志管理', icon: History },
+      { id: 'manual', label: '图文培训手册', icon: BookOpen },
       { id: 'guest-links', label: '客户分享链接', icon: Link2 },
       { id: 'spec-pack', label: '离线交付包与同步脚本', icon: Package },
     ],
@@ -113,6 +109,8 @@ const readExportCatalog = (projectId: string) =>
 export function ReviewDeliveryPage({
   project,
   section,
+  initialSubTab,
+  onSubTabChange,
   onGoToBrandSettings,
   onGoToPageGraph,
   onNavigateRequirement,
@@ -121,11 +119,29 @@ export function ReviewDeliveryPage({
   onShareVersionToGuestLinks,
   onNotify,
 }: ReviewDeliveryPageProps) {
+  const { confirmLeaveIfDirty } = useUnsavedChanges();
   const sectionConfig = SECTION_META[section];
-  const [activeTab, setActiveTab] = useState<ReviewTab>(() =>
-    section === 'snapshots-share' && initialShareDraft ? 'guest-links' : sectionConfig.defaultTab
+  const resolveTab = useCallback(
+    (sub?: string): ReviewTab => {
+      if (section === 'delivery' && initialShareDraft) return 'guest-links';
+      if (sub && sectionConfig.tabs.some((t) => t.id === sub)) return sub as ReviewTab;
+      return sectionConfig.defaultTab;
+    },
+    [section, sectionConfig, initialShareDraft]
   );
-  const deliveryId = section === 'versions-logs' ? null : project.id;
+  const [activeTab, setActiveTabState] = useState<ReviewTab>(() => resolveTab(initialSubTab));
+  const handleTabChange = useCallback(
+    (next: ReviewTab) => {
+      if (next === activeTab) return;
+      void confirmLeaveIfDirty('切换交付标签页').then((ok) => {
+        if (!ok) return;
+        setActiveTabState(next);
+        onSubTabChange?.(next);
+      });
+    },
+    [activeTab, confirmLeaveIfDirty, onSubTabChange]
+  );
+  const deliveryId = section === 'versions' ? null : project.id;
   const links = useDeliveryRead(deliveryId, api.listGuestLinks, [] as GuestLinkItem[]);
   const reqs = useDeliveryRead(project.id, api.listRequirements, [] as RequirementItem[]);
   const vers = useDeliveryRead(project.id, api.listProjectVersions, [] as ProjectVersionItem[]);
@@ -137,10 +153,10 @@ export function ReviewDeliveryPage({
   const [shareDraft, setShareDraft] = useState<ShareDraft | null>(initialShareDraft ?? null);
 
   useEffect(() => {
-    setActiveTab(sectionConfig.defaultTab);
-  }, [sectionConfig]);
+    setActiveTabState(resolveTab(initialSubTab));
+  }, [resolveTab, initialSubTab]);
   useEffect(() => {
-    if (initialShareDraft) { setShareDraft(initialShareDraft); setActiveTab('guest-links'); }
+    if (initialShareDraft) { setShareDraft(initialShareDraft); setActiveTabState('guest-links'); }
   }, [initialShareDraft]);
 
   useEffect(() => {
@@ -169,9 +185,9 @@ export function ReviewDeliveryPage({
         return;
       }
       setShareDraft(draft);
-      setActiveTab('guest-links');
+      handleTabChange('guest-links');
     },
-    [onShareVersionToGuestLinks]
+    [onShareVersionToGuestLinks, handleTabChange]
   );
 
   const handleConsumeShareDraft = useCallback(() => {
@@ -187,7 +203,7 @@ export function ReviewDeliveryPage({
         description={
           <>
             {`${project.name} · ${sectionConfig.description}`}
-            {section === 'delivery-audit' && onGoToPageGraph && (
+            {section === 'delivery' && activeTab === 'spec-pack' && onGoToPageGraph && (
               <>
                 {'。页面跳转与断链检查请到 '}
                 <button type="button" onClick={onGoToPageGraph} className="font-semibold text-brand-ink hover:underline">
@@ -199,7 +215,7 @@ export function ReviewDeliveryPage({
         }
       >
         {sectionConfig.tabs.length > 1 && (
-          <PageTabs tabs={sectionConfig.tabs} active={activeTab} onChange={setActiveTab} />
+          <PageTabs tabs={sectionConfig.tabs} active={activeTab} onChange={handleTabChange} />
         )}
       </PageHeader>
 
@@ -207,12 +223,12 @@ export function ReviewDeliveryPage({
       {catalog.error && deliveryId && <ReadError message={catalog.error} retry={catalog.reload} />}
       {reqs.error && <ReadError message={reqs.error} retry={reqs.reload} />}
       {vers.error && <ReadError message={vers.error} retry={vers.reload} />}
-      {/* Plan A: 3-Step Release & Delivery Pipeline Ribbon */}
-      {(section === 'snapshots-share' || section === 'delivery-audit') && (
+      {/* 3-Step Release & Delivery Pipeline Ribbon */}
+      {section === 'delivery' && (
         <div className="rounded-2xl border border-line bg-white px-5 py-3 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
           <button
             type="button"
-            onClick={() => setActiveTab('snapshots')}
+            onClick={() => handleTabChange('snapshots')}
             className="text-left group cursor-pointer"
           >
             <div className="text-[11px] text-stone-500">① 当前对外正式版</div>
@@ -230,7 +246,7 @@ export function ReviewDeliveryPage({
 
           <button
             type="button"
-            onClick={() => setActiveTab('guest-links')}
+            onClick={() => handleTabChange('guest-links')}
             className="text-left group cursor-pointer"
           >
             <div className="text-[11px] text-stone-500">② 生效中客户分享链接</div>
@@ -242,7 +258,7 @@ export function ReviewDeliveryPage({
 
           <button
             type="button"
-            onClick={() => setActiveTab('spec-pack')}
+            onClick={() => handleTabChange('spec-pack')}
             className="text-left group cursor-pointer"
           >
             <div className="text-[11px] text-stone-500">③ 离线交付包</div>
@@ -268,6 +284,15 @@ export function ReviewDeliveryPage({
         />
       )}
 
+      {/* TAB 0.1: Version Retrospectives & Follow-up to Backlog */}
+      {activeTab === 'retro' && (
+        <VersionRetrospectiveTab
+          projectId={project.id}
+          versions={vers.data}
+          onNotify={onNotify}
+        />
+      )}
+
       {/* TAB 0.25: Review Snapshots (releases of confirmed content) */}
       {activeTab === 'snapshots' && (
         <SnapshotsTab
@@ -289,6 +314,16 @@ export function ReviewDeliveryPage({
         />
       )}
 
+      {/* TAB 0.75: Zero-Headless Illustrated Release Manual */}
+      {activeTab === 'manual' && (
+        <ReleaseManualTab
+          projectId={project.id}
+          projectName={project.name}
+          versions={vers.data}
+          onNotify={onNotify}
+        />
+      )}
+
       {/* TAB 1: Guest Review Links */}
       {activeTab === 'guest-links' && !(links.error && !guestLinks.length) && (
         <GuestLinksTab
@@ -302,7 +337,7 @@ export function ReviewDeliveryPage({
           hasActiveRelease={catalog.data ? Boolean(activeSnapshotLabel) : null}
           shareDraft={shareDraft}
           onConsumeShareDraft={handleConsumeShareDraft}
-          onGoToSnapshots={() => setActiveTab('snapshots')}
+          onGoToSnapshots={() => handleTabChange('snapshots')}
           onRefresh={links.reload}
           onGoToBrandSettings={onGoToBrandSettings}
           onNotify={onNotify}

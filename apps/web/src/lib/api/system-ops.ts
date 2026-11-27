@@ -26,6 +26,7 @@ import type {
   OkIdResponse,
   OkResponse,
   SystemDiagnosticsResponse,
+  SystemProxyTestResponse,
   SystemSettingsResponse
 } from '@persim/shared';
 import { requestJson } from './client';
@@ -174,6 +175,13 @@ export const systemOpsApi = {
     });
   },
 
+  async testSystemProxy(proxyUrl?: string): Promise<SystemProxyTestResponse> {
+    return requestJson<SystemProxyTestResponse>('/api/system/proxy-test', {
+      method: 'POST',
+      body: JSON.stringify(proxyUrl !== undefined ? { proxyUrl } : {}),
+    });
+  },
+
   getSystemBackupUrl(): string {
     return '/api/system/database-backup';
   },
@@ -245,6 +253,184 @@ export const systemOpsApi = {
       method: 'POST',
       body: JSON.stringify({ createBackup }),
     });
+  },
+
+  async getOffsiteBackup() {
+    return requestJson<{
+      encryptionEnabled: boolean;
+      config: {
+        enabled: boolean;
+        provider: 's3' | 'webdav';
+        endpoint: string;
+        region: string;
+        bucket: string;
+        prefix: string;
+        accessKeyId: string;
+        secretAccessKey: string;
+        webdavUrl: string;
+        username: string;
+        password: string;
+        intervalHours: number;
+      };
+      status: {
+        lastRunAt: string | null;
+        lastStatus: 'ok' | 'error' | null;
+        lastFilename: string | null;
+        lastError: string | null;
+      };
+    }>('/api/system/offsite-backup');
+  },
+
+  async saveOffsiteBackup(patch: Record<string, unknown>) {
+    return requestJson<{ ok: boolean; encryptionEnabled: boolean; config: Record<string, unknown>; status: Record<string, unknown> }>(
+      '/api/system/offsite-backup',
+      { method: 'PUT', body: JSON.stringify(patch) }
+    );
+  },
+
+  async testOffsiteBackup() {
+    return requestJson<{ ok: boolean; statusCode: number | null; latencyMs: number; message: string }>(
+      '/api/system/offsite-backup/test',
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  async runOffsiteBackup() {
+    return requestJson<{ ok: boolean; filename: string; sizeBytes: number; latencyMs: number }>(
+      '/api/system/offsite-backup/run',
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  async restoreDatabase(input: { backupFilename?: string; sqliteBase64?: string }) {
+    return requestJson<{ ok: boolean; restoredTables: number; safetyBackupFile: string | null; message: string }>(
+      '/api/system/database-restore',
+      { method: 'POST', body: JSON.stringify(input) }
+    );
+  },
+
+  async getAiUsage() {
+    return requestJson<{
+      summary: { totalCalls: number; okCalls: number; fallbackCalls: number; errorCalls: number; totalTokens: number; avgLatencyMs: number };
+      byModel: Array<{ model: string; calls: number; errors: number; fallbacks: number; totalTokens: number; avgLatencyMs: number }>;
+      recent: Array<{ id: string; model: string; action: string; status: string; totalTokens: number; latencyMs: number; errorMessage: string; createdAt: string }>;
+    }>('/api/system/ai-usage');
+  },
+
+  async getSystemStorage() {
+    return requestJson<{
+      disk: { totalBytes: number; freeBytes: number; freePct: number; lowSpaceAlert: boolean };
+      databaseBytes: number;
+      backups: { files: number; bytes: number };
+      assets: { files: number; bytes: number };
+      orphans: { count: number; bytes: number };
+    }>('/api/system/storage');
+  },
+
+  async cleanupOrphanStorage() {
+    return requestJson<{ ok: boolean; removedCount: number; freedBytes: number }>(
+      '/api/system/storage/cleanup-orphans',
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  async getSystemLogs(params?: { level?: string; q?: string; limit?: number }) {
+    const qs = new URLSearchParams();
+    if (params?.level) qs.set('level', params.level);
+    if (params?.q) qs.set('q', params.q);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return requestJson<{
+      entries: Array<{ id: number; ts: string; level: 'info' | 'warn' | 'error'; reqId?: string; method?: string; route?: string; statusCode?: number; latencyMs?: number; message: string }>;
+    }>(`/api/system/logs${suffix}`);
+  },
+
+  async listSystemSessions() {
+    return requestJson<{
+      sessions: Array<{
+        id: string;
+        userId: string;
+        username: string;
+        displayName: string;
+        role: string;
+        createdAt: string;
+        expiresAt: string;
+        isCurrent: boolean;
+      }>;
+    }>('/api/system/sessions');
+  },
+
+  async revokeSystemSession(sessionId: string) {
+    return requestJson<{ ok: boolean; revokedCount: number }>(
+      `/api/system/sessions/${encodeURIComponent(sessionId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async revokeAllSystemSessions(input?: { userId?: string; keepCurrent?: boolean }) {
+    return requestJson<{ ok: boolean; revokedCount: number }>('/api/system/sessions/revoke-all', {
+      method: 'POST',
+      body: JSON.stringify(input ?? { keepCurrent: true }),
+    });
+  },
+
+  getPortableProjectExportUrl(projectId: string) {
+    return `/api/projects/${encodeURIComponent(projectId)}/export/portable`;
+  },
+
+  async importPortableProject(input: { bundle: unknown; newSlug?: string; newName?: string }) {
+    return requestJson<{ ok: boolean; projectId: string; slug: string; name: string; counts: Record<string, number> }>(
+      '/api/projects/import-portable',
+      { method: 'POST', body: JSON.stringify(input) }
+    );
+  },
+
+  async listWebhooks() {
+    return requestJson<{
+      eventTypes: string[];
+      webhooks: Array<{
+        id: string;
+        name: string;
+        url: string;
+        hasSecret: boolean;
+        events: string[];
+        useProxy: boolean;
+        enabled: boolean;
+        lastStatus: number | null;
+        lastError: string;
+        lastTriggeredAt: string | null;
+      }>;
+    }>('/api/system/webhooks');
+  },
+
+  async saveWebhook(input: { id?: string; name: string; url: string; secret?: string; events?: string[]; useProxy?: boolean; enabled?: boolean }) {
+    return requestJson<{ ok: boolean; id: string }>('/api/system/webhooks', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async deleteWebhook(id: string) {
+    return requestJson<{ ok: boolean }>(`/api/system/webhooks/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async testWebhook(id: string) {
+    return requestJson<{ ok: boolean; statusCode: number | null; latencyMs: number; message: string }>(
+      `/api/system/webhooks/${encodeURIComponent(id)}/test`,
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  async checkSystemUpdate(force = false) {
+    return requestJson<{
+      currentVersion: string;
+      latestVersion: string | null;
+      hasUpdate: boolean;
+      releaseUrl: string | null;
+      publishedAt: string | null;
+      checkedAt: string;
+      error?: string;
+    }>(`/api/system/update-check${force ? '?force=1' : ''}`);
   },
 
   async getSystemDiagnostics(): Promise<SystemDiagnostics> {

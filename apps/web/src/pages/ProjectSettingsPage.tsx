@@ -1,32 +1,26 @@
 import { takeSettingsSectionHint } from './project-settings/section-hint';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Bell, Code2, LayoutTemplate, Layers, Palette, Sparkles, Users } from 'lucide-react';
+import { ArrowRight, Bell, Code2, Layers, Palette, Sparkles, Users } from 'lucide-react';
 import { PageContainer, PageHeader, SectionNav, type SectionNavGroup } from '../components/ui/PageLayout';
+import { useUnsavedChanges } from '../components/UnsavedChangesProvider';
 import type { ProjectSummary } from '@persim/shared';
 import { api, type SystemSettings } from '../lib/api';
 import type { WorkbenchStandardDimension } from './WorkbenchStandardsPage';
 
-// v2.7.7: each settings section is its own chunk (the page was ~200 KB up front).
 const NotificationRulesTab = lazy(() =>
-  import('../components/NotificationRulesTab').then(m => ({ default: m.NotificationRulesTab }))
+  import('../components/NotificationRulesTab').then((m) => ({ default: m.NotificationRulesTab }))
 );
 const DevAccessTab = lazy(() =>
-  import('./project-settings/DevAccessTab').then(m => ({ default: m.DevAccessTab }))
-);
-const EndpointsTab = lazy(() =>
-  import('./project-settings/EndpointsTab').then(m => ({ default: m.EndpointsTab }))
+  import('./project-settings/DevAccessTab').then((m) => ({ default: m.DevAccessTab }))
 );
 const MembersTab = lazy(() =>
-  import('./project-settings/MembersTab').then(m => ({ default: m.MembersTab }))
+  import('./project-settings/MembersTab').then((m) => ({ default: m.MembersTab }))
 );
 const ProfileAndBrandTab = lazy(() =>
-  import('./project-settings/ProfileAndBrandTab').then(m => ({ default: m.ProfileAndBrandTab }))
-);
-const UiLibraryTab = lazy(() =>
-  import('./project-settings/UiLibraryTab').then(m => ({ default: m.UiLibraryTab }))
+  import('./project-settings/ProfileAndBrandTab').then((m) => ({ default: m.ProfileAndBrandTab }))
 );
 const UnifiedProjectStandardsTab = lazy(() =>
-  import('./project-settings/UnifiedProjectStandardsTab').then(m => ({
+  import('./project-settings/UnifiedProjectStandardsTab').then((m) => ({
     default: m.UnifiedProjectStandardsTab,
   }))
 );
@@ -35,12 +29,13 @@ interface ProjectSettingsPageProps {
   target?: import('../types/nav').SearchTarget;
   project: ProjectSummary;
   systemSettings?: SystemSettings;
+  onOpenEndpointsHub?: (subTab?: 'overview' | 'endpoints' | 'style-kit' | 'ui-library') => void;
   onProjectUpdated: (project: ProjectSummary) => void;
   onProjectDeleted?: (projectId: string) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-type SettingsTab = 'profile' | 'standards' | 'ui-library' | 'endpoints' | 'members' | 'notifications' | 'dev';
+type SettingsTab = 'profile' | 'standards' | 'members' | 'notifications' | 'dev';
 
 const LEGACY_STANDARDS_MAP: Record<string, WorkbenchStandardDimension> = {
   specs: 'language_fields',
@@ -50,17 +45,8 @@ const LEGACY_STANDARDS_MAP: Record<string, WorkbenchStandardDimension> = {
   'status-config': 'workflow_ai',
 };
 
-const SETTINGS_SECTIONS: SettingsTab[] = [
-  'profile',
-  'standards',
-  'ui-library',
-  'endpoints',
-  'members',
-  'notifications',
-  'dev',
-];
+const SETTINGS_SECTIONS: SettingsTab[] = ['profile', 'standards', 'members', 'notifications', 'dev'];
 
-/** `?section=` keeps the open settings section across reloads and shareable links. */
 function readSectionFromUrl(): { tab: SettingsTab; initialDim: WorkbenchStandardDimension; dictionaries?: boolean } {
   if (typeof window === 'undefined') return { tab: 'profile', initialDim: 'language_fields' };
   const hinted = takeSettingsSectionHint();
@@ -86,28 +72,29 @@ function writeSectionToUrl(tab: SettingsTab) {
 }
 
 export function ProjectSettingsPage({
-  project, target,
+  project,
+  target,
   systemSettings,
+  onOpenEndpointsHub,
   onProjectUpdated,
   onProjectDeleted,
   onNotify,
 }: ProjectSettingsPageProps) {
+  const { confirmLeaveIfDirty } = useUnsavedChanges();
   const [initial] = useState(readSectionFromUrl);
   const [activeTab, setActiveTabState] = useState<SettingsTab>(initial.tab);
   const [initialStandardDim] = useState<WorkbenchStandardDimension>(initial.initialDim);
-  const [endpointCount, setEndpointCount] = useState<number | null>(null);
   const [memberCount, setMemberCount] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      api.listEndpoints(project.id).catch(() => null),
-      api.listProjectMembers(project.id).catch(() => null),
-    ]).then(([eps, mems]) => {
-      if (cancelled) return;
-      if (Array.isArray(eps)) setEndpointCount(current => current ?? eps.length);
-      if (Array.isArray(mems)) setMemberCount(current => current ?? mems.length);
-    });
+    api
+      .listProjectMembers(project.id)
+      .catch(() => null)
+      .then((mems) => {
+        if (cancelled) return;
+        if (Array.isArray(mems)) setMemberCount((current) => current ?? mems.length);
+      });
     return () => {
       cancelled = true;
     };
@@ -119,14 +106,19 @@ export function ProjectSettingsPage({
       writeSectionToUrl('standards');
     }
   }, [target]);
+
   const setActiveTab = (tab: SettingsTab) => {
-    setActiveTabState(tab);
-    writeSectionToUrl(tab);
+    if (tab === activeTab) return;
+    void confirmLeaveIfDirty('切换设置标签').then((ok) => {
+      if (!ok) return;
+      setActiveTabState(tab);
+      writeSectionToUrl(tab);
+    });
   };
 
   const groups: Array<SectionNavGroup<SettingsTab>> = [
     {
-      label: '基础与多端',
+      label: '基础设置',
       items: [
         {
           id: 'profile',
@@ -143,27 +135,10 @@ export function ProjectSettingsPage({
           ),
         },
         {
-          id: 'endpoints',
-          label: '产品端配置',
-          icon: Layers,
-          badge:
-            endpointCount !== null ? (
-              <span className="rounded-full bg-stone-100 px-1.5 py-px text-[10px] font-semibold text-stone-600 tabular-nums">
-                {endpointCount} 个产品端
-              </span>
-            ) : undefined,
-        },
-      ],
-    },
-    {
-      label: '统一规范（继承工作台）',
-      items: [
-        {
           id: 'standards',
-          label: '项目规范',
+          label: '项目规范（跨端）',
           icon: Sparkles,
         },
-        { id: 'ui-library', label: '界面模板库', icon: LayoutTemplate },
       ],
     },
     {
@@ -188,7 +163,7 @@ export function ProjectSettingsPage({
       items: [{ id: 'dev', label: '仓库与开发接入', icon: Code2 }],
     },
   ];
-  const activeLabel = groups.flatMap(g => g.items).find(i => i.id === activeTab)?.label ?? '';
+  const activeLabel = groups.flatMap((g) => g.items).find((i) => i.id === activeTab)?.label ?? '';
 
   return (
     <PageContainer>
@@ -201,13 +176,30 @@ export function ProjectSettingsPage({
             {[...project.name][0] || '项'}
           </span>
         }
-        title="项目配置"
-        description={`${project.name} · 项目与域名、产品端配置、继承自工作台的统一 4 维项目规范、成员与研发接入。`}
+        title="项目设置"
+        description={`${project.name} · 项目档案与域名、跨端项目规范、成员权限、通知规则与研发接入。`}
       />
+
+      {onOpenEndpointsHub && (
+        <div className="rounded-xl border border-line bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-stone-600">
+            <Layers className="w-4 h-4 text-brand shrink-0" />
+            <span>产品端配置、视觉风格套件与界面模板库已升级至独立「产品端与视觉」中心。</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenEndpointsHub('overview')}
+            className="inline-flex items-center gap-1 font-semibold text-brand-ink hover:underline"
+          >
+            <span>前往产品端与视觉</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-col lg:flex-row gap-6 lg:gap-8">
         <SectionNav groups={groups} active={activeTab} onChange={setActiveTab} />
-        <section key={activeTab} className="ui-fade flex-1 min-w-0 space-y-6" aria-label={activeLabel}>
+        <section className="flex-1 min-w-0 space-y-6" aria-label={activeLabel}>
           <Suspense fallback={<div className="py-16 text-center text-xs text-stone-400">正在加载…</div>}>
             {activeTab === 'profile' && (
               <ProfileAndBrandTab
@@ -226,9 +218,9 @@ export function ProjectSettingsPage({
                 onNotify={onNotify}
               />
             )}
-            {activeTab === 'ui-library' && <UiLibraryTab project={project} onNotify={onNotify} />}
-            {activeTab === 'endpoints' && <EndpointsTab onCountChange={setEndpointCount} project={project} onNotify={onNotify} />}
-            {activeTab === 'members' && <MembersTab onCountChange={setMemberCount} project={project} onNotify={onNotify} />}
+            {activeTab === 'members' && (
+              <MembersTab onCountChange={setMemberCount} project={project} onNotify={onNotify} />
+            )}
             {activeTab === 'notifications' && (
               <NotificationRulesTab project={project} onNotify={onNotify} />
             )}

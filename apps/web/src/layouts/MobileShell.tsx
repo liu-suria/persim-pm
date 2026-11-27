@@ -13,6 +13,7 @@ import {
   FolderKanban,
   GitBranch,
   Home,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -100,10 +101,10 @@ export function MobileShell({
     sheetMode === 'menu' ||
     (location.scope === 'central' && (location.route === 'system' || location.route === 'standards')) ||
     (location.scope === 'project' &&
-      (location.route === 'page-graph' ||
-        location.route === 'versions-logs' ||
-        location.route === 'snapshots-share' ||
-        location.route === 'delivery-audit' ||
+      (location.route === 'versions' ||
+        location.route === 'endpoints' ||
+        location.route === 'page-graph' ||
+        location.route === 'delivery' ||
         location.route === 'engineering' ||
         location.route === 'settings'));
 
@@ -410,8 +411,26 @@ export function MobileShell({
                     {location.scope === 'project' ? (
                       <>
                         <SheetRow
+                          icon={<Tag className="w-4 h-4 text-emerald-600" />}
+                          label={PROJECT_ROUTE_LABELS.versions}
+                          active={location.route === 'versions'}
+                          onClick={() => {
+                            setSheetMode('none');
+                            onNavigateProject(location.projectId, 'versions');
+                          }}
+                        />
+                        <SheetRow
+                          icon={<Layers className="w-4 h-4 text-brand" />}
+                          label={PROJECT_ROUTE_LABELS.endpoints}
+                          active={location.route === 'endpoints'}
+                          onClick={() => {
+                            setSheetMode('none');
+                            onNavigateProject(location.projectId, 'endpoints');
+                          }}
+                        />
+                        <SheetRow
                           icon={<Network className="w-4 h-4 text-brand" />}
-                          label="页面关系网"
+                          label={PROJECT_ROUTE_LABELS['page-graph']}
                           active={location.route === 'page-graph'}
                           onClick={() => {
                             setSheetMode('none');
@@ -419,26 +438,8 @@ export function MobileShell({
                           }}
                         />
                         <SheetRow
-                          icon={<Tag className="w-4 h-4 text-emerald-600" />}
-                          label="版本与日志"
-                          active={location.route === 'versions-logs'}
-                          onClick={() => {
-                            setSheetMode('none');
-                            onNavigateProject(location.projectId, 'versions-logs');
-                          }}
-                        />
-                        <SheetRow
-                          icon={<Camera className="w-4 h-4 text-indigo-600" />}
-                          label={PROJECT_ROUTE_LABELS['snapshots-share']}
-                          active={location.route === 'snapshots-share' || location.route === 'delivery-audit'}
-                          onClick={() => {
-                            setSheetMode('none');
-                            onNavigateProject(location.projectId, 'snapshots-share');
-                          }}
-                        />
-                        <SheetRow
                           icon={<GitBranch className="w-4 h-4 text-brand" />}
-                          label="研发协同"
+                          label={PROJECT_ROUTE_LABELS.engineering}
                           pending={activeProject?.openIssueCount}
                           active={location.route === 'engineering'}
                           onClick={() => {
@@ -447,8 +448,17 @@ export function MobileShell({
                           }}
                         />
                         <SheetRow
+                          icon={<Camera className="w-4 h-4 text-indigo-600" />}
+                          label={PROJECT_ROUTE_LABELS.delivery}
+                          active={location.route === 'delivery'}
+                          onClick={() => {
+                            setSheetMode('none');
+                            onNavigateProject(location.projectId, 'delivery');
+                          }}
+                        />
+                        <SheetRow
                           icon={<Settings className="w-4 h-4 text-stone-600" />}
-                          label="项目配置"
+                          label={PROJECT_ROUTE_LABELS.settings}
                           active={location.route === 'settings'}
                           onClick={() => {
                             setSheetMode('none');
@@ -641,6 +651,7 @@ function TabButton({
   return (
     <button
       type="button"
+      aria-current={active ? 'page' : undefined}
       onClick={onClick}
       className={`ui-press flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
         active ? 'text-brand' : 'text-stone-500'
@@ -670,6 +681,7 @@ function SheetRow({
   return (
     <button
       type="button"
+      aria-current={active ? 'page' : undefined}
       onClick={onClick}
       className={`ui-press ui-press-soft w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium ${
         active ? 'bg-brand-soft text-brand-ink' : 'text-stone-700 active:bg-canvas'

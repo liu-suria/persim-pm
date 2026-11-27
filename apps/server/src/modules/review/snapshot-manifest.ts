@@ -136,7 +136,7 @@ export const safeParseJson = parseJsonOr;
 
 export function resolveProject(db: DatabaseSync, idOrSlug: string): { id: string; slug: string; name: string; review_rev: number } | undefined {
   return db
-    .prepare('SELECT id, slug, name, review_rev FROM projects WHERE id = ? OR slug = ?')
+    .prepare('SELECT id, slug, name, review_rev FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
     .get(idOrSlug, idOrSlug) as { id: string; slug: string; name: string; review_rev: number } | undefined;
 }
 

@@ -63,7 +63,10 @@ describe('Suria PM v2.0.5 Backend Fixes & Regression Suite', () => {
     assert.deepEqual(getRes.json(), {
       workbenchUrl: 'https://legacy-wb.example.com',
       previewUrlTemplate: '{workbenchUrl}/legacy/{slug}',
-      siteName: 'Legacy Site Name'
+      siteName: 'Legacy Site Name',
+      proxyUrl: '',
+      proxyConfigured: false,
+      proxyForGithub: false
     });
 
     // PATCH writes camelCase and removes legacy snake_case duplicates
@@ -80,7 +83,10 @@ describe('Suria PM v2.0.5 Backend Fixes & Regression Suite', () => {
     assert.deepEqual(patchRes.json(), {
       workbenchUrl: 'https://pm.example.com',
       previewUrlTemplate: '{workbenchUrl}/preview/{slug}',
-      siteName: '柿柿 AI · v2.0.5'
+      siteName: '柿柿 AI · v2.0.5',
+      proxyUrl: '',
+      proxyConfigured: false,
+      proxyForGithub: false
     });
 
     const legacyRows = app.db

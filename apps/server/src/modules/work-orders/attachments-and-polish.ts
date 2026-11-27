@@ -628,7 +628,7 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
     return {
       ok: true,
       polishedGoal: finalResult.text,
-      model: llm.model,
+      model: finalResult.model,
       textOnlyFallback,
       attachmentCoverage,
     };
@@ -722,7 +722,7 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
     if (JSON.stringify(prdStructure(sourceContent)) !== JSON.stringify(prdStructure(result.text))) {
       return reply.code(502).send({ error: '模型未保留全部章节、页面编号或表格结构，请重新润色' });
     }
-    return { ok: true, humanizedMarkdown: result.text, model: llm.model };
+    return { ok: true, humanizedMarkdown: result.text, model: result.model };
   });
 
   // POST /api/projects/:id/requirements/polish-definition (Built-in AI Requirement Definition Assistant)
@@ -1036,13 +1036,15 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
       temperature: llm.temperature ?? 0.3,
     });
     if (!llmRes.ok) {
-      if (llmRes.preview) {
+      if (llmRes.parseCategory) {
         app.log.warn(
           {
-            model: llm.model,
+            requestId: request.id,
+            model: llmRes.model ?? llm.model,
             mode,
             finishReason: llmRes.finishReason,
-            preview: llmRes.preview,
+            outputLength: llmRes.outputLength ?? 0,
+            parseCategory: llmRes.parseCategory,
           },
           'polish-definition: failed to extract valid JSON object from built-in AI response'
         );
@@ -1096,7 +1098,7 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
     }
     return {
       ok: true,
-      model: llm.model,
+      model: llmRes.model,
       mode,
       hasPrdContext: Boolean(prdSource),
       prdSource: prdSourceKind,

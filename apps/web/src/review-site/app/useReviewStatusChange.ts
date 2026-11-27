@@ -1,3 +1,4 @@
+import { doesPageStatusMatchForCascade } from '@persim/shared';
 import { useRef, type Dispatch, type SetStateAction } from 'react';
 import type { PendingStatusSync } from '../SyncPagesStatusModal';
 import {
@@ -189,13 +190,35 @@ export function useReviewStatusChange({
     setStatusMenu(null);
 
     if (target.kind === 'requirement') {
-      const oldStatus = normalizeReviewStatus(target.currentStatus);
-      const newStatus = normalizeReviewStatus(nextStatus);
-      if (newStatus === oldStatus) return;
+      // Preserve exact project-configured status keys (e.g. distinct `approved` vs `ready`) instead of collapsing aliases
+      const oldStatus = String(target.currentStatus ?? '').trim() || normalizeReviewStatus(target.currentStatus);
+      const newStatus = String(nextStatus ?? '').trim();
+      if (!newStatus || newStatus === oldStatus) return;
 
-      const matchingPages = (reviewData?.pages ?? []).filter(
-        pg => pg.requirementId === target.id && normalizeReviewStatus(pg.status) === oldStatus
+      const configuredReqKeys = new Set(
+        (reviewData?.statusConfigs?.requirement ?? []).map((item) => item.key.toLowerCase())
       );
+      const configuredPageKeys = new Set(
+        (reviewData?.statusConfigs?.page ?? []).map((item) => item.key.toLowerCase())
+      );
+      const oldNorm = normalizeReviewStatus(oldStatus);
+      const reqIsExactCustom =
+        oldStatus.toLowerCase() !== oldNorm.toLowerCase() && configuredReqKeys.has(oldStatus.toLowerCase());
+
+      const matchingPages = (reviewData?.pages ?? []).filter((pg) => {
+        if (pg.requirementId !== target.id) return false;
+        const pgStatus = String(pg.status ?? 'ready').trim();
+        const pgNorm = normalizeReviewStatus(pgStatus);
+        const pgIsExactCustom =
+          pgStatus.toLowerCase() !== pgNorm.toLowerCase() && configuredPageKeys.has(pgStatus.toLowerCase());
+        return doesPageStatusMatchForCascade(
+          oldStatus,
+          pgStatus,
+          normalizeReviewStatus,
+          reqIsExactCustom,
+          pgIsExactCustom
+        );
+      });
       if (matchingPages.length > 0) {
         pendingNoteRef.current = note;
         setPendingStatusSync({

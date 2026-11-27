@@ -116,7 +116,7 @@ export async function registerBuiltinAiRoutes(
     if (!summary) {
       return reply.code(502).send({ error: '内置 AI 未生成有效项目简介，请重试' });
     }
-    return { ok: true, model: llm.model, summary };
+    return { ok: true, model: result.model, summary };
   });
 
   // 2. POST /api/projects/:id/endpoints/polish-profile — Built-in AI Endpoint Profile Synthesizer
@@ -308,7 +308,7 @@ export async function registerBuiltinAiRoutes(
 
     return {
       ok: true,
-      model: llm.model,
+      model: llmRes.model,
       mode,
       stats: { reqCount: epReqs.length, pageCount: epPages.length },
       profile,
@@ -405,7 +405,7 @@ export async function registerBuiltinAiRoutes(
         ? llmRes.parsed.specMd.trim()
         : rawSpecMd;
 
-    return { ok: true, model: llm.model, replacements, specMd, specMdSkipped: specTooLongForRewrite };
+    return { ok: true, model: llmRes.model, replacements, specMd, specMdSkipped: specTooLongForRewrite };
   });
 
   // 4. POST /api/projects/:id/pages/:pageId/polish-spec — Built-in AI Page Spec & Change Note Generator
@@ -520,7 +520,7 @@ export async function registerBuiltinAiRoutes(
     if (!specMd && !changeNote) {
       return reply.code(502).send({ error: '内置 AI 未生成有效页面说明，请重试' });
     }
-    return { ok: true, model: llm.model, specMd, changeNote };
+    return { ok: true, model: llmRes.model, specMd, changeNote };
   });
 
   // 5. POST /api/projects/:id/release-logs/polish — Built-in AI Release Log Drafter
@@ -636,7 +636,7 @@ export async function registerBuiltinAiRoutes(
     if (!title && !content) {
       return reply.code(502).send({ error: '内置 AI 未生成有效发版日志，请重试' });
     }
-    return { ok: true, model: llm.model, title, content };
+    return { ok: true, model: llmRes.model, title, content };
   });
 
   // 6. POST /api/projects/:id/specs/extract-candidates — Built-in AI Spec Miner from Requirements & PRDs
@@ -789,6 +789,6 @@ export async function registerBuiltinAiRoutes(
       if (candidates.length >= 8) break;
     }
 
-    return { ok: true, model: llm.model, kind, candidates };
+    return { ok: true, model: llmRes.model, kind, candidates };
   });
 }

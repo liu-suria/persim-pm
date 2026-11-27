@@ -183,6 +183,9 @@ export interface SystemSettings {
   workbenchUrl: string;
   previewUrlTemplate: string;
   siteName: string;
+  proxyUrl?: string;
+  proxyConfigured?: boolean;
+  proxyForGithub?: boolean;
 }
 
 export interface SiteContextWorkbench extends SystemSettings {
@@ -336,8 +339,6 @@ export interface ConfirmAllMilestonesResult {
 
 export type WorkOrderItem = import('@persim/shared').WorkOrderRecord & {
   code?: string;
-  linkedRequirementIds?: string[];
-  linkedPageIds?: string[];
   annotationCount?: number;
 };
 
@@ -774,7 +775,7 @@ export interface SaveIntegrationInput {
   projectId?: string | null;
   provider: string;
   name: string;
-  config: Record<string, unknown>;
+  config?: Record<string, unknown>;
   enabled?: boolean;
 }
 
@@ -815,6 +816,7 @@ export interface CreatePromptTemplateInput {
   isActive?: boolean;
   scope?: 'global' | 'project';
   projectId?: string | null;
+  expectedVersion?: number;
 }
 
 export interface UpdatePromptTemplatePatch {
@@ -830,6 +832,7 @@ export interface UpdatePromptTemplatePatch {
   isActive?: boolean;
   scope?: 'global' | 'project';
   projectId?: string | null;
+  expectedVersion?: number;
 }
 
 export interface WorkOrderBriefResult {

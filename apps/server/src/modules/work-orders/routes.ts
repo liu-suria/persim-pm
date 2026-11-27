@@ -582,6 +582,9 @@ export async function registerWorkOrderRoutes(
         ...currentPipeline,
         ...(body.pipeline ?? {}),
         lane: currentPipeline.lane,
+        // Approval flags are strictly server-owned and may only change via the scope-confirmation action
+        scopeConfirmed: currentPipeline.scopeConfirmed,
+        deliveryAuthorized: currentPipeline.deliveryAuthorized,
         pageBaseline: currentPipeline.pageBaseline,
         scope: { ...currentPipeline.scope, ...(body.pipeline?.scope ?? {}) },
         tasks: Array.isArray(body.pipeline?.tasks) ? body.pipeline.tasks : currentPipeline.tasks,
@@ -723,14 +726,11 @@ export async function registerWorkOrderRoutes(
         .filter(t => t.phase === 'discovery')
         .every(t => t.status === 'completed');
       const allDone = pipeline.tasks.every(t => t.status === 'completed');
+      const isAuthorized = Boolean(pipeline.scopeConfirmed || pipeline.lane === 'quick_fix');
 
-      if (allDone) {
-        pipeline.scopeConfirmed = true;
-        pipeline.deliveryAuthorized = true;
+      if (allDone && isAuthorized) {
         pipeline.phase = 'review';
-      } else if (discoveryDone) {
-        pipeline.scopeConfirmed = true;
-        pipeline.deliveryAuthorized = true;
+      } else if (discoveryDone && isAuthorized) {
         pipeline.phase = 'delivery';
         const protoIdx = pipeline.tasks.findIndex(t => t.id === 'prototype');
         if (protoIdx >= 0 && pipeline.tasks[protoIdx].status === 'pending') {
@@ -740,7 +740,7 @@ export async function registerWorkOrderRoutes(
         const hasDeliveryActive = pipeline.tasks.some(
           t => t.phase === 'delivery' && (t.status === 'working' || t.status === 'completed')
         );
-        if (!hasDeliveryActive) {
+        if (!hasDeliveryActive || !isAuthorized) {
           pipeline.phase = 'discovery';
         }
       }

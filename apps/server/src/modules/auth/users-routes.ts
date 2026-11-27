@@ -116,8 +116,10 @@ export async function registerWorkbenchUserRoutes(app: FastifyInstance): Promise
         `INSERT INTO users (id, username, display_name, role, password_hash, created_at, updated_at, created_auth_off)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(id, username, displayName.slice(0, 60), role, passwordHash, ts, ts, app.authRequired ? 0 : 1);
-      if (role !== 'admin' && (body.projectScopeMode || Array.isArray(body.projectIds))) {
-        setUserProjectIds(app.db, id, body.projectScopeMode ?? (body.projectIds?.length ? 'selected' : 'all'), body.projectIds ?? [], ts);
+      if (role !== 'admin' && (body.projectScopeMode !== undefined || Array.isArray(body.projectIds))) {
+        // P0-1 fail-closed: explicit projectIds (including empty []) without projectScopeMode MUST be 'selected', never 'all'.
+        const scopeMode: ProjectScopeMode = body.projectScopeMode ?? 'selected';
+        setUserProjectIds(app.db, id, scopeMode, body.projectIds ?? [], ts);
       }
     });
     logAudit(app.db, {
@@ -205,7 +207,11 @@ export async function registerWorkbenchUserRoutes(app: FastifyInstance): Promise
     params.push(nowIso(), existing.id);
     runTransaction(app.db, () => {
       if (scopeChanged) {
-        const mode = (body.role ?? existing.role) === 'admin' ? 'all' : body.projectScopeMode ?? (body.projectIds?.length ? 'selected' : 'all');
+        const nextRole = body.role ?? existing.role;
+        // P0-1 fail-closed: omitting projectScopeMode preserves existing mode (never infers 'all' from empty projectIds).
+        const inheritedMode: ProjectScopeMode =
+          existing.role === 'admin' ? 'selected' : (existing.project_scope_mode === 'all' ? 'all' : 'selected');
+        const mode: ProjectScopeMode = nextRole === 'admin' ? 'all' : (body.projectScopeMode ?? inheritedMode);
         const ids = body.projectIds ?? listUserProjectIds(app.db, existing.id);
         setUserProjectIds(app.db, existing.id, mode, ids, nowIso());
       }

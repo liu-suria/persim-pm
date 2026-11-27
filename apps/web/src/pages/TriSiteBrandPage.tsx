@@ -81,17 +81,27 @@ export function TriSiteBrandPage({
     }
   );
 
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+
   useEffect(() => {
+    let active = true;
     if (systemSettings) {
-      setLocalSettings(systemSettings);
-    } else {
-      api
-        .getSystemSettings()
-        .then((s) => setLocalSettings(s))
-        .catch(() => {
-          // ignore if offline
-        });
+      setLocalSettings((prev) => ({ ...prev, ...systemSettings }));
     }
+    // Always fetch authenticated /api/system/settings (public site-context omits admin proxy fields)
+    api
+      .getSystemSettings()
+      .then((s) => {
+        if (!active) return;
+        setLocalSettings(s);
+        setSettingsLoaded(true);
+      })
+      .catch(() => {
+        if (active) setSettingsLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [systemSettings]);
 
   const handleSettingsSaved = (next: SystemSettings) => {
@@ -171,6 +181,7 @@ export function TriSiteBrandPage({
               projects={projects}
               activeProject={activeProject}
               systemSettings={localSettings}
+              settingsLoaded={settingsLoaded}
               onSystemSettingsUpdated={handleSettingsSaved}
               onNotify={onNotify}
             />

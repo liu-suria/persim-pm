@@ -1,17 +1,35 @@
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
-import { privateFile, protectBackupDirectory } from '../../db/private-storage.js';
+import { AUTO_BACKUP_FILE_RE, privateFile, protectBackupDirectory } from '../../db/private-storage.js';
+import { encryptSecretValue, isMasterKeyConfigured } from '../../utils/secret-box.js';
+import {
+  maskOffsiteBackupConfig,
+  readOffsiteBackupConfig,
+  readOffsiteBackupStatus,
+  saveOffsiteBackupConfig,
+  saveOffsiteBackupStatus,
+  tryReadOffsiteBackupConfig,
+  uploadToOffsiteTarget,
+  type OffsiteBackupConfig,
+} from './offsite-backup.js';
 import { cleanupQueueStatus } from '../../db/cleanup-queue.js';
 import { cleanExpiredAttachments } from '../work-orders/attachment-files.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchVersion } from '../../version.js';
-import type { DbHealthResponse, DbMaintenanceResponse, SystemDiagnosticsResponse, SystemSettingsResponse } from '@persim/shared';
+import type { DbHealthResponse, DbMaintenanceResponse, SystemDiagnosticsResponse, SystemProxyTestResponse, SystemSettingsResponse } from '@persim/shared';
+import { maskProxyUrl, outbound, readSystemProxyConfig, sanitizeProxyUrlForAudit, validateProxyUrl } from '../../utils/outbound.js';
 import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { getJournalMode, listTables } from '../../db/connection.js';
+import { getJournalMode, listTables, runTransaction } from '../../db/connection.js';
+import { initSchema } from '../../db/schema.js';
+import { runSchemaMigrations } from '../../db/migrations.js';
+import { ensurePersimV1Baseline, PERSIM_SCHEMA_VERSION } from '../../db/v1-extensions.js';
+import { dispatchOutboundWebhookEvent } from './webhooks-and-updates.js';
+import { interruptActiveJobsInTx } from '../jobs/service.js';
 import { databaseBackupInfo, inspectSqliteHealth, isBackupDue, isOffsiteCopyDue, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
@@ -156,6 +174,8 @@ export async function registerSystemRoutes(
     }
     const HOUR_MS = 60 * 60 * 1000;
     let ticks = 0;
+    let shuttingDown = false;
+    let activeCloudUpload: Promise<void> | null = null;
     const tick = (forceCheckpoint: boolean) => {
       try {
         const due = isBackupDue(dbPath, schedule.intervalHours);
@@ -180,16 +200,74 @@ export async function registerSystemRoutes(
       }
       ticks += 1;
       tick(ticks % 6 === 0);
+      // Scheduled cloud offsite backup check (v1.0.8)
+      const cloudRead = tryReadOffsiteBackupConfig(app.db);
+      const cloudCfg = cloudRead.config;
+      if (cloudRead.ok && cloudCfg.enabled) {
+        const cloudStatus = readOffsiteBackupStatus(app.db);
+        const lastTs = cloudStatus.lastRunAt ? Date.parse(cloudStatus.lastRunAt) : 0;
+        const intervalMs = Math.max(1, cloudCfg.intervalHours) * HOUR_MS;
+        if (!shuttingDown && !activeCloudUpload && (!Number.isFinite(lastTs) || Date.now() - lastTs >= intervalMs)) {
+          const uploadJob = (async () => {
+            let tmpDir = '';
+            const filename = `persim-pm-offsite-${formatBackupTimestamp(new Date())}-${randomBytes(3).toString('hex')}.sqlite`;
+            try {
+              tmpDir = mkdtempSync(join(tmpdir(), 'persim-cloud-sched-'));
+              const tmpFile = join(tmpDir, filename);
+              privateFile(tmpFile, true, true);
+              app.db.exec(`VACUUM INTO '${tmpFile.replace(/'/g, "''")}'`);
+              const payload = readFileSync(tmpFile);
+              await uploadToOffsiteTarget(cloudCfg, filename, payload, 60000);
+              if (!shuttingDown) {
+                saveOffsiteBackupStatus(app.db, { lastRunAt: nowIso(), lastStatus: 'ok', lastFilename: filename, lastError: null });
+                void dispatchOutboundWebhookEvent(app.db, 'backup.completed', { filename, sizeBytes: payload.length, scheduled: true });
+              }
+              app.log.info({ filename }, 'scheduled cloud offsite backup uploaded');
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : String(err);
+              if (!shuttingDown) {
+                saveOffsiteBackupStatus(app.db, { lastRunAt: nowIso(), lastStatus: 'error', lastFilename: filename, lastError: msg });
+                void dispatchOutboundWebhookEvent(app.db, 'backup.failed', { filename, error: msg, scheduled: true });
+              }
+              app.log.error({ err }, 'scheduled cloud offsite backup failed');
+            } finally {
+              if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
+            }
+          })().finally(() => {
+            if (activeCloudUpload === uploadJob) activeCloudUpload = null;
+          });
+          activeCloudUpload = uploadJob;
+        }
+      }
     }, HOUR_MS);
     interval.unref();
     app.addHook('onClose', async () => {
+      shuttingDown = true;
       clearInterval(interval);
+      if (activeCloudUpload) {
+        await activeCloudUpload.catch(() => {});
+      }
     });
   }
 
   // 1. System Settings (Workbench-only; blocked on formal review hosts by host-guard)
+  const buildSystemSettingsResponse = (request: FastifyRequest): SystemSettingsResponse => {
+    const base = resolveSystemSettings(app.db, request);
+    const isAdmin = !request.workbenchUser || request.workbenchUser.role === 'admin';
+    if (!isAdmin) {
+      return base;
+    }
+    const proxy = readSystemProxyConfig(app.db);
+    return {
+      ...base,
+      proxyUrl: maskProxyUrl(proxy.proxyUrl),
+      proxyConfigured: Boolean(proxy.proxyUrl),
+      proxyForGithub: proxy.proxyForGithub,
+    };
+  };
+
   app.get('/api/system/settings', async request => {
-    return resolveSystemSettings(app.db, request) satisfies SystemSettingsResponse;
+    return buildSystemSettingsResponse(request);
   });
 
   app.patch<{
@@ -197,10 +275,13 @@ export async function registerSystemRoutes(
       workbenchUrl?: string;
       previewUrlTemplate?: string;
       siteName?: string;
+      proxyUrl?: string;
+      proxyForGithub?: boolean;
     };
   }>('/api/system/settings', async (request, reply) => {
     const body = request.body ?? {};
     const updates: Array<[string, string]> = [];
+    const auditPayload: Record<string, unknown> = {};
 
     if (body.workbenchUrl !== undefined) {
       if (typeof body.workbenchUrl !== 'string') {
@@ -213,6 +294,7 @@ export async function registerSystemRoutes(
           .send({ error: 'workbenchUrl must be a valid http:// or https:// URL' });
       }
       updates.push(['workbenchUrl', trimmed]);
+      auditPayload.workbenchUrl = trimmed;
     }
 
     if (body.previewUrlTemplate !== undefined) {
@@ -224,6 +306,7 @@ export async function registerSystemRoutes(
         return reply.code(400).send({ error: 'previewUrlTemplate cannot be empty' });
       }
       updates.push(['previewUrlTemplate', trimmed]);
+      auditPayload.previewUrlTemplate = trimmed;
     }
 
     if (body.siteName !== undefined) {
@@ -235,40 +318,531 @@ export async function registerSystemRoutes(
         return reply.code(400).send({ error: 'siteName cannot be empty' });
       }
       updates.push(['siteName', trimmed]);
+      auditPayload.siteName = trimmed;
+    }
+
+    if (body.proxyUrl !== undefined) {
+      if (typeof body.proxyUrl !== 'string') {
+        return reply.code(400).send({ error: 'proxyUrl must be a string' });
+      }
+      const trimmed = body.proxyUrl.trim();
+      const existingProxy = readSystemProxyConfig(app.db).proxyUrl;
+      if (!trimmed) {
+        updates.push(['proxyUrl', '']);
+        auditPayload.proxyUrl = '';
+        auditPayload.proxyHasAuth = false;
+      } else if (existingProxy && trimmed === maskProxyUrl(existingProxy)) {
+        // Masked value echoed back unchanged — preserve existing stored proxy with credentials
+      } else {
+        if (trimmed.includes('****')) {
+          return reply.code(400).send({ error: '修改代理地址或端口时请重新填写完整代理凭证，不要保留掩码 ****' });
+        }
+        let validated: string;
+        try {
+          validated = validateProxyUrl(trimmed);
+        } catch (err) {
+          return reply.code(400).send({ error: err instanceof Error ? err.message : '代理地址格式无效' });
+        }
+        updates.push(['proxyUrl', encryptSecretValue(validated)]);
+        const safeAudit = sanitizeProxyUrlForAudit(validated);
+        auditPayload.proxyUrl = safeAudit.origin;
+        auditPayload.proxyHasAuth = safeAudit.hasAuth;
+      }
+    }
+
+    if (body.proxyForGithub !== undefined) {
+      if (typeof body.proxyForGithub !== 'boolean') {
+        return reply.code(400).send({ error: 'proxyForGithub must be a boolean' });
+      }
+      updates.push(['proxyForGithub', body.proxyForGithub ? 'true' : 'false']);
+      auditPayload.proxyForGithub = body.proxyForGithub;
     }
 
     if (updates.length > 0) {
       const legacySnakeKeyMap: Record<string, string> = {
         workbenchUrl: 'workbench_url',
         previewUrlTemplate: 'preview_url_template',
-        siteName: 'site_name'
+        siteName: 'site_name',
+        proxyUrl: 'proxy_url',
+        proxyForGithub: 'proxy_for_github',
       };
       const ts = nowIso();
-      const upsertStmt = app.db.prepare(
-        `INSERT INTO system_settings (key, value, updated_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-      );
-      const deleteLegacyStmt = app.db.prepare('DELETE FROM system_settings WHERE key = ?');
-      for (const [key, value] of updates) {
-        upsertStmt.run(key, value, ts);
-        const legacyKey = legacySnakeKeyMap[key];
-        if (legacyKey) {
-          deleteLegacyStmt.run(legacyKey);
+      runTransaction(app.db, () => {
+        const upsertStmt = app.db.prepare(
+          `INSERT INTO system_settings (key, value, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+        );
+        const deleteLegacyStmt = app.db.prepare('DELETE FROM system_settings WHERE key = ?');
+        for (const [key, value] of updates) {
+          upsertStmt.run(key, value, ts);
+          const legacyKey = legacySnakeKeyMap[key];
+          if (legacyKey) {
+            deleteLegacyStmt.run(legacyKey);
+          }
         }
-      }
 
-      logAudit(app.db, {
-        actor: workbenchActor(request, undefined, 'admin'),
-        action: 'system_settings.updated',
-        entityType: 'system_settings',
-        entityId: 'global',
-        payload: Object.fromEntries(updates)
+        logAudit(app.db, {
+          actor: workbenchActor(request, undefined, 'admin'),
+          action: 'system_settings.updated',
+          entityType: 'system_settings',
+          entityId: 'global',
+          payload: auditPayload,
+        });
       });
     }
 
-    return resolveSystemSettings(app.db, request) satisfies SystemSettingsResponse;
+    return buildSystemSettingsResponse(request);
   });
+
+  app.post<{ Body: { proxyUrl?: string } }>('/api/system/proxy-test', async (request, reply) => {
+    const hasProxyParam = request.body?.proxyUrl !== undefined;
+    const rawIncoming = typeof request.body?.proxyUrl === 'string' ? request.body.proxyUrl.trim() : '';
+    const existingProxy = readSystemProxyConfig(app.db).proxyUrl;
+    let targetProxy = '';
+    if (!hasProxyParam) {
+      targetProxy = existingProxy;
+    } else if (!rawIncoming) {
+      targetProxy = '';
+    } else if (existingProxy && rawIncoming === maskProxyUrl(existingProxy)) {
+      targetProxy = existingProxy;
+    } else if (rawIncoming.includes('****')) {
+      return reply.code(400).send({ error: '修改代理地址或端口后请重新填写完整凭证后再测试' });
+    } else {
+      try {
+        targetProxy = validateProxyUrl(rawIncoming);
+      } catch (err) {
+        return reply.code(400).send({ error: err instanceof Error ? err.message : '代理地址格式无效' });
+      }
+    }
+    if (!targetProxy) {
+      return reply.code(400).send({ error: '请先填写代理地址后再测试连通性' });
+    }
+
+    const start = Date.now();
+    try {
+      const res = await outbound.fetch(
+        'https://api.github.com/zen',
+        {
+          method: 'GET',
+          headers: { 'User-Agent': 'persim-pm-proxy-test/1.0' },
+          signal: AbortSignal.timeout(8000),
+        },
+        { httpsOnly: true, proxyUrl: targetProxy, maxResponseBytes: 64 * 1024 }
+      );
+      const latencyMs = Date.now() - start;
+      return {
+        ok: res.ok,
+        statusCode: res.status,
+        latencyMs,
+        message: res.ok
+          ? `代理连通成功（经代理访问 GitHub 返回 HTTP ${res.status}）`
+          : `经代理访问 GitHub 返回 HTTP ${res.status}`,
+      } satisfies SystemProxyTestResponse;
+    } catch (err) {
+      const latencyMs = Date.now() - start;
+      return {
+        ok: false,
+        statusCode: null,
+        latencyMs,
+        message: err instanceof Error ? err.message : '代理连接失败',
+      } satisfies SystemProxyTestResponse;
+    }
+  });
+
+  // 2.5 Offsite Cloud Backup (S3 / COS / WebDAV) & Web One-Click Restore (v1.0.8)
+  app.get('/api/system/offsite-backup', async () => {
+    const cfg = readOffsiteBackupConfig(app.db);
+    const status = readOffsiteBackupStatus(app.db);
+    return {
+      encryptionEnabled: isMasterKeyConfigured(),
+      config: maskOffsiteBackupConfig(cfg),
+      status,
+    };
+  });
+
+  app.put<{ Body: Partial<OffsiteBackupConfig> }>('/api/system/offsite-backup', async (request, reply) => {
+    const body = request.body ?? {};
+    const existingRead = tryReadOffsiteBackupConfig(app.db);
+    if (!existingRead.ok && existingRead.decryptFailed) {
+      return reply.code(409).send({
+        error: '云端异地备份的加密配置无法使用当前 PERSIM_MASTER_KEY 解密，已中止保存以保护原密文，请检查主密钥环境变量',
+      });
+    }
+    const existing = existingRead.config;
+    const preserve = (incoming: unknown, prev: string): string => {
+      if (incoming === undefined) return prev;
+      const s = String(incoming).trim();
+      if (s === '****') return prev;
+      return s;
+    };
+    const next: OffsiteBackupConfig = {
+      enabled: body.enabled !== undefined ? Boolean(body.enabled) : existing.enabled,
+      provider: body.provider === 'webdav' ? 'webdav' : body.provider === 's3' ? 's3' : existing.provider,
+      endpoint: body.endpoint !== undefined ? String(body.endpoint).trim() : existing.endpoint,
+      region: body.region !== undefined ? String(body.region).trim() || 'ap-guangzhou' : existing.region,
+      bucket: body.bucket !== undefined ? String(body.bucket).trim() : existing.bucket,
+      prefix: body.prefix !== undefined ? String(body.prefix).trim() : existing.prefix,
+      accessKeyId: preserve(body.accessKeyId, existing.accessKeyId),
+      secretAccessKey: preserve(body.secretAccessKey, existing.secretAccessKey),
+      webdavUrl: body.webdavUrl !== undefined ? String(body.webdavUrl).trim() : existing.webdavUrl,
+      username: preserve(body.username, existing.username),
+      password: preserve(body.password, existing.password),
+      intervalHours:
+        body.intervalHours !== undefined
+          ? Math.max(1, Math.min(168, Number(body.intervalHours) || 24))
+          : existing.intervalHours,
+    };
+    if (next.enabled) {
+      if (next.provider === 's3' && (!next.endpoint || !next.bucket || !next.accessKeyId || !next.secretAccessKey)) {
+        return reply.code(400).send({ error: '启用 S3/COS 异地备份前请填写 Endpoint、Bucket 与访问密钥' });
+      }
+      if (next.provider === 'webdav' && !next.webdavUrl) {
+        return reply.code(400).send({ error: '启用 WebDAV 异地备份前请填写 WebDAV URL' });
+      }
+    }
+    saveOffsiteBackupConfig(app.db, next);
+    logAudit(app.db, {
+      actor: workbenchActor(request, undefined, 'admin'),
+      action: 'system.offsite_backup_updated',
+      entityType: 'system_settings',
+      entityId: 'offsiteBackupConfig',
+      payload: { enabled: next.enabled, provider: next.provider, intervalHours: next.intervalHours },
+    });
+    return {
+      ok: true,
+      encryptionEnabled: isMasterKeyConfigured(),
+      config: maskOffsiteBackupConfig(next),
+      status: readOffsiteBackupStatus(app.db),
+    };
+  });
+
+  app.post('/api/system/offsite-backup/test', async (_request, reply) => {
+    const cfg = readOffsiteBackupConfig(app.db);
+    const start = Date.now();
+    try {
+      const probe = Buffer.from(`persim-pm-probe:${nowIso()}\n`, 'utf8');
+      const res = await uploadToOffsiteTarget(cfg, '.persim-probe.txt', probe, 10000);
+      return {
+        ok: true,
+        statusCode: res.statusCode,
+        latencyMs: Date.now() - start,
+        message: `异地备份连接测试成功（HTTP ${res.statusCode}）`,
+      };
+    } catch (err) {
+      return reply.code(200).send({
+        ok: false,
+        statusCode: null,
+        latencyMs: Date.now() - start,
+        message: err instanceof Error ? err.message : '异地备份连接测试失败',
+      });
+    }
+  });
+
+  app.post('/api/system/offsite-backup/run', async (request, reply) => {
+    const cfg = readOffsiteBackupConfig(app.db);
+    const start = Date.now();
+    const tmpDir = mkdtempSync(join(tmpdir(), 'persim-offsite-'));
+    const stamp = formatBackupTimestamp(new Date());
+    const uniq = randomBytes(3).toString('hex');
+    const filename = `persim-pm-offsite-${stamp}-${uniq}.sqlite`;
+    const tmpFile = join(tmpDir, filename);
+    try {
+      privateFile(tmpFile, true, true);
+      app.db.exec(`VACUUM INTO '${tmpFile.replace(/'/g, "''")}'`);
+      const payload = readFileSync(tmpFile);
+      const uploaded = await uploadToOffsiteTarget(cfg, filename, payload, 60000);
+      const status = {
+        lastRunAt: nowIso(),
+        lastStatus: 'ok' as const,
+        lastFilename: filename,
+        lastError: null,
+      };
+      saveOffsiteBackupStatus(app.db, status);
+      void dispatchOutboundWebhookEvent(app.db, 'backup.completed', { filename, sizeBytes: payload.length });
+      logAudit(app.db, {
+        actor: workbenchActor(request, undefined, 'admin'),
+        action: 'system.offsite_backup_run',
+        entityType: 'system_settings',
+        entityId: 'offsiteBackup',
+        payload: { filename, sizeBytes: payload.length, statusCode: uploaded.statusCode },
+      });
+      return {
+        ok: true,
+        filename,
+        sizeBytes: payload.length,
+        latencyMs: Date.now() - start,
+        status,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '异地备份上传失败';
+      const status = {
+        lastRunAt: nowIso(),
+        lastStatus: 'error' as const,
+        lastFilename: filename,
+        lastError: message,
+      };
+      saveOffsiteBackupStatus(app.db, status);
+      void dispatchOutboundWebhookEvent(app.db, 'backup.failed', { filename, error: message });
+      return reply.code(502).send({ ok: false, error: message, status });
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  app.post<{ Body: { backupFilename?: string; sqliteBase64?: string } }>(
+    '/api/system/database-restore',
+    { bodyLimit: 64 * 1024 * 1024 },
+    async (request, reply) => {
+      const backupFilename = typeof request.body?.backupFilename === 'string' ? request.body.backupFilename.trim() : '';
+      const rawBase64 = typeof request.body?.sqliteBase64 === 'string' ? request.body.sqliteBase64.trim() : '';
+      if (!backupFilename && !rawBase64) {
+        return reply.code(400).send({ error: '请提供要恢复的本地快照文件名或上传 .sqlite 备份文件' });
+      }
+
+      const tmpDir = mkdtempSync(join(tmpdir(), 'persim-restore-'));
+      const stagedPath = join(tmpDir, 'restore-candidate.sqlite');
+      const stagedFilesDir = join(tmpDir, 'restore-candidate.files');
+      let hasStagedFiles = false;
+      try {
+        if (backupFilename) {
+          if (!AUTO_BACKUP_FILE_RE.test(backupFilename)) {
+            return reply.code(400).send({ error: '非法的备份文件名' });
+          }
+          if (!dbPath || dbPath === ':memory:') {
+            return reply.code(400).send({ error: '内存数据库模式不支持从本地滚动备份文件恢复' });
+          }
+          const sourcePath = join(dirname(resolve(dbPath)), 'backups', backupFilename);
+          if (!existsSync(sourcePath)) {
+            return reply.code(404).send({ error: '未找到指定的本地备份快照' });
+          }
+          // Pin & stage both SQLite and its `.files` companion BEFORE pre-restore backup rotation runs
+          copyFileSync(sourcePath, stagedPath);
+          const sourceFilesDir = `${sourcePath}.files`;
+          if (existsSync(sourceFilesDir)) {
+            cpSync(sourceFilesDir, stagedFilesDir, { recursive: true });
+            hasStagedFiles = true;
+          }
+        } else {
+          const cleaned = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+          if (!cleaned || cleaned.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned)) {
+            return reply.code(400).send({ error: '上传文件 Base64 格式无效' });
+          }
+          const buf = Buffer.from(cleaned, 'base64');
+          if (buf.length < 100 || buf.subarray(0, 16).toString('utf8') !== 'SQLite format 3\0') {
+            return reply.code(400).send({ error: '上传文件不是有效的 SQLite 3 数据库文件' });
+          }
+          writeFileSync(stagedPath, buf);
+        }
+
+        // Verify candidate integrity, reject redacted/newer schemas, migrate staged copy & check enabled admin
+        let srcTables: string[] = [];
+        const stagedDb = new DatabaseSync(stagedPath);
+        try {
+          const check = stagedDb.prepare('PRAGMA integrity_check').get() as { integrity_check?: string } | undefined;
+          if (check?.integrity_check !== 'ok') {
+            return reply.code(400).send({ error: `备份文件完整性校验失败：${check?.integrity_check ?? 'corrupted'}` });
+          }
+          const initialRows = stagedDb
+            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+            .all() as Array<{ name: string }>;
+          const initialTables = initialRows.map((r) => r.name);
+          if (initialTables.includes('suria_redacted_export')) {
+            return reply.code(400).send({ error: '检测到脱敏导出快照（不含密码与密钥），为防止锁死管理员账号已拒绝直接还原，请使用完整备份快照' });
+          }
+          for (const reqTbl of ['users', 'projects', 'endpoints', 'requirements', 'pages', 'system_settings']) {
+            if (!initialTables.includes(reqTbl)) {
+              return reply.code(400).send({ error: `备份文件缺少核心数据表 ${reqTbl}，已拒绝恢复` });
+            }
+          }
+          if (initialTables.includes('persim_meta')) {
+            const verRow = stagedDb.prepare("SELECT value FROM persim_meta WHERE key = 'schema_version'").get() as { value?: string } | undefined;
+            const srcVer = Number(verRow?.value ?? 0);
+            if (Number.isFinite(srcVer) && srcVer > PERSIM_SCHEMA_VERSION) {
+              return reply.code(400).send({ error: `备份版本（schema v${srcVer}）高于当前系统（v${PERSIM_SCHEMA_VERSION}），请先升级系统后再恢复` });
+            }
+          }
+          // Migrate staged copy through full schema history so legacy columns (e.g. project_scope_mode) are backfilled safely
+          initSchema(stagedDb);
+          runSchemaMigrations(stagedDb);
+          ensurePersimV1Baseline(stagedDb);
+
+          const liveHasUsers =
+            ((app.db.prepare('SELECT COUNT(*) AS cnt FROM users').get() as { cnt?: number } | undefined)?.cnt ?? 0) > 0;
+          if (liveHasUsers) {
+            const adminRows = stagedDb
+              .prepare("SELECT password_hash FROM users WHERE role = 'admin' AND disabled_at IS NULL")
+              .all() as Array<{ password_hash?: string | null }>;
+            const hasUsableAdmin = adminRows.some((r) => {
+              const parts = String(r.password_hash ?? '').split('$');
+              return parts.length === 3 && parts[0] === 'scrypt' && Boolean(parts[1]) && /^[a-fA-F0-9]{128}$/.test(parts[2] ?? '');
+            });
+            if (!hasUsableAdmin) {
+              return reply.code(400).send({ error: '备份文件中缺少已启用且含有效 scrypt 凭证的管理员账号，已拒绝还原以防锁死系统' });
+            }
+          }
+          const migratedRows = stagedDb
+            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+            .all() as Array<{ name: string }>;
+          srcTables = migratedRows.map((r) => r.name);
+        } finally {
+          stagedDb.close();
+        }
+
+        // Create pre-restore safety snapshot honoring configured retention before mutating live database
+        let safetyBackupFile: string | undefined;
+        if (dbPath && dbPath !== ':memory:') {
+          const schedule = resolveBackupSchedule();
+          const pre = runSqliteMaintenance(app.db, dbPath, { createBackup: true, maxBackups: schedule.keep });
+          safetyBackupFile = pre.backupFile;
+        }
+
+        // Never revive ephemeral sessions, trash views, ops exchange grants, pairing grants, or OAuth tokens
+        const EPHEMERAL_AUTH_TABLES = new Set([
+          'sessions',
+          'project_trash_views',
+          'ops_exchange_codes',
+          'device_pairing_requests',
+          'device_pairing_reviews',
+          'device_pairing_decisions',
+          'oauth_codes',
+          'oauth_tokens',
+        ]);
+
+        const destTables = (
+          app.db
+            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+            .all() as Array<{ name: string }>
+        ).map((r) => r.name);
+        const destTableSet = new Set(destTables);
+        const sharedTables = srcTables.filter((t) => destTableSet.has(t) && !EPHEMERAL_AUTH_TABLES.has(t));
+        const escapedStaged = stagedPath.replace(/'/g, "''");
+
+        const prevFk =
+          ((app.db.prepare('PRAGMA foreign_keys').get() as { foreign_keys?: number } | undefined)?.foreign_keys ?? 1) === 1;
+        let attached = false;
+        let restoredTables = 0;
+
+        try {
+          app.db.exec('PRAGMA foreign_keys = OFF');
+          app.db.exec(`ATTACH DATABASE '${escapedStaged}' AS restore_src`);
+          attached = true;
+
+          app.db.exec('BEGIN IMMEDIATE');
+          try {
+            // Suspend application-owned triggers inside the transaction so replay never mutates restored rows
+            const existingTriggers = app.db
+              .prepare("SELECT name, sql FROM main.sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL")
+              .all() as Array<{ name: string; sql: string }>;
+            for (const trig of existingTriggers) {
+              app.db.exec(`DROP TRIGGER IF EXISTS main."${trig.name.replace(/"/g, '""')}"`);
+            }
+
+            // Capture live max member session_version BEFORE clearing tables so repeated restores of the same backup remain strictly monotonic
+            let liveMaxSessionVer = 0;
+            if (destTableSet.has('project_members')) {
+              try {
+                const row = app.db
+                  .prepare('SELECT COALESCE(MAX(session_version), 0) AS m FROM main.project_members')
+                  .get() as { m?: number } | undefined;
+                liveMaxSessionVer = Number(row?.m ?? 0);
+              } catch {
+                liveMaxSessionVer = 0;
+              }
+            }
+
+            // Clear every destination table first to prevent stale orphan rows
+            for (const table of destTables) {
+              const safeTable = `"${table.replace(/"/g, '""')}"`;
+              app.db.exec(`DELETE FROM main.${safeTable}`);
+            }
+            for (const table of sharedTables) {
+              const safeTable = `"${table.replace(/"/g, '""')}"`;
+              const destCols = (app.db.prepare(`PRAGMA main.table_info(${safeTable})`).all() as Array<{ name: string }>).map((c) => c.name);
+              const srcCols = new Set(
+                (app.db.prepare(`PRAGMA restore_src.table_info(${safeTable})`).all() as Array<{ name: string }>).map((c) => c.name)
+              );
+              const commonCols = destCols.filter((c) => srcCols.has(c));
+              if (commonCols.length === 0) continue;
+              const colList = commonCols.map((c) => `"${c.replace(/"/g, '""')}"`).join(', ');
+              app.db.exec(`INSERT INTO main.${safeTable} (${colList}) SELECT ${colList} FROM restore_src.${safeTable}`);
+              restoredTables++;
+            }
+
+            // Invalidate ALL pre-restore review member cookies (strictly monotonic even across repeated restores of the same backup)
+            if (destTableSet.has('project_members')) {
+              try {
+                app.db
+                  .prepare('UPDATE main.project_members SET session_version = MAX(COALESCE(session_version, 0), ?) + 1')
+                  .run(liveMaxSessionVer);
+              } catch {
+                // ignore if column absent in legacy schema
+              }
+            }
+            // Mark any imported unfinished background jobs in `async_jobs` interrupted so snapshot publishing is never stranded
+            if (destTableSet.has('async_jobs')) {
+              try {
+                interruptActiveJobsInTx(app.db, 'database_restored', '数据库恢复导致后台任务中断，请重新发起');
+              } catch {
+                // ignore
+              }
+            }
+
+            // Reinstall all triggers before committing
+            for (const trig of existingTriggers) {
+              app.db.exec(trig.sql);
+            }
+
+            const fkViolations = app.db.prepare('PRAGMA main.foreign_key_check').all();
+            if (fkViolations.length > 0) {
+              throw new Error(`备份数据存在 ${fkViolations.length} 条外键完整性冲突，已回滚恢复`);
+            }
+            app.db.exec('COMMIT');
+          } catch (txErr) {
+            app.db.exec('ROLLBACK');
+            throw txErr;
+          }
+        } finally {
+          if (attached) {
+            try {
+              app.db.exec('DETACH DATABASE restore_src');
+            } catch {
+              // ignore
+            }
+          }
+          app.db.exec(`PRAGMA foreign_keys = ${prevFk ? 'ON' : 'OFF'}`);
+        }
+
+        // Restore staged `.files` companion (assets & assets-private) when present on disk
+        if (hasStagedFiles && dbPath && dbPath !== ':memory:') {
+          const dataRoot = dirname(resolve(dbPath));
+          for (const sub of ['assets', 'assets-private']) {
+            const srcSub = join(stagedFilesDir, sub);
+            if (existsSync(srcSub)) {
+              cpSync(srcSub, join(dataRoot, sub), { recursive: true, force: true });
+            }
+          }
+        }
+
+        logAudit(app.db, {
+          actor: workbenchActor(request, undefined, 'admin'),
+          action: 'system.database_restored',
+          entityType: 'system_database',
+          entityId: 'global',
+          payload: { source: backupFilename || 'uploaded-sqlite', restoredTables, safetyBackupFile: safetyBackupFile ?? null },
+        });
+
+        return {
+          ok: true,
+          restoredTables,
+          safetyBackupFile: safetyBackupFile ?? null,
+          message: `数据库恢复成功（已还原 ${restoredTables} 张数据表${safetyBackupFile ? `，恢复前已自动备份至 ${safetyBackupFile}` : ''}）`,
+        };
+      } finally {
+        rmSync(tmpDir, { recursive: true, force: true });
+      }
+    }
+  );
 
   // 2. SQLite Online Backup via VACUUM INTO
   for (const url of ['/api/system/database-backup', '/api/system/backup']) app.get(url, async (_request, reply) => {
@@ -302,7 +876,8 @@ export async function registerSystemRoutes(
           UPDATE users SET password_hash='', totp_secret=NULL, totp_enabled_at=NULL;
           UPDATE project_members SET password_hash='';
           UPDATE integrations SET config_json='{}', enabled=0;
-          DELETE FROM system_settings WHERE key GLOB 'push_channel:*';
+          DELETE FROM outbound_webhooks;
+          DELETE FROM system_settings WHERE key GLOB 'push_channel:*' OR key IN ('proxyUrl', 'proxy_url', 'offsiteBackupConfig');
           DELETE FROM project_standard_overrides WHERE kind='member_push_channel';
           VACUUM;
         `);

@@ -10,6 +10,7 @@ import {
 import type { ProjectSummary } from '@persim/shared';
 import type { AuthUser, TodoInboxItem } from '../lib/api';
 import type { ProjectRoute } from '../types/nav';
+import { mapNotificationTabToRoute } from '../lib/workbench-router';
 import { useViewport } from '../hooks/useViewport';
 import { TodosInboxCard } from '../components/TodosInboxCard';
 import { Button } from '../components/ui/Button';
@@ -54,24 +55,7 @@ export function CentralHomePage({
     }
     if (!item.projectId) return;
     if (onOpenProjectRoute) {
-      const tab = (item.targetTab || '').toLowerCase();
-      const route: ProjectRoute =
-        tab === 'work-orders'
-          ? 'work-orders'
-          : tab === 'dev-collab' || tab === 'engineering'
-            ? 'engineering'
-            : tab === 'review-delivery' || tab === 'review' || tab === 'versions-logs'
-              ? 'versions-logs'
-              : tab === 'snapshots-share'
-                ? 'snapshots-share'
-                : tab === 'delivery-audit'
-                  ? 'delivery-audit'
-              : tab === 'requirements'
-                ? 'requirements'
-                : tab === 'settings'
-                  ? 'settings'
-                  : 'overview';
-      onOpenProjectRoute(item.projectId, route);
+      onOpenProjectRoute(item.projectId, mapNotificationTabToRoute(item.targetTab));
     } else {
       onOpenProjectRequirements(item.projectId);
     }

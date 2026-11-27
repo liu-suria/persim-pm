@@ -1,6 +1,6 @@
 import { formatMonthDayTime } from '../../lib/format';
 
-export type ReviewTab = 'versions' | 'snapshots' | 'release-logs' | 'guest-links' | 'spec-pack';
+export type ReviewTab = 'versions' | 'retro' | 'snapshots' | 'release-logs' | 'manual' | 'guest-links' | 'spec-pack';
 
 export type NotifyFn = (message: string, tone?: 'success' | 'error' | 'info') => void;
 

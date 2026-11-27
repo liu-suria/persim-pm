@@ -55,16 +55,32 @@ export function PageFlowDiagram({
   const layout = useMemo(() => {
     const positions = new Map<string, { x: number; y: number }>();
     const lanes: Array<{ key: string; label: string; y: number; height: number }> = [];
+    // Pre-index node -> column index & intra-column edges once in O(N + E) instead of O(C * E)
+    const nodeColIdx = new Map<string, number>();
+    columns.forEach((col, colIdx) => {
+      for (const n of col.nodes) nodeColIdx.set(n.id, colIdx);
+    });
+    const edgesByCol = new Map<number, PageGraphEdge[]>();
+    for (const e of edges) {
+      if (!e.targetPageId || e.broken || e.sourcePageId === e.targetPageId) continue;
+      const srcCol = nodeColIdx.get(e.sourcePageId);
+      if (srcCol !== undefined && srcCol === nodeColIdx.get(e.targetPageId)) {
+        const list = edgesByCol.get(srcCol);
+        if (list) list.push(e);
+        else edgesByCol.set(srcCol, [e]);
+      }
+    }
+
     let y = 8;
     let maxCols = 1;
-    for (const col of columns) {
-      const ids = new Set(col.nodes.map((n) => n.id));
+    columns.forEach((col, colIdx) => {
       const next = new Map<string, string[]>();
       const hasIncoming = new Set<string>();
-      for (const e of edges) {
-        if (!e.targetPageId || e.broken || !ids.has(e.sourcePageId) || !ids.has(e.targetPageId) || e.sourcePageId === e.targetPageId) continue;
-        next.set(e.sourcePageId, [...(next.get(e.sourcePageId) ?? []), e.targetPageId]);
-        hasIncoming.add(e.targetPageId);
+      for (const e of edgesByCol.get(colIdx) ?? []) {
+        const adj = next.get(e.sourcePageId);
+        if (adj) adj.push(e.targetPageId!);
+        else next.set(e.sourcePageId, [e.targetPageId!]);
+        hasIncoming.add(e.targetPageId!);
       }
       const depth = new Map<string, number>();
       const walk = (starts: string[]) => {
@@ -99,7 +115,7 @@ export function PageFlowDiagram({
       const height = LANE_HEAD + ARC_ROOM + rows * (NODE_H + GAP_Y) - GAP_Y + LANE_PAD_Y;
       lanes.push({ key: col.key, label: `${col.endpointName} (${col.nodes.length})`, y, height });
       y += height + LANE_GAP;
-    }
+    });
     const width = Math.max(640, PAD_X * 2 + 28 + maxCols * NODE_W + (maxCols - 1) * GAP_X + 40);
     return { positions, lanes, width, height: Math.max(200, y) };
   }, [columns, edges]);

@@ -137,24 +137,44 @@ export function useWorkOrdersState({
   const loadData = useCallback(async () => {
     const current = ++requestId.current;
     setLoading(true);
+
+    // Fire auxiliary metadata reads in parallel without blocking primary work-order list rendering
+    const auxPromise = Promise.allSettled([
+      api.listRequirements(project.id),
+      api.listEndpoints(project.id),
+      api.listProjectPages(project.id),
+    ]);
+
+    let ordersOk = false;
     try {
-      const [orders, reqs, eps, pages] = await Promise.all([
-        api.listWorkOrders(project.id), api.listRequirements(project.id),
-        api.listEndpoints(project.id), api.listProjectPages(project.id),
-      ]);
+      const orders = await api.listWorkOrders(project.id);
       if (current !== requestId.current) return;
+      ordersOk = true;
       setWorkOrders(orders);
-      setRequirements(reqs);
-      setEndpoints(eps);
-      setAllPages(pages);
       setLoadStatus('ready');
       setActiveDetailId(prev => orders.some(o => o.id === prev) ? prev : null);
     } catch (error) {
       if (current !== requestId.current) return;
       setLoadStatus('failed');
-      notify.current(error instanceof Error ? error.message : '工单数据加载失败', 'error');
+      notify.current(error instanceof Error ? error.message : '工单列表加载失败', 'error');
     } finally {
       if (current === requestId.current) setLoading(false);
+    }
+
+    const [reqsRes, epsRes, pagesRes] = await auxPromise;
+    if (current !== requestId.current) return;
+    const auxFailure = [reqsRes, epsRes, pagesRes].find(
+      (r): r is PromiseRejectedResult => r.status === 'rejected'
+    );
+    if (reqsRes.status === 'fulfilled') setRequirements(reqsRes.value);
+    if (epsRes.status === 'fulfilled') setEndpoints(epsRes.value);
+    if (pagesRes.status === 'fulfilled') setAllPages(pagesRes.value);
+    if (ordersOk && auxFailure) {
+      setLoadStatus('failed');
+      notify.current(
+        auxFailure.reason instanceof Error ? auxFailure.reason.message : '工单辅助数据加载失败',
+        'error'
+      );
     }
   }, [project.id]);
 
@@ -225,21 +245,25 @@ export function useWorkOrdersState({
     );
   }, [selectedOrder, allPages]);
 
-  // Auto-sync selectedPageId when switching work order
+  // Reset order-specific UI state ONLY when switching project or work order (not when auxiliary page metadata arrives)
   useEffect(() => {
-    if (!selectedOrder) return;
-    if (selectedOrder.pageId && stagePages.some((p) => p.id === selectedOrder.pageId)) {
-      setSelectedPageId(selectedOrder.pageId);
-    } else {
-      setSelectedPageId((prev) =>
-        prev && stagePages.some((p) => p.id === prev) ? prev : stagePages[0]?.id ?? ''
-      );
-    }
     setActivePinId(null);
     setBriefData(null);
     setBriefCopied(false);
     setDetailTab('discussion');
-  }, [selectedOrder?.id, stagePages]);
+  }, [project.id, selectedOrder?.id]);
+
+  // Reconcile selectedPageId separately when eligible stage pages change, preserving any still-valid selection
+  useEffect(() => {
+    if (!selectedOrder) return;
+    setSelectedPageId((prev) => {
+      if (prev && stagePages.some((p) => p.id === prev)) return prev;
+      if (selectedOrder.pageId && stagePages.some((p) => p.id === selectedOrder.pageId)) {
+        return selectedOrder.pageId;
+      }
+      return stagePages[0]?.id ?? '';
+    });
+  }, [selectedOrder?.id, selectedOrder?.pageId, stagePages]);
 
   // Load PRD draft for linked requirement
   useEffect(() => {

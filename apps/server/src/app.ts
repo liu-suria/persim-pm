@@ -2,6 +2,10 @@ import { retireAuthOffCredentials } from './modules/project-config/dev-token-rou
 import { workbenchVersion } from './version.js';
 import { resolveTrustProxySetting } from './utils/request-origin.js';
 import { registerObservability, resolveRequestId } from './modules/observability/index.js';
+import { registerRateLimiting } from './utils/rate-limiter.js';
+import { registerSessionManagementRoutes } from './modules/auth/sessions-routes.js';
+import { registerPortableProjectRoutes } from './modules/projects/portable-bundle.js';
+import { registerWebhooksAndUpdateRoutes } from './modules/system/webhooks-and-updates.js';
 import { registerWorkbenchUserRoutes } from './modules/auth/users-routes.js';
 import { registerWorkbenchStandardsRoutes } from './modules/workbench-standards/routes.js';
 import { resolveRequireAuthDefault } from './utils/startup-checks.js';
@@ -61,6 +65,10 @@ import { isPageFolderPath, mayReadLivePageFile, resolveReviewActor } from './mod
 import { registerReviewRoutes } from './modules/review/routes.js';
 import { registerVersionRoutes } from './modules/versions/routes.js';
 import { registerAsyncJobRoutes } from './modules/jobs/service.js';
+import { registerEndpointConsistencyRoutes } from './modules/endpoints/consistency-routes.js';
+import { registerSkillsCatalogRoutes } from './modules/skills/routes.js';
+import { registerManualRoutes } from './modules/manuals/routes.js';
+import { registerLifecycleRoutes } from './modules/lifecycle/routes.js';
 import { registerSearchRoutes } from './modules/search/routes.js';
 import { registerSystemRoutes } from './modules/system/routes.js';
 import { registerTodoRoutes } from './modules/todos/routes.js';
@@ -192,6 +200,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
     for (const method of methods) registeredRoutes.push({ method: String(method).toUpperCase(), url: route.url });
   });
   registerObservability(app, { dbPath });
+  registerRateLimiting(app);
 
   await app.register(cors, {
     // The bundled clients (including Vite) use same-origin URLs. Sandbox assets
@@ -229,6 +238,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   await registerWorkbenchUserRoutes(app);
   await registerWorkbenchStandardsRoutes(app);
   await registerSystemRoutes(app, { dbPath });
+  await registerSessionManagementRoutes(app);
+  await registerPortableProjectRoutes(app);
+  await registerWebhooksAndUpdateRoutes(app);
   await registerNotificationRoutes(app);
   await registerOpsRoutes(app, { dbPath });
   await registerFaviconRoutes(app);
@@ -250,6 +262,10 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   await registerReviewRoutes(app, { dbPath, requireAuth });
   await registerVersionRoutes(app);
   registerAsyncJobRoutes(app);
+  await registerEndpointConsistencyRoutes(app);
+  await registerSkillsCatalogRoutes(app);
+  await registerManualRoutes(app);
+  await registerLifecycleRoutes(app);
 
   // Serve deduplicated static project assets (CSS/JS/images referenced by prototypes)
   const ASSET_MIME: Record<string, string> = {

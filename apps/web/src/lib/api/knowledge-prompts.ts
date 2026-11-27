@@ -241,6 +241,7 @@ export const knowledgePromptsApi = {
     if (patch.role !== undefined) payload.role = normalizePromptRole(patch.role);
     if (patch.description !== undefined) payload.description = patch.description;
     if (patch.content !== undefined) payload.content = patch.content;
+    if (typeof patch.expectedVersion === 'number') payload.expectedVersion = patch.expectedVersion;
     const isActive = patch.isActive ?? patch.enabled;
     if (isActive !== undefined) {
       payload.enabled = isActive;

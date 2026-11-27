@@ -2,13 +2,13 @@ export type CentralRoute = 'home' | 'projects' | 'standards' | 'skills' | 'syste
 
 export type ProjectRoute =
   | 'overview'
+  | 'versions'
+  | 'endpoints'
   | 'requirements'
   | 'page-graph'
   | 'work-orders'
-  | 'versions-logs'
-  | 'snapshots-share'
-  | 'delivery-audit'
   | 'engineering'
+  | 'delivery'
   | 'settings';
 
 export interface SearchTarget { id: string; kind: 'field' | 'contract' | 'prompt' }
@@ -19,6 +19,8 @@ export type AppLocation =
       scope: 'project';
       projectId: string;
       route: ProjectRoute;
+      subTab?: string;
+      endpointId?: string;
       target?: SearchTarget;
       requirementId?: string;
       pageId?: string;
@@ -38,23 +40,23 @@ export const CENTRAL_ROUTE_LABELS: Record<CentralRoute, string> = {
 };
 
 export const PROJECT_ROUTE_LABELS: Record<ProjectRoute, string> = {
-  overview: '概览',
+  overview: '项目概览',
+  versions: '版本与规划',
+  endpoints: '产品端与视觉',
   requirements: '需求与原型',
   'page-graph': '页面关系网',
   'work-orders': '协作工单',
-  'versions-logs': '版本与日志',
-  'snapshots-share': '发布、分享与交付',
-  'delivery-audit': '发布、分享与交付',
   engineering: '研发协同',
-  settings: '项目配置',
+  delivery: '发布与交付',
+  settings: '项目设置',
 };
 
 /**
- * v2.13: key for the page-change fade. Routes rendered by the same page component share one key so
+ * Key for the page-change fade. Routes rendered by the same page component share one key so
  * switching between them never re-mounts the page (that would drop unsaved edits).
  */
 export function pageMotionKey(location: AppLocation): string {
   if (location.scope === 'central') return `central:${location.route}`;
-  const group = location.route === 'snapshots-share' || location.route === 'delivery-audit' ? 'versions-logs' : location.route;
+  const group = location.route === 'delivery' ? 'versions' : location.route;
   return `project:${location.projectId}:${group}`;
 }

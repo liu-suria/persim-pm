@@ -1,10 +1,11 @@
-import { outbound } from '../../utils/outbound.js';
+import { outbound, readSystemProxyConfig } from '../../utils/outbound.js';
 import type { FastifyInstance } from 'fastify';
 import type { IntegrationResponse, IntegrationTestResponse, IntegrationsListResponse, OkResponse } from '@persim/shared';
 import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
+import { encryptSecretValue } from '../../utils/secret-box.js';
 import {
   type AuditLogRow,
   BUILTIN_KNOWLEDGE_RULES,
@@ -32,6 +33,7 @@ import {
   preserveMaskedSecrets,
   safeParseObject,
   snapshotRuleVersion,
+  tryParseEncryptedObject,
 } from './knowledge-service.js';
 
 export async function registerIntegrationRoutes(app: FastifyInstance): Promise<void> {
@@ -91,12 +93,43 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
       }
     }
 
+    const hasIncomingConfig = body.config !== undefined;
     const incomingConfig =
       body.config && typeof body.config === 'object' && !Array.isArray(body.config)
         ? body.config
         : {};
     const enabled = body.enabled === undefined ? 1 : body.enabled ? 1 : 0;
     const ts = nowIso();
+
+    if (hasIncomingConfig && (kind.toLowerCase() === 'llm' || kind.toLowerCase() === 'ai')) {
+      const candidateBaseUrl = pickConfigString(incomingConfig, 'baseUrl', 'base_url', 'endpoint', 'url');
+      if (candidateBaseUrl) {
+        let parsedUrl: URL;
+        try {
+          parsedUrl = new URL(candidateBaseUrl);
+        } catch {
+          return reply.code(400).send({ error: '模型接口 Base URL 格式无效' });
+        }
+        if (parsedUrl.protocol === 'http:') {
+          let isTrustedLocalTarget = false;
+          if (process.env.SURIA_V2_MODEL_TARGETS) {
+            try {
+              const targets = JSON.parse(process.env.SURIA_V2_MODEL_TARGETS);
+              isTrustedLocalTarget = Boolean(targets && Object.hasOwn(targets, parsedUrl.origin));
+            } catch {
+              isTrustedLocalTarget = false;
+            }
+          }
+          if (!isTrustedLocalTarget) {
+            return reply.code(400).send({
+              error: 'AI 模型接口必须使用 HTTPS 协议，禁止明文传输 API Key 与项目内容（本地模型请通过 SURIA_V2_MODEL_TARGETS 显式授权）',
+            });
+          }
+        } else if (parsedUrl.protocol !== 'https:') {
+          return reply.code(400).send({ error: 'AI 模型接口仅支持 HTTPS 协议' });
+        }
+      }
+    }
 
     let existing: IntegrationRow | undefined;
     if (typeof body.id === 'string' && body.id.trim()) {
@@ -117,22 +150,35 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
     let id: string;
     if (existing) {
       id = existing.id;
-      const existingConfig = safeParseObject(existing.config_json);
-      const mergedConfig = preserveMaskedSecrets(incomingConfig, existingConfig);
-      app.db
-        .prepare(
-          `UPDATE integrations
-           SET provider = ?, name = ?, config_json = ?, enabled = ?, updated_at = ?
-           WHERE id = ?`
-        )
-        .run(kind, name, JSON.stringify(mergedConfig), enabled, ts, id);
+      if (!hasIncomingConfig) {
+        // Toggle-only update: never touch or re-encrypt config_json so key-mismatched ciphertext stays intact
+        app.db
+          .prepare('UPDATE integrations SET enabled = ?, updated_at = ? WHERE id = ?')
+          .run(enabled, ts, id);
+      } else {
+        const parsedExisting = tryParseEncryptedObject(existing.config_json);
+        if (!parsedExisting.ok && parsedExisting.decryptFailed) {
+          return reply.code(409).send({
+            error: '该集成的加密配置无法使用当前 PERSIM_MASTER_KEY 解密，已中止覆盖以保护原密文，请检查主密钥配置或删除后重建',
+          });
+        }
+        const existingConfig = parsedExisting.ok ? parsedExisting.value : {};
+        const mergedConfig = preserveMaskedSecrets(incomingConfig, existingConfig);
+        app.db
+          .prepare(
+            `UPDATE integrations
+             SET provider = ?, name = ?, config_json = ?, enabled = ?, updated_at = ?
+             WHERE id = ?`
+          )
+          .run(kind, name, encryptSecretValue(JSON.stringify(mergedConfig)), enabled, ts, id);
+      }
 
       logAudit(app.db, {
         projectId,
         action: 'integration.upsert',
         entityType: 'integration',
         entityId: id,
-        payload: { kind, name, updated: true }
+        payload: { kind, name, updated: true, toggleOnly: !hasIncomingConfig }
       });
     } else {
       id = createId('int');
@@ -141,7 +187,7 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
           `INSERT INTO integrations (id, project_id, provider, name, config_json, enabled, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(id, projectId, kind, name, JSON.stringify(incomingConfig), enabled, ts);
+        .run(id, projectId, kind, name, encryptSecretValue(JSON.stringify(incomingConfig)), enabled, ts);
 
       logAudit(app.db, {
         projectId,
@@ -306,11 +352,21 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
             headers.Authorization = `Bearer ${apiKey}`;
           }
         }
+        const useProxy = cfg.useProxy === true;
+        const sysProxyUrl = useProxy ? readSystemProxyConfig(app.db).proxyUrl : '';
+        if (useProxy && !sysProxyUrl) {
+          return {
+            ok: false,
+            statusCode: null,
+            latencyMs: Date.now() - start,
+            message: '该模型已勾选通过系统代理访问，请先在「系统设置 → 网络代理配置」填写代理地址'
+          } satisfies IntegrationTestResponse;
+        }
         res = await outbound.fetch(modelsUrl, {
           method: 'GET',
           headers,
           signal: AbortSignal.timeout(8000)
-        }, { model: true });
+        }, { model: true, proxyUrl: sysProxyUrl || undefined });
       } else {
         const targetUrl = pickConfigString(
           cfg,

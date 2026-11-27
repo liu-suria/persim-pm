@@ -41,6 +41,8 @@ export function resolveDevToken(db: DatabaseSync, raw: string) {
     userRole = user.role;
     const scope = getWorkbenchProjectScope(db, user);
     if (scope && !scope.has(row.project_id)) return null;
+    canViewContracts = ['admin', 'pm', 'dev'].includes(user.role);
+    canViewDevIssues = ['admin', 'pm', 'dev'].includes(user.role);
   } else if (owner || row.review_token_kind) {
     return null;
   } else if (row.label.startsWith('review:') && !db.prepare(

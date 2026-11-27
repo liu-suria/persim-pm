@@ -19,16 +19,19 @@ import {
 } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { confirmMessage } from '../../components/ui/feedback';
+import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 
 interface StyleKitTabProps {
   project: ProjectSummary;
+  initialEndpointId?: string;
+  onEndpointChange?: (endpointId: string) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-export function StyleKitTab({ project, onNotify }: StyleKitTabProps) {
+export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNotify }: StyleKitTabProps) {
   const [data, setData] = useState<ProjectStyleKitResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedEpId, setSelectedEpId] = useState<string>('');
+  const [selectedEpId, setSelectedEpId] = useState<string>(initialEndpointId ?? '');
   const [saving, setSaving] = useState(false);
   const [copiedGuide, setCopiedGuide] = useState(false);
 
@@ -54,9 +57,13 @@ export function StyleKitTab({ project, onNotify }: StyleKitTabProps) {
       if (res.endpoints.length > 0) {
         // v2.14.1: keep the current selection without depending on it — switching endpoints must not
         // reload the whole library (that dropped unsaved edits).
-        setSelectedEpId((current) =>
-          current && res.endpoints.some((e) => e.endpoint.id === current) ? current : res.endpoints[0].endpoint.id
-        );
+        setSelectedEpId((current) => {
+          if (current && res.endpoints.some((e) => e.endpoint.id === current)) return current;
+          if (initialEndpointId && res.endpoints.some((e) => e.endpoint.id === initialEndpointId)) {
+            return initialEndpointId;
+          }
+          return res.endpoints[0].endpoint.id;
+        });
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '加载产品端样式库失败', 'error');
@@ -92,6 +99,7 @@ export function StyleKitTab({ project, onNotify }: StyleKitTabProps) {
         customCss !== (activeItem.styleKit.customCss || '') ||
         componentNotes !== (activeItem.styleKit.componentNotes || ''))
   );
+  useUnsavedChangesGuard(`style-kit:${project.id}`, isDirty, '视觉风格套件');
 
   const switchEndpoint = async (epId: string) => {
     if (epId === selectedEpId) return;
@@ -105,6 +113,7 @@ export function StyleKitTab({ project, onNotify }: StyleKitTabProps) {
     )
       return;
     setSelectedEpId(epId);
+    onEndpointChange?.(epId);
   };
 
   const handleApplyPreset = (key: string) => {

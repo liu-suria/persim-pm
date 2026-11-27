@@ -8,6 +8,7 @@ import {
 } from '@persim/shared';
 import { ApiError, api, type DraftLintResult, type RequirementConsistencyResult } from '../../lib/api';
 import { useViewport } from '../../hooks/useViewport';
+import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { STATUS_META } from './WorkspaceModals';
 import { DEFAULT_PAGE_HTML, type MilestoneWithContent, type PageWithOrder, type RequirementsWorkspacePageProps, type WorkspaceTab } from './types';
 
@@ -136,6 +137,8 @@ export function useWorkspaceState({
   );
   // Retain the original base revision with unsaved input across in-workspace navigation.
   const localEdits = useRef(new Map<string, { base: DraftPair; text: string; note: string }>());
+  const [localEditCount, setLocalEditCount] = useState(0);
+  useUnsavedChangesGuard(`requirements-workspace:${project.id}`, localEditCount > 0, '需求工作台未保存草稿');
 
   const refreshMenuPaths = useCallback(async () => {
     try {
@@ -239,6 +242,7 @@ export function useWorkspaceState({
     if (text === (draft.current?.content ?? (kind === 'page' ? DEFAULT_PAGE_HTML : '')) && !note)
       localEdits.current.delete(key);
     else localEdits.current.set(key, { base: draft, text, note });
+    setLocalEditCount(localEdits.current.size);
     if (kind === 'req') {
       setPrdContent(text);
       setPrdNote(note);
@@ -250,6 +254,7 @@ export function useWorkspaceState({
     const edit = localEdits.current.get(key);
     if (edit?.text === sent) localEdits.current.delete(key);
     else if (edit) edit.base = saved;
+    setLocalEditCount(localEdits.current.size);
   }
 
   async function reportWriteError(error: unknown, kind: 'req' | 'page', id: string, fallback: string) {

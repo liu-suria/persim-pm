@@ -339,11 +339,12 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'get_project_specs',
-    description: 'Get project specs, uiKitGuide, endpointStyleKits, and active endpoints.',
+    description: 'Get project specs, uiKitGuide, endpointStyleKits, active endpoints, and optional endpoint shellContract/goldenPages.',
     inputSchema: {
       type: 'object',
       properties: {
         projectId: { type: 'string' },
+        endpointId: { type: 'string', description: 'Optional endpoint ID to include its AppShell contract and pinned golden pages.' },
         ruleId: { type: 'string', description: 'Return the full text and version of this enabled project or global rule.' }
       },
       required: ['projectId']

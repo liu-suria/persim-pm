@@ -6,6 +6,7 @@ import type { RequirementItem } from '@persim/shared';
 import { api, type ProjectMemberItem, type ProjectSpecItem } from '../../lib/api';
 import { formatDate, type NotifyFn } from './types';
 import { Button } from '../../components/ui/Button';
+import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 
 interface ReleaseLogsTabProps {
   projectId: string;
@@ -42,6 +43,8 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
   // Emptying both fields means the person writes this log by hand.
   if (!logTitle.trim() && !logContent.trim()) { aiDraftRef.current = null; bodyReqIdsRef.current = null; }
   liveLogRef.current = { logTitle, logContent, logReqIds };
+  const releaseLogDirty = Boolean(logTitle.trim() || logContent.trim());
+  useUnsavedChangesGuard(`release-logs:${projectId}`, releaseLogDirty, '更新日志草稿');
 
   useEffect(() => {
     aiSessionRef.current += 1;

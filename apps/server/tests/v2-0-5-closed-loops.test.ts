@@ -455,24 +455,31 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
     assert.equal(barkTest.json().ok, true);
     assert.equal(barkTest.json().statusCode, 200);
 
-    // 3) LLM /models with Bearer auth
-    const llmCreate = await app.inject({
-      method: 'POST',
-      url: '/api/integrations',
-      payload: {
-        kind: 'llm',
-        name: 'Test OpenAI',
-        config: { baseUrl: `${mockBaseUrl}/v1`, apiKey: 'sk-test-secret-12345' }
-      }
-    });
-    const llmId = llmCreate.json().integration.id;
-    const llmTest = await app.inject({
-      method: 'POST',
-      url: `/api/integrations/${llmId}/test`
-    });
-    assert.equal(llmTest.statusCode, 200);
-    assert.equal(llmTest.json().ok, true);
-    assert.equal(llmTest.json().statusCode, 200);
+    // 3) LLM /models with Bearer auth (local HTTP test mock explicitly authorized via SURIA_V2_MODEL_TARGETS)
+    const prevModelTargets = process.env.SURIA_V2_MODEL_TARGETS;
+    process.env.SURIA_V2_MODEL_TARGETS = JSON.stringify({ [mockBaseUrl]: '127.0.0.1' });
+    try {
+      const llmCreate = await app.inject({
+        method: 'POST',
+        url: '/api/integrations',
+        payload: {
+          kind: 'llm',
+          name: 'Test OpenAI',
+          config: { baseUrl: `${mockBaseUrl}/v1`, apiKey: 'sk-test-secret-12345' }
+        }
+      });
+      const llmId = llmCreate.json().integration.id;
+      const llmTest = await app.inject({
+        method: 'POST',
+        url: `/api/integrations/${llmId}/test`
+      });
+      assert.equal(llmTest.statusCode, 200);
+      assert.equal(llmTest.json().ok, true);
+      assert.equal(llmTest.json().statusCode, 200);
+    } finally {
+      if (prevModelTargets === undefined) delete process.env.SURIA_V2_MODEL_TARGETS;
+      else process.env.SURIA_V2_MODEL_TARGETS = prevModelTargets;
+    }
 
     // 4) Generic webhook with HEAD 405 -> GET fallback
     const whCreate = await app.inject({

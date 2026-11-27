@@ -195,15 +195,34 @@ export function SnapshotsTab({
       });
       let current = job;
       let pollFailures = 0;
+      let pollLost = false;
       while (current.status === 'queued' || current.status === 'running') {
-        await new Promise((r) => setTimeout(r, 350));
+        const delayMs = pollFailures > 0 ? Math.min(3000, 500 * pollFailures) : 350;
+        await new Promise((r) => setTimeout(r, delayMs));
         if (!mountedRef.current || projectRef.current !== projectId) return;
         try {
           current = await api.getProjectAsyncJob(projectId, job.id);
           pollFailures = 0;
         } catch (pollErr) {
           pollFailures += 1;
-          if (pollFailures >= 3) throw pollErr;
+          if (pollFailures >= 6) {
+            pollLost = true;
+            setPublishJob((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    stageLabel: `网络波动，后台任务 ${job.id} 仍在执行，请稍后刷新查看结果`,
+                  }
+                : null
+            );
+            onNotify(
+              pollErr instanceof Error
+                ? `状态轮询中断（后台任务 ${job.id} 仍在执行）：${pollErr.message}`
+                : `状态轮询中断，后台任务 ${job.id} 仍在执行`,
+              'info'
+            );
+            return;
+          }
           continue;
         }
         if (!mountedRef.current || projectRef.current !== projectId) return;
@@ -218,7 +237,7 @@ export function SnapshotsTab({
             : null
         );
       }
-      if (!mountedRef.current || projectRef.current !== projectId) return;
+      if (pollLost || !mountedRef.current || projectRef.current !== projectId) return;
       if (current.status !== 'succeeded' || !current.result?.snapshot) {
         throw new Error(current.errorText || '冻结快照失败');
       }

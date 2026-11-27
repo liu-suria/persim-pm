@@ -4,6 +4,7 @@ import { requestHost, requestOrigin, requestProto } from '../../utils/request-or
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
+import { decryptSecretValue, isEncryptedSecret, safeDecryptSecretValue } from '../../utils/secret-box.js';
 
 export type KnowledgeCategory = 'skill' | 'rule' | 'template';
 export type KnowledgeScope = 'global' | 'project';
@@ -145,9 +146,32 @@ export function preserveMaskedSecrets(
   return merged;
 }
 
+export function tryParseEncryptedObject(
+  raw: string
+): { ok: true; value: Record<string, unknown> } | { ok: false; decryptFailed: boolean } {
+  let decrypted = raw;
+  if (isEncryptedSecret(raw)) {
+    try {
+      decrypted = decryptSecretValue(raw);
+    } catch {
+      return { ok: false, decryptFailed: true };
+    }
+  }
+  try {
+    const parsed = JSON.parse(decrypted);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { ok: true, value: parsed as Record<string, unknown> };
+    }
+    return { ok: true, value: {} };
+  } catch {
+    return { ok: false, decryptFailed: false };
+  }
+}
+
 export function safeParseObject(raw: string): Record<string, unknown> {
   try {
-    const parsed = JSON.parse(raw);
+    const decrypted = safeDecryptSecretValue(raw);
+    const parsed = JSON.parse(decrypted);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }

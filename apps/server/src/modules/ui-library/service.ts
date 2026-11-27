@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   UI_LIBRARY_FORMAT,
@@ -606,7 +607,15 @@ export function publishLibrary(
   if (doc.components.length + doc.scenes.length === 0) throw new UiLibraryError('库里还没有控件或场景页，不能发布');
   const { errors } = validateUiLibraryDocument(doc, { endpointKind: endpoint.kind });
   if (errors.length) throw new UiLibraryError(`草稿里有 ${errors.length} 处问题，修正后再发布`, 400, errors);
-  const hash = contentHash(doc);
+  const shellContractRow = db
+    .prepare('SELECT shell_contract_json FROM ui_libraries WHERE id = ?')
+    .get(library.id) as { shell_contract_json: string | null } | undefined;
+  const shellContractJson = shellContractRow?.shell_contract_json ?? null;
+  const hash = createHash('sha256')
+    .update(contentHash(doc))
+    .update('\0')
+    .update(shellContractJson ?? '')
+    .digest('hex');
   const last = db
     .prepare('SELECT content_hash FROM ui_library_versions WHERE library_id = ? ORDER BY version DESC LIMIT 1')
     .get(library.id) as { content_hash: string } | undefined;
@@ -616,8 +625,8 @@ export function publishLibrary(
   let resolvedGaps = 0;
   tx(db, () => {
     db.prepare(
-      `INSERT INTO ui_library_versions (id, library_id, version, note, snapshot_json, item_count, content_hash, published_by, published_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO ui_library_versions (id, library_id, version, note, snapshot_json, item_count, content_hash, published_by, published_at, shell_contract_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       createId('ulv'),
       library.id,
@@ -627,7 +636,8 @@ export function publishLibrary(
       doc.components.length + doc.scenes.length,
       hash,
       options.actor,
-      ts
+      ts,
+      shellContractJson
     );
     db.prepare('UPDATE ui_libraries SET published_version = ?, draft_dirty = 0, updated_at = ? WHERE id = ?').run(version, ts, library.id);
     const codes = new Set(doc.components.map(c => c.code));

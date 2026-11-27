@@ -1,0 +1,489 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { runTransaction } from '../../db/connection.js';
+import { resolveAssetsRootDir } from '../../utils/assets-root.js';
+import { workbenchActor } from '../../utils/actor.js';
+import { logAudit } from '../../utils/crypto.js';
+import { createId, nowIso, sha256 } from '../../utils/ids.js';
+import { loadProjectStatusConfigs } from '../project-config/status-config.js';
+import type { ProjectStatusConfigs } from '@persim/shared';
+
+export const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
+
+interface PortableProjectBundle {
+  format: typeof PORTABLE_BUNDLE_FORMAT;
+  exportedAt: string;
+  project: Record<string, unknown>;
+  endpoints: Array<Record<string, unknown>>;
+  requirements: Array<Record<string, unknown>>;
+  pages: Array<Record<string, unknown>>;
+  workingDrafts: Array<Record<string, unknown>>;
+  versions: Array<Record<string, unknown>>;
+  versionRequirements: Array<{ version_id: string; requirement_id: string }>;
+  charter: Record<string, unknown> | null;
+  kpis: Array<Record<string, unknown>>;
+  competitors: Array<Record<string, unknown>>;
+  statusConfigs?: Partial<ProjectStatusConfigs>;
+}
+
+function sanitizeSlug(raw: string): string {
+  return (
+    raw
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || `imported-${Date.now().toString(36)}`
+  );
+}
+
+export async function registerPortableProjectRoutes(app: FastifyInstance): Promise<void> {
+  app.get<{ Params: { id: string } }>('/api/projects/:id/export/portable', async (request, reply) => {
+    const projectId = request.params.id;
+    const project = app.db
+      .prepare('SELECT id, slug, name, company, summary, brand_color, status FROM projects WHERE id = ? AND deleted_at IS NULL')
+      .get(projectId) as Record<string, unknown> | undefined;
+    if (!project) return reply.code(404).send({ error: '项目不存在或已在回收站中' });
+
+    const endpoints = app.db
+      .prepare(
+        `SELECT id, code, name, kind, brand_color, tech_stack, status, template_id, code_prefix,
+                viewport_width, viewport_height, device_frame, description, target_users_json,
+                supported_features, navigation_notes
+         FROM endpoints WHERE project_id = ?`
+      )
+      .all(projectId) as Array<Record<string, unknown>>;
+
+    const requirements = app.db
+      .prepare('SELECT id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode, jtbd_json, pinned FROM requirements WHERE project_id = ? AND deleted_at IS NULL')
+      .all(projectId) as Array<Record<string, unknown>>;
+    const liveReqIds = new Set(requirements.map((r) => String(r.id)));
+
+    const pages = app.db
+      .prepare('SELECT id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, source_page_id FROM pages WHERE project_id = ? AND deleted_at IS NULL')
+      .all(projectId) as Array<Record<string, unknown>>;
+    const livePageIds = new Set(pages.filter((p) => liveReqIds.has(String(p.requirement_id))).map((p) => String(p.id)));
+    const livePages = pages.filter((p) => livePageIds.has(String(p.id)));
+
+    // Only export drafts belonging to live (non-deleted) requirements and pages
+    const allDrafts = app.db
+      .prepare('SELECT id, entity_type, entity_id, slot, content, content_hash FROM working_drafts WHERE project_id = ?')
+      .all(projectId) as Array<Record<string, unknown>>;
+    const workingDrafts = allDrafts.filter((d) => {
+      const et = String(d.entity_type ?? '');
+      const eid = String(d.entity_id ?? '');
+      return et.startsWith('page') ? livePageIds.has(eid) : liveReqIds.has(eid);
+    });
+
+    const versions = app.db
+      .prepare('SELECT id, code, title, status, notes, sort_order FROM project_versions WHERE project_id = ?')
+      .all(projectId) as Array<Record<string, unknown>>;
+
+    const versionIds = new Set(versions.map((v) => String(v.id)));
+    const versionRequirements =
+      versionIds.size > 0
+        ? (app.db
+            .prepare(
+              `SELECT pvr.version_id, pvr.requirement_id
+               FROM project_version_requirements pvr
+               JOIN project_versions pv ON pv.id = pvr.version_id
+               WHERE pv.project_id = ?`
+            )
+            .all(projectId) as Array<{ version_id: string; requirement_id: string }>)
+        : [];
+
+    const charter =
+      (app.db
+        .prepare('SELECT vision, problem_statement, target_users, non_goals, success_summary FROM project_charters WHERE project_id = ?')
+        .get(projectId) as Record<string, unknown> | undefined) ?? null;
+
+    const kpis = app.db
+      .prepare('SELECT name, metric_unit, baseline_value, target_value, current_value, status, owner FROM project_kpis WHERE project_id = ?')
+      .all(projectId) as Array<Record<string, unknown>>;
+
+    const competitors = app.db
+      .prepare('SELECT name, url, strengths, weaknesses, differentiation FROM project_competitors WHERE project_id = ?')
+      .all(projectId) as Array<Record<string, unknown>>;
+
+    const statusConfigs = loadProjectStatusConfigs(app.db, projectId);
+
+    const bundle: PortableProjectBundle = {
+      format: PORTABLE_BUNDLE_FORMAT,
+      exportedAt: nowIso(),
+      project,
+      endpoints,
+      requirements,
+      pages: livePages,
+      workingDrafts,
+      versions,
+      versionRequirements,
+      charter,
+      kpis,
+      competitors,
+      statusConfigs,
+    };
+
+    const safeFile = `${sanitizeSlug(String(project.slug || 'project'))}.persim.json`;
+    reply.header('Content-Disposition', `attachment; filename="${safeFile}"`);
+    return bundle;
+  });
+
+  app.post<{ Body: { bundle?: PortableProjectBundle; newSlug?: string; newName?: string } }>(
+    '/api/projects/import-portable',
+    { bodyLimit: 32 * 1024 * 1024 },
+    async (request, reply) => {
+      if (request.workbenchProjectScope) {
+        return reply.code(403).send({ error: '项目受限账号无权导入新项目' });
+      }
+      const bundle = request.body?.bundle;
+      if (!bundle || bundle.format !== PORTABLE_BUNDLE_FORMAT || !bundle.project || typeof bundle.project !== 'object') {
+        return reply.code(400).send({ error: '无效的 Persim 项目迁移包格式（需要 persim-project-bundle/v1）' });
+      }
+
+      const now = nowIso();
+      const actor = workbenchActor(request);
+      const baseSlug = sanitizeSlug(request.body?.newSlug || String(bundle.project.slug || 'imported-project'));
+      const baseName = String(request.body?.newName || bundle.project.name || baseSlug).trim().slice(0, 120) || baseSlug;
+
+      const result = runTransaction(app.db, () => {
+        const dbLoc = app.db.location();
+        const assetsRoot = dbLoc && dbLoc !== ':memory:' ? resolveAssetsRootDir(dbLoc) : null;
+        const privateRoot = assetsRoot ? join(dirname(assetsRoot), 'assets-private') : null;
+        const isSlugReserved = (candidate: string): boolean => {
+          if (app.db.prepare('SELECT id FROM projects WHERE slug = ?').get(candidate)) return true;
+          if (assetsRoot && existsSync(join(assetsRoot, candidate))) return true;
+          if (privateRoot && existsSync(join(privateRoot, candidate))) return true;
+          try {
+            if (
+              app.db
+                .prepare("SELECT 1 FROM manual_cleanup_items WHERE disposition IS NULL AND (relative_path = ? OR relative_path LIKE ?)")
+                .get(candidate, `${candidate}/%`)
+            ) {
+              return true;
+            }
+          } catch {
+            // ignore if table absent
+          }
+          return false;
+        };
+
+        let finalSlug = baseSlug;
+        let suffix = 1;
+        while (isSlugReserved(finalSlug)) {
+          finalSlug = `${baseSlug.slice(0, 40)}-${++suffix}`;
+        }
+
+        const newProjectId = createId('proj');
+        app.db
+          .prepare(
+            `INSERT INTO projects (id, slug, name, company, summary, brand_color, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)`
+          )
+          .run(
+            newProjectId,
+            finalSlug,
+            baseName,
+            String(bundle.project.company ?? ''),
+            String(bundle.project.summary ?? ''),
+            String(bundle.project.brand_color ?? '#ea580c'),
+            now,
+            now
+          );
+
+        // Preserve custom project status definitions (labels, defaults, role rules) when present in bundle
+        if (bundle.statusConfigs && typeof bundle.statusConfigs === 'object') {
+          for (const scope of ['version', 'requirement', 'page'] as const) {
+            const items = bundle.statusConfigs[scope];
+            if (Array.isArray(items) && items.length > 0) {
+              app.db
+                .prepare(
+                  `INSERT INTO project_standard_overrides (id, project_id, dimension, kind, key, label, value_json, updated_at)
+                   VALUES (?, ?, 'status_config', 'status_config', ?, ?, ?, ?)
+                   ON CONFLICT(project_id, kind, key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
+                )
+                .run(createId('pso'), newProjectId, scope, scope, JSON.stringify(items), now);
+            }
+          }
+        }
+
+        const epMap = new Map<string, string>();
+        for (const ep of Array.isArray(bundle.endpoints) ? bundle.endpoints : []) {
+          const newEpId = createId('ep');
+          epMap.set(String(ep.id ?? ''), newEpId);
+          app.db
+            .prepare(
+              `INSERT INTO endpoints (
+                 id, project_id, code, name, kind, brand_color, tech_stack, status,
+                 template_id, code_prefix, viewport_width, viewport_height, device_frame,
+                 description, target_users_json, supported_features, navigation_notes, created_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+              newEpId,
+              newProjectId,
+              String(ep.code ?? 'EP-1'),
+              String(ep.name ?? '默认端'),
+              String(ep.kind ?? 'web_admin'),
+              String(ep.brand_color ?? '#4F46E5'),
+              String(ep.tech_stack ?? ''),
+              ep.status === 'archived' ? 'archived' : 'active',
+              ep.template_id ? String(ep.template_id) : null,
+              String(ep.code_prefix ?? ''),
+              Number(ep.viewport_width ?? 0) || 0,
+              Number(ep.viewport_height ?? 0) || 0,
+              String(ep.device_frame ?? 'auto'),
+              String(ep.description ?? ''),
+              typeof ep.target_users_json === 'string' ? ep.target_users_json : '[]',
+              String(ep.supported_features ?? ''),
+              String(ep.navigation_notes ?? ''),
+              now
+            );
+        }
+
+        const reqMap = new Map<string, string>();
+        for (const r of Array.isArray(bundle.requirements) ? bundle.requirements : []) {
+          const newReqId = createId('req');
+          reqMap.set(String(r.id ?? ''), newReqId);
+          const mappedEpId = r.endpoint_id ? epMap.get(String(r.endpoint_id)) ?? null : null;
+          let rawEpIds: string[] = [];
+          if (typeof r.endpoint_ids_json === 'string' && r.endpoint_ids_json.trim()) {
+            try {
+              const parsed = JSON.parse(r.endpoint_ids_json);
+              if (Array.isArray(parsed)) rawEpIds = parsed.map(String);
+            } catch {
+              rawEpIds = [];
+            }
+          }
+          const mappedEpIds = Array.from(
+            new Set(
+              [...rawEpIds.map((oldId) => epMap.get(oldId)).filter((x): x is string => Boolean(x)), ...(mappedEpId ? [mappedEpId] : [])]
+            )
+          );
+          app.db
+            .prepare(
+              `INSERT INTO requirements (id, project_id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode, jtbd_json, pinned, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+              newReqId,
+              newProjectId,
+              mappedEpId ?? mappedEpIds[0] ?? null,
+              JSON.stringify(mappedEpIds),
+              String(r.code ?? 'REQ-1'),
+              String(r.title ?? '未命名需求'),
+              String(r.summary ?? ''),
+              String(r.status ?? 'draft'),
+              String(r.review_status || 'ready'),
+              String(r.priority ?? 'p1'),
+              String(r.doc_mode ?? 'prd'),
+              typeof r.jtbd_json === 'string' ? r.jtbd_json : null,
+              r.pinned ? 1 : 0,
+              now,
+              now
+            );
+        }
+
+        const pageMap = new Map<string, string>();
+        const pendingSourceLinks: Array<{ newPageId: string; oldSourceId: string }> = [];
+        for (const p of Array.isArray(bundle.pages) ? bundle.pages : []) {
+          const mappedReqId = reqMap.get(String(p.requirement_id ?? ''));
+          if (!mappedReqId) continue;
+          const newPageId = createId('pg');
+          pageMap.set(String(p.id ?? ''), newPageId);
+          const mappedEpId = p.endpoint_id ? epMap.get(String(p.endpoint_id)) ?? null : null;
+          const versionNum = Number.isInteger(Number(p.version_num)) && Number(p.version_num) >= 1 ? Number(p.version_num) : 1;
+          const sortOrder = Number.isFinite(Number(p.sort_order)) ? Number(p.sort_order) : 0;
+          const isReusable = p.is_reusable ? 1 : 0;
+          const baseCode = typeof p.base_code === 'string' ? p.base_code : '';
+          if (typeof p.source_page_id === 'string' && p.source_page_id.trim()) {
+            pendingSourceLinks.push({ newPageId, oldSourceId: p.source_page_id.trim() });
+          }
+          app.db
+            .prepare(
+              `INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+              newPageId,
+              newProjectId,
+              mappedReqId,
+              mappedEpId,
+              String(p.code ?? 'PG-1'),
+              String(p.title ?? '未命名页面'),
+              String(p.review_status || 'ready'),
+              String(p.menu_path ?? ''),
+              String(p.spec_md ?? ''),
+              String(p.entry_file ?? 'index.html'),
+              versionNum,
+              sortOrder,
+              isReusable,
+              baseCode,
+              now,
+              now
+            );
+        }
+        // Second pass: remap `source_page_id` after all new page IDs exist (handles any ordering)
+        for (const link of pendingSourceLinks) {
+          const mappedSourceId = pageMap.get(link.oldSourceId);
+          if (mappedSourceId) {
+            app.db.prepare('UPDATE pages SET source_page_id = ? WHERE id = ?').run(mappedSourceId, link.newPageId);
+          }
+        }
+
+        let draftsCount = 0;
+        for (const d of Array.isArray(bundle.workingDrafts) ? bundle.workingDrafts : []) {
+          const entityType = String(d.entity_type ?? '');
+          const oldEntityId = String(d.entity_id ?? '');
+          const mappedEntityId =
+            entityType.startsWith('page') ? pageMap.get(oldEntityId) : reqMap.get(oldEntityId);
+          if (!mappedEntityId) continue;
+          const content = String(d.content ?? '');
+          app.db
+            .prepare(
+              `INSERT INTO working_drafts (id, project_id, entity_type, entity_id, slot, content, content_hash, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+              createId('dr'),
+              newProjectId,
+              entityType,
+              mappedEntityId,
+              String(d.slot ?? 'current'),
+              content,
+              sha256(content),
+              now
+            );
+          draftsCount++;
+        }
+
+        const verMap = new Map<string, string>();
+        for (const v of Array.isArray(bundle.versions) ? bundle.versions : []) {
+          const newVerId = createId('ver');
+          verMap.set(String(v.id ?? ''), newVerId);
+          app.db
+            .prepare(
+              `INSERT INTO project_versions (id, project_id, code, title, status, notes, sort_order, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+              newVerId,
+              newProjectId,
+              String(v.code ?? 'v1.0'),
+              String(v.title ?? '导入版本'),
+              String(v.status ?? 'planning'),
+              String(v.notes ?? ''),
+              Number(v.sort_order ?? 0),
+              now,
+              now
+            );
+        }
+        for (const link of Array.isArray(bundle.versionRequirements) ? bundle.versionRequirements : []) {
+          const mv = verMap.get(String(link.version_id));
+          const mr = reqMap.get(String(link.requirement_id));
+          if (mv && mr) {
+            app.db
+              .prepare('INSERT OR IGNORE INTO project_version_requirements (version_id, requirement_id) VALUES (?, ?)')
+              .run(mv, mr);
+          }
+        }
+
+        if (bundle.charter && typeof bundle.charter === 'object') {
+          app.db
+            .prepare(
+              `INSERT INTO project_charters (project_id, vision, problem_statement, target_users, non_goals, success_summary, updated_by, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+              newProjectId,
+              String(bundle.charter.vision ?? ''),
+              String(bundle.charter.problem_statement ?? ''),
+              String(bundle.charter.target_users ?? ''),
+              String(bundle.charter.non_goals ?? ''),
+              String(bundle.charter.success_summary ?? ''),
+              actor,
+              now
+            );
+        }
+
+        let kpisCount = 0;
+        for (const k of Array.isArray(bundle.kpis) ? bundle.kpis : []) {
+          app.db
+            .prepare(
+              `INSERT INTO project_kpis (id, project_id, name, metric_unit, baseline_value, target_value, current_value, status, owner, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+              createId('kpi'),
+              newProjectId,
+              String(k.name ?? 'KPI').slice(0, 120),
+              String(k.metric_unit ?? ''),
+              String(k.baseline_value ?? ''),
+              String(k.target_value ?? ''),
+              String(k.current_value ?? ''),
+              ['on_track', 'at_risk', 'achieved', 'paused'].includes(String(k.status)) ? String(k.status) : 'on_track',
+              String(k.owner ?? ''),
+              now,
+              now
+            );
+          kpisCount++;
+        }
+
+        let competitorsCount = 0;
+        for (const c of Array.isArray(bundle.competitors) ? bundle.competitors : []) {
+          app.db
+            .prepare(
+              `INSERT INTO project_competitors (id, project_id, name, url, strengths, weaknesses, differentiation, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+              createId('cmp'),
+              newProjectId,
+              String(c.name ?? '竞品').slice(0, 120),
+              String(c.url ?? ''),
+              String(c.strengths ?? ''),
+              String(c.weaknesses ?? ''),
+              String(c.differentiation ?? ''),
+              now,
+              now
+            );
+          competitorsCount++;
+        }
+
+        logAudit(app.db, {
+          projectId: newProjectId,
+          actor,
+          action: 'project.import_portable',
+          entityType: 'project',
+          entityId: newProjectId,
+          payload: {
+            slug: finalSlug,
+            endpoints: epMap.size,
+            requirements: reqMap.size,
+            pages: pageMap.size,
+            drafts: draftsCount,
+            kpis: kpisCount,
+            competitors: competitorsCount,
+          },
+        });
+
+        return {
+          projectId: newProjectId,
+          slug: finalSlug,
+          name: baseName,
+          counts: {
+            endpoints: epMap.size,
+            requirements: reqMap.size,
+            pages: pageMap.size,
+            drafts: draftsCount,
+            versions: verMap.size,
+            kpis: kpisCount,
+            competitors: competitorsCount,
+          },
+        };
+      });
+
+      return reply.code(201).send({ ok: true, ...result });
+    }
+  );
+}

@@ -1,3 +1,4 @@
+import { doesPageStatusMatchForCascade } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
@@ -114,9 +115,14 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
         'UPDATE requirements SET review_status = ?, status = ?, updated_at = ? WHERE id = ? AND project_id = ?'
       ).run(status, lifecycleForReviewStatus(status), ts, target.id, projectId);
 
+      const fromRaw = (target.review_status || 'ready').trim();
+      const toRaw = status.trim();
       const fromNorm = normalizeReviewStatusForSync(target.review_status);
-      const toNorm = normalizeReviewStatusForSync(status);
-      if (input.syncMatchingPages && fromNorm !== toNorm && isValidProjectStatus(db, projectId, 'page', status)) {
+      const fromIsExactCustom =
+        fromRaw.toLowerCase() !== fromNorm.toLowerCase() &&
+        isValidProjectStatus(db, projectId, 'requirement', fromRaw);
+      const isStatusChange = fromRaw.toLowerCase() !== toRaw.toLowerCase();
+      if (input.syncMatchingPages && isStatusChange && isValidProjectStatus(db, projectId, 'page', status)) {
         const children = db
           .prepare('SELECT id, code, title, review_status FROM pages WHERE requirement_id = ? AND project_id = ? AND deleted_at IS NULL')
           .all(target.id, projectId) as Array<{ id: string; code: string; title: string; review_status: string | null }>;
@@ -124,7 +130,22 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
           'UPDATE pages SET review_status = ?, updated_at = ? WHERE id = ? AND project_id = ?'
         );
         for (const pg of children) {
-          if (normalizeReviewStatusForSync(pg.review_status) !== fromNorm) continue;
+          const pgRaw = (pg.review_status || 'ready').trim();
+          const pgNorm = normalizeReviewStatusForSync(pgRaw);
+          const pgIsExactCustom =
+            pgRaw.toLowerCase() !== pgNorm.toLowerCase() &&
+            isValidProjectStatus(db, projectId, 'page', pgRaw);
+          if (
+            !doesPageStatusMatchForCascade(
+              fromRaw,
+              pgRaw,
+              normalizeReviewStatusForSync,
+              fromIsExactCustom,
+              pgIsExactCustom
+            )
+          ) {
+            continue;
+          }
           updatePage.run(status, ts, pg.id, projectId);
           syncedPageIds.push(pg.id);
           const pgPrev = (pg.review_status || 'ready').trim();

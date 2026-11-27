@@ -30,6 +30,7 @@ import { endpointKindLabel } from '../lib/labels';
 import { requestSettingsSection } from './project-settings/section-hint';
 import { PageContainer } from '../components/ui/PageLayout';
 import { TodosInboxCard } from '../components/TodosInboxCard';
+import { ProjectCharterCard } from '../components/lifecycle/ProjectCharterCard';
 import { Button } from '../components/ui/Button';
 
 interface ProjectOverviewPageProps {
@@ -40,6 +41,7 @@ interface ProjectOverviewPageProps {
   onOpenWorkOrders?: () => void;
   onOpenPageGraph?: () => void;
   onOpenVersions?: () => void;
+  onOpenEndpoints?: (subTab?: string) => void;
   onOpenSnapshots?: () => void;
   onOpenEngineering?: () => void;
   onNavigateTodo?: (item: TodoInboxItem) => void;
@@ -83,6 +85,7 @@ export function ProjectOverviewPage({
   onOpenWorkOrders,
   onOpenPageGraph,
   onOpenVersions,
+  onOpenEndpoints,
   onOpenSnapshots,
   onOpenEngineering,
   onNavigateTodo,
@@ -213,6 +216,10 @@ export function ProjectOverviewPage({
   };
 
   const openEndpointsSettings = () => {
+    if (onOpenEndpoints) {
+      onOpenEndpoints('endpoints');
+      return;
+    }
     requestSettingsSection('endpoints');
     onOpenSettings();
   };
@@ -406,6 +413,7 @@ export function ProjectOverviewPage({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         {/* Left 8 Cols: Decision Inbox + Recent Active Requirements */}
         <div className="xl:col-span-8 space-y-4 min-w-0">
+          <ProjectCharterCard projectId={project.id} onNotify={onNotify} />
           <TodosInboxCard
             projectId={project.id}
             compact

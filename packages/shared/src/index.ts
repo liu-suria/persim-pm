@@ -15,3 +15,7 @@ export * from './flow-rules.js';
 export * from './schemas.js';
 export * from './ui-library.js';
 export * from './ui-tokens.js';
+
+/** Shared byte budgets for release-manual screenshots & serialized save payload (single source of truth). */
+export const MANUAL_MAX_SCREENSHOT_BYTES = 1024 * 1024;
+export const MANUAL_MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;

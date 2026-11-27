@@ -335,7 +335,16 @@ export function ReviewSidebar({
   const filteredRequirements = useMemo(() => {
     return requirements
       .filter(r => {
-        if (filters.status !== 'all' && normalizeReviewStatus(r.status) !== filters.status) return false;
+        if (filters.status !== 'all') {
+          const rawStatus = String(r.status ?? '').trim();
+          const exactMatch = rawStatus === filters.status;
+          const legacyMatch =
+            !exactMatch &&
+            rawStatus.toLowerCase() !== filters.status.toLowerCase() &&
+            !requirements.some((other) => String(other.status ?? '').trim() === filters.status) &&
+            normalizeReviewStatus(rawStatus) === filters.status;
+          if (!exactMatch && !legacyMatch) return false;
+        }
         if (filters.priority !== 'all' && (r.priority ?? '').toLowerCase() !== filters.priority) return false;
         return matchesReqSearch(r, pagesByReqId.get(r.id) ?? []);
       })

@@ -77,10 +77,14 @@ export interface StartupWarning {
 }
 
 /** Security posture checks printed at boot (production only escalates to errors). */
-export function collectStartupWarnings(env: NodeJS.ProcessEnv = process.env): StartupWarning[] {
+export function collectStartupWarnings(
+  env: NodeJS.ProcessEnv = process.env,
+  overrides?: { requireAuth?: boolean }
+): StartupWarning[] {
   const production = env.NODE_ENV === 'production';
   const out: StartupWarning[] = [];
-  if (!resolveRequireAuthDefault(env)) {
+  const effectiveRequireAuth = overrides?.requireAuth ?? resolveRequireAuthDefault(env);
+  if (!effectiveRequireAuth) {
     out.push({
       level: production ? 'error' : 'warn',
       message: production
