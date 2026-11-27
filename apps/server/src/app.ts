@@ -64,6 +64,7 @@ import { registerAsyncJobRoutes } from './modules/jobs/service.js';
 import { registerEndpointConsistencyRoutes } from './modules/endpoints/consistency-routes.js';
 import { registerSkillsCatalogRoutes } from './modules/skills/routes.js';
 import { registerManualRoutes } from './modules/manuals/routes.js';
+import { registerLifecycleRoutes } from './modules/lifecycle/routes.js';
 import { registerSearchRoutes } from './modules/search/routes.js';
 import { registerSystemRoutes } from './modules/system/routes.js';
 import { registerTodoRoutes } from './modules/todos/routes.js';
@@ -256,6 +257,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   await registerEndpointConsistencyRoutes(app);
   await registerSkillsCatalogRoutes(app);
   await registerManualRoutes(app);
+  await registerLifecycleRoutes(app);
 
   // Serve deduplicated static project assets (CSS/JS/images referenced by prototypes)
   const ASSET_MIME: Record<string, string> = {

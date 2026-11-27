@@ -12,6 +12,7 @@ import { ReleaseLogsTab } from './review-delivery/ReleaseLogsTab';
 import { ReleaseManualTab } from './review-delivery/ReleaseManualTab';
 import { SnapshotsTab } from './review-delivery/SnapshotsTab';
 import { SpecPackTab } from './review-delivery/SpecPackTab';
+import { VersionRetrospectiveTab } from './review-delivery/VersionRetrospectiveTab';
 import { VersionsTab } from './review-delivery/VersionsTab';
 import type { ReviewTab, ShareDraft } from './review-delivery/types';
 
@@ -44,10 +45,13 @@ const SECTION_META: Record<
 > = {
   versions: {
     title: '版本与规划',
-    description: '上线版本规划、需求版本归属与迭代进度管理',
+    description: '上线版本规划、需求版本归属、迭代进度与版本上线复盘',
     icon: Tag,
     defaultTab: 'versions',
-    tabs: [{ id: 'versions', label: '上线版本规划', icon: Tag }],
+    tabs: [
+      { id: 'versions', label: '上线版本规划', icon: Tag },
+      { id: 'retro', label: '路线图与版本复盘', icon: History },
+    ],
   },
   delivery: {
     title: '发布与交付',
@@ -276,6 +280,15 @@ export function ReviewDeliveryPage({
           requirements={reqs.data}
           onRefresh={vers.reload}
           onShareVersion={handleShareVersion}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* TAB 0.1: Version Retrospectives & Follow-up to Backlog */}
+      {activeTab === 'retro' && (
+        <VersionRetrospectiveTab
+          projectId={project.id}
+          versions={vers.data}
           onNotify={onNotify}
         />
       )}

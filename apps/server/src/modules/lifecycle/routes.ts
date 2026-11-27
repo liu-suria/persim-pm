@@ -1,0 +1,824 @@
+import type { FastifyInstance } from 'fastify';
+import { createId, nowIso } from '../../utils/ids.js';
+import { workbenchActor } from '../../utils/actor.js';
+import { logAudit } from '../../utils/crypto.js';
+import { runTransaction } from '../../db/connection.js';
+
+const VALID_KPI_STATUSES = new Set(['on_track', 'at_risk', 'achieved', 'paused']);
+const VALID_AC_STATUSES = new Set(['pending', 'passed', 'failed', 'waived']);
+const VALID_BACKLOG_SOURCES = new Set(['manual', 'retrospective', 'annotation', 'dev_issue']);
+
+function computeRice(reach: number, impact: number, confidence: number, effort: number): number {
+  const r = Math.max(0, Number.isFinite(reach) ? reach : 1);
+  const i = Math.max(0, Number.isFinite(impact) ? impact : 1);
+  const c = Math.max(0, Math.min(1, Number.isFinite(confidence) ? confidence : 0.8));
+  const e = Math.max(0.1, Number.isFinite(effort) ? effort : 1);
+  return Math.round(((r * i * c) / e) * 100) / 100;
+}
+
+function safeParseJsonArray<T>(raw: string | null | undefined): T[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function nextRequirementCode(db: FastifyInstance['db'], projectId: string): string {
+  const proj = db.prepare('SELECT requirement_code_prefix FROM projects WHERE id = ?').get(projectId) as
+    | { requirement_code_prefix: string | null }
+    | undefined;
+  const prefix = (proj?.requirement_code_prefix || 'REQ').trim().toUpperCase();
+  const rows = db
+    .prepare('SELECT code FROM requirements WHERE project_id = ?')
+    .all(projectId) as Array<{ code: string }>;
+  let maxNum = 0;
+  for (const r of rows) {
+    const m = /(\d+)$/.exec(r.code);
+    if (m) maxNum = Math.max(maxNum, Number(m[1]));
+  }
+  return `${prefix}-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+export async function registerLifecycleRoutes(app: FastifyInstance): Promise<void> {
+  const resolveProject = (idOrSlug: string) =>
+    app.db.prepare('SELECT id, name FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL').get(idOrSlug, idOrSlug) as
+      | { id: string; name: string }
+      | undefined;
+
+  // ── 1. Project Charter, KPIs & Competitors (strictly internal workbench-only) ──
+  app.get<{ Params: { id: string } }>('/api/projects/:id/charter', async (request, reply) => {
+    if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+    const project = resolveProject(request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+
+    const charterRow = app.db
+      .prepare('SELECT * FROM project_charters WHERE project_id = ?')
+      .get(project.id) as
+      | {
+          project_id: string;
+          vision: string;
+          problem_statement: string;
+          target_users: string;
+          non_goals: string;
+          success_summary: string;
+          updated_by: string;
+          updated_at: string;
+        }
+      | undefined;
+
+    const kpis = app.db
+      .prepare('SELECT * FROM project_kpis WHERE project_id = ? ORDER BY created_at ASC')
+      .all(project.id) as Array<{
+      id: string;
+      name: string;
+      metric_unit: string;
+      baseline_value: string;
+      target_value: string;
+      current_value: string;
+      status: string;
+      owner: string;
+      updated_at: string;
+    }>;
+
+    const competitors = app.db
+      .prepare('SELECT * FROM project_competitors WHERE project_id = ? ORDER BY created_at ASC')
+      .all(project.id) as Array<{
+      id: string;
+      name: string;
+      url: string;
+      strengths: string;
+      weaknesses: string;
+      differentiation: string;
+      updated_at: string;
+    }>;
+
+    return {
+      charter: charterRow
+        ? {
+            projectId: charterRow.project_id,
+            vision: charterRow.vision,
+            problemStatement: charterRow.problem_statement,
+            targetUsers: charterRow.target_users,
+            nonGoals: charterRow.non_goals,
+            successSummary: charterRow.success_summary,
+            updatedBy: charterRow.updated_by,
+            updatedAt: charterRow.updated_at,
+          }
+        : {
+            projectId: project.id,
+            vision: '',
+            problemStatement: '',
+            targetUsers: '',
+            nonGoals: '',
+            successSummary: '',
+            updatedBy: '',
+            updatedAt: null,
+          },
+      kpis: kpis.map((k) => ({
+        id: k.id,
+        name: k.name,
+        metricUnit: k.metric_unit,
+        baselineValue: k.baseline_value,
+        targetValue: k.target_value,
+        currentValue: k.current_value,
+        status: k.status,
+        owner: k.owner,
+        updatedAt: k.updated_at,
+      })),
+      competitors: competitors.map((c) => ({
+        id: c.id,
+        name: c.name,
+        url: c.url,
+        strengths: c.strengths,
+        weaknesses: c.weaknesses,
+        differentiation: c.differentiation,
+        updatedAt: c.updated_at,
+      })),
+    };
+  });
+
+  app.put<{
+    Params: { id: string };
+    Body: {
+      vision?: string;
+      problemStatement?: string;
+      targetUsers?: string;
+      nonGoals?: string;
+      successSummary?: string;
+    };
+  }>('/api/projects/:id/charter', async (request, reply) => {
+    if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+    const project = resolveProject(request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+
+    const body = request.body ?? {};
+    const now = nowIso();
+    const actor = workbenchActor(request);
+    runTransaction(app.db, () => {
+      const existing = app.db
+        .prepare('SELECT vision, problem_statement, target_users, non_goals, success_summary FROM project_charters WHERE project_id = ?')
+        .get(project.id) as
+        | { vision: string; problem_statement: string; target_users: string; non_goals: string; success_summary: string }
+        | undefined;
+      app.db
+        .prepare(
+          `INSERT INTO project_charters (project_id, vision, problem_statement, target_users, non_goals, success_summary, updated_by, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(project_id) DO UPDATE SET
+             vision = excluded.vision,
+             problem_statement = excluded.problem_statement,
+             target_users = excluded.target_users,
+             non_goals = excluded.non_goals,
+             success_summary = excluded.success_summary,
+             updated_by = excluded.updated_by,
+             updated_at = excluded.updated_at`
+        )
+        .run(
+          project.id,
+          body.vision !== undefined ? String(body.vision).slice(0, 4000) : (existing?.vision ?? ''),
+          body.problemStatement !== undefined ? String(body.problemStatement).slice(0, 4000) : (existing?.problem_statement ?? ''),
+          body.targetUsers !== undefined ? String(body.targetUsers).slice(0, 4000) : (existing?.target_users ?? ''),
+          body.nonGoals !== undefined ? String(body.nonGoals).slice(0, 4000) : (existing?.non_goals ?? ''),
+          body.successSummary !== undefined ? String(body.successSummary).slice(0, 4000) : (existing?.success_summary ?? ''),
+          actor,
+          now
+        );
+
+      logAudit(app.db, {
+        projectId: project.id,
+        actor,
+        action: 'charter.update',
+        entityType: 'project_charter',
+        entityId: project.id,
+        payload: { updatedAt: now },
+      });
+    });
+    return { ok: true, updatedAt: now };
+  });
+
+  app.post<{
+    Params: { id: string };
+    Body: { name?: string; metricUnit?: string; baselineValue?: string; targetValue?: string; currentValue?: string; status?: string; owner?: string };
+  }>('/api/projects/:id/kpis', async (request, reply) => {
+    if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+    const project = resolveProject(request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+
+    const name = String(request.body?.name ?? '').trim().slice(0, 120);
+    if (!name) return reply.code(400).send({ error: '指标名称不能为空' });
+    const status = String(request.body?.status ?? 'on_track');
+    if (!VALID_KPI_STATUSES.has(status)) return reply.code(400).send({ error: '无效的 KPI 状态' });
+
+    const id = createId('kpi');
+    const now = nowIso();
+    app.db
+      .prepare(
+        `INSERT INTO project_kpis (id, project_id, name, metric_unit, baseline_value, target_value, current_value, status, owner, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        project.id,
+        name,
+        String(request.body?.metricUnit ?? '').slice(0, 32),
+        String(request.body?.baselineValue ?? '').slice(0, 64),
+        String(request.body?.targetValue ?? '').slice(0, 64),
+        String(request.body?.currentValue ?? '').slice(0, 64),
+        status,
+        String(request.body?.owner ?? '').slice(0, 64),
+        now,
+        now
+      );
+    return reply.code(201).send({ id, name, status, updatedAt: now });
+  });
+
+  app.patch<{
+    Params: { id: string; kpiId: string };
+    Body: { name?: string; metricUnit?: string; baselineValue?: string; targetValue?: string; currentValue?: string; status?: string; owner?: string };
+  }>('/api/projects/:id/kpis/:kpiId', async (request, reply) => {
+    if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+    const project = resolveProject(request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const existing = app.db
+      .prepare('SELECT * FROM project_kpis WHERE id = ? AND project_id = ?')
+      .get(request.params.kpiId, project.id) as Record<string, string> | undefined;
+    if (!existing) return reply.code(404).send({ error: 'KPI 不存在' });
+
+    const body = request.body ?? {};
+    if (body.status !== undefined && !VALID_KPI_STATUSES.has(body.status)) {
+      return reply.code(400).send({ error: '无效的 KPI 状态' });
+    }
+    const now = nowIso();
+    app.db
+      .prepare(
+        `UPDATE project_kpis
+         SET name = ?, metric_unit = ?, baseline_value = ?, target_value = ?, current_value = ?, status = ?, owner = ?, updated_at = ?
+         WHERE id = ? AND project_id = ?`
+      )
+      .run(
+        typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 120) : existing.name,
+        typeof body.metricUnit === 'string' ? body.metricUnit.slice(0, 32) : existing.metric_unit,
+        typeof body.baselineValue === 'string' ? body.baselineValue.slice(0, 64) : existing.baseline_value,
+        typeof body.targetValue === 'string' ? body.targetValue.slice(0, 64) : existing.target_value,
+        typeof body.currentValue === 'string' ? body.currentValue.slice(0, 64) : existing.current_value,
+        body.status ?? existing.status,
+        typeof body.owner === 'string' ? body.owner.slice(0, 64) : existing.owner,
+        now,
+        request.params.kpiId,
+        project.id
+      );
+    return { ok: true, id: request.params.kpiId, updatedAt: now };
+  });
+
+  app.delete<{ Params: { id: string; kpiId: string } }>(
+    '/api/projects/:id/kpis/:kpiId',
+    async (request, reply) => {
+      if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+      const project = resolveProject(request.params.id);
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      const res = app.db
+        .prepare('DELETE FROM project_kpis WHERE id = ? AND project_id = ?')
+        .run(request.params.kpiId, project.id);
+      if (Number(res.changes) === 0) return reply.code(404).send({ error: 'KPI 不存在' });
+      return { ok: true };
+    }
+  );
+
+  app.post<{
+    Params: { id: string };
+    Body: { name?: string; url?: string; strengths?: string; weaknesses?: string; differentiation?: string };
+  }>('/api/projects/:id/competitors', async (request, reply) => {
+    if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+    const project = resolveProject(request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const name = String(request.body?.name ?? '').trim().slice(0, 120);
+    if (!name) return reply.code(400).send({ error: '竞品名称不能为空' });
+
+    const id = createId('comp');
+    const now = nowIso();
+    app.db
+      .prepare(
+        `INSERT INTO project_competitors (id, project_id, name, url, strengths, weaknesses, differentiation, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        project.id,
+        name,
+        String(request.body?.url ?? '').slice(0, 300),
+        String(request.body?.strengths ?? '').slice(0, 1000),
+        String(request.body?.weaknesses ?? '').slice(0, 1000),
+        String(request.body?.differentiation ?? '').slice(0, 1000),
+        now,
+        now
+      );
+    return reply.code(201).send({ id, name, updatedAt: now });
+  });
+
+  app.delete<{ Params: { id: string; compId: string } }>(
+    '/api/projects/:id/competitors/:compId',
+    async (request, reply) => {
+      if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+      const project = resolveProject(request.params.id);
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      const res = app.db
+        .prepare('DELETE FROM project_competitors WHERE id = ? AND project_id = ?')
+        .run(request.params.compId, project.id);
+      if (Number(res.changes) === 0) return reply.code(404).send({ error: '竞品记录不存在' });
+      return { ok: true };
+    }
+  );
+
+  // ── 2. Idempotent Backlog Promotion & RICE Scoring ──
+  app.post<{
+    Params: { id: string };
+    Body: {
+      title?: string;
+      summary?: string;
+      sourceType?: string;
+      sourceRefId?: string;
+      riceReach?: number;
+      riceImpact?: number;
+      riceConfidence?: number;
+      riceEffort?: number;
+    };
+  }>('/api/projects/:id/backlog/promote', async (request, reply) => {
+    if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+    const project = resolveProject(request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+
+    const title = String(request.body?.title ?? '').trim().slice(0, 160);
+    if (!title) return reply.code(400).send({ error: '需求标题不能为空' });
+    const sourceType = String(request.body?.sourceType ?? 'manual');
+    if (!VALID_BACKLOG_SOURCES.has(sourceType)) {
+      return reply.code(400).send({ error: '无效的需求来源类型' });
+    }
+    const sourceRefId = String(request.body?.sourceRefId ?? '').trim().slice(0, 160) || null;
+
+    const outcome = runTransaction(app.db, () => {
+      if (sourceRefId) {
+        const existing = app.db
+          .prepare(
+            `SELECT r.id, r.code, r.title, r.status, r.deleted_at, m.rice_score
+             FROM requirement_backlog_meta m
+             JOIN requirements r ON r.id = m.requirement_id
+             WHERE m.project_id = ? AND m.source_type = ? AND m.source_ref_id = ?`
+          )
+          .get(project.id, sourceType, sourceRefId) as
+          | { id: string; code: string; title: string; status: string; deleted_at: string | null; rice_score: number }
+          | undefined;
+        if (existing) {
+          if (existing.deleted_at) {
+            return {
+              trashed: true as const,
+              requirement: { id: existing.id, code: existing.code, title: existing.title, status: existing.status, rice_score: existing.rice_score },
+            };
+          }
+          return {
+            trashed: false as const,
+            deduplicated: true,
+            requirement: { id: existing.id, code: existing.code, title: existing.title, status: existing.status, rice_score: existing.rice_score },
+          };
+        }
+      }
+
+      const reqId = createId('req');
+      const code = nextRequirementCode(app.db, project.id);
+      const now = nowIso();
+      const reach = Number(request.body?.riceReach ?? 1);
+      const impact = Number(request.body?.riceImpact ?? 1);
+      const confidence = Number(request.body?.riceConfidence ?? 0.8);
+      const effort = Number(request.body?.riceEffort ?? 1);
+      const score = computeRice(reach, impact, confidence, effort);
+
+      app.db
+        .prepare(
+          `INSERT INTO requirements (id, project_id, code, title, summary, status, priority, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, 'draft', 'medium', ?, ?)`
+        )
+        .run(reqId, project.id, code, title, String(request.body?.summary ?? '').slice(0, 2000), now, now);
+
+      app.db
+        .prepare(
+          `INSERT INTO requirement_backlog_meta (
+             requirement_id, project_id, source_type, source_ref_id,
+             rice_reach, rice_impact, rice_confidence, rice_effort, rice_score, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(reqId, project.id, sourceType, sourceRefId, reach, impact, confidence, effort, score, now, now);
+
+      return {
+        trashed: false as const,
+        deduplicated: false,
+        requirement: { id: reqId, code, title, status: 'draft', rice_score: score },
+      };
+    });
+
+    if (outcome.trashed) {
+      return reply.code(409).send({
+        error: `该来源已关联需求 ${outcome.requirement.code}（目前在回收站中），请先恢复后再操作`,
+        requirement: outcome.requirement,
+        deleted: true,
+      });
+    }
+    return reply.code(outcome.deduplicated ? 200 : 201).send({
+      deduplicated: outcome.deduplicated,
+      requirement: outcome.requirement,
+    });
+  });
+
+  // ── 3. Requirement Acceptance Criteria (AC Drafts) ──
+  app.get<{ Params: { id: string; reqId: string } }>(
+    '/api/projects/:id/requirements/:reqId/acceptance-items',
+    async (request, reply) => {
+      const project = resolveProject(request.params.id);
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      const req = app.db
+        .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
+        .get(request.params.reqId, project.id);
+      if (!req) return reply.code(404).send({ error: '需求不存在' });
+
+      const rows = app.db
+        .prepare('SELECT * FROM requirement_acceptance_items WHERE project_id = ? AND requirement_id = ? ORDER BY sort_order ASC, created_at ASC')
+        .all(project.id, request.params.reqId) as Array<{
+        id: string;
+        title: string;
+        given_text: string;
+        when_text: string;
+        then_text: string;
+        status: string;
+        verified_by: string;
+        sort_order: number;
+        updated_at: string;
+      }>;
+      return {
+        items: rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          givenText: r.given_text,
+          whenText: r.when_text,
+          thenText: r.then_text,
+          status: r.status,
+          verifiedBy: r.verified_by,
+          sortOrder: r.sort_order,
+          updatedAt: r.updated_at,
+        })),
+      };
+    }
+  );
+
+  app.post<{
+    Params: { id: string; reqId: string };
+    Body: { title?: string; givenText?: string; whenText?: string; thenText?: string };
+  }>('/api/projects/:id/requirements/:reqId/acceptance-items', async (request, reply) => {
+    const project = resolveProject(request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const req = app.db
+      .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
+      .get(request.params.reqId, project.id);
+    if (!req) return reply.code(404).send({ error: '需求不存在' });
+
+    const title = String(request.body?.title ?? '').trim().slice(0, 200);
+    if (!title) return reply.code(400).send({ error: '验收条目名称不能为空' });
+    const id = createId('ac');
+    const now = nowIso();
+    const sortOrder = runTransaction(app.db, () => {
+      const maxRow = app.db
+        .prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM requirement_acceptance_items WHERE requirement_id = ?')
+        .get(request.params.reqId) as { m: number };
+      const nextOrder = Number(maxRow?.m ?? -1) + 1;
+      app.db
+        .prepare(
+          `INSERT INTO requirement_acceptance_items (
+             id, project_id, requirement_id, title, given_text, when_text, then_text, status, verified_by, sort_order, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', '', ?, ?, ?)`
+        )
+        .run(
+          id,
+          project.id,
+          request.params.reqId,
+          title,
+          String(request.body?.givenText ?? '').slice(0, 1000),
+          String(request.body?.whenText ?? '').slice(0, 1000),
+          String(request.body?.thenText ?? '').slice(0, 1000),
+          nextOrder,
+          now,
+          now
+        );
+      return nextOrder;
+    });
+    return reply.code(201).send({ id, title, status: 'pending', sortOrder, updatedAt: now });
+  });
+
+  app.patch<{
+    Params: { id: string; reqId: string; itemId: string };
+    Body: { title?: string; givenText?: string; whenText?: string; thenText?: string; status?: string };
+  }>('/api/projects/:id/requirements/:reqId/acceptance-items/:itemId', async (request, reply) => {
+    const project = resolveProject(request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const activeReq = app.db
+      .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
+      .get(request.params.reqId, project.id);
+    if (!activeReq) return reply.code(404).send({ error: '需求不存在或已在回收站中' });
+
+    const existing = app.db
+      .prepare('SELECT * FROM requirement_acceptance_items WHERE id = ? AND project_id = ? AND requirement_id = ?')
+      .get(request.params.itemId, project.id, request.params.reqId) as Record<string, string> | undefined;
+    if (!existing) return reply.code(404).send({ error: '验收条目不存在' });
+
+    const body = request.body ?? {};
+    if (body.status !== undefined && !VALID_AC_STATUSES.has(body.status)) {
+      return reply.code(400).send({ error: '无效的验收状态' });
+    }
+    const now = nowIso();
+    const actor = workbenchActor(request);
+    const nextStatus = body.status ?? existing.status;
+    const statusChanged = body.status !== undefined && body.status !== existing.status;
+    const nextVerifiedBy = statusChanged
+      ? nextStatus === 'passed' || nextStatus === 'failed'
+        ? actor
+        : ''
+      : existing.verified_by;
+
+    app.db
+      .prepare(
+        `UPDATE requirement_acceptance_items
+         SET title = ?, given_text = ?, when_text = ?, then_text = ?, status = ?, verified_by = ?, updated_at = ?
+         WHERE id = ? AND project_id = ? AND requirement_id = ?`
+      )
+      .run(
+        typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 200) : existing.title,
+        typeof body.givenText === 'string' ? body.givenText.slice(0, 1000) : existing.given_text,
+        typeof body.whenText === 'string' ? body.whenText.slice(0, 1000) : existing.when_text,
+        typeof body.thenText === 'string' ? body.thenText.slice(0, 1000) : existing.then_text,
+        nextStatus,
+        nextVerifiedBy,
+        now,
+        request.params.itemId,
+        project.id,
+        request.params.reqId
+      );
+    return { ok: true, id: request.params.itemId, status: nextStatus, verifiedBy: nextVerifiedBy, updatedAt: now };
+  });
+
+  app.delete<{ Params: { id: string; reqId: string; itemId: string } }>(
+    '/api/projects/:id/requirements/:reqId/acceptance-items/:itemId',
+    async (request, reply) => {
+      const project = resolveProject(request.params.id);
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      const activeReq = app.db
+        .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
+        .get(request.params.reqId, project.id);
+      if (!activeReq) return reply.code(404).send({ error: '需求不存在或已在回收站中' });
+
+      const res = app.db
+        .prepare('DELETE FROM requirement_acceptance_items WHERE id = ? AND project_id = ? AND requirement_id = ?')
+        .run(request.params.itemId, project.id, request.params.reqId);
+      if (Number(res.changes) === 0) return reply.code(404).send({ error: '验收条目不存在' });
+      return { ok: true };
+    }
+  );
+
+  // ── 4. Version Retrospectives & Follow-up to Backlog ──
+  app.get<{ Params: { id: string; versionId: string } }>(
+    '/api/projects/:id/versions/:versionId/retrospective',
+    async (request, reply) => {
+      if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+      const project = resolveProject(request.params.id);
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      const ver = app.db
+        .prepare('SELECT id FROM project_versions WHERE id = ? AND project_id = ?')
+        .get(request.params.versionId, project.id);
+      if (!ver) return reply.code(404).send({ error: '版本不存在' });
+
+      const row = app.db
+        .prepare('SELECT * FROM version_retrospectives WHERE project_id = ? AND version_id = ?')
+        .get(project.id, request.params.versionId) as
+        | {
+            id: string;
+            summary: string;
+            what_went_well: string;
+            what_to_improve: string;
+            kpi_results_json: string;
+            follow_up_items_json: string;
+            updated_by: string;
+            updated_at: string;
+          }
+        | undefined;
+
+      return {
+        retrospective: row
+          ? {
+              id: row.id,
+              versionId: request.params.versionId,
+              summary: row.summary,
+              whatWentWell: row.what_went_well,
+              whatToImprove: row.what_to_improve,
+              kpiResults: safeParseJsonArray<{ kpiId: string; name: string; actualValue: string; met: boolean }>(row.kpi_results_json),
+              followUpItems: safeParseJsonArray<{ key: string; title: string; promotedRequirementId?: string }>(row.follow_up_items_json),
+              updatedBy: row.updated_by,
+              updatedAt: row.updated_at,
+            }
+          : {
+              id: null,
+              versionId: request.params.versionId,
+              summary: '',
+              whatWentWell: '',
+              whatToImprove: '',
+              kpiResults: [],
+              followUpItems: [],
+              updatedBy: '',
+              updatedAt: null,
+            },
+      };
+    }
+  );
+
+  app.put<{
+    Params: { id: string; versionId: string };
+    Body: {
+      summary?: string;
+      whatWentWell?: string;
+      whatToImprove?: string;
+      kpiResults?: Array<{ kpiId: string; name: string; actualValue: string; met: boolean }>;
+      followUpItems?: Array<{ key: string; title: string; promotedRequirementId?: string }>;
+    };
+  }>('/api/projects/:id/versions/:versionId/retrospective', async (request, reply) => {
+    if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+    const project = resolveProject(request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const ver = app.db
+      .prepare('SELECT id FROM project_versions WHERE id = ? AND project_id = ?')
+      .get(request.params.versionId, project.id);
+    if (!ver) return reply.code(404).send({ error: '版本不存在' });
+
+    const body = request.body ?? {};
+    if (body.followUpItems !== undefined) {
+      if (!Array.isArray(body.followUpItems) || body.followUpItems.length > 30) {
+        return reply.code(400).send({ error: '后续行动项必须为最多 30 项的数组' });
+      }
+      const seenKeys = new Set<string>();
+      for (const it of body.followUpItems) {
+        if (!it || typeof it !== 'object' || typeof it.key !== 'string' || !it.key.trim() || typeof it.title !== 'string' || !it.title.trim()) {
+          return reply.code(400).send({ error: '每条后续行动项必须包含非空的 key 与 title' });
+        }
+        if (seenKeys.has(it.key.trim())) {
+          return reply.code(400).send({ error: `后续行动项 key 重复：${it.key.trim()}` });
+        }
+        seenKeys.add(it.key.trim());
+      }
+    }
+    if (body.kpiResults !== undefined) {
+      if (!Array.isArray(body.kpiResults) || body.kpiResults.length > 30) {
+        return reply.code(400).send({ error: 'KPI 复盘结果必须为最多 30 项的数组' });
+      }
+    }
+
+    const now = nowIso();
+    const actor = workbenchActor(request);
+    const id = createId('retro');
+    runTransaction(app.db, () => {
+      const existing = app.db
+        .prepare('SELECT summary, what_went_well, what_to_improve, kpi_results_json, follow_up_items_json FROM version_retrospectives WHERE version_id = ?')
+        .get(request.params.versionId) as
+        | { summary: string; what_went_well: string; what_to_improve: string; kpi_results_json: string; follow_up_items_json: string }
+        | undefined;
+      app.db
+        .prepare(
+          `INSERT INTO version_retrospectives (
+             id, project_id, version_id, summary, what_went_well, what_to_improve,
+             kpi_results_json, follow_up_items_json, updated_by, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(version_id) DO UPDATE SET
+             summary = excluded.summary,
+             what_went_well = excluded.what_went_well,
+             what_to_improve = excluded.what_to_improve,
+             kpi_results_json = excluded.kpi_results_json,
+             follow_up_items_json = excluded.follow_up_items_json,
+             updated_by = excluded.updated_by,
+             updated_at = excluded.updated_at`
+        )
+        .run(
+          id,
+          project.id,
+          request.params.versionId,
+          body.summary !== undefined ? String(body.summary).slice(0, 4000) : (existing?.summary ?? ''),
+          body.whatWentWell !== undefined ? String(body.whatWentWell).slice(0, 4000) : (existing?.what_went_well ?? ''),
+          body.whatToImprove !== undefined ? String(body.whatToImprove).slice(0, 4000) : (existing?.what_to_improve ?? ''),
+          body.kpiResults !== undefined ? JSON.stringify(body.kpiResults) : (existing?.kpi_results_json ?? '[]'),
+          body.followUpItems !== undefined ? JSON.stringify(body.followUpItems) : (existing?.follow_up_items_json ?? '[]'),
+          actor,
+          now,
+          now
+        );
+    });
+    return { ok: true, updatedAt: now };
+  });
+
+  // Atomic retrospective follow-up promotion (creates/deduplicates requirement + updates retro follow_up_items_json in one transaction)
+  app.post<{
+    Params: { id: string; versionId: string };
+    Body: { key?: string; title?: string };
+  }>('/api/projects/:id/versions/:versionId/retrospective/promote-followup', async (request, reply) => {
+    if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
+    const project = resolveProject(request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const ver = app.db
+      .prepare('SELECT id FROM project_versions WHERE id = ? AND project_id = ?')
+      .get(request.params.versionId, project.id);
+    if (!ver) return reply.code(404).send({ error: '版本不存在' });
+
+    const key = String(request.body?.key ?? '').trim().slice(0, 80);
+    const title = String(request.body?.title ?? '').trim().slice(0, 160);
+    if (!key || !title) return reply.code(400).send({ error: '行动项 key 与 title 不能为空' });
+
+    const sourceRefId = `${request.params.versionId}:${key}`;
+    const now = nowIso();
+    const actor = workbenchActor(request);
+
+    const outcome = runTransaction(app.db, () => {
+      const existing = app.db
+        .prepare(
+          `SELECT r.id, r.code, r.title, r.status, r.deleted_at, m.rice_score
+           FROM requirement_backlog_meta m
+           JOIN requirements r ON r.id = m.requirement_id
+           WHERE m.project_id = ? AND m.source_type = 'retrospective' AND m.source_ref_id = ?`
+        )
+        .get(project.id, sourceRefId) as
+        | { id: string; code: string; title: string; status: string; deleted_at: string | null; rice_score: number }
+        | undefined;
+
+      if (existing?.deleted_at) {
+        return { trashed: true as const, requirement: existing };
+      }
+
+      let req: { id: string; code: string; title: string; status: string; rice_score: number };
+      let deduplicated = false;
+      if (existing) {
+        deduplicated = true;
+        req = { id: existing.id, code: existing.code, title: existing.title, status: existing.status, rice_score: existing.rice_score };
+      } else {
+        const reqId = createId('req');
+        const code = nextRequirementCode(app.db, project.id);
+        app.db
+          .prepare(
+            `INSERT INTO requirements (id, project_id, code, title, summary, status, priority, created_at, updated_at)
+             VALUES (?, ?, ?, ?, '', 'draft', 'medium', ?, ?)`
+          )
+          .run(reqId, project.id, code, title, now, now);
+        app.db
+          .prepare(
+            `INSERT INTO requirement_backlog_meta (
+               requirement_id, project_id, source_type, source_ref_id,
+               rice_reach, rice_impact, rice_confidence, rice_effort, rice_score, created_at, updated_at
+             ) VALUES (?, ?, 'retrospective', ?, 1, 1, 0.8, 1, 0.8, ?, ?)`
+          )
+          .run(reqId, project.id, sourceRefId, now, now);
+        req = { id: reqId, code, title, status: 'draft', rice_score: 0.8 };
+      }
+
+      // Atomically persist promotedRequirementId into version_retrospectives.follow_up_items_json
+      const retroRow = app.db
+        .prepare('SELECT id, follow_up_items_json FROM version_retrospectives WHERE version_id = ?')
+        .get(request.params.versionId) as { id: string; follow_up_items_json: string } | undefined;
+      const items = safeParseJsonArray<{ key: string; title: string; promotedRequirementId?: string }>(
+        retroRow?.follow_up_items_json
+      );
+      const found = items.some((it) => it.key === key);
+      const nextItems = found
+        ? items.map((it) => (it.key === key ? { ...it, promotedRequirementId: req.id } : it))
+        : [...items, { key, title, promotedRequirementId: req.id }];
+
+      if (retroRow) {
+        app.db
+          .prepare('UPDATE version_retrospectives SET follow_up_items_json = ?, updated_by = ?, updated_at = ? WHERE id = ?')
+          .run(JSON.stringify(nextItems), actor, now, retroRow.id);
+      } else {
+        app.db
+          .prepare(
+            `INSERT INTO version_retrospectives (
+               id, project_id, version_id, summary, what_went_well, what_to_improve,
+               kpi_results_json, follow_up_items_json, updated_by, created_at, updated_at
+             ) VALUES (?, ?, ?, '', '', '', '[]', ?, ?, ?, ?)`
+          )
+          .run(createId('retro'), project.id, request.params.versionId, JSON.stringify(nextItems), actor, now, now);
+      }
+
+      return { trashed: false as const, deduplicated, requirement: req };
+    });
+
+    if (outcome.trashed) {
+      return reply.code(409).send({
+        error: `该复盘行动项已关联需求 ${outcome.requirement.code}（目前在回收站中），请先恢复`,
+        deleted: true,
+      });
+    }
+    return reply.code(outcome.deduplicated ? 200 : 201).send({
+      deduplicated: outcome.deduplicated,
+      requirement: outcome.requirement,
+    });
+  });
+}

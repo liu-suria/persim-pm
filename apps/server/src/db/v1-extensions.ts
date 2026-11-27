@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { nowIso } from '../utils/ids.js';
 
-export const PERSIM_SCHEMA_VERSION = 102; // v1.0.2: consistency + skills metadata + version manuals
+export const PERSIM_SCHEMA_VERSION = 103; // v1.0.3: full lifecycle closure (charter, KPIs, backlog, AC, retros)
 
 const REQUIRED_LEGACY_TABLES = ['projects', 'requirements', 'pages', 'working_drafts', 'milestones'] as const;
 
@@ -104,6 +104,92 @@ const V1_EXTENSION_DDL = `
   );
   CREATE INDEX IF NOT EXISTS idx_version_manual_chunks_manual
     ON version_manual_chunks(manual_id, sort_order ASC);
+
+  CREATE TABLE IF NOT EXISTS project_charters (
+    project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    vision TEXT NOT NULL DEFAULT '',
+    problem_statement TEXT NOT NULL DEFAULT '',
+    target_users TEXT NOT NULL DEFAULT '',
+    non_goals TEXT NOT NULL DEFAULT '',
+    success_summary TEXT NOT NULL DEFAULT '',
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS project_kpis (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    metric_unit TEXT NOT NULL DEFAULT '',
+    baseline_value TEXT NOT NULL DEFAULT '',
+    target_value TEXT NOT NULL DEFAULT '',
+    current_value TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'on_track' CHECK (status IN ('on_track', 'at_risk', 'achieved', 'paused')),
+    owner TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_project_kpis_project ON project_kpis(project_id, created_at ASC);
+
+  CREATE TABLE IF NOT EXISTS project_competitors (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL DEFAULT '',
+    strengths TEXT NOT NULL DEFAULT '',
+    weaknesses TEXT NOT NULL DEFAULT '',
+    differentiation TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_project_competitors_project ON project_competitors(project_id, created_at ASC);
+
+  CREATE TABLE IF NOT EXISTS requirement_backlog_meta (
+    requirement_id TEXT PRIMARY KEY REFERENCES requirements(id) ON DELETE CASCADE,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    source_type TEXT NOT NULL DEFAULT 'manual' CHECK (source_type IN ('manual', 'retrospective', 'annotation', 'dev_issue')),
+    source_ref_id TEXT,
+    rice_reach REAL NOT NULL DEFAULT 1,
+    rice_impact REAL NOT NULL DEFAULT 1,
+    rice_confidence REAL NOT NULL DEFAULT 0.8,
+    rice_effort REAL NOT NULL DEFAULT 1,
+    rice_score REAL NOT NULL DEFAULT 0.8,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_backlog_meta_idempotent_source
+    ON requirement_backlog_meta(project_id, source_type, source_ref_id)
+    WHERE source_ref_id IS NOT NULL AND source_ref_id != '';
+
+  CREATE TABLE IF NOT EXISTS requirement_acceptance_items (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    given_text TEXT NOT NULL DEFAULT '',
+    when_text TEXT NOT NULL DEFAULT '',
+    then_text TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'passed', 'failed', 'waived')),
+    verified_by TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_req_acceptance_req ON requirement_acceptance_items(requirement_id, sort_order ASC);
+
+  CREATE TABLE IF NOT EXISTS version_retrospectives (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    version_id TEXT NOT NULL UNIQUE REFERENCES project_versions(id) ON DELETE CASCADE,
+    summary TEXT NOT NULL DEFAULT '',
+    what_went_well TEXT NOT NULL DEFAULT '',
+    what_to_improve TEXT NOT NULL DEFAULT '',
+    kpi_results_json TEXT NOT NULL DEFAULT '[]',
+    follow_up_items_json TEXT NOT NULL DEFAULT '[]',
+    updated_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
 `;
 
 const BASELINE_HASH = createHash('sha256').update(V1_EXTENSION_DDL).digest('hex');
