@@ -30,6 +30,32 @@ const app = await createApp({
   logger: process.env.NODE_ENV !== 'test'
 });
 
+let shuttingDown = false;
+const gracefulShutdown = (signal: NodeJS.Signals) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[persim-pm] Received ${signal}, draining in-flight requests and closing SQLite cleanly...`);
+  const forceTimer = setTimeout(() => {
+    console.error('[persim-pm] Graceful shutdown timed out after 15s, forcing exit');
+    process.exit(1);
+  }, 15_000);
+  forceTimer.unref();
+  void app
+    .close()
+    .then(() => {
+      clearTimeout(forceTimer);
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error('[persim-pm] Error during graceful shutdown:', err);
+      clearTimeout(forceTimer);
+      process.exit(1);
+    });
+};
+
+process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.once('SIGINT', () => gracefulShutdown('SIGINT'));
+
 try {
   await app.listen({ port: cfg.port, host: cfg.host });
   console.log(`[persim-pm] Server listening on http://${cfg.host}:${cfg.port} (data: ${dirname(cfg.dbPath)})`);

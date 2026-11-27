@@ -137,7 +137,9 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
     env.SURIA_V2_TRUST_PROXY = trustProxy;
   }
 
-  const port = Number(resolveLayered(env, dotenv, 'PERSIM_PORT', 'PORT') ?? 4200);
+  const rawPort = Number(resolveLayered(env, dotenv, 'PERSIM_PORT', 'PORT') ?? 4200);
+  const port = Number.isInteger(rawPort) && rawPort > 0 && rawPort <= 65535 ? rawPort : 4200;
+  env.PERSIM_PORT = String(port);
   const host = resolveLayered(env, dotenv, 'PERSIM_HOST', 'HOST') ?? '127.0.0.1';
 
   const rawDbPath = resolveLayered(env, dotenv, 'PERSIM_DB_PATH', 'DB_PATH');

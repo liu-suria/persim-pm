@@ -535,6 +535,18 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
           entityId: existing.id,
           payload: { versionLabel: existing.version_label, previousStatus: existing.status }
         });
+        if (existing.status !== 'active') {
+          afterCommit(app.db, () => {
+            void dispatchOutboundWebhookEvent(app.db, 'release.published', {
+              projectId: project.id,
+              snapshotId: existing.id,
+              versionLabel: existing.version_label,
+              requirementCount: manifest.requirements?.length ?? 0,
+              pageCount: manifest.pages?.length ?? 0,
+              actor: actorInfo.actor || 'pm',
+            });
+          });
+        }
 
         const updated = app.db
           .prepare(`SELECT ${snapshotListColumns} FROM review_snapshots WHERE id=?`)

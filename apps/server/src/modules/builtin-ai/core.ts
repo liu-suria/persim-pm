@@ -595,11 +595,15 @@ export async function callBuiltinLlmJson(
       model?: string;
     }
 > {
-  const first = await executeSingleLlmJson(llm, opts, false);
+  const overallBudgetMs = Math.max(5_000, opts.timeoutMs ?? 90_000);
+  const deadline = Date.now() + overallBudgetMs;
+  const first = await executeSingleLlmJson(llm, { ...opts, timeoutMs: overallBudgetMs }, false);
   if (first.ok || !first.retryable || !llm.fallbackConfigs?.length) return first;
   let last = first;
   for (const fb of llm.fallbackConfigs) {
-    const attempt = await executeSingleLlmJson(fb, opts, true);
+    const remainingMs = deadline - Date.now();
+    if (remainingMs < 2_000) break;
+    const attempt = await executeSingleLlmJson(fb, { ...opts, timeoutMs: remainingMs }, true);
     if (attempt.ok) return attempt;
     last = attempt;
     if (!attempt.retryable) break;
@@ -800,11 +804,15 @@ export async function callBuiltinLlmText(
   | { ok: true; text: string; finishReason: string | null; model: string; integrationId?: string }
   | { ok: false; status: number; error: string; model?: string }
 > {
-  const first = await executeSingleLlmText(llm, opts, false);
+  const overallBudgetMs = Math.max(5_000, opts.timeoutMs ?? 90_000);
+  const deadline = Date.now() + overallBudgetMs;
+  const first = await executeSingleLlmText(llm, { ...opts, timeoutMs: overallBudgetMs }, false);
   if (first.ok || !first.retryable || !llm.fallbackConfigs?.length) return first;
   let last = first;
   for (const fb of llm.fallbackConfigs) {
-    const attempt = await executeSingleLlmText(fb, opts, true);
+    const remainingMs = deadline - Date.now();
+    if (remainingMs < 2_000) break;
+    const attempt = await executeSingleLlmText(fb, { ...opts, timeoutMs: remainingMs }, true);
     if (attempt.ok) return attempt;
     last = attempt;
     if (!attempt.retryable) break;

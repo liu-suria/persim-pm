@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { createId, nowIso } from '../../utils/ids.js';
+import { allocateNextRequirementCode, createId, nowIso } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
@@ -24,22 +24,6 @@ function safeParseJsonArray<T>(raw: string | null | undefined): T[] {
   } catch {
     return [];
   }
-}
-
-function nextRequirementCode(db: FastifyInstance['db'], projectId: string): string {
-  const proj = db.prepare('SELECT requirement_code_prefix FROM projects WHERE id = ?').get(projectId) as
-    | { requirement_code_prefix: string | null }
-    | undefined;
-  const prefix = (proj?.requirement_code_prefix || 'REQ').trim().toUpperCase();
-  const rows = db
-    .prepare('SELECT code FROM requirements WHERE project_id = ?')
-    .all(projectId) as Array<{ code: string }>;
-  let maxNum = 0;
-  for (const r of rows) {
-    const m = /(\d+)$/.exec(r.code);
-    if (m) maxNum = Math.max(maxNum, Number(m[1]));
-  }
-  return `${prefix}-${String(maxNum + 1).padStart(3, '0')}`;
 }
 
 export async function registerLifecycleRoutes(app: FastifyInstance): Promise<void> {
@@ -386,7 +370,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
       }
 
       const reqId = createId('req');
-      const code = nextRequirementCode(app.db, project.id);
+      const code = allocateNextRequirementCode(app.db, project.id);
       const now = nowIso();
       const reach = Number(request.body?.riceReach ?? 1);
       const impact = Number(request.body?.riceImpact ?? 1);
@@ -817,7 +801,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
         req = { id: existing.id, code: existing.code, title: existing.title, status: existing.status, rice_score: existing.rice_score };
       } else {
         const reqId = createId('req');
-        const code = nextRequirementCode(app.db, project.id);
+        const code = allocateNextRequirementCode(app.db, project.id);
         app.db
           .prepare(
             `INSERT INTO requirements (id, project_id, code, title, summary, status, priority, created_at, updated_at)

@@ -137,26 +137,14 @@ export function useWorkOrdersState({
   const loadData = useCallback(async () => {
     const current = ++requestId.current;
     setLoading(true);
-    try {
-      const [ordersRes, reqsRes, epsRes, pagesRes] = await Promise.allSettled([
-        api.listWorkOrders(project.id),
-        api.listRequirements(project.id),
-        api.listEndpoints(project.id),
-        api.listProjectPages(project.id),
-      ]);
-      if (current !== requestId.current) return;
-      if (ordersRes.status === 'rejected') {
-        setLoadStatus('failed');
-        notify.current(
-          ordersRes.reason instanceof Error ? ordersRes.reason.message : '工单列表加载失败',
-          'error'
-        );
-        return;
-      }
-      setWorkOrders(ordersRes.value);
-      setLoadStatus('ready');
-      setActiveDetailId(prev => ordersRes.value.some(o => o.id === prev) ? prev : null);
 
+    // Fire auxiliary metadata reads in parallel without blocking primary work-order list rendering
+    const auxPromise = Promise.allSettled([
+      api.listRequirements(project.id),
+      api.listEndpoints(project.id),
+      api.listProjectPages(project.id),
+    ]).then(([reqsRes, epsRes, pagesRes]) => {
+      if (current !== requestId.current) return;
       const partialErrors: string[] = [];
       if (reqsRes.status === 'fulfilled') setRequirements(reqsRes.value);
       else partialErrors.push('需求列表');
@@ -167,9 +155,22 @@ export function useWorkOrdersState({
       if (partialErrors.length > 0) {
         notify.current(`部分辅助数据（${partialErrors.join('、')}）加载失败，工单列表仍可正常浏览`, 'info');
       }
+    });
+
+    try {
+      const orders = await api.listWorkOrders(project.id);
+      if (current !== requestId.current) return;
+      setWorkOrders(orders);
+      setLoadStatus('ready');
+      setActiveDetailId(prev => orders.some(o => o.id === prev) ? prev : null);
+    } catch (error) {
+      if (current !== requestId.current) return;
+      setLoadStatus('failed');
+      notify.current(error instanceof Error ? error.message : '工单列表加载失败', 'error');
     } finally {
       if (current === requestId.current) setLoading(false);
     }
+    void auxPromise;
   }, [project.id]);
 
   useEffect(() => {

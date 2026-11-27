@@ -53,12 +53,12 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       .all(projectId) as Array<Record<string, unknown>>;
 
     const requirements = app.db
-      .prepare('SELECT id, endpoint_id, endpoint_ids_json, code, title, summary, status, priority, doc_mode FROM requirements WHERE project_id = ? AND deleted_at IS NULL')
+      .prepare('SELECT id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode FROM requirements WHERE project_id = ? AND deleted_at IS NULL')
       .all(projectId) as Array<Record<string, unknown>>;
     const liveReqIds = new Set(requirements.map((r) => String(r.id)));
 
     const pages = app.db
-      .prepare('SELECT id, requirement_id, endpoint_id, code, title, menu_path, spec_md, entry_file FROM pages WHERE project_id = ? AND deleted_at IS NULL')
+      .prepare('SELECT id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file FROM pages WHERE project_id = ? AND deleted_at IS NULL')
       .all(projectId) as Array<Record<string, unknown>>;
     const livePageIds = new Set(pages.filter((p) => liveReqIds.has(String(p.requirement_id))).map((p) => String(p.id)));
     const livePages = pages.filter((p) => livePageIds.has(String(p.id)));
@@ -240,8 +240,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           );
           app.db
             .prepare(
-              `INSERT INTO requirements (id, project_id, endpoint_id, endpoint_ids_json, code, title, summary, status, priority, doc_mode, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              `INSERT INTO requirements (id, project_id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               newReqId,
@@ -252,6 +252,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               String(r.title ?? '未命名需求'),
               String(r.summary ?? ''),
               String(r.status ?? 'draft'),
+              String(r.review_status || 'ready'),
               String(r.priority ?? 'p1'),
               String(r.doc_mode ?? 'prd'),
               now,
@@ -268,8 +269,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           const mappedEpId = p.endpoint_id ? epMap.get(String(p.endpoint_id)) ?? null : null;
           app.db
             .prepare(
-              `INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, menu_path, spec_md, entry_file, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              `INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               newPageId,
@@ -278,6 +279,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               mappedEpId,
               String(p.code ?? 'PG-1'),
               String(p.title ?? '未命名页面'),
+              String(p.review_status || 'ready'),
               String(p.menu_path ?? ''),
               String(p.spec_md ?? ''),
               String(p.entry_file ?? 'index.html'),
