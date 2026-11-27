@@ -1,6 +1,6 @@
 # 工程地图与变更所有权
 
-工作树起点为 4203bb8。运行 `node tools/architecture/check.mjs --graph` 可生成 JSON，列出三套产品源码中的每个 TS/TSX 模块，以及静态运行时、纯类型、字面量动态 import、相对模块 URL 依赖。混合导入记作运行时依赖。检查按声明扫描，非字面量、运行时事件、网络、CSS、数据库及工具脚本需结合下表阅读。执行 `npm run architecture:check` 可定位新增或已失效的环内依赖边。
+本分支 optimize/server-v1.0.13 的起点为 a76059d，即从服务器恢复并校验的源码快照。运行 `node tools/architecture/check.mjs --graph` 可生成 JSON，列出三套产品源码中的每个 TS/TSX 模块，以及静态运行时、纯类型、字面量动态 import、相对模块 URL 依赖。混合导入记作运行时依赖。检查按声明扫描，非字面量、运行时事件、网络、CSS、数据库及工具脚本需结合下表阅读。执行 `npm run architecture:check` 会拒绝静态运行时环、跨工作区私有路径依赖及已治理领域模块反向依赖 HTTP 注册文件。
 
 | 变更对象 | 权威来源与消费者 | 独立验收入口 |
 | --- | --- | --- |
