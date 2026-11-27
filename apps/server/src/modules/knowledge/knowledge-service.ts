@@ -4,6 +4,7 @@ import { requestHost, requestOrigin, requestProto } from '../../utils/request-or
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
+import { safeDecryptSecretValue } from '../../utils/secret-box.js';
 
 export type KnowledgeCategory = 'skill' | 'rule' | 'template';
 export type KnowledgeScope = 'global' | 'project';
@@ -147,7 +148,8 @@ export function preserveMaskedSecrets(
 
 export function safeParseObject(raw: string): Record<string, unknown> {
   try {
-    const parsed = JSON.parse(raw);
+    const decrypted = safeDecryptSecretValue(raw);
+    const parsed = JSON.parse(decrypted);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }

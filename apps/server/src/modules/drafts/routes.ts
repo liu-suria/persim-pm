@@ -1,3 +1,4 @@
+import { safeDecryptSecretValue } from '../../utils/secret-box.js';
 import { outbound } from '../../utils/outbound.js';
 import { runTransaction } from '../../db/connection.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
@@ -64,7 +65,7 @@ function notifyEnabledChannelsBestEffort(
     for (const row of rows) {
       let cfg: Record<string, unknown> = {};
       try {
-        const parsed = JSON.parse(row.config_json);
+        const parsed = JSON.parse(safeDecryptSecretValue(row.config_json || '{}') || '{}');
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           cfg = parsed as Record<string, unknown>;
         }

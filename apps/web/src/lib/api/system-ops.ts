@@ -255,6 +255,60 @@ export const systemOpsApi = {
     });
   },
 
+  async getOffsiteBackup() {
+    return requestJson<{
+      encryptionEnabled: boolean;
+      config: {
+        enabled: boolean;
+        provider: 's3' | 'webdav';
+        endpoint: string;
+        region: string;
+        bucket: string;
+        prefix: string;
+        accessKeyId: string;
+        secretAccessKey: string;
+        webdavUrl: string;
+        username: string;
+        password: string;
+        intervalHours: number;
+      };
+      status: {
+        lastRunAt: string | null;
+        lastStatus: 'ok' | 'error' | null;
+        lastFilename: string | null;
+        lastError: string | null;
+      };
+    }>('/api/system/offsite-backup');
+  },
+
+  async saveOffsiteBackup(patch: Record<string, unknown>) {
+    return requestJson<{ ok: boolean; encryptionEnabled: boolean; config: Record<string, unknown>; status: Record<string, unknown> }>(
+      '/api/system/offsite-backup',
+      { method: 'PUT', body: JSON.stringify(patch) }
+    );
+  },
+
+  async testOffsiteBackup() {
+    return requestJson<{ ok: boolean; statusCode: number | null; latencyMs: number; message: string }>(
+      '/api/system/offsite-backup/test',
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  async runOffsiteBackup() {
+    return requestJson<{ ok: boolean; filename: string; sizeBytes: number; latencyMs: number }>(
+      '/api/system/offsite-backup/run',
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+  },
+
+  async restoreDatabase(input: { backupFilename?: string; sqliteBase64?: string }) {
+    return requestJson<{ ok: boolean; restoredTables: number; safetyBackupFile: string | null; message: string }>(
+      '/api/system/database-restore',
+      { method: 'POST', body: JSON.stringify(input) }
+    );
+  },
+
   async getSystemDiagnostics(): Promise<SystemDiagnostics> {
     const raw = await requestJson<SystemDiagnosticsResponse>('/api/system/diagnostics');
     return {

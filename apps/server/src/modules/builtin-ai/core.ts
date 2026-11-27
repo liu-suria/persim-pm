@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { outbound, readSystemProxyConfig } from '../../utils/outbound.js';
+import { safeDecryptSecretValue } from '../../utils/secret-box.js';
 import { untrustedMaterial, untrustedPolicy } from '../prompts/untrusted.js';
 
 export interface BuiltinLlmConfig {
@@ -36,7 +37,7 @@ export function loadActiveLlmConfig(app: FastifyInstance, projectId: string): Bu
 
   for (const row of rows) {
     try {
-      const cfg = JSON.parse(row.config_json || '{}') as Record<string, unknown>;
+      const cfg = JSON.parse(safeDecryptSecretValue(row.config_json || '{}') || '{}') as Record<string, unknown>;
       const baseUrl = String(cfg.baseUrl ?? '').trim();
       const apiKey = String(cfg.apiKey ?? '').trim();
       const model = String(cfg.model ?? '').trim();

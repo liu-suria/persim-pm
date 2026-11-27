@@ -5,6 +5,7 @@ import { requestHost, requestOrigin, requestProto } from '../../utils/request-or
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
+import { encryptSecretValue } from '../../utils/secret-box.js';
 import {
   type AuditLogRow,
   BUILTIN_KNOWLEDGE_RULES,
@@ -125,7 +126,7 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
            SET provider = ?, name = ?, config_json = ?, enabled = ?, updated_at = ?
            WHERE id = ?`
         )
-        .run(kind, name, JSON.stringify(mergedConfig), enabled, ts, id);
+        .run(kind, name, encryptSecretValue(JSON.stringify(mergedConfig)), enabled, ts, id);
 
       logAudit(app.db, {
         projectId,
@@ -141,7 +142,7 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
           `INSERT INTO integrations (id, project_id, provider, name, config_json, enabled, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(id, projectId, kind, name, JSON.stringify(incomingConfig), enabled, ts);
+        .run(id, projectId, kind, name, encryptSecretValue(JSON.stringify(incomingConfig)), enabled, ts);
 
       logAudit(app.db, {
         projectId,

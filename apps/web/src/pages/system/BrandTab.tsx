@@ -221,11 +221,11 @@ export function BrandTab({
                 setProxyUrlInput(e.target.value);
                 setProxyTestResult(null);
               }}
-              placeholder="例如：http://127.0.0.1:7890 或 http://user:pass@proxy.example.com:7890"
+              placeholder="例如：http://127.0.0.1:7890 或 socks5://127.0.0.1:7891"
               className="w-full rounded-xl border border-line bg-canvas/50 focus:bg-white px-3 py-2 text-xs font-mono text-stone-900 focus:border-brand focus:outline-none"
             />
             <p className="text-[11px] text-stone-400">
-              支持 <code className="font-mono">http://</code> 与 <code className="font-mono">https://</code> 代理，账密自动脱敏保存；Docker 容器访问宿主机代理可使用 <code className="font-mono">http://host.docker.internal:端口</code>。
+              支持 <code className="font-mono">http://</code>、<code className="font-mono">https://</code> 与 <code className="font-mono">socks5://</code> 代理，账密自动脱敏并支持 AES-256 加密存储；Docker 访问宿主机可用 <code className="font-mono">http://host.docker.internal:端口</code>。
             </p>
           </div>
 
