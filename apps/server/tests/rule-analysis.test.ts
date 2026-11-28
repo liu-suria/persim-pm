@@ -42,6 +42,9 @@ test('rule analysis compares complete in-scope evidence and validates the model 
   assert.equal(answer.canConfirm, true);
   assert.ok(prompt.includes(base.content) && prompt.includes('本项目现行内容'));
   assert.ok(!prompt.includes('其他项目内容') && !prompt.includes('未生效项目内容'));
+  await analyzeRuleProposal(app, { ...proposal, content: '金额 < 500 的复核样例需要 A & B 两人签字。' });
+  assert.ok(prompt.includes('&lt; 500') && prompt.includes('A &amp; B'));
+  assert.ok(!prompt.includes('&amp;lt;'));
   const globalAnswer = await analyzeRuleProposal(app, globalProposal);
   assert.ok(globalAnswer.canConfirm && prompt.includes('本项目现行内容') && prompt.includes('其他项目内容'));
   const overlap = await analyzeRuleProposal(app, { ...globalProposal, content: '其他项目内容' });
@@ -50,6 +53,16 @@ test('rule analysis compares complete in-scope evidence and validates the model 
   const beforeMute = ruleProposalContext(app, globalProposal);
   app.db.prepare('INSERT INTO project_rule_overrides(project_id,rule_id,enabled) VALUES(?,?,0)').run(other, base.id);
   assert.notEqual(ruleProposalContext(app, globalProposal), beforeMute);
+  const restoring = { ...globalProposal, id: base.id, content: base.content, title: base.title };
+  app.db.prepare('UPDATE knowledge_rules SET enabled=0 WHERE id=?').run(base.id);
+  const beforeOverride = ruleProposalContext(app, restoring);
+  app.db.prepare('UPDATE project_rule_overrides SET enabled=1,content=? WHERE project_id=? AND rule_id=?')
+    .run('其他项目内容', other, base.id);
+  assert.notEqual(ruleProposalContext(app, restoring), beforeOverride);
+  const restoredOverlap = await analyzeRuleProposal(app, restoring);
+  assert.equal(restoredOverlap.verdict, 'revise');
+  assert.deepEqual(restoredOverlap.relatedRuleIds, ['sibling']);
+  app.db.prepare('UPDATE knowledge_rules SET enabled=1 WHERE id=?').run(base.id);
   assert.equal((await analyzeRuleProposal(app, { ...proposal, content: '  ' + base.content })).verdict, 'duplicate');
   assert.equal((await analyzeRuleProposal(app, { ...proposal, content: '长'.repeat(801) })).canConfirm, false);
   assert.equal((await analyzeRuleProposal(app, { ...proposal, title: '题'.repeat(121) })).canConfirm, false);

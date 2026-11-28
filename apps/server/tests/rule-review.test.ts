@@ -40,11 +40,15 @@ test('only the reviewed revision can enter work orders after explicit confirmati
   await call('PATCH', url, { content: '退款差异由当班财务签收。' });
   assert.equal((await confirm(url, first)).statusCode, 409);
   const stale = await analyze(url);
+  const global = await call('POST', rules, { content: '周结清单需附独立审计凭证。', scene: 'prd' });
+  const globalUrl = rules + '/' + global.json().rule.id;
+  const globalReview = await analyze(globalUrl);
   // Another approved rule changes the effective comparison set.
   const other = await call('POST', rules, { content: '凭票登记临时退款。', projectId: project, scene: 'prd' });
   const otherUrl = rules + '/' + other.json().rule.id;
   assert.equal((await confirm(otherUrl, await analyze(otherUrl))).statusCode, 200);
   assert.equal((await confirm(url, stale)).statusCode, 409);
+  assert.equal((await confirm(globalUrl, globalReview)).statusCode, 409);
   const approved = await analyze(url);
   assert.ok(!(await preview()).some(r => r.id === rule.id));
   assert.equal((await confirm(url, approved)).statusCode, 200);
