@@ -111,7 +111,7 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
   {
     id: 'task_prd_state', category: 'rule', scene: 'prd',
     title: '明确状态流转',
-    content: '写明谁能触发状态变化、前置条件、目标状态及失败时的反馈。多个条件共同决定结果时，逐项检查遗漏和冲突；用一次合法流转和一次被拒流转验证。'
+    content: '涉及状态变化时，写明触发人、前置条件、目标状态及失败时的反馈，用允许和被拒的操作各验证一次。多个条件共同决定结果时，逐项检查遗漏和冲突。'
   },
   {
     id: 'task_prd_scope', category: 'rule', scene: 'prd',
