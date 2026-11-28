@@ -24,13 +24,13 @@ export function readProjectRules(db: DatabaseSync, project: string, options: {
   ruleId?: string;
 } = {}): EffectiveRule[] {
   const where = ['r.enabled = 1', 'COALESCE(o.enabled, 1) = 1',
+    "(r.category <> 'skill' OR NOT EXISTS (SELECT 1 FROM skill_metadata m WHERE m.rule_id = r.id))",
     "(r.project_id = $project OR (r.project_id IS NULL AND r.scope = 'global'))"];
   const params: Record<string, string | null> = { $project: project };
   if (options.ruleId !== undefined) {
     where.push('r.id = $id');
     params.$id = options.ruleId;
   } else {
-    where.push("(r.category <> 'skill' OR NOT EXISTS (SELECT 1 FROM skill_metadata m WHERE m.rule_id = r.id))");
     where.push('(r.task_stage IS NULL OR r.task_stage = $scene)');
     params.$scene = options.scene ?? null;
   }
@@ -57,16 +57,6 @@ export function previewTaskRules(db: DatabaseSync, project: string, scene: TaskR
     id: r.id, title: r.title, content: r.content, scope: r.scope, scene: r.task_stage,
     builtin: isBuiltinKnowledgeRule(r.id), overridden: Boolean(r.overridden),
   })) };
-}
-
-/** Installed methods stay discoverable without loading their Markdown into every work order. */
-export function findInstalledSkills(db: DatabaseSync, project: string, query: string) {
-  return db.prepare(`SELECT r.id, r.title, m.slug, m.trigger_stage AS stage FROM skill_metadata m
-    JOIN knowledge_rules r ON r.id = m.rule_id
-    WHERE r.enabled = 1 AND r.category = 'skill'
-      AND (r.project_id = ? OR (r.project_id IS NULL AND r.scope = 'global'))
-      AND (instr(lower(m.slug),lower(?)) > 0 OR instr(lower(r.title),lower(?)) > 0)
-    ORDER BY m.slug LIMIT 30`).all(project, query, query);
 }
 
 export function projectGuardHints(db: DatabaseSync, projectId: string) {

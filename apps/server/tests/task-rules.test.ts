@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { TASK_RULE_SCENES, resolveTaskRuleScene } from '@persim/shared';
-import { ensurePersimV1Baseline } from '../src/db/v1-extensions.js';
 import test from 'node:test';
 import type { HTTPMethods } from 'fastify';
 import { createApp } from '../src/app.js';
@@ -53,12 +52,12 @@ test('all Agent handoffs use the same work order contract, project overrides and
   assert.equal(relay.governance.ruleStage, 'release');
   assert.equal(relay.governance.recommendation, undefined);
   assert.match(briefs[0].fullBrief, /仅能对话时/);
-  assert.doesNotMatch(briefs[0].fullBrief, /ADMIN_TABLE_AND_FILTER/);
+  assert.doesNotMatch(briefs[0].fullBrief, /task_prototype_table_filters/);
   for (const instruction of relay.governance.instructions) assert.ok(briefs[0].fullBrief.includes(instruction));
   assert.ok(relay.knowledgeRules.some((r: { id: string }) => r.id === rule.id));
   assert.ok(!ids([...relay.knowledgeRules, ...relay.ruleIndex]).includes(old.ruleId));
-  assert.equal(tool('get_project_specs', { projectId: project, skillQuery: 'legacy-method' }).skills[0].id, old.ruleId);
-  assert.match(tool('get_project_specs', { projectId: project, ruleId: old.ruleId }).rule.content, /archived-method-body/);
+  const excluded = executeProductTool(app.db, 'get_project_specs', { projectId: project, ruleId: old.ruleId }, { actor: 'owner', source: 'session' }, '');
+  assert.equal(excluded.isError, true);
   const long = '保留完整的项目验收边界。'.repeat(40) + '尾部可离线核验';
   await call('PUT', override, { enabled: true, content: long });
   for (let i = 0; i < 17; i++) await call('POST', '/api/knowledge/rules', {
@@ -98,18 +97,4 @@ test('method matches follow the active task and disregard archived goal boilerpl
   assert.equal(resolveTaskRuleScene('product', 'delivery', 'prd', '制作交互原型'), 'prd');
   assert.equal(resolveTaskRuleScene('quick_fix', 'delivery', 'self_check'), 'review');
   assert.equal(resolveTaskRuleScene('iteration', 'discovery', 'clarify', '了解商户为何弃单\n\n【已上传参考资料】\n发布说明'), 'discovery');
-});
-
-test('pilot scene migration preserves historical references and leaves the broader stages writable', async t => {
-  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
-  t.after(() => app.close());
-  for (const table of ['work_orders', 'knowledge_rules']) {
-    app.db.exec(`ALTER TABLE ${table} DROP COLUMN task_stage;
-      ALTER TABLE ${table} ADD COLUMN rule_scene TEXT CHECK (rule_scene IN ('prd','prototype','release'))`);
-  }
-  app.db.prepare("UPDATE knowledge_rules SET rule_scene='release' WHERE id='task_release_evidence'").run();
-  ensurePersimV1Baseline(app.db);
-  ensurePersimV1Baseline(app.db);
-  assert.equal(app.db.prepare("SELECT task_stage FROM knowledge_rules WHERE id='task_release_evidence'").get()?.task_stage, 'release');
-  app.db.prepare("UPDATE knowledge_rules SET task_stage='learn' WHERE id='task_release_evidence'").run();
 });

@@ -296,19 +296,7 @@ export function verifyPersimDatabaseBeforeWrite(dbPath: string): void {
 export function ensurePersimV1Baseline(db: DatabaseSync): void {
   db.exec(V1_EXTENSION_DDL);
   for (const table of ['knowledge_rules', 'work_orders']) {
-    if (hasColumn(db, table, 'task_stage')) continue;
-    db.exec('SAVEPOINT upgrade_task_stage');
-    try {
-      db.exec(`ALTER TABLE ${table} ADD COLUMN task_stage TEXT`);
-      if (hasColumn(db, table, 'rule_scene')) {
-        db.exec(`UPDATE ${table} SET task_stage = rule_scene WHERE rule_scene IS NOT NULL`);
-        db.exec(`ALTER TABLE ${table} DROP COLUMN rule_scene`);
-      }
-      db.exec('RELEASE upgrade_task_stage');
-    } catch (error) {
-      db.exec('ROLLBACK TO upgrade_task_stage; RELEASE upgrade_task_stage');
-      throw error;
-    }
+    if (!hasColumn(db, table, 'task_stage')) db.exec(`ALTER TABLE ${table} ADD COLUMN task_stage TEXT`);
   }
   db.exec(`CREATE TABLE IF NOT EXISTS project_rule_overrides (
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

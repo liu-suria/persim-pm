@@ -1,4 +1,4 @@
-import { findInstalledSkills, previewTaskRules, readProjectRules } from '../../knowledge/task-rules.js';
+import { previewTaskRules, readProjectRules } from '../../knowledge/task-rules.js';
 import { isTaskRuleScene } from '@persim/shared';
 import { specInScope } from '../../dev-collab/content-scope.js';
 import { listProjectSpecs } from '../../../db/project-specs.js';
@@ -318,10 +318,6 @@ export function handleGetProjectSpecs(
     if (!rule) return toolResult({ error: 'Rule not found in project' }, true);
     const { id, title, content, category, version, scope } = rule;
     return toolResult({ projectId: project.id, rule: { id, title, content, category, version, scope } });
-  }
-  if (args.skillQuery !== undefined) {
-    if (typeof args.skillQuery !== 'string') return toolResult({ error: 'skillQuery must be text' }, true);
-    return toolResult({ projectId: project.id, skills: findInstalledSkills(db, project.id, args.skillQuery.trim()) });
   }
   if (args.ruleScene !== undefined) {
     if (!isTaskRuleScene(args.ruleScene)) return toolResult({ error: 'Unknown rule scene' }, true);

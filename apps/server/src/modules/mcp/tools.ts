@@ -346,7 +346,6 @@ export const PRODUCT_TOOLS = [
       properties: {
         projectId: { type: 'string' },
         endpointId: { type: 'string', description: 'Optional endpoint ID to include its AppShell contract and pinned golden pages.' },
-        skillQuery: { type: 'string', description: 'Find up to 30 installed methods by title or slug, then read one by ruleId.' },
         ruleScene: { type: 'string', enum: Object.keys(TASK_RULE_SCENES), description: 'Read rules that apply to this task.' },
         ruleId: { type: 'string', description: 'Return the full text and version of this enabled project or global rule.' }
       },

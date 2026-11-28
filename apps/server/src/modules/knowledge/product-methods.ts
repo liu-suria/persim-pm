@@ -8,10 +8,10 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
   content: string;
 }> = [
   {
-    id: 'knw_builtin_v271_page_granularity',
+    id: 'task_prototype_page_granularity',
     category: 'rule',
     scene: 'prototype',
-    title: '路由级页面粒度、移动端页内多态与纯文案禁建页规范（v2.7.1）',
+    title: '路由级页面粒度、移动端页内多态与纯文案禁建页规范',
     content: [
       '1. **1 路由 = 1 唯一页面编号**：每个独立业务路由对应唯一页面编号（`<端前缀>-<三位号>-vN`），严禁将同一路由页的不同状态拆分成多个页面编号。',
       '2. **移动端页内多态（`entries`）**：正常态、空态、加载/审核中、底部弹层、确认弹窗等同路由视觉状态统一收敛在当前页面的 `entries` 多屏状态清单中切换。',
@@ -19,27 +19,27 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
     ].join('\n')
   },
   {
-    id: 'knw_builtin_v271_endpoint_delivery',
+    id: 'task_prototype_endpoint_delivery',
     category: 'rule',
     scene: 'prototype',
-    title: '双端差异化交付规范：管理后台字段弹窗优先 vs 移动端流转闭环（v2.7.1）',
+    title: '双端差异化交付规范：管理后台字段弹窗优先 vs 移动端流转闭环',
     content: [
       '1. **管理后台（Desktop Admin）**：按 `menuPath`（`一级菜单/二级菜单`）树状归档列表页、详情页、新增/编辑页与弹窗汇总，**免维护跨页来去跳转流转连线**，聚焦把筛选分层、字段字典规则、操作权限与弹窗/校验文案写透在 `specMd` 中。',
       '2. **移动端（App / 小程序 / H5）**：按端配置的内容视口制作路由页 + 页内多态 `entries` + 需求作用域内的 `data-page-code` 跨页流转连线交付；涉及登录、收银台、个人中心等存量公共页时通过 `link_requirement_context_pages` 挂载「存量复用 · 无需开发」，严禁重复造页。'
     ].join('\n')
   },
   {
-    id: 'knw_builtin_v271_dual_doc_modes',
+    id: 'task_prd_document_mode',
     category: 'rule',
     scene: 'prd',
-    title: '双轨需求文档模式（prd 完整规格 vs quick_spec 轻量变更单）规范（v2.7.1）',
+    title: '双轨需求文档模式（prd 完整规格 vs quick_spec 轻量变更单）规范',
     content: [
       '1. **`prd` 模式（完整需求规格）**：适用于 0→1 新模块或复杂跨端流程改造，交付结构化需求级唯一 PRD Markdown + 路由原型 + 页面旁注 `specMd`。',
       '2. **`quick_spec` 模式（轻量变更单）**：适用于加筛选项、改文案、加弹窗或局部字段调整，免写重型长篇 PRD，直接将全部变更点、校验文案、计算精度与未变更声明精确落入目标页面的 `specMd` 五件套中。'
     ].join('\n')
   },
   {
-    id: 'ADMIN_TABLE_AND_FILTER',
+    id: 'task_prototype_table_filters',
     category: 'rule',
     scene: 'prototype',
     title: '后台列表顶部筛选区：默认展示 vs 更多条件原地展开规范',

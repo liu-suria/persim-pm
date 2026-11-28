@@ -94,10 +94,10 @@ it('retries a failed remote copy without creating another backup', t => {
 it('keeps edited global rules and their history when seeding a project', async t => {
   const app = await createApp({dbPath:join(root(t),'db'),requireAuth:true,seedDemo:false});
   try {
-    app.db.exec("UPDATE knowledge_rules SET enabled=0,content='custom' WHERE id='ADMIN_TABLE_AND_FILTER'");
-    app.db.exec("INSERT INTO rule_versions(id,rule_id,version,title,content,category,created_at) VALUES('history','ADMIN_TABLE_AND_FILTER',1,'old','old','rule','t')");
+    app.db.exec("UPDATE knowledge_rules SET enabled=0,content='custom' WHERE id='task_prototype_table_filters'");
+    app.db.exec("INSERT INTO rule_versions(id,rule_id,version,title,content,category,created_at) VALUES('history','task_prototype_table_filters',1,'old','old','rule','t')");
     assert.ok(seedDemoIfEmpty(app.db));
-    assert.equal(app.db.prepare("SELECT content FROM knowledge_rules WHERE id='ADMIN_TABLE_AND_FILTER'").get()?.content,'custom');
+    assert.equal(app.db.prepare("SELECT content FROM knowledge_rules WHERE id='task_prototype_table_filters'").get()?.content,'custom');
     assert.ok(app.db.prepare("SELECT 1 FROM rule_versions WHERE id='history'").get());
   } finally { await app.close(); }
 });
