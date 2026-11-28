@@ -55,7 +55,7 @@ test.describe('workbench flows', () => {
   });
 });
 
-test('a project rule appears in the work order scene selected by its author', async ({ page, request }) => {
+test('a project rule is matched automatically from the work order objective', async ({ page, request }) => {
   const { projects } = await (await request.get('/api/projects')).json();
   const project = projects.find((p: { slug: string }) => p.slug === SLUG);
   const requirement = '发布说明给出客服查询入口';
@@ -71,12 +71,10 @@ test('a project rule appears in the work order scene selected by its author', as
   await page.getByRole('button', { name: '新建协作工单' }).first().click();
   await page.getByText('本次生效规则', { exact: false }).first().click();
   const preview = page.locator('details').filter({ has: page.locator('summary', { hasText: '本次生效规则' }) });
-  await expect(preview).toContainText('明确状态流转');
+  await expect(preview).toContainText('用事实定义用户问题');
   await expect(preview).not.toContainText(requirement);
-  await page.getByLabel('适用场景').selectOption('release');
-  if (!(await preview.locator('summary').evaluate(el => el.parentElement!.hasAttribute('open')))) {
-    await preview.locator('summary').click();
-  }
+  await expect(page.getByLabel('适用场景')).toHaveCount(0);
+  await page.locator('form textarea').first().fill('为客户整理本次版本的发布说明');
   await expect(preview).toContainText(requirement);
   await expect(preview).not.toContainText('明确状态流转');
 });

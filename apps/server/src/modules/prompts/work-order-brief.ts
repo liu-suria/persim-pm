@@ -1,4 +1,4 @@
-import { resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
+import { TASK_RULE_SCENES, resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import { readProjectRules, coveredByGuard, projectGuardHints } from '../knowledge/task-rules.js';
 import { listProjectSpecs } from '../../db/project-specs.js';
 import { workbenchStandardsForAgents } from '../workbench-standards/standards.js';
@@ -6,8 +6,8 @@ import { untrustedMaterial, untrustedPolicy } from './untrusted.js';
 /** Work-order brief assembly: picks the prompt roles, knowledge rules and project specs an AI agent gets for a work order. */
 import { specInScope, pageInScope, type AgentContentScope } from '../dev-collab/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
-import type { ModelPersonaDialect, ModelPersonaRecommendation, RiskFlagKey } from '@persim/shared';
-import { buildWorkOrderExecutionHeader, loadAskFirstPolicy, recommendModelPersona } from '../ai-governance/model-dialects.js';
+import type { ModelPersonaDialect, RiskFlagKey } from '@persim/shared';
+import { buildWorkOrderExecutionHeader, loadAskFirstPolicy } from '../ai-governance/model-dialects.js';
 import { activeProjectRiskFlags, projectRiskFlagMeta } from '../ai-governance/risk-flags.js';
 import { computeWorkOrderSiblingChecklist, formatSiblingChecklistMarkdown } from '../ai-governance/sibling-impact.js';
 import { loadWorkOrderRelatedAnnotations } from '../annotations/routes.js';
@@ -106,7 +106,6 @@ export interface AssembledWorkOrderBrief {
     currentTaskName: string;
     nextActionLabel: string;
     dialect?: ModelPersonaDialect;
-    recommendation?: ModelPersonaRecommendation;
     riskFlags?: RiskFlagKey[];
     reworkCount?: number;
     guardSlimmedRuleCount?: number;
@@ -152,6 +151,9 @@ export interface SelectedContextKnowledgeRules {
   ruleIndex: ContextKnowledgeRuleIndexItem[];
   totalEnabledCount: number;
   guardSlimmedCount?: number;
+  stage: TaskRuleScene;
+  guardNotes: string[];
+  offlineRules: Array<{ id: string; title: string; content: string }>;
 }
 
 /**
@@ -218,46 +220,25 @@ export function selectContextKnowledgeRules(
     projectId: string;
     workflowType?: string | null;
     phase?: WorkOrderPhase | string | null;
+    taskId?: string | null;
+    goal?: string;
     maxFullRules?: number;
     scene?: TaskRuleScene | null;
   }
 ): SelectedContextKnowledgeRules {
   const maxFullRules = Math.max(1, options.maxFullRules ?? 16);
-  const scene = options.scene ?? resolveTaskRuleScene(options.workflowType, options.phase);
+  const scene = options.scene ?? resolveTaskRuleScene(options.workflowType, options.phase, options.taskId, options.goal);
   const rawRows = readProjectRules(db, options.projectId, { scene });
   const slimmedRows = rawRows.filter(coveredByGuard);
-  const allRows = rawRows.filter(r => !slimmedRows.includes(r));
-
-  const wf = String(options.workflowType ?? '').trim().toLowerCase();
-  const phase = String(options.phase ?? '').trim().toLowerCase();
-
-  const scoreGlobalRule = (r: { category: string; title: string; content: string }): number => {
-    const haystack = `${r.title} ${r.content}`.toLowerCase();
-    let score = r.category === 'rule' ? 2 : r.category === 'skill' ? 1 : 0;
-    if (phase === 'delivery' || wf === 'prototype' || wf === 'quick_fix' || wf === 'rework') {
-      if (/(筛选|原型|ui-|html|视口|字段|金额|脱敏|抽屉|filter|lint|badge|table)/.test(haystack)) {
-        score += 4;
-      }
-    }
-    if (phase === 'discovery' || wf === 'prd' || wf === 'product' || wf === 'iteration') {
-      if (/(prd|需求|验收|ac|范围|状态|字段|规则|流程)/.test(haystack)) {
-        score += 3;
-      }
-    }
-    return score;
-  };
-
-  const projectRows = allRows.filter(r => r.scope === 'project');
-  const globalRows = allRows
-    .filter(r => r.scope !== 'project')
-    .map((row, idx) => ({ row, idx, score: scoreGlobalRule(row) }))
-    .sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx))
-    .map(item => item.row);
-
-  const ordered = [...projectRows, ...globalRows];
+  // readProjectRules orders project rules first, followed by stage-specific and general rules.
+  const ordered = rawRows.filter(r => !coveredByGuard(r));
   const fullSlice = ordered.slice(0, maxFullRules);
   const restSlice = ordered.slice(maxFullRules);
 
+  const guardIndex = slimmedRows.map(r => ({
+    id: r.id, scope: r.scope, category: r.category,
+    title: `${r.title} [🛡️已由机械守卫 ${r.enforced_guard_code} 检查 ${r.target_type}，严重度 ${r.severity}]`
+  }));
   return {
     rules: fullSlice.map(r => ({
       id: r.id,
@@ -274,13 +255,11 @@ export function selectContextKnowledgeRules(
         category: r.category,
         title: r.title
       })),
-      ...slimmedRows.map(r => ({
-        id: r.id,
-        scope: r.scope,
-        category: r.category,
-        title: `${r.title} [🛡️已由机械守卫 ${r.enforced_guard_code} 检查 ${r.target_type}，严重度 ${r.severity}]`
-      }))
+      ...guardIndex
     ],
+    guardNotes: guardIndex.map(r => r.title),
+    stage: scene,
+    offlineRules: ordered.map(({ id, title, content }) => ({ id, title, content })),
     totalEnabledCount: rawRows.length,
     guardSlimmedCount: slimmedRows.length
   };
@@ -305,6 +284,7 @@ export function assembleWorkOrderBrief(
     | undefined;
 
   const pipeline = ensureWorkOrderPipeline(db, wo);
+  const progress = describePipelineProgress(pipeline, wo.status);
   const openAnnotations = loadWorkOrderRelatedAnnotations(db, wo, { onlyOpen: true, access: options?.access });
 
   // 1. Matching enabled prompt_templates via unified role resolver
@@ -357,7 +337,9 @@ export function assembleWorkOrderBrief(
     projectId: wo.project_id,
     workflowType: wo.workflow_type,
     phase: pipeline.phase,
-    scene: wo.rule_scene,
+    scene: wo.task_stage,
+    taskId: progress.currentTask?.id,
+    goal: wo.goal || wo.title,
     maxFullRules: 16
   });
 
@@ -431,18 +413,25 @@ export function assembleWorkOrderBrief(
     endpoint_name: string | null;
   }>).filter(p => !options?.access?.allowedRequirementIds || options.access.allowedRequirementIds.has(p.requirement_id));
 
-  const normalizedWorkflow = String(wo.workflow_type ?? '').trim().toLowerCase();
-  const showDeliveryIronRules = [
-    'prototype',
-    'rework',
-    'prd',
-    'product',
-    'iteration',
-    'quick_fix'
-  ].includes(normalizedWorkflow);
+  const showDeliveryIronRules = selectedRules.stage === 'prototype';
 
   // Assemble concise, high-signal Markdown brief
-  const sections: string[] = [untrustedPolicy, editDraftGuidance, '范围确认工具 confirm_work_order_scope 的 ownerConfirmation 须转录负责人明确同意制作的答复。'];
+  const task = progress.currentTask;
+  const scope = pipeline.scope;
+  const contract = [
+    '# 工单执行简报',
+    `当前产品阶段 · ${TASK_RULE_SCENES[selectedRules.stage]}`,
+    `工单目标 · ${untrustedMaterial(wo.goal || wo.title)}`,
+    `当前任务 · ${progress.currentTaskName}`,
+    `预期交付 · ${untrustedMaterial(scope.deliverables?.length ? scope.deliverables.join('；') : task?.deliverable || progress.nextActionLabel)}`,
+    scope.inScope && `范围内 · ${untrustedMaterial(scope.inScope)}`,
+    scope.outOfScope && `范围外 · ${untrustedMaterial(scope.outOfScope)}`,
+    scope.acceptance?.length && `已约定的验收条件 · ${untrustedMaterial(scope.acceptance.join('；'))}`,
+    scope.openQuestions?.length && `尚待确认 · ${untrustedMaterial(scope.openQuestions.join('；'))}`,
+    '交付时列出产物、逐项核验的证据、未验证项和需要负责人决定的问题。',
+    '接入工作台时按实时权限读取进度和保存。仅能对话时，直接输出可审阅的交付物与核验步骤，标明哪些动作仍待在平台执行。',
+  ].filter(Boolean).join('\n');
+  const sections: string[] = [untrustedPolicy, contract, editDraftGuidance, '范围确认工具 confirm_work_order_scope 的 ownerConfirmation 须转录负责人明确同意制作的答复。'];
 
   const woExt = wo as WorkOrderRow & {
     model_persona?: string;
@@ -459,23 +448,6 @@ export function assembleWorkOrderBrief(
       : ((woExt.model_persona as ModelPersonaDialect) || 'auto');
   const styleProbeMode = Boolean(woExt.style_probe_mode);
   const reworkCount = Number(woExt.rework_count ?? 0);
-  let reqPageCount = wo.page_id ? 1 : 0;
-  if (reqRow?.id) {
-    const cntRow = db
-      .prepare('SELECT COUNT(*) AS c FROM pages WHERE requirement_id = ? AND deleted_at IS NULL')
-      .get(reqRow.id) as { c: number } | undefined;
-    reqPageCount = Number(cntRow?.c ?? 0);
-  }
-  const recommendation = recommendModelPersona({
-    workflowType: wo.workflow_type,
-    phase: pipeline.phase,
-    title: wo.title,
-    goal: wo.goal,
-    riskFlags: effectiveRiskFlags,
-    pageCount: reqPageCount,
-    styleProbeMode,
-    riskMeta
-  });
   const askFirstPolicy = loadAskFirstPolicy(db, wo.project_id);
   const executionHeader = buildWorkOrderExecutionHeader({
     policy: askFirstPolicy,
@@ -505,7 +477,6 @@ export function assembleWorkOrderBrief(
       `- **Work Order ID**: \`${wo.id}\``,
       `- **Project**: ${project ? `${project.name} (\`${project.slug}\`)` : wo.project_id}`,
       `- **Workflow**: \`${wo.workflow_type}\` (lane: \`${pipeline.lane}\`) | **Status**: \`${wo.status}\` | **Priority**: \`${wo.priority}\``,
-      wo.goal ? `- **Goal**: ${untrustedMaterial(wo.goal)}` : '',
       showDeliveryIronRules
         ? [
             '',
@@ -773,20 +744,11 @@ export function assembleWorkOrderBrief(
   }
 
   if (selectedRules.totalEnabledCount > 0) {
-    const ruleLines = [
-      `## 3. Active Knowledge Rules · 全文用 get_project_specs(projectId, ruleId) 读取 (${selectedRules.rules.length}/${selectedRules.totalEnabledCount})`
-    ];
-    for (const r of selectedRules.rules) {
-      ruleLines.push(`- **[${r.scope}/${r.category}] ${r.title}** (${r.id}): ${r.summary}${r.truncated ? '（摘要，执行前按 ruleId 读取全文）' : ''}`);
+    const ruleLines = ['## 3. Active Knowledge Rules · 本工单适用规则'];
+    for (const rule of selectedRules.offlineRules) {
+      ruleLines.push(`- **${rule.title}** (${rule.id})\n${rule.content}`);
     }
-    if (selectedRules.ruleIndex.length > 0) {
-      ruleLines.push(
-        `- **其余已启用规则索引 (${selectedRules.ruleIndex.length} 条)**：${selectedRules.ruleIndex
-          .map(r => `[${r.scope}/${r.category}] ${r.title} (\`${r.id}\`)`)
-          .join('；')}`
-      );
-    }
-    ruleLines.push('按需查找已安装方法：get_project_specs(projectId, skillQuery)，再按 ruleId 读取正文。');
+    ruleLines.push(...selectedRules.guardNotes.map(title => `- ${title}`));
     sections.push(ruleLines.join('\n'));
   }
 
@@ -828,8 +790,8 @@ export function assembleWorkOrderBrief(
     sections.push(untrustedMaterial(annLines.join('\n')));
   }
 
-  const progress = describePipelineProgress(pipeline, wo.status);
   const origin = resolveWorkbenchOrigin(db, options?.origin);
+  sections.push(`## 平台接力\n有 MCP 连接时从 ${origin}/mcp 调用 get_work_order_relay(workOrderId="${wo.id}")，核对最新进度后操作。`);
   const projectName = project?.name || wo.project_id;
   const reqLine = reqRow
     ? `requirementId=${reqRow.id} (${reqRow.code} · ${untrustedMaterial(reqRow.title)})`
@@ -876,7 +838,7 @@ export function assembleWorkOrderBrief(
       ].join('\n');
 
   const relayWithRules = [
-    untrustedPolicy, editDraftGuidance, relayPrompt,
+    untrustedPolicy, contract, editDraftGuidance, relayPrompt,
     '从 get_work_order_relay 的 governance、knowledgeRules 和 ruleIndex 读取当前工单的执行约定、检查与适用规则。'
   ].join('\n');
 
@@ -901,7 +863,6 @@ export function assembleWorkOrderBrief(
       currentTaskName: progress.currentTaskName,
       nextActionLabel: progress.nextActionLabel,
       dialect: effectiveDialect,
-      recommendation,
       riskFlags: effectiveRiskFlags,
       reworkCount,
       guardSlimmedRuleCount: selectedRules.guardSlimmedCount ?? 0

@@ -97,25 +97,13 @@ test('v1.0.2: Endpoint consistency (AppShell + Golden Pages + Lint + MCP scope)'
   }
 });
 
-test('v1.0.2: Unified Skills catalog, built-in L1 install & SKILL.md importer (single source of truth)', async () => {
+test('v1.0.2: retired catalog routes and compatibility of existing import contracts', async () => {
   const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
   try {
-    const catRes = await app.inject({ method: 'GET', url: '/api/skills/catalog' });
-    assert.equal(catRes.statusCode, 200);
-    const cat = catRes.json();
-    assert.equal(cat.catalogCount, 220);
-    assert.ok(cat.bundledCount >= 14);
-
-    // Install bundled L1 skill
-    const instRes = await app.inject({ method: 'POST', url: '/api/skills/pm-critic/install-builtin', payload: {} });
-    assert.equal(instRes.statusCode, 200);
-    const inst = instRes.json();
-    assert.equal(inst.slug, 'pm-critic');
-
-    // Batch install all bundled MIT L1 skills
-    const batchRes = await app.inject({ method: 'POST', url: '/api/skills/install-all-builtin', payload: {} });
-    assert.equal(batchRes.statusCode, 200);
-    assert.equal(batchRes.json().count, cat.bundledCount);
+    for (const [method, url] of [
+      ['GET', '/api/skills/catalog'], ['POST','/api/skills/pm-critic/install-builtin'],
+      ['POST','/api/skills/install-all-builtin'], ['POST','/api/skills/batch-install-remote'],
+    ] as const) assert.equal((await app.inject({ method, url })).statusCode, 404);
 
     // SSRF guard: non-GitHub URLs must be rejected with 400
     const ssrfRes = await app.inject({
@@ -124,15 +112,6 @@ test('v1.0.2: Unified Skills catalog, built-in L1 install & SKILL.md importer (s
       payload: { url: 'http://127.0.0.1:4200/api/health' },
     });
     assert.equal(ssrfRes.statusCode, 400);
-
-    // Verify single source of truth in knowledge_rules + skill_metadata
-    const rule = app.db.prepare('SELECT id, category, enabled FROM knowledge_rules WHERE id = ?').get(inst.ruleId) as {
-      id: string;
-      category: string;
-      enabled: number;
-    };
-    assert.equal(rule.category, 'skill');
-    assert.equal(rule.enabled, 1);
 
     // Import custom SKILL.md
     const md = `---\nname: custom-check\ndescription: Custom checklist\nstage: review\nlicense: MIT\ntags: qa, checklist\n---\n\n# Custom Check\n\nCheck edge cases.`;
@@ -162,15 +141,6 @@ test('v1.0.2: Unified Skills catalog, built-in L1 install & SKILL.md importer (s
       payload: { items: [{ rawUrl: 'https://evil.example.com/SKILL.md', slug: 'evil' }] },
     });
     assert.equal(badRepoBatch.statusCode, 400);
-
-    // v1.0.6: batch-install-remote preserves already-installed bundled skills
-    const batchRemoteRes = await app.inject({
-      method: 'POST',
-      url: '/api/skills/batch-install-remote',
-      payload: { slugs: ['pm-critic'], preserveExisting: true },
-    });
-    assert.equal(batchRemoteRes.statusCode, 200);
-    assert.equal(batchRemoteRes.json().skippedCount, 1);
 
     // v1.0.6: import-zip with stored ZIP (valid CRC-32) containing 2 valid SKILL.md + 1 path traversal entry
     const crc32 = (buf: Buffer): number => {

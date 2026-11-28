@@ -9,10 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
-  FilePlus2,
   FileText,
-  FolderSync,
-  GitBranch,
   Image as ImageIcon,
   Layers,
   Loader2,
@@ -27,9 +24,8 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { RuleSceneSelect } from '../skills/RuleScopeControls';
 import { WorkOrderRulePreview } from './WorkOrderRulePreview';
-import { resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
+import { resolveTaskRuleScene } from '@persim/shared';
 import type { EndpointItem, PageItem, RequirementItem } from '@persim/shared';
 import { api, type WorkOrderAttachmentItem, type WorkOrderItem } from '../../lib/api';
 import { deriveWorkOrderTitle } from './constants';
@@ -62,12 +58,6 @@ const EXAMPLE_IDEAS = [
   '做一个企业采购申请与预算超支预警审批台',
 ];
 
-const AGENT_FOCUS_OPTIONS = [
-  { id: 'clarify', label: '先提出 3~5 个针对性业务追问，确认定义后再出稿' },
-  { id: 'relation', label: '生成前先检索项目已有需求与页面关联关系（复用/跳转入口）' },
-  { id: 'benchmark', label: '联网对标行业成熟产品方案' },
-];
-
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -88,7 +78,6 @@ export function CreateWorkOrderModal({
   onClose,
   onCreated,
 }: CreateWorkOrderModalProps) {
-  const [ruleScene, setRuleScene] = useState<TaskRuleScene | ''>('');
   const [step, setStep] = useState<1 | 2>(1);
   const [scene, setScene] = useState<CollabScene>(defaultRequirementId ? 'existing' : 'new');
   const [existingMode, setExistingMode] = useState<ExistingModifyMode>('refactor');
@@ -131,7 +120,6 @@ export function CreateWorkOrderModal({
 
   // Goal, discipline, title, priority
   const [goal, setGoal] = useState('');
-  const [focusIds, setFocusIds] = useState<string[]>(['clarify', 'relation', 'benchmark']);
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<'p0' | 'p1' | 'p2'>('p1');
 
@@ -146,7 +134,6 @@ export function CreateWorkOrderModal({
   useEffect(() => {
     if (open) {
       setStep(1);
-      setRuleScene('');
       setError(null);
       setCreatedOrder(null);
       setRelayPrompt('');
@@ -178,7 +165,6 @@ export function CreateWorkOrderModal({
       setGoal('');
       setTitle('');
       setPriority('p1');
-      setFocusIds(['clarify', 'relation', 'benchmark']);
       setRefSectionOpen(false);
       setRefSearch('');
     }
@@ -206,9 +192,6 @@ export function CreateWorkOrderModal({
     );
   };
 
-  const toggleFocus = (id: string) => {
-    setFocusIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
 
   const toggleRefRequirement = (reqId: string) => {
     setLinkedRequirementIds((prev) => {
@@ -336,7 +319,6 @@ export function CreateWorkOrderModal({
       const scopeLabels = TIDY_SCOPE_OPTIONS.filter((o) => tidyScopes.includes(o.id)).map((o) => o.label);
       const res = await api.polishWorkOrderPrompt(projectId, {
         scene: effectiveScene,
-        ruleScene: ruleScene || null,
         goal: rawGoal,
         requirementId: scene === 'existing' ? targetReqId || undefined : undefined,
         newReqTitle: scene === 'new' ? newReqTitle.trim() || undefined : undefined,
@@ -404,39 +386,6 @@ export function CreateWorkOrderModal({
     const requirementMode: 'new' | 'existing' | 'none' =
       scene === 'new' ? 'new' : scene === 'existing' ? 'existing' : 'none';
 
-    const isQuickFix = scene === 'existing' && existingMode === 'quick_fix';
-    const focusLines =
-      isQuickFix || scene === 'project_tidy'
-        ? []
-        : AGENT_FOCUS_OPTIONS.filter((opt) => focusIds.includes(opt.id)).map((opt) => `- ${opt.label}`);
-
-    const disciplineBlock =
-      scene === 'new'
-        ? [
-            '【Agent 执行纪律（新建需求流程）】',
-            '1. 请勿直接套用模板草率出稿！先读取项目规范与上传的参考附件，围绕上述想法提出 3~5 个针对性追问，确认细节并留档。',
-            '2. 细节对齐后，输出结构化需求定义并调用 confirm_work_order_scope 锁定定义。',
-            '3. 生成成果前，主动检索项目已有需求、现行页面目录与流转泳道，明确复用页面、外部入口与条件跳转关系，再生成原型与唯一 PRD。',
-          ]
-        : scene === 'existing' && existingMode === 'refactor'
-          ? [
-              '【Agent 执行纪律（需求重构 / 方向变更）】',
-              '1. 先读取目标需求的既有 PRD、现行页面与流转泳道（以及本单参考附件），梳理重构范围与影响面。',
-              '2. 如变更方向存在边界不清处，先简要追问确认并留档，锁定定义后再更新目标需求的页面与 PRD（严禁误改只读参考需求）。',
-            ]
-          : scene === 'existing' && existingMode === 'quick_fix'
-            ? [
-                '【Agent 执行纪律（⚡ 极速修补 · 2 步直出）】',
-                '1. 跳过冗长追问，直接读取目标需求与勾选页面的现状，按上述修补要求精准修改原型与 PRD 对应片段。',
-                '2. 完成后自检无回归并直接提交验收。',
-              ]
-            : [
-                '【Agent 执行纪律（项目整理 · 项目内部整理师）】',
-                ...(tidyScopeLabels.length > 0 ? [`本次整理范围：${tidyScopeLabels.join('、')}`] : []),
-                '1. 本单不新建业务需求，专注盘点与校准当前项目的现行资产（品牌定位/简介、现行页面目录与多状态合并、页面流转泳道与外部入口、公共规则与术语）。',
-                '2. 整理完成后输出清晰的《项目整理核查报告》，确保后续新建/修改需求时能够精准命中复用页面与关键跳转关系。',
-              ];
-
     const attachmentBlock =
       attachments.length > 0
         ? [
@@ -454,8 +403,7 @@ export function CreateWorkOrderModal({
     const assembledGoal = [
       rawGoal || (scene === 'project_tidy' ? `执行项目整理：${tidyScopeLabels.join('、')}` : computedTitle),
       ...attachmentBlock,
-      ...(disciplineBlock.length > 0 ? ['', ...disciplineBlock] : []),
-      ...(focusLines.length > 0 ? ['', '【本次重点要求】', ...focusLines] : []),
+      ...(scene === 'project_tidy' && tidyScopeLabels.length ? ['【整理范围】', tidyScopeLabels.join('、')] : []),
     ].join('\n');
 
     // Primary pageId only if user selected target requirement's own page in existing mode
@@ -473,7 +421,6 @@ export function CreateWorkOrderModal({
         brief: assembledGoal,
         description: assembledGoal,
         workflowType,
-        ruleScene: ruleScene || null,
         priority,
         requirementMode,
         requirementId: scene === 'existing' ? targetReqId : null,
@@ -494,8 +441,9 @@ export function CreateWorkOrderModal({
       });
 
       const briefRes = await api.getWorkOrderBrief(created.id).catch(() => null);
+      if (!briefRes) setError('工单已创建，简报暂时无法读取。请进入工单详情重新打开简报。');
       setCreatedOrder(created);
-      setRelayPrompt(briefRes?.relayPrompt || briefRes?.brief || '');
+      setRelayPrompt(briefRes?.fullBrief || briefRes?.relayPrompt || briefRes?.brief || '');
       setStep(2);
       onCreated(created);
     } catch (err) {
@@ -532,8 +480,8 @@ export function CreateWorkOrderModal({
               </h2>
               <p className="text-[11px] text-stone-500 mt-0.5">
                 {step === 1
-                  ? '一句话启动需求挖掘、旧需求迭代或方案探索；创建后即生成 MCP 接力指令'
-                  : '将下方指令粘贴给 AI Agent，按「追问确认定义 → 检索项目关联 → 输出页面与 PRD」推进'}
+                  ? '写下希望解决的问题和预期结果，系统会匹配项目规则。'
+                  : '简报包含当前任务、交付物和验收依据。'}
               </p>
             </div>
           </div>
@@ -563,62 +511,15 @@ export function CreateWorkOrderModal({
                 </div>
               )}
 
-              {/* 1. Collaboration Scene (3 Clear Goals) */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-stone-800">
-                  1. 本次协作目标
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {(
-                    [
-                      {
-                        id: 'new' as const,
-                        title: '新建需求',
-                        desc: '从 0 到 1 孵化新功能，支持上传参考图/文档并生成原型与 PRD',
-                        icon: FilePlus2,
-                      },
-                      {
-                        id: 'existing' as const,
-                        title: '修改已有需求',
-                        desc: '选定已有需求，支持「需求重构/方向变更」或「极速修补」',
-                        icon: GitBranch,
-                      },
-                      {
-                        id: 'project_tidy' as const,
-                        title: '项目整理',
-                        desc: '项目内部整理师：校准品牌定位、现行功能与页面流转关系',
-                        icon: FolderSync,
-                      },
-                    ]
-                  ).map((item) => {
-                    const Icon = item.icon;
-                    const active = scene === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setScene(item.id)}
-                        className={`text-left rounded-xl border p-3 transition space-y-1 ${
-                          active
-                            ? 'border-brand bg-brand-soft/75 ring-1 ring-brand'
-                            : 'border-stone-200 bg-white hover:bg-canvas'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-stone-900">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Icon
-                              className={`w-3.5 h-3.5 ${active ? 'text-brand' : 'text-stone-400'}`}
-                            />
-                            <span>{item.title}</span>
-                          </span>
-                          {active && <Check className="w-3.5 h-3.5 text-brand shrink-0" />}
-                        </div>
-                        <div className="text-[11px] text-stone-500 leading-snug">{item.desc}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <label className="flex items-center gap-2 text-xs font-semibold text-stone-800">
+                工单归属
+                <select value={scene} onChange={event => setScene(event.target.value as CollabScene)}
+                  className="rounded-lg border border-line bg-white px-2 py-1.5">
+                  <option value="new">新需求</option>
+                  <option value="existing">已有需求</option>
+                  <option value="project_tidy">项目资料整理</option>
+                </select>
+              </label>
 
               {/* 2. Target Requirement Details */}
               {scene === 'new' && (
@@ -1137,35 +1038,9 @@ export function CreateWorkOrderModal({
                 </div>
               )}
 
-              {/* 5. Agent Focus Options (benchmark checked by default!) */}
-              {!(scene === 'existing' && existingMode === 'quick_fix') && scene !== 'project_tidy' && (
-                <div className="rounded-xl border border-line bg-canvas/60 p-3 space-y-2">
-                  <div className="text-[11px] font-semibold text-stone-700">
-                    交给 Agent 时的协作纪律：
-                  </div>
-                  <div className="space-y-1.5">
-                    {AGENT_FOCUS_OPTIONS.map((opt) => (
-                      <label
-                        key={opt.id}
-                        className="flex items-center gap-2 text-xs text-stone-700 cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={focusIds.includes(opt.id)}
-                          onChange={() => toggleFocus(opt.id)}
-                          className="rounded border-stone-300 text-brand focus:ring-brand"
-                        />
-                        <span>{opt.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="rounded-xl border border-line p-3 space-y-2">
-                <RuleSceneSelect value={ruleScene} onChange={setRuleScene} defaultLabel="随工单阶段匹配" />
-                <WorkOrderRulePreview key={projectId + scene + existingMode + ruleScene} projectId={projectId}
-                  scene={ruleScene || resolveTaskRuleScene(scene === 'existing' ? existingMode : scene)} />
+              <div className="rounded-xl border border-line p-3">
+                <WorkOrderRulePreview projectId={projectId}
+                  scene={resolveTaskRuleScene(scene === 'existing' ? existingMode : scene, null, null, goal || title)} />
               </div>
               {/* 6. Optional Title & Priority (NO Execution Agent field) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1198,7 +1073,7 @@ export function CreateWorkOrderModal({
 
             <div className="px-5 py-3.5 border-t border-stone-100 bg-canvas/80 flex items-center justify-between gap-2">
               <span className="text-[11px] text-stone-500">
-                创建后直接生成 MCP 接力指令，复制到 Agent 即可开始追问与产出
+                创建后可复制完整简报
               </span>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -1233,7 +1108,7 @@ export function CreateWorkOrderModal({
                     协作工单「{createdOrder?.title}」已创建成功！
                   </div>
                   <p className="text-emerald-800 leading-relaxed">
-                    复制下方接力指令发给你的 AI Agent，Agent 会按项目规范与参考上下文先追问对齐细节、确认定义，再生成本需求的页面与 PRD 并自动归档到协作工单成果区。
+                    复制工单简报即可交给任意模型。已接入工作台的 Agent 可读取最新进度并在授权范围内保存交付物。
                   </p>
                 </div>
               </div>
@@ -1242,10 +1117,11 @@ export function CreateWorkOrderModal({
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700">
                     <Terminal className="w-3.5 h-3.5 text-brand" />
-                    <span>MCP 接力指令（直接粘贴发给 Agent）</span>
+                    <span>工单简报（可直接复制）</span>
                   </span>
                   <button
                     type="button"
+                    disabled={!relayPrompt}
                     onClick={() => void handleCopyRelay()}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-brand-soft hover:bg-brand-soft-hover text-brand-ink px-3 py-1.5 text-xs font-semibold transition"
                   >
@@ -1253,6 +1129,7 @@ export function CreateWorkOrderModal({
                     <span>{copied ? '已复制接力指令' : '一键复制给 Agent'}</span>
                   </button>
                 </div>
+                {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
                 <textarea
                   readOnly
                   rows={10}

@@ -442,16 +442,16 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     if (!selectedOrder) return;
     const result = await fetchWorkOrderBrief(selectedOrder.id);
     if (!result) return;
-    const relayText = result.relayPrompt || result.brief;
+    const relayText = result.fullBrief || result.relayPrompt || result.brief;
     try {
       await navigator.clipboard.writeText(relayText);
       markBriefCopied();
       onNotify(
-        '已复制轻量 MCP 接力指令（Agent 将通过 MCP get_work_order_relay 按阶段实时拉取上下文，无需一次性粘贴全部提示词）',
+        '已复制工单简报，可直接交给任意模型',
         'success'
       );
     } catch {
-      setBriefPreviewMode('relay');
+      setBriefPreviewMode('full');
       setBriefPreviewOpen(true);
       onNotify('剪贴板受限，已为你打开预览窗口请手动复制', 'info');
     }
@@ -459,7 +459,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
 
   const handleOpenBriefPreview = async () => {
     if (!selectedOrder) return;
-    setBriefPreviewMode('relay');
+    setBriefPreviewMode('full');
     setBriefPreviewOpen(true);
     await fetchWorkOrderBrief(selectedOrder.id);
   };

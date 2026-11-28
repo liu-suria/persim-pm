@@ -43,7 +43,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
   // ── 1. Central Knowledge Rules ──────────────────────────────────────────────
   const seedTs = nowIso();
   const seedRuleStmt = app.db.prepare(
-    `INSERT OR IGNORE INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at, rule_scene)
+    `INSERT OR IGNORE INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at, task_stage)
      VALUES (?, NULL, 'global', ?, ?, ?, 1, ?, ?)`
   );
   for (const seed of BUILTIN_KNOWLEDGE_RULES) {
@@ -52,7 +52,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       snapshotRuleVersion(
         app.db,
         { id: seed.id, title: seed.title, content: seed.content, category: seed.category },
-        '内置 v2.7.1 基线初始化',
+        '内置规则基线',
         'system'
       );
     } else if (seed.id === 'knw_builtin_v271_endpoint_delivery') {
@@ -65,6 +65,19 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
         });
       }
     }
+  }
+
+  // Scope untouched v1.0 defaults once. A locally edited rule keeps its original reach.
+  const scopeMigration = 'product-method-stages-v1';
+  if (!app.db.prepare('SELECT 1 FROM persim_meta WHERE key = ?').get(scopeMigration)) {
+    runTransaction(app.db, () => {
+      const assign = app.db.prepare(`UPDATE knowledge_rules SET task_stage = ?
+        WHERE id = ? AND project_id IS NULL AND task_stage IS NULL AND title = ? AND content = ?`);
+      for (const seed of BUILTIN_KNOWLEDGE_RULES) {
+        if (seed.scene) assign.run(seed.scene, seed.id, seed.title, seed.content);
+      }
+      app.db.prepare('INSERT OR IGNORE INTO persim_meta(key, value, updated_at) VALUES (?, ?, ?)').run(scopeMigration, '1', seedTs);
+    });
   }
 
   const projectExists = (id: string) => Boolean(app.db.prepare('SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL').get(id));
@@ -104,6 +117,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
 
   app.get<{
     Querystring: {
+      methodsOnly?: string;
       category?: string;
       q?: string;
       scope?: string;
@@ -112,6 +126,9 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
   }>('/api/knowledge/rules', async request => {
     const access = projectScopeSql(request.workbenchProjectScope, 'r.project_id', true);
     const where = [access.sql];
+    if (request.query.methodsOnly === '1') {
+      where.push('NOT EXISTS (SELECT 1 FROM skill_metadata m WHERE m.rule_id = r.id)');
+    }
     const params = [...access.params];
 
     const category = request.query?.category?.trim();
@@ -143,7 +160,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const rows = app.db
       .prepare(
         `SELECT r.id, r.project_id, r.scope, r.category, r.title, r.content, r.enabled,
-                r.rule_scene, r.enforced_by_guard_id, g.code AS enforced_guard_code, r.updated_at
+                r.task_stage, r.enforced_by_guard_id, g.code AS enforced_guard_code, r.updated_at
          FROM knowledge_rules r
          LEFT JOIN custom_lint_guards g ON g.id = r.enforced_by_guard_id AND g.enabled = 1
          ${whereClause}
@@ -210,7 +227,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const snapshotVersion = runTransaction(app.db, () => {
       app.db
         .prepare(
-          `INSERT INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at, rule_scene)
+          `INSERT INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at, task_stage)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(id, projectId, scope, category, title, content, enabled, ts, body.scene ?? null);
@@ -267,7 +284,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
 
     if (body.scene !== undefined) {
       if (body.scene !== null && !isTaskRuleScene(body.scene)) return reply.code(400).send({ error: '未知的规则场景' });
-      updates.push('rule_scene = ?');
+      updates.push('task_stage = ?');
       params.push(body.scene);
     }
 
@@ -499,6 +516,18 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     Body: { version?: number; reason?: string; changeNote?: string; changedBy?: string };
   }>('/api/knowledge-rules/:id/rollback', handleRollbackRule);
 
+  function restoreBuiltin(builtin: (typeof BUILTIN_KNOWLEDGE_RULES)[number], changedBy: string, ts: string) {
+    const previous = app.db.prepare('SELECT * FROM knowledge_rules WHERE id = ?').get(builtin.id) as unknown as KnowledgeRuleRow | undefined;
+    if (previous) ensureBaselineRuleVersion(app.db, previous, changedBy);
+    app.db.prepare(`INSERT INTO knowledge_rules
+      (id, project_id, scope, category, title, content, task_stage, enabled, updated_at)
+      VALUES (?, NULL, 'global', ?, ?, ?, ?, 1, ?)
+      ON CONFLICT(id) DO UPDATE SET category=excluded.category, title=excluded.title,
+        content=excluded.content, task_stage=excluded.task_stage, enabled=1, updated_at=excluded.updated_at`)
+      .run(builtin.id, builtin.category, builtin.title, builtin.content, builtin.scene ?? null, ts);
+    return snapshotRuleVersion(app.db, builtin, '重置为内置规则基线', changedBy);
+  }
+
   const handleResetBuiltinRule = async (
     request: ActorSource & { params: { id: string }; body?: { changedBy?: string } },
     reply: { code: (statusCode: number) => { send: (payload: unknown) => unknown } }
@@ -510,35 +539,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const changedBy = workbenchActor(request, request.body?.changedBy);
     const ts = nowIso();
 
-    const snapshotVersion = runTransaction(app.db, () => {
-      const existing = app.db
-        .prepare('SELECT * FROM knowledge_rules WHERE id = ?')
-        .get(builtin.id) as unknown as KnowledgeRuleRow | undefined;
-      if (existing) {
-        ensureBaselineRuleVersion(app.db, existing, changedBy);
-        app.db
-          .prepare(
-            `UPDATE knowledge_rules
-             SET category = ?, title = ?, content = ?, enabled = 1, updated_at = ?
-             WHERE id = ?`
-          )
-          .run(builtin.category, builtin.title, builtin.content, ts, builtin.id);
-      } else {
-        app.db
-          .prepare(
-            `INSERT INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at)
-             VALUES (?, NULL, 'global', ?, ?, ?, 1, ?)`
-          )
-          .run(builtin.id, builtin.category, builtin.title, builtin.content, ts);
-      }
-
-      return snapshotRuleVersion(
-        app.db,
-        { id: builtin.id, title: builtin.title, content: builtin.content, category: builtin.category },
-        '重置为内置 v2.7.1 标准基线',
-        changedBy
-      );
-    });
+    const snapshotVersion = runTransaction(app.db, () => restoreBuiltin(builtin, changedBy, ts));
 
     logAudit(app.db, {
       actor: changedBy,
@@ -566,32 +567,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
 
     runTransaction(app.db, () => {
       for (const builtin of BUILTIN_KNOWLEDGE_RULES) {
-        const existing = app.db
-          .prepare('SELECT * FROM knowledge_rules WHERE id = ?')
-          .get(builtin.id) as unknown as KnowledgeRuleRow | undefined;
-        if (existing) {
-          ensureBaselineRuleVersion(app.db, existing, changedBy);
-          app.db
-            .prepare(
-              `UPDATE knowledge_rules
-               SET category = ?, title = ?, content = ?, enabled = 1, updated_at = ?
-               WHERE id = ?`
-            )
-            .run(builtin.category, builtin.title, builtin.content, ts, builtin.id);
-        } else {
-          app.db
-            .prepare(
-              `INSERT INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at)
-               VALUES (?, NULL, 'global', ?, ?, ?, 1, ?)`
-            )
-            .run(builtin.id, builtin.category, builtin.title, builtin.content, ts);
-        }
-        snapshotRuleVersion(
-          app.db,
-          { id: builtin.id, title: builtin.title, content: builtin.content, category: builtin.category },
-          '重置为内置 v2.7.1 标准基线',
-          changedBy
-        );
+        restoreBuiltin(builtin, changedBy, ts);
         resetIds.push(builtin.id);
       }
     });
@@ -620,8 +596,8 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const builtinIds = JSON.stringify(BUILTIN_KNOWLEDGE_RULES.map(r => r.id));
     const deletedCount = runTransaction(app.db, () => {
       const res = projectId
-        ? app.db.prepare('DELETE FROM knowledge_rules WHERE enabled = 0 AND project_id = ? AND id NOT IN (SELECT value FROM json_each(?))').run(projectId, builtinIds)
-        : app.db.prepare(`DELETE FROM knowledge_rules WHERE enabled = 0 AND ${access.sql} AND id NOT IN (SELECT value FROM json_each(?))`).run(...access.params, builtinIds);
+        ? app.db.prepare('DELETE FROM knowledge_rules WHERE enabled = 0 AND id NOT IN (SELECT rule_id FROM skill_metadata) AND project_id = ? AND id NOT IN (SELECT value FROM json_each(?))').run(projectId, builtinIds)
+        : app.db.prepare(`DELETE FROM knowledge_rules WHERE enabled = 0 AND id NOT IN (SELECT rule_id FROM skill_metadata) AND ${access.sql} AND id NOT IN (SELECT value FROM json_each(?))`).run(...access.params, builtinIds);
       return Number(res.changes ?? 0);
     });
 

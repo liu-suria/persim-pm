@@ -466,7 +466,7 @@ export interface WorkOrderRow {
   title: string;
   goal: string;
   workflow_type: string;
-  rule_scene?: import('@persim/shared').TaskRuleScene | null;
+  task_stage?: import('@persim/shared').TaskRuleScene | null;
   brief: string;
   description: string;
   status: WorkOrderStatus;
@@ -643,7 +643,7 @@ export function mapWorkOrderRow(row: WorkOrderRow) {
     title: row.title,
     goal: row.goal,
     workflowType: row.workflow_type,
-    ruleScene: row.rule_scene ?? null,
+    ruleScene: row.task_stage ?? null,
     brief: row.brief,
     description: row.description,
     status: row.status,
@@ -715,7 +715,7 @@ export const WORK_ORDER_SELECT = `
     wo.id, wo.project_id, wo.requirement_id, wo.page_id,
     wo.linked_requirement_ids_json, wo.linked_page_ids_json,
     wo.title, wo.goal,
-    wo.workflow_type, wo.rule_scene, wo.brief, wo.description, wo.status, wo.priority,
+    wo.workflow_type, wo.task_stage, wo.brief, wo.description, wo.status, wo.priority,
     wo.submission_json, wo.assignee, wo.created_by, wo.pipeline_json, wo.created_at, wo.updated_at,
     wo.model_persona, wo.risk_flags_json, wo.rework_count, wo.circuit_breaker_resolution,
     wo.style_probe_mode, wo.selected_style_entry, wo.human_delivery_json,

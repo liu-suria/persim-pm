@@ -441,7 +441,7 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
       )
       .all(project.id) as Array<{ kind: string; key: string; label: string; value_json: string }>;
 
-    const ruleScene = body.ruleScene ?? resolveTaskRuleScene(body.scene);
+    const ruleScene = body.ruleScene ?? resolveTaskRuleScene(body.scene, null, null, body.goal);
     const knowledgeRules = readProjectRules(app.db, project.id, { scene: ruleScene }).filter(r => !coveredByGuard(r)).slice(0, 8);
 
     // Load attachments (text + optional image base64)

@@ -1,3 +1,4 @@
+import { TASK_RULE_SCENES } from '@persim/shared';
 import { ENDPOINT_THEME_TOOL } from './handlers/endpoint-theme-handler.js';
 import { UI_LIBRARY_TOOLS } from './handlers/ui-library-handlers.js';
 
@@ -346,7 +347,7 @@ export const PRODUCT_TOOLS = [
         projectId: { type: 'string' },
         endpointId: { type: 'string', description: 'Optional endpoint ID to include its AppShell contract and pinned golden pages.' },
         skillQuery: { type: 'string', description: 'Find up to 30 installed methods by title or slug, then read one by ruleId.' },
-        ruleScene: { type: 'string', enum: ['prd', 'prototype', 'release'], description: 'Read rules that apply to this task.' },
+        ruleScene: { type: 'string', enum: Object.keys(TASK_RULE_SCENES), description: 'Read rules that apply to this task.' },
         ruleId: { type: 'string', description: 'Return the full text and version of this enabled project or global rule.' }
       },
       required: ['projectId']

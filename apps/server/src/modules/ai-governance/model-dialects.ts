@@ -283,7 +283,7 @@ export const WORK_ORDER_INSTRUCTIONS = [
   '只修改工单已确认范围内的对象。动手前核对项目字段、状态机、上下游页面和受影响端。',
   '实现与项目数据或约定冲突时，记录证据。未核实的字段、接口与业务假设列入待拍板事项。',
   '按工单泳道与文档模式交付。检查主流程与异常态，回读已保存的草稿和检查结果，记录未解决的问题。',
-  '用 submit_work_order 提交用户可见变化、连带核查结果和待拍板事项。验收及正式发布遵守系统授权。',
+  '交付回执写清用户可见变化、连带核查结果和待拍板事项。接入平台并有权限时用 submit_work_order 提交，验收及正式发布遵守系统授权。',
 ] as const;
 
 export function buildWorkOrderExecutionHeader(options: {

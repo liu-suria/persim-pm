@@ -301,7 +301,7 @@ export async function registerWorkOrderRoutes(
       .prepare(
         `INSERT INTO work_orders (
            id, project_id, requirement_id, page_id, linked_requirement_ids_json, linked_page_ids_json,
-           title, goal, workflow_type, rule_scene,
+           title, goal, workflow_type, task_stage,
            brief, description, status, priority, assignee, created_by, pipeline_json,
            model_persona, risk_flags_json, style_probe_mode, created_at, updated_at
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?)`

@@ -53,7 +53,7 @@ export function WorkOrderBriefModal({
               </h3>
             </div>
             <p className="text-[11px] text-stone-500">
-              复制接力指令后，Agent 会通过 MCP 获取当前阶段的提示词、规则、PRD 和原型评论。
+              完整简报包含当前任务、适用规则和验收依据，可直接交给任意模型。
             </p>
           </div>
           <Button variant="ghost" size="xs" icon={X} iconOnly aria-label="关闭" className="shrink-0" onClick={onClose} />
@@ -72,7 +72,7 @@ export function WorkOrderBriefModal({
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                轻量 MCP 接力指令（默认推荐 · {activeRelay.length} 字符）
+                轻量 MCP 接力指令（{activeRelay.length} 字符）
               </button>
               <button
                 type="button"
@@ -83,7 +83,7 @@ export function WorkOrderBriefModal({
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                完整离线指令包（无 MCP 环境备用 · {activeFull.length} 字符）
+                完整工单简报（{activeFull.length} 字符）
               </button>
             </div>
 
@@ -122,7 +122,7 @@ export function WorkOrderBriefModal({
 
         <div className="px-5 py-3.5 border-t border-line/80 bg-canvas flex items-center justify-between gap-3">
           <span className="text-[11px] text-stone-500">
-            支持直接粘贴至 Claude Code / Cursor / Codex / Antigravity（通过 MCP 自动拉取全流程上下文）
+            接入 MCP 后，Agent 可同步读取工单进度并回写结果。
           </span>
           <div className="flex items-center gap-2">
             <Button onClick={onClose}>
@@ -140,7 +140,7 @@ export function WorkOrderBriefModal({
                   onNotify(
                     briefPreviewMode === 'relay'
                       ? '已复制轻量 MCP 接力指令到剪贴板'
-                      : '已复制完整离线指令包到剪贴板',
+                      : '已复制完整工单简报到剪贴板',
                     'success'
                   );
                 } catch {
@@ -154,7 +154,7 @@ export function WorkOrderBriefModal({
                   ? '已复制'
                   : briefPreviewMode === 'relay'
                     ? '复制轻量 MCP 接力指令'
-                    : '复制完整离线指令包'}
+                    : '复制完整工单简报'}
               </span>
             </Button>
           </div>

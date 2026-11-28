@@ -7,6 +7,8 @@ export function WorkOrderRulePreview({ projectId, scene }: { projectId: string; 
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
+    setResult(undefined);
+    setError('');
     api.previewTaskRules(projectId, scene).then(data => { if (active) setResult(data); })
       .catch(reason => { if (active) setError(String(reason)); });
     return () => { active = false; };

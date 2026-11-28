@@ -17,7 +17,6 @@ import { RuleVersionHistoryModal } from './skills/RuleVersionHistoryModal';
 import { LintGuardsAndDialectTab } from '../components/ai-governance/LintGuardsAndDialectTab';
 import { LessonsLearningTab } from '../components/LessonsLearningTab';
 import { PrototypeTemplatesTab } from '../components/PrototypeTemplatesTab';
-import { SkillsCatalogPanel } from '../components/skills/SkillsCatalogPanel';
 import { useViewport } from '../hooks/useViewport';
 import { Button } from '../components/ui/Button';
 import { SAMPLE_PRD, PROMPT_ROLES, resolvePromptRole, categoryBadge } from './skills-library/constants';
@@ -32,7 +31,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
   const { isMobile } = useViewport();
   // v2.14.1: a search hit / deep link can ask for a specific prompt (consumed once).
   const [promptHint] = useState(() => takeSkillsPromptHint());
-  const [activeView, setActiveView] = useState<'rules' | 'catalog' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox'>(
+  const [activeView, setActiveView] = useState<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox'>(
     promptHint ? 'prompts' : 'rules'
   );
   const [sandboxText, setSandboxText] = useState(SAMPLE_PRD);
@@ -42,7 +41,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
   const [rules, setRules] = useState<KnowledgeRuleItem[]>([]);
   const [loadingRules, setLoadingRules] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('rule');
+  const [stageFilter, setStageFilter] = useState('all');
   const [showArchivedRules, setShowArchivedRules] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -100,10 +99,10 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
   const loadRules = useCallback(async () => {
     setLoadingRules(true);
     try {
-      const list = await api.listKnowledgeRules();
+      const list = await api.listKnowledgeRules({ methodsOnly: true });
       setRules(list);
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '加载中枢执行规则失败', 'error');
+      onNotify?.(err instanceof Error ? err.message : '加载产品流程规则失败', 'error');
     } finally {
       setLoadingRules(false);
     }
@@ -160,17 +159,11 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
     [prompts, showArchivedPrompts]
   );
 
-  const categories = useMemo(() => {
-    const base = ['rule', 'skill', 'template'];
-    const dynamic = Array.from(new Set(rulesPool.map((r) => r.category).filter(Boolean)));
-    return Array.from(new Set([...base, ...dynamic]));
-  }, [rulesPool]);
-
   const filteredRules = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return rulesPool
       .filter((r) => {
-        if (selectedCategory !== 'all' && r.category !== selectedCategory) return false;
+        if (stageFilter !== 'all' && (r.scene ?? 'general') !== stageFilter) return false;
         if (!q) return true;
         return (
           r.title.toLowerCase().includes(q) ||
@@ -179,7 +172,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
         );
       })
       .sort((a, b) => Number(b.enabled) - Number(a.enabled));
-  }, [rulesPool, searchQuery, selectedCategory]);
+  }, [rulesPool, searchQuery, stageFilter]);
 
   const filteredPrompts = useMemo(() => {
     const q = promptSearch.trim().toLowerCase();
@@ -833,24 +826,19 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
     );
   };
 
-  const navGroups: Array<SectionNavGroup<'rules' | 'catalog' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox'>> = [
+  const navGroups: Array<SectionNavGroup<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox'>> = [
     {
-      label: 'AI 能力资产',
+      label: '产品方法',
       items: [
         {
           id: 'rules',
-          label: '中枢执行规则',
+          label: '产品流程规则',
           icon: FileCode2,
           badge: (
             <span className="rounded-full bg-stone-100 px-1.5 py-px text-[10.5px] font-semibold text-stone-600 tabular-nums">
               {rulesPool.length}
             </span>
           ),
-        },
-        {
-          id: 'catalog',
-          label: 'Skills 生态与导入',
-          icon: Sparkles,
         },
         {
           id: 'prompts',
@@ -894,7 +882,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
       <PageHeader
         icon={BookOpen}
         title="产品方法库"
-        description={`执行规则（${rules.filter(r => r.category === 'rule' && r.enabled).length} 条已启用）、提示词模板（${enabledPromptsCount}/${prompts.length} 生效）、AI 治理守卫、PRD 质检沙盒与行业原型沉淀。`}
+        description={`工单按目标与进度匹配流程规则。可为所有项目新增规则，也可在指定项目覆盖内置规则。`}
         actions={<>
           {activeView === 'prompts' ? (
             <Button onClick={handleOpenCreatePrompt}>
@@ -918,9 +906,6 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
         <div key={activeView} className="ui-fade flex-1 min-w-0 w-full space-y-4">
 
       {/* View 1: Real Central Rules Library */}
-      {activeView === 'catalog' && (
-        <SkillsCatalogPanel onInstalled={() => void loadRules()} onNotify={onNotify} />
-      )}
       {activeView === 'rules' && (
         <div className="space-y-4">
           {/* Search + Category Filter Chips */}
@@ -978,36 +963,15 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                   <span>清理已停用旧项 ({archivedRulesCount})</span>
                 </Button>
               )}
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('all')}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold border transition ${
-                  selectedCategory === 'all'
-                    ? 'bg-brand-soft text-brand-ink border-brand-border'
-                    : 'bg-white text-stone-600 border-line hover:bg-canvas'
-                }`}
-              >
-                全部 ({rulesPool.length})
-              </button>
-              {categories.map((cat) => {
-                const count = rulesPool.filter((r) => r.category === cat).length;
-                const badge = categoryBadge(cat);
-                const active = selectedCategory === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat)}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold border transition ${
-                      active
-                        ? 'bg-brand-soft text-brand-ink border-brand-border'
-                        : 'bg-white text-stone-600 border-line hover:bg-canvas'
-                    }`}
-                  >
-                    {badge.label} ({count})
-                  </button>
-                );
-              })}
+              <label className="flex items-center gap-2 whitespace-nowrap text-xs">
+                产品阶段
+                <select value={stageFilter} onChange={e => setStageFilter(e.target.value)}
+                  className="rounded-lg border border-line bg-white px-2 py-1.5">
+                  <option value="all">全部阶段</option>
+                  <option value="general">通用规则</option>
+                  {Object.entries(TASK_RULE_SCENES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </select>
+              </label>
             </div>
           </div>
 
@@ -1015,7 +979,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
           {loadingRules ? (
             <div className="rounded-2xl border border-line bg-white p-12 text-center text-xs text-stone-400">
               <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-brand" />
-              正在加载中枢执行规则...
+              正在加载产品流程规则...
             </div>
           ) : filteredRules.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line bg-white p-12 text-center space-y-2">
@@ -1300,7 +1264,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
           <div className="absolute inset-0 bg-stone-900/40" onClick={() => setAddOpen(false)} />
           <div className="relative w-full max-w-lg rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between">
-              <h3 className="text-sm font-bold text-stone-900">新增中枢执行规则</h3>
+              <h3 className="text-sm font-bold text-stone-900">新增产品流程规则</h3>
               <Button variant="ghost" size="xs" icon={X} iconOnly aria-label="关闭" onClick={() => setAddOpen(false)} />
             </div>
             <form onSubmit={handleCreateRule} className="p-5 space-y-4">
@@ -1364,7 +1328,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
           <div className="absolute inset-0 bg-stone-900/40" onClick={() => setEditingRule(null)} />
           <div className="relative w-full max-w-lg rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between">
-              <h3 className="text-sm font-bold text-stone-900">编辑中枢执行规则</h3>
+              <h3 className="text-sm font-bold text-stone-900">编辑产品流程规则</h3>
               <Button variant="ghost" size="xs" icon={X} iconOnly aria-label="关闭" onClick={() => setEditingRule(null)} />
             </div>
             <form onSubmit={handleUpdateRule} className="p-5 space-y-4">

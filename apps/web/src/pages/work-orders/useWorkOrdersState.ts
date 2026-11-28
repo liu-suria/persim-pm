@@ -104,7 +104,7 @@ export function useWorkOrdersState({
   const [briefBusy, setBriefBusy] = useState(false);
   const [briefCopied, setBriefCopied] = useState(false);
   const [briefPreviewOpen, setBriefPreviewOpen] = useState(false);
-  const [briefPreviewMode, setBriefPreviewMode] = useState<'relay' | 'full'>('relay');
+  const [briefPreviewMode, setBriefPreviewMode] = useState<'relay' | 'full'>('full');
   const [briefData, setBriefData] = useState<WorkOrderBriefResult | null>(null);
   const [stageActionBusy, setStageActionBusy] = useState<string | null>(null);
 

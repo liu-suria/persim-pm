@@ -27,7 +27,7 @@ export const DEFAULT_RATE_LIMIT_RULES: RateLimitRule[] = [
   {
     id: 'skills-batch',
     methods: new Set(['POST']),
-    pattern: /^\/api\/skills\/(?:batch-install-remote|scan-repo|import-repo-batch|import-zip)$/,
+    pattern: /^\/api\/skills\/(?:scan-repo|import-repo-batch|import-zip)$/,
     limit: 15,
     windowMs: 60_000,
   },

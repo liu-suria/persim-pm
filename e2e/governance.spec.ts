@@ -30,7 +30,8 @@ test.describe('AI governance flows', () => {
 
     // Settings live in a popover over the canvas: opening it does not change the strip height.
     await strip.getByRole('button', { name: 'AI 协同设置' }).click();
-    await expect(strip.getByText('派给哪个模型')).toBeVisible();
+    await expect(strip.getByText(/高风险内容/)).toBeVisible();
+    await expect(strip.getByText('派给哪个模型')).toHaveCount(0);
     const after = await strip.boundingBox();
     expect(after!.height).toBe(box!.height);
   });

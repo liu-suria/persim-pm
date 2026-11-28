@@ -529,7 +529,7 @@ test('C06 a late response from order A cannot populate order B’s open preview'
   await page.route('**/work-orders/*/brief', async route => {
     const id = route.request().url().includes('/' + a + '/') ? a : b;
     await (id === a ? heldA : heldB);
-    await route.fulfill({ json: { workOrderId: id, relayPrompt: 'relay-' + id, fullBrief: id, metadata: { matchedPromptSlugs: [], openAnnotationCount: 0 } } });
+    await route.fulfill({ json: { workOrderId: id, relayPrompt: 'relay-' + id, fullBrief: 'full-' + id, metadata: { matchedPromptSlugs: [], openAnnotationCount: 0 } } });
   });
   try {
     await page.goto(project + 'work-orders&wo=' + a);
@@ -546,10 +546,10 @@ test('C06 a late response from order A cannot populate order B’s open preview'
     await arrived;
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('接力验证乙');
-    await expect(dialog).not.toContainText('relay-' + a);
-    await expect(dialog.getByRole('button', { name: '复制轻量 MCP 接力指令', exact: true })).toBeDisabled();
+    await expect(dialog).not.toContainText('full-' + a);
+    await expect(dialog.getByRole('button', { name: '复制完整工单简报', exact: true })).toBeDisabled();
     releaseB();
-    await expect(dialog).toContainText('relay-' + b);
+    await expect(dialog).toContainText('full-' + b);
   } finally {
     releaseA();
     releaseB();

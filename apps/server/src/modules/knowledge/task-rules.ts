@@ -8,7 +8,7 @@ interface EffectiveRule {
   scope: 'project' | 'global';
   category: string;
   content: string;
-  rule_scene: TaskRuleScene | null;
+  task_stage: TaskRuleScene | null;
   overridden: number;
   version: number;
   enforced_guard_code: string | null;
@@ -31,10 +31,10 @@ export function readProjectRules(db: DatabaseSync, project: string, options: {
     params.$id = options.ruleId;
   } else {
     where.push("(r.category <> 'skill' OR NOT EXISTS (SELECT 1 FROM skill_metadata m WHERE m.rule_id = r.id))");
-    where.push('(r.rule_scene IS NULL OR r.rule_scene = $scene)');
+    where.push('(r.task_stage IS NULL OR r.task_stage = $scene)');
     params.$scene = options.scene ?? null;
   }
-  return db.prepare(`SELECT r.id, r.title, r.category, r.scope, r.rule_scene,
+  return db.prepare(`SELECT r.id, r.title, r.category, r.scope, r.task_stage,
     COALESCE(o.content, r.content) AS content, o.rule_id IS NOT NULL AS overridden,
     COALESCE((SELECT MAX(v.version) FROM rule_versions v WHERE v.rule_id=r.id), 1) AS version,
     g.code AS enforced_guard_code, g.target_type, g.endpoint_kind, g.severity, g.baseline_exempt_json
@@ -43,7 +43,7 @@ export function readProjectRules(db: DatabaseSync, project: string, options: {
     LEFT JOIN custom_lint_guards g ON g.id = r.enforced_by_guard_id AND g.enabled = 1
       AND o.content IS NULL AND (g.scope = 'global' OR g.project_id = $project)
     WHERE ${where.join(' AND ')}
-    ORDER BY (r.scope = 'project') DESC, (r.rule_scene IS NOT NULL) DESC, r.updated_at DESC, r.id`)
+    ORDER BY (r.scope = 'project') DESC, (r.task_stage IS NOT NULL) DESC, r.updated_at DESC, r.id`)
     .all(params) as unknown as EffectiveRule[];
 }
 
@@ -54,7 +54,7 @@ export function coveredByGuard(rule: EffectiveRule): boolean {
 
 export function previewTaskRules(db: DatabaseSync, project: string, scene: TaskRuleScene | null): TaskRulePreview {
   return { rules: readProjectRules(db, project, { scene }).map(r => ({
-    id: r.id, title: r.title, content: r.content, scope: r.scope, scene: r.rule_scene,
+    id: r.id, title: r.title, content: r.content, scope: r.scope, scene: r.task_stage,
     builtin: isBuiltinKnowledgeRule(r.id), overridden: Boolean(r.overridden),
   })) };
 }

@@ -45,56 +45,6 @@ export interface EndpointConsistencyLintResult {
   }>;
 }
 
-export interface SkillCatalogItem {
-  slug: string;
-  name: string;
-  title: string;
-  stage: string;
-  summary: string;
-  license: string;
-  sourceRepo: string;
-  sourceUrl: string;
-  tags: string[];
-  bundledBody: boolean;
-  canRemoteInstall?: boolean;
-  installed: boolean;
-  enabled: boolean;
-  ruleId: string | null;
-}
-
-export interface SkillCatalogResponse {
-  bundledCount: number;
-  remoteInstallableCount?: number;
-  catalogCount: number;
-  items: SkillCatalogItem[];
-}
-
-export interface BatchInstallSkillsResponse {
-  ok: boolean;
-  installedCount: number;
-  skippedCount: number;
-  failedCount: number;
-  installed: Array<{ ruleId: string; slug: string; title: string }>;
-  skipped: Array<{ slug: string; title: string; reason: string }>;
-  failed: Array<{ slug?: string; title?: string; path?: string; error: string }>;
-}
-
-export interface ScanGithubRepoResponse {
-  ok: boolean;
-  repoFullName: string;
-  branch: string;
-  license: string;
-  totalDiscovered?: number;
-  truncated?: boolean;
-  skills: Array<{
-    path: string;
-    slug: string;
-    rawUrl: string;
-    htmlUrl: string;
-    alreadyInstalled: boolean;
-  }>;
-}
-
 export type ManualAudience = 'end_user' | 'ops' | 'internal';
 export type ManualVisibilityScope = 'project_all' | 'version_scoped' | 'internal_only';
 export type ManualStatus = 'draft' | 'published';
@@ -175,82 +125,6 @@ export const v1FeaturesApi = {
     return requestJson<EndpointConsistencyLintResult>(
       `/api/projects/${encodeURIComponent(projectId)}/endpoints/${encodeURIComponent(endpointId)}/consistency/lint`,
       { method: 'POST', body: JSON.stringify({}) }
-    );
-  },
-
-  listSkillCatalog(params?: { q?: string; stage?: string }) {
-    const qs = new URLSearchParams();
-    if (params?.q) qs.set('q', params.q);
-    if (params?.stage) qs.set('stage', params.stage);
-    const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return requestJson<SkillCatalogResponse>(`/api/skills/catalog${suffix}`);
-  },
-
-  installBuiltinSkill(slug: string) {
-    return requestJson<{ ok: boolean; ruleId: string; slug: string; title: string }>(
-      `/api/skills/${encodeURIComponent(slug)}/install-builtin`,
-      { method: 'POST', body: JSON.stringify({}) }
-    );
-  },
-
-  installAllBuiltinSkills() {
-    return requestJson<{ ok: boolean; count: number }>('/api/skills/install-all-builtin', {
-      method: 'POST',
-      body: JSON.stringify({}),
-    });
-  },
-
-  installRemoteSkill(slug: string) {
-    return requestJson<{ ok: boolean; ruleId: string; slug: string; title: string; fetchedUrl: string }>(
-      `/api/skills/${encodeURIComponent(slug)}/install-remote`,
-      { method: 'POST', body: JSON.stringify({}) }
-    );
-  },
-
-  batchInstallRemoteSkills(input: { slugs?: string[]; installAllRemote?: boolean; preserveExisting?: boolean }) {
-    return requestJson<BatchInstallSkillsResponse>('/api/skills/batch-install-remote', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  },
-
-  scanGithubRepoSkills(url: string) {
-    return requestJson<ScanGithubRepoResponse>('/api/skills/scan-repo', {
-      method: 'POST',
-      body: JSON.stringify({ url }),
-    });
-  },
-
-  importGithubRepoBatch(input: {
-    repoFullName: string;
-    license: string;
-    overwrite?: boolean;
-    items: Array<{ rawUrl: string; slug?: string }>;
-  }) {
-    return requestJson<BatchInstallSkillsResponse>('/api/skills/import-repo-batch', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  },
-
-  importSkillsZip(input: { filename: string; zipBase64: string; overwrite?: boolean }) {
-    return requestJson<BatchInstallSkillsResponse & { totalFound: number }>('/api/skills/import-zip', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  },
-
-  importSkillFromUrl(input: { url: string; slug?: string }) {
-    return requestJson<{ ok: boolean; ruleId: string; slug: string; title: string; fetchedUrl: string }>(
-      '/api/skills/import-url',
-      { method: 'POST', body: JSON.stringify(input) }
-    );
-  },
-
-  importSkillMarkdown(input: { markdown: string; slug?: string; sourceUrl?: string }) {
-    return requestJson<{ ok: boolean; ruleId: string; slug: string; title: string }>(
-      '/api/skills/import-markdown',
-      { method: 'POST', body: JSON.stringify(input) }
     );
   },
 

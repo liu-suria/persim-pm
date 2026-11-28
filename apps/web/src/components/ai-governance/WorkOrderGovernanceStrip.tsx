@@ -10,20 +10,12 @@ import {
   SlidersHorizontal,
   Sparkles,
   X,
-  Zap,
 } from 'lucide-react';
-import type { ModelPersonaDialect, RiskFlagKey } from '@persim/shared';
+import type { RiskFlagKey } from '@persim/shared';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { CopyHumanizerModal } from './CopyHumanizerModal';
 import { governanceApi, type WorkOrderGovernanceState } from './governanceApi';
-
-const PERSONA_OPTIONS: Array<{ id: ModelPersonaDialect; label: string; short: string }> = [
-  { id: 'auto', label: '自动推荐', short: '自动' },
-  { id: 'claude', label: 'Claude 审美主控', short: 'Claude 主控' },
-  { id: 'gemini', label: 'Gemini 军师文案', short: 'Gemini 顾问' },
-  { id: 'codex', label: 'Codex 严谨审查', short: 'Codex 严审' },
-];
 
 type PanelKey = 'breaker' | 'delivery' | 'settings' | 'siblings';
 
@@ -90,10 +82,6 @@ export function WorkOrderGovernanceStrip({
   const deliveryFresh = Boolean(state.humanDeliveryCard) && !CLOSED_STATUSES.has(orderStatus ?? '');
   const attention = state.circuitBreakerTriggered || deliveryFresh;
   const riskLabel = (key: RiskFlagKey) => state.riskFlagOptions.find(f => f.key === key)?.label ?? key;
-  const effectivePersona =
-    state.modelPersona === 'auto' ? state.recommendation.recommendedPersona : state.modelPersona;
-  const personaShort = PERSONA_OPTIONS.find(p => p.id === effectivePersona)?.short ?? effectivePersona;
-
   const toggle = (key: PanelKey) => setPanel(cur => (cur === key ? null : key));
 
   const patch = async (
@@ -121,18 +109,15 @@ export function WorkOrderGovernanceStrip({
     void patch({ riskFlags: next }, next.length > 0 ? '已开启高风险深审清单' : '已恢复常规审查');
   };
 
-  const handleCircuitBreaker = (action: 'force_pass_with_todo' | 'final_locked_rework' | 'switch_persona') => {
+  const handleCircuitBreaker = (action: 'force_pass_with_todo' | 'final_locked_rework') => {
     void patch(
       {
         circuitBreakerAction: action,
         circuitBreakerNote: breakerNote.trim(),
-        ...(action === 'switch_persona' ? { modelPersona: 'codex' as const } : {}),
       },
       action === 'force_pass_with_todo'
         ? '已放行，次要问题已转成一张待办协作工单'
-        : action === 'final_locked_rework'
-          ? '已下发最终改法'
-          : '已切换到 Codex 严谨档重新派发',
+        : '已下发最终改法',
       true
     ).then(() => {
       setBreakerNote('');
@@ -164,11 +149,11 @@ export function WorkOrderGovernanceStrip({
           variant="ghost"
           className="min-w-0"
           onClick={() => toggle('settings')}
-          title={`${state.recommendation.reason}\n${state.recommendation.delegationTip}`}
+          title="查看工单审查与交付设置"
           aria-expanded={panel === 'settings'}
         >
           <Sparkles className="w-3.5 h-3.5 shrink-0 text-brand" />
-          <span className="font-semibold text-stone-800 shrink-0">{personaShort}</span>
+          <span className="font-semibold text-stone-800 shrink-0">工单审查</span>
           <span className="text-stone-300">·</span>
           <span className={`truncate ${state.riskFlags.length > 0 ? 'text-rose-700 font-medium' : ''}`}>
             {state.riskFlags.length > 0 ? `深审：${state.riskFlags.map(riskLabel).join('、')}` : '常规审查'}
@@ -278,9 +263,6 @@ export function WorkOrderGovernanceStrip({
                   <Button disabled={busy} onClick={() => handleCircuitBreaker('final_locked_rework')}>
                     给出明确改法，再修最后一轮
                   </Button>
-                  <Button disabled={busy} onClick={() => handleCircuitBreaker('switch_persona')}>
-                    换 Codex 严谨档重派
-                  </Button>
                 </div>
               </div>
             )}
@@ -309,30 +291,6 @@ export function WorkOrderGovernanceStrip({
 
             {panel === 'settings' && (
               <div className="space-y-3 text-xs">
-                <div>
-                  <div className="mb-1 font-semibold text-stone-700">派给哪个模型</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {PERSONA_OPTIONS.map(opt => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void patch({ modelPersona: opt.id }, `已切换为：${opt.label}`)}
-                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
-                          state.modelPersona === opt.id
-                            ? 'border-brand bg-brand-ink text-white'
-                            : 'border-line bg-white text-stone-600 hover:bg-canvas'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mt-1 flex items-start gap-1 text-[11px] text-stone-500">
-                    <Zap className="mt-0.5 w-3 h-3 shrink-0 text-amber-600" />
-                    推荐 {state.recommendation.personaLabel}：{state.recommendation.delegationTip}
-                  </p>
-                </div>
 
                 <div>
                   <div className="mb-1 flex items-center gap-1 font-semibold text-stone-700">

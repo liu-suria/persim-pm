@@ -1,3 +1,4 @@
+import { isTaskRuleScene, type TaskRuleScene } from './task-rules.js';
 import { z } from 'zod';
 
 export const FlowSourceTypeSchema = z.enum(['page', 'external']);
@@ -67,7 +68,7 @@ export const UploadWorkOrderAttachmentSchema = z.object({
 });
 
 export const PolishWorkOrderPromptSchema = z.object({
-  ruleScene: z.enum(['prd', 'prototype', 'release']).nullish(),
+  ruleScene: z.custom<TaskRuleScene>(isTaskRuleScene).nullish(),
   scene: z.enum(['new', 'refactor', 'quick_fix', 'project_tidy']).optional().default('new'),
   goal: z.string().optional().default(''),
   requirementId: z.string().trim().optional(),

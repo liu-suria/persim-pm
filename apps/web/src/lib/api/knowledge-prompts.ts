@@ -105,6 +105,7 @@ export const knowledgePromptsApi = {
   },
   // Knowledge Rules
   async listKnowledgeRules(params?: {
+    methodsOnly?: boolean;
     scope?: 'global' | 'project';
     category?: string;
     projectId?: string;
@@ -112,6 +113,7 @@ export const knowledgePromptsApi = {
     enabled?: boolean;
   }): Promise<KnowledgeRuleItem[]> {
     const qs = new URLSearchParams();
+    if (params?.methodsOnly) qs.set('methodsOnly', '1');
     if (params?.scope) qs.set('scope', params.scope);
     if (params?.category) qs.set('category', params.category);
     if (params?.projectId) qs.set('projectId', params.projectId);
