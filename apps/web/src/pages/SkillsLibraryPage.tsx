@@ -894,7 +894,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
       <PageHeader
         icon={BookOpen}
         title="产品方法库"
-        description={`执行规则（${enabledCount}/${rules.length} 生效）、提示词模板（${enabledPromptsCount}/${prompts.length} 生效）、AI 治理守卫、PRD 质检沙盒与行业原型沉淀。`}
+        description={`执行规则（${rules.filter(r => r.category === 'rule' && r.enabled).length} 条已启用）、提示词模板（${enabledPromptsCount}/${prompts.length} 生效）、AI 治理守卫、PRD 质检沙盒与行业原型沉淀。`}
         actions={<>
           {activeView === 'prompts' ? (
             <Button onClick={handleOpenCreatePrompt}>
@@ -1050,7 +1050,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                             {badge.label}
                           </span>
                           <span className="text-xs font-bold text-stone-900">{rule.title}</span>
-                          <span className="text-[11px] text-stone-500">{rule.builtin ? '内置' : '自定义'} · {rule.scene ? TASK_RULE_SCENES[rule.scene] : '通用'}</span>
+                          {rule.category === 'rule' && <span className="text-[11px] text-stone-500">{rule.builtin ? '内置' : '自定义'} · {rule.scene ? TASK_RULE_SCENES[rule.scene] : '通用'}</span>}
                           {rule.scope === 'project' && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 text-stone-500">
                               {projects.find(p => p.id === rule.projectId)?.name ?? '项目级'}

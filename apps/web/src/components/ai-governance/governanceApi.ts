@@ -7,7 +7,6 @@ import type {
   LintGuardResponse,
   LintGuardsResponse,
   ModelPersonaDialect,
-  ModelPersonaRecommendation,
   PageCopyBundleResponse,
   RiskFlagKey,
   RoutingPreviewResponse,

@@ -208,8 +208,8 @@ export function resolveTargetPromptRoles(
 }
 
 /**
- * Select context-relevant knowledge rules without silently dropping any enabled rule:
- * prioritizes project-scoped rules + top matching global rules (up to maxFullRules, default 16)
+ * Select enabled rules for the current project and task. Imported methods remain available by ID.
+ * Prioritize project-scoped rules and matching global rules (up to maxFullRules, default 16)
  * with concise summaries (<= 240 chars, or full body if shorter), and returns ruleIndex for the rest.
  */
 export function selectContextKnowledgeRules(

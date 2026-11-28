@@ -7,9 +7,10 @@ export function isTaskRuleScene(value: unknown): value is TaskRuleScene {
 
 /** Pipeline delivery builds the prototype. Release communications require a release task. */
 export function resolveTaskRuleScene(workflow?: string | null, phase?: string | null): TaskRuleScene | null {
+  workflow = workflow?.trim().toLowerCase();
   if (workflow === 'release' || workflow === 'delivery') return 'release';
-  if (workflow === 'project_tidy') return null;
-  if (workflow === 'prototype' || workflow === 'quick_fix' || workflow === 'rework' || phase === 'delivery') return 'prototype';
+  if (['project_tidy', 'project-tidy', 'tidy'].includes(workflow ?? '')) return null;
+  if (['prototype', 'quick_fix', 'quickfix', 'hotfix', 'rework'].includes(workflow ?? '') || phase === 'delivery') return 'prototype';
   if (['prd', 'product', 'iteration', 'new', 'refactor'].includes(workflow ?? '')) return 'prd';
   return null;
 }
