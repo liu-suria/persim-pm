@@ -36,11 +36,20 @@ import {
   snapshotRuleVersion,
 } from './knowledge-service.js';
 
-import { installBuiltinRules } from './install-builtin-rules.js';
 import { previewTaskRules } from './task-rules.js';
 
 export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise<void> {
-  installBuiltinRules(app.db);
+  runTransaction(app.db, () => {
+    const ts = nowIso();
+    const insert = app.db.prepare(`INSERT INTO knowledge_rules
+      (id, project_id, scope, category, title, content, enabled, updated_at, task_stage)
+      VALUES (?, NULL, 'global', ?, ?, ?, 1, ?, ?) ON CONFLICT(id) DO NOTHING`);
+    for (const rule of BUILTIN_KNOWLEDGE_RULES) {
+      if (insert.run(rule.id, rule.category, rule.title, rule.content, ts, rule.scene).changes) {
+        snapshotRuleVersion(app.db, rule, '内置规则基线', 'system');
+      }
+    }
+  });
 
   const projectExists = (id: string) => Boolean(app.db.prepare('SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL').get(id));
   app.get<{ Params: { id: string }; Querystring: { scene?: string } }>('/api/projects/:id/task-rules', async (request, reply) => {
