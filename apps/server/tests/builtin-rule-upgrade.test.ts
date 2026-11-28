@@ -33,7 +33,7 @@ test('startup revises untouched rules atomically and preserves project preferenc
     app.db.prepare('UPDATE knowledge_rules SET content=? WHERE id=?').run(content, id);
     app.db.prepare('UPDATE rule_versions SET content=? WHERE rule_id=?').run(content, id);
   }
-  app.db.prepare("DELETE FROM persim_meta WHERE key IN ('product-method-content-v1','product-method-stages-v1')").run();
+  app.db.prepare("DELETE FROM persim_meta WHERE key IN ('product-method-content-v2','product-method-stages-v1')").run();
   app.db.exec(`UPDATE knowledge_rules SET task_stage=NULL WHERE id='task_discovery_problem';
     DELETE FROM rule_versions WHERE rule_id='task_engineering_plan';
     UPDATE knowledge_rules SET title='本地标题' WHERE id='task_discovery_choice';
@@ -58,7 +58,7 @@ test('startup revises untouched rules atomically and preserves project preferenc
   assert.throws(() => installBuiltinRules(app.db), /simulated failure/);
   assert.equal(read(id).content, oldRules[id]);
   assert.deepEqual(history(), [oldRules[id]]);
-  assert.equal(app.db.prepare("SELECT key FROM persim_meta WHERE key='product-method-content-v1'").get(), undefined);
+  assert.equal(app.db.prepare("SELECT key FROM persim_meta WHERE key='product-method-content-v2'").get(), undefined);
   app.db.exec('DROP TRIGGER fail_revision');
   await app.close();
   app = await open();
@@ -103,7 +103,7 @@ test('bulk reset by system protects only rules present at reset time', async t =
     app.db.prepare('UPDATE knowledge_rules SET content=? WHERE id=?').run(oldRules[id], id);
     app.db.prepare('UPDATE rule_versions SET content=? WHERE rule_id=?').run(oldRules[id], id);
   }
-  app.db.prepare("DELETE FROM persim_meta WHERE key='product-method-content-v1'").run();
+  app.db.prepare("DELETE FROM persim_meta WHERE key='product-method-content-v2'").run();
   installBuiltinRules(app.db);
   const row = (id: string) => app.db.prepare('SELECT content FROM knowledge_rules WHERE id=?').get(id);
   assert.equal(row(protectedId)?.content, oldRules[protectedId]);
@@ -119,7 +119,7 @@ test('a disabled pre-stage built-in gets its original stage when re-enabled', as
   const url = '/api/knowledge/rules/' + id;
   assert.equal((await app.inject({ method: 'PATCH', url, payload: { enabled: false } })).statusCode, 200);
   app.db.prepare('UPDATE knowledge_rules SET task_stage=NULL WHERE id=?').run(id);
-  app.db.prepare("DELETE FROM persim_meta WHERE key IN ('product-method-content-v1','product-method-stages-v1')").run();
+  app.db.prepare("DELETE FROM persim_meta WHERE key IN ('product-method-content-v2','product-method-stages-v1')").run();
   installBuiltinRules(app.db);
   const row = app.db.prepare('SELECT enabled, task_stage FROM knowledge_rules WHERE id=?').get(id);
   assert.equal(row?.enabled, 0);
@@ -131,4 +131,40 @@ test('a disabled pre-stage built-in gets its original stage when re-enabled', as
   }
   assert.equal(await visible('prototype'), true);
   assert.equal(await visible('release'), false);
+});
+
+test('databases with the first content migration receive only the two revised applicability conditions', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'builtin-upgrade-v2-'));
+  const open = () => createApp({ dbPath: join(dir, 'db.sqlite'), requireAuth: false, seedDemo: false });
+  let app = await open();
+  t.after(async () => {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const intermediate = {
+    task_prd_state: '写明谁能触发状态变化、前置条件、目标状态及失败时的反馈。多个条件共同决定结果时，逐项检查遗漏和冲突；用一次合法流转和一次被拒流转验证。',
+    task_release_recovery: '迁移时按受影响角色写明生效时间、旧新入口、用户操作和求助路径，用一条旧记录走通迁移。停用功能时分别说明停止使用和最后导出数据的日期，以及可用替代方案。',
+  };
+  const total = () => Number(app.db.prepare('SELECT COUNT(*) AS n FROM rule_versions').get()?.n);
+  const seedCount = BUILTIN_KNOWLEDGE_RULES.length;
+  assert.equal(total(), seedCount);
+  app.db.prepare('UPDATE persim_meta SET key=? WHERE key=?').run('product-method-content-v1', 'product-method-content-v2');
+  for (const [id, content] of Object.entries(intermediate)) {
+    app.db.prepare('UPDATE knowledge_rules SET content=? WHERE id=?').run(content, id);
+    app.db.prepare('UPDATE rule_versions SET content=? WHERE rule_id=?').run(content, id);
+  }
+  await app.close();
+  app = await open();
+  for (const [id, content] of Object.entries(intermediate)) {
+    const history = app.db.prepare('SELECT content FROM rule_versions WHERE rule_id=? ORDER BY version').all(id);
+    assert.deepEqual(history.map(row => row.content), [content, BUILTIN_KNOWLEDGE_RULES.find(r => r.id === id)!.content]);
+  }
+  assert.equal(total(), seedCount + 2);
+  const rollback = await app.inject({ method: 'POST', url: '/api/knowledge/rules/task_prd_state/rollback', payload: { version: 1 } });
+  assert.equal(rollback.statusCode, 200, rollback.body);
+  await app.close();
+  app = await open();
+  assert.equal(total(), seedCount + 3);
+  assert.equal(app.db.prepare("SELECT content FROM knowledge_rules WHERE id='task_prd_state'").get()?.content, intermediate.task_prd_state);
 });

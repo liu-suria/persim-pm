@@ -10,7 +10,10 @@ const previousContent: Record<string, readonly string[]> = {
   task_discovery_problem: ['b984ddf7e2b60b591b6c2a639be146c540d6bc3953d294acd8eec2b219855b60'],
   task_discovery_choice: ['d407f8bc106c4df1b785937ceb5ff75eccb7ea452ac999d0d3d0569f96a59cbe'],
   task_discovery_metric: ['53d752fb76b50cf3bb8a685ede24ae762fd6057dd9482e1b58542b429bb5e8ea'],
-  task_prd_state: ['971dbf740deeb7972d1b57a70ac8e1c22faad5813bd80cbe1363e522b86ae68d'],
+  task_prd_state: [
+    '971dbf740deeb7972d1b57a70ac8e1c22faad5813bd80cbe1363e522b86ae68d',
+    '807663b09d41c40e640d2ba475e6ddd1d17fe23480e02e5af6ceda25b54b7d6c',
+  ],
   task_prd_data: ['2d17360e2940c57d8a30ef459fd28ab23e518c3a9a9e44e345509d3f0f0674a9'],
   task_prototype_interaction: ['aa47e311666d3e404a75650fe13bf87050798f13e1366cecab291baf01d1a791'],
   task_prototype_states: ['47db398e7df9b967b68902cc86297d7b13c63e9fb99727810615d0c73c09df29'],
@@ -18,7 +21,10 @@ const previousContent: Record<string, readonly string[]> = {
   task_engineering_plan: ['0eb2e6ba2f8db1591bad3b836e491fa9d19c1373fd298724ee9a504e2cf73063'],
   task_review_trace: ['c1ee0f218ef55d7c0722ae0982481b6fcdc4afa874b03bf401eba62f83a3fc9c'],
   task_release_readiness: ['ff2c79a499cea2ff2901ca15de5385b43268a4c0272a31778da9e619cdb26515'],
-  task_release_recovery: ['923c683e29cb460029b96e3f0ffb27ec2db929b40ea76d97390175827c3ee214'],
+  task_release_recovery: [
+    '923c683e29cb460029b96e3f0ffb27ec2db929b40ea76d97390175827c3ee214',
+    'c694521abd4cf88d227c8966485d430f677839f19150e5f78d9918ffe5e69830',
+  ],
   task_learn_outcomes: ['ac9896ca49c591abeda46867b75d0d5372f241c242d83653ccc85f27ba7d605f'],
 };
 
@@ -27,7 +33,7 @@ export function installBuiltinRules(db: DatabaseSync): void {
     const ts = nowIso();
     const stageKey = 'product-method-stages-v1';
     // Advance this key when extending previousContent for a new revision.
-    const contentKey = 'product-method-content-v1';
+    const contentKey = 'product-method-content-v2';
     const migrated = db.prepare('SELECT 1 FROM persim_meta WHERE key = ?');
     const assignStages = !migrated.get(stageKey);
     const reviseContent = !migrated.get(contentKey);
