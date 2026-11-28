@@ -580,6 +580,7 @@ export interface PrototypeTemplateResponse {
 }
 
 export type KnowledgeRuleRecord = {
+  review?: import('./task-rules.js').RuleReviewDraft;
   scene?: import('./task-rules.js').TaskRuleScene | null;
   builtin?: boolean;
   id: string;
@@ -601,11 +602,13 @@ export interface KnowledgeRulesListResponse {
 
 /** POST /api/knowledge/rules (201), PATCH /api/knowledge/rules/:id */
 export interface KnowledgeRuleResponse {
+  review?: import('./task-rules.js').RuleReviewDraft;
   rule: KnowledgeRuleRecord;
 }
 
 /** POST /api/knowledge/rules/:id/rollback and /reset */
 export interface KnowledgeRuleOkResponse {
+  review?: import('./task-rules.js').RuleReviewDraft;
   ok: true;
   rule: KnowledgeRuleRecord;
 }

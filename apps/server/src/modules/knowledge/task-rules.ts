@@ -19,18 +19,19 @@ interface EffectiveRule {
 }
 
 /** Resolve project visibility and local overrides once for previews, exports and Agent reads. */
-export function readProjectRules(db: DatabaseSync, project: string, options: {
+export function readProjectRules(db: DatabaseSync, project: string | null, options: {
   scene?: TaskRuleScene | null;
   ruleId?: string;
+  allScenes?: boolean;
 } = {}): EffectiveRule[] {
   const where = ['r.enabled = 1', 'COALESCE(o.enabled, 1) = 1',
-    "(r.category <> 'skill' OR NOT EXISTS (SELECT 1 FROM skill_metadata m WHERE m.rule_id = r.id))",
+    "r.category = 'rule'",
     "(r.project_id = $project OR (r.project_id IS NULL AND r.scope = 'global'))"];
   const params: Record<string, string | null> = { $project: project };
   if (options.ruleId !== undefined) {
     where.push('r.id = $id');
     params.$id = options.ruleId;
-  } else {
+  } else if (!options.allScenes) {
     where.push('(r.task_stage IS NULL OR r.task_stage = $scene)');
     params.$scene = options.scene ?? null;
   }

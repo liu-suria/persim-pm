@@ -49,3 +49,24 @@ export interface ProjectRuleOverride {
 export interface TaskRulePreview {
   rules: Array<{ id: string; title: string; content: string; builtin: boolean; scope: string; scene: TaskRuleScene | null; overridden: boolean }>;
 }
+
+export interface RuleAnalysis {
+  verdict: 'supplement' | 'duplicate' | 'conflict' | 'revise';
+  canConfirm: boolean;
+  reason: string;
+  relatedRuleIds: string[];
+  suggestedContent: string;
+  acceptance: string;
+}
+
+export interface RuleReviewDraft {
+  draftId: string;
+  ruleId: string;
+  title: string;
+  content: string;
+  scene: TaskRuleScene | null;
+  projectId: string | null;
+  scope: 'project' | 'global';
+  analysisId: string | null;
+  analysis: RuleAnalysis | null;
+}

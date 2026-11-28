@@ -78,7 +78,7 @@ function recordAiUsage(
   }
 }
 
-export function loadActiveLlmConfig(app: FastifyInstance, projectId: string): BuiltinLlmConfig | null {
+export function loadActiveLlmConfig(app: FastifyInstance, projectId: string | null): BuiltinLlmConfig | null {
   const rows = app.db
     .prepare(
       `SELECT id, config_json, project_id
@@ -102,7 +102,7 @@ export function loadActiveLlmConfig(app: FastifyInstance, projectId: string): Bu
         const useProxy = cfg.useProxy === true;
         parsedList.push({
           integrationId: row.id,
-          projectId,
+          projectId: projectId ?? undefined,
           baseUrl,
           apiKey,
           model,
