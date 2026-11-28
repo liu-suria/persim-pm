@@ -13,7 +13,7 @@
 | 浏览器状态 | workbench-router 和评审 URL 状态拥有导航，编辑器拥有未保存输入。评审缓存依赖项目、身份、版本与 ETag；localStorage 另存视图偏好 | 前进后退、草稿保护、权限变化、304 |
 | UI 与设计 | 通用控件、反馈和布局由 web/components 管理，shared 的令牌供生成的原型等复用。页面拥有局部交互状态与展示策略 | 浏览器工作流及 PR 视觉报告 |
 | 配置 | config/env 解析进程变量和根 .env。CLI、服务启动及嵌入式工厂有不同默认值。PERSIM 与旧变量名受已有部署契约约束 | 配置优先级和启动检查 |
-| 工单执行规则 | knowledge/task-rules 按项目和任务场景读取启用规则及覆盖项，prompts/work-order-brief 与 MCP 共用它。团队边界归项目先问清单，系统验收由 work-orders 和 drafts 执行 | task-rules 服务端测试、flows 浏览器测试 |
+| 工单执行规则 | knowledge/product-methods 拥有内置方法正文，shared/task-rules 解析阶段，knowledge/task-rules 按项目和阶段读取启用规则及覆盖项，prompts/work-order-brief 与 MCP 共用它。团队边界归项目先问清单，系统验收由 work-orders 和 drafts 执行 | task-rules 服务端测试、flows 浏览器测试 |
 | 异步与可观测性 | jobs、review Worker、notifications 分别持有任务进度、队列与通知投递。审计持久化，运行日志缓冲与请求 ID 提供诊断 | 队列失败、审计、可见性与重试 |
 | 本地工具与 CI | npm workspaces 按 shared、server、web 构建。Docker 使用编译产物。Playwright 登录与冒烟使用各自的端口和数据库。tools 包含发行、MCP 与 QA 工具 | npm ci、typecheck、test、build、Playwright |
 
