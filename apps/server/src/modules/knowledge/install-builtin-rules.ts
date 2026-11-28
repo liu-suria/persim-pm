@@ -35,10 +35,13 @@ export function installBuiltinRules(db: DatabaseSync): void {
       (id, project_id, scope, category, title, content, enabled, updated_at, task_stage)
       VALUES (?, NULL, 'global', ?, ?, ?, 1, ?, ?)`);
     const read = db.prepare(`SELECT * FROM knowledge_rules WHERE id = ? AND title = ? AND category = ?
-      AND scope = 'global' AND project_id IS NULL AND enabled = 1 AND enforced_by_guard_id IS NULL
-      AND NOT EXISTS (SELECT 1 FROM audit_logs WHERE entity_type = 'knowledge_rule' AND entity_id = knowledge_rules.id
-        AND action IN ('knowledge_rule.update', 'knowledge_rule.rollback', 'knowledge_rule.reset'))
-      AND NOT EXISTS (SELECT 1 FROM rule_versions WHERE rule_id = knowledge_rules.id AND changed_by <> 'system')`);
+      AND scope = 'global' AND project_id IS NULL`);
+    // A local actor can be named "system". Bulk resets leave a snapshot on each affected rule.
+    const localEdit = db.prepare(`SELECT 1 FROM audit_logs WHERE entity_type = 'knowledge_rule' AND entity_id = ?
+        AND action IN ('knowledge_rule.update', 'knowledge_rule.rollback', 'knowledge_rule.reset')
+      UNION ALL SELECT 1 FROM rule_versions WHERE rule_id = ? AND (changed_by <> 'system' OR
+        reason NOT IN ('内置 v2.7.1 基线初始化', '内置规则基线', '初始基线快照', '更新端视口和 MCP 引用说明', '更新内置产品规则正文'))
+      LIMIT 1`);
     const setStage = db.prepare('UPDATE knowledge_rules SET task_stage = ? WHERE id = ?');
     const setContent = db.prepare('UPDATE knowledge_rules SET content = ?, updated_at = ? WHERE id = ?');
 
@@ -52,13 +55,14 @@ export function installBuiltinRules(db: DatabaseSync): void {
       if (!row) continue;
       const legacyStage = assignStages && row.task_stage === null;
       if (!legacyStage && row.task_stage !== seed.scene) continue;
-      if (row.content !== seed.content) {
-        if (!reviseContent || !previousContent[seed.id]?.includes(sha256(row.content))) continue;
-        ensureBaselineRuleVersion(db, row, 'system');
-        setContent.run(seed.content, ts, seed.id);
-        snapshotRuleVersion(db, seed, '更新内置产品规则正文', 'system');
-      }
+      const needsRevision = row.content !== seed.content;
+      if (needsRevision && !previousContent[seed.id]?.includes(sha256(row.content))) continue;
+      // Older releases had no stage. Re-enabling a legacy rule must retain its intended reach.
       if (legacyStage) setStage.run(seed.scene, seed.id);
+      if (!needsRevision || !reviseContent || !row.enabled || row.enforced_by_guard_id || localEdit.get(seed.id, seed.id)) continue;
+      ensureBaselineRuleVersion(db, row, 'system');
+      setContent.run(seed.content, ts, seed.id);
+      snapshotRuleVersion(db, seed, '更新内置产品规则正文', 'system');
     }
 
     const mark = db.prepare('INSERT INTO persim_meta(key, value, updated_at) VALUES (?, ?, ?)');

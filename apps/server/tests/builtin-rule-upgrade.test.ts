@@ -89,3 +89,46 @@ test('startup revises untouched rules atomically and preserves project preferenc
   assert.equal(read(id).content, oldRules[id]);
   assert.deepEqual(history(), [oldRules[id], current, oldRules[id]]);
 });
+
+test('bulk reset by system protects only rules present at reset time', async t => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => app.close());
+  const reset = await app.inject({ method: 'POST', url: '/api/knowledge/rules/reset-builtins', payload: { changedBy: 'system' } });
+  assert.equal(reset.statusCode, 200, reset.body);
+  const protectedId = 'task_discovery_problem';
+  const laterId = 'task_engineering_plan';
+  // Reconstruct the old release's text. The later rule has only its installation snapshot.
+  app.db.prepare('DELETE FROM rule_versions WHERE rule_id=? AND version>1').run(laterId);
+  for (const id of [protectedId, laterId] as const) {
+    app.db.prepare('UPDATE knowledge_rules SET content=? WHERE id=?').run(oldRules[id], id);
+    app.db.prepare('UPDATE rule_versions SET content=? WHERE rule_id=?').run(oldRules[id], id);
+  }
+  app.db.prepare("DELETE FROM persim_meta WHERE key='product-method-content-v1'").run();
+  installBuiltinRules(app.db);
+  const row = (id: string) => app.db.prepare('SELECT content FROM knowledge_rules WHERE id=?').get(id);
+  assert.equal(row(protectedId)?.content, oldRules[protectedId]);
+  assert.equal(row(laterId)?.content, BUILTIN_KNOWLEDGE_RULES.find(seed => seed.id === laterId)!.content);
+  assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM rule_versions WHERE rule_id=?').get(protectedId)?.n, 2);
+});
+
+test('a disabled pre-stage built-in gets its original stage when re-enabled', async t => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => app.close());
+  const id = 'knw_builtin_v271_endpoint_delivery';
+  const project = (await app.inject({ method: 'POST', url: '/api/projects', payload: { name: '旧库', slug: 'legacy-rules' } })).json().id;
+  const url = '/api/knowledge/rules/' + id;
+  assert.equal((await app.inject({ method: 'PATCH', url, payload: { enabled: false } })).statusCode, 200);
+  app.db.prepare('UPDATE knowledge_rules SET task_stage=NULL WHERE id=?').run(id);
+  app.db.prepare("DELETE FROM persim_meta WHERE key IN ('product-method-content-v1','product-method-stages-v1')").run();
+  installBuiltinRules(app.db);
+  const row = app.db.prepare('SELECT enabled, task_stage FROM knowledge_rules WHERE id=?').get(id);
+  assert.equal(row?.enabled, 0);
+  assert.equal(row?.task_stage, 'prototype');
+  assert.equal((await app.inject({ method: 'PATCH', url, payload: { enabled: true } })).statusCode, 200);
+  async function visible(scene: string) {
+    const preview = await app.inject({ url: '/api/projects/' + project + '/task-rules?scene=' + scene });
+    return preview.json().rules.some((r: { id: string }) => r.id === id);
+  }
+  assert.equal(await visible('prototype'), true);
+  assert.equal(await visible('release'), false);
+});
