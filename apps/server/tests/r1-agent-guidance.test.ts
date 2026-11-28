@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { createApp } from '../src/app.js';
 import { assembleWorkOrderBrief } from '../src/modules/prompts/work-order-brief.js';
 import { buildRoleAgentGuide } from '../src/modules/review/prompt-builder.js';
-import { recommendModelPersona, saveAskFirstPolicy, loadAskFirstPolicy, exportProjectDialectRulebook } from '../src/modules/ai-governance/model-dialects.js';
+import { recommendModelPersona, saveAskFirstPolicy, loadAskFirstPolicy } from '../src/modules/ai-governance/model-dialects.js';
 import { buildConfirmedDevHandoff } from '../src/modules/dev-collab/dev-gateway-service.js';
 
 describe('R1 agent guidance', () => {
@@ -32,12 +32,11 @@ describe('R1 agent guidance', () => {
     assert.doesNotMatch(brief.relayPrompt, /同步唯一 PRD/);
   });
 
-  it('explicit empty policies and risk routing survive export', () => {
+  it('work orders inherit explicit empty policies and risk routing', () => {
     saveAskFirstPolicy(app.db, project, { autoProceedItems: [], reportingRules: ['写明测试结果'] });
     assert.deepEqual(loadAskFirstPolicy(app.db, project).autoProceedItems, []);
-    const book = exportProjectDialectRulebook(app.db, project, 'codex');
-    assert.equal(book.filename, 'AGENTS.md');
-    assert.match(book.content, /写明测试结果/);
+    const brief = assembleWorkOrderBrief(app.db, order)!;
+    assert.match(brief.fullBrief, /写明测试结果/);
     assert.equal(recommendModelPersona({ workflowType: 'quick_fix', title: '计费提示语', riskFlags: ['financial'],
       riskMeta: { financial: { label: '计费', badge: '', deepChecks: [], preferredPersona: 'codex' } } }).recommendedPersona, 'codex');
   });

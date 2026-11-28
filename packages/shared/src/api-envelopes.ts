@@ -580,6 +580,8 @@ export interface PrototypeTemplateResponse {
 }
 
 export type KnowledgeRuleRecord = {
+  scene?: import('./task-rules.js').TaskRuleScene | null;
+  builtin?: boolean;
   id: string;
   projectId: string | null;
   scope: 'global' | 'project';
@@ -990,6 +992,7 @@ export interface WorkOrderRecord {
   title: string;
   goal: string;
   workflowType: string;
+  ruleScene?: import('./task-rules.js').TaskRuleScene | null;
   brief: string;
   description: string;
   status: WorkOrderStatusKey;

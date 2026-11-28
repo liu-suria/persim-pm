@@ -1,3 +1,4 @@
+import type { TaskRuleScene } from '@persim/shared';
 import { workbenchVersion } from '../../version.js';
 import type { FastifyInstance } from 'fastify';
 import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
@@ -20,6 +21,7 @@ export interface KnowledgeRuleRow {
   title: string;
   content: string;
   enabled: number;
+  rule_scene?: TaskRuleScene | null;
   enforced_by_guard_id?: string | null;
   enforced_guard_code?: string | null;
   updated_at: string;
@@ -200,6 +202,8 @@ export function mapRuleRow(row: KnowledgeRuleRow) {
     title: row.title,
     content: row.content,
     enabled: Boolean(row.enabled),
+    scene: row.rule_scene ?? null,
+    builtin: isBuiltinKnowledgeRule(row.id),
     enforcedByGuardId: row.enforced_by_guard_id ?? null,
     enforcedGuardCode: row.enforced_guard_code ?? null,
     updatedAt: row.updated_at
@@ -282,6 +286,7 @@ export function ensureBaselineRuleVersion(
 export const BUILTIN_KNOWLEDGE_RULES: Array<{
   id: string;
   category: KnowledgeCategory;
+  scene?: TaskRuleScene;
   title: string;
   content: string;
 }> = [
@@ -321,8 +326,21 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
       '1. **默认展示 vs 更多条件分层**：管理后台列表页首行固定展示 3～4 个高频筛选项（关键词/单号、核心状态、主分类、核心时间）；低频筛选项默认收纳在「更多条件」中。',
       '2. **原地展开禁弹窗**：点击「更多条件 ▾」必须在筛选栏容器内部原地向下展开（切换为「收起条件 ▴」），严禁使用 Modal、Drawer 或悬浮 Popover 承载筛选条件。'
     ].join('\n')
-  }
+  },
+  { id: 'task_prd_state', category: 'rule', scene: 'prd', title: '明确状态流转', content: '涉及状态变化时，写明谁能执行、前置状态、目标状态以及失败后的可见结果。' },
+  { id: 'task_prd_scope', category: 'rule', scene: 'prd', title: '划定本期范围', content: '标明本期交付与延期项。每个交付目标给出可观察、可验证的完成条件。' },
+  { id: 'task_prd_data', category: 'rule', scene: 'prd', title: '统一关键字段口径', content: '涉及金额、时间或统计数据时，列出单位、数据来源、空值和边界样例。' },
+  { id: 'task_prototype_states', category: 'rule', scene: 'prototype', title: '补全异常与恢复路径', content: '对异步操作呈现加载、空数据和失败状态。给出重试或返回路径，并保留用户已输入的内容。' },
+  { id: 'task_prototype_interaction', category: 'rule', scene: 'prototype', title: '验证主流程可操作', content: '从页面入口走到任务完成，检查关键操作有反馈。键盘操作和窄屏布局都应能完成主流程。' },
+  { id: 'task_prototype_system', category: 'rule', scene: 'prototype', title: '复用端内设计约定', content: '制作页面前核对当前端的壳层、组件和设计令牌。为新增样式说明现有组件不能满足的具体场景。' },
+  { id: 'task_release_audience', category: 'rule', scene: 'release', title: '写清用户收益与入口', content: '针对受影响的用户角色，说明发生了什么变化、带来什么收益，以及从哪里开始使用。' },
+  { id: 'task_release_evidence', category: 'rule', scene: 'release', title: '核对发布范围', content: '按实际交付版本核对已验收需求，区分已发布、灰度中和计划中的能力。' },
+  { id: 'task_release_recovery', category: 'rule', scene: 'release', title: '交代迁移与恢复', content: '涉及数据或操作流程迁移时，写清生效时间、用户要做的事以及遇到问题时的恢复或求助路径。' },
 ];
+
+export function isBuiltinKnowledgeRule(id: string): boolean {
+  return BUILTIN_KNOWLEDGE_RULES.some(rule => rule.id === id);
+}
 
 export function buildWorkbenchSkillMarkdown(origin: string): string {
   const mcpUrl = `${origin}/mcp`;

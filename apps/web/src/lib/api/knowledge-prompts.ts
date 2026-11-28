@@ -1,4 +1,5 @@
 import {
+  type TaskRuleScene, type ProjectRuleOverride, type TaskRulePreview,
   type KnowledgeRuleOkResponse,
   type KnowledgeRuleResponse,
   type KnowledgeRulesListResponse,
@@ -91,6 +92,17 @@ export const knowledgePromptsApi = {
     return { ok: true };
   },
 
+  previewTaskRules(projectId: string, scene: TaskRuleScene | null) {
+    return requestJson<TaskRulePreview>(`/api/projects/${encodeURIComponent(projectId)}/task-rules${scene ? '?scene=' + scene : ''}`);
+  },
+  projectRuleOverrides(projectId: string) {
+    return requestJson<{ overrides: ProjectRuleOverride[] }>(`/api/projects/${encodeURIComponent(projectId)}/rule-overrides`);
+  },
+  saveProjectRuleOverride(projectId: string, override: ProjectRuleOverride) {
+    return requestJson<OkResponse>(`/api/projects/${encodeURIComponent(projectId)}/rule-overrides/${encodeURIComponent(override.ruleId)}`, {
+      method: 'PUT', body: JSON.stringify({ enabled: override.enabled, content: override.content }),
+    });
+  },
   // Knowledge Rules
   async listKnowledgeRules(params?: {
     scope?: 'global' | 'project';

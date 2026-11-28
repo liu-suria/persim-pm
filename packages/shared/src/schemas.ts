@@ -67,6 +67,7 @@ export const UploadWorkOrderAttachmentSchema = z.object({
 });
 
 export const PolishWorkOrderPromptSchema = z.object({
+  ruleScene: z.enum(['prd', 'prototype', 'release']).nullish(),
   scene: z.enum(['new', 'refactor', 'quick_fix', 'project_tidy']).optional().default('new'),
   goal: z.string().optional().default(''),
   requirementId: z.string().trim().optional(),

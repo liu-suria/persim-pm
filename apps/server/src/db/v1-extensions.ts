@@ -295,6 +295,18 @@ export function verifyPersimDatabaseBeforeWrite(dbPath: string): void {
  */
 export function ensurePersimV1Baseline(db: DatabaseSync): void {
   db.exec(V1_EXTENSION_DDL);
+  for (const table of ['knowledge_rules', 'work_orders']) {
+    if (!hasColumn(db, table, 'rule_scene')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN rule_scene TEXT CHECK (rule_scene IN ('prd','prototype','release'))`);
+    }
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS project_rule_overrides (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    rule_id TEXT NOT NULL REFERENCES knowledge_rules(id) ON DELETE CASCADE,
+    enabled INTEGER NOT NULL CHECK (enabled IN (0,1)),
+    content TEXT,
+    PRIMARY KEY(project_id, rule_id)
+  )`);
   if (!hasColumn(db, 'async_jobs', 'payload_hash')) {
     db.exec("ALTER TABLE async_jobs ADD COLUMN payload_hash TEXT NOT NULL DEFAULT ''");
   }

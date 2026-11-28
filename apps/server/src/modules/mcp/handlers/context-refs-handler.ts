@@ -1,3 +1,5 @@
+import { findInstalledSkills, previewTaskRules, readProjectRules } from '../../knowledge/task-rules.js';
+import { isTaskRuleScene } from '@persim/shared';
 import { specInScope } from '../../dev-collab/content-scope.js';
 import { listProjectSpecs } from '../../../db/project-specs.js';
 import { workbenchStandardsForAgents } from '../../workbench-standards/standards.js';
@@ -312,10 +314,18 @@ export function handleGetProjectSpecs(
   }
 
   if (args.ruleId !== undefined) {
-    const rule = db.prepare(`SELECT id, title, content, category, COALESCE((SELECT MAX(v.version) FROM rule_versions v WHERE v.rule_id=r.id), 1) AS version, scope FROM knowledge_rules r
-      WHERE enabled=1 AND id=? AND (project_id=? OR (project_id IS NULL AND scope='global'))`)
-      .get(String(args.ruleId), project.id);
-    return rule ? toolResult({ projectId: project.id, rule }) : toolResult({ error: 'Rule not found in project' }, true);
+    const [rule] = readProjectRules(db, project.id, { ruleId: String(args.ruleId) });
+    if (!rule) return toolResult({ error: 'Rule not found in project' }, true);
+    const { id, title, content, category, version, scope } = rule;
+    return toolResult({ projectId: project.id, rule: { id, title, content, category, version, scope } });
+  }
+  if (args.skillQuery !== undefined) {
+    if (typeof args.skillQuery !== 'string') return toolResult({ error: 'skillQuery must be text' }, true);
+    return toolResult({ projectId: project.id, skills: findInstalledSkills(db, project.id, args.skillQuery.trim()) });
+  }
+  if (args.ruleScene !== undefined) {
+    if (!isTaskRuleScene(args.ruleScene)) return toolResult({ error: 'Unknown rule scene' }, true);
+    return toolResult({ projectId: project.id, ...previewTaskRules(db, project.id, args.ruleScene) });
   }
 
   const specRows = listProjectSpecs(db, project.id, { excludeEndpointTheme: true }).filter(row => specInScope(db, ctx.auth, row));

@@ -27,6 +27,9 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import { RuleSceneSelect } from '../skills/RuleScopeControls';
+import { WorkOrderRulePreview } from './WorkOrderRulePreview';
+import { resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import type { EndpointItem, PageItem, RequirementItem } from '@persim/shared';
 import { api, type WorkOrderAttachmentItem, type WorkOrderItem } from '../../lib/api';
 import { deriveWorkOrderTitle } from './constants';
@@ -85,6 +88,7 @@ export function CreateWorkOrderModal({
   onClose,
   onCreated,
 }: CreateWorkOrderModalProps) {
+  const [ruleScene, setRuleScene] = useState<TaskRuleScene | ''>('');
   const [step, setStep] = useState<1 | 2>(1);
   const [scene, setScene] = useState<CollabScene>(defaultRequirementId ? 'existing' : 'new');
   const [existingMode, setExistingMode] = useState<ExistingModifyMode>('refactor');
@@ -142,6 +146,7 @@ export function CreateWorkOrderModal({
   useEffect(() => {
     if (open) {
       setStep(1);
+      setRuleScene('');
       setError(null);
       setCreatedOrder(null);
       setRelayPrompt('');
@@ -331,6 +336,7 @@ export function CreateWorkOrderModal({
       const scopeLabels = TIDY_SCOPE_OPTIONS.filter((o) => tidyScopes.includes(o.id)).map((o) => o.label);
       const res = await api.polishWorkOrderPrompt(projectId, {
         scene: effectiveScene,
+        ruleScene: ruleScene || null,
         goal: rawGoal,
         requirementId: scene === 'existing' ? targetReqId || undefined : undefined,
         newReqTitle: scene === 'new' ? newReqTitle.trim() || undefined : undefined,
@@ -467,6 +473,7 @@ export function CreateWorkOrderModal({
         brief: assembledGoal,
         description: assembledGoal,
         workflowType,
+        ruleScene: ruleScene || null,
         priority,
         requirementMode,
         requirementId: scene === 'existing' ? targetReqId : null,
@@ -1155,6 +1162,11 @@ export function CreateWorkOrderModal({
                 </div>
               )}
 
+              <div className="rounded-xl border border-line p-3 space-y-2">
+                <RuleSceneSelect value={ruleScene} onChange={setRuleScene} defaultLabel="随工单阶段匹配" />
+                <WorkOrderRulePreview key={projectId + scene + existingMode + ruleScene} projectId={projectId}
+                  scene={ruleScene || resolveTaskRuleScene(scene === 'existing' ? existingMode : scene)} />
+              </div>
               {/* 6. Optional Title & Priority (NO Execution Agent field) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">

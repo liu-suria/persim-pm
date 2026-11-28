@@ -114,6 +114,8 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'integrations', methods: ANY, pattern: /^\/api\/integrations(?:\/.*)?$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
 
   { id: 'global-knowledge-write', methods: ['POST'], pattern: /^\/api\/(?:lessons\/[^/]+\/adopt|knowledge\/(?:rules\/)?reset-builtins|knowledge\/rules\/[^/]+\/reset)$/, review: false, auth: 'workbench' },
+  { id: 'task-rule-preview', methods: ['GET'], pattern: proj('(?:task-rules|rule-overrides)'), review: false, projectFrom: 'param', auth: 'workbench' },
+  { id: 'task-rule-override', methods: ['PUT'], pattern: proj('rule-overrides/[^/]+'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'knowledge-rule-write', methods: ['POST', 'PATCH', 'DELETE'], pattern: /^\/api\/(?:knowledge\/rules|knowledge-rules)(?:\/(?!purge-disabled$)[^/]+(?:\/rollback)?)?$/, review: false, auth: 'workbench' },
   { id: 'requirement-polish-definition', methods: ['POST'], pattern: proj('requirements/polish-definition'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'builtin-ai-project-tools', methods: ['POST'], pattern: proj('(?:polish-summary|endpoints/polish-profile|pages/[^/]+/polish-spec|release-logs/polish|specs/extract-candidates)'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },

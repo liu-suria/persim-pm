@@ -68,7 +68,7 @@ test.describe('AI governance flows', () => {
 
   test('builds a lint guard from a pasted bad example without writing regex', async ({ page }) => {
     await page.goto('/?tab=skills');
-    await page.getByRole('button', { name: 'AI 治理守卫与方言', exact: true }).click();
+    await page.getByRole('button', { name: '工单执行规则与检查', exact: true }).click();
     await page.getByRole('button', { name: '新增检查' }).click();
     const builder = page.getByTestId('lint-guard-builder');
     await builder.getByRole('button', { name: '贴一段错误示例' }).click();

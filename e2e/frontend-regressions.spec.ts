@@ -192,7 +192,7 @@ test('C05 failed policy selection clears the previous project rules', async ({ p
   });
   await page.route('**/ai-governance/projects/second/policy', route => route.fulfill({ status: 503, json: { error: '读取失败' } }));
   await page.goto('/?tab=skills');
-  await page.getByRole('button', { name: 'AI 治理守卫与方言' }).click();
+  await page.getByRole('button', { name: '工单执行规则与检查' }).click();
   const save = page.getByRole('button', { name: /保存《先问清单》/ });
   await expect(save).toBeEnabled();
   await page.locator('select').filter({ has: page.locator('option[value="second"]') }).selectOption('second');
@@ -468,7 +468,7 @@ test('C36 a failed guard update leaves the action available and reports the erro
   ] } }));
   await page.route('**/api/ai-governance/lint-guards/guard', route => route.fulfill({ status: 503, json: { error: '写入失败，请重试' } }));
   await page.goto('/?tab=skills');
-  await page.getByRole('button', { name: 'AI 治理守卫与方言' }).click();
+  await page.getByRole('button', { name: '工单执行规则与检查' }).click();
   const disable = page.getByRole('button', { name: '停用', exact: true });
   await disable.click();
   await expect(page.getByText('写入失败，请重试')).toBeVisible();

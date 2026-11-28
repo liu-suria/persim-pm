@@ -1,7 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
-import type { ModelPersonaDialect } from '@persim/shared';
-import { governanceApi } from '../../components/ai-governance/governanceApi';
 import type { WorkOrderBriefResult } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 
@@ -35,50 +32,10 @@ export function WorkOrderBriefModal({
   onClose,
 }: WorkOrderBriefModalProps) {
   const briefData = incomingBrief?.workOrderId === workOrderId ? incomingBrief : null;
-  const generation = useRef(0);
-  const [dialect, setDialect] = useState<ModelPersonaDialect>('auto');
-  const [overrideBrief, setOverrideBrief] = useState<{
-    relayPrompt: string;
-    fullBrief: string;
-    guardSlimmedCount?: number;
-  } | null>(null);
-  const [dialectBusy, setDialectBusy] = useState(false);
-
-  useEffect(() => {
-    return () => { generation.current++; };
-  }, [open, workOrderId]);
-
-  const handleSelectDialect = async (next: ModelPersonaDialect) => {
-    const request = ++generation.current;
-    setOverrideBrief(null);
-    setDialectBusy(false);
-    setDialect(next);
-    if (next === 'auto' || !workOrderId) return;
-    setDialectBusy(true);
-    try {
-      const res = await governanceApi.getWorkOrderBriefByDialect(workOrderId, next);
-      if (request !== generation.current) return;
-      if (res.workOrderId !== workOrderId || (res.metadata.dialect && res.metadata.dialect !== next)) {
-        throw new Error('指令与当前工单或方言不符');
-      }
-      setOverrideBrief({
-        relayPrompt: res.relayPrompt,
-        fullBrief: res.fullBrief,
-        guardSlimmedCount: res.metadata.guardSlimmedRuleCount,
-      });
-    } catch {
-      if (request !== generation.current) return;
-      onNotify('读取方言指令失败，请重新选择。', 'error');
-      setOverrideBrief(null);
-    } finally {
-      if (request === generation.current) setDialectBusy(false);
-    }
-  };
-
   if (!open) return null;
 
-  const activeRelay = (dialect === 'auto' ? briefData : overrideBrief)?.relayPrompt ?? '';
-  const activeFull = (dialect === 'auto' ? briefData : overrideBrief)?.fullBrief ?? '';
+  const activeRelay = briefData?.relayPrompt ?? '';
+  const activeFull = briefData?.fullBrief ?? '';
 
   return (
     <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -130,33 +87,6 @@ export function WorkOrderBriefModal({
               </button>
             </div>
 
-            {workOrderId && (
-              <div className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-canvas p-0.5">
-                {(
-                  [
-                    ['auto', '⚡ 自动方言'],
-                    ['claude', '🎨 Claude'],
-                    ['gemini', '💡 Gemini'],
-                    ['codex', '🛡️ Codex'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    disabled={dialectBusy}
-                    onClick={() => void handleSelectDialect(key)}
-                    className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
-                      dialect === key
-                        ? 'bg-stone-900 text-white'
-                        : 'text-stone-600 hover:text-stone-900'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2 py-0.5 rounded-full bg-brand-soft text-brand-ink border border-brand-border font-semibold">
                 已匹配 {briefData.promptCount} 条阶段提示词
@@ -166,13 +96,8 @@ export function WorkOrderBriefModal({
               </span>
               <button
                 type="button"
-                disabled={briefBusy || dialectBusy}
-                onClick={() => {
-                  onRefresh();
-                  if (dialect !== 'auto') {
-                    void handleSelectDialect(dialect);
-                  }
-                }}
+                disabled={briefBusy}
+                onClick={onRefresh}
                 className="inline-flex items-center gap-1 text-brand-ink hover:underline font-medium disabled:opacity-50"
               >
                 <RefreshCw className={`w-3 h-3 ${briefBusy ? 'animate-spin' : ''}`} />
@@ -205,7 +130,7 @@ export function WorkOrderBriefModal({
             </Button>
             <Button
               variant="primary"
-              disabled={briefBusy || dialectBusy || !(briefPreviewMode === 'relay' ? activeRelay : activeFull)}
+              disabled={briefBusy || !(briefPreviewMode === 'relay' ? activeRelay : activeFull)}
               onClick={async () => {
                 if (!briefData) return;
                 const textToCopy = briefPreviewMode === 'relay' ? activeRelay : activeFull;

@@ -69,7 +69,7 @@ describe('v2.7.11 AI governance · per-project access', () => {
       assert.equal((await call('GET', `/api/ai-governance/projects/${pa}/policy`)).statusCode, 200);
       // URL-scoped: project id, slug, work order, guard.
       assert.equal((await call('GET', `/api/ai-governance/projects/${pb}/policy`)).statusCode, 403);
-      assert.equal((await call('GET', '/api/ai-governance/projects/gov-b/dialect-rulebooks')).statusCode, 403);
+      assert.equal((await call('GET', '/api/projects/gov-b/task-rules')).statusCode, 403);
       assert.equal((await call('GET', `/api/ai-governance/work-orders/${woBId}/state`)).statusCode, 403);
       assert.equal((await call('PATCH', `/api/ai-governance/lint-guards/${guardBId}`, { enabled: false })).statusCode, 403);
       // Global guards are readable but not editable by scoped accounts.

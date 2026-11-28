@@ -3,7 +3,6 @@ import type {
   AskFirstPolicyConfig,
   AskFirstPolicyResponse,
   CustomLintGuardItem,
-  DialectRulebooksResponse,
   LintGuardDryRunResponse,
   LintGuardResponse,
   LintGuardsResponse,
@@ -16,7 +15,6 @@ import type {
 } from '@persim/shared';
 
 export type {
-  DialectRulebookItem,
   RiskFlagVocabItem,
 } from '@persim/shared';
 export type WorkOrderGovernanceState = WorkOrderGovernanceStateResponse;
@@ -59,25 +57,6 @@ export const governanceApi = {
     );
   },
 
-  getWorkOrderBriefByDialect(workOrderId: string, dialect: ModelPersonaDialect) {
-    return govFetch<{
-      workOrderId: string;
-      projectId: string;
-      relayPrompt: string;
-      fullBrief: string;
-      brief: string;
-      metadata: {
-        matchedPromptSlugs: string[];
-        openAnnotationCount: number;
-        dialect?: ModelPersonaDialect;
-        recommendation?: ModelPersonaRecommendation;
-        guardSlimmedRuleCount?: number;
-      };
-    }>(
-      `/api/work-orders/${encodeURIComponent(workOrderId)}/brief?dialect=${encodeURIComponent(dialect)}`
-    );
-  },
-
   getProjectPolicy(projectId: string) {
     return govFetch<AskFirstPolicyResponse>(
       `/api/ai-governance/projects/${encodeURIComponent(projectId)}/policy`
@@ -91,12 +70,6 @@ export const governanceApi = {
         method: 'PUT',
         body: JSON.stringify(policy),
       }
-    );
-  },
-
-  getDialectRulebooks(projectId: string) {
-    return govFetch<DialectRulebooksResponse>(
-      `/api/ai-governance/projects/${encodeURIComponent(projectId)}/dialect-rulebooks`
     );
   },
 

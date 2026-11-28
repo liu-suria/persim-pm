@@ -7,7 +7,8 @@ import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { removeDeletedAttachmentFiles } from './attachment-files.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { PolishWorkOrderPromptSchema, UploadWorkOrderAttachmentSchema } from '@persim/shared';
+import { coveredByGuard, readProjectRules } from '../knowledge/task-rules.js';
+import { resolveTaskRuleScene, PolishWorkOrderPromptSchema, UploadWorkOrderAttachmentSchema } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
 import {
   MISSING_LLM_ERROR,
@@ -440,15 +441,8 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
       )
       .all(project.id) as Array<{ kind: string; key: string; label: string; value_json: string }>;
 
-    const knowledgeRules = app.db
-      .prepare(
-        `SELECT category, title, content
-         FROM knowledge_rules
-         WHERE enabled = 1 AND (project_id = ? OR (scope = 'global' AND project_id IS NULL))
-         ORDER BY CASE WHEN project_id = ? THEN 0 ELSE 1 END, updated_at DESC
-         LIMIT 8`
-      )
-      .all(project.id, project.id) as Array<{ category: string; title: string; content: string }>;
+    const ruleScene = body.ruleScene ?? resolveTaskRuleScene(body.scene);
+    const knowledgeRules = readProjectRules(app.db, project.id, { scene: ruleScene }).filter(r => !coveredByGuard(r)).slice(0, 8);
 
     // Load attachments (text + optional image base64)
     const attIds = Array.isArray(body.attachmentIds) ? body.attachmentIds.filter(Boolean).slice(0, 8) : [];
@@ -888,15 +882,7 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
       : [];
 
     const knowledgeRules = includeRules
-      ? (app.db
-          .prepare(
-            `SELECT category, title, content
-             FROM knowledge_rules
-             WHERE enabled = 1 AND (project_id = ? OR (scope = 'global' AND project_id IS NULL))
-             ORDER BY CASE WHEN project_id = ? THEN 0 ELSE 1 END, updated_at DESC
-             LIMIT 8`
-          )
-          .all(project.id, project.id) as Array<{ category: string; title: string; content: string }>)
+      ? readProjectRules(app.db, project.id, { scene: 'prd' }).filter(r => !coveredByGuard(r)).slice(0, 8)
       : [];
 
     const selectedEpIds = Array.isArray(body.endpointIds) ? body.endpointIds.filter(Boolean) : [];

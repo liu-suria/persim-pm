@@ -169,6 +169,7 @@ export const workOrdersCollabApi = {
   async polishWorkOrderPrompt(
     projectId: string,
     payload: {
+      ruleScene?: import('@persim/shared').TaskRuleScene | null;
       scene: 'new' | 'refactor' | 'quick_fix' | 'project_tidy';
       goal: string;
       requirementId?: string;

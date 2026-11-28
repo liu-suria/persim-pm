@@ -99,17 +99,13 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
       assert.ok(guardRes.json().guard.baselineExemptEntityIds.includes(legacyPageId));
 
       // A guard with exempt pages cannot stand in for the full business rule.
-      const rbRes = await app.inject({
-        method: 'GET',
-        url: `/api/ai-governance/projects/${projectId}/dialect-rulebooks`
-      });
-      assert.equal(rbRes.statusCode, 200);
-      assert.equal(rbRes.json().rulebooks.length, 3);
-
-      assert.equal(
-        rbRes.json().rulebooks[0].content.includes('这是一段非常啰嗦的历史踩坑长文说明'),
-        true
-      );
+      const order = await app.inject({ method: 'POST', url: `/api/projects/${projectId}/work-orders`,
+        payload: { title: '验收范围', requirementId: reqId } });
+      assert.equal(order.statusCode, 201, order.body);
+      const brief = await app.inject({ url: `/api/work-orders/${order.json().workOrder.id}/brief` });
+      assert.equal(brief.statusCode, 200);
+      assert.match(brief.json().fullBrief, /这是一段非常啰嗦的历史踩坑长文说明/);
+      assert.match(brief.json().fullBrief, /NO_FAKE_STATUSBAR/);
 
       // Create a BRAND NEW page with the same violation -> ZERO TOLERANCE (passed === false)!
       const newPageRes = await app.inject({
@@ -313,7 +309,7 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
         method: 'GET',
         url: `/api/work-orders/${wo.id}/brief?dialect=codex`
       });
-      assert.ok(codexBrief.json().fullBrief.includes('GPT / Codex 高密度契约模式'));
+      assert.ok(codexBrief.json().fullBrief.includes('工单执行约定'));
       assert.ok(codexBrief.json().fullBrief.includes('资损与计费计算'));
 
       const stage = `/api/work-orders/${wo.id}/stage-action`;

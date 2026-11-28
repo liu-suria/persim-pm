@@ -1,9 +1,6 @@
 import { confirmMessage } from '../ui/feedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Check,
-  Copy,
-  Download,
   FileCode2,
   Loader2,
   Plus,
@@ -14,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { AskFirstPolicyConfig, CustomLintGuardItem, ProjectSummary } from '@persim/shared';
 import { api, type KnowledgeRuleItem } from '../../lib/api';
-import { governanceApi, type DialectRulebookItem } from './governanceApi';
+import { governanceApi } from './governanceApi';
 import { LintGuardBuilder, type LintGuardDraft } from './LintGuardBuilder';
 import { Button } from '../ui/Button';
 
@@ -36,23 +33,18 @@ export function LintGuardsAndDialectTab({
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
 
-  // Policy & Dialect Rulebooks
+  // Work-order policy
   const [policy, setPolicy] = useState<AskFirstPolicyConfig | null>(null);
   const [mustAskText, setMustAskText] = useState('');
   const [autoProceedText, setAutoProceedText] = useState('');
   const [reportingText, setReportingText] = useState('');
   const [savingPolicy, setSavingPolicy] = useState(false);
 
-  const [rulebooks, setRulebooks] = useState<DialectRulebookItem[]>([]);
-  const [activeDialect, setActiveDialect] = useState<'claude' | 'codex' | 'gemini'>('claude');
-  const [copiedDialect, setCopiedDialect] = useState(false);
-
   const generation = useRef(0);
-  const loadProjectPolicyAndBooks = useCallback(
+  const loadProjectPolicy = useCallback(
     async (pid: string) => {
       const request = ++generation.current;
       setPolicy(null);
-      setRulebooks([]);
       setGuards([]);
       setShowCreate(false);
       setMustAskText('');
@@ -60,9 +52,8 @@ export function LintGuardsAndDialectTab({
       setReportingText('');
       if (!pid) return;
       try {
-        const [polRes, rbRes, guardRes] = await Promise.all([
+        const [polRes, guardRes] = await Promise.all([
           governanceApi.getProjectPolicy(pid),
-          governanceApi.getDialectRulebooks(pid),
           governanceApi.listLintGuards(pid),
         ]);
         if (request !== generation.current) return;
@@ -71,9 +62,8 @@ export function LintGuardsAndDialectTab({
         setMustAskText(polRes.policy.mustAskItems.join('\n'));
         setAutoProceedText(polRes.policy.autoProceedItems.join('\n'));
         setReportingText(polRes.policy.reportingRules.join('\n'));
-        setRulebooks(rbRes.rulebooks);
       } catch (err) {
-        onNotify?.(err instanceof Error ? err.message : '加载项目先问清单与方言失败', 'error');
+        onNotify?.(err instanceof Error ? err.message : '加载项目先问清单与执行约定失败', 'error');
       }
     },
     [onNotify]
@@ -93,12 +83,12 @@ export function LintGuardsAndDialectTab({
         const firstPid = projList[0]?.id || '';
         if (firstPid) {
           setSelectedProjectId(firstPid);
-          await loadProjectPolicyAndBooks(firstPid);
+          await loadProjectPolicy(firstPid);
         }
       })
       .catch(err => {
         if (!cancelled) {
-          onNotify?.(err instanceof Error ? err.message : '加载机械守卫与方言配置失败', 'error');
+          onNotify?.(err instanceof Error ? err.message : '加载机械守卫与执行约定配置失败', 'error');
         }
       })
       .finally(() => {
@@ -107,7 +97,7 @@ export function LintGuardsAndDialectTab({
     return () => {
       cancelled = true;
     };
-  }, [loadProjectPolicyAndBooks, onNotify]);
+  }, [loadProjectPolicy, onNotify]);
 
   const handleCreateGuard = async (draft: LintGuardDraft) => {
     const request = generation.current;
@@ -122,11 +112,6 @@ export function LintGuardsAndDialectTab({
       setGuards(prev => [res.guard, ...prev]);
       setShowCreate(false);
       onRulesChanged?.();
-      if (selectedProjectId) {
-        const rb = await governanceApi.getDialectRulebooks(selectedProjectId);
-        if (request !== generation.current) return;
-        setRulebooks(rb.rulebooks);
-      }
       onNotify?.(
         res.baseline?.exemptCount
           ? `检查已启用。现有 ${res.baseline.exemptCount} 份草稿记为存量欠账（改到时再清），新内容立即生效`
@@ -187,27 +172,12 @@ export function LintGuardsAndDialectTab({
       });
       if (request !== generation.current) return;
       setPolicy(res.policy);
-      const rb = await governanceApi.getDialectRulebooks(selectedProjectId);
-      if (request !== generation.current) return;
-      setRulebooks(rb.rulebooks);
       onNotify?.('项目《先问清单与汇报护栏》已保存，所有 MCP 接力指令实时生效', 'success');
     } catch (err) {
       onNotify?.(err instanceof Error ? err.message : '保存失败', 'error');
     } finally {
       setSavingPolicy(false);
     }
-  };
-
-  const activeRulebook = rulebooks.find(r => r.dialect === activeDialect) ?? rulebooks[0];
-
-  const handleDownloadRulebook = (rb: DialectRulebookItem) => {
-    const blob = new Blob([rb.content], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = rb.filename;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   if (loading && !policy && guards.length === 0) {
@@ -320,18 +290,18 @@ export function LintGuardsAndDialectTab({
         )}
       </section>
 
-      {/* Section 2: Project Ask-First Guardrails & CLAUDE.md / CODEX.md / GEMINI.md Dialect Compiler */}
+      {/* Project work-order policy */}
       <section className="rounded-2xl border border-line bg-white p-5 space-y-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <FileCode2 className="w-4 h-4 text-brand" />
               <h3 className="text-sm font-bold text-stone-900">
-                负责人《先问清单》护栏 & 三模型方言规则导出（CLAUDE / CODEX / GEMINI）
+                工单执行约定
               </h3>
             </div>
             <p className="text-xs text-stone-500 mt-0.5">
-              统一维护项目自主边界与人话汇报纪律，一键编译出适配三个模型不同性格的本地规则文件
+              保存后，Agent 下次读取本项目工单时会收到这些约定。
             </p>
           </div>
 
@@ -341,7 +311,7 @@ export function LintGuardsAndDialectTab({
               onChange={e => {
                 const nextPid = e.target.value;
                 setSelectedProjectId(nextPid);
-                void loadProjectPolicyAndBooks(nextPid);
+                void loadProjectPolicy(nextPid);
               }}
               className="rounded-xl border border-line bg-canvas px-3 py-1.5 text-xs font-semibold text-stone-800"
             >
@@ -405,57 +375,6 @@ export function LintGuardsAndDialectTab({
           </Button>
         </div>
 
-        {activeRulebook && (
-          <div className="pt-3 border-t border-stone-100 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-xl border border-stone-200 bg-canvas p-0.5 text-xs">
-                {rulebooks.map(rb => (
-                  <button
-                    key={rb.dialect}
-                    type="button"
-                    onClick={() => setActiveDialect(rb.dialect)}
-                    className={`px-3 py-1 rounded-lg font-semibold transition cursor-pointer ${
-                      activeDialect === rb.dialect
-                        ? 'bg-brand-ink text-white'
-                        : 'text-stone-600 hover:text-stone-900'
-                    }`}
-                  >
-                    {rb.filename}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-stone-500">
-                  精炼规则 {activeRulebook.activeRuleCount} 条 · 已由机械守卫瘦身折叠{' '}
-                  <strong className="text-emerald-700">{activeRulebook.guardSlimmedCount}</strong> 条
-                </span>
-                <Button
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(activeRulebook.content);
-                    setCopiedDialect(true);
-                    onNotify?.(`已复制 ${activeRulebook.filename}`, 'success');
-                    window.setTimeout(() => setCopiedDialect(false), 1600);
-                  }}
-                >
-                  {copiedDialect ? <Check className="ui-check w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>复制 {activeRulebook.filename}</span>
-                </Button>
-                <Button
-                  variant="primary"
-                  icon={Download}
-                  onClick={() => handleDownloadRulebook(activeRulebook)}
-                >
-                  <span>下载文件</span>
-                </Button>
-              </div>
-            </div>
-
-            <pre className="max-h-64 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 font-mono text-[11px] leading-relaxed text-stone-800 whitespace-pre-wrap">
-              {activeRulebook.content}
-            </pre>
-          </div>
-        )}
       </section>
     </div>
   );

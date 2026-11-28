@@ -1,3 +1,4 @@
+import { isTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review/target-scope.js';
 import { workOrderInScope } from '../dev-collab/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
@@ -131,6 +132,7 @@ export async function registerWorkOrderRoutes(
       linkedPageIds?: string[];
       attachmentIds?: string[];
       workflowType?: string;
+      ruleScene?: TaskRuleScene | null;
       brief?: string;
       priority?: 'p0' | 'p1' | 'p2';
       assignee?: string;
@@ -157,6 +159,7 @@ export async function registerWorkOrderRoutes(
 
     const id = createId('wo');
     const ts = nowIso();
+    if (body.ruleScene != null && !isTaskRuleScene(body.ruleScene)) return reply.code(400).send({ error: '未知的规则场景' });
     const workflowType = String(body.workflowType ?? 'product').trim() || 'product';
     const brief = String(body.brief ?? '');
     const priority = typeof body.priority === 'string' && body.priority.trim() ? body.priority.trim() : getDefaultProjectPriority(app.db, project.id);
@@ -298,10 +301,10 @@ export async function registerWorkOrderRoutes(
       .prepare(
         `INSERT INTO work_orders (
            id, project_id, requirement_id, page_id, linked_requirement_ids_json, linked_page_ids_json,
-           title, goal, workflow_type,
+           title, goal, workflow_type, rule_scene,
            brief, description, status, priority, assignee, created_by, pipeline_json,
            model_persona, risk_flags_json, style_probe_mode, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -313,6 +316,7 @@ export async function registerWorkOrderRoutes(
         title,
         goal,
         workflowType,
+        body.ruleScene ?? null,
         brief,
         goal,
         priority,

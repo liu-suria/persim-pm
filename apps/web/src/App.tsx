@@ -643,6 +643,7 @@ function WorkbenchApp({
         case 'skills':
           return (
             <SkillsLibraryPage
+              projects={projects}
               target={location.target}
               onOpenIdeaWizard={startCreateWorkOrder}
               onNotify={notify}

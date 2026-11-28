@@ -153,7 +153,7 @@ test('G11 cancelling rule removal keeps the rule without a DELETE', async ({ pag
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto('/?tab=skills');
-  await page.getByRole('button', { name: 'AI 治理守卫与方言' }).click();
+  await page.getByRole('button', { name: '工单执行规则与检查' }).click();
   const remove = page.getByRole('button', { name: '删除规则「保留规则」' });
   await remove.click();
   await page.getByRole('alertdialog').getByRole('button', { name: '取消' }).click();

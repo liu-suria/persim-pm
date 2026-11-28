@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { exportProjectDialectRulebook } from '../src/modules/ai-governance/model-dialects.js';
+import { assembleWorkOrderBrief } from '../src/modules/prompts/work-order-brief.js';
 import { withPageFileTransaction } from '../src/modules/drafts/page-files.js';
 import { resolveReviewSiteProject } from '../src/modules/isolation/host-guard.js';
 
@@ -81,14 +81,15 @@ describe('v2.18 release review round 3', () => {
     assert.equal(glossary.statusCode, 403, glossary.body);
   });
 
-  it("agent rule files keep a global rule whose guard belongs to another project", () => {
+  it("work orders keep a global rule whose guard belongs to another project", async () => {
     const now = '2026-01-01';
     app.db.prepare(`INSERT INTO custom_lint_guards(id, project_id, scope, code, title, pattern, created_at, updated_at)
       VALUES ('r3-foreign-guard', ?, 'project', 'G-R3', '别的项目', 'x', ?, ?)`).run(otherProjectId, now, now);
     app.db.prepare(`INSERT INTO knowledge_rules(id, project_id, scope, title, content, enforced_by_guard_id, updated_at)
       VALUES ('r3-rule', NULL, 'global', '全局规则', '全局规则正文 r3-rule-marker', 'r3-foreign-guard', ?)`).run(now);
+    const { workOrder } = await ok('POST', `/api/projects/${projectId}/work-orders`, { title: '对照', requirementId });
     for (const dialect of ['claude', 'codex', 'gemini'] as const) {
-      assert.match(exportProjectDialectRulebook(app.db, projectId, dialect).content, /r3-rule-marker/);
+      assert.match(assembleWorkOrderBrief(app.db, workOrder.id, { dialect })!.fullBrief, /r3-rule-marker/);
     }
   });
 

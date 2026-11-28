@@ -1,3 +1,4 @@
+import { projectGuardHints } from '../../knowledge/task-rules.js';
 import { logAudit } from '../../../utils/crypto.js';
 import { readEditableDraft } from '../../drafts/service.js';
 import { lintPageHtmlDraft, lintPrdMarkdownDraft } from '../../drafts/lint.js';
@@ -10,7 +11,7 @@ import { acceptOrder, prepareAcceptance, readOrder, submitOrder } from '../../wo
 import { createId, nowIso, sha256 } from '../../../utils/ids.js';
 import {
   loadAskFirstPolicy,
-  recommendModelPersona
+  recommendModelPersona, WORK_ORDER_INSTRUCTIONS
 } from '../../ai-governance/model-dialects.js';
 import {
   computeWorkOrderSiblingChecklist
@@ -192,6 +193,7 @@ export function handleGetWorkOrderRelay(
     projectId: wo.project_id,
     workflowType: wo.workflow_type,
     phase: pipeline.phase,
+    scene: wo.rule_scene,
     maxFullRules: 16
   });
 
@@ -480,6 +482,8 @@ export function handleGetWorkOrderRelay(
       modelPersona: mappedWo.modelPersona,
       recommendation,
       askFirstPolicy,
+      instructions: WORK_ORDER_INSTRUCTIONS,
+      guards: projectGuardHints(db, wo.project_id),
       riskFlags: woRiskFlags,
       reworkCount: mappedWo.reworkCount,
       circuitBreakerTriggered: mappedWo.circuitBreakerTriggered,

@@ -279,9 +279,14 @@ export function buildRiskTierMarkdown(
   return lines.join('\n');
 }
 
-export function buildDialectExecutionHeader(options: {
-  dialect: ModelPersonaDialect;
-  recommended: ModelPersonaRecommendation;
+export const WORK_ORDER_INSTRUCTIONS = [
+  '只修改工单已确认范围内的对象。动手前核对项目字段、状态机、上下游页面和受影响端。',
+  '实现与项目数据或约定冲突时，记录证据。未核实的字段、接口与业务假设列入待拍板事项。',
+  '按工单泳道与文档模式交付。检查主流程与异常态，回读已保存的草稿和检查结果，记录未解决的问题。',
+  '用 submit_work_order 提交用户可见变化、连带核查结果和待拍板事项。验收及正式发布遵守系统授权。',
+] as const;
+
+export function buildWorkOrderExecutionHeader(options: {
   policy: AskFirstPolicyConfig;
   riskFlags: RiskFlagKey[];
   reworkCount?: number;
@@ -289,29 +294,6 @@ export function buildDialectExecutionHeader(options: {
   selectedStyleEntry?: string;
   riskMeta?: RiskFlagMetaMap;
 }): string {
-  const effective =
-    options.dialect === 'auto' ? options.recommended.recommendedPersona : options.dialect;
-
-  const personaIntro =
-    effective === 'codex'
-      ? [
-          '## 模型协同方言：GPT / Codex 高密度契约模式',
-          '- **执行铁律**：跳过一切寒暄与铺垫，严格按下方契约、字段字典、状态机与连带清单逐项核实执行。',
-          '- **防盲从要求**：若发现指令前提与代码/数据库真实状态冲突，立即指出事实矛盾，禁止顺着错误前提硬写。',
-          '- **人话交付**：调用 `submit_work_order` 时必须填写纯人话 `visibleChanges`（3 句话讲清用户可见变化，禁止贴代码路径与命令）。'
-        ]
-      : effective === 'gemini'
-        ? [
-            '## 模型协同方言：Gemini 方案军师与人话文案模式',
-            '- **核心职责**：发挥用户同理心与产品创意，重点挖掘漏想的交互场景，并将生硬的“说明书式废话”改写为克制、自然的界面微文案。',
-            '- **防幻觉护栏（硬性红线）**：凡未在项目上下文/字段字典中亲眼核实的字段、接口或历史数据，**在待拍板清单显式标注【推测待核实】，交付正文只写已核实事实**，严禁自信脑补不存在的系统能力或向用户乱许诺。'
-          ]
-        : [
-            '## 模型协同方言：Claude 端到端主控与高审美模式',
-            '- **核心职责**：按工单泳道及文档模式完成已确认的交付清单；界面文案力求克制说人话，切忌堆砌灰色解释性长句。',
-            '- **防漏改铁律（头号纪律）**：动手前先看《防漏改连带核查清单》，核对上下游页面、跨端候选及异常态，仅修改本次授权范围内对象；**未亲眼核对保存结果与 `lint.passed === true` 前，严禁声称已完成**。'
-          ];
-
   const probeLines = options.styleProbeMode
     ? options.selectedStyleEntry
       ? [
@@ -335,136 +317,11 @@ export function buildDialectExecutionHeader(options: {
   ];
 
   return [
-    ...personaIntro,
+    '## 工单执行约定',
+    ...WORK_ORDER_INSTRUCTIONS.map(text => '- ' + text),
     ...probeLines,
     ...policyLines,
     '',
     buildRiskTierMarkdown(options.riskFlags, options.reworkCount ?? 0, options.riskMeta)
   ].join('\n');
-}
-
-export function exportProjectDialectRulebook(
-  db: DatabaseSync,
-  projectId: string,
-  dialect: 'claude' | 'codex' | 'gemini'
-): { filename: string; dialect: 'claude' | 'codex' | 'gemini'; content: string; activeRuleCount: number; guardSlimmedCount: number } {
-  const project = db
-    .prepare('SELECT id, slug, name, summary FROM projects WHERE id = ? OR slug = ?')
-    .get(projectId, projectId) as
-    | { id: string; slug: string; name: string; summary: string }
-    | undefined;
-  const pid = project?.id ?? projectId;
-  const policy = loadAskFirstPolicy(db, pid);
-
-  const rules = db
-    .prepare(
-      `SELECT r.id, r.title, r.content, r.category, r.enforced_by_guard_id,
-              g.code AS guard_code, g.title AS guard_title, g.target_type, g.endpoint_kind, g.severity, g.baseline_exempt_json
-       FROM knowledge_rules r
-       -- Same rule as work-order briefs: only a guard that runs for this project enforces the rule here.
-       LEFT JOIN custom_lint_guards g ON g.id = r.enforced_by_guard_id AND g.enabled = 1
-         AND (g.scope = 'global' OR g.project_id = ?)
-       WHERE r.enabled = 1 AND (r.scope = 'global' OR r.project_id = ?)
-       ORDER BY r.scope ASC, r.updated_at DESC`
-    )
-    .all(pid, pid) as Array<{
-    id: string;
-    title: string;
-    content: string;
-    category: string;
-    enforced_by_guard_id: string | null;
-    guard_code: string | null;
-    guard_title: string | null; target_type: string; endpoint_kind: string; severity: string; baseline_exempt_json: string;
-  }>;
-
-  const guards = db
-    .prepare(
-      `SELECT code, title, target_type, endpoint_kind, severity, fix_hint
-       FROM custom_lint_guards
-       WHERE enabled = 1 AND (scope = 'global' OR project_id = ?)
-       ORDER BY created_at ASC`
-    )
-    .all(pid) as Array<{
-    code: string;
-    title: string;
-    target_type: string;
-    severity: string;
-    fix_hint: string; endpoint_kind: string;
-  }>;
-
-  const filename =
-    dialect === 'claude' ? 'CLAUDE.md' : dialect === 'codex' ? 'AGENTS.md' : 'GEMINI.md';
-
-  const slimmedRules = rules.filter(r => r.guard_code && r.severity === 'error' && r.endpoint_kind === 'all' && r.baseline_exempt_json === '[]');
-  const textRules = rules.filter(r => !slimmedRules.includes(r));
-
-  const headerTitle =
-    dialect === 'claude'
-      ? `# ${project?.name ?? '项目'} · Claude 主控协同规则 (CLAUDE.md)`
-      : dialect === 'codex'
-        ? `# ${project?.name ?? '项目'} · Codex 严谨执行契约 (AGENTS.md)`
-        : `# ${project?.name ?? '项目'} · Gemini 方案与文案顾问规则 (GEMINI.md)`;
-
-  const dialectCore =
-    dialect === 'claude'
-      ? [
-          '## 角色与沟通',
-          '- 负责人定目标与业务取舍，你负责想全、做全、核实闭环。汇报用简短中文，先说做成了什么、界面有什么变化，不堆砌文件名和命令。',
-          '- 改全与防漏：改任何页面或字段前，先核对上下游跳转页、跨端对称页、多子屏与异常态；未看到保存结果与 Lint 全绿前，不说“已完成”。',
-          '- 界面文案保持地道克制，不写说明书式的解释性长句；重要界面完成后可调用微文案润色核对。'
-        ]
-      : dialect === 'codex'
-        ? [
-            '## 执行契约与边界',
-            '- 严格依据输入输出契约、字段字典（Field Registry）与状态机实现，禁止擅自发散需求或更改未授权的视觉结构。',
-            '- 遇到指令与真实代码/数据矛盾时直接报告事实证据，禁止顺从错误假设执行。',
-            '- 审查分两级：仅资损算错、丢数据、越权、死链与契约破坏算阻断项（Blocker），其余归为非阻断建议。交付摘要限 3 句直白中文。'
-          ]
-        : [
-            '## 顾问职责与防幻觉纪律',
-            '- 独立方案对撞时，只基于负责人的原始诉求与客观项目背景发散盲区，找出主视角未考虑到的用户场景与交互断层。',
-            '- 微文案润色时，删除一切“AI 说明书味”废话，让按钮、空状态、报错提示贴合真实中文直觉。',
-            '- 严禁脑补：凡未在项目字典或页面列表中核实的能力，仅在内部待拍板清单标注【推测待核实】，不得当作既定事实写出。'
-          ];
-
-  const lines: string[] = [
-    headerTitle,
-    ...(dialect === 'codex' ? ['将本文件内容合并到项目现有的 AGENTS.md，保留其中已有的团队指令。'] : []),
-    '',
-    project?.summary ? `> 项目背景：${project.summary}` : '',
-    '',
-    ...dialectCore,
-    '',
-    '## 先问清单与自主边界',
-    `- **必须先请示**：${policy.mustAskItems.join('；')}。`,
-    `- **汇报规则**：${policy.reportingRules.join('；')}。`,
-    `- **直接执行到底**：${policy.autoProceedItems.join('；')}。`,
-    '',
-    `## 核心执行规则（精炼正文 ${textRules.length} 条）`
-  ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''));
-
-  for (const r of textRules) {
-    lines.push(`### ${r.title}`, r.content.trim(), '');
-  }
-
-  if (guards.length > 0 || slimmedRules.length > 0) {
-    lines.push(
-      '## 保存时运行的 Auto-Lint 守卫',
-      '> 下列规则已转化为保存草稿时自动执行的机械检查，请按目标类型、适用端与严重级别检查回执：'
-    );
-    for (const g of guards) {
-      lines.push(`- \`[${g.code}]\` (${g.target_type} / ${g.endpoint_kind} / ${g.severity}) ${g.title} —— 改法：${g.fix_hint}`);
-    }
-    for (const sr of slimmedRules) {
-      lines.push(`- 已瘦身归档文字规则「${sr.title}」→ 由机械守卫 \`[${sr.guard_code}]\` 检查 ${sr.target_type}。全文用 get_project_specs(projectId, ruleId="${sr.id}") 读取`);
-    }
-  }
-
-  return {
-    filename,
-    dialect,
-    content: lines.join('\n').trim() + '\n',
-    activeRuleCount: textRules.length,
-    guardSlimmedCount: slimmedRules.length
-  };
 }

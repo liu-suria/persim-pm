@@ -154,18 +154,6 @@ export interface AskFirstPolicyResponse {
   policy: AskFirstPolicyConfig;
 }
 
-export interface DialectRulebookItem {
-  filename: string;
-  dialect: 'claude' | 'codex' | 'gemini';
-  content: string;
-  activeRuleCount: number;
-  guardSlimmedCount: number;
-}
-
-export interface DialectRulebooksResponse {
-  rulebooks: DialectRulebookItem[];
-}
-
 export interface LintGuardsResponse {
   guards: CustomLintGuardItem[];
 }

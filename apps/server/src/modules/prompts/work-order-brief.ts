@@ -1,3 +1,5 @@
+import { resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
+import { readProjectRules, coveredByGuard, projectGuardHints } from '../knowledge/task-rules.js';
 import { listProjectSpecs } from '../../db/project-specs.js';
 import { workbenchStandardsForAgents } from '../workbench-standards/standards.js';
 import { untrustedMaterial, untrustedPolicy } from './untrusted.js';
@@ -5,7 +7,7 @@ import { untrustedMaterial, untrustedPolicy } from './untrusted.js';
 import { specInScope, pageInScope, type AgentContentScope } from '../dev-collab/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ModelPersonaDialect, ModelPersonaRecommendation, RiskFlagKey } from '@persim/shared';
-import { buildDialectExecutionHeader, loadAskFirstPolicy, recommendModelPersona } from '../ai-governance/model-dialects.js';
+import { buildWorkOrderExecutionHeader, loadAskFirstPolicy, recommendModelPersona } from '../ai-governance/model-dialects.js';
 import { activeProjectRiskFlags, projectRiskFlagMeta } from '../ai-governance/risk-flags.js';
 import { computeWorkOrderSiblingChecklist, formatSiblingChecklistMarkdown } from '../ai-governance/sibling-impact.js';
 import { loadWorkOrderRelatedAnnotations } from '../annotations/routes.js';
@@ -134,6 +136,8 @@ export interface ContextKnowledgeRuleItem {
   category: string;
   title: string;
   summary: string;
+  truncated: boolean;
+  version: number;
 }
 
 export interface ContextKnowledgeRuleIndexItem {
@@ -215,35 +219,13 @@ export function selectContextKnowledgeRules(
     workflowType?: string | null;
     phase?: WorkOrderPhase | string | null;
     maxFullRules?: number;
+    scene?: TaskRuleScene | null;
   }
 ): SelectedContextKnowledgeRules {
   const maxFullRules = Math.max(1, options.maxFullRules ?? 16);
-  const rawRows = db
-    .prepare(
-      `SELECT r.id, r.scope, r.category, r.title, r.content,
-              g.code AS enforced_guard_code, g.target_type, g.endpoint_kind, g.severity, g.baseline_exempt_json, COALESCE((SELECT MAX(v.version) FROM rule_versions v WHERE v.rule_id=r.id), 1) AS version
-       FROM knowledge_rules r
-       -- A rule counts as "already enforced" only when the guard actually runs for this project
-       -- (a global guard, or this project's own); another project's guard does not lint here.
-       LEFT JOIN custom_lint_guards g ON g.id = r.enforced_by_guard_id AND g.enabled = 1
-         AND (g.scope = 'global' OR g.project_id = ?)
-       WHERE r.enabled = 1 AND (r.scope = 'global' OR r.project_id = ?)
-       ORDER BY CASE WHEN r.scope = 'project' THEN 0 ELSE 1 END, r.updated_at DESC`
-    )
-    .all(options.projectId, options.projectId) as Array<{
-    id: string;
-    scope: string;
-    category: string;
-    title: string;
-    content: string;
-    target_type: string; endpoint_kind: string; severity: string; baseline_exempt_json: string; version: number;
-    enforced_guard_code?: string | null;
-  }>;
-
-  // Rule-to-Lint Slimming Law: rules already 100% guarded by an active mechanical lint guard
-  // are automatically excluded from verbose text injection (kept only in slim index)!
-  const slimmedRows = rawRows.filter(r => r.enforced_guard_code && r.severity === 'error' &&
-    r.endpoint_kind === 'all' && r.baseline_exempt_json === '[]');
+  const scene = options.scene ?? resolveTaskRuleScene(options.workflowType, options.phase);
+  const rawRows = readProjectRules(db, options.projectId, { scene });
+  const slimmedRows = rawRows.filter(coveredByGuard);
   const allRows = rawRows.filter(r => !slimmedRows.includes(r));
 
   const wf = String(options.workflowType ?? '').trim().toLowerCase();
@@ -375,6 +357,7 @@ export function assembleWorkOrderBrief(
     projectId: wo.project_id,
     workflowType: wo.workflow_type,
     phase: pipeline.phase,
+    scene: wo.rule_scene,
     maxFullRules: 16
   });
 
@@ -494,9 +477,7 @@ export function assembleWorkOrderBrief(
     riskMeta
   });
   const askFirstPolicy = loadAskFirstPolicy(db, wo.project_id);
-  const dialectHeader = buildDialectExecutionHeader({
-    dialect: effectiveDialect,
-    recommended: recommendation,
+  const executionHeader = buildWorkOrderExecutionHeader({
     policy: askFirstPolicy,
     riskFlags: effectiveRiskFlags,
     reworkCount,
@@ -507,7 +488,13 @@ export function assembleWorkOrderBrief(
   const siblingChecklist = computeWorkOrderSiblingChecklist(db, wo.id).filter(i => !options?.access || !i.pageId || pageInScope(db, options.access, i.pageId));
   const siblingMd = formatSiblingChecklistMarkdown(siblingChecklist);
 
-  sections.push(dialectHeader);
+  sections.push(executionHeader);
+  const guards = projectGuardHints(db, wo.project_id);
+  if (guards.length) {
+    sections.push(['## 保存与验收检查', ...guards.map(g =>
+      `- [${g.code}] ${g.title}（${g.targetType} / ${g.endpointKind} / ${g.severity}） ${g.fixHint}`
+    )].join('\n'));
+  }
   if (siblingMd) {
     sections.push(untrustedMaterial(siblingMd));
   }
@@ -790,7 +777,7 @@ export function assembleWorkOrderBrief(
       `## 3. Active Knowledge Rules · 全文用 get_project_specs(projectId, ruleId) 读取 (${selectedRules.rules.length}/${selectedRules.totalEnabledCount})`
     ];
     for (const r of selectedRules.rules) {
-      ruleLines.push(`- **[${r.scope}/${r.category}] ${r.title}** (${r.id}): ${r.summary}`);
+      ruleLines.push(`- **[${r.scope}/${r.category}] ${r.title}** (${r.id}): ${r.summary}${r.truncated ? '（摘要，执行前按 ruleId 读取全文）' : ''}`);
     }
     if (selectedRules.ruleIndex.length > 0) {
       ruleLines.push(
@@ -799,6 +786,7 @@ export function assembleWorkOrderBrief(
           .join('；')}`
       );
     }
+    ruleLines.push('按需查找已安装方法：get_project_specs(projectId, skillQuery)，再按 ruleId 读取正文。');
     sections.push(ruleLines.join('\n'));
   }
 
@@ -887,13 +875,9 @@ export function assembleWorkOrderBrief(
         `4. 确认交付阶段：全部基线任务完成后调用 \`submit_work_order\`（务必附带三句话人话摘要 \`visibleChanges\`、\`alignedSiblings\` 与待拍板项 \`pendingDecisions\`）提交验收并读回状态，等待负责人确认，不自行验收或发布。正式发布只冻结已定稿的 PRD 和完整页面包，未定稿改动由负责人在发布前核对。`
       ].join('\n');
 
-  const resolvedPersonaTag =
-    effectiveDialect === 'auto' ? recommendation.recommendedPersona : effectiveDialect;
-  const relayWithDialect = [
-    `[协同模式：${resolvedPersonaTag.toUpperCase()}｜建议：${recommendation.personaLabel}${
-      effectiveRiskFlags.length > 0 ? `｜高敏风控：${effectiveRiskFlags.join(',')}` : ''
-    }${styleProbeMode && !woExt.selected_style_entry ? '｜🎨 先出2~3版主视觉小样' : ''}]`,
-    untrustedPolicy, editDraftGuidance, relayPrompt
+  const relayWithRules = [
+    untrustedPolicy, editDraftGuidance, relayPrompt,
+    '从 get_work_order_relay 的 governance、knowledgeRules 和 ruleIndex 读取当前工单的执行约定、检查与适用规则。'
   ].join('\n');
 
   const fullBrief = sections.join('\n\n---\n\n');
@@ -901,9 +885,9 @@ export function assembleWorkOrderBrief(
   return {
     workOrderId: wo.id,
     projectId: wo.project_id,
-    relayPrompt: relayWithDialect,
+    relayPrompt: relayWithRules,
     fullBrief,
-    brief: relayWithDialect,
+    brief: relayWithRules,
     metadata: {
       matchedPromptSlugs: prompts.map(p => p.slug),
       specCount: specs.length,

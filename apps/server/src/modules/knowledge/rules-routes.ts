@@ -1,5 +1,6 @@
 import { projectScopeSql } from '../auth/project-scope.js';
 import type { FastifyInstance } from 'fastify';
+import { isTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import type { KnowledgeRuleOkResponse, KnowledgeRuleResponse, KnowledgeRulesListResponse, OkResponse, PurgeDisabledResponse, RuleVersionsListResponse } from '@persim/shared';
 import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
 import { runTransaction } from '../../db/connection.js';
@@ -7,6 +8,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { workbenchActor, type ActorSource } from '../../utils/actor.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import {
+  isBuiltinKnowledgeRule,
   type AuditLogRow,
   BUILTIN_KNOWLEDGE_RULES,
   type IntegrationRow,
@@ -35,15 +37,17 @@ import {
   snapshotRuleVersion,
 } from './knowledge-service.js';
 
+import { previewTaskRules } from './task-rules.js';
+
 export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise<void> {
   // ── 1. Central Knowledge Rules ──────────────────────────────────────────────
   const seedTs = nowIso();
   const seedRuleStmt = app.db.prepare(
-    `INSERT OR IGNORE INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at)
-     VALUES (?, NULL, 'global', ?, ?, ?, 1, ?)`
+    `INSERT OR IGNORE INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at, rule_scene)
+     VALUES (?, NULL, 'global', ?, ?, ?, 1, ?, ?)`
   );
   for (const seed of BUILTIN_KNOWLEDGE_RULES) {
-    const res = seedRuleStmt.run(seed.id, seed.category, seed.title, seed.content, seedTs);
+    const res = seedRuleStmt.run(seed.id, seed.category, seed.title, seed.content, seedTs, seed.scene ?? null);
     if (Number(res.changes ?? 0) > 0) {
       snapshotRuleVersion(
         app.db,
@@ -62,6 +66,41 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       }
     }
   }
+
+  const projectExists = (id: string) => Boolean(app.db.prepare('SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL').get(id));
+  app.get<{ Params: { id: string }; Querystring: { scene?: string } }>('/api/projects/:id/task-rules', async (request, reply) => {
+    if (!projectExists(request.params.id)) return reply.code(404).send({ error: 'Project not found' });
+    const scene = request.query.scene;
+    if (scene !== undefined && !isTaskRuleScene(scene)) return reply.code(400).send({ error: '未知的规则场景' });
+    return previewTaskRules(app.db, request.params.id, scene ?? null);
+  });
+  app.get<{ Params: { id: string } }>('/api/projects/:id/rule-overrides', async (request, reply) => {
+    if (!projectExists(request.params.id)) return reply.code(404).send({ error: 'Project not found' });
+    const rows = app.db.prepare('SELECT rule_id AS ruleId, enabled, content FROM project_rule_overrides WHERE project_id = ?')
+      .all(request.params.id);
+    return { overrides: rows.map(r => ({ ...r, enabled: Boolean(r.enabled) })) };
+  });
+  app.put<{ Params: { id: string; ruleId: string }; Body: { enabled?: boolean; content?: string | null } }>(
+    '/api/projects/:id/rule-overrides/:ruleId', async (request, reply) => {
+      const { id, ruleId } = request.params;
+      if (!projectExists(id) || !isBuiltinKnowledgeRule(ruleId)) return reply.code(404).send({ error: '项目或内置规则不存在' });
+      const { enabled, content } = request.body ?? {};
+      if (typeof enabled !== 'boolean' || (content != null && (typeof content !== 'string' || !content.trim()))) {
+        return reply.code(400).send({ error: '请提供启用状态及有效的覆盖正文' });
+      }
+      runTransaction(app.db, () => {
+        if (enabled && content == null) {
+          app.db.prepare('DELETE FROM project_rule_overrides WHERE project_id=? AND rule_id=?').run(id, ruleId);
+        } else {
+          app.db.prepare(`INSERT INTO project_rule_overrides(project_id, rule_id, enabled, content) VALUES (?,?,?,?)
+            ON CONFLICT(project_id,rule_id) DO UPDATE SET enabled=excluded.enabled, content=excluded.content`)
+            .run(id, ruleId, Number(enabled), content?.trim() ?? null);
+        }
+        logAudit(app.db, { projectId: id, actor: workbenchActor(request), action: 'knowledge_rule.project_override',
+          entityType: 'knowledge_rule', entityId: ruleId, payload: { enabled, customized: content != null } });
+      });
+      return { ok: true };
+    });
 
   app.get<{
     Querystring: {
@@ -104,7 +143,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const rows = app.db
       .prepare(
         `SELECT r.id, r.project_id, r.scope, r.category, r.title, r.content, r.enabled,
-                r.enforced_by_guard_id, g.code AS enforced_guard_code, r.updated_at
+                r.rule_scene, r.enforced_by_guard_id, g.code AS enforced_guard_code, r.updated_at
          FROM knowledge_rules r
          LEFT JOIN custom_lint_guards g ON g.id = r.enforced_by_guard_id AND g.enabled = 1
          ${whereClause}
@@ -122,6 +161,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       content?: string;
       scope?: KnowledgeScope;
       projectId?: string | null;
+      scene?: TaskRuleScene | null;
       enabled?: boolean;
       changeNote?: string;
       reason?: string;
@@ -129,8 +169,9 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     };
   }>('/api/knowledge/rules', async (request, reply) => {
     const body = request.body ?? {};
-    const title = String(body.title ?? '').trim();
+    if (body.scene != null && !isTaskRuleScene(body.scene)) return reply.code(400).send({ error: '未知的规则场景' });
     const content = String(body.content ?? '').trim();
+    const title = String(body.title ?? '').trim() || Array.from(content.split('\n')[0] ?? '').slice(0, 48).join('');
     if (!title) {
       return reply.code(400).send({ error: 'Rule title is required' });
     }
@@ -158,6 +199,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
         : projectId
           ? 'project'
           : 'global';
+    if ((scope === 'project') !== Boolean(projectId)) return reply.code(400).send({ error: '规则范围与项目不匹配' });
     const enabled = body.enabled === undefined ? 1 : body.enabled ? 1 : 0;
     const changeNote = String(body.changeNote ?? body.reason ?? '初始创建').trim() || '初始创建';
     const changedBy = workbenchActor(request, body.changedBy);
@@ -168,10 +210,10 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const snapshotVersion = runTransaction(app.db, () => {
       app.db
         .prepare(
-          `INSERT INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at, rule_scene)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(id, projectId, scope, category, title, content, enabled, ts);
+        .run(id, projectId, scope, category, title, content, enabled, ts, body.scene ?? null);
 
       return snapshotRuleVersion(
         app.db,
@@ -200,6 +242,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     request: ActorSource & {
       params: { id: string };
       body: {
+        scene?: TaskRuleScene | null;
         category?: KnowledgeCategory;
         title?: string;
         content?: string;
@@ -220,7 +263,13 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
 
     const body = request.body ?? {};
     const updates: string[] = [];
-    const params: Array<string | number> = [];
+    const params: Array<string | number | null> = [];
+
+    if (body.scene !== undefined) {
+      if (body.scene !== null && !isTaskRuleScene(body.scene)) return reply.code(400).send({ error: '未知的规则场景' });
+      updates.push('rule_scene = ?');
+      params.push(body.scene);
+    }
 
     const nextCategory =
       body.category && VALID_CATEGORIES.includes(body.category)

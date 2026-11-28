@@ -8,7 +8,6 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type {
   AskFirstPolicyConfig,
   AskFirstPolicyResponse,
-  DialectRulebooksResponse,
   HumanDeliveryCard,
   LintGuardDryRunResponse,
   LintGuardResponse,
@@ -32,7 +31,6 @@ import {
   validateSafeLintRegex
 } from './lint-guards.js';
 import {
-  exportProjectDialectRulebook,
   loadAskFirstPolicy,
   recommendModelPersona,
   saveAskFirstPolicy
@@ -115,7 +113,7 @@ export async function registerAiGovernanceRoutes(
     ts
   );
 
-  // ── 1. Ask-First Policy & Dialect Rulebooks (CLAUDE.md / AGENTS.md / GEMINI.md) ──
+  // ── 1. Project work-order policy ──
 
   app.get<{ Params: { projectId: string } }>(
     '/api/ai-governance/projects/:projectId/policy',
@@ -142,25 +140,6 @@ export async function registerAiGovernanceRoutes(
       return { policy: saved } satisfies AskFirstPolicyResponse;
     }
   );
-
-  app.get<{
-    Params: { projectId: string };
-    Querystring: { dialect?: 'claude' | 'codex' | 'gemini' };
-  }>('/api/ai-governance/projects/:projectId/dialect-rulebooks', async (request, reply) => {
-    const pid = resolveProjectId(app, request.params.projectId);
-    if (!pid) return reply.code(404).send({ error: 'Project not found' });
-    const single = request.query?.dialect;
-    if (single && ['claude', 'codex', 'gemini'].includes(single)) {
-      return { rulebooks: [exportProjectDialectRulebook(app.db, pid, single)] } satisfies DialectRulebooksResponse;
-    }
-    return {
-      rulebooks: [
-        exportProjectDialectRulebook(app.db, pid, 'claude'),
-        exportProjectDialectRulebook(app.db, pid, 'codex'),
-        exportProjectDialectRulebook(app.db, pid, 'gemini')
-      ]
-    } satisfies DialectRulebooksResponse;
-  });
 
   // v2.7.11: model-tier recommendation while a work order / requirement is still being drafted.
   app.post<{

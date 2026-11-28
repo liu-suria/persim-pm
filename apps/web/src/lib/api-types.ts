@@ -4,6 +4,7 @@ import {
   type EndpointItem,
   type MilestoneItem,
   type PageItem,
+  type TaskRuleScene,
   type ProjectSummary,
   type RequirementItem,
   type RequirementStatus,
@@ -338,6 +339,7 @@ export type WorkOrderItem = import('@persim/shared').WorkOrderRecord & {
 };
 
 export interface CreateWorkOrderInput {
+  ruleScene?: TaskRuleScene | null;
   title: string;
   goal?: string;
   brief?: string;
@@ -725,6 +727,8 @@ export interface CreateDevTokenInput {
 }
 
 export interface KnowledgeRuleItem {
+  scene?: TaskRuleScene | null;
+  builtin?: boolean;
   id: string;
   projectId: string | null;
   scope: 'global' | 'project';
@@ -738,6 +742,7 @@ export interface KnowledgeRuleItem {
 }
 
 export interface CreateKnowledgeRuleInput {
+  scene?: TaskRuleScene | null;
   projectId?: string | null;
   scope?: 'global' | 'project';
   category?: 'skill' | 'rule' | 'template' | string;
@@ -747,6 +752,7 @@ export interface CreateKnowledgeRuleInput {
 }
 
 export interface UpdateKnowledgeRulePatch {
+  scene?: TaskRuleScene | null;
   scope?: 'global' | 'project';
   category?: 'skill' | 'rule' | 'template' | string;
   title?: string;

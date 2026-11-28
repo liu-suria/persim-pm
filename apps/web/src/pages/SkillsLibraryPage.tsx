@@ -6,7 +6,8 @@ import { PageContainer, PageHeader, SectionNav, type SectionNavGroup } from '../
 import { PrdDecisionSummary } from '../components/PrdDecisionSummary';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, BookOpen, Check, CheckCircle2, ChevronDown, Copy, Edit3, FileCode2, History, LayoutTemplate, Lightbulb, Loader2, MessageSquareText, Plus, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react';
-import { gradePrdMarkdown } from '@persim/shared';
+import { RuleSceneSelect, RuleProjectSelect, RuleProjectOverrideEditor } from './skills/RuleScopeControls';
+import { TASK_RULE_SCENES, type TaskRuleScene, type ProjectSummary, gradePrdMarkdown } from '@persim/shared';
 import {
   api,
   type KnowledgeRuleItem,
@@ -21,12 +22,13 @@ import { useViewport } from '../hooks/useViewport';
 import { Button } from '../components/ui/Button';
 import { SAMPLE_PRD, PROMPT_ROLES, resolvePromptRole, categoryBadge } from './skills-library/constants';
 interface SkillsLibraryPageProps {
+  projects?: ProjectSummary[];
   target?: import('../types/nav').SearchTarget;
   onOpenIdeaWizard: () => void;
   onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: SkillsLibraryPageProps) {
+export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, target }: SkillsLibraryPageProps) {
   const { isMobile } = useViewport();
   // v2.14.1: a search hit / deep link can ask for a specific prompt (consumed once).
   const [promptHint] = useState(() => takeSkillsPromptHint());
@@ -40,7 +42,7 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
   const [rules, setRules] = useState<KnowledgeRuleItem[]>([]);
   const [loadingRules, setLoadingRules] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>('rule');
   const [showArchivedRules, setShowArchivedRules] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -49,6 +51,9 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
 
   // Add Rule Modal
   const [addOpen, setAddOpen] = useState(false);
+  const [newProject, setNewProject] = useState('');
+  const [newScene, setNewScene] = useState<TaskRuleScene | ''>('');
+  const [editScene, setEditScene] = useState<TaskRuleScene | ''>('');
   const [newTitle, setNewTitle] = useState('');
   const [newCategory, setNewCategory] = useState<'rule' | 'skill' | 'template'>('rule');
   const [newContent, setNewContent] = useState('');
@@ -295,11 +300,13 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
 
   const handleCreateRule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newContent.trim()) return;
+    if (!newContent.trim()) return;
     setCreating(true);
     try {
       const created = await api.createKnowledgeRule({
-        scope: 'global',
+        scope: newProject ? 'project' : 'global',
+        projectId: newProject || null,
+        scene: newScene || null,
         category: newCategory,
         title: newTitle.trim(),
         content: newContent.trim(),
@@ -308,6 +315,8 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
       setRules((prev) => [created, ...prev]);
       setAddOpen(false);
       setNewTitle('');
+      setNewScene('');
+      setNewProject('');
       setNewContent('');
       setNewCategory('rule');
       onNotify?.(`已新增中枢规则「${created.title}」`, 'success');
@@ -321,6 +330,7 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
   const openEditRule = (rule: KnowledgeRuleItem) => {
     setEditingRule(rule);
     setEditRuleTitle(rule.title);
+    setEditScene(rule.scene ?? '');
     const cat = rule.category === 'skill' || rule.category === 'template' ? rule.category : 'rule';
     setEditRuleCategory(cat);
     setEditRuleContent(rule.content);
@@ -333,6 +343,7 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
     try {
       const updated = await api.updateKnowledgeRule(editingRule.id, {
         title: editRuleTitle.trim(),
+        scene: editScene || null,
         category: editRuleCategory,
         content: editRuleContent.trim(),
       });
@@ -856,7 +867,7 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
     {
       label: '质量与治理',
       items: [
-        { id: 'governance', label: 'AI 治理守卫与方言', icon: ShieldCheck },
+        { id: 'governance', label: '工单执行规则与检查', icon: ShieldCheck },
         {
           id: 'sandbox',
           label: 'PRD 质检沙箱',
@@ -1039,9 +1050,10 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
                             {badge.label}
                           </span>
                           <span className="text-xs font-bold text-stone-900">{rule.title}</span>
+                          <span className="text-[11px] text-stone-500">{rule.builtin ? '内置' : '自定义'} · {rule.scene ? TASK_RULE_SCENES[rule.scene] : '通用'}</span>
                           {rule.scope === 'project' && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 text-stone-500">
-                              项目级
+                              {projects.find(p => p.id === rule.projectId)?.name ?? '项目级'}
                             </span>
                           )}
                           {rule.enforcedGuardCode && (
@@ -1053,6 +1065,9 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
                         <p className="text-xs text-stone-600 leading-relaxed whitespace-pre-wrap break-words">
                           {previewText}
                         </p>
+                        {expanded && rule.builtin && <div onClick={e => e.stopPropagation()}>
+                          <RuleProjectOverrideEditor rule={rule} projects={projects} />
+                        </div>}
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0 self-end sm:self-start">
@@ -1291,10 +1306,9 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
             <form onSubmit={handleCreateRule} className="p-5 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="block text-xs font-semibold text-stone-700">规则标题 *</label>
+                  <label className="block text-xs font-semibold text-stone-700">规则标题（选填）</label>
                   <input
                     type="text"
-                    required
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
                     placeholder="例如：移动端表单必须包含防重复提交与弱网兜底"
@@ -1316,6 +1330,10 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
               </div>
 
               <div className="space-y-1">
+                <div className="mb-3 flex flex-wrap gap-3">
+                  <RuleProjectSelect projects={projects} value={newProject} onChange={setNewProject} placeholder="所有项目" />
+                  <RuleSceneSelect value={newScene} onChange={setNewScene} />
+                </div>
                 <label className="block text-xs font-semibold text-stone-700">规则正文（支持 Markdown）*</label>
                 <textarea
                   rows={8}
@@ -1350,6 +1368,7 @@ export function SkillsLibraryPage({ onOpenIdeaWizard, onNotify, target }: Skills
               <Button variant="ghost" size="xs" icon={X} iconOnly aria-label="关闭" onClick={() => setEditingRule(null)} />
             </div>
             <form onSubmit={handleUpdateRule} className="p-5 space-y-4">
+              <RuleSceneSelect value={editScene} onChange={setEditScene} />
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2 space-y-1">
                   <label className="block text-xs font-semibold text-stone-700">规则标题 *</label>

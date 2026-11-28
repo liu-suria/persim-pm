@@ -1,3 +1,4 @@
+import { isTaskRuleScene } from '@persim/shared';
 import {
   safeParseJsonObject,
   type AnnotationItem,
@@ -38,6 +39,9 @@ export function normalizeRuleItem(raw: Record<string, unknown>): KnowledgeRuleIt
   return {
     id: String(raw.id ?? ''),
     projectId: raw.projectId != null ? String(raw.projectId) : raw.project_id != null ? String(raw.project_id) : null,
+    scene: isTaskRuleScene(raw.scene) ? raw.scene : null,
+    builtin: raw.builtin === true,
+    enforcedGuardCode: typeof raw.enforcedGuardCode === 'string' ? raw.enforcedGuardCode : null,
     scope: raw.scope === 'project' ? 'project' : 'global',
     category: String(raw.category ?? 'rule'),
     title: String(raw.title ?? ''),

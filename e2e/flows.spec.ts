@@ -54,3 +54,29 @@ test.describe('workbench flows', () => {
     expect(after.page.some((it: { key: string }) => it.key === 'e2e_walkthrough')).toBe(true);
   });
 });
+
+test('a project rule appears in the work order scene selected by its author', async ({ page, request }) => {
+  const { projects } = await (await request.get('/api/projects')).json();
+  const project = projects.find((p: { slug: string }) => p.slug === SLUG);
+  const requirement = '发布说明给出客服查询入口';
+  await page.goto('/?tab=skills');
+  await page.getByRole('button', { name: '新增规则', exact: true }).click();
+  const form = page.locator('form').filter({ has: page.getByRole('button', { name: '保存规则' }) });
+  await form.getByLabel('适用项目').selectOption(project.id);
+  await form.getByLabel('适用场景').selectOption('release');
+  await form.locator('textarea').fill(requirement);
+  await form.getByRole('button', { name: '保存规则' }).click();
+  await expect(form).toHaveCount(0);
+  await page.goto('/?project=' + SLUG + '&tab=work-orders');
+  await page.getByRole('button', { name: '新建协作工单' }).first().click();
+  await page.getByText('本次生效规则', { exact: false }).first().click();
+  const preview = page.locator('details').filter({ has: page.locator('summary', { hasText: '本次生效规则' }) });
+  await expect(preview).toContainText('明确状态流转');
+  await expect(preview).not.toContainText(requirement);
+  await page.getByLabel('适用场景').selectOption('release');
+  if (!(await preview.locator('summary').evaluate(el => el.parentElement!.hasAttribute('open')))) {
+    await preview.locator('summary').click();
+  }
+  await expect(preview).toContainText(requirement);
+  await expect(preview).not.toContainText('明确状态流转');
+});
