@@ -97,6 +97,35 @@ describe('v2.7.11 AI governance · per-project access', () => {
       assert.equal(visible.review, undefined);
       const visibleHistory = (await call('GET', globalUrl + '/versions')).json().versions;
       assert.deepEqual(visibleHistory.map((v: {content:string}) => v.content), ['结算后归档签收凭据。']);
+      const reader = await app.inject({ method: 'POST', url: '/api/workbench-users', headers: admin,
+        payload: { username: 'rule-reader', role: 'reviewer', password: PWD, projectIds: [pa] } });
+      assert.equal(reader.statusCode, 201, reader.body);
+      const readerLogin = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'rule-reader', password: PWD } });
+      const read = async (url: string) => (await app.inject({ url, headers: { cookie: cookieOf(readerLogin.headers['set-cookie']) } })).json();
+      const importedId = 'imported-finance-rule';
+      const importedUrl = '/api/knowledge/rules/' + importedId;
+      const firstBody = '汇款凭证附原始流水号。';
+      app.db.prepare("INSERT INTO knowledge_rules(id,scope,category,title,content,enabled,updated_at) VALUES (?,'global','rule','汇款凭证',?,1,'now')")
+        .run(importedId, firstBody);
+      // An imported effective rule may have no version snapshots of its own.
+      const preview = await read('/api/projects/' + pa + '/task-rules');
+      assert.ok(preview.rules.some((r: {id:string}) => r.id === importedId));
+      const readImported = async () => (await read('/api/knowledge/rules')).rules.find((r: {id:string}) => r.id === importedId);
+      assert.equal((await readImported()).content, firstBody);
+      assert.deepEqual((await read(importedUrl + '/versions')).versions, []);
+      const revised = '汇款凭证附原始流水号和到账日期。';
+      await app.inject({ method: 'PATCH', url: importedUrl, headers: admin, payload: { content: revised } });
+      assert.equal((await readImported()).content, firstBody);
+      assert.equal((await readImported()).review, undefined);
+      const importedAnalysis = await app.inject({ method: 'POST', url: importedUrl + '/analyze', headers: admin });
+      const accepted = await app.inject({ method: 'POST', url: importedUrl + '/confirm', headers: admin,
+        payload: { analysisId: importedAnalysis.json().review.analysisId } });
+      assert.equal(accepted.statusCode, 200, accepted.body);
+      assert.equal((await readImported()).content, revised);
+      await app.inject({ method: 'PATCH', url: importedUrl, headers: admin, payload: { content: '尚未公开的替代口径' } });
+      assert.deepEqual((await read(importedUrl + '/versions')).versions.map((v: {content:string}) => v.content), [revised, firstBody]);
+      assert.equal((await readImported()).content, revised);
+      assert.equal((await readImported()).review, undefined);
       for (const action of ['analyze', 'confirm']) {
         assert.equal((await call('POST', '/api/knowledge/rules/' + projectRule + '/' + action)).statusCode, 403);
         assert.equal((await call('POST', '/api/knowledge/rules/task_prd_state/' + action)).statusCode, 403);

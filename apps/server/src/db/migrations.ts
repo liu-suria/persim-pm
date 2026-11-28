@@ -1514,6 +1514,13 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         }
       }
     }
+  },
+  {
+    version: '202611_rule_first_public_version',
+    apply(db) {
+      if (!getTableSql(db, 'knowledge_rules') || hasColumn(db, 'knowledge_rules', 'first_public_version')) return;
+      db.exec('ALTER TABLE knowledge_rules ADD COLUMN first_public_version INTEGER DEFAULT 1');
+    }
   }
 ];
 

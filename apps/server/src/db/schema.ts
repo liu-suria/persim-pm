@@ -419,6 +419,7 @@ export function initSchema(db: DatabaseSync): void {
       title TEXT NOT NULL,
       content TEXT NOT NULL,
       enabled INTEGER NOT NULL DEFAULT 1,
+      first_public_version INTEGER DEFAULT 1,
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_knowledge_rules_scope ON knowledge_rules(scope, enabled);

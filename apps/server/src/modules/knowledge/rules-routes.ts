@@ -47,9 +47,6 @@ function canReadRuleDraft(request: ReviewReader, projectId: string | null) {
     && (!request.workbenchProjectScope || Boolean(projectId && request.workbenchProjectScope.has(projectId)));
 }
 
-const firstPublishedVersion = `(SELECT MIN(d.confirmed_version) FROM rule_review_drafts d
-  WHERE d.rule_id = r.id AND d.override_project_id IS NULL AND d.status='confirmed')`;
-
 export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise<void> {
   runTransaction(app.db, () => {
     const ts = nowIso();
@@ -156,18 +153,18 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const rows = app.db
       .prepare(
         `SELECT r.id, r.project_id, r.scope, r.category, r.title, r.content, r.enabled,
-                r.task_stage, r.enforced_by_guard_id, g.code AS enforced_guard_code, r.updated_at, ${firstPublishedVersion} AS published_version
+                r.task_stage, r.enforced_by_guard_id, g.code AS enforced_guard_code, r.updated_at, r.first_public_version
          FROM knowledge_rules r
          LEFT JOIN custom_lint_guards g ON g.id = r.enforced_by_guard_id AND g.enabled = 1
          ${whereClause}
          ORDER BY r.updated_at DESC, r.id DESC`
       )
-      .all(...params) as unknown as Array<KnowledgeRuleRow & { published_version: number | null }>;
+      .all(...params) as unknown as Array<KnowledgeRuleRow & { first_public_version: number | null }>;
 
     const editable = rows.filter(row => canReadRuleDraft(request, row.project_id)).map(row => row.id);
     const reviews = new Map(pendingReviews(app.db, null, editable).map(review => [review.ruleId, review]));
     const visible = rows.filter(row => row.category !== 'rule' || isBuiltinKnowledgeRule(row.id)
-      || row.published_version !== null || canReadRuleDraft(request, row.project_id));
+      || row.first_public_version !== null || canReadRuleDraft(request, row.project_id));
     return { rules: visible.map(row => ({ ...mapRuleRow(row), review: reviews.get(row.id) })) } satisfies KnowledgeRulesListResponse;
   });
 
@@ -227,10 +224,10 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const snapshotVersion = runTransaction(app.db, () => {
       app.db
         .prepare(
-          `INSERT INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at, task_stage)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at, task_stage, first_public_version)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(id, projectId, scope, category, title, content, enabled, ts, body.scene ?? null);
+        .run(id, projectId, scope, category, title, content, enabled, ts, body.scene ?? null, category === 'rule' ? null : 1);
 
       if (category === 'rule') {
         proposeRule(app.db, { id, title, content, scene: body.scene ?? null, projectId, scope }, changedBy);
@@ -443,10 +440,10 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     reply: { code: (statusCode: number) => { send: (payload: unknown) => unknown } }
   ) => {
     const existing = app.db
-      .prepare(`SELECT r.id,r.category,r.project_id,${firstPublishedVersion} AS published_version FROM knowledge_rules r WHERE r.id=?`)
-      .get(request.params.id) as { id: string; category: string; project_id: string | null; published_version: number | null } | undefined;
+      .prepare(`SELECT r.id,r.category,r.project_id,r.first_public_version FROM knowledge_rules r WHERE r.id=?`)
+      .get(request.params.id) as { id: string; category: string; project_id: string | null; first_public_version: number | null } | undefined;
     const publishedOnly = existing?.category === 'rule' && !isBuiltinKnowledgeRule(existing.id) && !canReadRuleDraft(request, existing.project_id);
-    if (!existing || (publishedOnly && existing.published_version === null)) {
+    if (!existing || (publishedOnly && existing.first_public_version === null)) {
       return reply.code(404).send({ error: 'Knowledge rule not found' });
     }
 
@@ -457,7 +454,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
          WHERE rule_id = ? AND version >= ?
          ORDER BY version DESC`
       )
-      .all(existing.id, publishedOnly ? existing.published_version! : 1) as unknown as RuleVersionRow[];
+      .all(existing.id, publishedOnly ? existing.first_public_version! : 1) as unknown as RuleVersionRow[];
 
     return { versions: rows.map(mapRuleVersionRow) } satisfies RuleVersionsListResponse;
   };

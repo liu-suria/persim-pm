@@ -190,10 +190,10 @@ export async function registerLessonRoutes(app: FastifyInstance): Promise<void> 
 
       app.db
         .prepare(
-          `INSERT INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at)
-           VALUES (?, NULL, 'global', ?, ?, ?, ?, ?)`
+          `INSERT INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at, first_public_version)
+           VALUES (?, NULL, 'global', ?, ?, ?, ?, ?, ?)`
         )
-        .run(ruleId, ruleCategory, ruleTitle, ruleContent, Number(ruleCategory !== 'rule'), ts);
+        .run(ruleId, ruleCategory, ruleTitle, ruleContent, Number(ruleCategory !== 'rule'), ts, ruleCategory === 'rule' ? null : 1);
       if (ruleCategory === 'rule') {
         proposeRule(app.db, { id: ruleId, title: ruleTitle, content: ruleContent, scene: null, projectId: null, scope: 'global' }, workbenchActor(request));
       }

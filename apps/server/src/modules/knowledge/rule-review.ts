@@ -4,7 +4,7 @@ import type { RuleAnalysis, RuleReviewDraft } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { logAudit } from '../../utils/crypto.js';
-import { mapRuleRow, snapshotRuleVersion, type KnowledgeRuleRow } from './knowledge-service.js';
+import { ensureBaselineRuleVersion, mapRuleRow, snapshotRuleVersion, type KnowledgeRuleRow } from './knowledge-service.js';
 import { analyzeRuleProposal, ruleProposalContext, type RuleProposal } from './rule-analysis.js';
 
 interface DraftRow {
@@ -123,9 +123,11 @@ export function confirmDraft(app: FastifyInstance, ruleId: string, project: stri
         ON CONFLICT(project_id,rule_id) DO UPDATE SET enabled=1,content=excluded.content`).run(project, ruleId, proposal.content);
     } else {
       detachChangedRuleGuards(db, ruleId, proposal.content, proposal.scene);
-      db.prepare(`UPDATE knowledge_rules SET title=?, content=?, category='rule', task_stage=?, enabled=1, updated_at=? WHERE id=?`)
-        .run(proposal.title, proposal.content, proposal.scene, nowIso(), ruleId);
+      const previous = db.prepare('SELECT * FROM knowledge_rules WHERE id=? AND first_public_version IS NOT NULL').get(ruleId) as unknown as KnowledgeRuleRow | undefined;
+      if (previous) ensureBaselineRuleVersion(db, previous, actor);
       version = snapshotRuleVersion(db, { id: ruleId, title: proposal.title, content: proposal.content, category: 'rule' }, '人工确认 AI 审查结果', actor);
+      db.prepare(`UPDATE knowledge_rules SET first_public_version=COALESCE(first_public_version,?), title=?, content=?, category='rule', task_stage=?, enabled=1, updated_at=? WHERE id=?`)
+        .run(version, proposal.title, proposal.content, proposal.scene, nowIso(), ruleId);
     }
     db.prepare("UPDATE rule_review_drafts SET status='confirmed',confirmed_version=?,confirmed_by=?,confirmed_at=? WHERE id=?").run(version, actor, nowIso(), row.id);
     logAudit(db, { projectId: proposal.projectId, actor, action: 'knowledge_rule.confirm', entityType: 'knowledge_rule',
