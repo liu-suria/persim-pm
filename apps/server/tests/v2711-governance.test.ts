@@ -1,3 +1,4 @@
+import { outbound } from '../src/utils/outbound.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FastifyInstance } from 'fastify';
@@ -23,7 +24,7 @@ async function adminApp(): Promise<{ app: FastifyInstance; admin: { cookie: stri
 }
 
 describe('v2.7.11 AI governance · per-project access', () => {
-  it('keeps project-scoped accounts inside their projects on every governance route', async () => {
+  it('keeps project-scoped accounts inside their projects on every governance route', async t => {
     const { app, admin } = await adminApp();
     try {
       const mk = async (slug: string) =>
@@ -72,6 +73,35 @@ describe('v2.7.11 AI governance · per-project access', () => {
       assert.equal((await call('GET', '/api/projects/gov-b/task-rules')).statusCode, 403);
       assert.equal((await call('PUT', `/api/projects/${pb}/rule-overrides/task_prd_state`, { enabled: false })).statusCode, 403);
       assert.equal((await call('PUT', `/api/projects/${pa}/rule-overrides/task_prd_state`, { enabled: false })).statusCode, 200);
+      const projectRule = (await app.inject({ method: 'POST', url: '/api/knowledge/rules', headers: admin,
+        payload: { projectId: pb, content: '项目 B 的私有规则草稿' } })).json().rule.id;
+      const globalDraft = (await app.inject({ method: 'POST', url: '/api/knowledge/rules', headers: admin,
+        payload: { content: '全局草稿中的内部讨论' } })).json().rule.id;
+      const globalUrl = '/api/knowledge/rules/' + globalDraft;
+      const canSeeGlobal = async () => (await call('GET', '/api/knowledge/rules')).json().rules.find((r: {id:string}) => r.id === globalDraft);
+      assert.equal(await canSeeGlobal(), undefined);
+      assert.equal((await call('GET', globalUrl + '/versions')).statusCode, 404);
+      assert.equal((await call('GET', '/api/knowledge-rules/' + globalDraft + '/versions')).statusCode, 404);
+      const config = JSON.stringify({ baseUrl: 'https://test.invalid', model: 'test', apiKey: 'test' });
+      app.db.prepare("INSERT INTO integrations(id,provider,name,config_json,updated_at) VALUES('scope-review','llm','test',?,'now')").run(config);
+      t.mock.method(outbound, 'fetch', async () => Response.json({ choices: [{ finish_reason: 'stop', message: { content:
+        JSON.stringify({ verdict: 'supplement', reason: '补充签收凭据', acceptance: '检查凭据', suggestedContent: '', relatedRuleIds: [] }),
+      } }] }));
+      await app.inject({ method: 'PATCH', url: globalUrl, headers: admin, payload: { content: '结算后归档签收凭据。' } });
+      const analysis = await app.inject({ method: 'POST', url: globalUrl + '/analyze', headers: admin });
+      const activation = await app.inject({ method: 'POST', url: globalUrl + '/confirm', headers: admin, payload: { analysisId: analysis.json().review.analysisId } });
+      assert.equal(activation.statusCode, 200, activation.body);
+      await app.inject({ method: 'PATCH', url: globalUrl, headers: admin, payload: { content: '尚未审定的草案' } });
+      const visible = await canSeeGlobal();
+      assert.equal(visible.content, '结算后归档签收凭据。');
+      assert.equal(visible.review, undefined);
+      const visibleHistory = (await call('GET', globalUrl + '/versions')).json().versions;
+      assert.deepEqual(visibleHistory.map((v: {content:string}) => v.content), ['结算后归档签收凭据。']);
+      for (const action of ['analyze', 'confirm']) {
+        assert.equal((await call('POST', '/api/knowledge/rules/' + projectRule + '/' + action)).statusCode, 403);
+        assert.equal((await call('POST', '/api/knowledge/rules/task_prd_state/' + action)).statusCode, 403);
+        assert.equal((await call('POST', `/api/projects/${pb}/rule-overrides/task_prd_state/${action}`)).statusCode, 403);
+      }
       assert.equal((await call('GET', `/api/ai-governance/work-orders/${woBId}/state`)).statusCode, 403);
       assert.equal((await call('PATCH', `/api/ai-governance/lint-guards/${guardBId}`, { enabled: false })).statusCode, 403);
       // Global guards are readable but not editable by scoped accounts.

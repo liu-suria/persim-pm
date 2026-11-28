@@ -423,6 +423,26 @@ export function initSchema(db: DatabaseSync): void {
     );
     CREATE INDEX IF NOT EXISTS idx_knowledge_rules_scope ON knowledge_rules(scope, enabled);
 
+    CREATE TABLE IF NOT EXISTS rule_review_drafts (
+      id TEXT PRIMARY KEY,
+      rule_id TEXT NOT NULL REFERENCES knowledge_rules(id) ON DELETE CASCADE,
+      override_project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+      proposal_json TEXT NOT NULL,
+      source_hash TEXT NOT NULL,
+      inherit INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'superseded', 'confirmed')),
+      analysis_id TEXT,
+      analysis_json TEXT,
+      context_hash TEXT,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      confirmed_version INTEGER,
+      confirmed_by TEXT,
+      confirmed_at TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_rule_review_pending ON rule_review_drafts
+      (rule_id, IFNULL(override_project_id, '')) WHERE status='pending';
+
     -- 18. integrations
     CREATE TABLE IF NOT EXISTS integrations (
       id TEXT PRIMARY KEY,

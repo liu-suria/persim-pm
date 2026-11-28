@@ -1,6 +1,6 @@
 import { BUILTIN_KNOWLEDGE_RULES, isBuiltinKnowledgeRule } from './product-methods.js';
 import { projectScopeSql } from '../auth/project-scope.js';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import type { KnowledgeRuleOkResponse, KnowledgeRuleResponse, KnowledgeRulesListResponse, OkResponse, PurgeDisabledResponse, RuleVersionsListResponse } from '@persim/shared';
 import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
@@ -36,7 +36,19 @@ import {
   snapshotRuleVersion,
 } from './knowledge-service.js';
 
+import { analyzeDraft, closeReview, confirmDraft, detachChangedRuleGuards, pendingReview, pendingReviews, proposalFor, proposeRule } from './rule-review.js';
 import { previewTaskRules } from './task-rules.js';
+
+type ReviewReader = Pick<FastifyRequest, 'workbenchUser' | 'workbenchProjectScope'>;
+
+function canReadRuleDraft(request: ReviewReader, projectId: string | null) {
+  const role = request.workbenchUser?.role;
+  return (!role || role === 'admin' || role === 'pm')
+    && (!request.workbenchProjectScope || Boolean(projectId && request.workbenchProjectScope.has(projectId)));
+}
+
+const firstPublishedVersion = `(SELECT MIN(d.confirmed_version) FROM rule_review_drafts d
+  WHERE d.rule_id = r.id AND d.override_project_id IS NULL AND d.status='confirmed')`;
 
 export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise<void> {
   runTransaction(app.db, () => {
@@ -62,7 +74,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     if (!projectExists(request.params.id)) return reply.code(404).send({ error: 'Project not found' });
     const rows = app.db.prepare('SELECT rule_id AS ruleId, enabled, content FROM project_rule_overrides WHERE project_id = ?')
       .all(request.params.id);
-    return { overrides: rows.map(r => ({ ...r, enabled: Boolean(r.enabled) })) };
+    return { overrides: rows.map(r => ({ ...r, enabled: Boolean(r.enabled) })), reviews: canReadRuleDraft(request, request.params.id) ? pendingReviews(app.db, request.params.id) : [] };
   });
   app.put<{ Params: { id: string; ruleId: string }; Body: { enabled?: boolean; content?: string | null } }>(
     '/api/projects/:id/rule-overrides/:ruleId', async (request, reply) => {
@@ -72,18 +84,31 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       if (typeof enabled !== 'boolean' || (content != null && (typeof content !== 'string' || !content.trim()))) {
         return reply.code(400).send({ error: '请提供启用状态及有效的覆盖正文' });
       }
-      runTransaction(app.db, () => {
-        if (enabled && content == null) {
+      const actor = workbenchActor(request);
+      return runTransaction(app.db, () => {
+        const row = app.db.prepare('SELECT * FROM knowledge_rules WHERE id=?').get(ruleId) as unknown as KnowledgeRuleRow;
+        const builtin = BUILTIN_KNOWLEDGE_RULES.find(rule => rule.id === ruleId)!;
+        const original = row.title === builtin.title && row.content === builtin.content && row.task_stage === builtin.scene && row.category === 'rule';
+        if (enabled && (content != null || !original)) {
+          const review = proposeRule(app.db, { ...proposalFor(row), content: content?.trim() ?? row.content, scope: 'project', projectId: id },
+            actor, id, content == null);
+          return { ok: true, review };
+        }
+        closeReview(app.db, ruleId, id);
+        if (enabled) {
           app.db.prepare('DELETE FROM project_rule_overrides WHERE project_id=? AND rule_id=?').run(id, ruleId);
         } else {
-          app.db.prepare(`INSERT INTO project_rule_overrides(project_id, rule_id, enabled, content) VALUES (?,?,?,?)
-            ON CONFLICT(project_id,rule_id) DO UPDATE SET enabled=excluded.enabled, content=excluded.content`)
-            .run(id, ruleId, Number(enabled), content?.trim() ?? null);
+          app.db.prepare(`INSERT INTO project_rule_overrides(project_id,rule_id,enabled,content) VALUES (?,?,0,NULL)
+            ON CONFLICT(project_id,rule_id) DO UPDATE SET enabled=0,content=NULL`).run(id, ruleId);
+          if (content) {
+            return { ok: true, review: proposeRule(app.db,
+              { ...proposalFor(row), content: content.trim(), scope: 'project', projectId: id }, actor, id) };
+          }
         }
-        logAudit(app.db, { projectId: id, actor: workbenchActor(request), action: 'knowledge_rule.project_override',
-          entityType: 'knowledge_rule', entityId: ruleId, payload: { enabled, customized: content != null } });
+        logAudit(app.db, { projectId: id, actor, action: 'knowledge_rule.project_override',
+          entityType: 'knowledge_rule', entityId: ruleId, payload: { enabled } });
+        return { ok: true };
       });
-      return { ok: true };
     });
 
   app.get<{
@@ -131,15 +156,19 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const rows = app.db
       .prepare(
         `SELECT r.id, r.project_id, r.scope, r.category, r.title, r.content, r.enabled,
-                r.task_stage, r.enforced_by_guard_id, g.code AS enforced_guard_code, r.updated_at
+                r.task_stage, r.enforced_by_guard_id, g.code AS enforced_guard_code, r.updated_at, ${firstPublishedVersion} AS published_version
          FROM knowledge_rules r
          LEFT JOIN custom_lint_guards g ON g.id = r.enforced_by_guard_id AND g.enabled = 1
          ${whereClause}
          ORDER BY r.updated_at DESC, r.id DESC`
       )
-      .all(...params) as unknown as KnowledgeRuleRow[];
+      .all(...params) as unknown as Array<KnowledgeRuleRow & { published_version: number | null }>;
 
-    return { rules: rows.map(mapRuleRow) } satisfies KnowledgeRulesListResponse;
+    const editable = rows.filter(row => canReadRuleDraft(request, row.project_id)).map(row => row.id);
+    const reviews = new Map(pendingReviews(app.db, null, editable).map(review => [review.ruleId, review]));
+    const visible = rows.filter(row => row.category !== 'rule' || isBuiltinKnowledgeRule(row.id)
+      || row.published_version !== null || canReadRuleDraft(request, row.project_id));
+    return { rules: visible.map(row => ({ ...mapRuleRow(row), review: reviews.get(row.id) })) } satisfies KnowledgeRulesListResponse;
   });
 
   app.post<{
@@ -188,7 +217,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
           ? 'project'
           : 'global';
     if ((scope === 'project') !== Boolean(projectId)) return reply.code(400).send({ error: '规则范围与项目不匹配' });
-    const enabled = body.enabled === undefined ? 1 : body.enabled ? 1 : 0;
+    const enabled = category !== 'rule' && body.enabled !== false ? 1 : 0;
     const changeNote = String(body.changeNote ?? body.reason ?? '初始创建').trim() || '初始创建';
     const changedBy = workbenchActor(request, body.changedBy);
 
@@ -203,6 +232,9 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
         )
         .run(id, projectId, scope, category, title, content, enabled, ts, body.scene ?? null);
 
+      if (category === 'rule') {
+        proposeRule(app.db, { id, title, content, scene: body.scene ?? null, projectId, scope }, changedBy);
+      }
       return snapshotRuleVersion(
         app.db,
         { id, title, content, category },
@@ -223,8 +255,27 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const row = app.db
       .prepare('SELECT * FROM knowledge_rules WHERE id = ?')
       .get(id) as unknown as KnowledgeRuleRow;
-    return reply.code(201).send({ rule: mapRuleRow(row) } satisfies KnowledgeRuleResponse);
+    return reply.code(201).send({ rule: mapRuleRow(row), review: pendingReview(app.db, id) });
   });
+
+  async function reviewResponse(reply: FastifyReply, action: () => unknown) {
+    try {
+      return await action();
+    } catch (error) {
+      const statusCode = (error as { statusCode?: number }).statusCode;
+      if (!(error instanceof Error) || !statusCode || statusCode === 500) throw error;
+      return reply.code(statusCode).send({ error: error.message });
+    }
+  }
+
+  app.post<{ Params: { id: string } }>('/api/knowledge/rules/:id/analyze', (request, reply) =>
+    reviewResponse(reply, () => analyzeDraft(app, request.params.id, null)));
+  app.post<{ Params: { id: string }; Body: { analysisId?: string } }>('/api/knowledge/rules/:id/confirm', (request, reply) =>
+    reviewResponse(reply, () => confirmDraft(app, request.params.id, null, request.body?.analysisId, workbenchActor(request))));
+  app.post<{ Params: { id: string; ruleId: string } }>('/api/projects/:id/rule-overrides/:ruleId/analyze', (request, reply) =>
+    reviewResponse(reply, () => analyzeDraft(app, request.params.ruleId, request.params.id)));
+  app.post<{ Params: { id: string; ruleId: string }; Body: { analysisId?: string } }>('/api/projects/:id/rule-overrides/:ruleId/confirm', (request, reply) =>
+    reviewResponse(reply, () => confirmDraft(app, request.params.ruleId, request.params.id, request.body?.analysisId, workbenchActor(request))));
 
   const handlePatchKnowledgeRule = async (
     request: ActorSource & {
@@ -250,6 +301,9 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     }
 
     const body = request.body ?? {};
+    if (('scope' in body && body.scope !== existing.scope) || ('projectId' in body && body.projectId !== existing.project_id)) {
+      return reply.code(400).send({ error: '修改项目归属需在目标范围内创建待审规则' });
+    }
     const updates: string[] = [];
     const params: Array<string | number | null> = [];
 
@@ -292,12 +346,33 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       nextTitle !== existing.title ||
       nextContent !== existing.content;
 
+    if (existing.category !== nextCategory && (existing.category === 'rule' || nextCategory === 'rule')) {
+      return reply.code(400).send({ error: '不能改变现有资料或规则的类别，请新建目标类别' });
+    }
+    const sceneChanged = body.scene !== undefined && body.scene !== existing.task_stage;
+    const enabling = body.enabled === true && !existing.enabled;
+    if (existing.category === 'rule' && (contentChanged || sceneChanged || enabling || (body.enabled !== false && pendingReview(app.db, existing.id)))) {
+      const actor = workbenchActor(request, body.changedBy);
+      const review = runTransaction(app.db, () => {
+        const pending = pendingReview(app.db, existing.id);
+        const proposal = proposalFor(existing);
+        proposal.title = typeof body.title === 'string' && body.title.trim() ? nextTitle : pending?.title ?? nextTitle;
+        proposal.content = typeof body.content === 'string' && body.content.trim() ? nextContent : pending?.content ?? nextContent;
+        proposal.scene = body.scene !== undefined ? body.scene : pending ? pending.scene : proposal.scene;
+        if (body.enabled === false) app.db.prepare('UPDATE knowledge_rules SET enabled=0,updated_at=? WHERE id=?').run(nowIso(), existing.id);
+        return proposeRule(app.db, proposal, actor);
+      });
+      const row = app.db.prepare('SELECT * FROM knowledge_rules WHERE id=?').get(existing.id) as unknown as KnowledgeRuleRow;
+      return { rule: mapRuleRow(row), review };
+    }
+
     if (updates.length > 0) {
       const changeNote =
         String(body.changeNote ?? body.reason ?? '更新规则内容').trim() || '更新规则内容';
       const changedBy = workbenchActor(request, body.changedBy);
 
       const snapshotVersion = runTransaction(app.db, () => {
+        if (body.enabled === false) closeReview(app.db, existing.id);
         let ver: number | undefined;
         if (contentChanged) {
           ensureBaselineRuleVersion(app.db, existing, changedBy);
@@ -364,13 +439,14 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
   }>('/api/knowledge-rules/:id', handlePatchKnowledgeRule);
 
   const handleListRuleVersions = async (
-    request: { params: { id: string } },
+    request: ReviewReader & { params: { id: string } },
     reply: { code: (statusCode: number) => { send: (payload: unknown) => unknown } }
   ) => {
     const existing = app.db
-      .prepare('SELECT id FROM knowledge_rules WHERE id = ?')
-      .get(request.params.id) as { id: string } | undefined;
-    if (!existing) {
+      .prepare(`SELECT r.id,r.category,r.project_id,${firstPublishedVersion} AS published_version FROM knowledge_rules r WHERE r.id=?`)
+      .get(request.params.id) as { id: string; category: string; project_id: string | null; published_version: number | null } | undefined;
+    const publishedOnly = existing?.category === 'rule' && !isBuiltinKnowledgeRule(existing.id) && !canReadRuleDraft(request, existing.project_id);
+    if (!existing || (publishedOnly && existing.published_version === null)) {
       return reply.code(404).send({ error: 'Knowledge rule not found' });
     }
 
@@ -378,10 +454,10 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       .prepare(
         `SELECT id, rule_id, version, title, content, category, reason, change_note, changed_by, created_at
          FROM rule_versions
-         WHERE rule_id = ?
+         WHERE rule_id = ? AND version >= ?
          ORDER BY version DESC`
       )
-      .all(existing.id) as unknown as RuleVersionRow[];
+      .all(existing.id, publishedOnly ? existing.published_version! : 1) as unknown as RuleVersionRow[];
 
     return { versions: rows.map(mapRuleVersionRow) } satisfies RuleVersionsListResponse;
   };
@@ -432,6 +508,14 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     )
       ? (target.category as KnowledgeCategory)
       : existing.category;
+
+    if (existing.category !== restoredCategory && (existing.category === 'rule' || restoredCategory === 'rule')) return reply.code(409).send({ error: '不能跨类别回滚' });
+    if (restoredCategory === 'rule') {
+      const review = runTransaction(app.db, () => proposeRule(app.db, {
+        ...proposalFor(existing), title: target.title, content: target.content,
+      }, changedBy));
+      return { ok: true, rule: mapRuleRow(existing), review };
+    }
 
     const snapshotVersion = runTransaction(app.db, () => {
       const latest = app.db
@@ -489,6 +573,8 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
 
   function restoreBuiltin(builtin: (typeof BUILTIN_KNOWLEDGE_RULES)[number], changedBy: string, ts: string) {
     const previous = app.db.prepare('SELECT * FROM knowledge_rules WHERE id = ?').get(builtin.id) as unknown as KnowledgeRuleRow | undefined;
+    closeReview(app.db, builtin.id);
+    detachChangedRuleGuards(app.db, builtin.id, builtin.content, builtin.scene);
     if (previous) ensureBaselineRuleVersion(app.db, previous, changedBy);
     app.db.prepare(`INSERT INTO knowledge_rules
       (id, project_id, scope, category, title, content, task_stage, enabled, updated_at)
@@ -567,8 +653,8 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const builtinIds = JSON.stringify(BUILTIN_KNOWLEDGE_RULES.map(r => r.id));
     const deletedCount = runTransaction(app.db, () => {
       const res = projectId
-        ? app.db.prepare('DELETE FROM knowledge_rules WHERE enabled = 0 AND id NOT IN (SELECT rule_id FROM skill_metadata) AND project_id = ? AND id NOT IN (SELECT value FROM json_each(?))').run(projectId, builtinIds)
-        : app.db.prepare(`DELETE FROM knowledge_rules WHERE enabled = 0 AND id NOT IN (SELECT rule_id FROM skill_metadata) AND ${access.sql} AND id NOT IN (SELECT value FROM json_each(?))`).run(...access.params, builtinIds);
+        ? app.db.prepare(`DELETE FROM knowledge_rules WHERE enabled = 0 AND category='rule' AND id NOT IN (SELECT rule_id FROM rule_review_drafts WHERE status='pending') AND id NOT IN (SELECT rule_id FROM skill_metadata) AND project_id = ? AND id NOT IN (SELECT value FROM json_each(?))`).run(projectId, builtinIds)
+        : app.db.prepare(`DELETE FROM knowledge_rules WHERE enabled = 0 AND category='rule' AND id NOT IN (SELECT rule_id FROM rule_review_drafts WHERE status='pending') AND id NOT IN (SELECT rule_id FROM skill_metadata) AND ${access.sql} AND id NOT IN (SELECT value FROM json_each(?))`).run(...access.params, builtinIds);
       return Number(res.changes ?? 0);
     });
 

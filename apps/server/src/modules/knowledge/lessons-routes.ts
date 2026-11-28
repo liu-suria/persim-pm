@@ -1,3 +1,4 @@
+import { proposeRule } from './rule-review.js';
 import { projectScopeSql } from '../auth/project-scope.js';
 import type { FastifyInstance } from 'fastify';
 import type { LessonAdoptResponse, LessonDismissResponse, LessonResponse, LessonsListResponse } from '@persim/shared';
@@ -190,9 +191,12 @@ export async function registerLessonRoutes(app: FastifyInstance): Promise<void> 
       app.db
         .prepare(
           `INSERT INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at)
-           VALUES (?, NULL, 'global', ?, ?, ?, 1, ?)`
+           VALUES (?, NULL, 'global', ?, ?, ?, ?, ?)`
         )
-        .run(ruleId, ruleCategory, ruleTitle, ruleContent, ts);
+        .run(ruleId, ruleCategory, ruleTitle, ruleContent, Number(ruleCategory !== 'rule'), ts);
+      if (ruleCategory === 'rule') {
+        proposeRule(app.db, { id: ruleId, title: ruleTitle, content: ruleContent, scene: null, projectId: null, scope: 'global' }, workbenchActor(request));
+      }
 
       snapshotRuleVersion(
         app.db,
