@@ -151,7 +151,7 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
   {
     id: 'task_release_recovery', category: 'rule', scene: 'release',
     title: '交代迁移与恢复',
-    content: '迁移时按受影响角色写明生效时间、旧新入口、用户操作和求助路径，用一条旧记录走通迁移。停用功能时分别说明停止使用和最后导出数据的日期，以及可用替代方案。'
+    content: '迁移时按受影响角色写明生效时间、旧新入口、用户操作和求助路径。涉及存量数据时用一条旧记录验证。停用功能时说明停用日期和替代方案；用户需要取回数据时另列最后导出日期。'
   },
 ];
 
