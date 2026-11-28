@@ -6,7 +6,6 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import {
   type AuditLogRow,
-  BUILTIN_KNOWLEDGE_RULES,
   type IntegrationRow,
   type KnowledgeCategory,
   type KnowledgeRuleRow,

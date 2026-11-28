@@ -8,7 +8,6 @@ import { createId, nowIso } from '../../utils/ids.js';
 import { encryptSecretValue } from '../../utils/secret-box.js';
 import {
   type AuditLogRow,
-  BUILTIN_KNOWLEDGE_RULES,
   type IntegrationRow,
   type KnowledgeCategory,
   type KnowledgeRuleRow,

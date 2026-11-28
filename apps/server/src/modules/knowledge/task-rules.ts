@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { TaskRuleScene, TaskRulePreview } from '@persim/shared';
-import { isBuiltinKnowledgeRule } from './knowledge-service.js';
+import { isBuiltinKnowledgeRule } from './product-methods.js';
 
 interface EffectiveRule {
   id: string;

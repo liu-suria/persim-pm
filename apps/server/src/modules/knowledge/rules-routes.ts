@@ -1,3 +1,4 @@
+import { BUILTIN_KNOWLEDGE_RULES, isBuiltinKnowledgeRule } from './product-methods.js';
 import { projectScopeSql } from '../auth/project-scope.js';
 import type { FastifyInstance } from 'fastify';
 import { isTaskRuleScene, type TaskRuleScene } from '@persim/shared';
@@ -8,9 +9,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { workbenchActor, type ActorSource } from '../../utils/actor.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import {
-  isBuiltinKnowledgeRule,
   type AuditLogRow,
-  BUILTIN_KNOWLEDGE_RULES,
   type IntegrationRow,
   type KnowledgeCategory,
   type KnowledgeRuleRow,
@@ -74,7 +73,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       const assign = app.db.prepare(`UPDATE knowledge_rules SET task_stage = ?
         WHERE id = ? AND project_id IS NULL AND task_stage IS NULL AND title = ? AND content = ?`);
       for (const seed of BUILTIN_KNOWLEDGE_RULES) {
-        if (seed.scene) assign.run(seed.scene, seed.id, seed.title, seed.content);
+        assign.run(seed.scene, seed.id, seed.title, seed.content);
       }
       app.db.prepare('INSERT OR IGNORE INTO persim_meta(key, value, updated_at) VALUES (?, ?, ?)').run(scopeMigration, '1', seedTs);
     });
@@ -623,7 +622,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       return reply.code(404).send({ error: 'Knowledge rule not found' });
     }
 
-    if (BUILTIN_KNOWLEDGE_RULES.some(rule => rule.id === existing.id)) {
+    if (isBuiltinKnowledgeRule(existing.id)) {
       return reply.code(409).send({ error: '内置规则可停用，停用状态跨重启保留' });
     }
     app.db.prepare('DELETE FROM knowledge_rules WHERE id = ?').run(existing.id);
