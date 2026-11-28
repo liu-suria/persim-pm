@@ -7,7 +7,7 @@ import { requestHost, requestOrigin, requestProto } from '../../utils/request-or
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { workbenchActor, type ActorSource } from '../../utils/actor.js';
-import { createId, nowIso, sha256 } from '../../utils/ids.js';
+import { createId, nowIso } from '../../utils/ids.js';
 import {
   type AuditLogRow,
   type IntegrationRow,
@@ -36,48 +36,11 @@ import {
   snapshotRuleVersion,
 } from './knowledge-service.js';
 
+import { installBuiltinRules } from './install-builtin-rules.js';
 import { previewTaskRules } from './task-rules.js';
 
 export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise<void> {
-  // ── 1. Central Knowledge Rules ──────────────────────────────────────────────
-  const seedTs = nowIso();
-  const seedRuleStmt = app.db.prepare(
-    `INSERT OR IGNORE INTO knowledge_rules (id, project_id, scope, category, title, content, enabled, updated_at, task_stage)
-     VALUES (?, NULL, 'global', ?, ?, ?, 1, ?, ?)`
-  );
-  for (const seed of BUILTIN_KNOWLEDGE_RULES) {
-    const res = seedRuleStmt.run(seed.id, seed.category, seed.title, seed.content, seedTs, seed.scene ?? null);
-    if (Number(res.changes ?? 0) > 0) {
-      snapshotRuleVersion(
-        app.db,
-        { id: seed.id, title: seed.title, content: seed.content, category: seed.category },
-        '内置规则基线',
-        'system'
-      );
-    } else if (seed.id === 'knw_builtin_v271_endpoint_delivery') {
-      const row = app.db.prepare('SELECT * FROM knowledge_rules WHERE id=?').get(seed.id) as unknown as KnowledgeRuleRow;
-      if (sha256(row.content) === '8247db1d6819a479ab1f0d70443b8a4c2357be4e37ba76cfcd9ad95f6e6f89d6') {
-        runTransaction(app.db, () => {
-          ensureBaselineRuleVersion(app.db, row, 'system');
-          app.db.prepare('UPDATE knowledge_rules SET content=?, updated_at=? WHERE id=?').run(seed.content, seedTs, row.id);
-          snapshotRuleVersion(app.db, { ...row, content: seed.content }, '更新端视口和 MCP 引用说明', 'system');
-        });
-      }
-    }
-  }
-
-  // Scope untouched v1.0 defaults once. A locally edited rule keeps its original reach.
-  const scopeMigration = 'product-method-stages-v1';
-  if (!app.db.prepare('SELECT 1 FROM persim_meta WHERE key = ?').get(scopeMigration)) {
-    runTransaction(app.db, () => {
-      const assign = app.db.prepare(`UPDATE knowledge_rules SET task_stage = ?
-        WHERE id = ? AND project_id IS NULL AND task_stage IS NULL AND title = ? AND content = ?`);
-      for (const seed of BUILTIN_KNOWLEDGE_RULES) {
-        assign.run(seed.scene, seed.id, seed.title, seed.content);
-      }
-      app.db.prepare('INSERT OR IGNORE INTO persim_meta(key, value, updated_at) VALUES (?, ?, ?)').run(scopeMigration, '1', seedTs);
-    });
-  }
+  installBuiltinRules(app.db);
 
   const projectExists = (id: string) => Boolean(app.db.prepare('SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL').get(id));
   app.get<{ Params: { id: string }; Querystring: { scene?: string } }>('/api/projects/:id/task-rules', async (request, reply) => {
