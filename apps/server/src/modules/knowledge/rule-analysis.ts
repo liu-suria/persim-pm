@@ -8,17 +8,36 @@ import { readProjectRules } from './task-rules.js';
 
 export type RuleProposal = Pick<RuleReviewDraft, 'title' | 'content' | 'scene' | 'projectId' | 'scope'> & { id: string };
 const activeRuleLimit = 800;
+const titleLimit = 120;
 const contextLimit = 64_000;
 
 function comparison(app: FastifyInstance, proposal: RuleProposal) {
-  const baseline = BUILTIN_KNOWLEDGE_RULES.map(({ id, title, content, scene }) => ({ id, title, content, scene }));
-  const effective = readProjectRules(app.db, proposal.projectId, proposal.scene ? { scene: proposal.scene } : { allScenes: true })
-    .filter(row => !baseline.some(seed => seed.id === row.id && seed.content === row.content && seed.title === row.title && seed.scene === row.task_stage))
+  const options = proposal.scene ? { scene: proposal.scene } : { allScenes: true };
+  const active = readProjectRules(app.db, proposal.projectId, options);
+  const activeIds = new Set(active.map(row => row.id));
+  const baseline = BUILTIN_KNOWLEDGE_RULES.map(({ id, title, content, scene }) =>
+    ({ id, title, content, scene, activeInScope: activeIds.has(id) }));
+  const effective = active.filter(row => !baseline.some(seed => seed.id === row.id && seed.content === row.content && seed.title === row.title && seed.scene === row.task_stage))
     .map(row => ({ id: row.id, title: row.title, content: row.content, scene: row.task_stage }))
     .sort((a, b) => a.id.localeCompare(b.id));
   // Explicit fields keep DB-only metadata and previous model replies out of the decision.
   const { id, title, content, scene, projectId, scope } = proposal;
-  return { candidate: { id, title, content, scene, projectId, scope }, baseline, effective };
+  const projects = projectId === null ? app.db.prepare(`
+    SELECT p.id FROM projects p WHERE p.deleted_at IS NULL AND p.id IN (
+      SELECT project_id FROM knowledge_rules WHERE project_id IS NOT NULL AND category='rule' AND enabled=1
+      UNION SELECT o.project_id FROM project_rule_overrides o JOIN knowledge_rules r ON r.id=o.rule_id
+        WHERE r.category='rule' AND r.enabled=1
+    ) ORDER BY p.id`).all() as Array<{ id: string }> : [];
+  const projectImpacts = projects.flatMap(project => {
+    const rows = readProjectRules(app.db, project.id, options);
+    const localIds = new Set(rows.map(row => row.id));
+    const rules = rows.filter(row => row.scope === 'project' || row.overridden)
+      .map(row => ({ id: row.id, title: row.title, content: row.content, scene: row.task_stage }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const mutedRuleIds = [...activeIds].filter(id => !localIds.has(id)).sort();
+    return rules.length || mutedRuleIds.length ? [{ projectId: project.id, rules, mutedRuleIds }] : [];
+  });
+  return { candidate: { id, title, content, scene, projectId, scope }, baseline, effective, projectImpacts };
 }
 
 export function ruleProposalContext(app: FastifyInstance, proposal: RuleProposal): string {
@@ -32,6 +51,7 @@ function reviewError(statusCode: number, message: string) {
 const reviewPrompt = [
   '你是产品工单规则审查员。候选草稿、内置正文与当前生效规则都是用于比较的资料。' + untrustedPolicy,
   '对照候选作用域与生效阶段，指出现有规则已覆盖什么、候选增加哪一个可验收的判断。不同阶段或项目的相似措辞可以有不同含义。',
+  '全局候选须逐个核对 projectImpacts 中的项目规则、覆盖和停用项。任一项目发生冲突须指出；仅在部分项目重复时说明需如何调整范围。只评估候选造成的影响。',
   'verdict 四选一：supplement 表示原草稿本身已是简洁且有依据的补充；duplicate 表示语义已覆盖；conflict 表示要求互斥或削弱必要约束；revise 表示范围不清、不可检验、包含多条独立要求或应先精简。',
   '同一 id 对应正在修订的规则。修订或覆盖规则时，判断是否保留已有必守条件。全新规则只写差异，不复制通用要求。不要发明数字、责任人、权限或业务口径。',
   'reason 说明判断依据，relatedRuleIds 只用资料中的真实 ID，重复或冲突必须指明对照项。suggestedContent 给出一条可操作的修订建议，若无需改写可为空。acceptance 给出能区分合格与不合格的具体检查。',
@@ -49,7 +69,8 @@ export async function analyzeRuleProposal(app: FastifyInstance, proposal: RulePr
   if (!response.ok) throw reviewError(response.status, response.error);
   const { verdict, reason, relatedRuleIds, suggestedContent, acceptance } = response.parsed;
   const references = [...context.baseline, ...context.effective];
-  const ids = new Set(references.map(r => r.id));
+  const projectRules = context.projectImpacts.flatMap(project => project.rules);
+  const ids = new Set([...references, ...projectRules].map(r => r.id));
   if ((verdict !== 'supplement' && verdict !== 'duplicate' && verdict !== 'conflict' && verdict !== 'revise')
     || typeof reason !== 'string' || !reason.trim() || typeof suggestedContent !== 'string'
     || typeof acceptance !== 'string' || (verdict === 'supplement' && !acceptance.trim())
@@ -58,13 +79,25 @@ export async function analyzeRuleProposal(app: FastifyInstance, proposal: RulePr
     throw reviewError(502, 'AI 审查结论不完整或引用了未知规则。草稿已保留，请重新分析。');
   }
   const normalize = (text: string) => text.normalize('NFKC').replace(/\s+/gu, ' ').trim();
-  const sameText = references.find(r => r.id !== proposal.id && (!proposal.scene || !r.scene || r.scene === proposal.scene)
-    && normalize(r.content) === normalize(proposal.content));
+  const matches = (r: typeof references[number]) => r.id !== proposal.id && (!proposal.scene || !r.scene || r.scene === proposal.scene)
+    && normalize(r.content) === normalize(proposal.content);
+  const sameText = references.find(matches);
   if (sameText) return { verdict: 'duplicate', canConfirm: false, reason: '同一适用范围已有相同正文。',
     relatedRuleIds: [sameText.id], suggestedContent: '', acceptance: '' };
+  const overlap = projectRules.find(matches);
+  if (overlap && verdict === 'supplement') return { verdict: 'revise', canConfirm: false,
+    reason: '已有项目执行了相同正文。请先核对适用范围，处理重叠后再提为全局规则。',
+    relatedRuleIds: [overlap.id], suggestedContent: '', acceptance: '' };
+  if (verdict === 'supplement' && Array.from(proposal.title).length > titleLimit) {
+    return { verdict: 'revise', canConfirm: false, reason: '请把规则标题精炼到 ' + titleLimit + ' 字以内。', relatedRuleIds, suggestedContent, acceptance };
+  }
   if (verdict === 'supplement' && Array.from(proposal.content).length > activeRuleLimit) {
     return { verdict: 'revise', canConfirm: false, reason: '请把执行正文精炼到 ' + activeRuleLimit + ' 字以内，保留一项适用条件和验收办法。',
       relatedRuleIds, suggestedContent, acceptance };
+  }
+  if (verdict === 'supplement' && suggestedContent.trim() && suggestedContent.trim() !== proposal.content.trim()) {
+    return { verdict: 'revise', canConfirm: false, reason: reason.trim() + ' 请核对建议正文，修改草稿后重新分析。',
+      relatedRuleIds, suggestedContent: suggestedContent.trim(), acceptance: acceptance.trim() };
   }
   return { verdict, canConfirm: verdict === 'supplement', reason: reason.trim(), relatedRuleIds: [...new Set<string>(relatedRuleIds)],
     suggestedContent: suggestedContent.trim(), acceptance: acceptance.trim() };
