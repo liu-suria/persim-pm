@@ -41,6 +41,7 @@ export function normalizeRuleItem(raw: Record<string, unknown>): KnowledgeRuleIt
     projectId: raw.projectId != null ? String(raw.projectId) : raw.project_id != null ? String(raw.project_id) : null,
     scene: isTaskRuleScene(raw.scene) ? raw.scene : null,
     builtin: raw.builtin === true,
+    review: raw.review as KnowledgeRuleItem['review'],
     enforcedGuardCode: typeof raw.enforcedGuardCode === 'string' ? raw.enforcedGuardCode : null,
     scope: raw.scope === 'project' ? 'project' : 'global',
     category: String(raw.category ?? 'rule'),

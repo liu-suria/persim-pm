@@ -65,7 +65,7 @@ export function RuleVersionHistoryModal({
 
   const handleRollback = async (targetRuleId: string, targetTitle: string, version: number) => {
     if (activeRuleIdRef.current !== targetRuleId || !isCurrentLoaded) return;
-    if (!(await confirmMessage(`确定将规则「${targetTitle}」回滚至 v${version} 吗？`))) return;
+    if (!(await confirmMessage(`将规则「${targetTitle}」的 v${version} 保存为待审草稿？`))) return;
     if (activeRuleIdRef.current !== targetRuleId) return;
     setRollingBackVersion(version);
     try {
@@ -78,7 +78,7 @@ export function RuleVersionHistoryModal({
           setLoadedRuleId(targetRuleId);
         }
       }
-      onNotify?.(`已将规则「${updated.title}」回滚至 v${version}`, 'success');
+      onNotify?.(`已将 v${version} 保存为待审草稿`, 'success');
     } catch (err) {
       onNotify?.(err instanceof Error ? err.message : '回滚规则版本失败', 'error');
     } finally {
@@ -111,7 +111,7 @@ export function RuleVersionHistoryModal({
               <History className="w-7 h-7 text-stone-300 mx-auto" />
               <div className="text-xs font-semibold text-stone-600">暂无历史版本快照</div>
               <p className="text-[11px] text-stone-400">
-                每次编辑保存该规则时，系统都会自动留存一份不可变历史版本供随时回滚。
+                选择历史正文可创建待审草稿，确认后生效。
               </p>
             </div>
           ) : (
@@ -140,7 +140,7 @@ export function RuleVersionHistoryModal({
                     disabled={rollingBackVersion !== null}
                     onClick={() => void handleRollback(rule.id, rule.title, ver.version)}
                   >
-                    <span>回滚到此版本</span>
+                    <span>用此版本创建草稿</span>
                   </Button>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-500">

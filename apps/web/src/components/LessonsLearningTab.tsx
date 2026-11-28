@@ -167,7 +167,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
         )
       );
       onRuleAdopted?.();
-      onNotify?.(`已采纳「${lesson.title}」并沉淀为全局执行规则`, 'success');
+      onNotify?.(`已采纳「${lesson.title}」并生成待审规则草稿`, 'success');
     } catch (err) {
       onNotify?.(err instanceof Error ? err.message : '采纳为全局规则失败', 'error');
     } finally {
@@ -205,7 +205,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
             <span>经验学习 · 工单复盘与全局规则采纳闭环</span>
           </div>
           <p className="text-xs text-stone-500 leading-relaxed">
-            将工单返工、客户评审中沉淀的经验一键采纳为全局执行规则，并随时下载最新团队专属{' '}
+            将复盘经验保存为待审规则草稿，在规则库分析并确认后生效。可下载团队专属{' '}
             <code className="rounded bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-brand-ink">
               SKILL.md
             </code>{' '}
@@ -370,7 +370,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
                   : '暂无复盘经验记录'}
           </div>
           <p className="text-[11px] text-stone-400">
-            点击右上角「记录新复盘经验」，将项目返工与评审洞察沉淀为全局可执行规则。
+            点击右上角「记录新复盘经验」，记录项目返工与评审洞察，采纳后生成待审规则草稿。
           </p>
         </div>
       ) : (
@@ -433,7 +433,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
                       <span>时间：{formatShortTimestamp(lesson.createdAt)}</span>
                       {lesson.adoptedRuleId && (
                         <span className="text-emerald-700 font-medium">
-                          已生成全局规则 ({lesson.adoptedRuleId})
+                          关联规则 ({lesson.adoptedRuleId})
                         </span>
                       )}
                     </div>
@@ -464,7 +464,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
                         disabled={isBusy}
                         onClick={() => void handleAdopt(lesson)}
                       >
-                        <span>存为文字规则</span>
+                        <span>生成规则草稿</span>
                       </Button>
                       <Button disabled={isBusy} onClick={() => void handleDismiss(lesson)}>
                         <span>忽略</span>

@@ -727,6 +727,7 @@ export interface CreateDevTokenInput {
 }
 
 export interface KnowledgeRuleItem {
+  review?: import('@persim/shared').RuleReviewDraft;
   scene?: TaskRuleScene | null;
   builtin?: boolean;
   id: string;

@@ -6,13 +6,14 @@ import { PageContainer, PageHeader, SectionNav, type SectionNavGroup } from '../
 import { PrdDecisionSummary } from '../components/PrdDecisionSummary';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, BookOpen, Check, CheckCircle2, ChevronDown, Copy, Edit3, FileCode2, History, LayoutTemplate, Lightbulb, Loader2, MessageSquareText, Plus, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react';
-import { RuleSceneSelect, RuleProjectSelect, RuleProjectOverrideEditor } from './skills/RuleScopeControls';
-import { TASK_RULE_SCENES, type TaskRuleScene, type ProjectSummary, gradePrdMarkdown } from '@persim/shared';
+import { RuleProjectOverrideEditor } from './skills/RuleScopeControls';
+import { TASK_RULE_SCENES, type ProjectSummary, gradePrdMarkdown } from '@persim/shared';
 import {
   api,
   type KnowledgeRuleItem,
   type PromptTemplateItem,
 } from '../lib/api';
+import { RuleDraftEditor } from './skills/RuleDraftEditor';
 import { RuleVersionHistoryModal } from './skills/RuleVersionHistoryModal';
 import { LintGuardsAndDialectTab } from '../components/ai-governance/LintGuardsAndDialectTab';
 import { LessonsLearningTab } from '../components/LessonsLearningTab';
@@ -50,20 +51,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
 
   // Add Rule Modal
   const [addOpen, setAddOpen] = useState(false);
-  const [newProject, setNewProject] = useState('');
-  const [newScene, setNewScene] = useState<TaskRuleScene | ''>('');
-  const [editScene, setEditScene] = useState<TaskRuleScene | ''>('');
-  const [newTitle, setNewTitle] = useState('');
-  const [newCategory, setNewCategory] = useState<'rule' | 'skill' | 'template'>('rule');
-  const [newContent, setNewContent] = useState('');
-  const [creating, setCreating] = useState(false);
-
-  // Edit Rule Modal
   const [editingRule, setEditingRule] = useState<KnowledgeRuleItem | null>(null);
-  const [editRuleTitle, setEditRuleTitle] = useState('');
-  const [editRuleCategory, setEditRuleCategory] = useState<'rule' | 'skill' | 'template'>('rule');
-  const [editRuleContent, setEditRuleContent] = useState('');
-  const [savingRule, setSavingRule] = useState(false);
 
   // Rule Version History Modal (extracted to RuleVersionHistoryModal with ruleId-keyed race guard)
   const [historyRule, setHistoryRule] = useState<KnowledgeRuleItem | null>(null);
@@ -100,7 +88,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
     setLoadingRules(true);
     try {
       const list = await api.listKnowledgeRules({ methodsOnly: true });
-      setRules(list);
+      setRules(list.filter(rule => rule.category === 'rule'));
     } catch (err) {
       onNotify?.(err instanceof Error ? err.message : '加载产品流程规则失败', 'error');
     } finally {
@@ -144,13 +132,13 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [addOpen, editingRule, historyRule, createPromptOpen]);
 
-  const enabledCount = useMemo(() => rules.filter((r) => r.enabled).length, [rules]);
-  const archivedRulesCount = rules.length - enabledCount;
+  const archivedRulesCount = rules.filter(r => !r.enabled && !r.review && !r.builtin && r.category === 'rule').length;
+  const ruleNames = useMemo(() => new Map(rules.map(r => [r.id, r.title])), [rules]);
   const enabledPromptsCount = useMemo(() => prompts.filter((p) => p.enabled).length, [prompts]);
   const archivedPromptsCount = prompts.length - enabledPromptsCount;
 
   const rulesPool = useMemo(
-    () => (showArchivedRules ? rules : rules.filter((r) => r.enabled)),
+    () => (showArchivedRules ? rules : rules.filter((r) => r.enabled || r.review)),
     [rules, showArchivedRules]
   );
 
@@ -163,11 +151,11 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
     const q = searchQuery.trim().toLowerCase();
     return rulesPool
       .filter((r) => {
-        if (stageFilter !== 'all' && (r.scene ?? 'general') !== stageFilter) return false;
+        if (stageFilter !== 'all' && (r.scene ?? 'general') !== stageFilter && (!r.review || (r.review.scene ?? 'general') !== stageFilter)) return false;
         if (!q) return true;
         return (
           r.title.toLowerCase().includes(q) ||
-          r.content.toLowerCase().includes(q) ||
+          r.content.toLowerCase().includes(q) || r.review?.content.toLowerCase().includes(q) || r.review?.title.toLowerCase().includes(q) ||
           r.category.toLowerCase().includes(q)
         );
       })
@@ -279,74 +267,16 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
   };
 
   const handleToggleEnabled = async (rule: KnowledgeRuleItem) => {
+    if (!rule.enabled) { setEditingRule(rule); return; }
     setTogglingId(rule.id);
     try {
-      const updated = await api.updateKnowledgeRule(rule.id, { enabled: !rule.enabled });
+      const updated = await api.updateKnowledgeRule(rule.id, { enabled: false });
       setRules((prev) => prev.map((r) => (r.id === rule.id ? updated : r)));
       onNotify?.(updated.enabled ? `已启用规则「${updated.title}」` : `已停用规则「${updated.title}」`, 'success');
     } catch (err) {
       onNotify?.(err instanceof Error ? err.message : '切换状态失败', 'error');
     } finally {
       setTogglingId(null);
-    }
-  };
-
-  const handleCreateRule = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newContent.trim()) return;
-    setCreating(true);
-    try {
-      const created = await api.createKnowledgeRule({
-        scope: newProject ? 'project' : 'global',
-        projectId: newProject || null,
-        scene: newScene || null,
-        category: newCategory,
-        title: newTitle.trim(),
-        content: newContent.trim(),
-        enabled: true,
-      });
-      setRules((prev) => [created, ...prev]);
-      setAddOpen(false);
-      setNewTitle('');
-      setNewScene('');
-      setNewProject('');
-      setNewContent('');
-      setNewCategory('rule');
-      onNotify?.(`已新增中枢规则「${created.title}」`, 'success');
-    } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '新增规则失败', 'error');
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const openEditRule = (rule: KnowledgeRuleItem) => {
-    setEditingRule(rule);
-    setEditRuleTitle(rule.title);
-    setEditScene(rule.scene ?? '');
-    const cat = rule.category === 'skill' || rule.category === 'template' ? rule.category : 'rule';
-    setEditRuleCategory(cat);
-    setEditRuleContent(rule.content);
-  };
-
-  const handleUpdateRule = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingRule || !editRuleTitle.trim() || !editRuleContent.trim()) return;
-    setSavingRule(true);
-    try {
-      const updated = await api.updateKnowledgeRule(editingRule.id, {
-        title: editRuleTitle.trim(),
-        scene: editScene || null,
-        category: editRuleCategory,
-        content: editRuleContent.trim(),
-      });
-      setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      setEditingRule(null);
-      onNotify?.(`已更新规则「${updated.title}」`, 'success');
-    } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '更新规则失败', 'error');
-    } finally {
-      setSavingRule(false);
     }
   };
 
@@ -936,7 +866,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                       : 'text-stone-600 hover:text-stone-900'
                   }`}
                 >
-                  仅看启用中 (默认) ({enabledCount})
+                  生效与草稿 ({rules.filter(r => r.enabled || r.review).length})
                 </button>
                 <button
                   type="button"
@@ -992,10 +922,11 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
               {filteredRules.map((rule) => {
                 const expanded = Boolean(expandedIds[rule.id]);
                 const badge = categoryBadge(rule.category);
+                const display = !rule.enabled && rule.review ? rule.review : rule;
                 const previewText =
-                  rule.content.length > 160 && !expanded
-                    ? `${rule.content.slice(0, 160)}...`
-                    : rule.content;
+                  display.content.length > 160 && !expanded
+                    ? `${display.content.slice(0, 160)}...`
+                    : display.content;
 
                 return (
                   <div
@@ -1013,8 +944,9 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badge.cls}`}>
                             {badge.label}
                           </span>
-                          <span className="text-xs font-bold text-stone-900">{rule.title}</span>
-                          {rule.category === 'rule' && <span className="text-[11px] text-stone-500">{rule.builtin ? '内置' : '自定义'} · {rule.scene ? TASK_RULE_SCENES[rule.scene] : '通用'}</span>}
+                          <span className="text-xs font-bold text-stone-900">{display.title}</span>
+                          {rule.review && <span className="rounded bg-amber-50 px-2 text-xs text-amber-800">{rule.enabled ? '有待审修改' : '待审草稿'}</span>}
+                          {rule.category === 'rule' && <span className="text-[11px] text-stone-500">{rule.builtin ? '内置' : '自定义'} · {display.scene ? TASK_RULE_SCENES[display.scene] : '通用'}</span>}
                           {rule.scope === 'project' && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 text-stone-500">
                               {projects.find(p => p.id === rule.projectId)?.name ?? '项目级'}
@@ -1030,7 +962,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                           {previewText}
                         </p>
                         {expanded && rule.builtin && <div onClick={e => e.stopPropagation()}>
-                          <RuleProjectOverrideEditor rule={rule} projects={projects} />
+                          <RuleProjectOverrideEditor rule={rule} projects={projects} ruleNames={ruleNames} />
                         </div>}
                       </div>
 
@@ -1045,7 +977,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                               : 'bg-stone-100 text-stone-500 border-stone-200 hover:bg-stone-200'
                           }`}
                         >
-                          {rule.enabled ? '已启用' : '已停用'}
+                          {rule.enabled ? '已启用' : rule.review ? '草稿' : '已停用'}
                         </button>
                         <Button
                           size="xs"
@@ -1055,7 +987,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                         >
                           <span className="hidden sm:inline">版本历史</span>
                         </Button>
-                        <Button icon={Edit3} iconOnly onClick={() => openEditRule(rule)} title="编辑规则" />
+                        <Button icon={Edit3} iconOnly onClick={() => setEditingRule(rule)} title={rule.review ? "编辑草稿" : "编辑规则"} />
                         <Button aria-label={expanded ? '收起正文' : '展开全文'} onClick={() => toggleExpand(rule.id)} title={expanded ? '收起正文' : '展开全文'}>
                           <ChevronDown data-open={expanded} className="ui-chevron ui-chevron-down w-3.5 h-3.5" />
                         </Button>
@@ -1258,135 +1190,15 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
         </div>
       </div>
 
-      {/* Create Rule Modal */}
-      {addOpen && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-stone-900/40" onClick={() => setAddOpen(false)} />
-          <div className="relative w-full max-w-lg rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between">
-              <h3 className="text-sm font-bold text-stone-900">新增产品流程规则</h3>
-              <Button variant="ghost" size="xs" icon={X} iconOnly aria-label="关闭" onClick={() => setAddOpen(false)} />
-            </div>
-            <form onSubmit={handleCreateRule} className="p-5 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2 space-y-1">
-                  <label className="block text-xs font-semibold text-stone-700">规则标题（选填）</label>
-                  <input
-                    type="text"
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="例如：移动端表单必须包含防重复提交与弱网兜底"
-                    className="w-full rounded-xl border border-line px-3 py-2 text-xs focus:border-brand focus:outline-none"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-stone-700">分类</label>
-                  <select
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value as 'rule' | 'skill' | 'template')}
-                    className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs focus:border-brand focus:outline-none"
-                  >
-                    <option value="rule">执行规则 (rule)</option>
-                    <option value="skill">产品技能 (skill)</option>
-                    <option value="template">标准模板 (template)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <div className="mb-3 flex flex-wrap gap-3">
-                  <RuleProjectSelect projects={projects} value={newProject} onChange={setNewProject} placeholder="所有项目" />
-                  <RuleSceneSelect value={newScene} onChange={setNewScene} />
-                </div>
-                <label className="block text-xs font-semibold text-stone-700">规则正文（支持 Markdown）*</label>
-                <textarea
-                  rows={8}
-                  required
-                  value={newContent}
-                  onChange={(e) => setNewContent(e.target.value)}
-                  placeholder="详细描述规则适用场景、执行要求与反例..."
-                  className="w-full rounded-xl border border-line px-3 py-2 text-xs font-mono leading-relaxed focus:border-brand focus:outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button onClick={() => setAddOpen(false)}>
-                  取消
-                </Button>
-                <Button variant="primary" loading={creating} type="submit" disabled={creating}>
-                  <span>保存规则</span>
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Rule Modal */}
-      {editingRule && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-stone-900/40" onClick={() => setEditingRule(null)} />
-          <div className="relative w-full max-w-lg rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between">
-              <h3 className="text-sm font-bold text-stone-900">编辑产品流程规则</h3>
-              <Button variant="ghost" size="xs" icon={X} iconOnly aria-label="关闭" onClick={() => setEditingRule(null)} />
-            </div>
-            <form onSubmit={handleUpdateRule} className="p-5 space-y-4">
-              <RuleSceneSelect value={editScene} onChange={setEditScene} />
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2 space-y-1">
-                  <label className="block text-xs font-semibold text-stone-700">规则标题 *</label>
-                  <input
-                    type="text"
-                    required
-                    value={editRuleTitle}
-                    onChange={(e) => setEditRuleTitle(e.target.value)}
-                    className="w-full rounded-xl border border-line px-3 py-2 text-xs focus:border-brand focus:outline-none"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-stone-700">分类</label>
-                  <select
-                    value={editRuleCategory}
-                    onChange={(e) => setEditRuleCategory(e.target.value as 'rule' | 'skill' | 'template')}
-                    className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs focus:border-brand focus:outline-none"
-                  >
-                    <option value="rule">执行规则 (rule)</option>
-                    <option value="skill">产品技能 (skill)</option>
-                    <option value="template">标准模板 (template)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-stone-700">规则正文（支持 Markdown）*</label>
-                <textarea
-                  rows={8}
-                  required
-                  value={editRuleContent}
-                  onChange={(e) => setEditRuleContent(e.target.value)}
-                  className="w-full rounded-xl border border-line px-3 py-2 text-xs font-mono leading-relaxed focus:border-brand focus:outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button onClick={() => setEditingRule(null)}>
-                  取消
-                </Button>
-                <Button
-                  variant="primary"
-                  icon={Save}
-                  loading={savingRule}
-                  type="submit"
-                  disabled={savingRule}
-                >
-                  <span>保存修改</span>
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {(addOpen || editingRule) && <RuleDraftEditor initial={editingRule} projects={projects} ruleNames={ruleNames}
+        onSaved={next => setRules(prev => [next, ...prev.filter(r => r.id !== next.id)])}
+        onClose={() => { setEditingRule(null); setAddOpen(false); }}
+        onConfirmed={async () => {
+          await loadRules();
+          setAddOpen(false);
+          setEditingRule(null);
+          onNotify?.('规则已确认生效', 'success');
+        }} />}
 
       {/* Rule Version History Modal */}
       <RuleVersionHistoryModal
@@ -1394,7 +1206,8 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
         onClose={() => setHistoryRule(null)}
         onRuleUpdated={(updated) => {
           setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-          setHistoryRule(updated);
+          if (updated.review) { setHistoryRule(null); setEditingRule(updated); }
+          else setHistoryRule(updated);
         }}
         onNotify={onNotify}
       />

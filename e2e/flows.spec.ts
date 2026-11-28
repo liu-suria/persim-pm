@@ -1,3 +1,7 @@
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { createApp } from '../apps/server/src/app';
 import { expect, test } from '@playwright/test';
 
 const SLUG = 'persim-demo';
@@ -55,26 +59,94 @@ test.describe('workbench flows', () => {
   });
 });
 
-test('a project rule is matched automatically from the work order objective', async ({ page, request }) => {
-  const { projects } = await (await request.get('/api/projects')).json();
-  const project = projects.find((p: { slug: string }) => p.slug === SLUG);
+test('a project rule is reviewed before it can match the work order objective', async ({ page, request }) => {
   const requirement = '发布说明给出客服查询入口';
-  await page.goto('/?tab=skills');
-  await page.getByRole('button', { name: '新增规则', exact: true }).click();
-  const form = page.locator('form').filter({ has: page.getByRole('button', { name: '保存规则' }) });
-  await form.getByLabel('适用项目').selectOption(project.id);
-  await form.getByLabel('适用场景').selectOption('release');
-  await form.locator('textarea').fill(requirement);
-  await form.getByRole('button', { name: '保存规则' }).click();
-  await expect(form).toHaveCount(0);
-  await page.goto('/?project=' + SLUG + '&tab=work-orders');
-  await page.getByRole('button', { name: '新建协作工单' }).first().click();
-  await page.getByText('本次生效规则', { exact: false }).first().click();
-  const preview = page.locator('details').filter({ has: page.locator('summary', { hasText: '本次生效规则' }) });
-  await expect(preview).toContainText('用事实定义用户问题');
-  await expect(preview).not.toContainText(requirement);
-  await expect(page.getByLabel('适用场景')).toHaveCount(0);
-  await page.locator('form textarea').first().fill('为客户整理本次版本的发布说明');
-  await expect(preview).toContainText(requirement);
-  await expect(preview).not.toContainText('明确状态流转');
+  let verdict = 'conflict';
+  const model = createServer(async (req, res) => {
+    for await (const _chunk of req) { /* Consume the model request. */ }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      verdict, reason: '核对客服查询入口的适用范围', relatedRuleIds: ['task_release_evidence'],
+      suggestedContent: verdict === 'supplement' ? '' : '为客服列出查询入口', acceptance: '客服能按说明打开对应记录',
+    }) } }] }));
+  });
+  model.listen(0, '127.0.0.1');
+  await once(model, 'listening');
+  const baseUrl = 'http://127.0.0.1:' + (model.address() as AddressInfo).port;
+  const oldTargets = process.env.SURIA_V2_MODEL_TARGETS;
+  process.env.SURIA_V2_MODEL_TARGETS = JSON.stringify({ [baseUrl]: '127.0.0.1' });
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: true });
+  try {
+    const origin = await app.listen({ port: 0, host: '127.0.0.1' });
+    await page.route(url => url.pathname.startsWith('/api/'), async route => {
+      const url = new URL(route.request().url());
+      await route.fulfill({ response: await route.fetch({ url: origin + url.pathname + url.search, headers: { ...route.request().headers(), origin, referer: origin + '/' } }) });
+    });
+    const { projects } = await (await request.get(origin + '/api/projects')).json();
+    const project = projects.find((p: { slug: string }) => p.slug === SLUG);
+    const previewUrl = origin + '/api/projects/' + project.id + '/task-rules?scene=release';
+    const effective = async () => (await (await request.get(previewUrl)).json()).rules;
+    await page.goto('/?tab=skills');
+    await page.getByRole('button', { name: '新增规则', exact: true }).click();
+    const form = page.getByRole('dialog').locator('form');
+    await form.getByLabel('适用项目').selectOption(project.id);
+    await form.getByLabel('适用场景').selectOption('release');
+    await form.getByLabel('草稿正文').fill(requirement);
+    await form.getByRole('button', { name: '保存草稿' }).click();
+    await form.getByRole('button', { name: 'AI 分析' }).click();
+    await expect(form.getByRole('alert')).toContainText('草稿已保留');
+    await expect(form.getByRole('button', { name: '确认原文生效' })).toHaveCount(0);
+    await page.reload();
+    await page.getByRole('button', { name: '编辑草稿' }).first().click();
+    await expect(form.getByLabel('草稿正文')).toHaveValue(requirement);
+    const config = await request.post(origin + '/api/integrations', { data: {
+      provider: 'llm', projectId: project.id, name: '本地测试模型',
+      config: { baseUrl, apiKey: 'fixture', model: 'local-test' },
+    } });
+    expect(config.ok()).toBeTruthy();
+    for (const [decision, label] of [['duplicate', '内容重复'], ['conflict', '规则冲突'], ['revise', '需要修改']]) {
+      verdict = decision;
+      await form.getByRole('button', { name: 'AI 分析' }).click();
+      await expect(form.getByText(label)).toBeVisible();
+      await expect(form.getByText(/命中规则：核对发布范围/)).toBeVisible();
+      await expect(form.getByRole('button', { name: '确认原文生效' })).toHaveCount(0);
+    }
+    verdict = 'supplement';
+    await form.getByRole('button', { name: 'AI 分析' }).click();
+    await expect(form.getByText('可补充')).toBeVisible();
+    expect(await effective()).not.toContainEqual(expect.objectContaining({ content: requirement }));
+    await form.getByRole('button', { name: '确认原文生效' }).click();
+    await expect(form).toHaveCount(0);
+    expect(await effective()).toContainEqual(expect.objectContaining({ content: requirement }));
+    const builtin = page.getByText('核对发布范围', { exact: true });
+    await builtin.click();
+    const select = page.getByLabel('适用项目');
+    await select.selectOption(project.id);
+    const override = page.getByLabel('项目专用草稿');
+    await override.fill('客服发布前核对上线批次和记录入口');
+    await page.getByRole('button', { name: '保存项目草稿' }).click();
+    await page.getByRole('button', { name: 'AI 分析' }).click();
+    await expect(page.getByText('可补充', { exact: true })).toBeVisible();
+    expect(await effective()).not.toContainEqual(expect.objectContaining({ content: await override.inputValue() }));
+    await page.getByRole('button', { name: '确认原文生效' }).click();
+    await expect(page.getByText('项目正文已确认生效')).toBeVisible();
+    expect(await effective()).toContainEqual(expect.objectContaining({ content: await override.inputValue() }));
+    await page.getByRole('button', { name: '恢复继承' }).click();
+    await expect(page.getByText('已恢复继承', { exact: true })).toBeVisible();
+    await page.goto('/?project=' + SLUG + '&tab=work-orders');
+    await page.getByRole('button', { name: '新建协作工单' }).first().click();
+    await page.getByText('本次生效规则', { exact: false }).first().click();
+    const preview = page.locator('details').filter({ has: page.locator('summary', { hasText: '本次生效规则' }) });
+    await expect(preview).toContainText('用事实定义用户问题');
+    await expect(preview).not.toContainText(requirement);
+    await expect(page.getByLabel('适用场景')).toHaveCount(0);
+    await page.locator('form textarea').first().fill('为客户整理本次版本的发布说明');
+    await expect(preview).toContainText(requirement);
+    await expect(preview).not.toContainText('明确状态流转');
+  } finally {
+    await app.close();
+    model.close();
+    if (oldTargets === undefined) delete process.env.SURIA_V2_MODEL_TARGETS;
+    else process.env.SURIA_V2_MODEL_TARGETS = oldTargets;
+  }
 });

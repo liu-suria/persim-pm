@@ -1,5 +1,5 @@
 import {
-  type TaskRuleScene, type ProjectRuleOverride, type TaskRulePreview,
+  type RuleReviewDraft, type TaskRuleScene, type ProjectRuleOverride, type TaskRulePreview,
   type KnowledgeRuleOkResponse,
   type KnowledgeRuleResponse,
   type KnowledgeRulesListResponse,
@@ -31,6 +31,12 @@ import {
   type WorkOrderLessonItem
 } from '../api-types';
 import { requestJson } from './client';
+
+function ruleReviewPath(ruleId: string, overrideProject?: string) {
+  return overrideProject
+    ? `/api/projects/${encodeURIComponent(overrideProject)}/rule-overrides/${encodeURIComponent(ruleId)}`
+    : `/api/knowledge/rules/${encodeURIComponent(ruleId)}`;
+}
 
 export const knowledgePromptsApi = {
   // Industry Prototype SOP Templates
@@ -96,11 +102,19 @@ export const knowledgePromptsApi = {
     return requestJson<TaskRulePreview>(`/api/projects/${encodeURIComponent(projectId)}/task-rules${scene ? '?scene=' + scene : ''}`);
   },
   projectRuleOverrides(projectId: string) {
-    return requestJson<{ overrides: ProjectRuleOverride[] }>(`/api/projects/${encodeURIComponent(projectId)}/rule-overrides`);
+    return requestJson<{ overrides: ProjectRuleOverride[]; reviews: RuleReviewDraft[] }>(`/api/projects/${encodeURIComponent(projectId)}/rule-overrides`);
   },
   saveProjectRuleOverride(projectId: string, override: ProjectRuleOverride) {
-    return requestJson<OkResponse>(`/api/projects/${encodeURIComponent(projectId)}/rule-overrides/${encodeURIComponent(override.ruleId)}`, {
+    return requestJson<OkResponse & { review?: RuleReviewDraft }>(`/api/projects/${encodeURIComponent(projectId)}/rule-overrides/${encodeURIComponent(override.ruleId)}`, {
       method: 'PUT', body: JSON.stringify({ enabled: override.enabled, content: override.content }),
+    });
+  },
+  analyzeRule(ruleId: string, overrideProject?: string) {
+    return requestJson<{ review: RuleReviewDraft }>(ruleReviewPath(ruleId, overrideProject) + '/analyze', { method: 'POST', body: '{}' });
+  },
+  confirmRule(ruleId: string, analysisId: string, overrideProject?: string) {
+    return requestJson<OkResponse>(ruleReviewPath(ruleId, overrideProject) + '/confirm', {
+      method: 'POST', body: JSON.stringify({ analysisId }),
     });
   },
   // Knowledge Rules
@@ -131,7 +145,7 @@ export const knowledgePromptsApi = {
       method: 'POST',
       body: JSON.stringify(input),
     });
-    return normalizeRuleItem(data.rule);
+    return normalizeRuleItem({ ...data.rule, review: data.review ?? data.rule.review });
   },
 
   async updateKnowledgeRule(
@@ -145,7 +159,7 @@ export const knowledgePromptsApi = {
         body: JSON.stringify(patch),
       }
     );
-    return normalizeRuleItem(data.rule);
+    return normalizeRuleItem({ ...data.rule, review: data.review ?? data.rule.review });
   },
 
   async deleteKnowledgeRule(id: string): Promise<{ ok: boolean }> {
@@ -169,7 +183,7 @@ export const knowledgePromptsApi = {
         const all = await knowledgePromptsApi.listKnowledgeRules(
           projectId ? { projectId } : undefined
         );
-        const disabled = all.filter(r => !r.enabled);
+        const disabled = all.filter(r => r.category === 'rule' && !r.enabled && !r.review && !r.builtin);
         for (const r of disabled) {
           await knowledgePromptsApi.deleteKnowledgeRule(r.id);
         }
@@ -201,7 +215,7 @@ export const knowledgePromptsApi = {
         }),
       }
     );
-    return normalizeRuleItem(data.rule);
+    return normalizeRuleItem({ ...data.rule, review: data.review ?? data.rule.review });
   },
 
   // Prompt Templates Library
