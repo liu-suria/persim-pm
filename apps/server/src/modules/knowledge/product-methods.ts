@@ -51,17 +51,17 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
   {
     id: 'task_discovery_problem', category: 'rule', scene: 'discovery',
     title: '用事实定义用户问题',
-    content: '立项或调研时，写出具体用户、最近一次遇到问题的情境、当前替代办法及影响。关联访谈原话、工单或行为数据；缺少证据的判断标为假设。'
+    content: '从目标用户最近一次遇到问题的经历入手，记录情境、替代办法和影响，附访谈原话、工单或行为记录。多位用户意见不同时保留反例和样本范围。把用户提出的功能与其要完成的事分开，待证判断标为假设。'
   },
   {
     id: 'task_discovery_choice', category: 'rule', scene: 'discovery',
     title: '比较投入与最小验证',
-    content: '决定优先级时，把候选方案与维持现状放在一起比较收益、成本和依赖。给出最小验证、继续或停止的阈值，以及本期暂缓项。'
+    content: '把候选方案和维持现状放在一起比较收益、成本及依赖。找出一旦错误就会改变选择的假设，优先用最低成本验证它。事先写下继续或停止的阈值，以及本期暂缓项。'
   },
   {
     id: 'task_discovery_metric', category: 'rule', scene: 'discovery',
     title: '定义成功与代价',
-    content: '围绕用户实际获得价值的行为指定一个结果指标，写明公式、基线、观察窗口和质量护栏。基线缺失时说明如何采集。'
+    content: '选一个代表用户实际获得价值的行为，写清计量单位、公式、基线、观察窗口和质量护栏。使用比率时明确分母和去重方式。基线缺失时说明如何采集。'
   },
   {
     id: 'task_prd_access', category: 'rule', scene: 'prd',
@@ -76,17 +76,17 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
   {
     id: 'task_engineering_contract', category: 'rule', scene: 'engineering',
     title: '核对接口和存量兼容',
-    content: '接口变更时核对调用方、字段类型、必填项、默认值和枚举。列出参数错误、权限拒绝与写入冲突的返回及用户反馈；用一条旧记录和一条新记录验证兼容。'
+    content: '变更接口时核对调用方、字段类型、必填项、默认值和枚举。用新旧记录验证兼容，同时核对参数错误、拒绝访问和冲突时的响应及界面反馈。涉及写入时验证重复提交的实际结果。'
   },
   {
     id: 'task_engineering_plan', category: 'rule', scene: 'engineering',
     title: '拆分可验证的交接单元',
-    content: '跨模块改动列出依赖顺序、责任边界和逐步验证办法。重要取舍记录备选项、选择依据及会触发重评的条件。'
+    content: '跨模块改动按可单独验证的业务结果拆分，写明依赖顺序、责任边界和每步验收。关键取舍记录备选项、依据及重评条件。可行性未知时，限定试验时间并说明什么证据足以做决定。'
   },
   {
     id: 'task_review_trace', category: 'rule', scene: 'review',
     title: '把验收结论连回需求',
-    content: '对每个目标写明前置条件、操作和可观察结果，覆盖主路径以及适用的权限、异常或并发边界。区分当次实测、未测和失败，附上对应记录。'
+    content: '每个目标关联前置条件、操作、预期结果和实测记录。按风险选择主路径及权限、边界值、并发等用例。区分通过、失败、未测；关键行为缺少证据时说明发布决定受何影响。'
   },
   {
     id: 'task_review_triage', category: 'rule', scene: 'review',
@@ -96,12 +96,12 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
   {
     id: 'task_release_readiness', category: 'rule', scene: 'release',
     title: '核对放量和停止条件',
-    content: '发版前核对版本、依赖、负责人和支持渠道；需灰度时明确首批用户、观察指标、停止阈值、回退与数据补偿步骤。'
+    content: '发版前核对版本、依赖、负责人和支持渠道。分批放量时，写明首批用户、观察时长、扩大或停止的阈值和决定人。回退前核对已写入数据，列出补偿办法及恢复后的验证动作。'
   },
   {
     id: 'task_learn_outcomes', category: 'rule', scene: 'learn',
     title: '核对上线后的实际结果',
-    content: '对照原假设和基线，使用同一指标口径按时段或用户批次比较结果与护栏。写明样本局限和其他可能原因，再决定继续、调整或停止。'
+    content: '按原假设的口径比较上线前后结果与护栏；比较不同批次时使用相同的观察时长。随机实验先检查分组比例和样本量，再解释效果大小及不确定性。记录其他可能原因，决定继续、调整或停止。'
   },
   {
     id: 'task_learn_action', category: 'rule', scene: 'learn',
@@ -111,7 +111,7 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
   {
     id: 'task_prd_state', category: 'rule', scene: 'prd',
     title: '明确状态流转',
-    content: '涉及状态变化时，写明谁能执行、前置状态、目标状态以及失败后的可见结果。'
+    content: '写明谁能触发状态变化、前置条件、目标状态及失败时的反馈。多个条件共同决定结果时，逐项检查遗漏和冲突；用一次合法流转和一次被拒流转验证。'
   },
   {
     id: 'task_prd_scope', category: 'rule', scene: 'prd',
@@ -121,17 +121,17 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
   {
     id: 'task_prd_data', category: 'rule', scene: 'prd',
     title: '统一关键字段口径',
-    content: '涉及金额、时间或统计数据时，列出单位、数据来源、空值和边界样例。'
+    content: '为关键字段指定权威来源、单位、精度、允许值和边界样例。区分零值、缺失与不适用；跨端展示或导出时，用同一条记录核对口径。'
   },
   {
     id: 'task_prototype_states', category: 'rule', scene: 'prototype',
     title: '补全异常与恢复路径',
-    content: '对异步操作呈现加载、空数据和失败状态。给出重试或返回路径，并保留用户已输入的内容。'
+    content: '异步操作要能区分加载、无数据和失败。失败时保留已输入内容并提供重试或返回路径；提交超时且结果未知时，先让用户核对提交结果，再决定是否重试。'
   },
   {
     id: 'task_prototype_interaction', category: 'rule', scene: 'prototype',
     title: '验证主流程可操作',
-    content: '从页面入口走到任务完成，检查关键操作有反馈。键盘操作和窄屏布局都应能完成主流程。'
+    content: '从入口走到任务完成，检查关键操作有反馈。用键盘和窄屏走同一条主路径，触屏上的必需操作要能直接点击。验证记录注明使用了真机、模拟视口还是键盘。'
   },
   {
     id: 'task_prototype_system', category: 'rule', scene: 'prototype',
@@ -151,7 +151,7 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
   {
     id: 'task_release_recovery', category: 'rule', scene: 'release',
     title: '交代迁移与恢复',
-    content: '涉及数据或操作流程迁移时，写清生效时间、用户要做的事以及遇到问题时的恢复或求助路径。'
+    content: '迁移时按受影响角色写明生效时间、旧新入口、用户操作和求助路径，用一条旧记录走通迁移。停用功能时分别说明停止使用和最后导出数据的日期，以及可用替代方案。'
   },
 ];
 
