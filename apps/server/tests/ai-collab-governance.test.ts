@@ -1,3 +1,4 @@
+import { reviewedRuleFixture } from './fixtures/rule-review.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
@@ -29,7 +30,7 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
     }
   });
 
-  it('1. Anti-manual UI copy sniffer, custom lint guards with baseline debt ratchet, and rule auto-slimming', async () => {
+  it('1. Anti-manual UI copy sniffer, custom lint guards with baseline debt ratchet, and rule auto-slimming', async t => {
     const app = await createApp({ dbPath: ':memory:', requireAuth: false });
     try {
       const projRes = await app.inject({
@@ -78,6 +79,7 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
         }
       });
       const ruleId = ruleRes.json().rule.id as string;
+      await reviewedRuleFixture(t, app)('/api/knowledge/rules/' + ruleId);
 
       const guardRes = await app.inject({
         method: 'POST',

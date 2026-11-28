@@ -386,7 +386,8 @@ describe('Suria PM v2.0.2 Feature Parity Backend', () => {
     assert.equal(r1.statusCode, 201);
     const rule1 = r1.json().rule;
     assert.equal(rule1.category, 'rule');
-    assert.equal(rule1.enabled, true);
+    assert.equal(rule1.enabled, false);
+    assert.equal(r1.json().review.content, rule1.content);
 
     const r2 = await app.inject({
       method: 'POST',
@@ -419,7 +420,7 @@ describe('Suria PM v2.0.2 Feature Parity Backend', () => {
       payload: { title: '移动端触控热区 48px 规范', enabled: false }
     });
     assert.equal(patchRes.statusCode, 200);
-    assert.equal(patchRes.json().rule.title, '移动端触控热区 48px 规范');
+    assert.equal(patchRes.json().review.title, '移动端触控热区 48px 规范');
     assert.equal(patchRes.json().rule.enabled, false);
 
     // Delete rule

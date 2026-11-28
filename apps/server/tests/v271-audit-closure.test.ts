@@ -219,7 +219,7 @@ describe('Suria PM v2.7.1 Full System Audit Closure (Snapshot Fidelity, Fast ETa
 
       const purgeRes = await app.inject({ method: 'POST', url: '/api/knowledge/purge-disabled' });
       assert.equal(purgeRes.statusCode, 200);
-      assert.ok(purgeRes.json().deletedCount >= 1);
+      assert.ok(app.db.prepare('SELECT id FROM knowledge_rules WHERE id=?').get(ruleId), 'bulk cleanup preserves pending review drafts');
     } finally {
       await app.close();
     }

@@ -1,3 +1,4 @@
+import { reviewedRuleFixture } from './fixtures/rule-review.js';
 import assert from 'node:assert/strict';
 import { TASK_RULE_SCENES, resolveTaskRuleScene } from '@persim/shared';
 import test from 'node:test';
@@ -8,6 +9,7 @@ import { executeProductTool } from '../src/modules/mcp/server.js';
 test('all Agent handoffs use the same work order contract, project overrides and task rules', async t => {
   const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
   t.after(() => app.close());
+  const confirm = reviewedRuleFixture(t, app);
   async function call(method: HTTPMethods, url: string, payload?: Record<string, unknown>) {
     const res = await app.inject({ method, url, payload });
     assert.ok(res.statusCode < 300, res.body);
@@ -28,6 +30,8 @@ test('all Agent handoffs use the same work order contract, project overrides and
   const rule = (await call('POST', '/api/knowledge/rules', {
     projectId: project, scene: 'release', content: '请输出客户可用的入口和生效日期',
   })).rule;
+  assert.equal(rule.enabled, false);
+  await confirm('/api/knowledge/rules/' + rule.id);
   assert.equal(rule.title, rule.content);
   assert.equal(rule.scope, 'project');
   assert.equal(rule.scene, 'release');
@@ -39,6 +43,7 @@ test('all Agent handoffs use the same work order contract, project overrides and
   const builtin = 'task_release_evidence';
   const override = base + '/rule-overrides/' + builtin;
   await call('PUT', override, { enabled: true, content: '使用本项目发布清单确认交付' });
+  await confirm(override);
   assert.equal(tool('get_project_specs', { projectId: project, ruleId: builtin }).rule.content, '使用本项目发布清单确认交付');
   assert.notEqual(tool('get_project_specs', { projectId: other, ruleId: builtin }).rule.content, '使用本项目发布清单确认交付');
   const order = (await call('POST', base + '/work-orders', { title: '发布工单', goal: '为门店写发布说明', requirementId: req })).workOrder;
@@ -60,9 +65,13 @@ test('all Agent handoffs use the same work order contract, project overrides and
   assert.equal(excluded.isError, true);
   const long = '保留完整的项目验收边界。'.repeat(40) + '尾部可离线核验';
   await call('PUT', override, { enabled: true, content: long });
-  for (let i = 0; i < 17; i++) await call('POST', '/api/knowledge/rules', {
-    projectId: project, scene: 'release', title: '交付项' + i, content: '离线证据' + i,
-  });
+  await confirm(override);
+  for (let i = 0; i < 17; i++) {
+    const candidate = await call('POST', '/api/knowledge/rules', {
+      projectId: project, scene: 'release', title: '交付项' + i, content: '离线证据' + i,
+    });
+    await confirm('/api/knowledge/rules/' + candidate.rule.id);
+  }
   const offline = (await call('GET', '/api/work-orders/' + order.id + '/brief')).fullBrief;
   assert.ok(offline.includes(long));
   for (let i = 0; i < 17; i++) assert.ok(offline.includes('离线证据' + i));
@@ -78,6 +87,7 @@ test('all Agent handoffs use the same work order contract, project overrides and
   await call('PATCH', '/api/knowledge/rules/' + builtin, { scene: 'engineering' });
   assert.equal((await call('POST', '/api/knowledge/rules/' + builtin + '/reset')).rule.scene, 'release');
   await call('PATCH', '/api/knowledge/rules/' + rule.id, { scene: 'prototype' });
+  await confirm('/api/knowledge/rules/' + rule.id);
   assert.ok(!ids(await preview(project, 'release')).includes(rule.id));
   assert.ok(ids(await preview(project, 'prototype')).includes(rule.id));
   assert.equal((await app.inject({ url: '/api/ai-governance/projects/' + project + '/dialect-rulebooks' })).statusCode, 404);

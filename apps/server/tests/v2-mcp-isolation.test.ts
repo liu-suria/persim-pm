@@ -1,3 +1,4 @@
+import { reviewedRuleFixture } from './fixtures/rule-review.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -607,7 +608,7 @@ describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & D
     assert.ok(submitParsed.workOrder.brief.includes('已完成 5 轮 PRD 修订，请求验收'));
   });
 
-  it('Test 4: Prompt templates CRUD + assembleWorkOrderBrief dynamically includes prompt, specs, tech_stack, knowledge rules, PRD, and 4D annotations', async () => {
+  it('Test 4: Prompt templates CRUD + assembleWorkOrderBrief dynamically includes prompt, specs, tech_stack, knowledge rules, PRD, and 4D annotations', async t => {
     // 1. Prompt CRUD
     const createProtoPrompt = await app.inject({
       method: 'POST',
@@ -713,7 +714,7 @@ describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & D
       }
     });
 
-    await app.inject({
+    const candidate = await app.inject({
       method: 'POST',
       url: '/api/knowledge/rules',
       payload: {
@@ -723,6 +724,7 @@ describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & D
         content: '所有金额字段后端以分为单位（整数），前端展示保留两位小数。'
       }
     });
+    await reviewedRuleFixture(t, app)('/api/knowledge/rules/' + candidate.json().rule.id);
 
     const reqRes = await app.inject({
       method: 'POST',

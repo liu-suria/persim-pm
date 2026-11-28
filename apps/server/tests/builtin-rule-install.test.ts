@@ -31,7 +31,9 @@ test('initial installation seeds one version per rule and restarting preserves l
   await app.close();
   app = await open();
   const row = app.db.prepare('SELECT content, enabled FROM knowledge_rules WHERE id=?').get(rule.id);
-  assert.equal(row?.content, '团队编辑');
+  assert.equal(row?.content, rule.content);
+  const list = await app.inject({ url: '/api/knowledge/rules' });
+  assert.equal(list.json().rules.find((r: {id: string}) => r.id === rule.id)?.review?.content, '团队编辑');
   assert.equal(row?.enabled, 0);
   assert.equal(versions(), editedVersions);
   const reset = await app.inject({ method: 'POST', url: url + '/reset' });
