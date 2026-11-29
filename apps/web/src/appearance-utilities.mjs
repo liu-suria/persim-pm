@@ -13,6 +13,12 @@ export default plugin(({ matchUtilities, theme }) => {
       Object.entries(shades).map(([step, value]) => [`${family}-${step}`, value])
   ));
 
+  const labelAccents = new Set(Object.entries(colors)
+    .filter(([name]) => /^(?:amber|cyan|emerald|fuchsia|indigo|orange|red|rose|sky|teal|violet)-(?:500|600)$/.test(name))
+    .map(([, value]) => value));
+  labelAccents.add(colors.brand);
+  labelAccents.add(colors['brand-ink']);
+
   function paint(property, lightness, value) {
     if (['currentColor', 'inherit', 'transparent'].includes(value) ||
         /var\(--(?:surface-|ink-|border-warm|brand-persimmon-)/.test(value)) return {};
@@ -24,7 +30,9 @@ export default plugin(({ matchUtilities, theme }) => {
       colors['stone-400'], colors['stone-500'], colors['slate-400'], colors['slate-500'],
       '#94a3b8', '#a8a29e', '#64748b',
     ].includes(value);
-    const light = muted ? 'var(--muted-label, #69645f)' : value;
+    let light = value;
+    if (muted) light = 'var(--muted-label, #69645f)';
+    if (property === 'color' && labelAccents.has(value)) light = `oklch(from ${value} min(l, .47) c h)`;
     return { [property]: `light-dark(${light}, oklch(from ${value} ${lightness} c h))` };
   }
 

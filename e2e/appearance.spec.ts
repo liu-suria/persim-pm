@@ -138,3 +138,14 @@ test('浅色和深色项目标志都保留品牌底色与可读的首字', async
     }
   }
 });
+
+test('浅色需求列表的选中编号和定稿按钮均可读', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/?project=persim-demo&tab=requirements');
+  const confirm = page.getByRole('button', { name: '定稿', exact: true }).first();
+  await expect(confirm).toBeVisible();
+  expect((await paint(confirm)).contrast).toBeGreaterThanOrEqual(4.5);
+  const selected = page.locator('main').getByText(/^REQ-\d+$/).first();
+  await expect(selected).toBeVisible();
+  expect((await paint(selected)).contrast).toBeGreaterThanOrEqual(4.5);
+});

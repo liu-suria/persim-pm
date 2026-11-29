@@ -38,6 +38,9 @@ iframe[data-prototype-frame] {
 
   /* Small white labels need the accessible solid persimmon shade. Keep the
      brighter brand accent for markers, meters and illustrations. */
+  .bg-emerald-600:where(.text-white) {
+    background-color: var(--color-emerald-700);
+  }
   .bg-brand:where(.text-white) {
     background-color: var(--color-brand-ink);
   }
