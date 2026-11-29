@@ -536,6 +536,48 @@ export function initSchema(db: DatabaseSync): void {
     );
 
     -- 24. work_order_comments (discussion thread on work orders)
+    CREATE TABLE IF NOT EXISTS proposal_rounds (
+      id TEXT PRIMARY KEY, work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
+      number INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('active','signed','superseded')),
+      revision INTEGER NOT NULL DEFAULT 1, topic_json TEXT NOT NULL, visibility_json TEXT NOT NULL,
+      deadline TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL,
+      UNIQUE(work_order_id,number)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_proposal_round_active ON proposal_rounds(work_order_id) WHERE state='active';
+    CREATE TABLE IF NOT EXISTS proposal_invites (
+      id TEXT PRIMARY KEY, round_id TEXT NOT NULL REFERENCES proposal_rounds(id) ON DELETE CASCADE,
+      agent TEXT NOT NULL, focus TEXT NOT NULL, visibility_json TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+      bound_key TEXT, UNIQUE(round_id,agent,focus), UNIQUE(round_id,id)
+    );
+    CREATE TABLE IF NOT EXISTS proposal_connections (
+      round_id TEXT NOT NULL, credential_hash TEXT NOT NULL, invite_id TEXT NOT NULL,
+      PRIMARY KEY(round_id,credential_hash),
+      FOREIGN KEY(round_id,invite_id) REFERENCES proposal_invites(round_id,id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS proposal_drafts (
+      id TEXT NOT NULL UNIQUE, invite_id TEXT NOT NULL REFERENCES proposal_invites(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL, payload_json TEXT NOT NULL, actor TEXT NOT NULL, source TEXT NOT NULL,
+      sender_key TEXT NOT NULL, message_id TEXT NOT NULL, created_at TEXT NOT NULL,
+      visibility_json TEXT NOT NULL, PRIMARY KEY(invite_id,revision), UNIQUE(sender_key,message_id)
+    );
+    CREATE TABLE IF NOT EXISTS proposal_questions (
+      decision_id TEXT PRIMARY KEY REFERENCES work_order_decisions(id) ON DELETE CASCADE,
+      round_id TEXT NOT NULL, invite_id TEXT NOT NULL, included_at_close INTEGER,
+      FOREIGN KEY(round_id,invite_id) REFERENCES proposal_invites(round_id,id) ON DELETE CASCADE
+    );
+    CREATE TRIGGER IF NOT EXISTS freeze_proposal_questions_on_close
+    AFTER UPDATE OF state ON proposal_rounds WHEN OLD.state='active' AND NEW.state!='active'
+    BEGIN
+      UPDATE proposal_questions SET included_at_close=EXISTS (
+        SELECT 1 FROM work_order_decisions d WHERE d.id=proposal_questions.decision_id
+        AND d.answered_at!='' AND d.scope_question=0
+      ) WHERE round_id=NEW.id;
+    END;
+    CREATE TABLE IF NOT EXISTS proposal_clarifications (
+      id TEXT PRIMARY KEY, round_id TEXT NOT NULL REFERENCES proposal_rounds(id) ON DELETE CASCADE,
+      question TEXT NOT NULL, answer TEXT NOT NULL, decision_id TEXT, actor TEXT NOT NULL, created_at TEXT NOT NULL,
+      visibility_json TEXT NOT NULL, UNIQUE(round_id,decision_id)
+    );
     CREATE TABLE IF NOT EXISTS work_order_decisions (
       id TEXT PRIMARY KEY, source_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
       source_title TEXT NOT NULL, task_id TEXT NOT NULL, blocking INTEGER NOT NULL, question TEXT NOT NULL, options_json TEXT NOT NULL,
