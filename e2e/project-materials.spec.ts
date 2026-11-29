@@ -137,3 +137,69 @@ test('a reviewer can verify full-width operational numbers in the scope before c
     await app.close();
   }
 });
+
+test('资料详情切换前可收回或放弃当前来源的未保存修改',async({page,request})=>{
+  const p=(await (await request.post('/api/projects',{data:{name:'资料草稿',slug:'material-draft-'+Date.now()}})).json()).id;
+  const base='/api/projects/'+p+'/materials';
+  for(const title of ['甲原件','乙原件']) {
+    const created=await request.post(base,{data:{title,raw:title,kind:'research',visibility:'private'}});
+    expect(created.ok()).toBeTruthy();
+    if(title === '甲原件') {
+      expect((await request.post(base+'/'+(await created.json()).id+'/versions',{data:{base:1,raw:'甲原件二版',format:'text'}})).ok()).toBeTruthy();
+    }
+  }
+  await page.goto('/?project='+p+'&tab=materials');
+  await page.getByRole('button',{name:/甲原件/}).click();
+  const detail=page.getByRole('region',{name:'资料详情'});
+  await detail.getByText('手工整理或计算候选').click();
+  await detail.getByLabel('候选结论').fill('仅针对甲的解读');
+  await detail.getByText('追加来源版本').click();
+  await detail.getByLabel('新版本原文').fill('甲的本次修改');
+  await page.getByRole('button',{name:'已确认知识'}).click();
+  const prompt=page.getByRole('alertdialog');
+  await expect(prompt).toContainText('新资料版本');
+  await expect(prompt).toContainText('手工候选');
+  await prompt.getByRole('button',{name:'继续编辑'}).click();
+  await expect(detail.getByLabel('候选结论')).toHaveValue('仅针对甲的解读');
+  const picker=detail.getByLabel('来源版本');
+  const currentVersion=await picker.inputValue();
+  const firstVersion=await picker.locator('option').filter({hasText:'v1'}).getAttribute('value');
+  await picker.selectOption(firstVersion!);
+  await prompt.getByRole('button',{name:'继续编辑'}).click();
+  await expect(picker).toHaveValue(currentVersion);
+  await page.getByRole('button',{name:/乙原件/}).click();
+  await prompt.getByRole('button',{name:'继续编辑'}).click();
+  await expect(detail.getByLabel('新版本原文')).toHaveValue('甲的本次修改');
+  await page.getByRole('button',{name:/乙原件/}).click();
+  await prompt.getByRole('button',{name:'放弃并继续'}).click();
+  await expect(detail.getByRole('heading',{name:'乙原件'})).toBeVisible();
+  await detail.getByText('手工整理或计算候选').click();
+  await expect(detail.getByLabel('候选结论')).toHaveValue('');
+});
+
+test('引用反馈和自行收录的原文、来源和外发授权彼此独立',async({page,request})=>{
+  const p=(await (await request.post('/api/projects',{data:{name:'反馈草稿',slug:'intake-draft-'+Date.now()}})).json()).id;
+  const base='/api/projects/'+p;
+  expect((await request.post(base+'/intake',{data:{source:'客户甲',quote:'反馈原话'}})).ok()).toBeTruthy();
+  await page.goto('/?project='+p+'&tab=materials');
+  await page.getByRole('button',{name:'收录资料'}).click();
+  const form=page.getByRole('form',{name:'收录项目资料'});
+  await form.getByLabel('资料标题').fill('我的原件');
+  await form.getByLabel('来源或提供人').fill('门店记录');
+  await form.getByLabel('原始资料').fill('自行采集的记录');
+  await form.getByLabel('原件可见范围').selectOption('project');
+  await form.getByLabel(/允许 Agent/).check();
+  const input=form.getByLabel('引用已收集的客户原话');
+  await input.selectOption({index:1});
+  await expect(form.getByLabel('原始资料')).toHaveValue('反馈原话');
+  await expect(form.getByLabel('来源或提供人')).toHaveValue('客户甲');
+  await expect(form.getByLabel('原件可见范围')).toHaveValue('private');
+  await expect(form.getByLabel(/允许 Agent/)).not.toBeChecked();
+  await input.selectOption('');
+  await expect(form.getByLabel('原始资料')).toHaveValue('自行采集的记录');
+  await expect(form.getByLabel('来源或提供人')).toHaveValue('门店记录');
+  await expect(form.getByLabel('原件可见范围')).toHaveValue('project');
+  await expect(form.getByLabel(/允许 Agent/)).toBeChecked();
+  await form.getByRole('button',{name:'保存原件'}).click();
+  await expect(page.getByRole('region',{name:'资料详情'})).toContainText('自行采集的记录');
+});

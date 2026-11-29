@@ -1,21 +1,24 @@
 import { useState } from 'react';
-import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
+import { useDetailDraft } from './detail-drafts';
+import { confirmMessage } from '../../components/ui/feedback';
 import { buttonClass, fieldClass, useAction, write } from './controls';
 
 export function MeetingFollowUp({
   projectId,
   findingId,
+  statement,
   refresh
 }: {
   projectId: string;
   findingId: string;
+  statement: string;
   refresh: () => void;
 }) {
   const [open, setOpen] = useState(false),
     [goal, setGoal] = useState(''),
     [assignee, setAssignee] = useState('');
   const action = useAction();
-  useUnsavedChangesGuard('meeting-followup-' + findingId, open && !!(goal || assignee), '待保存的纪要跟进单');
+  useDetailDraft('纪要委派「' + statement.slice(0, 32) + '」', open && !!(goal || assignee), 'followup-' + findingId);
   if (!open)
     return (
       <button className={buttonClass} onClick={() => setOpen(true)}>
@@ -69,7 +72,8 @@ export function MeetingFollowUp({
         type="button"
         className={buttonClass}
         disabled={action.busy}
-        onClick={() => {
+        onClick={async () => {
+          if ((goal || assignee) && !(await confirmMessage('放弃这项纪要委派？', { confirmLabel: '放弃委派', cancelLabel: '继续编辑', danger: true }))) return;
           setGoal('');
           setAssignee('');
           setOpen(false);

@@ -74,6 +74,17 @@ test('从示例纪要核对三类事项，下次打开原纪要可找到选中�
     await action.getByRole('button', { name: '转为协作单' }).click();
     await action.getByLabel(/协作单目标/).fill('12 月 4 日前核对样本');
     await action.getByLabel('跟进人', { exact: true }).fill('周宁');
+    await page.getByRole('button', {name:'已确认知识'}).click();
+    await page.getByRole('alertdialog').getByRole('button',{name:'继续编辑'}).click();
+    await action.getByRole('button',{name:'取消',exact:true}).click();
+    await page.getByRole('alertdialog').getByRole('button',{name:'继续编辑'}).click();
+    await expect(action.getByLabel('跟进人',{exact:true})).toHaveValue('周宁');
+    await action.getByRole('button',{name:'取消',exact:true}).click();
+    await page.getByRole('alertdialog').getByRole('button',{name:'放弃委派'}).click();
+    await action.getByRole('button',{name:'转为协作单'}).click();
+    await expect(action.getByLabel('跟进人',{exact:true})).toHaveValue('');
+    await action.getByLabel(/协作单目标/).fill('12 月 4 日前核对样本');
+    await action.getByLabel('跟进人',{exact:true}).fill('周宁');
     await action.getByRole('button', { name: '确认创建' }).click();
     await expect(action).toContainText('周宁（仅登记联系人）');
     await expect(action).toContainText('待处理');

@@ -24,18 +24,16 @@ export function MaterialForm({
   const [kind, setKind] = useState<MaterialKind>('research'),
     [format, setFormat] = useState<MaterialFormat>('text'),
     [fileName, setFileName] = useState('');
-  const [rights, setRights] = useState<MaterialPolicy>({
-    visibility: 'private',
-    requirementId: null,
-    allowAi: false,
-    allowAgent: false
-  });
+  const [policies, setPolicies] = useState<Record<string, MaterialPolicy>>({});
   const [intakeId, setIntakeId] = useState(''),
     [feedback, setFeedback] = useState<{ id: string; source: string; quote: string; canArchive: boolean }[]>([]);
   const [fileError, setFileError] = useState(''),
     action = useAction();
+  const feedbackItem = feedback.find(item => item.id === intakeId);
+  const rights = policies[intakeId] ?? { visibility: 'private', requirementId: null, allowAi: false, allowAgent: false };
+  const setRights = (next: MaterialPolicy) => setPolicies(prev => ({ ...prev, [intakeId]: next }));
   const dirty = Boolean(title || origin || period || raw || fileName || intakeId || kind !== 'research' ||
-    format !== 'text' || rights.visibility !== 'private' || rights.requirementId || rights.allowAi || rights.allowAgent);
+    format !== 'text' || Object.values(policies).some(r => r.visibility !== 'private' || r.requirementId || r.allowAi || r.allowAgent));
   useUnsavedChangesGuard('material-new', dirty, '收录项目资料');
   useEffect(() => {
     const c = new AbortController();
@@ -54,12 +52,12 @@ export function MaterialForm({
         void action.run(async () => {
           const r = await write<{ id: string }>(base, {
             title,
-            kind,
-            origin,
+            kind: feedbackItem ? 'feedback' : kind,
+            origin: feedbackItem?.source ?? origin,
             period,
-            raw,
-            format,
-            fileName,
+            raw: feedbackItem?.quote ?? raw,
+            format: feedbackItem ? 'text' : format,
+            fileName: feedbackItem ? '' : fileName,
             intakeId,
             ...rights
           });
@@ -84,7 +82,7 @@ export function MaterialForm({
             资料类别
             <select
               className={fieldClass}
-              value={kind}
+              value={feedbackItem ? 'feedback' : kind}
               disabled={!!intakeId}
               onChange={(e) => setKind(e.target.value as MaterialKind)}
             >
@@ -99,7 +97,7 @@ export function MaterialForm({
             来源或提供人
             <input
               className={fieldClass}
-              value={origin}
+              value={feedbackItem?.source ?? origin}
               disabled={!!intakeId}
               onChange={(e) => setOrigin(e.target.value)}
             />
@@ -120,17 +118,7 @@ export function MaterialForm({
             <select
               className={fieldClass}
               value={intakeId}
-              onChange={(e) => {
-                setIntakeId(e.target.value);
-                const f = feedback.find((i) => i.id === e.target.value);
-                if (f) {
-                  setKind('feedback');
-                  setRaw(f.quote);
-                  setOrigin(f.source);
-                  setFormat('text');
-                  setFileName('');
-                }
-              }}
+              onChange={(e) => setIntakeId(e.target.value)}
             >
               <option value="">自行提交资料</option>
               {feedback.map((i) => (
@@ -169,7 +157,7 @@ export function MaterialForm({
             required
             className={fieldClass}
             rows={6}
-            value={raw}
+            value={feedbackItem?.quote ?? raw}
             readOnly={!!intakeId}
             onChange={(e) => setRaw(e.target.value)}
           />

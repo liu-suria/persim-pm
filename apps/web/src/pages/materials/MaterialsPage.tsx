@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MaterialFinding, MaterialKind, MaterialSource } from '@persim/shared';
+import { ApiError } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
 import { MaterialForm } from './MaterialForm';
+import { DetailDrafts, mayLeaveDetail } from './detail-drafts';
 import { MaterialReview } from './MaterialReview';
 import { buttonClass, Citation, fieldClass, kindNames, type Choice } from './controls';
 
@@ -14,6 +16,7 @@ function ProjectMaterials({
   initialId?: string;
   initialVersion?: string;
 }) {
+  const [detailDrafts] = useState(() => new Map<string, string>());
   const [formOpen, setFormOpen] = useState(false);
   const [receipt, setReceipt] = useState('');
   const base = '/api/projects/' + projectId + '/materials';
@@ -23,6 +26,8 @@ function ProjectMaterials({
     [query, setQuery] = useState(''),
     [kind, setKind] = useState(''),
     [pending, setPending] = useState(false);
+  const currentTab = useRef(tab);
+  currentTab.current = tab;
   const [data, setData] = useState<{ sources: MaterialSource[]; requirements: Choice[]; scoped: boolean } | null>(null),
     [items, setItems] = useState<MaterialFinding[]>([]);
   const [tick, setTick] = useState(0),
@@ -37,6 +42,7 @@ function ProjectMaterials({
       })
       .catch((e) => {
         if (!c.signal.aborted) {
+          if (e instanceof ApiError && [401, 403, 404].includes(e.status)) setData(null);
           setError(e.message);
         }
       });
@@ -59,7 +65,8 @@ function ProjectMaterials({
       });
     return () => c.abort();
   }, [base, tab, query, tick, offset]);
-  function open(source: string, v = '') {
+  async function open(source: string, v = '') {
+    if (tab === 'sources' && (source !== id || v !== version) && !(await mayLeaveDetail(detailDrafts))) return;
     setReceipt('');
     setId(source);
     setVersion(v);
@@ -72,7 +79,10 @@ function ProjectMaterials({
           <h1 className="text-2xl font-bold">项目资料</h1>
           <p className="text-sm text-stone-600">运营数据、战略决定、客户原话与研究依据</p>
         </div>
-        <button className={buttonClass} onClick={() => { setReceipt(''); setFormOpen(true); setTab('add'); }}>
+        <button className={buttonClass} onClick={async () => {
+          if (!(await mayLeaveDetail(detailDrafts))) return;
+          setReceipt(''); setFormOpen(true); setTab('add');
+        }}>
           收录资料
         </button>
       </header>
@@ -87,7 +97,8 @@ function ProjectMaterials({
             className={buttonClass}
             aria-pressed={v === tab}
             key={v}
-            onClick={() => {
+            onClick={async () => {
+              if (v !== tab && !(await mayLeaveDetail(detailDrafts))) return;
               setReceipt('');
               setTab(v);
               setQuery('');
@@ -110,8 +121,8 @@ function ProjectMaterials({
             onCreated={(next) => {
               setFormOpen(false);
               setTick((n) => n + 1);
-              open(next);
-              setReceipt('原件已保存，可在资料详情核对。');
+              if (currentTab.current === 'add') void open(next);
+              setReceipt('原件已保存。');
             }}
           />
         </div>
@@ -177,16 +188,18 @@ function ProjectMaterials({
               ))}
           </aside>
           {id ? (
-            <MaterialReview
-              projectId={projectId}
-              key={id + '-' + version}
-              base={base}
-              id={id}
-              initialVersion={version}
-              choices={data.requirements}
-              scoped={data.scoped}
-              onUpdated={() => setTick((n) => n + 1)}
-            />
+            <DetailDrafts.Provider value={detailDrafts}>
+              <MaterialReview
+                projectId={projectId}
+                key={id + '-' + version}
+                base={base}
+                id={id}
+                initialVersion={version}
+                choices={data.requirements}
+                scoped={data.scoped}
+                onUpdated={() => setTick((n) => n + 1)}
+              />
+            </DetailDrafts.Provider>
           ) : (
             <p className="rounded-lg border border-line bg-white p-5 text-sm">
               {data.sources.length

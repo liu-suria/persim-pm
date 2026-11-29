@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { materialNumbers, MEETING_ITEM_LABELS } from '@persim/shared';
 import type {
   MaterialDetail,
@@ -8,7 +8,7 @@ import type {
   MaterialPolicy
 } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
-import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
+import { DetailDrafts, mayLeaveDetail, useDetailDraft } from './detail-drafts';
 import { MeetingFollowUp } from './MeetingFollowUp';
 import { buttonClass, Citation, fieldClass, FileInput, PolicyFields, useAction, write, type Choice } from './controls';
 
@@ -35,6 +35,8 @@ function ReviewFinding({
   const [classification, setClassification] = useState<string>(item.suggestedClassification ?? 'proposal'),
     [decisionMaker, setMaker] = useState(''),
     [effectiveOn, setEffective] = useState('');
+  useDetailDraft('候选核对', item.status === 'draft' && Boolean(supersedes || checkedNumbers || decisionMaker ||
+    effectiveOn || classification !== (item.suggestedClassification ?? 'proposal')), 'review-' + item.id);
   const numeric =
     item.kind === 'operations' &&
     item.method === 'ai' &&
@@ -123,7 +125,7 @@ function ReviewFinding({
         </div>
       )}
       {item.classification === 'action' && item.status === 'confirmed' && canConfirm && !followUp && (
-        <MeetingFollowUp projectId={projectId} findingId={item.id} refresh={refresh} />
+        <MeetingFollowUp projectId={projectId} findingId={item.id} statement={item.statement} refresh={refresh} />
       )}
       {followUp && (
         <p>
@@ -152,7 +154,7 @@ function CandidateForm({ m, endpoint, refresh }: { m: MaterialDetail; endpoint: 
   const fragment = m.fragments[index],
     csv = m.version.format === 'csv';
   const columns: string[] = csv && index > 0 ? Object.keys(JSON.parse(fragment.text)) : [];
-  useUnsavedChangesGuard('material-candidate', !!(statement || scope || quote), '待保存的候选知识');
+  useDetailDraft('手工候选', Boolean(statement || scope || quote || index || events || total));
   const submit = (ratio: boolean) =>
     action.run(async () => {
       await write(
@@ -162,6 +164,7 @@ function CandidateForm({ m, endpoint, refresh }: { m: MaterialDetail; endpoint: 
       setStatement('');
       setQuote('');
       setScope('');
+      setIndex(0); setEvents(''); setTotal('');
       refresh();
     });
   return (
@@ -259,6 +262,8 @@ function PolicyEditor({
 }) {
   const [rights, setRights] = useState<MaterialPolicy>(m.source),
     action = useAction();
+  useDetailDraft('阅读与外发授权', rights.visibility !== m.source.visibility || rights.requirementId !== m.source.requirementId ||
+    rights.allowAi !== m.source.allowAi || rights.allowAgent !== m.source.allowAgent);
   return (
     <details>
       <summary className="cursor-pointer">修改阅读与外发授权</summary>
@@ -287,7 +292,8 @@ function VersionUpload({ base, m, done }: { base: string; m: MaterialDetail; don
     [name, setName] = useState(''),
     [error, setError] = useState(''),
     action = useAction();
-  useUnsavedChangesGuard('material-version', !!raw, '新资料版本');
+  const drafts = useContext(DetailDrafts);
+  useDetailDraft('新资料版本', Boolean(raw || name));
   return (
     <details>
       <summary className="cursor-pointer">追加来源版本</summary>
@@ -310,13 +316,14 @@ function VersionUpload({ base, m, done }: { base: string; m: MaterialDetail; don
           disabled={action.busy || !raw}
           onClick={() =>
             void action.run(async () => {
+              if (!(await mayLeaveDetail(drafts, '新资料版本'))) return;
               const v = await write<{ id: string }>(base + '/versions', {
                 base: m.source.latest,
                 raw,
                 format,
                 fileName: name
               });
-              setRaw('');
+              setRaw(''); setName('');
               done(v.id);
             })
           }
@@ -345,6 +352,7 @@ export function MaterialReview({
   onUpdated: () => void;
   initialVersion?: string;
 }) {
+  const drafts = useContext(DetailDrafts);
   const endpoint = base + '/' + encodeURIComponent(id),
     [version, setVersion] = useState(initialVersion ?? ''),
     [tick, setTick] = useState(0);
@@ -418,9 +426,11 @@ export function MaterialReview({
           <select
             className={fieldClass}
             value={m.version.id}
-            onChange={(e) => {
+            onChange={async (e) => {
+              const next = e.target.value;
+              if (!(await mayLeaveDetail(drafts))) return;
               setData(null);
-              setVersion(e.target.value);
+              setVersion(next);
             }}
           >
             {m.versions.map((v) => (
@@ -486,6 +496,7 @@ export function MaterialReview({
                   base={endpoint}
                   m={m}
                   done={(v) => {
+                    setData(null);
                     setVersion(v);
                     refresh();
                   }}
