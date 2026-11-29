@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { OutcomeDecision, RequirementOutcomeChange, RequirementOutcomeResponse } from '@persim/shared';
+import { OutcomeFollowUps } from './OutcomeFollowUps';
 import { Button } from '../../components/ui/Button';
 import { useConfigAccess } from '../../components/workbench-access';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
@@ -91,6 +92,10 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
       {record?.evidenceUrl && <a className="text-brand underline" href={record.evidenceUrl} target="_blank" rel="noreferrer">查看来源证据</a>}
       {canEdit && <Button type="submit" disabled={!dirty || busy}>{due ? '保存回看结果' : '保存观察计划'}</Button>}
     </form>}
+    {data && <OutcomeFollowUps projectId={projectId} requirementId={requirementId} data={data} canCreate={canEdit && !dirty && !busy}
+      onCreated={(order, revision) => setData(current => current && { ...current, followUps: [
+        { revision, workOrderId: order.id, title: order.title }, ...current.followUps.filter(item => item.workOrderId !== order.id)
+      ] })} />}
     {data?.versions.map(v => <details key={v.id} className="text-xs"><summary>关联版本 {v.code} · {v.title}</summary>
       <p className="mt-2 whitespace-pre-wrap">{v.retrospective || '该版本尚未填写复盘摘要。'}</p></details>)}
     {message && <div role="alert">{message} <Button size="xs" disabled={busy} onClick={() => setReload(n => n + 1)}>重新加载已保存记录</Button></div>}

@@ -41,6 +41,7 @@ import {
 } from './work-order-pipeline.js';
 
 import { commandTransaction, CommandError, orderAccess, assertAcceptanceAccess, assertOrderAccess, acceptOrder, prepareAcceptance, readOrder, reopenOrder, returnOrder, submitOrder } from './work-order-commands.js';
+import { prepareOutcomeFollowUp } from '../requirements/outcome-follow-ups.js';
 import { removeDeletedAttachmentFiles } from './attachment-files.js';
 
 
@@ -120,6 +121,7 @@ export async function registerWorkOrderRoutes(
       title?: string;
       goal?: string;
       requirementId?: string | null;
+      outcomeRevision?: number;
       requirementMode?: 'existing' | 'new' | 'revise' | 'none';
       newRequirement?: {
         title?: string;
@@ -163,7 +165,7 @@ export async function registerWorkOrderRoutes(
     const ts = nowIso();
     if (body.ruleScene != null && !isTaskRuleScene(body.ruleScene)) return reply.code(400).send({ error: '未知的规则场景' });
     const workflowType = String(body.workflowType ?? 'product').trim() || 'product';
-    const brief = String(body.brief ?? '');
+    let brief = String(body.brief ?? '');
     const priority = typeof body.priority === 'string' && body.priority.trim() ? body.priority.trim() : getDefaultProjectPriority(app.db, project.id);
     if (!isValidProjectPriority(app.db, project.id, priority)) {
       return reply.code(400).send({ error: `无效的优先级：${priority}` });
@@ -195,6 +197,13 @@ export async function registerWorkOrderRoutes(
       }
     }
     const access = orderAccess(app.db, request, project.id);
+    const fromOutcome = body.outcomeRevision !== undefined;
+    if (fromOutcome) {
+      if (body.newRequirement || (body.requirementMode && body.requirementMode !== 'existing')) throw new CommandError('后续工单须绑定原有需求', 400);
+      const origin = prepareOutcomeFollowUp(app.db, project.id, body.requirementId, body.outcomeRevision, goal, access);
+      if ('existing' in origin) return { workOrder: mapOrderForReader(origin.existing, access) };
+      brief = origin.note;
+    }
     if (body.newRequirement?.sourceRequirementId && (access.canViewPrd === false ||
       (access.allowedRequirementIds && !access.allowedRequirementIds.has(body.newRequirement.sourceRequirementId)))) {
       return reply.code(403).send({ error: '无权复用此需求的 PRD' });
@@ -333,6 +342,12 @@ export async function registerWorkOrderRoutes(
         ts
       );
 
+    if (fromOutcome) {
+      app.db.prepare('INSERT INTO requirement_outcome_followups(requirement_id,outcome_revision,work_order_id,action) VALUES (?,?,?,?)')
+        .run(resolvedRequirementId, body.outcomeRevision!, id, goal);
+      app.db.prepare(`INSERT INTO work_order_comments(id,work_order_id,author_name,author_role,content,created_at)
+        VALUES (?,?,?,'pm',?,?)`).run(createId('woc'), id, createdBy, brief, ts);
+    }
     const bind = app.db.prepare(`UPDATE work_order_attachments SET work_order_id=?
       WHERE id=? AND project_id=? AND uploaded_by=? AND work_order_id IS NULL`);
     for (const attId of attachmentIds) bind.run(id, attId, project.id, owner);
@@ -456,6 +471,10 @@ export async function registerWorkOrderRoutes(
         body.requirementId === undefined ? existing.requirement_id : body.requirementId;
       const pageId = body.targetId !== undefined && !body.targetId?.startsWith('req_') ? body.targetId :
         body.pageId === undefined ? existing.page_id : body.pageId;
+      if (requirementId !== existing.requirement_id &&
+          app.db.prepare('SELECT 1 FROM requirement_outcome_followups WHERE work_order_id=?').get(existing.id)) {
+        throw new CommandError('这张后续工单绑定了原需求的回看证据，请保留其来源需求');
+      }
       assertPrimaryTargets(app.db, existing.project_id, requirementId, pageId);
     }
     const event = body.status && eventForManualStatus(body.status);

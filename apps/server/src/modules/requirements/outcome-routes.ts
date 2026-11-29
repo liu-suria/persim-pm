@@ -3,6 +3,7 @@ import type { RequirementOutcome, RequirementOutcomeResponse, RequirementOutcome
 import { runTransaction } from '../../db/connection.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { nowIso } from '../../utils/ids.js';
+import { visibleOutcomeFollowUps } from './outcome-follow-ups.js';
 import { validDate, validExpectation, validResult } from './outcome-validation.js';
 import { resolveReviewActor } from '../review/auth.js';
 import { logAudit } from '../../utils/crypto.js';
@@ -22,7 +23,7 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
         SELECT 1 FROM project_version_requirements linked WHERE linked.version_id=v.id
         AND linked.requirement_id NOT IN (SELECT value FROM json_each($scope))
       )) ORDER BY v.created_at DESC,v.id`).all({ $req: reqId, $project: id, $scope: allowed ? JSON.stringify([...allowed]) : null }) as unknown as RequirementOutcomeResponse['versions'];
-    return { outcome: outcome ?? null, today, versions };
+    return { outcome: outcome ?? null, today, versions, followUps: visibleOutcomeFollowUps(app.db, id, reqId, allowed) };
   };
   app.get<{ Params: Params }>(path, async (request, reply) => {
     if (!exists(request.params)) return reply.code(404).send({ error: '需求不存在' });

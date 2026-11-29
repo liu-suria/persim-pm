@@ -1523,6 +1523,18 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
     }
   },
   {
+    version: '202611_outcome_follow_up_orders',
+    apply(db) {
+      db.exec(`CREATE TABLE IF NOT EXISTS requirement_outcome_followups (
+        requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
+        outcome_revision INTEGER NOT NULL,
+        work_order_id TEXT NOT NULL UNIQUE REFERENCES work_orders(id) ON DELETE CASCADE,
+        action TEXT NOT NULL,
+        PRIMARY KEY(requirement_id,outcome_revision)
+      )`);
+    }
+  },
+  {
     version: '202611_requirement_outcomes',
     apply(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS requirement_outcomes (

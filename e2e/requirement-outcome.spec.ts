@@ -23,4 +23,13 @@ test('registers an expectation and records the observed result on the same requi
   await expect(panel.getByLabel('实际结果')).toHaveValue('抽查十单，九单有凭证。');
   await expect(panel.getByRole('link', { name: '查看来源证据' })).toHaveAttribute('href', 'https://example.org/receipts');
   await expect(panel.getByLabel('决定')).toHaveValue('adjust');
+  await panel.getByLabel('后续动作').fill('查清第十单为什么缺签收凭证');
+  await panel.getByRole('button', { name: '创建后续工单' }).click();
+  const followUp = panel.getByRole('link', { name: /后续工单.*第十单/ });
+  await expect(followUp).toBeVisible();
+  await expect(panel.getByRole('button', { name: '创建后续工单' })).toHaveCount(0);
+  await page.reload();
+  await followUp.click();
+  await expect(page.getByRole('heading', { name: '研究结论' })).toBeVisible();
+  await expect(page).toHaveURL(/wo=wo_/);
 });

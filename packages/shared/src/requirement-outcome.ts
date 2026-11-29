@@ -12,6 +12,7 @@ export interface RequirementOutcome {
 export interface RequirementOutcomeResponse {
   outcome: RequirementOutcome | null;
   today: string;
+  followUps: { revision: number; workOrderId: string; title: string }[];
   versions: { id: string; code: string; title: string; retrospective: string | null }[];
 }
 
