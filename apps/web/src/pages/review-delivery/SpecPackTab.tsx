@@ -7,11 +7,12 @@ import { api } from '../../lib/api';
 interface SpecPackTabProps {
   projectId: string;
   requirements?: Pick<RequirementItem, 'id' | 'code' | 'title' | 'confirmedVersion'>[];
+  snapshotId: string;
   versionLabel: string | null;
   onRefresh: () => Promise<void>;
 }
 
-export function SpecPackTab({ projectId, requirements = [], versionLabel, onRefresh }: SpecPackTabProps) {
+export function SpecPackTab({ projectId, requirements = [], snapshotId, versionLabel, onRefresh }: SpecPackTabProps) {
   const [selectedReqId, setSelectedReqId] = useState<string>('');
   const [copiedCmd, setCopiedCmd] = useState(false);
   const command = useRef<HTMLElement>(null);
@@ -27,13 +28,15 @@ export function SpecPackTab({ projectId, requirements = [], versionLabel, onRefr
     let objectUrl: string | undefined;
     async function prepare(id: string) {
       try {
-        const res = await fetch(api.specPackUrl(projectId, true, id), { signal: controller.signal });
+        const res = await fetch(api.specPackUrl(projectId, true, id, snapshotId), { signal: controller.signal });
+        if (res.status === 409) throw new Error('正式快照已切换，请刷新后重新选择。');
         if (!res.ok) throw new Error(`交付包读取失败（HTTP ${res.status}）`);
         const html = await res.text();
         if (controller.signal.aborted) return;
         // Validate the bytes that will actually be delivered, even if the active release changed.
         const doc = new DOMParser().parseFromString(html, 'text/html');
-        if (doc.querySelectorAll('article.block > pre.doc').length !== 1)
+        const entries = doc.querySelectorAll('[data-requirement-id]');
+        if (entries.length !== 1 || entries[0].getAttribute('data-requirement-id') !== id)
           throw new Error('当前交付包未包含所选需求，请刷新后重新选择。');
         objectUrl = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
         const filename = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/i)?.[1] || 'spec-pack.html';
@@ -47,7 +50,7 @@ export function SpecPackTab({ projectId, requirements = [], versionLabel, onRefr
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [projectId, selected, versionLabel]);
+  }, [projectId, selected, snapshotId]);
   const scopedPack = pack?.id === selectedReqId ? pack : null;
   const confirmedCount = requirements.filter((r) => r.confirmedVersion > 0).length;
   const syncCmd = 'node proto-sync.mjs --token <DEV_TOKEN>';
@@ -81,13 +84,13 @@ export function SpecPackTab({ projectId, requirements = [], versionLabel, onRefr
               </span>
             </div>
             <p className="text-xs text-stone-600 leading-relaxed max-w-2xl">
-              将本项目当前已定稿的需求 PRD、验收清单、原型页快照与接口契约汇总为一份自包含 HTML 评审交付包，可直接在线预览或离线归档发送给研发与客户。
+              下载定稿 PRD、随正式快照冻结的结构化验收清单、原型页面清单和导出时已发布的接口契约。需要运行原型时，可使用下方同步脚本。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <a
               aria-disabled={Boolean(selectedReqId && !scopedPack)}
-              href={selectedReqId ? scopedPack?.href : api.specPackUrl(projectId, false)}
+              href={selectedReqId ? scopedPack?.href : api.specPackUrl(projectId, false, undefined, snapshotId)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-xl bg-brand-ink hover:bg-brand-deep text-white px-4 py-2.5 text-xs font-semibold shadow-xs transition"
@@ -97,7 +100,7 @@ export function SpecPackTab({ projectId, requirements = [], versionLabel, onRefr
             </a>
             <a
               aria-disabled={Boolean(selectedReqId && !scopedPack)}
-              href={selectedReqId ? scopedPack?.href : api.specPackUrl(projectId, true)}
+              href={selectedReqId ? scopedPack?.href : api.specPackUrl(projectId, true, undefined, snapshotId)}
               download={scopedPack?.filename || true}
               className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white hover:bg-canvas text-stone-800 px-4 py-2.5 text-xs font-semibold transition"
             >
@@ -117,7 +120,7 @@ export function SpecPackTab({ projectId, requirements = [], versionLabel, onRefr
             onChange={(e) => setSelectedReqId(e.target.value)}
             className="w-full sm:max-w-md rounded-xl border border-line bg-canvas/60 focus:bg-white px-3 py-2 text-xs text-stone-800 focus:border-brand focus:outline-none"
           >
-            <option value="">全项目完整规格包（包含全部需求与原型）</option>
+            <option value="">全项目规格包（授权范围内的需求与页面清单）</option>
             {requirements.map((req) => (
               <option key={req.id} value={req.id}>
                 [{req.code}] {req.title}

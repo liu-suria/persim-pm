@@ -1,18 +1,17 @@
 /** Review exports: print-ready spec pack and the proto-sync CLI download. */
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
 import type { FastifyInstance } from 'fastify';
 import { snapshotRows } from './snapshot-rows.js';
-import { activeReviewSnapshot, snapshotDocument, snapshotFile } from './snapshot-content.js';
+import { activeReviewSnapshot, type Snapshot } from './snapshot-content.js';
 import { resolveReviewActor, resolveReviewPublicOrigin } from './auth.js';
 import { buildProtoSyncScript } from './proto-sync-script.js';
 import { buildSpecPackHtml } from './spec-pack.js';
 
-export function registerReviewExportRoutes(app: FastifyInstance, assetsRootDir: string): void {
+export function registerReviewExportRoutes(app: FastifyInstance, requireAuth: boolean): void {
   // 7. Self-contained Print-Ready Spec Pack HTML Export (supports optional ?requirementId= scope)
   app.get<{
     Params: { id: string };
-    Querystring: { download?: string; requirementId?: string };
+    Querystring: { download?: string; requirementId?: string; expectedSnapshot?: string; archivedSnapshot?: string };
   }>('/api/projects/:id/export/spec-pack', async (request, reply) => {
     const project = app.db
       .prepare('SELECT * FROM projects WHERE id = ? OR slug = ?')
@@ -22,7 +21,23 @@ export function registerReviewExportRoutes(app: FastifyInstance, assetsRootDir: 
     }
     const projectId = String(project.id);
     const requirementId = request.query.requirementId?.trim() || undefined;
-    const snapshot = activeReviewSnapshot(app.db, projectId);
+    let snapshot = activeReviewSnapshot(app.db, projectId);
+    const archivedId = request.query.archivedSnapshot;
+    if (archivedId) {
+      const actor = resolveReviewActor(app.db, request, projectId);
+      if (request.reviewSiteProjectId || actor.memberSession || verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId)
+          || (requireAuth && !actor.workbenchSession)) {
+        return reply.code(403).send({ error: '历史交付包仅在项目工作台提供' });
+      }
+      const row = app.db.prepare(`SELECT id,manifest_json,version_label,activated_at FROM review_snapshots
+        WHERE project_id=? AND id=? AND status IN ('archived','active')`).get(projectId, archivedId);
+      if (!row) return reply.code(404).send({ error: '找不到该项目已发布的快照' });
+      snapshot = { id: String(row.id), manifest: JSON.parse(String(row.manifest_json)) as Snapshot['manifest'],
+        versionLabel: String(row.version_label), activatedAt: String(row.activated_at ?? ''), note: '' };
+    }
+    if (request.query.expectedSnapshot !== undefined && request.query.expectedSnapshot !== (snapshot?.id ?? 'live')) {
+      return reply.code(409).send({ error: '正式快照已切换，请刷新交付页后重新下载' });
+    }
     const catalog = snapshot?.manifest.catalog;
     const actorInfo = resolveReviewActor(app.db, request, projectId, catalog);
     const allowedReqIds = actorInfo.allowedRequirementIds;
@@ -52,7 +67,7 @@ export function registerReviewExportRoutes(app: FastifyInstance, assetsRootDir: 
       const safeScope = requirementId ? `-${requirementId.replace(/[^a-zA-Z0-9_-]/g, '-')}` : '';
       reply.header(
         'Content-Disposition',
-        `attachment; filename="${safeSlug}${safeScope}-spec-pack.html"`
+        `attachment; filename="${safeSlug}${safeScope}${archivedId ? '-' + archivedId.replace(/[^a-zA-Z0-9_-]/g, '-') : ''}-spec-pack.html"`
       );
     }
     return reply.send(html);

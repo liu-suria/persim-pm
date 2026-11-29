@@ -1,3 +1,4 @@
+import { readAcceptanceItems } from '../requirements/acceptance-items.js';
 import { registerCriterionRoutes } from '../work-orders/criterion-routes.js';
 import { registerResearchDecisionRoutes } from './research-decisions.js';
 import type { FastifyInstance } from 'fastify';
@@ -429,32 +430,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
         .get(request.params.reqId, project.id);
       if (!req) return reply.code(404).send({ error: '需求不存在' });
 
-      const rows = app.db
-        .prepare('SELECT * FROM requirement_acceptance_items WHERE project_id = ? AND requirement_id = ? ORDER BY sort_order ASC, created_at ASC')
-        .all(project.id, request.params.reqId) as Array<{
-        id: string;
-        title: string;
-        given_text: string;
-        when_text: string;
-        then_text: string;
-        status: string;
-        verified_by: string;
-        sort_order: number;
-        updated_at: string;
-      }>;
-      return {
-        items: rows.map((r) => ({
-          id: r.id,
-          title: r.title,
-          givenText: r.given_text,
-          whenText: r.when_text,
-          thenText: r.then_text,
-          status: r.status,
-          verifiedBy: r.verified_by,
-          sortOrder: r.sort_order,
-          updatedAt: r.updated_at,
-        })),
-      };
+      return { items: readAcceptanceItems(app.db, project.id, request.params.reqId) };
     }
   );
 

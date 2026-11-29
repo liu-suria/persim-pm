@@ -1,11 +1,26 @@
+import type { PublishedAcceptanceItem } from '../requirements/acceptance-items.js';
 /** Print-ready spec pack HTML: one generator for the live workbench data and the active review snapshot. */
 import type { DatabaseSync } from 'node:sqlite';
 import { escapeHtml } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { snapshotRows } from './snapshot-rows.js';
-import { snapshotConfirmedPrd, snapshotDocument, type activeReviewSnapshot } from './snapshot-content.js';
+import { snapshotConfirmedPrd, snapshotDocument, snapshotFile, type activeReviewSnapshot } from './snapshot-content.js';
 
 type ReviewSnapshot = NonNullable<ReturnType<typeof activeReviewSnapshot>>;
+
+function acceptanceHtml(db: DatabaseSync, snapshot: ReviewSnapshot | undefined, requirementId: string, hash?: string): string {
+  if (!snapshot) return '创建正式快照后提供结构化验收清单。';
+  if (!hash) return '此快照当时未记录结构化验收清单。';
+  const bytes = snapshotFile(db, snapshot.id, 'documents/acceptance/' + requirementId);
+  if (!bytes) return '此快照的验收清单文件缺失。';
+  const items = JSON.parse(bytes.toString()) as PublishedAcceptanceItem[];
+  const statuses: Record<string, string> = { pending: '待验证', passed: '已通过', failed: '未通过', waived: '已豁免' };
+  return items.length ? '<ol>' + items.map(item => {
+    const steps = [['前提', item.givenText], ['操作', item.whenText], ['预期', item.thenText]]
+      .filter(([, value]) => value).map(([label, value]) => `<div>${label}：${escapeHtml(value)}</div>`).join('');
+    return `<li><strong>${escapeHtml(item.title)}</strong> · ${escapeHtml(statuses[item.status] ?? item.status)}${steps}</li>`;
+  }).join('') + '</ol>' : '此快照创建时有 0 条结构化验收条目。';
+}
 
 export interface SpecPackOptions {
   /** Requirement id or code; limits the pack to that requirement, its pages and its contracts. */
@@ -95,6 +110,7 @@ export function buildSpecPackHtml(
         return true;
       });
 
+      const acceptanceHashes = new Map(snapshot?.manifest.requirements?.map(item => [item.id, item.acceptanceHash]));
       const reqSectionsHtml = reqs
         .map((r) => {
           let prdText = '（暂无 PRD 正文）';
@@ -143,7 +159,7 @@ export function buildSpecPackHtml(
             sourceTag = ms ? `定稿 v${ms.version} (${ms.label})` : '未定稿';
           }
           const epName = r.endpoint_id ? endpointMap.get(String(r.endpoint_id)) ?? '-' : '通用';
-          return `<article class="block">
+          return `<article class="block" data-requirement-id="${escapeHtml(String(r.id))}">
           <h3>${escapeHtml(String(r.code))} · ${escapeHtml(String(r.title))}</h3>
           <div class="meta">
             <span>端：${escapeHtml(epName)}</span>
@@ -154,6 +170,8 @@ export function buildSpecPackHtml(
           </div>
           ${r.summary ? `<p class="summary">${escapeHtml(String(r.summary))}</p>` : ''}
           <pre class="doc">${escapeHtml(prdText)}</pre>
+          <h4>结构化验收清单</h4>
+          ${acceptanceHtml(db, snapshot, String(r.id), acceptanceHashes.get(String(r.id)))}
         </article>`;
         })
         .join('\n');
@@ -256,6 +274,7 @@ export function buildSpecPackHtml(
       ${project.company ? `<p><strong>所属组织：</strong>${escapeHtml(String(project.company))}</p>` : ''}
       ${project.summary ? `<p>${escapeHtml(String(project.summary))}</p>` : ''}
       <p class="muted">导出时间：${escapeHtml(nowIso())}${snapshot ? ` · 评审快照：${escapeHtml(snapshot.versionLabel)}` : ''}${scopeLabel ? ` · 导出范围：${escapeHtml(scopeLabel)}` : ''} · 需求数：${reqs.length} · 页面数：${pages.length} · 已发布契约：${contracts.length}</p>
+      <p>需求正文取自定稿。验收条目及验证状态取自快照创建时，页面仅列清单。草稿正文和可运行的原型资源不随包交付。接口契约取自导出时已发布的版本。</p>
     </header>
 
     <section>

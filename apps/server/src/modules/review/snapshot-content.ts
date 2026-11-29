@@ -1,3 +1,4 @@
+import { readAcceptanceItems } from '../requirements/acceptance-items.js';
 import { isReviewAssetPath } from '../../utils/assets-root.js';
 import { reviewFlowRows, reviewLinkRows, reviewNotificationRows } from '../page-graph/review-relations.js';
 import { scanPageMarkupEdges } from '../page-graph/link-scan.js';
@@ -21,6 +22,7 @@ export type SnapshotItem = {
   code: string;
   title: string;
   contentHash: string;
+  acceptanceHash?: string;
   entryFile?: string;
   entry_file?: string;
   bundleHash?: string;
@@ -273,6 +275,15 @@ export function prepareReviewContent(
     // Project-level files come from the publish-time copy; a page's own files from its confirmed package.
     return !owner || packageFiles.has(path) ? readCaptured('assets/' + path) : undefined;
   }
+  // The candidate owns its criteria from creation, even if activated after another edit.
+  for (const requirement of manifest.requirements) {
+    const criteria = readAcceptanceItems(db, project.id, requirement.id).map(
+      ({ id, title, givenText, whenText, thenText, status }) => ({ id, title, givenText, whenText, thenText, status })
+    );
+    const bytes = Buffer.from(JSON.stringify(criteria));
+    requirement.acceptanceHash = createHash('sha256').update(bytes).digest('hex');
+    capture(`documents/acceptance/${requirement.id}`, bytes, requirement.acceptanceHash);
+  }
   const reqIds = new Set(manifest.requirements.map(r => r.id));
   const requirements: Row[] = db
     .prepare('SELECT * FROM requirements WHERE project_id=? AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC')
@@ -319,7 +330,7 @@ export function prepareReviewContent(
       throw Object.assign(new Error('发布期间项目共享文件发生变化，请重新发布'), { statusCode: 409 });
     }
   };
-  const shared = [...capturedFiles].filter(([path]) => !path.startsWith('assets/pages/')).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
+  const shared = sharedFiles.map(([path, hash]) => ['assets/' + path, hash]).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
   manifest.sharedAssetHash = createHash('sha256').update(JSON.stringify(shared)).digest('hex');
   const readContent = db.prepare('SELECT content FROM milestones WHERE id=?');
   for (const kind of ['requirements', 'pages'] as const) {

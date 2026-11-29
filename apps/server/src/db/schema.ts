@@ -1069,8 +1069,8 @@ export function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_page_links_req ON page_links(project_id, requirement_id);
   `);
   // After migrations: table rebuilds drop triggers, so (re)create them last.
+  ensurePersimV1Baseline(db);
   ensureRevisionTriggers(db);
   ensureWorkbenchStandardsTable(db);
   backfillSnapshotSummaries(db);
-  ensurePersimV1Baseline(db);
 }

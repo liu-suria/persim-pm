@@ -346,7 +346,7 @@ export function ReviewDeliveryPage({
 
       {/* TAB 2: Spec Pack & Review Site */}
       {activeTab === 'spec-pack' && catalog.data && !catalog.loading && !catalog.error && (
-        <SpecPackTab projectId={project.id} requirements={exportRequirements} versionLabel={activeSnapshotLabel ?? null} onRefresh={catalog.reload} />
+        <SpecPackTab projectId={project.id} requirements={exportRequirements} snapshotId={catalog.data?.activeSnapshot?.id ?? 'live'} versionLabel={activeSnapshotLabel ?? null} onRefresh={catalog.reload} />
       )}
 
       </div>

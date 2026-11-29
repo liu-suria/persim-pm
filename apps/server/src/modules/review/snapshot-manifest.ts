@@ -36,6 +36,7 @@ export interface SnapshotRequirementItem {
   confirmedVersion: number;
   confirmedAt?: string | null;
   contentHash: string;
+  acceptanceHash?: string;
   updatedAt: string;
 }
 
@@ -387,6 +388,7 @@ export function diffManifests(
     } else if (
       prev.confirmedVersion !== r.confirmedVersion ||
       prev.contentHash !== r.contentHash ||
+      (prev.acceptanceHash !== undefined && prev.acceptanceHash !== r.acceptanceHash) ||
       (prev.endpointId !== undefined && prev.endpointId !== r.endpointId) ||
       (previousEndpoints !== undefined && r.endpointIds !== undefined && JSON.stringify(previousEndpoints) !== JSON.stringify(r.endpointIds)) ||
       prev.title !== r.title ||

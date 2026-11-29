@@ -496,5 +496,5 @@ export async function registerReviewRoutes(
   registerReviewSnapshotRoutes(app, assetsRootDir);
 
   // 7-8. Spec pack export, proto-sync CLI, flow map & dead-link scanner
-  registerReviewExportRoutes(app, assetsRootDir);
+  registerReviewExportRoutes(app, requireAuth);
 }

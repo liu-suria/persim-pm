@@ -85,8 +85,9 @@ test('C08 module failure preserves navigation and provides recovery', async ({ p
 
 test('C09 export choices use the active snapshot catalog', async ({ page }) => {
   await page.route('**/export/spec-pack?**', route => {
+    expect(new URL(route.request().url()).searchParams.get('expectedSnapshot')).toBe('frozen');
     expect(new URL(route.request().url()).searchParams.get('requirementId')).toBe('frozen-only');
-    return route.fulfill({ contentType: 'text/html', body: '<article class="block"><h3>REQ-F · 快照内</h3><pre class="doc">已定稿</pre></article>' });
+    return route.fulfill({ contentType: 'text/html', body: '<article class="block" data-requirement-id="frozen-only"><h3>REQ-F · 快照内</h3><pre class="doc">已定稿</pre></article><article class="block"><pre class="doc">接口契约</pre></article>' });
   });
   await page.route('**/review-data?**', route => route.fulfill({ json: { activeSnapshot: { id: 'frozen', versionLabel: 'v1' }, requirements: [{ id: 'frozen-only', code: 'REQ-F', title: '快照内', confirmedVersion: 1 }] } }));
   await page.goto(project + 'delivery-audit');
@@ -95,7 +96,7 @@ test('C09 export choices use the active snapshot catalog', async ({ page }) => {
   await select.selectOption('frozen-only');
   await expect(page.getByRole('link', { name: '下载交付包' })).toHaveAttribute('href', /^blob:/);
   await select.selectOption('');
-  await page.route('**/export/spec-pack?**', route => route.fulfill({ contentType: 'text/html', body: '<p>暂无需求条目。</p>' }));
+  await page.route('**/export/spec-pack?**', route => route.fulfill({ contentType: 'text/html', body: '<article data-requirement-id="a-different-id"></article>' }));
   await select.selectOption('frozen-only');
   await expect(page.getByRole('alert')).toContainText('未包含所选需求');
   await expect(page.locator('a[download]').filter({ hasText: '下载交付包' })).not.toHaveAttribute('href', /.+/);

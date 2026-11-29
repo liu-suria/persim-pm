@@ -463,3 +463,43 @@ it('reports a sub-screen-only change and a shared-asset-only change before and a
   assert.deepEqual(unchanged.diff.changedPages, []);
   assert.equal(unchanged.diff.sharedAssetsChanged, false);
 });
+
+it('freezes scoped acceptance at candidate creation, previews criteria-only changes and preserves historical exports', async () => {
+  const prefix = '/api/projects/' + project;
+  const ac = prefix + '/requirements/' + req + '/acceptance-items';
+  const pack = prefix + '/export/spec-pack?requirementId=' + req;
+  const extra = (await call('POST', prefix + '/requirements', { title: '其他需求', code: 'R2' })).id;
+  const criteria = await call('POST', ac, { title: '签收 <A>', givenText: '离线', whenText: '扫码', thenText: '保留签名' });
+  await call('POST', prefix + '/requirements/' + extra + '/acceptance-items', { title: '仅供其他需求' });
+  assert.doesNotMatch(await call('GET', pack), /保留签名/);
+  confirmReleaseFixture(app, project);
+  const publish = async (versionLabel: string, activate: boolean) =>
+    (await call('POST', prefix + '/snapshots', { versionLabel, activate })).snapshot;
+  const first = await publish('A', false);
+  const rev = () => Number(app.db.prepare('SELECT review_rev FROM projects WHERE id=?').get(project)?.review_rev);
+  const beforeEdit = rev();
+  await call('PATCH', ac + '/' + criteria.id, { title: '签收 B', status: 'passed' });
+  assert.ok(rev() > beforeEdit);
+  await call('POST', prefix + '/snapshots/' + first.id + '/activate', {});
+  const html = await call('GET', pack + '&expectedSnapshot=' + first.id);
+  assert.match(html, /签收 &lt;A&gt;/);
+  assert.match(html, /离线.*扫码.*保留签名/s);
+  assert.doesNotMatch(html, /仅供其他需求|签收 B/);
+  const preview = await call('GET', prefix + '/snapshots/changelog-suggestions');
+  assert.deepEqual(preview.diff.changedRequirements.map((r: { id: string }) => r.id), [req]);
+  const second = await publish('B', true);
+  assert.deepEqual(second.diffSummary.changedRequirements, preview.diff.changedRequirements);
+  assert.equal((await app.inject({ url: pack + '&expectedSnapshot=' + first.id })).statusCode, 409);
+  assert.match(await call('GET', pack), /签收 B<\/strong> · 已通过/);
+  assert.match(await call('GET', pack + '&archivedSnapshot=' + first.id), /签收 &lt;A&gt;/);
+  assert.equal(activeReviewSnapshot(app.db, project)?.id, second.id);
+  await call('DELETE', ac + '/' + criteria.id);
+  assert.match(await call('GET', pack), /签收 B/);
+  await call('POST', prefix + '/snapshots/' + first.id + '/activate', {});
+  assert.match(await call('GET', pack), /签收 &lt;A&gt;/);
+  // Pre-feature snapshots have no fingerprint and must never acquire later working criteria.
+  app.db.prepare("UPDATE review_snapshots SET manifest_json=json_remove(manifest_json,'$.requirements[0].acceptanceHash','$.requirements[1].acceptanceHash') WHERE id=?").run(first.id);
+  assert.match(await call('GET', pack), /当时未记录/);
+  app.db.prepare("UPDATE review_snapshots SET manifest_json='{}' WHERE id=?").run(first.id);
+  assert.match(await call('GET', pack), /暂无需求条目/);
+});

@@ -67,7 +67,7 @@ function ensureReviewRevisions(db: DatabaseSync) {
   };
   const tables = ['endpoints', 'requirements', 'pages', 'milestones', 'requirement_page_refs',
     'project_standard_overrides', 'project_release_logs', 'project_api_docs', 'project_versions',
-    'project_version_requirements', 'api_contracts', 'review_snapshots', 'project_members',
+    'project_version_requirements', 'requirement_acceptance_items', 'api_contracts', 'review_snapshots', 'project_members',
     'audit_logs', 'ui_libraries', ...Object.keys(components)];
   for (const table of tables) {
     const component = components[table];

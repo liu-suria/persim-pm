@@ -717,11 +717,13 @@ export const workOrdersCollabApi = {
   specPackUrl(
     projectId: string,
     downloadOrReqId?: boolean | string,
-    requirementId?: string
+    requirementId?: string,
+    expectedSnapshot?: string
   ): string {
     const qs = new URLSearchParams();
     const download = typeof downloadOrReqId === 'boolean' ? downloadOrReqId : false;
     const reqId = typeof downloadOrReqId === 'string' ? downloadOrReqId : requirementId;
+    if (expectedSnapshot) qs.set('expectedSnapshot', expectedSnapshot);
     if (download) qs.set('download', '1');
     if (reqId && reqId.trim()) qs.set('requirementId', reqId.trim());
     const query = qs.toString();
