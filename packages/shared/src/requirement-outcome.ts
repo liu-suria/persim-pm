@@ -1,5 +1,19 @@
 export type OutcomeDecision = 'continue' | 'adjust' | 'stop';
 
+export interface OutcomeRollout {
+  id: string;
+  releasedAt: string;
+  coverage: string;
+  evidence: string;
+  requirementIds: string[];
+}
+export interface OutcomeSample { total: number; events: number }
+export interface OutcomeMeasurement {
+  rollout: OutcomeRollout | null;
+  before: OutcomeSample | null;
+  after: OutcomeSample | null;
+}
+
 export interface RequirementOutcome {
   revision: number;
   expectation: string;
@@ -7,6 +21,7 @@ export interface RequirementOutcome {
   actual: string | null;
   evidenceUrl: string | null;
   decision: OutcomeDecision | null;
+  measurement?: OutcomeMeasurement;
 }
 
 export interface PastOutcomeResult extends RequirementOutcome {
@@ -24,6 +39,7 @@ export interface OutcomeOrderSource {
 }
 
 export interface RequirementOutcomeResponse {
+  rolloutChoices: OutcomeRollout[];
   round: number;
   history: PastOutcomeResult[];
   importedSources: OutcomeOrderSource[];
@@ -40,5 +56,5 @@ export interface RequirementOutcomeResponse {
 
 export type RequirementOutcomeChange = { revision: number } & (
   | { action: 'plan' | 'next'; expectation: string; observeOn: string; expectedTimeZone?: string }
-  | { action: 'review'; actual: string; evidenceUrl: string; decision: OutcomeDecision }
+  | { action: 'review'; actual: string; evidenceUrl: string; decision: OutcomeDecision; measurement?: { rolloutId: string | null; before: OutcomeSample | null; after: OutcomeSample | null } }
 );

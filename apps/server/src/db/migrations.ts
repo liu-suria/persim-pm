@@ -1614,6 +1614,15 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         source_id TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY(requirement_id,revision,source_id)
       );`);
     }
+  },
+  {
+    version: '202612_outcome_release_evidence',
+    apply(db) {
+      db.exec(`CREATE TABLE IF NOT EXISTS outcome_measurements (
+        requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL, evidence_json TEXT NOT NULL, PRIMARY KEY(requirement_id,revision)
+      )`);
+    }
   }
 ];
 

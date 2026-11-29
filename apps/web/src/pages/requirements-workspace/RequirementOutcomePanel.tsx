@@ -1,3 +1,4 @@
+import { MeasurementFacts, MeasurementFields, measurementDraft, serializeMeasurement } from './OutcomeMeasurementFields';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { OutcomeDecision, RequirementOutcomeChange, RequirementOutcomeResponse } from '@persim/shared';
 import { OutcomeFollowUps } from './OutcomeFollowUps';
@@ -23,9 +24,11 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
   const [newPlan, setNewPlan] = useState(false);
   const [nextExpectation, setNextExpectation] = useState('');
   const [nextDate, setNextDate] = useState('');
+  const [measurement,setMeasurement]=useState(measurementDraft());
   const [reload, setReload] = useState(0);
   function apply(next: RequirementOutcomeResponse) {
     setData(next);
+    setMeasurement(measurementDraft(next.outcome?.measurement));
     setNewPlan(false); setNextExpectation(''); setNextDate('');
     setExpectation(next.outcome?.expectation ?? '');
     setObserveOn(next.outcome?.observeOn ?? '');
@@ -56,7 +59,8 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
   const record = data?.outcome;
   const due = Boolean(record && data && data.today >= record.observeOn);
   const done = Boolean(record?.decision);
-  const dirty = due ? actual !== (record?.actual ?? '') || evidenceUrl !== (record?.evidenceUrl ?? '') || decision !== (record?.decision ?? '')
+  const measurementDirty = JSON.stringify(measurement)!==JSON.stringify(measurementDraft(record?.measurement));
+  const dirty = due ? measurementDirty || actual !== (record?.actual ?? '') || evidenceUrl !== (record?.evidenceUrl ?? '') || decision !== (record?.decision ?? '')
     : expectation !== (record?.expectation ?? '') || observeOn !== (record?.observeOn ?? '');
   useUnsavedChangesGuard('requirement-outcome:' + requirementId, dirty || (newPlan && Boolean(nextExpectation || nextDate)), '上线结果回看');
   async function save(event: FormEvent) {
@@ -64,7 +68,7 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
     if (!data || (due && !decision)) return;
     const revision = record?.revision ?? 0;
     const change: RequirementOutcomeChange = due && decision
-      ? { action: 'review', revision, actual, evidenceUrl, decision }
+      ? { action: 'review', revision, actual, evidenceUrl, decision, ...(measurementDirty ? {measurement:serializeMeasurement(measurement)} : {}) }
       : { action: 'plan', revision, expectation, observeOn, expectedTimeZone: data.timeZone };
     setBusy(true);
     try {
@@ -85,12 +89,14 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
         <label className="block">观察日期（{data.timeZone}）<input type="date" className={field} required min={data.today} value={observeOn} onChange={e => setObserveOn(e.target.value)} /></label>
       </> : record ? <p className="whitespace-pre-wrap">{record.expectation}<br /><span className="text-xs text-stone-600">观察日期（{data.timeZone}） {record.observeOn}</span></p> : null}
       {due && canEdit && <>
+        <MeasurementFields draft={measurement} update={setMeasurement} choices={data.rolloutChoices} prior={record?.measurement}/>
         <label className="block">实际结果<textarea className={field} required maxLength={3000} value={actual} onChange={e => setActual(e.target.value)} /></label>
         <label className="block">来源证据链接<input className={field} type="url" required maxLength={2048} value={evidenceUrl} onChange={e => setEvidence(e.target.value)} /></label>
         <label className="block">决定<select className={field} required value={decision} onChange={e => setDecision(e.target.value as OutcomeDecision)}>
           <option value="">请选择</option>{Object.entries(decisions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
       </>}
+      {record?.measurement && <MeasurementFacts value={record.measurement}/>}
       {done && !canEdit && <p>{record?.actual} · {decisions[record!.decision!]}</p>}
       {record?.evidenceUrl && <a className="text-brand underline" href={record.evidenceUrl} target="_blank" rel="noreferrer">查看来源证据</a>}
       {canEdit && <Button type="submit" disabled={!dirty || busy}>{due ? '保存回看结果' : '保存观察计划'}</Button>}
@@ -119,6 +125,7 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
       </form>)}
     {data?.history.map(item => <details key={item.revision}><summary>第 {item.round} 轮回看 · 第 {item.revision} 版</summary>
       <p>{item.expectation} · {item.observeOn}（{item.timeZone}）</p><p>{item.actual} · {decisions[item.decision!]}</p>
+      {item.measurement && <MeasurementFacts value={item.measurement}/>}
       <a href={item.evidenceUrl!} target="_blank" rel="noreferrer">历史来源证据</a><p>{item.recordedBy} · {item.recordedAt}</p></details>)}
     {data?.importedSources.map(item => <p key={item.revision + item.sourceId}>回看第 {item.revision} 版 · 迁移来源工单 {item.title}（{item.sourceId} · {item.status}）</p>)}
     {data?.versions.map(v => <details key={v.id} className="text-xs"><summary>关联版本 {v.code} · {v.title}</summary>

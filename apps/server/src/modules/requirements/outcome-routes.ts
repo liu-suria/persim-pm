@@ -1,3 +1,4 @@
+import { readMeasurements, rolloutChoices, validSample, visibleRollout, writeMeasurement } from './outcome-measurements.js';
 import type { FastifyInstance } from 'fastify';
 import type { RequirementOutcome, RequirementOutcomeResponse, RequirementOutcomeChange } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
@@ -37,7 +38,12 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
       FROM outcome_result_history WHERE requirement_id=? ORDER BY revision DESC`).all(reqId) as unknown as RequirementOutcomeResponse['history'];
     const importedSources = allowed ? [] : app.db.prepare(`SELECT revision,source_id AS sourceId,title,status
       FROM imported_outcome_sources WHERE requirement_id=? ORDER BY revision DESC`).all(reqId) as unknown as RequirementOutcomeResponse['importedSources'];
-    return { outcome: outcome ?? null, ...calendar, versions, followUps, history, importedSources: importedSources.filter(s => !followUps.some(f => f.revision === s.revision && f.workOrderId === s.sourceId)),
+    const measures = readMeasurements(app.db,reqId);
+    for (const result of [...history, ...(outcome ? [outcome] : [])]) {
+      const value = measures.get(result.revision);
+      if (value && visibleRollout(value.rollout,allowed)) result.measurement = value;
+    }
+    return { rolloutChoices:rolloutChoices(app.db,id,reqId,allowed), outcome: outcome ?? null, ...calendar, versions, followUps, history, importedSources: importedSources.filter(s => !followUps.some(f => f.revision === s.revision && f.workOrderId === s.sourceId)),
       canStartNext: outcome?.decision === 'adjust' && Boolean(accepted || importedSources.some(item => item.revision === outcome.revision && item.status === 'accepted')) };
   };
   function archiveResult(requirementId: string) {
@@ -94,6 +100,21 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
       } else if (input.action === 'review') {
         if (!current || today < current.observeOn) return reply.code(409).send({ error: '到观察日期后可登记实际结果' });
         if (!validResult(input.actual, input.evidenceUrl, input.decision)) return reply.code(400).send({ error: '请填写实际结果、有效的 HTTP(S) 来源链接和决定' });
+        const previous = readMeasurements(app.db,reqId).get(current.revision);
+        let measurement = previous;
+        if (input.measurement !== undefined) {
+          const details = input.measurement;
+          if (!details || !validSample(details.before) || !validSample(details.after) ||
+              (details.rolloutId !== null && typeof details.rolloutId !== 'string'))
+            return reply.code(400).send({error:'请填写正整数样本数和范围内的事件数'});
+          if (previous && !visibleRollout(previous.rollout,allowedRequirementIds))
+            return reply.code(403).send({error:'无权更改本次发布观察凭据'});
+          const rollout = details.rolloutId === null ? null : (previous?.rollout?.id === details.rolloutId ?
+            previous.rollout : saved.rolloutChoices.find(r=>r.id===details.rolloutId));
+          if (rollout === undefined) return reply.code(400).send({error:'请选择本需求有权查看的实际发布批次'});
+          measurement = {rollout,before:details.before,after:details.after};
+        }
+        if (measurement) writeMeasurement(app.db,reqId,current.revision+1,measurement);
         if (current.actual !== null) archiveResult(reqId);
         app.db.prepare(`UPDATE requirement_outcomes SET revision=revision+1,actual=?,evidence_url=?,decision=?,updated_at=?,updated_by=?
           WHERE requirement_id=?`).run(input.actual.trim(), input.evidenceUrl.trim(), input.decision, now, actor, reqId);

@@ -165,7 +165,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
         if (!zone) return false;
         const today = localDates.get(zone) ?? localDate(zone, now);
         localDates.set(zone, today);
-        return validRoundMetadata(o, now) && validImportedOutcome(o, today);
+        return validRoundMetadata(o, now, o.requirementId, Boolean(o.decision)) && validImportedOutcome(o, today);
       }) || new Set(outcomes.map(o => o.requirementId)).size !== outcomes.length) {
         return reply.code(400).send({ error: '迁移包中的需求回看记录无效' });
       }
@@ -317,7 +317,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           app.db.prepare(`INSERT INTO requirement_outcomes(requirement_id,revision,expectation,observe_on,
             actual,evidence_url,decision,time_zone,updated_at,updated_by,round) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(mapped,outcome.revision ?? 1,
             outcome.expectation, outcome.observeOn, outcome.actual, outcome.evidenceUrl, outcome.decision, zoneOf(outcome), outcome.recordedAt ?? now, outcome.recordedBy ?? actor,outcome.round ?? 1);
-          importRounds(app.db,mapped,outcome);
+          importRounds(app.db,mapped,outcome,reqMap);
         }
 
         const pageMap = new Map<string, string>();

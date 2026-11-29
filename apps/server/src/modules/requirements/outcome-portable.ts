@@ -1,10 +1,11 @@
+import { readMeasurements, validSavedMeasurement, writeMeasurement } from './outcome-measurements.js';
 import type { DatabaseSync } from 'node:sqlite';
-import type { PastOutcomeResult, OutcomeOrderSource } from '@persim/shared';
+import type { PastOutcomeResult, OutcomeOrderSource, OutcomeMeasurement } from '@persim/shared';
 import { canonicalTimeZone, localDate } from '../projects/time-zone.js';
 import { validImportedOutcome } from './outcome-validation.js';
 import { visibleOutcomeFollowUps } from './outcome-follow-ups.js';
 
-export type RoundMetadata = { revision?: number; round?: number; recordedAt?: string; recordedBy?: string; history?: PastOutcomeResult[]; sources?: OutcomeOrderSource[] };
+export type RoundMetadata = { measurements?: Array<{ revision:number; value:OutcomeMeasurement }>; revision?: number; round?: number; recordedAt?: string; recordedBy?: string; history?: PastOutcomeResult[]; sources?: OutcomeOrderSource[] };
 
 export function exportRounds(db: DatabaseSync, project: string, req: string): RoundMetadata {
   const current = db.prepare('SELECT revision,round,updated_at,updated_by FROM requirement_outcomes WHERE requirement_id=?').get(req)!;
@@ -19,10 +20,11 @@ export function exportRounds(db: DatabaseSync, project: string, req: string): Ro
     sources.push({ revision: order.revision, sourceId: order.workOrderId, title: order.title, status: row ? String(row.status) : 'rebound' });
   }
   const provenance = { recordedAt: String(current.updated_at), recordedBy: String(current.updated_by) };
-  return history.length || sources.length ? { ...provenance, revision: Number(current.revision), round: Number(current.round), history, sources } : provenance;
+  const measurements = [...readMeasurements(db,req)].map(([revision,value])=>({revision,value}));
+  return history.length || sources.length || measurements.length ? { ...provenance, ...(measurements.length ? {measurements} : {}), revision: Number(current.revision), round: Number(current.round), history, sources } : provenance;
 }
 
-export function validRoundMetadata(row: RoundMetadata, now: string) {
+export function validRoundMetadata(row: RoundMetadata, now: string, req:string, hasResult:boolean) {
   const { revision = 1, round = 1, history = [], sources = [] } = row;
   if ((row.recordedAt !== undefined || row.recordedBy !== undefined) &&
       (typeof row.recordedAt !== 'string' || !Number.isFinite(Date.parse(row.recordedAt)) || typeof row.recordedBy !== 'string' || !row.recordedBy)) return false;
@@ -38,6 +40,9 @@ export function validRoundMetadata(row: RoundMetadata, now: string) {
     versions.add(h.revision);
     rounds.add(h.round);
   }
+  const measures=row.measurements ?? [];
+  if (!Array.isArray(measures) || !measures.every(m=>m && (versions.has(m.revision) || (hasResult && m.revision===revision)) &&
+    validSavedMeasurement(m.value,req,now)) || new Set(measures.map(m=>m.revision)).size!==measures.length) return false;
   rounds.add(round);
   if (rounds.size !== round) return false;
   return new Set(sources.map(s => JSON.stringify([s?.revision,s?.sourceId]))).size === sources.length && sources.every(s => s &&
@@ -45,7 +50,11 @@ export function validRoundMetadata(row: RoundMetadata, now: string) {
     [s.sourceId, s.title, s.status].every(v => typeof v === 'string' && v.trim()));
 }
 
-export function importRounds(db: DatabaseSync, req: string, row: RoundMetadata) {
+export function importRounds(db: DatabaseSync, req: string, row: RoundMetadata, reqMap:Map<string,string>) {
+  for (const m of row.measurements ?? []) {
+    const r=m.value.rollout;
+    writeMeasurement(db,req,m.revision,{...m.value,rollout:r && {...r,requirementIds:r.requirementIds.map(id=>reqMap.get(id) ?? (id.startsWith('unavailable:') ? id : 'unavailable:'+id))}});
+  }
   for (const h of row.history ?? []) db.prepare(`INSERT INTO outcome_result_history(requirement_id,revision,round,
     expectation,observe_on,time_zone,actual,evidence_url,decision,recorded_at,recorded_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
     .run(req,h.revision,h.round,h.expectation,h.observeOn,h.timeZone,h.actual,h.evidenceUrl,h.decision,h.recordedAt,h.recordedBy);
