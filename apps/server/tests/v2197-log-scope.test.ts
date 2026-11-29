@@ -36,7 +36,7 @@ describe('v2.19.7 release-log scope', () => {
     assert.equal((await send('PATCH', url, { value: { requirementIds: [reqB], content: '客户门户新增短信提醒' }, acknowledgeScopeNarrowing: true })).statusCode, 200);
   });
 
-  it('an accepted work order logs every requirement it drew on, and none when it names nothing', async () => {
+  it('acceptance retains referenced requirements on the work order without publishing its private content', async () => {
     const accept = async (payload: Record<string, unknown>) => {
       const wo = await ok('POST', `/api/projects/${projectId}/work-orders`, payload);
       const id = (wo.workOrder ?? wo).id;
@@ -46,14 +46,15 @@ describe('v2.19.7 release-log scope', () => {
       await ok('POST', `/api/work-orders/${id}/accept`, { revision: scope.revision });
       return id;
     };
-    const logs = () => (app.db.prepare('SELECT value_json FROM project_release_logs WHERE project_id=?').all(projectId) as Array<{ value_json: string }>)
-      .map(r => JSON.parse(r.value_json) as { title: string; requirementIds?: string[] });
-    await accept({ title: '门户工单', requirementId: reqB, linkedRequirementIds: [reqA], goal: '参照 A 的审批规则' });
-    const portal = logs().find(l => l.title === '门户工单');
-    assert.ok(portal, 'log created');
-    assert.deepEqual([...(portal.requirementIds ?? [])].sort(), [reqA, reqB].sort());
-    const before = logs().length;
+    const releaseCount = () => app.db.prepare('SELECT count(*) AS n FROM project_release_logs WHERE project_id=?').get(projectId)!.n;
+    const before = releaseCount();
+    const id = await accept({ title: '门户工单', requirementId: reqB, linkedRequirementIds: [reqA], goal: '参照 A 的审批规则' });
+    const { workOrder } = await ok('GET', '/api/work-orders/'+id);
+    assert.equal(workOrder.status, 'accepted');
+    assert.equal(workOrder.requirementId, reqB);
+    assert.deepEqual(workOrder.linkedRequirementIds, [reqA]);
+    assert.equal(releaseCount(), before);
     await accept({ title: '项目整理工单', goal: '整理全部目录' });
-    assert.equal(logs().length, before, 'no automatic log without a requirement or page');
+    assert.equal(releaseCount(), before);
   });
 });
