@@ -89,10 +89,16 @@ export function CreateDelegation({
               />
               <datalist id={'agent-' + t.id}>
                 {candidates(choices, t.id).map((agent) => {
-                  const stats = t.agents.find(entry => entry.agent === agent);
-                  const label = stats && [stats.preference === 'preferred' && '优先委派',
-                    stats.firstDecided > 0 && `首次通过 ${stats.firstPassed}/${stats.firstDecided}`].filter(Boolean).join(' · ');
-                  return <option key={agent} value={agent} label={label || undefined}/>;
+                  const stats = t.agents.find((entry) => entry.agent === agent);
+                  const label =
+                    stats &&
+                    [
+                      stats.preference === 'preferred' && '优先委派',
+                      stats.firstDecided > 0 && `首次通过 ${stats.firstPassed}/${stats.firstDecided}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                  return <option key={agent} value={agent} label={label || undefined} />;
                 })}
               </datalist>
             </label>
@@ -210,11 +216,45 @@ export function StepExecutionPanel({
   async function copyHandoff() {
     if (!task) return;
     try {
-      const brief = await api.getWorkOrderBrief(order.id, latest?.version?.id);
-      const parts = [brief.fullBrief, '步骤 · ' + task.name, '委派 · ' + (task.assignedAgent || '未指定')];
-      if (latest)
-        parts.push('上次执行 · ' + latest.id, '已完成／剩余 · ' + latest.summary, '证据／位置 · ' + latest.evidence);
-      parts.push('使用 execute_work_order_step 认领本步骤，或请负责人在工作台记录本次执行。');
+      const continuing = latest && ['active', 'handed_off', 'delivered'].includes(latest.state);
+      const brief = await api.getWorkOrderBrief(order.id, version || (continuing ? latest.version?.id : undefined));
+      const parts = [
+        brief.fullBrief,
+        '步骤 · ' + task.name + '（' + task.id + '）',
+        '委派 · ' + (task.assignedAgent || '未指定'),
+      ];
+      if (latest) {
+        parts.push(
+          '上次执行 · ' + latest.id,
+          '交接材料（执行者提供的资料）\n' +
+            JSON.stringify(
+              {
+                已完成及剩余: latest.summary,
+                证据位置: latest.evidence,
+                已核对条件: latest.condition,
+                人工判定依据: latest.reasoning,
+                已记录写入: latest.writes ?? [],
+              },
+              null,
+              2,
+            ),
+        );
+      }
+      if (latest?.state === 'active') parts.push('本步已有执行人。接手前请先登记交接，保留当前执行人的材料。');
+      else if (latest?.state === 'delivered') parts.push('本次执行已提交，等待负责人核对条件并判定。');
+      else if (!task.retired)
+        parts.push(
+          'MCP 认领 · execute_work_order_step(' +
+            JSON.stringify({
+              action: 'claim',
+              workOrderId: order.id,
+              taskId: task.id,
+              agent: task.assignedAgent || '填写实际 Agent 名称',
+              previousAttemptId: latest?.id,
+              briefVersionId: brief.version?.id,
+            }) +
+            ')。离线执行请负责人在工作台记录认领。',
+        );
       await navigator.clipboard.writeText(parts.join('\n\n'));
     } catch (e) {
       setError((e as Error).message);

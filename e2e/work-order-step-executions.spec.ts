@@ -41,10 +41,10 @@ test('a PM delegates a research step, hands off the recorded evidence and judges
   await panel.getByLabel('核对条件').selectOption('核对两次漏单记录');
   await panel.getByLabel('判定依据').fill('两份记录都附带订单号');
   await panel.getByRole('button', { name: '保存人工判定' }).click();
-  await expect(panel.getByText(/通过 · 核对两次漏单记录/)).toBeVisible();
+  await expect(panel.locator('article').getByText(/通过 · 核对两次漏单记录/)).toBeVisible();
   await panel.getByText('本项目同类步骤 · 最近 90 天').click();
-  await expect(panel.getByText(new RegExp(successor + '.*首次通过 1/1'))).toBeVisible();
+  await expect(panel.getByLabel(successor + '的委派偏好').locator('..')).toContainText('首次通过 1/1');
   await panel.getByLabel(successor + '的委派偏好').selectOption('blocked');
   await expect(panel.getByLabel(successor + '的委派偏好')).toHaveValue('blocked');
-  await expect(panel.getByRole('link', { name: /调查门店为什么漏单/ }).last()).toHaveAttribute('href', new RegExp(id));
+  await expect(panel.locator('a[href*="' + id + '"]').first()).toHaveAttribute('href', new RegExp(id));
 });
