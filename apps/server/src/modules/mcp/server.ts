@@ -180,7 +180,7 @@ export function executeProductTool(
     try {
       if (name==='execute_work_order_step') {
         stepCommand(db,wo,args,executionActor(auth),auth);
-        return toolResult(executions(db,wo,auth,executionViewer(auth)));
+        return toolResult(executions(db, wo, auth, executionViewer(auth, args.action === 'claim' ? args.agent : undefined)));
       }
       checkExecutionWrite(db,wo,name,args,executionActor(auth));
     } catch (error) {

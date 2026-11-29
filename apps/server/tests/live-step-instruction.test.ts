@@ -168,4 +168,11 @@ test('relay instructions choose a step the calling credential can actually conti
   // A shared connector can declare its actual delegation without assuming another live claim.
   assert.equal(relay('共享连接器',{agent:'乙'}).executionInstruction.command.args.agent,'乙');
   assert.match(relay('甲').executionInstruction.nextAction,/attemptId=/);
+  const asSecond = relay('共享连接器',{agent:'乙'},'甲').executionInstruction.command;
+  invoke('共享连接器',asSecond.tool,asSecond.args,'甲');
+  const ambiguous = relay('共享连接器',{},'甲');
+  assert.equal(ambiguous.executionInstruction.command,undefined);
+  assert.match(ambiguous.executionInstruction.nextAction,/多个 Agent/);
+  assert.doesNotMatch(ambiguous.executionInstruction.nextAction,/attemptId=/);
+  assert.equal(relay('共享连接器',{agent:'乙'},'甲').executionInstruction.currentTaskId,'self_check');
 });

@@ -39,6 +39,7 @@ type AttemptRow = {
   work_type: string;
   state: StepAttempt['state'];
   identity_key: string;
+  agent: string;
   record: string;
   visibility: string;
 };
@@ -171,22 +172,28 @@ export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentCont
   const openForProgress = !isFinalWorkOrderStatus(wo.status) && !REVIEWABLE_WORK_ORDER_STATUSES.has(wo.status);
   const waiting = new Set(openForProgress ? pendingDecisionTaskIds(db, wo.id) : []);
   const ownTasks = new Set<string>();
-  const previousNames = new Set(viewer && !viewer.explicitAgent
-    ? rows.filter(row => row.identity_key === viewer.key && visible(row, access)).map(row => (JSON.parse(row.record) as StepAttempt).agent)
-    : []);
+  const assignments = new Map<string, string>(pipe.tasks.map(task => [task.id, assignment(db, wo.id, task.id)]));
+  const credentialNames = new Set(viewer ? rows.filter(row => row.identity_key === viewer.key && visible(row, access) &&
+    (row.state === 'active' || assignments.get(row.task_id) === row.agent)).map(row => row.agent) : []);
+  const labelMatches = viewer && (credentialNames.has(viewer.agent) || [...assignments.values()].includes(viewer.agent));
+  const chosenName = viewer?.explicitAgent || labelMatches ? viewer?.agent :
+    credentialNames.size === 1 ? [...credentialNames][0] : undefined;
+  const needsName = !!viewer && !chosenName && credentialNames.size > 1;
   const tasks = pipe.tasks.map(task => {
     const history = rows.filter(row => row.task_id === task.id);
     const attempts: StepAttempt[] = history.filter(row => visible(row, access)).map(row => JSON.parse(row.record));
-    const assignedAgent = assignment(db, wo.id, task.id);
+    const assignedAgent = assignments.get(task.id) ?? '';
     const hidden = history[0] && !visible(history[0], access);
     const last = hidden ? undefined : attempts[0];
     const nextAgent = assignedAgent || last?.agent || '';
     const basis = (last?.state === 'handed_off' && last.version?.id) || latest?.id;
     const holdsClaim = !!last && (!viewer || (history[0].identity_key === viewer.key &&
-      (!viewer.explicitAgent || viewer.agent === last.agent)));
-    const matchesAssignment = !viewer || viewer.agent === nextAgent || previousNames.has(nextAgent);
+      (!chosenName || chosenName === last.agent)));
+    const matchesAssignment = !viewer || chosenName === nextAgent;
     const instruction = waiting.has(task.id)
       ? {text:'这一步正在等答复。请在原对话或工作台回答同一个问题；接力时按 questionId 读取最新决定。'}
+      : needsName && openForProgress && task.status !== 'completed' && !hidden
+        ? {text: '此连接供多个 Agent 使用。请在 get_work_order_relay 的 agent 参数中填写本次受派名称，再读取执行指令。'}
       : nextStep(wo, pipe, task, nextAgent, last, attempts[0]?.id, history.length > 0,
           Boolean(hidden && history[0].state !== 'evaluated'), holdsClaim, basis, () => {
             if (basis && !canReadVersion(basis)) return '请负责人确认当前可见范围内的接单简报后继续。';
@@ -195,7 +202,7 @@ export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentCont
             if (!matchesAssignment) return '此步待 ' + JSON.stringify(nextAgent) + ' 认领。若你确实受派以此名称工作，用 get_work_order_relay 的 agent 参数明确本次接手名称。';
             return '';
           });
-    if (viewer && openForProgress && !waiting.has(task.id) && task.status !== 'completed' &&
+    if (viewer && !needsName && openForProgress && !waiting.has(task.id) && task.status !== 'completed' &&
         ((holdsClaim && last?.state === 'active') || instruction.command?.tool === 'execute_work_order_step')) {
       ownTasks.add(task.id);
     }
