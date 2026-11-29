@@ -1,3 +1,4 @@
+import { issuePriority } from '../dev-collab/issue-priority.js';
 import { mapOrderForReader } from '../work-orders/work-order-pipeline.js';
 import { runTransaction } from '../../db/connection.js';
 import type { AgentContentScope } from '../dev-collab/content-scope.js';
@@ -586,7 +587,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
         `INSERT INTO work_orders (
            id, project_id, requirement_id, page_id, title, goal, workflow_type,
            brief, description, status, priority, assignee, created_by, created_at, updated_at, linked_requirement_ids_json, linked_page_ids_json
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'p1', 'ai', ?, ?, ?, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 'ai', ?, ?, ?, ?, ?)`
       )
       .run(
         woId,
@@ -598,6 +599,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
         workflowType,
         brief,
         goal,
+        rows.some(row => issuePriority(row.category) === 'p0') ? 'p0' : 'p1',
         workbenchActor(request, body.actor),
         ts,
         ts,

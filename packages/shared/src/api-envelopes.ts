@@ -542,6 +542,7 @@ export interface TodosApiResponse {
     openVerdicts?: number;
   };
   items: TodoItem[];
+  nextCursor?: string | null;
 }
 
 export interface ConsistencyPageLint {

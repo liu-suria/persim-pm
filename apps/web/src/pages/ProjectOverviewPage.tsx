@@ -417,7 +417,7 @@ export function ProjectOverviewPage({
         <div className="xl:col-span-8 space-y-4 min-w-0">
           <ProjectIntake key={project.id} projectId={project.id}/>
           <ProjectCharterCard projectId={project.id} onNotify={onNotify} />
-          <TodosInboxCard
+          <TodosInboxCard key={`todos-${project.id}`}
             projectId={project.id}
             compact
             collapseWhenEmpty

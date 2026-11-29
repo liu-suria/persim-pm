@@ -234,6 +234,16 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     assert.equal((await ok('POST', url, { projectId: project, annotationIds: [mine.id] }, cookie)).boundCount, 1);
   });
 
+  it('counts and pages only annotations visible in the active project member scope', async () => {
+    const allowed = (await ok('POST','/api/annotations',{projectId:project,pageId:page,content:'Visible discussion'})).annotation;
+    await ok('POST','/api/annotations',{projectId:project,pageId:hiddenPage,content:'Restricted discussion'});
+    const session = admin + '; ' + await member('inbox-reader');
+    const feed = await ok('GET','/api/todos?projectId='+project+'&kind=open_annotation&limit=1',undefined,session);
+    assert.equal(feed.summary.openAnnotations,1);
+    assert.deepEqual(feed.items.map((item:{id:string})=>item.id),[allowed.id]);
+    assert.equal(feed.nextCursor,null);
+  });
+
   it('S5 computes todo totals and notification counts before pagination and marking read', async () => {
     const { cookie } = await account('limited', [project]);
     for (const projectId of [project, other]) await ok('POST', '/api/annotations', { projectId, content: 'Todo' });

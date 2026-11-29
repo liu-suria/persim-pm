@@ -1,3 +1,4 @@
+import { issuePriority } from './issue-priority.js';
 import { runTransaction } from '../../db/connection.js';
 import { ensureDevIssueCategory } from '../project-config/dictionaries.js';
 import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssueToWorkOrderResponse, DevIssuesListResponse, OkIdResponse } from '@persim/shared';
@@ -1035,7 +1036,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
         `INSERT INTO work_orders (
            id, project_id, requirement_id, page_id, linked_requirement_ids_json, title, goal, workflow_type,
            brief, description, status, priority, assignee, created_by, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'p1', 'ai', ?, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 'ai', ?, ?, ?)`
       )
       .run(
         woId,
@@ -1048,6 +1049,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
         workflowType,
         briefLines.join('\n'),
         goal,
+        issuePriority(issue.category),
         issue.from_track,
         ts,
         ts

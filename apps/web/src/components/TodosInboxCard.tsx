@@ -1,7 +1,7 @@
 import { useWorkbenchRefresh } from '../hooks/useWorkbenchRefresh';
 import { OwnerDecisionPanel } from '../pages/work-orders/OwnerDecisionPanel';
 import { plainTextPreview } from '@persim/shared';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -109,6 +109,14 @@ export function TodosInboxCard({
   const [answering,setAnswering]=useState<TodoInboxItem|null>(null);
   const [filter, setFilter] = useState<TodoFilter>('all');
 
+  const [cursors, setCursors] = useState<string[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const cursor = cursors.at(-1);
+  function changeFilter(value: TodoFilter) {
+    setFilter(value);
+    setCursors([]);
+  }
+
   const generation=useRef(0);
   const fetchTodos = useCallback(
     async (isManual = false, background = false) => {
@@ -117,8 +125,14 @@ export function TodosInboxCard({
       else if (!background) setLoading(true);
       setLoadError(null);
       try {
-        const res = await api.getTodos(projectId);
+        const kind = filter === 'annotation' ? 'open_annotation' : filter === 'dev_issue' ? 'open_dev_issue' : filter;
+        const res = await api.getTodos(projectId, {limit: 30, cursor, kind: kind === 'all' ? undefined : kind});
         if(request!==generation.current) return;
+        if (cursor && res.items.length === 0) {
+          setCursors(previous => previous.slice(0,-1));
+          return;
+        }
+        setNextCursor(res.nextCursor ?? null);
         setItems(res.items);
         setSummary(res.summary);
       } catch (err) {
@@ -130,7 +144,7 @@ export function TodosInboxCard({
         if(request===generation.current){setLoading(false);setRefreshing(false);}
       }
     },
-    [projectId]
+    [projectId, filter, cursor]
   );
 
   useEffect(() => {
@@ -139,11 +153,6 @@ export function TodosInboxCard({
     return ()=>{generation.current++;};
   }, [fetchTodos]);
   useWorkbenchRefresh(useCallback(()=>{void fetchTodos(false,true);},[fetchTodos]));
-
-  const filteredItems = useMemo(() => {
-    if (filter === 'all') return items;
-    return items.filter((item) => item.kind === filter);
-  }, [items, filter]);
 
   const summaryCards: Array<{
     key: Exclude<TodoFilter, 'all'>;
@@ -201,7 +210,7 @@ export function TodosInboxCard({
           {filter !== 'all' && (
             <button
               type="button"
-              onClick={() => setFilter('all')}
+              onClick={() => changeFilter('all')}
               className="text-[11px] font-medium text-brand-ink hover:underline"
             >
               查看全部
@@ -229,7 +238,7 @@ export function TodosInboxCard({
               key={card.key}
               type="button"
               aria-pressed={active}
-              onClick={() => setFilter((curr) => (curr === card.key ? 'all' : card.key))}
+              onClick={() => changeFilter(active ? 'all' : card.key)}
               className={`rounded-xl border px-3 py-2 text-left transition flex items-center justify-between gap-2 ${
                 active
                   ? 'border-brand bg-white shadow-2xs ring-1 ring-brand/20'
@@ -268,7 +277,7 @@ export function TodosInboxCard({
               <span>重新加载</span>
             </Button>
           </div>
-        ) : filteredItems.length === 0 ? (
+        ) : items.length === 0 ? (
           <div className="py-10 text-center text-xs text-stone-500">
             <CheckCircle2 className="w-5 h-5 text-emerald-500 mx-auto mb-2" />
             {filter === 'all'
@@ -276,7 +285,7 @@ export function TodosInboxCard({
               : '该分类下暂无待处理事项。'}
           </div>
         ) : (
-          filteredItems.map((item) => {
+          items.map((item) => {
             const meta =
               KIND_META[item.kind as Exclude<TodoFilter, 'all'>] ?? KIND_META.work_order_review;
             const timeText = formatShortTime(item.updatedAt ?? item.createdAt);
@@ -338,6 +347,13 @@ export function TodosInboxCard({
           })
         )}
       </div>
+      {!loading && !loadError && (cursor || nextCursor) && (
+        <nav aria-label="待办分页" className="flex items-center justify-end gap-3 border-t border-line p-3">
+          <Button size="xs" disabled={!cursor} onClick={() => setCursors(previous => previous.slice(0,-1))}>上一页</Button>
+          <span className="text-xs">第 {cursors.length + 1} 页</span>
+          <Button size="xs" disabled={!nextCursor} onClick={() => {if (nextCursor) setCursors([...cursors,nextCursor]);}}>下一页</Button>
+        </nav>
+      )}
     </section>
   );
 }

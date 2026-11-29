@@ -99,6 +99,34 @@ it('B12 counts all open todos before applying list limits', async () => {
   assert.equal(res.summary.total, 33);
   assert.equal(res.items.length, 31);
 });
+it('keeps an old blocker ahead of later issues, preserves its priority on conversion and pages tied timestamps once', async () => {
+  const insert = app.db.prepare('INSERT INTO dev_issues(id,project_id,title,category,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)');
+  insert.run('flow-blocker', project, '阻塞项', 'blocker', 'open', '2024', '2024');
+  for (let i=0;i<30;i++) insert.run('flow-question-'+i, project, '问题', 'clarification','open','2026','2026');
+  const annotation = app.db.prepare("INSERT INTO annotations(id,project_id,content,category,created_at,updated_at) VALUES(?,?,?,'bug','2020','2020')");
+  annotation.run('flow-annotation', project, '评审阻塞');
+  const url = '/api/todos?projectId=' + project + '&limit=30';
+  const all = await ok('GET',url);
+  assert.deepEqual(all.items.slice(0,2).map((i:{id:string})=>i.id), ['flow-blocker','flow-annotation']);
+  const first = await ok('GET',url + '&kind=open_dev_issue');
+  assert.equal(first.items.length,30);
+  assert.equal(first.summary.total,32);
+  assert.equal(first.items[0].priority,'p0');
+  const next = await ok('GET',url + '&kind=open_dev_issue&cursor=' + first.nextCursor);
+  assert.equal(next.nextCursor,null);
+  assert.equal(next.items.length,1);
+  assert.equal(new Set([...first.items,...next.items].map(i=>i.id)).size,31);
+  const converted = await ok('POST','/api/dev-issues/flow-blocker/to-work-order',{});
+  assert.equal(converted.workOrder.priority, 'p0');
+  assert.equal((await ok('POST','/api/dev-issues/flow-blocker/to-work-order',{})).workOrder.id,converted.workOrder.id);
+  assert.equal((await send('GET',url+'&cursor=oops')).statusCode,400);
+  const normal = (await ok('POST','/api/annotations',{projectId:project,content:'普通建议'})).annotation;
+  const convert = () => ok('POST','/api/annotations/to-work-order',{projectId:project,annotationIds:[normal.id,'flow-annotation']});
+  const batch = await convert();
+  assert.equal(batch.workOrder.priority,'p0');
+  assert.equal((await convert()).workOrder.id,batch.workOrder.id);
+
+});
 it('B21 B22 B24 reject inconsistent targets, unknown actions and archived edits', async () => {
   const pid = await page();
   const other = (await ok('POST', base + '/requirements', { title: 'Other' })).id;

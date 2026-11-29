@@ -177,6 +177,7 @@ export interface TodosSummary {
 }
 
 export interface TodosResponse {
+  nextCursor?: string | null;
   items: TodoInboxItem[];
   total: number;
   summary: TodosSummary;

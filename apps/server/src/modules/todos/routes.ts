@@ -1,3 +1,6 @@
+import { hiddenTodoTargets } from './reader-scope.js';
+import { readTodoPage, issueWindow, finishTodoPage } from './paging.js';
+import { issuePriority } from '../dev-collab/issue-priority.js';
 import { decisionsForOrder } from '../work-orders/owner-decisions.js';
 import { resolveReviewActor } from '../review/auth.js';
 import { localDate } from '../projects/time-zone.js';
@@ -32,7 +35,6 @@ interface WorkOrderTodoRow {
 }
 
 interface AnnotationTodoRow {
-  total: number;
   id: string;
   project_id: string;
   project_name: string;
@@ -48,7 +50,6 @@ interface AnnotationTodoRow {
 }
 
 interface DevIssueTodoRow {
-  total: number;
   id: string;
   project_id: string;
   project_name: string;
@@ -60,12 +61,6 @@ interface DevIssueTodoRow {
   status: string;
   created_at: string;
 }
-
-const PRIORITY_RANK: Record<string, number> = {
-  p0: 0,
-  p1: 1,
-  p2: 2
-};
 
 function isScopeConfirmed(pipelineJson: string): boolean {
   if (!pipelineJson) return false;
@@ -79,12 +74,16 @@ function isScopeConfirmed(pipelineJson: string): boolean {
 
 export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
   app.get<{
-    Querystring: { projectId?: string };
+    Querystring: { projectId?: string; limit?: string; cursor?: string; kind?: string };
   }>('/api/todos', async request => {
+    const page = readTodoPage(request.query);
     const projectId = request.query.projectId?.trim() || undefined;
     const scope = projectScopeSql(request.workbenchProjectScope, 'p.id');
     const projectFilterSql = ` AND ${scope.sql}${projectId ? ' AND p.id = ?' : ''}`;
     const projectParams = projectId ? [...scope.params, projectId] : scope.params;
+
+    const projects = app.db.prepare(`SELECT p.id FROM projects p WHERE p.deleted_at IS NULL${projectFilterSql}`).all(...projectParams);
+    const hidden = hiddenTodoTargets(app.db, request, projects.map(p => String(p.id)));
 
     // 1. Work orders awaiting review / submitted
     const reviewWoRows = app.db
@@ -98,7 +97,7 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
       )
       .all(...projectParams) as unknown as WorkOrderTodoRow[];
 
-    const workOrderReviewItems: TodoItem[] = reviewWoRows.map(row => ({
+    const workOrderReviewItems: TodoItem[] = reviewWoRows.filter(row => !hidden.orders.has(row.id)).map(row => ({
       id: row.id,
       kind: 'work_order_review',
       projectId: row.project_id,
@@ -126,7 +125,7 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
       .all(...projectParams) as unknown as WorkOrderTodoRow[];
 
     const workOrderScopeItems: TodoItem[] = scopeWoRows
-      .filter(row => !isScopeConfirmed(row.pipeline_json))
+      .filter(row => !hidden.orders.has(row.id) && !isScopeConfirmed(row.pipeline_json))
       .map(row => ({
         id: row.id,
         kind: 'work_order_scope',
@@ -140,10 +139,9 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
         createdAt: row.created_at
       }));
 
-    // 3. Open review annotations (latest 30)
-    const annotationRows = app.db
-      .prepare(
-        `SELECT a.id, a.project_id, p.name AS project_name, a.page_id, r.id AS requirement_id, COUNT(*) OVER () AS total, a.work_order_id, pg.title AS page_title, a.entry_name, a.category, a.content, a.author_name, a.created_at
+    // Open review annotations
+    const annotations = issueWindow<AnnotationTodoRow>(app.db,
+        `SELECT a.id, a.project_id, p.name AS project_name, a.page_id, r.id AS requirement_id, a.work_order_id, pg.title AS page_title, a.entry_name, a.category, a.content, a.author_name, a.created_at
          FROM annotations a
          JOIN projects p ON p.id = a.project_id
          LEFT JOIN pages pg ON pg.id = a.page_id AND pg.project_id=p.id
@@ -152,13 +150,10 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
              CASE WHEN a.anchor_text LIKE 'requirement:%' THEN substr(a.anchor_text,13) ELSE a.anchor_text END END)
          WHERE p.deleted_at IS NULL AND (a.page_id IS NULL OR (pg.id IS NOT NULL AND pg.deleted_at IS NULL))
            AND ((a.page_id IS NULL AND a.requirement_id IS NULL AND a.target_type!='requirement') OR r.id IS NOT NULL)
-           AND a.status = 'open'${projectFilterSql}
-         ORDER BY a.created_at DESC, a.id DESC
-         LIMIT 30`
-      )
-      .all(...projectParams) as unknown as AnnotationTodoRow[];
+           AND a.status = 'open'${projectFilterSql} AND a.id NOT IN (SELECT value FROM json_each(?))
+         `, [...projectParams, JSON.stringify(hidden.annotations)], 'open_annotation', page);
 
-    const openAnnotationItems: TodoItem[] = annotationRows.map(row => {
+    const openAnnotationItems: TodoItem[] = annotations.rows.map(row => {
       const content = String(row.content ?? '').trim();
       const title = content.length > 80 ? `${content.slice(0, 80)}…` : content || '未命名评审批注';
       const subtitle = [row.author_name, row.page_title || row.entry_name || row.category]
@@ -176,24 +171,23 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
         requirementId: row.requirement_id ?? null,
         pageId: row.page_id ?? null,
         workOrderId: row.work_order_id ?? null,
-        priority: row.category === 'blocker' || row.category === 'bug' ? 'p0' : 'p1',
+        priority: issuePriority(row.category),
         createdAt: row.created_at
       };
     });
 
-    // 4. Unresolved dev issues (latest 30)
-    const projects = app.db.prepare(`SELECT p.id FROM projects p WHERE p.deleted_at IS NULL${projectFilterSql}`).all(...projectParams);
+    // Unresolved dev issues
     const statuses = projects.map(p => [p.id, getOpenDevIssueStatuses(app.db, String(p.id))]);
-    const devIssueRows = app.db.prepare(
+    const issues = issueWindow<DevIssueTodoRow>(app.db,
       `SELECT d.id, d.project_id, p.name AS project_name, d.title, d.description, d.from_track, d.to_track,
-              d.category, d.status, d.created_at, COUNT(*) OVER () AS total
+              d.category, d.status, d.created_at
        FROM json_each(?) allowed JOIN projects p ON p.id=json_extract(allowed.value,'$[0]')
        JOIN dev_issues d ON d.project_id=p.id
        WHERE d.status IN (SELECT value FROM json_each(allowed.value,'$[1]'))
-       ORDER BY d.created_at DESC, d.id DESC LIMIT 30`
-    ).all(JSON.stringify(statuses)) as unknown as DevIssueTodoRow[];
+       AND d.id NOT IN (SELECT value FROM json_each(?))
+       `, [JSON.stringify(statuses), JSON.stringify(hidden.issues)], 'open_dev_issue', page);
 
-    const openDevIssueItems: TodoItem[] = devIssueRows.map(row => ({
+    const openDevIssueItems: TodoItem[] = issues.rows.map(row => ({
       id: row.id,
       kind: 'open_dev_issue',
       projectId: row.project_id,
@@ -208,7 +202,7 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
         .join(' · '),
       targetTab: 'dev-collab',
       targetId: row.id,
-      priority: row.category === 'blocker' || row.category === 'bug' ? 'p0' : 'p1',
+      priority: issuePriority(row.category),
       createdAt: row.created_at
     }));
 
@@ -241,6 +235,7 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
         JOIN work_order_decisions d ON d.source_order_id=w.id JOIN projects p ON p.id=w.project_id
         WHERE p.deleted_at IS NULL AND d.answered_at='' AND w.status IN ('open','in_progress','rework')${projectFilterSql}`).all(...projectParams);
       for (const source of pending) {
+        if (hidden.orders.has(String(source.id))) continue;
         const actor=resolveReviewActor(app.db,request,String(source.project_id));
         for (const d of decisionsForOrder(app.db,String(source.id),{allowedRequirementIds:actor.allowedRequirementIds,canViewPrd:actor.memberPermissions?.canViewPrd})) {
           if(d.answeredAt || d.sourceOrderId!==source.id) continue;
@@ -257,14 +252,9 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
       ...workOrderScopeItems,
       ...openAnnotationItems,
       ...openDevIssueItems
-    ].sort((a, b) => {
-      const rankDiff = (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1);
-      if (rankDiff !== 0) return rankDiff;
-      return b.createdAt.localeCompare(a.createdAt);
-    });
-
-    const openAnnotations = annotationRows[0]?.total ?? 0;
-    const openDevIssues = devIssueRows[0]?.total ?? 0;
+    ];
+    const openAnnotations = annotations.total;
+    const openDevIssues = issues.total;
     return {
       summary: {
         outcomeReviews: observationItems.length,
@@ -275,7 +265,7 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
         openAnnotations,
         openDevIssues
       },
-      items
+      ...finishTodoPage(items, page)
     } satisfies TodosApiResponse;
   });
 }

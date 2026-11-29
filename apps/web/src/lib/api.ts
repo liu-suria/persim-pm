@@ -807,9 +807,14 @@ export const api = {
   },
 
   // Decision Inbox / Todos
-  async getTodos(projectId?: string): Promise<TodosResponse> {
+  async getTodos(projectId?: string, page?: { limit: number; cursor?: string; kind?: TodoItemKind }): Promise<TodosResponse> {
     const qs = new URLSearchParams();
     if (projectId) qs.set('projectId', projectId);
+    if (page) {
+      qs.set('limit', String(page.limit));
+      if (page.cursor) qs.set('cursor', page.cursor);
+      if (page.kind) qs.set('kind', page.kind);
+    }
     const url = qs.toString() ? `/api/todos?${qs.toString()}` : '/api/todos';
     const raw = await requestJson<TodosApiResponse>(url);
     const kindOf = (kind: TodoItemKind): TodoInboxKind =>
@@ -843,7 +848,7 @@ export const api = {
       outcomeReviews: raw.summary.outcomeReviews,
       openVerdicts: raw.summary.openVerdicts,
     };
-    return { items, total: summary.total, summary };
+    return { items, total: summary.total, summary, nextCursor: raw.nextCursor };
   },
 
   // Project Members, Notifications Rules, Style Kit & Specs
