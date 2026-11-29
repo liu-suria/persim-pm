@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { MEETING_ITEM_LABELS } from '@persim/shared';
 import type { MaterialFinding, MaterialFormat, MaterialKind, MaterialPolicy } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
 export const kindNames: Record<MaterialKind, string> = {
   operations: '运营数据',
-  strategy: '战略与决定',
+  strategy: '战略与会议纪要',
   feedback: '客户反馈',
   research: '研究材料'
 };
@@ -154,9 +155,9 @@ export function Citation({ item }: { item: MaterialFinding }) {
       <strong>{item.statement}</strong>
       {item.classification && (
         <p>
-          {item.classification === 'proposal'
-            ? '讨论提议'
-            : `已拍板 · ${item.decisionMaker} · ${item.effectiveOn} 生效`}
+          {item.classification === 'decision'
+            ? `已拍板 · ${item.decisionMaker} · ${item.effectiveOn} 生效`
+            : MEETING_ITEM_LABELS[item.classification]}
         </p>
       )}
       <p className="text-xs text-stone-600">

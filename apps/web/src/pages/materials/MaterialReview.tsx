@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react';
-import { materialNumbers } from '@persim/shared';
-import type { MaterialDetail, MaterialFinding, MaterialFormat, MaterialPolicy } from '@persim/shared';
+import { materialNumbers, MEETING_ITEM_LABELS } from '@persim/shared';
+import type {
+  MaterialDetail,
+  MaterialFinding,
+  MaterialOrderLink,
+  MaterialFormat,
+  MaterialPolicy
+} from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
+import { MeetingFollowUp } from './MeetingFollowUp';
 import { buttonClass, Citation, fieldClass, FileInput, PolicyFields, useAction, write, type Choice } from './controls';
 
 function ReviewFinding({
@@ -10,18 +17,22 @@ function ReviewFinding({
   base,
   canConfirm,
   refresh,
-  previous
+  previous,
+  projectId,
+  followUp
 }: {
   item: MaterialFinding;
   base: string;
   canConfirm: boolean;
   refresh: () => void;
   previous: MaterialFinding[];
+  projectId: string;
+  followUp?: MaterialOrderLink;
 }) {
   const action = useAction(),
     [supersedes, setSupersedes] = useState(''),
     [checkedNumbers, setChecked] = useState(false);
-  const [classification, setClassification] = useState('proposal'),
+  const [classification, setClassification] = useState<string>(item.suggestedClassification ?? 'proposal'),
     [decisionMaker, setMaker] = useState(''),
     [effectiveOn, setEffective] = useState('');
   const numeric =
@@ -41,7 +52,7 @@ function ReviewFinding({
       refresh();
     });
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" role="group" aria-label={item.statement}>
       <Citation item={item} />
       {item.status === 'draft' && canConfirm && (
         <div className="space-y-2 rounded-lg bg-canvas p-2">
@@ -61,14 +72,17 @@ function ReviewFinding({
           {item.kind === 'strategy' && (
             <div className="space-y-2">
               <label>
-                战略记录性质
+                纪要事项性质
                 <select
                   className={fieldClass}
                   value={classification}
                   onChange={(e) => setClassification(e.target.value)}
                 >
-                  <option value="proposal">讨论提议</option>
-                  <option value="decision">已拍板决定</option>
+                  {Object.entries(MEETING_ITEM_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </label>
               {classification === 'decision' && (
@@ -101,12 +115,27 @@ function ReviewFinding({
             disabled={action.busy || (numeric && !checkedNumbers)}
             onClick={() => void decide('confirm')}
           >
-            确认采用
+            {item.kind === 'strategy' ? '确认记录' : '确认采用'}
           </button>{' '}
           <button className={buttonClass} disabled={action.busy} onClick={() => void decide('reject')}>
             退回候选
           </button>
         </div>
+      )}
+      {item.classification === 'action' && item.status === 'confirmed' && canConfirm && !followUp && (
+        <MeetingFollowUp projectId={projectId} findingId={item.id} refresh={refresh} />
+      )}
+      {followUp && (
+        <p>
+          跟进单 ·{' '}
+          <a
+            className="underline"
+            href={'?' + new URLSearchParams({ project: projectId, tab: 'work-orders', wo: followUp.id })}
+          >
+            {followUp.title}
+          </a>{' '}
+          · {followUp.assignee}（{followUp.memberBound ? '已关联项目成员' : '仅登记联系人'}） · {followUp.statusLabel}
+        </p>
       )}
       {action.message && <p role="alert">{action.message}</p>}
     </div>
@@ -374,6 +403,7 @@ export function MaterialReview({
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const references = m.usedBy.filter((ref) => ref.type !== 'work_order' || !ref.actionFindingId);
   return (
     <section aria-label="资料详情" className="space-y-4 rounded-xl border border-line bg-white p-5 text-sm">
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -401,11 +431,11 @@ export function MaterialReview({
           </select>
         </label>
       </header>
-      {m.usedBy.length > 0 && (
+      {references.length > 0 && (
         <section>
           <h3 className="font-semibold">引用此版资料的需求和协作单</h3>
           <ul>
-            {m.usedBy.map((ref) => (
+            {references.map((ref) => (
               <li key={ref.type + ref.id}>
                 <a
                   className="underline"
@@ -420,6 +450,12 @@ export function MaterialReview({
                 >
                   {ref.title}
                 </a>
+                {ref.type === 'work_order' && (
+                  <span>
+                    {' '}
+                    · {ref.assignee} · {ref.statusLabel}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -483,6 +519,10 @@ export function MaterialReview({
             <ReviewFinding
               key={f.id}
               item={f}
+              projectId={projectId}
+              followUp={m.usedBy.find(
+                (ref): ref is MaterialOrderLink => ref.type === 'work_order' && ref.actionFindingId === f.id
+              )}
               base={path}
               canConfirm={m.canConfirm && (m.version.number === m.source.latest || f.status !== 'draft')}
               refresh={refresh}
