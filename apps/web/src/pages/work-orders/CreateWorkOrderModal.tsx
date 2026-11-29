@@ -3,7 +3,7 @@ import type { StepDelegation } from '@persim/shared';
 import { formatAttachmentSize } from '../../lib/format';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { confirmMessage } from '../../components/ui/feedback';
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -30,7 +30,7 @@ import {
 import { WorkOrderRulePreview } from './WorkOrderRulePreview';
 import { deliveryRuleScene, proposeWorkOrderDelivery, resolveTaskRuleScene, WORK_ORDER_DELIVERY_LABELS } from '@persim/shared';
 import type { EndpointItem, PageItem, RequirementItem } from '@persim/shared';
-import { api, type WorkOrderAttachmentItem, type WorkOrderItem } from '../../lib/api';
+import { api, ApiError, type WorkOrderAttachmentItem, type WorkOrderItem } from '../../lib/api';
 import { deriveWorkOrderTitle } from './constants';
 
 export interface CreateWorkOrderModalProps {
@@ -70,7 +70,13 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-export function CreateWorkOrderModal({
+export function CreateWorkOrderModal(props: CreateWorkOrderModalProps) {
+  if (!props.open) return null;
+  const key = JSON.stringify([props.projectId, props.defaultRequirementId, props.defaultPageId]);
+  return <WorkOrderDraft key={key} {...props} />;
+}
+
+function WorkOrderDraft({
   open,
   projectId,
   requirements,
@@ -93,7 +99,29 @@ export function CreateWorkOrderModal({
   // Reference attachments (persisted on server)
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [attachments, setAttachments] = useState<WorkOrderAttachmentItem[]>([]);
-  const [uploadingFiles, setUploadingFiles] = useState(false);
+  const attachmentList = useRef<WorkOrderAttachmentItem[]>([]);
+  const pendingFiles = useRef(0);
+  const removing = useRef(new Set<string>());
+  const [fileOperations, setFileOperations] = useState(0);
+  const filesBusy = fileOperations > 0;
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; polishRequest.current++; };
+  }, []);
+
+  function beginFileOperation() {
+    if (!pendingFiles.current) setError(null);
+    setFileOperations(++pendingFiles.current);
+  }
+  function finishFileOperation() {
+    pendingFiles.current--;
+    if (mounted.current) setFileOperations(pendingFiles.current);
+  }
+  function updateAttachments(next: WorkOrderAttachmentItem[]) {
+    attachmentList.current = next;
+    setAttachments(next);
+  }
 
   // Built-in AI prompt polisher state
   const [polishing, setPolishing] = useState(false);
@@ -200,7 +228,7 @@ export function CreateWorkOrderModal({
     });
   }, [requirements, refSearch, scene, targetReqId]);
 
-  const dirty = open && step === 1 && Boolean(goal || title || newReqTitle || attachments.length ||
+  const dirty = open && step === 1 && Boolean(goal || title || newReqTitle || filesBusy || attachments.length ||
     selectedEndpointIds.length || linkedRequirementIds.length || priority !== 'p1' || delegation.defaultAgent ||
     Object.values(delegation.steps ?? {}).some(Boolean) || scene !== (defaultRequirementId ? 'existing' : 'new') ||
     existingMode !== 'refactor' || targetReqId !== startingTarget.current ||
@@ -208,10 +236,11 @@ export function CreateWorkOrderModal({
     [...tidyScopes].sort().join(',') !== 'brand,flow,inventory');
   useUnsavedChangesGuard('create-work-order', dirty, '新建协作工单');
   const close = async () => {
-    if (submitting.current || uploadingFiles) return;
+    if (submitting.current || pendingFiles.current) return;
     if (dirty && !(await confirmMessage('放弃这张工单的草稿？\n已填写的目标、范围和附件选择会被清除。', {
       confirmLabel: '放弃草稿', cancelLabel: '继续填写', danger: true
     }))) return;
+    if (!mounted.current || submitting.current || pendingFiles.current) return;
     polishRequest.current++;
     setPolishing(false);
     onClose();
@@ -274,32 +303,35 @@ export function CreateWorkOrderModal({
 
   const handleUploadFiles = async (files: FileList | File[]) => {
     const arr = Array.from(files);
-    if (arr.length === 0) return;
-    setUploadingFiles(true);
-    setError(null);
+    if (!arr.length || submitting.current || !mounted.current) return;
+    beginFileOperation();
     // v2.14.x: each file stands on its own — a success shows up at once, a failure is named and the rest go on.
     const failed: string[] = [];
-    for (const file of arr) {
-      if (file.size > 8 * 1024 * 1024) {
-        failed.push(`「${file.name}」超过 8 MB`);
-        continue;
+    try {
+      for (const file of arr) {
+        if (!mounted.current) return;
+        if (file.size > 8 * 1024 * 1024) {
+          failed.push(`「${file.name}」超过 8 MB`);
+          continue;
+        }
+        try {
+          const dataBase64 = await fileToBase64(file);
+          if (!mounted.current) return;
+          const att = await api.uploadWorkOrderAttachment(projectId, {
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            dataBase64,
+          });
+          if (mounted.current) updateAttachments([...attachmentList.current, att]);
+        } catch (err) {
+          failed.push(`「${file.name}」${err instanceof Error ? `：${err.message}` : '上传失败'}`);
+        }
       }
-      try {
-        const dataBase64 = await fileToBase64(file);
-        const att = await api.uploadWorkOrderAttachment(projectId, {
-          fileName: file.name,
-          mimeType: file.type || 'application/octet-stream',
-          dataBase64,
-        });
-        setAttachments((prev) => [...prev, att]);
-      } catch (err) {
-        failed.push(`「${file.name}」${err instanceof Error ? `：${err.message}` : '上传失败'}`);
+      if (mounted.current && failed.length > 0) {
+        const message = `${failed.length} 个附件没有传上去：${failed.join('；')}。可重新选择这些文件再试。`;
+        setError(previous => [previous, message].filter(Boolean).join('\n'));
       }
-    }
-    if (failed.length > 0) {
-      setError(`${failed.length} 个附件没有传上去：${failed.join('；')}。可重新选择这些文件再试。`);
-    }
-    setUploadingFiles(false);
+    } finally { finishFileOperation(); }
   };
 
   const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -327,17 +359,29 @@ export function CreateWorkOrderModal({
   };
 
   const handleRemoveAttachment = async (attId: string) => {
-    if (!(await confirmMessage('删除附件？此文件将从本次工单中移除，需要时须重新上传。', { confirmLabel: '删除附件', danger: true }))) return;
+    if (submitting.current || removing.current.has(attId) || !mounted.current) return;
+    removing.current.add(attId);
+    beginFileOperation();
     try {
-      await api.deleteWorkOrderAttachment(projectId, attId);
-      setAttachments((prev) => prev.filter((a) => a.id !== attId));
+      if (!(await confirmMessage('删除附件？此文件将从本次工单中移除，需要时须重新上传。', { confirmLabel: '删除附件', danger: true })) || !mounted.current) return;
+      try {
+        await api.deleteWorkOrderAttachment(projectId, attId);
+      } catch (error) {
+        // A lost response may leave a successfully deleted attachment in the draft.
+        if (!(error instanceof ApiError && error.status === 404)) throw error;
+      }
+      if (mounted.current) updateAttachments(attachmentList.current.filter(a => a.id !== attId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '删除附件失败，请重试');
+      if (mounted.current) setError(err instanceof Error ? err.message : '删除附件失败，请重试');
+    } finally {
+      removing.current.delete(attId);
+      finishFileOperation();
     }
   };
 
   const handlePolishWithBuiltinAi = async () => {
-    if (submitting.current || uploadingFiles || polishing) return;
+    if (submitting.current || pendingFiles.current || polishing) return;
+    const attachments = attachmentList.current;
     const rawGoal = goal.trim();
     if (!rawGoal && !(scene === 'project_tidy' && tidyScopes.length > 0)) {
       setPolishError('请先输入几句想法（或勾选项目整理项），再点击「内置 AI 完善」');
@@ -397,7 +441,8 @@ export function CreateWorkOrderModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (submitting.current || uploadingFiles || polishing) return;
+    if (submitting.current || pendingFiles.current || polishing) return;
+    const attachments = attachmentList.current;
     const rawGoal = goal.trim();
     if (!rawGoal && !(scene === 'project_tidy' && tidyScopes.length > 0) && !title.trim() && !newReqTitle.trim()) {
       setError('请先用一句话描述你的想法或要修改的内容');
@@ -482,7 +527,9 @@ export function CreateWorkOrderModal({
             : null,
       });
 
+      if (!mounted.current) return;
       const briefRes = await api.getWorkOrderBrief(created.id).catch(() => null);
+      if (!mounted.current) return;
       if (!briefRes) setError('工单已创建，简报暂时无法读取。请进入工单详情重新打开简报。');
       setCreatedOrder(created);
       setRelayPrompt(briefRes?.fullBrief || briefRes?.relayPrompt || briefRes?.brief || '');
@@ -537,7 +584,7 @@ export function CreateWorkOrderModal({
             </div>
           </div>
           <button aria-label="关闭" title="关闭"
-            type="button" disabled={busy || uploadingFiles}
+            type="button" disabled={busy || filesBusy}
             onClick={() => void close()}
             className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100"
           >
@@ -555,7 +602,7 @@ export function CreateWorkOrderModal({
 
         {step === 1 ? (
           <form onSubmit={handleSubmit} aria-busy={busy} className="flex-1 flex flex-col min-h-0">
-            <fieldset disabled={busy} className="min-w-0 flex-1 p-5 space-y-4 overflow-y-auto">
+            <div className="min-h-0 flex-1 overflow-y-auto"><fieldset disabled={busy} className="min-w-0 p-5 space-y-4">
               {error && (
                 <div role="alert" className="ui-rise rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
                   {error}
@@ -781,7 +828,7 @@ export function CreateWorkOrderModal({
                   </label>
                   <button
                     type="button"
-                    disabled={polishing}
+                    disabled={polishing || filesBusy}
                     onClick={() => void handlePolishWithBuiltinAi()}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-400 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
                     title="调用工作台配置的内置 AI，结合当前项目基础资料与上传附件帮你扩写完善提示词"
@@ -843,7 +890,12 @@ export function CreateWorkOrderModal({
                 />
 
                 {/* Reference Images & Documents Upload Zone */}
-                <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50/60 p-3 space-y-2">
+                <div onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+                  onDrop={e => {
+                    if (!e.dataTransfer.files.length) return;
+                    e.preventDefault();
+                    void handleUploadFiles(e.dataTransfer.files);
+                  }} className="rounded-xl border border-dashed border-stone-300 bg-stone-50/60 p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-stone-700">
                       <Paperclip className="w-3.5 h-3.5 text-brand" />
@@ -859,16 +911,16 @@ export function CreateWorkOrderModal({
                     />
                     <button
                       type="button"
-                      disabled={uploadingFiles}
+                      disabled={filesBusy}
                       onClick={() => fileInputRef.current?.click()}
                       className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:border-brand/50 hover:text-stone-950 disabled:opacity-50 cursor-pointer"
                     >
-                      {uploadingFiles ? (
+                      {filesBusy ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
                       ) : (
                         <Upload className="w-3 h-3" />
                       )}
-                      <span>{uploadingFiles ? '上传中…' : '上传图片 / 文件'}</span>
+                      <span>{filesBusy ? '正在处理附件…' : '上传图片 / 文件'}</span>
                     </button>
                   </div>
 
@@ -900,7 +952,7 @@ export function CreateWorkOrderModal({
                             </div>
                           </div>
                           <button aria-label="移除附件"
-                            type="button"
+                            type="button" disabled={removing.current.has(att.id)}
                             onClick={() => void handleRemoveAttachment(att.id)}
                             className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                             title="移除附件"
@@ -913,7 +965,7 @@ export function CreateWorkOrderModal({
                   ) : (
                     <div className="flex items-center gap-1.5 text-[11px] text-stone-400">
                       <ImageIcon className="w-3.5 h-3.5" />
-                      <span>支持上传竞品截图、手绘草图、Markdown/TXT/PDF 需求素材（≤ 8MB），也可在上方输入框直接粘贴截图</span>
+                      <span>支持拖入或上传竞品截图、手绘草图、Markdown/TXT/PDF 需求素材（≤ 8MB），也可在上方输入框直接粘贴截图</span>
                     </div>
                   )}
                 </div>
@@ -1121,15 +1173,15 @@ export function CreateWorkOrderModal({
                   </select>
                 </div>
               </div>
-            </fieldset>
+            </fieldset></div>
 
-            <div className="px-5 py-3.5 border-t border-stone-100 bg-canvas/80 flex items-center justify-between gap-2">
+            <div className="shrink-0 px-5 py-3.5 border-t border-stone-100 bg-canvas/80 flex items-center justify-between gap-2">
               <span className="text-[11px] text-stone-500">
                 创建后可复制完整简报
               </span>
               <div className="flex items-center gap-2 shrink-0">
                 <button
-                  type="button" disabled={busy || uploadingFiles}
+                  type="button" disabled={busy || filesBusy}
                   onClick={() => void close()}
                   className="rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-stone-600 hover:bg-stone-50"
                 >
@@ -1137,7 +1189,7 @@ export function CreateWorkOrderModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={busy || uploadingFiles || polishing}
+                  disabled={busy || filesBusy || polishing}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-hover disabled:opacity-60 text-white px-4 py-2 text-xs font-semibold shadow-xs"
                 >
                   {busy ? (
@@ -1194,7 +1246,7 @@ export function CreateWorkOrderModal({
             <div className="px-5 py-3.5 border-t border-stone-100 bg-canvas/80 flex justify-end">
               <div>
                 <button
-                  type="button" disabled={busy || uploadingFiles}
+                  type="button" disabled={busy || filesBusy}
                   onClick={() => void close()}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-hover text-white px-4 py-2 text-xs font-semibold shadow-xs transition"
                 >
