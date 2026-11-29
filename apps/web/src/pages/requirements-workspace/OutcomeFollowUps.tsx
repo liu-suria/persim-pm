@@ -13,7 +13,7 @@ export function OutcomeFollowUps({ projectId, requirementId, data, canCreate, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const outcome = data.outcome;
-  const pending = outcome?.decision === 'adjust' && !data.followUps.some(item => item.revision === outcome.revision);
+  const pending = outcome?.decision === 'adjust' && !data.importedSources.some(item => item.revision === outcome.revision && item.status === 'accepted') && !data.followUps.some(item => item.revision === outcome.revision);
   useUnsavedChangesGuard('outcome-action:' + requirementId, Boolean(pending && action.trim()), '后续动作');
   async function create(event: FormEvent) {
     event.preventDefault();

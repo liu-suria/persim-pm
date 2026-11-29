@@ -1,3 +1,5 @@
+import { exportRounds, importRounds, validRoundMetadata, type RoundMetadata } from '../requirements/outcome-portable.js';
+import { resolveReviewActor } from '../review/auth.js';
 import { canonicalTimeZone, DEFAULT_PROJECT_TIME_ZONE, localDate } from './time-zone.js';
 import { validImportedOutcome } from '../requirements/outcome-validation.js';
 import { existsSync } from 'node:fs';
@@ -44,6 +46,7 @@ function sanitizeSlug(raw: string): string {
 export async function registerPortableProjectRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/projects/:id/export/portable', async (request, reply) => {
     const projectId = request.params.id;
+    if (resolveReviewActor(app.db, request, projectId).allowedRequirementIds) return reply.code(403).send({ error: '完整项目导出需要完整项目权限' });
     const project = app.db
       .prepare('SELECT id, slug, name, company, summary, brand_color, time_zone, status FROM projects WHERE id = ? AND deleted_at IS NULL')
       .get(projectId) as Record<string, unknown> | undefined;
@@ -119,7 +122,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       requirements,
       outcomes: app.db.prepare(`SELECT o.requirement_id AS requirementId,o.expectation,o.observe_on AS observeOn,o.time_zone AS timeZone,o.actual,
         o.evidence_url AS evidenceUrl,o.decision FROM requirement_outcomes o JOIN requirements r ON r.id=o.requirement_id
-        WHERE r.project_id=? AND r.deleted_at IS NULL`).all(projectId),
+        WHERE r.project_id=? AND r.deleted_at IS NULL`).all(projectId).map(row => ({ ...row, ...exportRounds(app.db, projectId, String(row.requirementId)) })),
       pages: livePages,
       workingDrafts,
       versions,
@@ -155,14 +158,14 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       const localDates = new Map<string, string>();
       const outcomes = bundle.outcomes ?? [];
       const requirementIds = new Set((Array.isArray(bundle.requirements) ? bundle.requirements : []).map(r => r.id));
-      type ImportedOutcome = Record<string, unknown> & Omit<RequirementOutcome, 'revision'> & { requirementId: string };
+      type ImportedOutcome = RoundMetadata & Record<string, unknown> & Omit<RequirementOutcome, 'revision'> & { requirementId: string };
       if (!Array.isArray(outcomes) || !outcomes.every((o): o is ImportedOutcome => {
         if (!o || typeof o.requirementId !== 'string' || !requirementIds.has(o.requirementId)) return false;
         const zone = zoneOf(o);
         if (!zone) return false;
         const today = localDates.get(zone) ?? localDate(zone, now);
         localDates.set(zone, today);
-        return validImportedOutcome(o, today);
+        return validRoundMetadata(o, now) && validImportedOutcome(o, today);
       }) || new Set(outcomes.map(o => o.requirementId)).size !== outcomes.length) {
         return reply.code(400).send({ error: '迁移包中的需求回看记录无效' });
       }
@@ -312,8 +315,9 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
         for (const outcome of outcomes) {
           const mapped = reqMap.get(String(outcome.requirementId))!;
           app.db.prepare(`INSERT INTO requirement_outcomes(requirement_id,revision,expectation,observe_on,
-            actual,evidence_url,decision,time_zone,updated_at,updated_by) VALUES (?,1,?,?,?,?,?,?,?,?)`).run(mapped,
-            outcome.expectation, outcome.observeOn, outcome.actual, outcome.evidenceUrl, outcome.decision, zoneOf(outcome), now, actor);
+            actual,evidence_url,decision,time_zone,updated_at,updated_by,round) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(mapped,outcome.revision ?? 1,
+            outcome.expectation, outcome.observeOn, outcome.actual, outcome.evidenceUrl, outcome.decision, zoneOf(outcome), outcome.recordedAt ?? now, outcome.recordedBy ?? actor,outcome.round ?? 1);
+          importRounds(app.db,mapped,outcome);
         }
 
         const pageMap = new Map<string, string>();

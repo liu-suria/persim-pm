@@ -1,3 +1,6 @@
+import { resolveReviewActor } from '../review/auth.js';
+import { localDate } from '../projects/time-zone.js';
+import { nowIso } from '../../utils/ids.js';
 import { projectScopeSql } from '../auth/project-scope.js';
 import { getOpenDevIssueStatuses } from '../project-config/dictionaries.js';
 import type { FastifyInstance } from 'fastify';
@@ -208,7 +211,31 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
       createdAt: row.created_at
     }));
 
+    const observationItems: TodoItem[] = [];
+    if (!request.workbenchRole || ['admin', 'pm'].includes(request.workbenchRole)) {
+      const now = nowIso();
+      const dates = new Map<string,string>();
+      const scopes = new Map<string, Set<string> | null>();
+      const rows = app.db.prepare(`SELECT r.id,r.title,r.priority,p.id AS project,p.name,o.*
+        FROM requirement_outcomes o JOIN requirements r ON r.id=o.requirement_id JOIN projects p ON p.id=r.project_id
+        WHERE p.deleted_at IS NULL AND r.deleted_at IS NULL AND o.decision IS NULL${projectFilterSql}`).all(...projectParams);
+      for (const row of rows) {
+        const project = String(row.project), requirement = String(row.id), zone = String(row.time_zone);
+        const today = dates.get(zone) ?? localDate(zone, now);
+        dates.set(zone, today);
+        if (String(row.observe_on) > today) continue;
+        if (!scopes.has(project)) scopes.set(project, resolveReviewActor(app.db, request, project).allowedRequirementIds);
+        const allowed = scopes.get(project);
+        if (allowed && !allowed.has(requirement)) continue;
+        observationItems.push({ id: 'outcome:' + requirement + ':' + row.round, kind: 'outcome_review',
+          projectId: project, projectName: String(row.name), title: String(row.title),
+          subtitle: `第 ${row.round} 轮 · ${row.observe_on}（${zone}） · ${row.expectation}`,
+          targetTab: 'requirements', targetId: requirement, requirementId: requirement,
+          priority: String(row.priority), createdAt: String(row.updated_at) });
+      }
+    }
     const items: TodoItem[] = [
+      ...observationItems,
       ...workOrderReviewItems,
       ...workOrderScopeItems,
       ...openAnnotationItems,
@@ -223,7 +250,8 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
     const openDevIssues = devIssueRows[0]?.total ?? 0;
     return {
       summary: {
-        total: workOrderReviewItems.length + workOrderScopeItems.length + openAnnotations + openDevIssues,
+        outcomeReviews: observationItems.length,
+        total: observationItems.length + workOrderReviewItems.length + workOrderScopeItems.length + openAnnotations + openDevIssues,
         workOrderReview: workOrderReviewItems.length,
         workOrderScope: workOrderScopeItems.length,
         openAnnotations,

@@ -1596,6 +1596,24 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         db.exec("ALTER TABLE requirement_outcomes ADD COLUMN time_zone TEXT NOT NULL DEFAULT 'UTC'");
       }
     }
+  },
+  {
+    version: '202611_observation_round_history',
+    apply(db) {
+      if (!hasColumn(db, 'requirement_outcomes', 'round')) {
+        db.exec('ALTER TABLE requirement_outcomes ADD COLUMN round INTEGER NOT NULL DEFAULT 1');
+      }
+      db.exec(`CREATE TABLE IF NOT EXISTS outcome_result_history (
+        requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL, round INTEGER NOT NULL, expectation TEXT NOT NULL, observe_on TEXT NOT NULL,
+        time_zone TEXT NOT NULL, actual TEXT NOT NULL, evidence_url TEXT NOT NULL, decision TEXT NOT NULL,
+        recorded_at TEXT NOT NULL, recorded_by TEXT NOT NULL, PRIMARY KEY(requirement_id,revision)
+      );
+      CREATE TABLE IF NOT EXISTS imported_outcome_sources (
+        requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE, revision INTEGER NOT NULL,
+        source_id TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY(requirement_id,revision,source_id)
+      );`);
+    }
   }
 ];
 

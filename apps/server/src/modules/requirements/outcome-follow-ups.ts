@@ -32,6 +32,8 @@ export function prepareOutcomeFollowUp(db: DatabaseSync, projectId: string, requ
     if (prior.action !== action) throw new CommandError('此版回看已有后续工单，请重新加载查看');
     return { existing };
   }
+  if (db.prepare("SELECT 1 FROM imported_outcome_sources WHERE requirement_id=? AND revision=? AND status='accepted'").get(requirementId,revision))
+    throw new CommandError('此版回看已有验收的后续工单');
   if (source.revision !== revision || source.decision !== 'adjust') throw new CommandError('请核对最新回看，仅已保存的“调整”决定可创建后续工单');
   return { note: [
     `来源：需求 ${source.code} 的上线结果回看（第 ${revision} 版）`,

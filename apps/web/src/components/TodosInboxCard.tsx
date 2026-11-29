@@ -15,7 +15,7 @@ import {
 import { api, type TodoInboxItem, type TodosSummary } from '../lib/api';
 import { Button } from './ui/Button';
 
-type TodoFilter = 'all' | 'work_order_review' | 'work_order_scope' | 'annotation' | 'dev_issue' | 'review_verdict';
+type TodoFilter = 'all' | 'work_order_review' | 'work_order_scope' | 'annotation' | 'dev_issue' | 'review_verdict' | 'outcome_review';
 
 interface TodosInboxCardProps {
   projectId?: string;
@@ -67,6 +67,7 @@ const KIND_META: Record<
     dotCls: 'bg-rose-500',
     icon: MessageSquareWarning,
   },
+  outcome_review: { label: '到期需求回看', badgeCls: 'bg-amber-50 text-amber-700 border-amber-200', dotCls: 'bg-amber-500', icon: ClipboardCheck },
   dev_issue: {
     label: '待回复联调问题',
     badgeCls: 'bg-violet-50 text-violet-700 border-violet-200',
@@ -142,6 +143,7 @@ export function TodosInboxCard({
     { key: 'work_order_review', label: '待验收协作工单', count: summary.workOrderReview },
     { key: 'work_order_scope', label: '待确认范围', count: summary.workOrderScope },
     { key: 'annotation', label: '待处理评论', count: summary.annotations },
+    { key: 'outcome_review', label: '到期需求回看', count: summary.outcomeReviews ?? 0 },
     { key: 'dev_issue', label: '待回复联调问题', count: summary.devIssues },
     // Formal review verdicts were retired (v2.18.3): they no longer produce to-dos.
   ];

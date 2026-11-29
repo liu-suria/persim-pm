@@ -9,7 +9,27 @@ export interface RequirementOutcome {
   decision: OutcomeDecision | null;
 }
 
+export interface PastOutcomeResult extends RequirementOutcome {
+  round: number;
+  timeZone: string;
+  recordedAt: string;
+  recordedBy: string;
+}
+
+export interface OutcomeOrderSource {
+  revision: number;
+  sourceId: string;
+  title: string;
+  status: string;
+}
+
 export interface RequirementOutcomeResponse {
+  round: number;
+  history: PastOutcomeResult[];
+  importedSources: OutcomeOrderSource[];
+  canStartNext: boolean;
+  projectTimeZone: string;
+  projectToday: string;
   outcome: RequirementOutcome | null;
   today: string;
   followUps: { revision: number; workOrderId: string; title: string }[];
@@ -19,6 +39,6 @@ export interface RequirementOutcomeResponse {
 }
 
 export type RequirementOutcomeChange = { revision: number } & (
-  | { action: 'plan'; expectation: string; observeOn: string; expectedTimeZone?: string }
+  | { action: 'plan' | 'next'; expectation: string; observeOn: string; expectedTimeZone?: string }
   | { action: 'review'; actual: string; evidenceUrl: string; decision: OutcomeDecision }
 );

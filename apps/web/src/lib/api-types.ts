@@ -140,6 +140,7 @@ export type TodoInboxKind =
   | 'work_order_review'
   | 'work_order_scope'
   | 'annotation'
+  | 'outcome_review'
   | 'dev_issue'
   | string;
 
@@ -169,6 +170,7 @@ export interface TodosSummary {
   workOrderReview: number;
   workOrderScope: number;
   annotations: number;
+  outcomeReviews?: number;
   devIssues: number;
 }
 

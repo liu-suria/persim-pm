@@ -20,9 +20,13 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
   const [decision, setDecision] = useState<OutcomeDecision | ''>('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [newPlan, setNewPlan] = useState(false);
+  const [nextExpectation, setNextExpectation] = useState('');
+  const [nextDate, setNextDate] = useState('');
   const [reload, setReload] = useState(0);
   function apply(next: RequirementOutcomeResponse) {
     setData(next);
+    setNewPlan(false); setNextExpectation(''); setNextDate('');
     setExpectation(next.outcome?.expectation ?? '');
     setObserveOn(next.outcome?.observeOn ?? '');
     setActual(next.outcome?.actual ?? '');
@@ -54,7 +58,7 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
   const done = Boolean(record?.decision);
   const dirty = due ? actual !== (record?.actual ?? '') || evidenceUrl !== (record?.evidenceUrl ?? '') || decision !== (record?.decision ?? '')
     : expectation !== (record?.expectation ?? '') || observeOn !== (record?.observeOn ?? '');
-  useUnsavedChangesGuard('requirement-outcome:' + requirementId, dirty, '上线结果回看');
+  useUnsavedChangesGuard('requirement-outcome:' + requirementId, dirty || (newPlan && Boolean(nextExpectation || nextDate)), '上线结果回看');
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!data || (due && !decision)) return;
@@ -95,6 +99,28 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
       onCreated={(order, revision) => setData(current => current && { ...current, followUps: [
         { revision, workOrderId: order.id, title: order.title }, ...current.followUps.filter(item => item.workOrderId !== order.id)
       ] })} />}
+    {data && <p>当前为第 {data.round} 轮观察</p>}
+    {data?.canStartNext && canEdit && !dirty && (!newPlan ? <Button onClick={() => setNewPlan(true)}>开启下一轮观察</Button> :
+      <form className="space-y-2" onSubmit={async event => {
+        event.preventDefault();
+        setBusy(true);
+        try {
+          apply(await requestJson<RequirementOutcomeResponse>(url, { method: 'PUT', body: JSON.stringify({
+            action: 'next', revision: record!.revision, expectation: nextExpectation, observeOn: nextDate, expectedTimeZone: data.projectTimeZone
+          }) }));
+          setMessage('');
+        } catch (err) { setMessage(err instanceof Error ? err.message : '保存失败'); }
+        finally { setBusy(false); }
+      }}>
+        <label className="block">下一轮可检验的预期<input required maxLength={500} className={field} value={nextExpectation} onChange={e => setNextExpectation(e.target.value)} /></label>
+        <label className="block">下一轮观察日期（{data.projectTimeZone}）<input type="date" required min={data.projectToday} className={field} value={nextDate} onChange={e => setNextDate(e.target.value)} /></label>
+        <Button type="submit" disabled={busy}>保存下一轮计划</Button>
+        <Button type="button" onClick={() => setNewPlan(false)}>取消</Button>
+      </form>)}
+    {data?.history.map(item => <details key={item.revision}><summary>第 {item.round} 轮回看 · 第 {item.revision} 版</summary>
+      <p>{item.expectation} · {item.observeOn}（{item.timeZone}）</p><p>{item.actual} · {decisions[item.decision!]}</p>
+      <a href={item.evidenceUrl!} target="_blank" rel="noreferrer">历史来源证据</a><p>{item.recordedBy} · {item.recordedAt}</p></details>)}
+    {data?.importedSources.map(item => <p key={item.revision + item.sourceId}>回看第 {item.revision} 版 · 迁移来源工单 {item.title}（{item.sourceId} · {item.status}）</p>)}
     {data?.versions.map(v => <details key={v.id} className="text-xs"><summary>关联版本 {v.code} · {v.title}</summary>
       <p className="mt-2 whitespace-pre-wrap">{v.retrospective || '该版本尚未填写复盘摘要。'}</p></details>)}
     {message && <div role="alert">{message} <Button size="xs" disabled={busy} onClick={() => setReload(n => n + 1)}>重新加载已保存记录</Button></div>}

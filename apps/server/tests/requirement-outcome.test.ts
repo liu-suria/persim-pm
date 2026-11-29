@@ -140,6 +140,9 @@ test('combined workbench and review sessions cannot read or edit hidden outcomes
   assert.equal((await createFollowUp({ ...followUp, requirementId: hidden })).statusCode, 403);
   // Bring the previously created fixture plan to its observation date.
   app.db.prepare('UPDATE requirement_outcomes SET observe_on=? WHERE requirement_id=?').run(unrestricted.json().today, visible);
+  await app.inject({ method:'PUT', url:endpoint(hidden), headers:{cookie}, payload:{ ...payload, observeOn:unrestricted.json().today } });
+  const inbox = await app.inject({url:'/api/todos?projectId=' + project,headers});
+  assert.deepEqual(inbox.json().items.filter((i:{kind:string}) => i.kind === 'outcome_review').map((i:{requirementId:string}) => i.requirementId),[visible]);
   const reviewed = await app.inject({ method: 'PUT', url: endpoint(visible), headers, payload: {
     revision: 1, action: 'review', decision: 'adjust', actual: '存在缺签', evidenceUrl: 'https://example.org/check',
   } });
