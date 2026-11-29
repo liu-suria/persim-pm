@@ -1,3 +1,4 @@
+import { WORK_ORDER_DELIVERY_LABELS, type WorkOrderDeliveryKind, type WorkOrderDeliveryReport } from '@persim/shared';
 import { availableActions } from './status-machine.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { nowIso, sha256 } from '../../utils/ids.js';
@@ -65,6 +66,7 @@ export interface WorkOrderBaselineTask {
 }
 
 export interface WorkOrderScope {
+  deliveryKind?: WorkOrderDeliveryKind;
   understanding?: string;
   goal?: string;
   inScope?: string;
@@ -83,6 +85,8 @@ export interface WorkOrderOutputItem {
 }
 
 export interface WorkOrderPipeline {
+  deliveryKind: WorkOrderDeliveryKind;
+  deliveryReport?: WorkOrderDeliveryReport;
   pageBaseline?: { requirementId: string; pages: Array<{ pageId: string; label: string; lastConfirmedVersion: number }> };
   acceptanceReceipt?: AcceptanceReceiptItem[];
   lane: WorkOrderLane;
@@ -184,6 +188,29 @@ export const PROJECT_TIDY_TASK_DEFS: Array<{
   }
 ];
 
+function deliveryDefinitions(kind: WorkOrderDeliveryKind, lane: WorkOrderLane) {
+  if (lane === 'quick_fix') return QUICK_FIX_TASK_DEFS;
+  if (lane === 'project_tidy') return PROJECT_TIDY_TASK_DEFS;
+  if (kind === 'product') return DEFAULT_BASELINE_TASK_DEFS;
+  return [
+    { id: 'clarify', name: '确认交付范围', phase: 'discovery' as const, deliverable: '目标、交付物和验收标准' },
+    { id: 'report', name: WORK_ORDER_DELIVERY_LABELS[kind], phase: 'delivery' as const,
+      deliverable: kind === 'research' ? '证据、反例或局限、继续／暂缓／停止的判断' : '交付正文和可核对的证据' },
+  ];
+}
+
+export function selectDeliveryKind(pipeline: WorkOrderPipeline, kind: unknown) {
+  if (kind === undefined || kind === pipeline.deliveryKind) return;
+  if (typeof kind !== 'string' || !Object.hasOwn(WORK_ORDER_DELIVERY_LABELS, kind)) throw new CommandError('未知交付物类型', 400);
+  if (pipeline.scopeConfirmed || pipeline.lane === 'quick_fix' || pipeline.lane === 'project_tidy') throw new CommandError('当前工单已锁定交付范围');
+  pipeline.deliveryKind = kind as WorkOrderDeliveryKind;
+  pipeline.tasks = deliveryDefinitions(pipeline.deliveryKind, pipeline.lane).map(def => ({ ...def, status: 'pending' }));
+}
+
+export function standaloneGuidance(pipeline: WorkOrderPipeline) {
+  return `与负责人确认${WORK_ORDER_DELIVERY_LABELS[pipeline.deliveryKind]}的范围和验收标准。关联需求和页面仅供查阅。在 submit_work_order 的 deliveryReport 中填写 content 正文、evidence 证据${pipeline.deliveryKind === 'research' ? '、counterEvidence 反例或证据局限，以及 decision（continue、pause 或 stop）' : ''}，提交后由负责人核对本次报告。`;
+}
+
 export function normalizeWorkOrderLane(workflowType?: string | null): WorkOrderLane {
   const wf = String(workflowType ?? '').trim().toLowerCase();
   if (wf === 'quick_fix' || wf === 'quickfix' || wf === 'hotfix') return 'quick_fix';
@@ -211,12 +238,8 @@ export function buildDefaultPipeline(
           )
             ? parsed.lane
             : lane;
-        const activeDefs =
-          effectiveLane === 'quick_fix'
-            ? QUICK_FIX_TASK_DEFS
-            : effectiveLane === 'project_tidy'
-              ? PROJECT_TIDY_TASK_DEFS
-              : DEFAULT_BASELINE_TASK_DEFS;
+        const deliveryKind = parsed.deliveryKind && Object.hasOwn(WORK_ORDER_DELIVERY_LABELS, parsed.deliveryKind) ? parsed.deliveryKind : 'product';
+        const activeDefs = deliveryDefinitions(deliveryKind, effectiveLane);
         const tasks: WorkOrderBaselineTask[] = activeDefs.map(def => {
           const match = parsed.tasks?.find(t => t.id === def.id);
           const taskStatus: WorkOrderTaskStatus =
@@ -254,6 +277,8 @@ export function buildDefaultPipeline(
           phase = 'review';
         }
         return {
+          deliveryKind,
+          ...(parsed.deliveryReport ? { deliveryReport: parsed.deliveryReport } : {}),
           pageBaseline: parsed.pageBaseline,
           lane: effectiveLane,
           phase,
@@ -295,6 +320,7 @@ export function buildDefaultPipeline(
       };
     });
     return {
+      deliveryKind: 'product',
       lane: 'quick_fix',
       phase,
       scopeConfirmed: true,
@@ -353,6 +379,7 @@ export function buildDefaultPipeline(
   });
 
   return {
+    deliveryKind: 'product',
     lane,
     phase,
     scopeConfirmed,
@@ -506,7 +533,7 @@ export function ensureWorkOrderPipeline(
     row.status
   );
   // Capture before the scope decision is persisted (both the REST and product command use this helper).
-  if (row.requirement_id && (!built.scopeConfirmed || built.pageBaseline?.requirementId !== row.requirement_id)) {
+  if (built.deliveryKind === 'product' && row.requirement_id && (!built.scopeConfirmed || built.pageBaseline?.requirementId !== row.requirement_id)) {
     built.pageBaseline = scopePageBaseline(db, row.project_id, row.requirement_id);
   }
   const serialized = JSON.stringify(built);
@@ -540,6 +567,7 @@ export function recordWorkOrderOutput(
   if (!row) throw new CommandError('工单不存在', 404);
   assertOutputProject(db, row.project_id, output);
   const pipeline = ensureWorkOrderPipeline(db, row);
+  if (pipeline.deliveryKind !== 'product') throw new CommandError('此工单的交付物是报告，关联需求和页面仅供查阅');
   const existingIdx = pipeline.outputs.findIndex(
     o => o.type === output.type && o.id === output.id
   );
@@ -744,6 +772,10 @@ export function openAnnotationsBlockingAccept(
 
 export function acceptanceScope(db: DatabaseSync, wo: WorkOrderRow) {
   const pipeline = ensureWorkOrderPipeline(db, wo);
+  if (pipeline.deliveryKind !== 'product') return {
+    targets: [], deliveryKind: pipeline.deliveryKind, deliveryReport: pipeline.deliveryReport,
+    revision: sha256(JSON.stringify([wo.id, pipeline.deliveryKind, pipeline.deliveryReport, wo.submission_json])),
+  };
   const pages = new Set<string>(wo.page_id ? [wo.page_id] : []);
   const prds = new Set<string>();
   for (const output of pipeline.outputs) {

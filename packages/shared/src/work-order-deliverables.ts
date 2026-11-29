@@ -1,0 +1,25 @@
+export const WORK_ORDER_DELIVERY_LABELS = {
+  product: '产品交付', research: '研究结论', release_notes: '发布说明', acceptance_report: '验收报告'
+} as const;
+
+export type WorkOrderDeliveryKind = keyof typeof WORK_ORDER_DELIVERY_LABELS;
+
+export interface WorkOrderDeliveryReport {
+  content: string;
+  evidence: string;
+  counterEvidence?: string;
+  decision?: 'continue' | 'pause' | 'stop';
+}
+
+export function proposeWorkOrderDelivery(goal: string, workflowType = ''): WorkOrderDeliveryKind {
+  if (['quick_fix', 'quickfix', 'hotfix', 'project_tidy', 'project-tidy', 'tidy'].includes(workflowType)) return 'product';
+  const objective = goal.split(/\r?\n[ \t]*【/u, 1)[0] ?? '';
+  if (/发布说明|发版说明|release notes/i.test(objective)) return 'release_notes';
+  if (/验收报告|验收结论|acceptance report/i.test(objective)) return 'acceptance_report';
+  if (workflowType === 'research' || /(?:查清|调查|弄清|了解|验证|找出).{0,40}(?:为什么|为何|原因|是否)|用户研究|用户调研|访谈|调研|研究结论|探索假设|机会评估|研究.{0,20}(用户|可行性|需求|原因|是否)|research/i.test(objective)) return 'research';
+  return 'product';
+}
+
+export function deliveryRuleScene(kind: WorkOrderDeliveryKind) {
+  return ({ research: 'discovery', release_notes: 'release', acceptance_report: 'review', product: null } as const)[kind];
+}

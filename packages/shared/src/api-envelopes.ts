@@ -933,6 +933,7 @@ export interface WorkOrderTaskRecord {
 }
 
 export interface WorkOrderScopeRecord {
+  deliveryKind?: import('./work-order-deliverables.js').WorkOrderDeliveryKind;
   understanding?: string;
   goal?: string;
   inScope?: string;
@@ -951,6 +952,8 @@ export interface WorkOrderOutputRecord {
 }
 
 export interface WorkOrderPipelineRecord {
+  deliveryKind: import('./work-order-deliverables.js').WorkOrderDeliveryKind;
+  deliveryReport?: import('./work-order-deliverables.js').WorkOrderDeliveryReport;
   acceptanceReceipt?: AcceptanceReceiptItem[];
   lane: WorkOrderLaneKey;
   phase: WorkOrderPhaseKey;

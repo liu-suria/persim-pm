@@ -37,6 +37,7 @@ export const PRODUCT_TOOLS = [
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
+        deliveryKind: { type: 'string', enum: ['product','research','release_notes','acceptance_report'] },
         ownerConfirmation: { type: 'string', description: 'Verbatim answer approving this scope for production.' },
         understanding: { type: 'string' },
         goal: { type: 'string' },
@@ -252,6 +253,10 @@ export const PRODUCT_TOOLS = [
       properties: {
         workOrderId: { type: 'string' },
         summary: { type: 'string' },
+        deliveryReport: { type: 'object', properties: {
+          content: { type: 'string' }, evidence: { type: 'string' }, counterEvidence: { type: 'string' },
+          decision: { type: 'string', enum: ['continue','pause','stop'] }
+        }, required: ['content','evidence'] },
         visibleChanges: { type: 'string' },
         alignedSiblings: { type: 'string' },
         pendingDecisions: { type: 'string' },

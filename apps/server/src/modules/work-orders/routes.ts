@@ -1,3 +1,4 @@
+import { proposeWorkOrderDelivery, type WorkOrderDeliveryReport } from '@persim/shared';
 import { isTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review/target-scope.js';
 import { workOrderInScope } from '../dev-collab/content-scope.js';
@@ -30,6 +31,7 @@ import {
   assertOutputProject,
   foreignWorkOrderReferences,
   normalizeWorkOrderLane,
+  selectDeliveryKind,
   scopePageBaseline,
   acceptanceScope,
   buildDefaultPipeline,
@@ -282,6 +284,7 @@ export async function registerWorkOrderRoutes(
 
     assertPrimaryTargets(app.db, project.id, resolvedRequirementId, body.pageId ?? null);
     const pipeline = buildDefaultPipeline('open', workflowType);
+    selectDeliveryKind(pipeline, proposeWorkOrderDelivery(goal || title, workflowType));
     if (resolvedRequirementId && pipeline.scopeConfirmed) pipeline.pageBaseline = scopePageBaseline(app.db, project.id, resolvedRequirementId);
     if (goal) {
       pipeline.scope.goal = goal;
@@ -422,6 +425,7 @@ export async function registerWorkOrderRoutes(
       acceptWithOpenAnnotations?: boolean;
       title?: string;
       goal?: string;
+      deliveryReport?: WorkOrderDeliveryReport;
       summary?: string;
       brief?: string;
       workflowType?: string;
@@ -461,7 +465,7 @@ export async function registerWorkOrderRoutes(
     if (command === 'submit') {
       if (existing.status === 'awaiting_review') {
         // Replay before applying editable fields again (e.g. the original pre-submission brief).
-        return submitOrder(app.db, existing, { summary: body.summary ?? body.note }, workbenchActor(request), 'pm', access);
+        return submitOrder(app.db, existing, { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport }, workbenchActor(request), 'pm', access);
       }
       const blocked = actionBlock(existing.status, 'submit', ensureWorkOrderPipeline(app.db, existing));
       if (blocked) throw new CommandError(blocked);
@@ -569,6 +573,8 @@ export async function registerWorkOrderRoutes(
     const laneChanged = Boolean(body.workflowType?.trim()) && normalizeWorkOrderLane(body.workflowType) !== normalizeWorkOrderLane(existing.workflow_type);
     if (body.pipeline || laneChanged || (!command && body.status !== undefined)) {
       let currentPipeline = ensureWorkOrderPipeline(app.db, existing);
+      if (currentPipeline.deliveryKind !== 'product' && REVIEWABLE_WORK_ORDER_STATUSES.has(existing.status) && body.pipeline)
+        throw new CommandError('工单已提交验收，请先申请返工');
       if (laneChanged) {
         if (existing.status !== 'open' || nextStatus !== 'open' || body.pipeline || command ||
             (currentPipeline.scopeConfirmed && currentPipeline.lane !== 'quick_fix') ||
@@ -578,12 +584,20 @@ export async function registerWorkOrderRoutes(
         currentPipeline = { ...buildDefaultPipeline(nextStatus, body.workflowType),
           scope: currentPipeline.scope, outputs: currentPipeline.outputs, pageBaseline: currentPipeline.pageBaseline };
       }
+      if (body.pipeline && ('deliveryReport' in body.pipeline || 'deliveryKind' in body.pipeline || body.pipeline.scope?.deliveryKind !== undefined)) {
+        if ((body.pipeline.deliveryKind !== undefined && body.pipeline.deliveryKind !== currentPipeline.deliveryKind) ||
+          JSON.stringify(body.pipeline.deliveryReport) !== JSON.stringify(currentPipeline.deliveryReport) ||
+          (body.pipeline.scope?.deliveryKind !== undefined && body.pipeline.scope.deliveryKind !== currentPipeline.scope.deliveryKind))
+          throw new CommandError('请通过范围确认选择交付物，通过提交验收保存报告', 400);
+      }
       if (body.pipeline?.outputs) {
         for (const output of body.pipeline.outputs) assertOutputProject(app.db, existing.project_id, output);
       }
       const merged: WorkOrderPipeline = {
         ...currentPipeline,
         ...(body.pipeline ?? {}),
+        deliveryKind: currentPipeline.deliveryKind,
+        deliveryReport: currentPipeline.deliveryReport,
         lane: currentPipeline.lane,
         // Approval flags are strictly server-owned and may only change via the scope-confirmation action
         scopeConfirmed: currentPipeline.scopeConfirmed,
@@ -609,7 +623,7 @@ export async function registerWorkOrderRoutes(
     const actor = workbenchActor(request);
     if (command) {
       const order = readOrder(app.db, existing.id);
-      if (command === 'submit') return submitOrder(app.db, order, { summary: body.summary ?? body.note }, actor, 'pm', access);
+      if (command === 'submit') return submitOrder(app.db, order, { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport }, actor, 'pm', access);
       if (command === 'accept') return acceptOrder(app.db, order, actor, body, access);
       return returnOrder(app.db, order, actor, body.note?.trim() ?? '', access);
     }
@@ -639,6 +653,7 @@ export async function registerWorkOrderRoutes(
       acceptWithOpenAnnotations?: boolean;
       taskId?: string;
       status?: WorkOrderTaskStatus;
+      deliveryReport?: WorkOrderDeliveryReport;
       summary?: string;
       evidence?: string;
       scope?: Partial<WorkOrderScope>;
@@ -658,8 +673,9 @@ export async function registerWorkOrderRoutes(
     const actor = workbenchActor(request, body.actor);
     if (body.action === 'accept') return acceptOrder(app.db, existing, actor, body, access);
     if (body.action === 'submit_review') return submitOrder(app.db, existing,
-      { summary: body.summary ?? body.note }, actor, 'pm', access);
+      { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport }, actor, 'pm', access);
     if (body.action === 'rework') return returnOrder(app.db, existing, actor, body.note?.trim() ?? '', access);
+    if (REVIEWABLE_WORK_ORDER_STATUSES.has(existing.status)) throw new CommandError('工单已提交验收，请先申请返工');
     const stageBlocked = transitionError(existing.status, 'progress');
     if (stageBlocked) {
       return reply.code(409).send({ error: stageBlocked });
@@ -669,6 +685,7 @@ export async function registerWorkOrderRoutes(
     let commentText = '';
 
     if (body.action === 'confirm_scope' || body.action === 'authorize_delivery') {
+      selectDeliveryKind(pipeline, body.scope?.deliveryKind);
       if (body.scope) {
         pipeline.scope = { ...pipeline.scope, ...body.scope };
       }
@@ -689,7 +706,7 @@ export async function registerWorkOrderRoutes(
       }
       commentText =
         body.note?.trim() ||
-        '【阶段确认】已确认本阶段目标范围与业务规则，授权进入「② 制作完善（原型与唯一 PRD）」阶段。';
+        '【阶段确认】已确认本阶段目标范围、交付物与验收标准。';
     } else if (
       body.action === 'toggle_task' ||
       body.action === 'start_task' ||
@@ -958,6 +975,8 @@ export async function registerWorkOrderRoutes(
 
     const selection = body.removePageIds ?? body.keepPageIds;
     const hasSelection = body.removePageIds !== undefined || body.keepPageIds !== undefined;
+    if (hasSelection && ensureWorkOrderPipeline(app.db, existing).deliveryKind !== 'product')
+      throw new CommandError('报告工单的参考页面不能通过范围调整废弃');
     if (hasSelection && (!Array.isArray(selection) || selection.some(id => typeof id !== 'string' || !id.trim()) ||
       !body.scopeRevision || (body.removePageIds !== undefined && body.keepPageIds !== undefined))) {
       return reply.code(400).send({ error: '调整页面须提供 scopeRevision，并且只传 removePageIds 或 keepPageIds 之一' });
@@ -1126,7 +1145,7 @@ export async function registerWorkOrderRoutes(
         title: wo.title,
         previousStatus: wo.status,
         status: 'accepted' as const,
-        confirmedMilestonesCount: acceptOrder(app.db, wo, actor, { ...body, note }, access, { scope: scopes[i], confirmed }).confirmedMilestonesCount
+        confirmedMilestonesCount: acceptOrder(app.db, wo, actor, { ...body, note, revision: body.revisions?.[wo.id] }, access, { scope: scopes[i], confirmed }).confirmedMilestonesCount
       }));
       return { ok: true, acceptedCount: results.length, results } satisfies WorkOrderBatchAcceptResponse;
     })

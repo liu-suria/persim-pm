@@ -11,6 +11,7 @@ import { activeReviewProject } from '../auth/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { withPageFileTransaction, type StagePageFiles } from '../drafts/page-files.js';
+import { ensureWorkOrderPipeline, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import { CommandError } from '../work-orders/work-order-commands.js';
 import { resolveReviewActor } from '../review/auth.js';
 import { DraftError } from '../drafts/draft-error.js';
@@ -162,6 +163,11 @@ export function executeProductTool(
     return toolResult({ error: violation }, true);
   }
 
+  if (typeof args.workOrderId === 'string' && ['create_or_update_requirement', 'create_or_update_page', 'save_prd_draft',
+    'save_page_draft', 'link_requirement_context_pages', 'upsert_page_flow_rules'].includes(name)) {
+    const order = db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow | undefined;
+    if (order && ensureWorkOrderPipeline(db, order).deliveryKind !== 'product') return toolResult({ error: '此工单交付独立报告，关联页面与需求仅供查阅' }, true);
+  }
   switch (name) {
     case 'get_working_draft':
       return handleGetWorkingDraft(ctx, args);

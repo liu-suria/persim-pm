@@ -6,7 +6,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterCommit, runTransaction } from '../../db/connection.js';
 import { dispatchOutboundWebhookEvent } from '../system/webhooks-and-updates.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { AcceptanceReceiptItem, HumanDeliveryCard, SubmissionReceipt, WorkOrderAction } from '@persim/shared';
+import type { WorkOrderDeliveryKind, WorkOrderDeliveryReport, AcceptanceReceiptItem, HumanDeliveryCard, SubmissionReceipt, WorkOrderAction } from '@persim/shared';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { logAudit } from '../../utils/crypto.js';
 import { notifyWorkOrder } from './assignee-notification.js';
@@ -65,6 +65,7 @@ export function assertAcceptanceAccess(db: DatabaseSync, wo: WorkOrderRow, acces
   assertOrderAccess(db, wo, access);
   if (access.canViewPrd === false) {
     const pipeline = ensureWorkOrderPipeline(db, wo);
+    if (pipeline.deliveryKind !== 'product') return;
     if (pipeline.outputs.some(o => o.type === 'prd' || o.type === 'requirement') ||
         (!pipeline.outputs.length && !wo.page_id && wo.requirement_id) ||
         pipeline.acceptanceReceipt?.some(r => r.entityType === 'requirement_prd')) {
@@ -89,6 +90,24 @@ export function assertSiblingCheckAccess(db: DatabaseSync, orderId: string, acce
   }
 }
 
+function readReport(kind: WorkOrderDeliveryKind, input: unknown): WorkOrderDeliveryReport | undefined {
+  if (kind === 'product') {
+    if (input != null) throw new CommandError('当前范围未选择独立报告', 400);
+    return;
+  }
+  const data = (input ?? {}) as Partial<WorkOrderDeliveryReport>;
+  const required = (value: unknown, field: string) => {
+    if (typeof value !== 'string' || !value.trim()) throw new CommandError('请填写' + field, 400);
+    return value;
+  };
+  const content = required(data.content, '交付正文');
+  const evidence = required(data.evidence, '可核对的证据');
+  if (kind !== 'research') return { content, evidence };
+  const counterEvidence = required(data.counterEvidence, '反例或证据局限');
+  if (data.decision !== 'continue' && data.decision !== 'pause' && data.decision !== 'stop') throw new CommandError('请选择继续、暂缓或停止', 400);
+  return { content, evidence, counterEvidence, decision: data.decision };
+}
+
 // Callers hold a write transaction from the initial order read through the receipt and audit writes.
 export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Record<string, unknown>, actor: string, role: 'pm' | 'ai', access: OrderAccess) {
   assertOrderAccess(db, existing, access);
@@ -101,8 +120,10 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
   const pendingDecisions =
     typeof args.pendingDecisions === 'string' ? args.pendingDecisions.trim() : '';
 
+  const currentPipeline = ensureWorkOrderPipeline(db, existing);
+  const report = readReport(currentPipeline.deliveryKind, args.deliveryReport);
   const fingerprint = sha256(JSON.stringify([actor, summary, visibleChanges, alignedSiblings, pendingDecisions,
-    args.siblingChecks ?? [], args.allowPageDrop === true]));
+    args.siblingChecks ?? [], args.allowPageDrop === true, ...(report ? [report] : [])]));
   if (existing.status === 'awaiting_review' && existing.submission_json) {
     const saved = JSON.parse(existing.submission_json) as {
       fingerprint: string; receipt: SubmissionReceipt; pageDropWarning?: PageDropWarning
@@ -112,10 +133,12 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
         ...(!access.allowedRequirementIds && saved.pageDropWarning ? { pageDropWarning: saved.pageDropWarning } : {}) };
     }
   }
-  const currentPipeline = assertAction(db, existing, 'submit');
+  assertAction(db, existing, 'submit');
+  if (report) currentPipeline.deliveryReport = report;
   const ts = nowIso();
-  const humanCard: HumanDeliveryCard | null =
-    visibleChanges || alignedSiblings || summary
+  const humanCard: HumanDeliveryCard | null = report ? {
+    visibleChanges: report.content, alignedSiblings: report.evidence, submittedBy: actor, submittedAt: ts,
+  } : visibleChanges || alignedSiblings || summary
       ? {
           visibleChanges: visibleChanges || summary || '已完成本期原型与文档交付更新',
           alignedSiblings: alignedSiblings || '已核对当前关联页面与基础状态',
@@ -137,8 +160,10 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
     );
   }
 
-  const effectiveSummary =
-    summary ||
+  const effectiveSummary = report
+    ? [summary, report.content, '证据：' + report.evidence, report.counterEvidence && '反例或局限：' + report.counterEvidence,
+      report.decision && '判断：' + ({ continue: '继续', pause: '暂缓', stop: '停止' } as const)[report.decision]].filter(Boolean).join('\n')
+    : summary ||
     (humanCard
       ? `用户可见变化：${humanCard.visibleChanges}｜连带核对：${humanCard.alignedSiblings}${
           humanCard.pendingDecisions ? `｜待拍板：${humanCard.pendingDecisions}` : ''
@@ -173,11 +198,11 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
     action: role === 'ai' ? 'mcp.submit_work_order' : 'work_order.stage.submit_review',
     entityType: 'work_order',
     entityId: existing.id,
-    payload: { summary }
+    payload: { summary, ...(report ? { deliveryKind: currentPipeline.deliveryKind, deliveryReport: report } : {}) }
   });
 
   let pageDropWarning: PageDropWarning | undefined;
-  if (existing.requirement_id) {
+  if (!report && existing.requirement_id) {
     const activePages = db
       .prepare('SELECT id, confirmed_version FROM pages WHERE requirement_id = ? AND deleted_at IS NULL')
       .all(existing.requirement_id) as Array<{ id: string; confirmed_version: number }>;
@@ -234,6 +259,7 @@ export function returnOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, n
     heading: '返工修改清单（基于 4D 画布批注）', note, timestamp: ts
   }) : '';
   const brief = [wo.brief.trimEnd(), checklist].filter(Boolean).join('\n\n---\n\n');
+  delete pipeline.deliveryReport;
   pipeline.phase = 'delivery';
   pipeline.scopeConfirmed = pipeline.deliveryAuthorized = true;
   const firstDelivery = pipeline.tasks.find(t => t.phase === 'delivery');
@@ -263,6 +289,7 @@ export function reopenOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, r
   const previous = assertAction(db, wo, 'reopen');
   const pipeline = wo.status === 'closed' ? buildDefaultPipeline('in_progress', wo.workflow_type, savedPipeline) : previous;
   const ts = nowIso();
+  delete pipeline.deliveryReport;
   pipeline.phase = pipeline.scopeConfirmed ? 'delivery' : 'discovery';
   const first = pipeline.tasks.find(t => t.phase === pipeline.phase && t.status !== 'completed')
     ?? pipeline.tasks.find(t => t.phase === pipeline.phase);
@@ -290,6 +317,7 @@ export function prepareAcceptance(db: DatabaseSync, wo: WorkOrderRow, options: A
   const blocked = openAnnotationsBlockingAccept(db, wo, options.acceptWithOpenAnnotations);
   if (blocked) throw new CommandError(blocked, 409, 'open_annotations');
   const scope = acceptanceScope(db, wo);
+  if (scope.deliveryKind && !scope.deliveryReport) throw new CommandError('独立交付报告尚未提交');
   if (options.revision !== undefined && options.revision !== scope.revision)
     throw new CommandError('交付内容已变更，请重新核对后验收');
   return scope;
@@ -301,6 +329,7 @@ export function acceptOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, o
   if (wo.status === 'accepted') assertAcceptanceAccess(db, wo, access);
   else {
     const scope = batch?.scope ?? prepareAcceptance(db, wo, options, access);
+    if (scope.deliveryReport && !options.revision) throw new CommandError('请先核对本次报告，再提交验收版本');
     milestones = applyAcceptance(db, wo, scope, actor, options.note ?? '', options.confirmMilestones !== false, batch?.confirmed ?? new Set());
   }
   return { workOrder: mapOrderForReader(readOrder(db, wo.id), access), confirmedMilestones: milestones, confirmedMilestonesCount: milestones.length };
@@ -371,7 +400,7 @@ function applyAcceptance(
     ...parseIds(wo.linked_page_ids_json),
     ...scope.targets.filter((t) => t.type === 'page_html').map((t) => t.id)
   ])];
-  if (logRequirementIds.length || logPageIds.length) {
+  if (pipeline.deliveryKind === 'product' && (logRequirementIds.length || logPageIds.length)) {
     upsertProjectReleaseLog(db, {
       projectId: wo.project_id,
       title: wo.title,
@@ -387,7 +416,7 @@ function applyAcceptance(
     action: 'work_order.accepted',
     entityType: 'work_order',
     entityId: wo.id,
-    payload: { note, targets: scope.targets, confirmedMilestonesCount: milestones.length }
+    payload: { note, ...(scope.deliveryReport ? { deliveryKind: pipeline.deliveryKind, deliveryReport: scope.deliveryReport, revision: scope.revision } : {}), targets: scope.targets, confirmedMilestonesCount: milestones.length }
   });
   timeline(db, wo.id, actor, note || '工单交付物已验收', ts);
   notifyWorkOrder(db, {

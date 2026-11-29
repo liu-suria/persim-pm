@@ -1,3 +1,4 @@
+import { deliveryRuleScene } from '@persim/shared';
 import { TASK_RULE_SCENES, resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import { readProjectRules, coveredByGuard, projectGuardHints } from '../knowledge/task-rules.js';
 import { listProjectSpecs } from '../../db/project-specs.js';
@@ -16,7 +17,7 @@ import { loadProjectDictionaries } from '../project-config/dictionaries.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../templates/design-system.js';
 import { buildUiLibraryPromptBlock, formatPageLibraryUsage, pageLibraryUsage, projectUiLibraries, workOrderEndpointIds } from '../ui-library/agent-guide.js';
 import { loadProjectEndpointStyleKits } from '../templates/endpoint-style-kits.js';
-import { describePipelineProgress, ensureWorkOrderPipeline, type WorkOrderPhase, type WorkOrderPipeline, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
+import { standaloneGuidance, describePipelineProgress, ensureWorkOrderPipeline, type WorkOrderPhase, type WorkOrderPipeline, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import { VALID_PROMPT_ROLES, type PromptRole, type PromptTemplateRow } from './prompt-model.js';
 
 export const editDraftGuidance = '关联清单供核对，范围外变更需另行授权。修改已有草稿前调用 get_working_draft，基于返回正文编辑，并在保存时传入 expectedRevision 和本次 workOrderId。遇到 409 请重读、合并并重新核对。';
@@ -161,10 +162,11 @@ export interface SelectedContextKnowledgeRules {
  */
 export function resolveTargetPromptRoles(
   wo: Pick<WorkOrderRow, 'workflow_type' | 'status'>,
-  pipeline: Pick<WorkOrderPipeline, 'phase' | 'lane'>,
+  pipeline: Pick<WorkOrderPipeline, 'phase' | 'lane'> & Partial<Pick<WorkOrderPipeline, 'deliveryKind'>>,
   openAnnotationCount = 0,
   quickSpec = false
 ): PromptRole[] {
+  if (pipeline.deliveryKind && pipeline.deliveryKind !== 'product') return pipeline.deliveryKind === 'research' ? ['research'] : [];
   const targetRoles = new Set<PromptRole>();
   const wf = String(wo.workflow_type ?? '').trim().toLowerCase();
 
@@ -337,7 +339,7 @@ export function assembleWorkOrderBrief(
     projectId: wo.project_id,
     workflowType: wo.workflow_type,
     phase: pipeline.phase,
-    scene: wo.task_stage,
+    scene: wo.task_stage ?? deliveryRuleScene(pipeline.deliveryKind),
     taskId: progress.currentTask?.id,
     goal: wo.goal || wo.title,
     maxFullRules: 16
@@ -431,6 +433,21 @@ export function assembleWorkOrderBrief(
     '交付时列出产物、逐项核验的证据、未验证项和需要负责人决定的问题。',
     '接入工作台时按实时权限读取进度和保存。仅能对话时，直接输出可审阅的交付物与核验步骤，标明哪些动作仍待在平台执行。',
   ].filter(Boolean).join('\n');
+  if (pipeline.deliveryKind !== 'product') {
+    const origin = resolveWorkbenchOrigin(db, options?.origin);
+    const relayPrompt = [untrustedPolicy, contract, standaloneGuidance(pipeline),
+      `MCP: ${origin}/mcp · get_work_order_relay(workOrderId="${wo.id}")`,
+      '范围确认用 confirm_work_order_scope 记录负责人原话，提交后凭本次报告 revision 验收。'].join('\n');
+    const fullBrief = [relayPrompt, untrustedMaterial(wo.title),
+      options?.access?.canViewPrd !== false && wo.brief && untrustedMaterial(wo.brief),
+      pipeline.deliveryReport && untrustedMaterial(JSON.stringify(pipeline.deliveryReport)),
+      ...selectedRules.offlineRules.map(rule => `- **${rule.title}** (${rule.id})\n${rule.content}`)].filter(Boolean).join('\n\n');
+    return { workOrderId: wo.id, projectId: wo.project_id, fullBrief, relayPrompt, brief: relayPrompt,
+      metadata: { matchedPromptSlugs: [], specCount: 0, endpointCount: 0, ruleCount: selectedRules.totalEnabledCount,
+        openAnnotationCount: openAnnotations.length, hasPrdDraft: false, prdConfirmedVersion: 0,
+        currentPhase: pipeline.phase, currentPhaseLabel: progress.currentPhaseLabel, currentTaskName: progress.currentTaskName,
+        nextActionLabel: progress.nextActionLabel, dialect: options?.dialect } };
+  }
   const sections: string[] = [untrustedPolicy, contract, editDraftGuidance, '范围确认工具 confirm_work_order_scope 的 ownerConfirmation 须转录负责人明确同意制作的答复。'];
 
   const woExt = wo as WorkOrderRow & {
