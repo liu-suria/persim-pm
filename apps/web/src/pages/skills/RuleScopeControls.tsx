@@ -68,7 +68,7 @@ function OverrideFields({ projectId, rule, ruleNames }: {
     } catch (error) { setMessage(String(error)); }
     finally { setSaving(false); }
   }
-  return <div className="space-y-2 text-xs">
+  return <div role="group" aria-label="项目规则覆盖" className="space-y-2 text-xs">
     {active && <>
       <p>项目当前状态：{!rule.enabled ? '全局已停用' : active.enabled ? active.content ? '使用项目正文' : '继承全局规则' : '此项目已停用'}</p>
       {rule.enabled && active.enabled && <details><summary>当前生效正文</summary><p className="whitespace-pre-wrap">{active.content ?? rule.content}</p></details>}
