@@ -413,8 +413,9 @@ export const workOrdersCollabApi = {
     return requestJson<import('@persim/shared').DelegationChoices>(`/api/projects/${encodeURIComponent(projectId)}/work-order-delegation?`+new URLSearchParams({workflowType,deliveryKind}));
   },
 
-  async workOrderAcceptanceScope(id: string) {
+  async workOrderAcceptanceScope(id: string, confirmMilestones=true) {
     return requestJson<{
+      lintErrors: Array<import('@persim/shared').DraftLintIssue & {entityId:string}>;
       briefAlignment?: import('@persim/shared').WorkOrderBriefAlignment;
       revision: string;
       goal?: string;
@@ -432,7 +433,7 @@ export const workOrdersCollabApi = {
         version: number;
         draftHash: string | null;
       }>;
-    }>(`/api/work-orders/${encodeURIComponent(id)}/acceptance-scope`);
+    }>(`/api/work-orders/${encodeURIComponent(id)}/acceptance-scope${confirmMilestones ? '' : '?confirmMilestones=false'}`);
   },
 
   async acceptWorkOrder(
@@ -440,6 +441,8 @@ export const workOrdersCollabApi = {
     options?: {
       confirmMilestones?: boolean;
       label?: string;
+      confirmLintErrors?:boolean;
+      lintExceptionReason?:string;
       note?: string;
       revision?: string;
       /** v2.7.14: accept although annotations are still open (they stay open). */

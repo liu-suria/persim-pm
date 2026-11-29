@@ -978,6 +978,7 @@ export interface RescopeWorkOrderInput {
 }
 
 export interface BatchAcceptWorkOrdersInput {
+  lintExceptionReasons?:Record<string,string>;
   revisions?: Record<string, string>;
   /** v2.7.14: accept even though annotations are still open (they stay open). */
   acceptWithOpenAnnotations?: boolean;

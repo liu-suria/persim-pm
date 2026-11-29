@@ -8,7 +8,7 @@ import type { AcceptanceReceiptItem, HumanDeliveryCard, ModelPersonaDialect } fr
 import { parseRiskFlagsJson } from '../ai-governance/model-dialects.js';
 
 export class CommandError extends Error {
-  constructor(message: string, readonly statusCode = 409, readonly code?: string) { super(message); }
+  constructor(message: string, readonly statusCode = 409, readonly code?: string, readonly details?: Record<string,unknown>) { super(message); }
 }
 
 export type WorkOrderStatus =

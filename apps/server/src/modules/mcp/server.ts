@@ -420,7 +420,7 @@ export async function registerProductMcpServer(
         } else if (!(error instanceof DraftError || error instanceof FlowError || error instanceof CommandError)) {
           throw error;
         } else {
-          result = toolResult({ status: error.statusCode, error: error.message }, true);
+          result = toolResult({ status: error.statusCode, error: error.message, ...(error instanceof CommandError ? error.details : {}) }, true);
         }
       }
       return {

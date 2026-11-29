@@ -52,8 +52,9 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
   async function previewAcceptance(ids: string[]) {
     const revisions: Record<string, string> = {};
     const lines = [];
+    const lintExceptionReasons:Record<string,string> = {};
     for (const id of ids) {
-      const scope = await api.workOrderAcceptanceScope(id);
+      const scope = await api.workOrderAcceptanceScope(id,autoConfirmOnAccept);
       revisions[id] = scope.revision;
       lines.push(workOrders.find((w) => w.id === id)?.title ?? id);
       if (scope.briefAlignment) {
@@ -77,6 +78,19 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
         );
         if (item.resourceWarning) lines.push(`    ⚠ ${item.resourceWarning}`);
       }
+      if (scope.lintErrors?.length) {
+        const findings=scope.lintErrors.map(issue=>{
+          const target=scope.targets.find(t=>t.id===issue.entityId);
+          return [target?.title ?? issue.entityId,issue.code,issue.message,issue.suggestion].filter(Boolean).join(' · ');
+        });
+        const reason=await promptAction({title:'定稿体检例外 · '+(workOrders.find(w=>w.id===id)?.title ?? id),
+          body:findings.join('\n'),placeholder:'填写负责人批准这些错误随本版定稿的理由，可取消后修正',
+          confirmLabel:'记录本单例外理由',minLength:1});
+        if (!reason?.trim()) return null;
+        if (reason.trim().length>1500) throw new Error('例外理由请控制在 1500 字以内');
+        lintExceptionReasons[id]=reason.trim();
+        lines.push('本单定稿例外 · '+reason.trim(),...findings);
+      }
       if (scope.deliveryReport) {
         if (scope.goal) lines.push('工单目标 · ' + scope.goal);
         if (scope.scope?.acceptance?.length) lines.push('验收条件', ...scope.scope.acceptance);
@@ -87,7 +101,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
         if (scope.deliveryReport.reopenCondition) lines.push('重开条件 · ' + scope.deliveryReport.reopenCondition);
       } else if (!scope.targets.length) lines.push('  本单没有关联交付物');
     }
-    return (await confirmMessage(['确认验收以下工单及交付物？', ...lines].join('\n'))) ? revisions : null;
+    return (await confirmMessage(['确认验收以下工单及交付物？', ...lines].join('\n'))) ? {revisions,lintExceptionReasons} : null;
   }
 
   const handleBatchAccept = async () => {
@@ -96,12 +110,12 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     if (targetIds.length === 0) return;
     setBatchAccepting(true);
     try {
-      const revisions = await previewAcceptance(targetIds);
-      if (!revisions) return;
+      const preview = await previewAcceptance(targetIds);
+      if (!preview) return;
       const res = await withOpenAnnotationConsent((acceptWithOpenAnnotations) =>
         api.batchAcceptWorkOrders(project.id, {
           workOrderIds: targetIds,
-          revisions,
+          ...preview,
           confirmMilestones: autoConfirmOnAccept,
           acceptWithOpenAnnotations,
         })
@@ -406,11 +420,12 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     if (!selectedOrder) return;
     setAcceptBusy(true);
     try {
-      const revisions = await previewAcceptance([selectedOrder.id]);
-      if (!revisions) return;
+      const preview = await previewAcceptance([selectedOrder.id]);
+      if (!preview) return;
       const updated = await withOpenAnnotationConsent((acceptWithOpenAnnotations) =>
         api.acceptWorkOrder(selectedOrder.id, {
-          revision: revisions[selectedOrder.id],
+          revision: preview.revisions[selectedOrder.id],
+          ...(preview.lintExceptionReasons[selectedOrder.id] ? {confirmLintErrors:true,lintExceptionReason:preview.lintExceptionReasons[selectedOrder.id]} : {}),
           confirmMilestones: autoConfirmOnAccept,
           acceptWithOpenAnnotations,
         })

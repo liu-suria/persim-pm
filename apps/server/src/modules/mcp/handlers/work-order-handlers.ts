@@ -9,8 +9,6 @@ import { deliveryRuleScene, formatStepInstruction } from '@persim/shared';
 import { selectDeliveryKind, standaloneGuidance } from '../../work-orders/work-order-pipeline.js';
 import { projectGuardHints } from '../../knowledge/task-rules.js';
 import { logAudit } from '../../../utils/crypto.js';
-import { readEditableDraft } from '../../drafts/service.js';
-import { lintPageHtmlDraft, lintPrdMarkdownDraft } from '../../drafts/lint.js';
 import { mapOrderForReader } from '../../work-orders/work-order-pipeline.js';
 import { workOrderInScope, pageInScope, specInScope } from '../../dev-collab/content-scope.js';
 import { listProjectSpecs } from '../../../db/project-specs.js';
@@ -1021,7 +1019,7 @@ export function handleSubmitWorkOrder(
   return toolResult({ ok: true, ...result });
 }
 
-export function handleAcceptWorkOrder({ db, auth, assetsRootDir }: ProductToolContext, args: Record<string, unknown>): ProductToolResult {
+export function handleAcceptWorkOrder({ db, auth }: ProductToolContext, args: Record<string, unknown>): ProductToolResult {
   if (!canAcceptWorkOrder(auth)) return toolResult({ error: '验收需要工作台用户身份，设备须由管理员或产品经理授权' }, true);
   if (typeof args.workOrderId !== 'string' || !args.workOrderId.trim()) return toolResult({ error: 'workOrderId is required' }, true);
   const id = args.workOrderId.trim();
@@ -1039,27 +1037,13 @@ export function handleAcceptWorkOrder({ db, auth, assetsRootDir }: ProductToolCo
   if (args.preview !== true && !ownerConfirmation) {
     return toolResult({ error: '请用 ownerConfirmation 转录负责人对本次版本的明确验收答复' }, true);
   }
-  if (args.preview === true || order.status !== 'accepted') {
-    const scope = prepareAcceptance(db, order, {
-      revision: args.preview === true ? undefined : String(args.revision),
-      acceptWithOpenAnnotations: args.acceptWithOpenAnnotations === true
-    }, auth);
-    const lintErrors = scope.targets.flatMap(target => {
-      if (target.action !== 'new' || args.confirmMilestones === false) return [];
-      const content = readEditableDraft(db, target.type, target.id, assetsRootDir).current?.content ?? '';
-      const opts = { db, projectId: order.project_id, entityId: target.id, readOnly: true };
-      const lint = target.type === 'requirement_prd' ? lintPrdMarkdownDraft(content, opts) :
-        lintPageHtmlDraft(content, { ...opts, endpointKind: String(db.prepare(
-          'SELECT e.kind FROM pages p JOIN endpoints e ON e.id=p.endpoint_id WHERE p.id=?').get(target.id)?.kind ?? '') });
-      return lint.issues.filter(issue => issue.severity === 'error').map(issue => ({ entityId: target.id, ...issue }));
-    });
-    if (args.preview === true) return toolResult({ ...scope, lintErrors });
-    if (lintErrors.length && args.confirmLintErrors !== true) {
-      return toolResult({ error: '交付内容存在 error，请修正或请负责人明确确认覆盖并传 confirmLintErrors=true', lintErrors }, true);
-    }
-  }
+  if (args.preview === true) return toolResult(prepareAcceptance(db,order,{
+    confirmMilestones:args.confirmMilestones!==false,acceptWithOpenAnnotations:args.acceptWithOpenAnnotations===true
+  },auth,true));
   return toolResult(acceptOrder(db, order, auth.actor, {
-    note: [args.note, '负责人验收答复：' + ownerConfirmation, '交付版本：' + args.revision, args.confirmLintErrors === true ? '负责人确认覆盖体检 error' : ''].filter(Boolean).join('\n'),
+    note: [args.note, '负责人验收答复：' + ownerConfirmation, '交付版本：' + args.revision].filter(Boolean).join('\n'),
+    confirmLintErrors:args.confirmLintErrors===true,
+    lintExceptionReason:typeof args.lintExceptionReason==='string' ? args.lintExceptionReason : undefined,
     revision: typeof args.revision === 'string' ? args.revision : undefined,
     confirmMilestones: args.confirmMilestones !== false,
     acceptWithOpenAnnotations: args.acceptWithOpenAnnotations === true

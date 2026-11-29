@@ -272,7 +272,56 @@ describe('v2.14.5 performance and merge regressions', () => {
         arguments: { workOrderId: id, revision, ownerConfirmation: '同意验收所列版本', ...args } } })).result;
     assert.ok((await accept({})).isError);
     assert.equal(app.db.prepare('SELECT status FROM work_orders WHERE id=?').get(id)?.status, 'awaiting_review');
-    assert.ok(!(await accept({ confirmLintErrors: true })).isError);
+    assert.ok((await accept({ confirmLintErrors: true })).isError);
+    assert.ok(!(await accept({ confirmLintErrors: true, lintExceptionReason:'负责人核对后同意此版先用于内部评审' })).isError);
+  });
+
+  it('binds each batch exception to its actual PRD or page findings and keeps failed batches atomic',async()=>{
+    const orderFor=async (title:string,pageId?:string)=>{
+      const id=(await ok('POST',base()+'/work-orders',{title,requirementId:req,pageId})).workOrder.id;
+      const w='/api/work-orders/'+id;
+      await ok('POST',w+'/stage-action',{action:'confirm_scope'});
+      await ok('POST',w+'/stage-action',{action:'submit_review'});
+      return {id,w};
+    };
+    const prd=await orderFor('正文检查'), html=await orderFor('原型检查',page);
+    await ok('PUT','/api/drafts/requirement_prd/'+req,{content:'# 背景\n【待核验】'});
+    await ok('PUT','/api/drafts/page_html/'+page,{content:'<main>当前预览尚未接入</main>'});
+    const preview=async(w:string)=>ok('GET',w+'/acceptance-scope');
+    const first=await preview(prd.w), second=await preview(html.w);
+    assert.ok(first.lintErrors.some((e:{code:string})=>e.code==='PRD_FORBIDDEN_META_TRACE'));
+    assert.ok(second.lintErrors.some((e:{code:string})=>e.code==='FORBIDDEN_META_PREVIEW_STUB'));
+    const mcp=await ok('POST','/mcp',{jsonrpc:'2.0',id:12,method:'tools/call',
+      params:{name:'accept_work_order',arguments:{workOrderId:html.id,preview:true}}});
+    assert.deepEqual(JSON.parse(mcp.result.content[0].text).lintErrors,second.lintErrors);
+    for (const [method,url,body] of [
+      ['POST',prd.w+'/accept',{revision:first.revision}],
+      ['POST',prd.w+'/stage-action',{action:'accept',revision:first.revision}],
+      ['PATCH',prd.w,{status:'accepted',revision:first.revision}],
+    ] as const) assert.equal((await request(method,url,body)).statusCode,409);
+    const batch=base()+'/work-orders/batch-accept';
+    const review={workOrderIds:[prd.id,html.id],revisions:{[prd.id]:first.revision,[html.id]:second.revision}};
+    assert.equal((await request('POST',batch,{...review,lintExceptionReasons:{[prd.id]:'产品负责人核准占位符'}})).statusCode,409);
+    assert.equal(app.db.prepare("SELECT count(*) n FROM work_orders WHERE status='accepted'").get()?.n,0);
+    const reasons={[prd.id]:'内部联调，负责人批准占位说明',[html.id]:'试点原型由负责人批准展示模拟数据'};
+    await ok('PUT','/api/drafts/requirement_prd/'+req,{content:'# 背景\n【待核验】新修订',expectedRevision:(await ok('GET','/api/drafts/requirement_prd/'+req)).revision});
+    assert.equal((await request('POST',batch,{...review,lintExceptionReasons:reasons})).statusCode,409);
+    review.revisions[prd.id]=(await preview(prd.w)).revision;
+    assert.equal((await ok('POST',batch,{...review,lintExceptionReasons:reasons})).acceptedCount,2);
+    for (const id of [prd.id,html.id]) {
+      const audit=app.db.prepare("SELECT payload_json FROM audit_logs WHERE action='work_order.acceptance_lint_exception' AND entity_id=?").get(id)!;
+      const data=JSON.parse(String(audit.payload_json));
+      assert.equal(data.reason,reasons[id]);assert.equal(data.revision,review.revisions[id]);assert.ok(data.findings.length);
+      const receipt=app.db.prepare("SELECT note FROM work_order_replay_receipts WHERE work_order_id=? AND kind='accept'").get(id)!;
+      assert.ok(String(receipt.note).includes(reasons[id]));
+    }
+    const reuse=await orderFor('复用原里程碑',page);
+    const reused=await preview(reuse.w);assert.deepEqual(reused.lintErrors,[]);
+    await ok('POST',reuse.w+'/accept',{revision:reused.revision});
+    const keep=await orderFor('只验收不定稿',page);
+    await ok('PUT','/api/drafts/page_html/'+page,{content:'<main>【待核验】再补一项</main>',expectedRevision:(await ok('GET','/api/drafts/page_html/'+page)).revision});
+    const kept=await ok('GET',keep.w+'/acceptance-scope?confirmMilestones=false');assert.deepEqual(kept.lintErrors,[]);
+    await ok('POST',keep.w+'/accept',{revision:kept.revision,confirmMilestones:false});
   });
 
   it('merge uses the same four-outcome receipt for session MCP and HTTP acceptance', async () => {

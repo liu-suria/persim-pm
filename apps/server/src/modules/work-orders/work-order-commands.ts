@@ -1,3 +1,4 @@
+import { lintPageHtmlDraft, lintPrdMarkdownDraft } from '../drafts/lint.js';
 import { checkCriterionAcceptance, recordCriterionSubmission } from './criterion-review.js';
 import { ensureReadyForSubmission } from './step-executions.js';
 import { recordReplayDecision, recordReplaySubmission } from './replay-receipts.js';
@@ -22,7 +23,7 @@ import {
   CommandError, foreignWorkOrderReferences, acceptanceScope, buildDefaultPipeline, ensureWorkOrderPipeline, formatAnnotationsChecklist, mapOrderForReader,
   openAnnotationsBlockingAccept, WORK_ORDER_SELECT, type AnnotationAnchorRow, type WorkOrderRow
 } from './work-order-pipeline.js';
-import { confirmMilestoneInTx } from '../drafts/service.js';
+import { confirmMilestoneInTx, readEditableDraft } from '../drafts/service.js';
 
 export { CommandError } from './work-order-pipeline.js';
 
@@ -30,7 +31,7 @@ export function commandTransaction<T>(db: DatabaseSync, reply: FastifyReply, fn:
   try {
     return runTransaction(db, fn);
   } catch (err) {
-    if (err instanceof CommandError) return reply.code(err.statusCode).send({ error: err.message, code: err.code });
+    if (err instanceof CommandError) return reply.code(err.statusCode).send({ error: err.message, code: err.code, ...err.details });
     throw err;
   }
 }
@@ -320,6 +321,8 @@ export function reopenOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, r
 }
 
 interface AcceptanceOptions {
+  confirmLintErrors?: boolean;
+  lintExceptionReason?: string;
   note?: string;
   confirmMilestones?: boolean;
   revision?: string;
@@ -333,27 +336,51 @@ export function acceptanceWithBrief(db: DatabaseSync, wo: WorkOrderRow, access: 
     ? sha256(JSON.stringify([scope.revision, alignment])) : scope.revision };
 }
 
-export function prepareAcceptance(db: DatabaseSync, wo: WorkOrderRow, options: AcceptanceOptions, access: OrderAccess) {
+export function acceptancePreview(db:DatabaseSync,wo:WorkOrderRow,access:OrderAccess,confirmMilestones=true) {
+  const scope=acceptanceWithBrief(db,wo,access);
+  const lintErrors=scope.targets.flatMap(target=>{
+    if (!confirmMilestones || target.action!=='new') return [];
+    const content=readEditableDraft(db,target.type,target.id,resolveAssetsRootDir(db.location())).current?.content ?? '';
+    const options={db,projectId:wo.project_id,entityId:target.id,readOnly:true};
+    const result=target.type==='requirement_prd' ? lintPrdMarkdownDraft(content,options)
+      : lintPageHtmlDraft(content,{...options,endpointKind:String(db.prepare(
+        'SELECT e.kind FROM pages p JOIN endpoints e ON e.id=p.endpoint_id WHERE p.id=? AND p.project_id=?').get(target.id,wo.project_id)?.kind ?? '')});
+    return result.issues.filter(issue=>issue.severity==='error').map(issue=>({entityId:target.id,entityType:target.type,...issue}));
+  });
+  return {...scope,lintErrors,deliveryRevision:scope.revision,
+    revision:lintErrors.length ? scope.revision+'.'+sha256(JSON.stringify(lintErrors)) : scope.revision};
+}
+
+export function prepareAcceptance(db: DatabaseSync, wo: WorkOrderRow, options: AcceptanceOptions, access: OrderAccess, preview=false) {
   assertAcceptanceAccess(db, wo, access);
   assertAction(db, wo, 'accept');
   const blocked = openAnnotationsBlockingAccept(db, wo, options.acceptWithOpenAnnotations);
   if (blocked) throw new CommandError(blocked, 409, 'open_annotations');
-  const scope = acceptanceWithBrief(db, wo, access);
-  checkCriterionAcceptance(db,wo,access,scope.revision);
+  const scope = acceptancePreview(db,wo,access,options.confirmMilestones!==false);
+  checkCriterionAcceptance(db,wo,access,scope.deliveryRevision);
   if (scope.deliveryKind && !scope.deliveryReport) throw new CommandError('独立交付报告尚未提交');
-  if (options.revision !== undefined && options.revision !== scope.revision)
+  const reviewed = options.confirmMilestones===false && typeof options.revision==='string' ? options.revision.split('.')[0] : options.revision;
+  if (reviewed !== undefined && reviewed !== scope.revision)
     throw new CommandError('交付内容已变更，请重新核对后验收');
+  if (!preview && scope.lintErrors.length && (options.confirmLintErrors!==true || options.revision!==scope.revision ||
+    typeof options.lintExceptionReason!=='string' || !options.lintExceptionReason.trim() || options.lintExceptionReason.length>1500)) {
+    throw new CommandError('工单「'+wo.title+'」有定稿体检错误，请修正或按本次预览填写负责人批准例外的理由（1500 字以内）',409,'lint_errors',{workOrderId:wo.id,revision:scope.revision,lintErrors:scope.lintErrors});
+  }
   return scope;
 }
 
 export function acceptOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, options: AcceptanceOptions, access: OrderAccess,
-  batch?: { scope: ReturnType<typeof acceptanceScope>; confirmed: Set<string> }) {
+  batch?: { scope: ReturnType<typeof acceptancePreview>; confirmed: Set<string> }) {
   let milestones: ReturnType<typeof applyAcceptance> = [];
   if (wo.status === 'accepted') assertAcceptanceAccess(db, wo, access);
   else {
     const scope = batch?.scope ?? prepareAcceptance(db, wo, options, access);
     if (scope.deliveryReport && !options.revision) throw new CommandError('请先核对本次报告，再提交验收版本');
-    milestones = applyAcceptance(db, wo, scope, actor, options.note ?? '', options.confirmMilestones !== false, batch?.confirmed ?? new Set());
+    const exception=scope.lintErrors.length ? {revision:scope.revision,reason:options.lintExceptionReason!.trim(),findings:scope.lintErrors} : null;
+    const note=[options.note,exception && '负责人批准定稿体检例外 · '+exception.reason, exception && '审查版本 · '+exception.revision,
+      ...(exception?.findings.map(issue=>issue.entityId+' · '+issue.code+' · '+issue.message) ?? [])].filter(Boolean).join('\n');
+    if (exception) logAudit(db,{projectId:wo.project_id,actor,action:'work_order.acceptance_lint_exception',entityType:'work_order',entityId:wo.id,payload:exception});
+    milestones = applyAcceptance(db, wo, scope, actor, options.note ?? '', options.confirmMilestones !== false, batch?.confirmed ?? new Set(), note);
   }
   return { workOrder: mapOrderForReader(readOrder(db, wo.id), access), confirmedMilestones: milestones, confirmedMilestonesCount: milestones.length };
 }
@@ -365,7 +392,8 @@ function applyAcceptance(
   actor: string,
   note: string,
   confirm: boolean,
-  confirmed: Set<string>
+  confirmed: Set<string>,
+  receiptNote:string
 ) {
   const pipeline = ensureWorkOrderPipeline(db, wo);
   const ts = nowIso();
@@ -395,7 +423,7 @@ function applyAcceptance(
     }
     receipt.push({ entityType: target.type, entityId: target.id, action, actionLabel, resultVersion });
   }
-  recordReplayDecision(db, wo, 'accept', actor, ts, [note, ...receipt.map(item => item.entityId + ' · ' + item.actionLabel)].filter(Boolean).join('\n'));
+  recordReplayDecision(db, wo, 'accept', actor, ts, [receiptNote, ...receipt.map(item => item.entityId + ' · ' + item.actionLabel)].filter(Boolean).join('\n'));
   pipeline.acceptanceReceipt = receipt;
   pipeline.scopeConfirmed = true;
   pipeline.deliveryAuthorized = true;

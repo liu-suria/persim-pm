@@ -47,7 +47,7 @@ import {
   syncPipelinePhase,
 } from './work-order-pipeline.js';
 
-import { acceptanceWithBrief, commandTransaction, CommandError, orderAccess, assertAcceptanceAccess, assertOrderAccess, acceptOrder, prepareAcceptance, readOrder, reopenOrder, returnOrder, submitOrder } from './work-order-commands.js';
+import { acceptancePreview, commandTransaction, CommandError, orderAccess, assertAcceptanceAccess, assertOrderAccess, acceptOrder, prepareAcceptance, readOrder, reopenOrder, returnOrder, submitOrder } from './work-order-commands.js';
 import { prepareOutcomeFollowUp } from '../requirements/outcome-follow-ups.js';
 import { removeDeletedAttachmentFiles } from './attachment-files.js';
 
@@ -472,6 +472,8 @@ export async function registerWorkOrderRoutes(
       note?: string;
       revision?: string;
       confirmMilestones?: boolean;
+      confirmLintErrors?:boolean;
+      lintExceptionReason?:string;
       acceptWithOpenAnnotations?: boolean;
       title?: string;
       goal?: string;
@@ -720,6 +722,8 @@ export async function registerWorkOrderRoutes(
         | 'accept';
       revision?: string;
       confirmMilestones?: boolean;
+      confirmLintErrors?:boolean;
+      lintExceptionReason?:string;
       acceptWithOpenAnnotations?: boolean;
       taskId?: string;
       status?: WorkOrderTaskStatus;
@@ -1003,19 +1007,19 @@ export async function registerWorkOrderRoutes(
     })
   );
 
-  app.get<{ Params: { id: string } }>('/api/work-orders/:id/acceptance-scope', async (request, reply) => {
+  app.get<{ Params: { id: string };Querystring:{confirmMilestones?:string} }>('/api/work-orders/:id/acceptance-scope', async (request, reply) => {
     const wo = app.db
       .prepare('SELECT * FROM work_orders WHERE id=?')
       .get(request.params.id) as unknown as WorkOrderRow;
     if (!wo) return reply.code(404).send({ error: 'Work order not found' });
     const access = orderAccess(app.db, request, wo.project_id);
     assertAcceptanceAccess(app.db, wo, access);
-    return acceptanceWithBrief(app.db, wo, access);
+    return acceptancePreview(app.db,wo,access,request.query.confirmMilestones!=='false');
   });
 
   app.post<{
     Params: { id: string };
-    Body: { actor?: string; note?: string; confirmMilestones?: boolean; revision?: string; acceptWithOpenAnnotations?: boolean };
+    Body: { actor?: string; note?: string; confirmMilestones?: boolean; confirmLintErrors?:boolean; lintExceptionReason?:string; revision?: string; acceptWithOpenAnnotations?: boolean };
   }>('/api/work-orders/:id/accept', async (request, reply) =>
     commandTransaction(app.db, reply, () => {
       const order = readOrder(app.db, request.params.id);
@@ -1180,6 +1184,7 @@ export async function registerWorkOrderRoutes(
           confirmMilestones?: boolean;
           acceptWithOpenAnnotations?: boolean;
           revisions?: Record<string, string>;
+          lintExceptionReasons?: Record<string,string>;
         }
       | undefined;
   }>('/api/projects/:id/work-orders/batch-accept', async (request, reply) =>
@@ -1221,8 +1226,9 @@ export async function registerWorkOrderRoutes(
       }
 
       // Capture every reviewed revision before confirming shared targets changes their versions.
+      const exceptionFor=(id:string)=>({confirmLintErrors:typeof body.lintExceptionReasons?.[id]==='string',lintExceptionReason:body.lintExceptionReasons?.[id]});
       const scopes = targets.map(wo => prepareAcceptance(app.db, wo, {
-        ...body, revision: body.revisions && (body.revisions[wo.id] ?? '')
+        ...body, ...exceptionFor(wo.id), revision: body.revisions && (body.revisions[wo.id] ?? '')
       }, access));
       const confirmed = new Set<string>();
       const results = targets.map((wo, i) => ({
@@ -1230,7 +1236,7 @@ export async function registerWorkOrderRoutes(
         title: wo.title,
         previousStatus: wo.status,
         status: 'accepted' as const,
-        confirmedMilestonesCount: acceptOrder(app.db, wo, actor, { ...body, note, revision: body.revisions?.[wo.id] }, access, { scope: scopes[i], confirmed }).confirmedMilestonesCount
+        confirmedMilestonesCount: acceptOrder(app.db, wo, actor, { ...body, ...exceptionFor(wo.id), note, revision: body.revisions?.[wo.id] }, access, { scope: scopes[i], confirmed }).confirmedMilestonesCount
       }));
       return { ok: true, acceptedCount: results.length, results } satisfies WorkOrderBatchAcceptResponse;
     })

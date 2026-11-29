@@ -407,6 +407,7 @@ export const ACCEPT_WORK_ORDER_TOOL = {
     properties: {
       workOrderId: { type: 'string' }, preview: { type: 'boolean', description: 'Read the scope and revision without accepting. Show them to the owner before confirmation.' }, revision: { type: 'string', description: 'Required for acceptance. Use the revision approved by the owner.' }, note: { type: 'string' },
       ownerConfirmation: { type: 'string', description: 'Verbatim owner response accepting the previewed revision.' },
+      lintExceptionReason: { type:'string',maxLength:1500,description:'Record the owner’s reason for accepting the specific errors in this revision.' },
       confirmLintErrors: { type: 'boolean', description: 'Explicit owner override of error findings shown in the preview.' },
       confirmMilestones: { type: 'boolean' }, acceptWithOpenAnnotations: { type: 'boolean' }
     },
