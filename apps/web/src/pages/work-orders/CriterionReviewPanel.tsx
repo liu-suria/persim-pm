@@ -6,9 +6,9 @@ import { requestJson } from '../../lib/api/client';
 
 type View={sources:Array<{id:string;label:string}>;criteria:string[];review:CriterionReview|null;deliveryRevision:string|null};
 type Choice={index:number;verdict:'pending'|'pass'|'revise';reason:string};
-type Props={orderId:string;updatedAt:string;status:string;version:string;evidence:CriterionEvidence[];
+type Props={reportFields:Array<{id:string;label:string}>;orderId:string;updatedAt:string;status:string;version:string;evidence:CriterionEvidence[];
   setEvidence:(value:CriterionEvidence[])=>void;refresh:()=>Promise<unknown>};
-export function CriterionReviewPanel({orderId,updatedAt,status,version,evidence,setEvidence,refresh}:Props) {
+export function CriterionReviewPanel({orderId,updatedAt,status,version,evidence,setEvidence,refresh,reportFields}:Props) {
   const path='/api/work-orders/'+encodeURIComponent(orderId)+'/criterion-review';
   const [view,setView]=useState<View>();
   const [choices,setChoices]=useState<Choice[]>([]);
@@ -62,7 +62,8 @@ export function CriterionReviewPanel({orderId,updatedAt,status,version,evidence,
       <legend>提交证据 · {index+1}. {criterion}</legend>
       <label>对应产物 <select value={evidence.find(e=>e.index===index)?.source ?? ''}
         onChange={e=>editEvidence(index,'source',e.target.value)}><option value="">整个交付</option>
-        {view.sources.map(source=><option key={source.id} value={source.id}>{source.label}</option>)}</select></label>
+        {[...view.sources.filter(s=>!s.id.startsWith('report.')),...reportFields].map(source=><option key={source.id} value={source.id}>{source.label}</option>)}</select></label>
+      {evidence.some(e=>e.index===index && e.source?.startsWith('report.') && !reportFields.some(f=>f.id===e.source)) && <p role="alert">所选报告字段已清空，请重新选择证据来源。</p>}
       {(['location','artifactVersion','explanation'] as const).map(k=><label key={k} className="block">{{location:'证据位置',artifactVersion:'产物版本',explanation:'核验说明'}[k]}
         <input className="ml-2 rounded border p-1" value={evidence.find(e=>e.index===index)?.[k] ?? ''}
           onChange={e=>editEvidence(index,k,e.target.value)} /></label>)}

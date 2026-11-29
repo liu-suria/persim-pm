@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RESEARCH_DECISION_LABELS, WORK_ORDER_DELIVERY_LABELS, type WorkOrderDeliveryKind, type WorkOrderDeliveryReport, type WorkOrderScopeRecord } from '@persim/shared';
+import { reportEvidenceFields, RESEARCH_DECISION_LABELS, WORK_ORDER_DELIVERY_LABELS, type WorkOrderDeliveryKind, type WorkOrderDeliveryReport, type WorkOrderScopeRecord } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
 
 const field = 'block w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-stone-900';
@@ -41,11 +41,12 @@ export function WorkOrderScopeDialog({ kind, fixed, scope, busy, onConfirm, onCl
   </dialog>;
 }
 
-export function WorkOrderReport({ kind, report, editable, busy, onSubmit }: {
+export function WorkOrderReport({ kind, report, editable, busy, onSubmit, onEvidenceFields }: {
   kind: WorkOrderDeliveryKind;
   report?: WorkOrderDeliveryReport | null;
   editable: boolean;
   busy: boolean;
+  onEvidenceFields: (fields:Array<{id:string;label:string}>)=>void;
   onSubmit: (report: WorkOrderDeliveryReport) => Promise<boolean>;
 }) {
   const [content, setContent] = useState(report?.content ?? '');
@@ -54,6 +55,9 @@ export function WorkOrderReport({ kind, report, editable, busy, onSubmit }: {
   const [decision, setDecision] = useState<NonNullable<WorkOrderDeliveryReport['decision']> | ''>(report?.decision ?? '');
   const [reopenCondition, setReopenCondition] = useState(report?.reopenCondition ?? '');
   const research = kind === 'research';
+  useEffect(()=>{
+    onEvidenceFields(reportEvidenceFields(kind,{content,evidence,counterEvidence,decision:decision || undefined,reopenCondition}));
+  },[kind,content,evidence,counterEvidence,decision,reopenCondition,onEvidenceFields]);
   return <section className="lg:col-span-8 rounded-2xl border border-line bg-white p-4 sm:p-5 space-y-3">
     <h3 className="text-sm font-bold">{WORK_ORDER_DELIVERY_LABELS[kind]}</h3>
     {editable ? <form id="work-order-delivery-report" className="space-y-3" onSubmit={event => {

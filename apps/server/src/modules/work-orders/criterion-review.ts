@@ -1,3 +1,4 @@
+import { reportEvidenceFields } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CriterionEvidence, CriterionReview, CriterionReviewItem, SubmissionReceipt } from '@persim/shared';
 import { createId, sha256 } from '../../utils/ids.js';
@@ -25,20 +26,30 @@ export function criterionSources(db:DatabaseSync,wo:WorkOrderRow,access:AgentCon
     sources[target.id]={label:target.title,hash:sha256(JSON.stringify([target.type,target.id,target.draftRevision,target.version]))};
   }
   if (scope.deliveryKind) {
-    const labels={content:'报告正文',evidence:'证据来源',counterEvidence:'反例或局限',decision:'建议决定',reopenCondition:'重开条件'};
-    for (const k of Object.keys(labels) as Array<keyof typeof labels>) {
-      sources['report.'+k]={label:labels[k],hash:sha256(JSON.stringify(scope.deliveryReport?.[k] ?? null))};
+    for (const field of reportEvidenceFields(scope.deliveryKind,scope.deliveryReport)) {
+      sources[field.id]={label:field.label,hash:sha256(JSON.stringify(scope.deliveryReport![field.key]))};
     }
   }
   sources.external={label:'外部材料（按声明版本）',hash:'external'};
   return sources;
+}
+// Old receipts could select a report field that was absent from the submitted report.
+function invalidHistoricalEvidence(row:Row,item:CriterionReviewItem) {
+  const source=item.evidence?.source;
+  if (!source?.startsWith('report.')) return false;
+  const hash=JSON.parse(row.source_hash)[source];
+  return !hash || hash===sha256('null') || hash===sha256('""');
 }
 export function readCriterionReview(db:DatabaseSync,wo:WorkOrderRow,access:AgentContentScope,receiptId?:string):CriterionReview|null {
   const row=receiptId===undefined ? db.prepare(`SELECT c.* FROM work_order_criterion_reviews c WHERE c.order_id=? AND c.receipt_id=(
     SELECT id FROM work_order_replay_receipts WHERE work_order_id=? AND kind='submit' ORDER BY rowid DESC LIMIT 1)`).get(wo.id,wo.id) as unknown as Row|undefined :
     db.prepare('SELECT * FROM work_order_criterion_reviews WHERE order_id=? AND receipt_id=?').get(wo.id,receiptId) as unknown as Row|undefined;
   if (!row || !canRead(db,wo,access,row)) return null;
-  return {receiptId:row.receipt_id,versionId:row.version_id,revision:row.revision,items:JSON.parse(row.items)};
+  const items:CriterionReviewItem[]=JSON.parse(row.items);
+  if (!receiptId && wo.status==='awaiting_review') for(const item of items) {
+    if (invalidHistoricalEvidence(row,item)) { item.evidence=null; item.verdict='pending'; }
+  }
+  return {receiptId:row.receipt_id,versionId:row.version_id,revision:row.revision,items};
 }
 export function recordCriterionSubmission(db:DatabaseSync,wo:WorkOrderRow,receipt:SubmissionReceipt,raw:unknown,access:AgentContentScope) {
   const prior=latest(db,wo);
@@ -72,7 +83,7 @@ export function recordCriterionSubmission(db:DatabaseSync,wo:WorkOrderRow,receip
     ? JSON.parse(prior.items) : [];
   const items:CriterionReviewItem[]=criteria.map((criterion,index)=>{
     const old=previous[index];
-    const evidence=byIndex.get(index) ?? (old?.verdict==='pass' ? old.evidence : null);
+    const evidence=byIndex.get(index) ?? (old?.verdict==='pass' && !invalidHistoricalEvidence(prior!,old) && (!old.evidence?.source || Object.hasOwn(sources,old.evidence.source)) ? old.evidence : null);
     if (old?.verdict==='pass' && hashes[evidence?.source ?? 'all'] && oldHashes[evidence?.source ?? 'all']===hashes[evidence?.source ?? 'all'] && old.criterion===criterion && JSON.stringify(old.evidence)===JSON.stringify(evidence)) return old;
     return {criterion,evidence,verdict:'pending',reason:'',reviewer:''};
   });
@@ -88,7 +99,7 @@ export function recordCriterionSubmission(db:DatabaseSync,wo:WorkOrderRow,receip
 export function checkCriterionAcceptance(db:DatabaseSync,wo:WorkOrderRow,access:AgentContentScope,revision:string) {
   const row=latest(db,wo);
   if (!row?.structured || JSON.parse(wo.submission_json || '{}').receipt?.id !== row.receipt_id) return;
-  if (!canRead(db,wo,access,row) || row.reviewed_hash!==revision)
+  if (!canRead(db,wo,access,row) || row.reviewed_hash!==revision || (JSON.parse(row.items) as CriterionReviewItem[]).some(item=>invalidHistoricalEvidence(row,item)))
     throw new CommandError('请先逐项审核当前提交；交付变更后须重新核对');
 }
 export function reviewCriteria(db:DatabaseSync,wo:WorkOrderRow,access:AgentContentScope,actor:string,
@@ -107,7 +118,7 @@ export function reviewCriteria(db:DatabaseSync,wo:WorkOrderRow,access:AgentConte
   items.forEach((item,index)=>{
     const d=decisions[index];
     if (!d || d.index!==index || !['pass','revise'].includes(d.verdict) || typeof d.reason!=='string' || d.reason.length>2000 ||
-      (d.verdict==='revise' && !d.reason.trim()) || (d.verdict==='pass' && !item.evidence))
+      (d.verdict==='revise' && !d.reason.trim()) || (d.verdict==='pass' && (!item.evidence || invalidHistoricalEvidence(row,item))))
       throw new CommandError('通过项须有证据，退回项须填写具体缺口',400);
     if (item.verdict!==d.verdict || item.reason!==d.reason.trim()) item.reviewer=actor;
     item.verdict=d.verdict; item.reason=d.reason.trim();

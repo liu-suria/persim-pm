@@ -10,10 +10,13 @@ test('工作台提交两条冻结条件，负责人只退回缺证据项',async 
   await page.goto('/?project=persim-demo&tab=work-orders&wo='+wo.id);
   await page.getByLabel('交付使用的简报版本').fill(version);
   const editor=page.getByRole('group',{name:'提交证据 · 1. 核对白班'});
+  await expect(editor.getByLabel('对应产物').locator('option[value="report.content"]')).toHaveCount(0);
   await editor.getByLabel('证据位置').fill('访谈记录第一节');
   await editor.getByLabel('产物版本').fill('记录 v1');
   await editor.getByLabel('核验说明').fill('与晨班登记相符');
   await page.getByLabel('交付正文',{exact:true}).fill('白班结论');
+  await editor.getByLabel('对应产物').selectOption('report.content');
+  await expect(editor.getByLabel('对应产物').locator('option[value="report.reopenCondition"]')).toHaveCount(0);
   await page.getByLabel('证据来源',{exact:true}).fill('访谈记录');
   await page.getByLabel('反例或局限',{exact:true}).fill('夜班待查');
   await page.getByLabel('建议决定',{exact:true}).selectOption('continue');

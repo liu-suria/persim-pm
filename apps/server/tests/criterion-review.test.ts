@@ -85,3 +85,49 @@ test('a restricted second session cannot read the archived evidence or authorize
     deliveryRevision:current.deliveryRevision,items:[{index:0,verdict:'pass',reason:'冒用旧窗口'}]}});
   assert.equal(decision.statusCode,409);
 });
+
+test('only supplied report fields can support a pass, including when an older receipt referenced an empty field',async t=>{
+  const app=await createApp({dbPath:':memory:',requireAuth:false,seedDemo:false});
+  t.after(()=>app.close());
+  const send=async(url:string,payload:Record<string,unknown>,expected=200)=>{
+    const r=await app.inject({method:'POST',url,payload}); assert.equal(r.statusCode,expected,r.body); return r.json();
+  };
+  const project=(await send('/api/projects',{name:'字段',slug:'review-report-fields'},201)).id;
+  const get=async(url:string)=>(await app.inject({url})).json();
+  for(const [goal,isResearch] of [['调查门店为什么漏单',true],['编写发布说明',false]] as const){
+    const wo=(await send('/api/projects/'+project+'/work-orders',{goal},201)).workOrder;
+    const w='/api/work-orders/'+wo.id,check=w+'/criterion-review',stage=w+'/stage-action';
+    await send(stage,{action:'confirm_scope',scope:{acceptance:['核对结果','补夜班样本']}});
+    const briefVersionId=(await get(w+'/brief')).version.id;
+    const sources=async()=>(await get(check+'?briefVersionId='+briefVersionId)).sources.map((s:{id:string})=>s.id);
+    assert.ok(!(await sources()).includes('report.content'));
+    const report={content:'原正文',evidence:'样本',counterEvidence:'白班样本',decision:'continue'};
+    const evidence=(source:string)=>({index:0,source,location:'第一段',artifactVersion:'v1',explanation:'已核对'});
+    const submission=(entries:unknown[],content:string)=>({action:'submit_review',briefVersionId,criterionEvidence:entries,deliveryReport:{...report,content}});
+    await send(stage,submission([evidence('report.reopenCondition')],'原正文'),400);
+    if (!isResearch) await send(stage,submission([evidence('report.counterEvidence')],'原正文'),400);
+    await send(stage,submission([evidence('report.content')],'原正文'));
+    assert.ok((await sources()).includes('report.content'));
+    assert.ok(!(await sources()).includes('report.reopenCondition'));
+    // Reconstruct the old absence hash and a historical pass created before field validation.
+    const view=await get(check);
+    const row=app.db.prepare('SELECT * FROM work_order_criterion_reviews WHERE receipt_id=?').get(view.review.receiptId)!;
+    const items=JSON.parse(String(row.items)),hashes=JSON.parse(String(row.source_hash));
+    const {createHash}=await import('node:crypto');
+    hashes['report.reopenCondition']=createHash('sha256').update('null').digest('hex');
+    items[0]={...items[0],evidence:evidence('report.reopenCondition'),verdict:'pass'};
+    app.db.prepare('UPDATE work_order_criterion_reviews SET items=?,source_hash=?,reviewed_hash=? WHERE receipt_id=?')
+      .run(JSON.stringify(items),JSON.stringify(hashes),view.deliveryRevision,view.review.receiptId);
+    assert.equal((await get(check)).review.items[0].evidence,null);
+    assert.equal((await get(check+'?receiptId='+view.review.receiptId)).review.items[0].verdict,'pass');
+    await send(w+'/accept',{revision:view.deliveryRevision},409);
+    const decision={receiptId:view.review.receiptId,revision:view.review.revision,deliveryRevision:view.deliveryRevision,
+      items:[{index:0,verdict:'pass',reason:''},{index:1,verdict:'revise',reason:'补样本'}]};
+    await send(check,decision,400);
+    await send(w+'/stage-action',{action:'rework',note:'补证据'});
+    const resume=await app.inject({method:'PATCH',url:w,payload:{status:'in_progress'}}); assert.equal(resume.statusCode,200,resume.body);
+    await send(stage,submission([],'修订后的新正文'));
+    const revised=(await get(check)).review.items[0];
+    assert.equal(revised.evidence,null);assert.equal(revised.verdict,'pending');
+  }
+});

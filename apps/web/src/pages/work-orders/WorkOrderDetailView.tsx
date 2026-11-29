@@ -126,6 +126,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [scopeEditorFor, setScopeEditorFor] = useState<string | null>(null);
   const [lowerTab, setLowerTab] = useState<'annotations' | 'comments' | 'prd'>('comments');
+  const [reportFields,setReportFields]=useState<Array<{id:string;label:string}>>([]);
   const lastOrderIdRef = useRef<string | null>(null);
   const moreRef = useRef<HTMLDivElement>(null);
 
@@ -454,7 +455,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
           {/* First-Fold Bento: Left 65% Deliverables Stage + Right 35% Scope Reference */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             {standalone ? <WorkOrderReport key={selectedOrder.id + deliveryKind + (pipeline.deliveryReport?.content ?? '')}
-              kind={deliveryKind} report={pipeline.deliveryReport} editable={pipeline.scopeConfirmed && !isFinal && !isReviewable}
+              kind={deliveryKind} report={pipeline.deliveryReport} onEvidenceFields={setReportFields} editable={pipeline.scopeConfirmed && !isFinal && !isReviewable}
               busy={stageActionBusy !== null} onSubmit={deliveryReport => handleRunStageAction('submit_review', undefined, { deliveryReport })} /> : <div className="lg:col-span-8 rounded-2xl border border-stone-200 bg-white p-4 sm:p-5 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -734,7 +735,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
               )}
 
               <CriterionReviewPanel key={'criteria-'+selectedOrder.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt}
-                status={selectedOrder.status} version={ws.declaredVersion} evidence={ws.criterionEvidence} setEvidence={ws.setCriterionEvidence} refresh={ws.loadData} />
+                reportFields={standalone ? reportFields : []} status={selectedOrder.status} version={ws.declaredVersion} evidence={ws.criterionEvidence} setEvidence={ws.setCriterionEvidence} refresh={ws.loadData} />
               <WorkOrderReplayReceipts key={selectedOrder.id} projectId={project.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt} />
               <WorkOrderAttachmentsCard
                 projectId={project.id}

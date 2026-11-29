@@ -14,6 +14,16 @@ export interface WorkOrderDeliveryReport {
   decision?: keyof typeof RESEARCH_DECISION_LABELS;
 }
 
+export function reportEvidenceFields(kind: WorkOrderDeliveryKind, report?: Partial<WorkOrderDeliveryReport> | null) {
+  const labels = { content: '报告正文', evidence: '证据来源', counterEvidence: '反例或局限', decision: '建议决定', reopenCondition: '重开条件' };
+  const fields: Array<keyof WorkOrderDeliveryReport> = kind === 'product' ? [] : ['content', 'evidence'];
+  if (kind === 'research') {
+    fields.push('counterEvidence', 'decision');
+    if (report?.decision === 'pause') fields.push('reopenCondition');
+  }
+  return fields.filter(key => report?.[key]?.trim()).map(key => ({ key, id: 'report.' + key, label: labels[key] }));
+}
+
 export function proposeWorkOrderDelivery(goal: string, workflowType = ''): WorkOrderDeliveryKind {
   if (['quick_fix', 'quickfix', 'hotfix', 'project_tidy', 'project-tidy', 'tidy'].includes(workflowType)) return 'product';
   if (workflowType === 'research') return 'research';
