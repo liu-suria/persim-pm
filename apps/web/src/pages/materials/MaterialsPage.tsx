@@ -5,7 +5,7 @@ import { MaterialForm } from './MaterialForm';
 import { MaterialReview } from './MaterialReview';
 import { buttonClass, Citation, fieldClass, kindNames, type Choice } from './controls';
 
-export function MaterialsPage({
+function ProjectMaterials({
   projectId,
   initialId,
   initialVersion
@@ -14,6 +14,8 @@ export function MaterialsPage({
   initialId?: string;
   initialVersion?: string;
 }) {
+  const [formOpen, setFormOpen] = useState(false);
+  const [receipt, setReceipt] = useState('');
   const base = '/api/projects/' + projectId + '/materials';
   const [id, setId] = useState(initialId ?? ''),
     [version, setVersion] = useState(initialVersion ?? '');
@@ -35,7 +37,6 @@ export function MaterialsPage({
       })
       .catch((e) => {
         if (!c.signal.aborted) {
-          setData(null);
           setError(e.message);
         }
       });
@@ -59,6 +60,7 @@ export function MaterialsPage({
     return () => c.abort();
   }, [base, tab, query, tick, offset]);
   function open(source: string, v = '') {
+    setReceipt('');
     setId(source);
     setVersion(v);
     setTab('sources');
@@ -70,7 +72,7 @@ export function MaterialsPage({
           <h1 className="text-2xl font-bold">项目资料</h1>
           <p className="text-sm text-stone-600">运营数据、战略决定、客户原话与研究依据</p>
         </div>
-        <button className={buttonClass} onClick={() => setTab('add')}>
+        <button className={buttonClass} onClick={() => { setReceipt(''); setFormOpen(true); setTab('add'); }}>
           收录资料
         </button>
       </header>
@@ -86,6 +88,7 @@ export function MaterialsPage({
             aria-pressed={v === tab}
             key={v}
             onClick={() => {
+              setReceipt('');
               setTab(v);
               setQuery('');
               setOffset(0);
@@ -96,16 +99,22 @@ export function MaterialsPage({
         ))}
       </nav>
       {err && <p role="alert">{err}</p>}
-      {data && tab === 'add' && (
-        <MaterialForm
-          base={base}
-          choices={data.requirements}
-          scoped={data.scoped}
-          onCreated={(next) => {
-            setTick((n) => n + 1);
-            open(next);
-          }}
-        />
+      {receipt && <p role="status" className="text-sm text-stone-700">{receipt}</p>}
+      {data && formOpen && (
+        <div hidden={tab !== 'add'}>
+          <MaterialForm
+            base={base}
+            choices={data.requirements}
+            scoped={data.scoped}
+            onCancel={() => { setFormOpen(false); setTab('sources'); }}
+            onCreated={(next) => {
+              setFormOpen(false);
+              setTick((n) => n + 1);
+              open(next);
+              setReceipt('原件已保存，可在资料详情核对。');
+            }}
+          />
+        </div>
       )}
       {tab !== 'add' && (
         <div className="flex flex-wrap items-center gap-3">
@@ -212,4 +221,8 @@ export function MaterialsPage({
       )}
     </main>
   );
+}
+
+export function MaterialsPage(props: Parameters<typeof ProjectMaterials>[0]) {
+  return <ProjectMaterials key={props.projectId} {...props} />;
 }

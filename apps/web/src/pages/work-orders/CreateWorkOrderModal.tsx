@@ -1,6 +1,7 @@
 import { CreateDelegation } from './StepDelegation';
 import type { StepDelegation } from '@persim/shared';
 import { formatAttachmentSize } from '../../lib/format';
+import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react';
 import {
@@ -80,6 +81,9 @@ export function CreateWorkOrderModal({
   onClose,
   onCreated,
 }: CreateWorkOrderModalProps) {
+  const submitting = useRef(false);
+  const polishRequest = useRef(0);
+  const startingTarget = useRef('');
   const [step, setStep] = useState<1 | 2>(1);
   const [scene, setScene] = useState<CollabScene>(defaultRequirementId ? 'existing' : 'new');
   const [existingMode, setExistingMode] = useState<ExistingModifyMode>('refactor');
@@ -142,6 +146,7 @@ export function CreateWorkOrderModal({
 
   useEffect(() => {
     if (open) {
+      startingTarget.current = defaultRequirementId ?? requirements[0]?.id ?? '';
       setStep(1);
       setDelegation({});
       setError(null);
@@ -194,6 +199,22 @@ export function CreateWorkOrderModal({
     });
   }, [requirements, refSearch, scene, targetReqId]);
 
+  const dirty = open && step === 1 && Boolean(goal || title || newReqTitle || attachments.length ||
+    selectedEndpointIds.length || linkedRequirementIds.length || priority !== 'p1' || delegation.defaultAgent ||
+    Object.values(delegation.steps ?? {}).some(Boolean) || scene !== (defaultRequirementId ? 'existing' : 'new') ||
+    existingMode !== 'refactor' || targetReqId !== startingTarget.current ||
+    linkedPageIds.join(',') !== (defaultRequirementId ? defaultPageId ?? '' : '') ||
+    [...tidyScopes].sort().join(',') !== 'brand,flow,inventory');
+  useUnsavedChangesGuard('create-work-order', dirty, '新建协作工单');
+  const close = async () => {
+    if (submitting.current || uploadingFiles) return;
+    if (dirty && !(await confirmMessage('放弃这张工单的草稿？\n已填写的目标、范围和附件选择会被清除。', {
+      confirmLabel: '放弃草稿', cancelLabel: '继续填写', danger: true
+    }))) return;
+    polishRequest.current++;
+    setPolishing(false);
+    onClose();
+  };
   if (!open) return null;
 
   const toggleEndpoint = (epId: string) => {
@@ -315,11 +336,13 @@ export function CreateWorkOrderModal({
   };
 
   const handlePolishWithBuiltinAi = async () => {
+    if (submitting.current || uploadingFiles || polishing) return;
     const rawGoal = goal.trim();
     if (!rawGoal && !(scene === 'project_tidy' && tidyScopes.length > 0)) {
       setPolishError('请先输入几句想法（或勾选项目整理项），再点击「内置 AI 完善」');
       return;
     }
+    const request = ++polishRequest.current;
     setPolishing(true);
     setPolishError(null);
     setError(null);
@@ -336,6 +359,7 @@ export function CreateWorkOrderModal({
         tidyScopes: scene === 'project_tidy' ? scopeLabels : undefined,
         attachmentIds: attachments.map((a) => a.id),
       });
+      if (request !== polishRequest.current) return;
       if (!res.polishedGoal || !res.polishedGoal.trim()) {
         throw new Error('内置 AI 返回内容为空，请重试');
       }
@@ -343,10 +367,19 @@ export function CreateWorkOrderModal({
       setGoal(res.polishedGoal);
       setPolishedModel(res.model);
     } catch (err) {
+      if (request !== polishRequest.current) return;
       setPolishError(err instanceof Error ? err.message : '调用内置 AI 完善失败，请稍后重试');
     } finally {
-      setPolishing(false);
+      if (request === polishRequest.current) setPolishing(false);
     }
+  };
+
+  const editGoal = (next: string) => {
+    polishRequest.current++;
+    setPolishing(false);
+    setGoal(next);
+    setOriginalGoalBeforePolish(null);
+    setPolishedModel(null);
   };
 
   const handleUndoPolish = () => {
@@ -359,6 +392,7 @@ export function CreateWorkOrderModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting.current || uploadingFiles || polishing) return;
     const rawGoal = goal.trim();
     if (!rawGoal && !(scene === 'project_tidy' && tidyScopes.length > 0) && !title.trim() && !newReqTitle.trim()) {
       setError('请先用一句话描述你的想法或要修改的内容');
@@ -413,6 +447,7 @@ export function CreateWorkOrderModal({
         ? linkedPageIds.filter((pid) => targetReqPages.some((p) => p.id === pid))
         : [];
 
+    submitting.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -451,6 +486,7 @@ export function CreateWorkOrderModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : '创建协作工单失败');
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -475,9 +511,9 @@ export function CreateWorkOrderModal({
   };
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
-      <div className="absolute inset-0 bg-stone-900/50" onClick={onClose} />
-      <div className="relative w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
+    <div data-no-dirty-guard className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
+      <div className="absolute inset-0 bg-stone-900/50" onClick={() => void close()} />
+      <div role="dialog" aria-modal="true" aria-label={step === 1 ? '新建协作工单' : '工单已创建'} className="relative w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between bg-canvas">
           <div className="flex items-center gap-2.5">
@@ -496,8 +532,8 @@ export function CreateWorkOrderModal({
             </div>
           </div>
           <button aria-label="关闭" title="关闭"
-            type="button"
-            onClick={onClose}
+            type="button" disabled={busy || uploadingFiles}
+            onClick={() => void close()}
             className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100"
           >
             <X className="w-4 h-4" />
@@ -513,10 +549,10 @@ export function CreateWorkOrderModal({
         </div>
 
         {step === 1 ? (
-          <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
-            <div className="flex-1 p-5 space-y-4 overflow-y-auto">
+          <form onSubmit={handleSubmit} aria-busy={busy} className="flex-1 flex flex-col min-h-0">
+            <fieldset disabled={busy} className="min-w-0 flex-1 p-5 space-y-4 overflow-y-auto">
               {error && (
-                <div className="ui-rise rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+                <div role="alert" className="ui-rise rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
                   {error}
                 </div>
               )}
@@ -785,7 +821,7 @@ export function CreateWorkOrderModal({
                   rows={polishedModel ? 10 : 5}
                   autoFocus
                   value={goal}
-                  onChange={(e) => setGoal(e.target.value)}
+                  onChange={(e) => editGoal(e.target.value)}
                   onPaste={handlePasteInTextarea}
                   placeholder={
                     scene === 'existing'
@@ -883,7 +919,7 @@ export function CreateWorkOrderModal({
                       <button
                         key={sample}
                         type="button"
-                        onClick={() => setGoal(sample)}
+                        onClick={() => editGoal(sample)}
                         className="text-left text-[11px] rounded-lg border border-line bg-white hover:border-brand-border hover:bg-brand-soft/60 px-2.5 py-1 text-stone-600 transition"
                       >
                         {sample}
@@ -1080,7 +1116,7 @@ export function CreateWorkOrderModal({
                   </select>
                 </div>
               </div>
-            </div>
+            </fieldset>
 
             <div className="px-5 py-3.5 border-t border-stone-100 bg-canvas/80 flex items-center justify-between gap-2">
               <span className="text-[11px] text-stone-500">
@@ -1088,15 +1124,15 @@ export function CreateWorkOrderModal({
               </span>
               <div className="flex items-center gap-2 shrink-0">
                 <button
-                  type="button"
-                  onClick={onClose}
+                  type="button" disabled={busy || uploadingFiles}
+                  onClick={() => void close()}
                   className="rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-stone-600 hover:bg-stone-50"
                 >
                   取消
                 </button>
                 <button
                   type="submit"
-                  disabled={busy}
+                  disabled={busy || uploadingFiles || polishing}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-hover disabled:opacity-60 text-white px-4 py-2 text-xs font-semibold shadow-xs"
                 >
                   {busy ? (
@@ -1104,7 +1140,7 @@ export function CreateWorkOrderModal({
                   ) : (
                     <Sparkles className="w-3.5 h-3.5" />
                   )}
-                  <span>创建协作工单并生成接力指令</span>
+                  <span>{busy ? '正在创建工单…' : '创建协作工单并生成接力指令'}</span>
                 </button>
               </div>
             </div>
@@ -1153,8 +1189,8 @@ export function CreateWorkOrderModal({
             <div className="px-5 py-3.5 border-t border-stone-100 bg-canvas/80 flex justify-end">
               <div>
                 <button
-                  type="button"
-                  onClick={onClose}
+                  type="button" disabled={busy || uploadingFiles}
+                  onClick={() => void close()}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-hover text-white px-4 py-2 text-xs font-semibold shadow-xs transition"
                 >
                   <span>进入协作工单详情</span>

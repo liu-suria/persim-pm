@@ -74,7 +74,7 @@ export function WorkOrdersPage(props: WorkOrdersPageProps) {
           setActiveDetailId(created.id);
           onProjectStatsChanged();
           onNotify(
-            `已新建协作工单「${created.title}」（已初始化明确目标 → 制作完善 → 确认交付全流程基线）`,
+            `已创建工单「${created.title}」`,
             'success'
           );
         }}

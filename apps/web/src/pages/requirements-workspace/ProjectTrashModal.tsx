@@ -64,7 +64,7 @@ export function ProjectTrashModal({
 
   const purge = async (kind: 'requirement' | 'page', id: string, label: string) => {
     const what = kind === 'requirement' ? '需求及其全部原型页与里程碑' : '原型页及其里程碑';
-    if (!(await confirmMessage(`确定彻底删除「${label}」吗？该${what}将被永久清除，无法恢复。`))) return;
+    if (!(await confirmMessage(`彻底删除「${label}」？\n${what}将被永久清除，无法恢复。`, { confirmLabel: '彻底删除', cancelLabel: '保留在回收站', danger: true }))) return;
     setBusyId(id);
     try {
       await api.purgeTrashItem(kind, id);
@@ -98,7 +98,7 @@ export function ProjectTrashModal({
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
           <p className="text-stone-500 leading-relaxed">
-            删除的需求与原型页会先放在这里：需求内容、已定稿里程碑和协作工单关联都会保留，评审站与 MCP 不再返回它们。恢复后一切照旧；彻底删除不可撤销。
+            移入回收站后，评审站与 MCP 会隐藏这些内容。恢复可找回原件、里程碑和工单关联。
           </p>
 
           {error ? (
@@ -110,7 +110,7 @@ export function ProjectTrashModal({
             <div className="py-10 text-center text-stone-400">正在加载回收站...</div>
           ) : empty ? (
             <div className="rounded-xl border border-dashed border-stone-200 py-10 text-center text-stone-500">
-              回收站空空如也
+              回收站为空
             </div>
           ) : (
             <>
