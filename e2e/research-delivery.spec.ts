@@ -4,7 +4,7 @@ test('a goal-only investigation can be accepted with evidence and a decision to 
   await page.goto('/?project=persim-demo&tab=work-orders');
   await page.getByRole('button', { name: '新建协作工单' }).first().click();
   await page.getByPlaceholder(/客户扫码提交售后工单/).fill('查清门店为什么漏单');
-  await expect(page.getByText('研究结论', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '新建协作工单' }).getByText('研究结论', { exact: true })).toBeVisible();
   const created = page.waitForResponse(r => r.request().method() === 'POST' && /\/api\/projects\/[^/]+\/work-orders$/.test(r.url()));
   await page.getByRole('button', { name: /创建协作工单并生成/ }).click();
   const order = (await (await created).json()).workOrder;
