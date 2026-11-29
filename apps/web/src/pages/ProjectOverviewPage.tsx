@@ -1,3 +1,4 @@
+import { brandBadgeStyle } from '../lib/brand';
 import { ProjectIntake } from '../components/ProjectIntake';
 import { getPrdScoreMeta } from '../lib/prd-score';
 import { plainTextPreview } from '@persim/shared';
@@ -232,8 +233,8 @@ export function ProjectOverviewPage({
         <div className="p-5 flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3.5 min-w-0">
             <span
-              className="w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center text-base font-bold text-white shadow-2xs"
-              style={{ backgroundColor: project.brandColor || '#D95D39' }}
+              className="w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center text-base font-bold shadow-2xs"
+              style={brandBadgeStyle(project.brandColor || '#D95D39')}
             >
               {[...project.name][0]?.toUpperCase() || '项'}
             </span>

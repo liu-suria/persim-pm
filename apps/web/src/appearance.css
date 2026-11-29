@@ -1,0 +1,44 @@
+@plugin "./appearance-utilities.mjs";
+
+/* The media query responds to OS changes even while an overlay is open. The
+   browser also uses color-scheme for controls, scrollbars and the root canvas. */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-canvas: #161513;
+    --surface-card: #252422;
+    --surface-subtle: #302d29;
+    --border-warm: #49423c;
+    --ink-primary: #f5f0ea;
+    --ink-secondary: #d1c7bd;
+    --ink-muted: #b2a79d;
+    --brand-persimmon-soft: #3b2820;
+    --brand-persimmon-border: #79503c;
+  }
+
+  [data-review-scrollbars] {
+    --review-scroll-thumb: rgba(206, 218, 230, .30);
+    --review-scroll-hover: rgba(218, 229, 239, .52);
+  }
+}
+
+/* These surfaces display a document's own design. The frame keeps a white
+   backing for transparent documents. A QR's ink and quiet zone are explicit SVG fills. */
+iframe[data-prototype-frame], .design-token-preview {
+  color-scheme: only light;
+}
+iframe[data-prototype-frame] {
+  background-color: white;
+}
+
+@layer utilities {
+  :is(.bg-stone-800, .bg-stone-900, .bg-stone-950, .bg-slate-900, .bg-black) {
+    --muted-label: #b2aaa4;
+  }
+
+  /* Small white labels need the accessible solid persimmon shade. Keep the
+     brighter brand accent for markers, meters and illustrations. */
+  .bg-brand:where(.text-white) {
+    background-color: var(--color-brand-ink);
+  }
+}

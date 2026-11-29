@@ -17,8 +17,8 @@ interface ReviewLoginViewProps {
 // is limited to the footer. Colours are derived from brandColor so any hex stays legible.
 // ---------------------------------------------------------------------------
 
-import { reviewLoginPalette } from './brandPalette';
-export { reviewLoginPalette } from './brandPalette';
+import { reviewLoginPalette } from '../lib/brand';
+export { reviewLoginPalette } from '../lib/brand';
 
 export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }: ReviewLoginViewProps) {
   const brandColor = resolveBrandColor(project.brandColor);
@@ -99,7 +99,7 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
 
   const vars = {
     '--rl-brand': palette.brand,
-    '--rl-ink': palette.ink,
+    '--rl-ink': palette.label,
     '--rl-ring': palette.ring,
     '--rl-line': palette.line,
   } as CSSProperties;
@@ -138,7 +138,7 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
         <div className="flex items-center justify-between gap-3">
           <span
             className="inline-flex items-center gap-1.5 rounded-full border bg-white/80 px-3 py-1 text-xs font-semibold"
-            style={{ borderColor: palette.line, color: palette.ink }}
+            style={{ borderColor: palette.line, color: palette.label }}
           >
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: palette.brand }} />
             评审站
@@ -160,7 +160,7 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
             />
             <div className="min-w-0 lg:mt-8">
               {companyText && (
-                <p className="truncate text-xs font-semibold tracking-wider sm:text-sm" style={{ color: palette.ink }}>
+                <p className="truncate text-xs font-semibold tracking-wider sm:text-sm" style={{ color: palette.label }}>
                   {companyText}
                 </p>
               )}
@@ -190,7 +190,7 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
         className="flex flex-1 flex-col items-center px-6 pb-8 pt-8 sm:px-12 lg:justify-center lg:px-16 lg:py-12"
       >
         <div className="w-full max-w-[380px] lg:my-auto">
-          <span className="text-xs font-semibold tracking-wider" style={{ color: palette.ink }}>
+          <span className="text-xs font-semibold tracking-wider" style={{ color: palette.label }}>
             成员入口
           </span>
           <h2 id="review-login-title" className="mt-2 text-[26px] font-bold tracking-tight text-slate-900 lg:text-3xl">
@@ -294,7 +294,7 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
           </form>
 
           <div className="mt-6 flex gap-2.5 rounded-lg border border-slate-100 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-500">
-            <Link2 aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: palette.ink }} />
+            <Link2 aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: palette.label }} />
             <p>
               通过分享链接打开时，登录后自动定位到对应版本、需求或页面。收到「客户分享链接」的访客直接打开链接即可，无需账号。
             </p>

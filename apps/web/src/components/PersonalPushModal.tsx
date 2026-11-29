@@ -1,4 +1,4 @@
-import { reviewLoginPalette } from '../review-site/brandPalette';
+import { reviewLoginPalette } from '../lib/brand';
 import { useCallback, useEffect, useState } from 'react';
 import { BellRing, Loader2, Save, Send, X } from 'lucide-react';
 import { Button } from './ui/Button';

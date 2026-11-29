@@ -1,3 +1,4 @@
+import { brandBadgeStyle } from '../../lib/brand';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Edit3, Layers, Loader2, Plus, RotateCcw, Sparkles, Trash2, Wand2 } from 'lucide-react';
@@ -359,8 +360,8 @@ export function EndpointsTab({
                         />
                       ) : (
                         <span
-                          className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold text-white"
-                          style={{ backgroundColor: ep.brandColor || '#D95D39' }}
+                          className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold"
+                          style={brandBadgeStyle(ep.brandColor || '#D95D39')}
                         >
                           {[...ep.name][0] || '端'}
                         </span>
@@ -638,8 +639,8 @@ export function EndpointsTab({
                   />
                 ) : (
                   <span
-                    className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold text-white"
-                    style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(brandColor) ? brandColor : '#D95D39' }}
+                    className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold"
+                    style={brandBadgeStyle(/^#[0-9a-fA-F]{6}$/.test(brandColor) ? brandColor : '#D95D39')}
                   >
                     {[...(name || '端')][0]}
                   </span>

@@ -179,8 +179,8 @@ export function PageFlowDiagram({
 
           {layout.lanes.map((lane) => (
             <g key={lane.key}>
-              <rect x={PAD_X} y={lane.y} width={layout.width - PAD_X * 2} height={lane.height} rx={14} fill="#ffffff" stroke="#e2e8f0" strokeWidth={1} />
-              <text x={PAD_X + 14} y={lane.y + 22} fontSize={12} fontWeight={700} fill="#334155">
+              <rect x={PAD_X} y={lane.y} width={layout.width - PAD_X * 2} height={lane.height} rx={14} fill="var(--surface-card)" stroke="var(--border-warm)" strokeWidth={1} />
+              <text x={PAD_X + 14} y={lane.y + 22} fontSize={12} fontWeight={700} fill="var(--ink-secondary)">
                 {lane.label}
               </text>
             </g>
@@ -256,14 +256,14 @@ export function PageFlowDiagram({
                     width={NODE_W}
                     height={NODE_H}
                     rx={10}
-                    fill={selected ? '#FDF1EC' : attention ? '#fffbeb' : '#f8fafc'}
-                    style={{ stroke: selected || hovered ? BRAND : attention ? WARN : '#cbd5e1' }}
+                    fill={selected ? 'var(--brand-persimmon-soft)' : attention ? 'light-dark(#fffbeb, #403424)' : 'var(--surface-subtle)'}
+                    style={{ stroke: selected || hovered ? BRAND : attention ? WARN : 'var(--border-warm)' }}
                     strokeWidth={selected || hovered ? 2.2 : 1.25}
                   />
-                  <text x={pos.x + 12} y={pos.y + 24} fontSize={12} fontWeight={600} fill="#0f172a">
+                  <text x={pos.x + 12} y={pos.y + 24} fontSize={12} fontWeight={600} fill="var(--ink-primary)">
                     {title}
                   </text>
-                  <text x={pos.x + 12} y={pos.y + 44} fontSize={10} fill={attention ? '#b45309' : '#64748b'}>
+                  <text x={pos.x + 12} y={pos.y + 44} fontSize={10} fill={attention ? 'light-dark(#92400e, #f7c584)' : 'var(--ink-muted)'}>
                     {node.code || node.entryFile}
                     {attentionLabel(node)}
                   </text>

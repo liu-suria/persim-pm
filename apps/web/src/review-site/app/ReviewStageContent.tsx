@@ -18,7 +18,7 @@ const PrototypeStage = lazy(() => import('../PrototypeStage').then(m => ({ defau
 function StageLoading({ text = '正在加载正式评审内容…' }: { text?: string }) {
   return (
     <div role="status" className="flex flex-1 flex-col items-center justify-center gap-3 text-[#68768a]">
-      <Loader2 className="h-7 w-7 animate-spin motion-reduce:animate-none text-[var(--review-brand)]" />
+      <Loader2 className="h-7 w-7 animate-spin motion-reduce:animate-none text-review-700" />
       <p className="text-sm font-medium">{text}</p>
     </div>
   );

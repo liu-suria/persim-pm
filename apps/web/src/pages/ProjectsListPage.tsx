@@ -1,3 +1,4 @@
+import { brandBadgeStyle } from '../lib/brand';
 import { confirmMessage } from '../components/ui/feedback';
 import { usePagedList } from '../components/ui/usePagedList';
 import { ReadError } from '../components/ui/ReadError';
@@ -310,8 +311,8 @@ export function ProjectsListPage({
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <span
-                          className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-sm font-bold text-white opacity-75"
-                          style={{ backgroundColor: p.brandColor || '#78716C' }}
+                          className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-sm font-bold opacity-75"
+                          style={brandBadgeStyle(p.brandColor || '#78716C')}
                         >
                           {[...p.name][0]?.toUpperCase() || '项'}
                         </span>
@@ -410,8 +411,8 @@ export function ProjectsListPage({
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-3 min-w-[200px]">
                             <span
-                              className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold text-white shadow-2xs"
-                              style={{ backgroundColor: p.brandColor || '#D95D39' }}
+                              className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold shadow-2xs"
+                              style={brandBadgeStyle(p.brandColor || '#D95D39')}
                             >
                               {[...p.name][0]?.toUpperCase() || '项'}
                             </span>
@@ -517,8 +518,8 @@ export function ProjectsListPage({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-sm font-bold text-white shadow-2xs"
-                      style={{ backgroundColor: p.brandColor || '#D95D39' }}
+                      className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-sm font-bold shadow-2xs"
+                      style={brandBadgeStyle(p.brandColor || '#D95D39')}
                     >
                       {[...p.name][0]?.toUpperCase() || '项'}
                     </span>

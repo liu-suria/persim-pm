@@ -1,3 +1,4 @@
+import { brandBadgeStyle } from '../lib/brand';
 import { useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -295,7 +296,7 @@ export function ProjectHomeView({
     <div
       className="min-h-full flex-1 overflow-y-auto px-4 pt-4 pb-11 sm:px-7"
       style={{
-        background: 'linear-gradient(180deg, #fff8ef 0px, #f7f8fa 220px)',
+        background: 'linear-gradient(180deg, light-dark(#fff8ef, #302723) 0px, light-dark(#f7f8fa, var(--surface-canvas)) 220px)',
       }}
     >
       <div className="mx-auto max-w-6xl space-y-4">
@@ -310,8 +311,8 @@ export function ProjectHomeView({
               />
             ) : (
               <div
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-base font-bold text-white"
-                style={{ backgroundColor: project.brandColor }}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-base font-bold"
+                style={brandBadgeStyle(project.brandColor)}
               >
                 {monogram}
               </div>
@@ -616,7 +617,7 @@ export function ProjectHomeView({
                       className="flex items-center justify-between border border-[#f2dfc9] bg-white/85 px-3 py-1.5"
                     >
                       <span className="truncate text-[11px] text-[#7b6752]">{card.label}</span>
-                      <span className="text-sm font-bold" style={{ color: card.color }}>
+                      <span className="text-sm font-bold" style={{ color: `light-dark(oklch(from ${card.color} min(l, .48) c h), oklch(from ${card.color} max(l, .8) c h))` }}>
                         {card.count}
                       </span>
                     </div>

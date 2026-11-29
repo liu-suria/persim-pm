@@ -101,7 +101,13 @@ test('two-step verification enrols by QR code and is then required', async ({ pa
   await expect(page.locator('main')).toBeVisible();
   await page.goto('/?tab=system');
   await page.getByRole('button', { name: '设置两步验证' }).click();
-  await expect(page.getByRole('img', { name: /两步验证二维码/ })).toBeVisible();
+  const qr = page.getByRole('img', { name: /两步验证二维码/ });
+  await expect(qr).toBeVisible();
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(qr.locator('rect')).toHaveCSS('fill', 'rgb(255, 255, 255)');
+    await expect(qr.locator('path')).toHaveCSS('fill', 'rgb(28, 25, 23)');
+  }
   const secret = (await page.locator('code').filter({ hasText: /^[A-Z2-7 ]{16,}$/ }).first().innerText()).trim();
   await page.getByPlaceholder('App 显示的 6 位验证码').fill(totp(secret));
   await page.getByRole('button', { name: '验证并开启' }).click();

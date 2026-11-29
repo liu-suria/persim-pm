@@ -152,7 +152,7 @@ export function StatusMenu({ menu, allowedStatuses, onClose, onSelectStatus }: S
                   </span>
                 </span>
                 {isCurrent && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--review-brand)]">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-review-700">
                     当前
                     <Check className="h-3.5 w-3.5 shrink-0" />
                   </span>

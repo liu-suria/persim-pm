@@ -1,4 +1,5 @@
 /** HTML shell and passcode form for guest (share-link) review pages. */
+import { readableOn } from '@persim/shared';
 import { escapeHtml } from '../../utils/crypto.js';
 
 export interface GuestPageMeta {
@@ -23,7 +24,7 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(meta.title)} · ${escapeHtml(projectName)}</title>
   <style>
-    :root { --brand: ${brandColor}; }
+    :root { color-scheme: light dark; --brand: ${brandColor}; --on-brand: ${readableOn(brandColor)}; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -33,8 +34,8 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
       align-items: center;
       justify-content: center;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      background: #FAF7F2;
-      color: #2B2118;
+      background: light-dark(#FAF7F2, #161513);
+      color: light-dark(#2B2118, #f5f0ea);
       padding: 24px 16px;
       -webkit-font-smoothing: antialiased;
     }
@@ -47,8 +48,8 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
     }
     .card {
       width: 100%;
-      background: #FFFFFF;
-      border: 1px solid #E8DFD5;
+      background: light-dark(#fff, #252422);
+      border: 1px solid light-dark(#E8DFD5, #49423c);
       border-radius: 20px;
       padding: 32px 28px 28px;
       box-shadow: 0 18px 40px -24px rgba(43, 33, 24, 0.18), 0 2px 6px rgba(43, 33, 24, 0.04);
@@ -59,14 +60,14 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
       gap: 14px;
       margin-bottom: 22px;
       padding-bottom: 18px;
-      border-bottom: 1px solid #F1EAE0;
+      border-bottom: 1px solid light-dark(#F1EAE0, #423c36);
     }
     .monogram {
       width: 46px;
       height: 46px;
       border-radius: 14px;
       background: var(--brand);
-      color: #FFFFFF;
+      color: var(--on-brand);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -82,7 +83,7 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
     .project-name {
       font-size: 16px;
       font-weight: 700;
-      color: #2B2118;
+      color: light-dark(#2B2118, #f5f0ea);
       line-height: 1.35;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -91,7 +92,7 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
     .link-label {
       margin-top: 2px;
       font-size: 13px;
-      color: #7A6B5D;
+      color: light-dark(#7A6B5D, #bfb3a8);
       line-height: 1.4;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -102,11 +103,11 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
       font-size: 21px;
       font-weight: 700;
       letter-spacing: -0.015em;
-      color: #231A12;
+      color: light-dark(#231A12, #f5f0ea);
     }
     p {
       margin: 0 0 20px;
-      color: #6B5D50;
+      color: light-dark(#6B5D50, #d1c7bd);
       font-size: 14px;
       line-height: 1.65;
     }
@@ -114,16 +115,16 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
       display: block;
       font-size: 13px;
       font-weight: 600;
-      color: #4A3E33;
+      color: light-dark(#4A3E33, #ded5ca);
       margin-bottom: 8px;
     }
     input {
       width: 100%;
       padding: 12px 14px;
-      border: 1px solid #DFD4C7;
+      border: 1px solid light-dark(#DFD4C7, #75695e);
       border-radius: 12px;
-      background: #FCFBF9;
-      color: #231A12;
+      background: light-dark(#FCFBF9, #272421);
+      color: light-dark(#231A12, #f5f0ea);
       font-size: 16px;
       line-height: 1.4;
       margin-bottom: 14px;
@@ -132,7 +133,7 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
     input:focus {
       outline: none;
       border-color: var(--brand);
-      background: #FFFFFF;
+      background: light-dark(#fff, #252422);
       box-shadow: 0 0 0 3px rgba(217, 93, 57, 0.14);
     }
     button {
@@ -142,7 +143,7 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
       border: 0;
       border-radius: 12px;
       background: var(--brand);
-      color: #FFFFFF;
+      color: var(--on-brand);
       font-size: 15px;
       font-weight: 600;
       letter-spacing: 0.01em;
@@ -153,7 +154,7 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
     button:active { transform: translateY(1px); }
     button:disabled { opacity: 0.65; cursor: not-allowed; }
     .err {
-      color: #C2410C;
+      color: light-dark(#C2410C, #f8a78c);
       font-size: 13px;
       margin-bottom: 10px;
       min-height: 18px;
@@ -162,9 +163,9 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
       margin-top: 20px;
       padding: 10px 12px;
       border-radius: 12px;
-      background: #FAF6F0;
-      border: 1px dashed #E4D7C8;
-      color: #7D6D5E;
+      background: light-dark(#FAF6F0, #302d29);
+      border: 1px dashed light-dark(#E4D7C8, #75695e);
+      color: light-dark(#7D6D5E, #bfb3a8);
       font-size: 12px;
       line-height: 1.5;
       display: flex;
@@ -184,8 +185,8 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
       gap: 6px;
       padding: 4px 10px;
       border-radius: 999px;
-      background: #FEF2EC;
-      color: #B44322;
+      background: light-dark(#FEF2EC, #3b2820);
+      color: light-dark(#B44322, #ffb194);
       font-size: 12px;
       font-weight: 600;
       margin-bottom: 12px;
@@ -193,7 +194,7 @@ export function renderGuestHtmlPage(meta: GuestPageMeta, bodyHtml: string): stri
     footer {
       text-align: center;
       font-size: 12px;
-      color: #8E7F70;
+      color: light-dark(#8E7F70, #b2a79d);
       letter-spacing: 0.02em;
     }
   </style>

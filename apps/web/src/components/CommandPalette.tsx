@@ -1,3 +1,4 @@
+import { brandBadgeStyle } from '../lib/brand';
 import type { SearchKnowledgeRow } from '@persim/shared';
 import { plainTextPreview } from '@persim/shared';
 import { promptRoleLabel } from '../lib/labels';
@@ -436,8 +437,8 @@ export function CommandPalette({
                       data-palette-row=""
                     >
                       <span
-                        className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-white text-xs font-bold"
-                        style={{ backgroundColor: p.brandColor || '#D95D39' }}
+                        className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold"
+                        style={brandBadgeStyle(p.brandColor || '#D95D39')}
                       >
                         <FolderKanban className="w-3.5 h-3.5" />
                       </span>

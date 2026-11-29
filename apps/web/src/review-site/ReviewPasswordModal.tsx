@@ -73,7 +73,7 @@ export function ReviewPasswordModal({
       <div className="w-full max-w-sm rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-2xl">
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#f1f5f9]">
           <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4" style={{ color: brandColor }} />
+            <KeyRound className="h-4 w-4 text-review-700" />
             <h3 className="text-sm font-bold text-[#0f172a]">修改登录密码</h3>
           </div>
           <button aria-label="关闭" title="关闭"

@@ -159,9 +159,8 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                     data-tab-key={tab.id}
                     onClick={() => handleSwitchMode(tab.id)}
                     className={`relative flex h-full shrink-0 items-center px-3 text-[13.5px] font-semibold transition sm:px-3.5 sm:text-[14px] ${
-                      active ? 'text-[#1e293b]' : 'text-[#64748b] hover:text-[#1e293b]'
+                      active ? 'text-review-700' : 'text-[#64748b] hover:text-[#1e293b]'
                     }`}
-                    style={active ? { color: brandColor } : undefined}
                   >
                     {tab.label}
                   </button>
@@ -554,7 +553,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                       className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-[#0f172a] transition hover:bg-canvas"
                     >
                       <span className="inline-flex items-center gap-2">
-                        <Bot className="h-3.5 w-3.5" style={{ color: brandColor }} />
+                        <Bot className="h-3.5 w-3.5 text-review-700" />
                         Agent 接入指南
                       </span>
                       <span className="rounded-full bg-[#f1f5f9] px-1.5 py-0.5 text-[10px] font-semibold text-[#475569]">
@@ -691,7 +690,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                             }}
                             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas"
                           >
-                            <Bot className="h-3.5 w-3.5" style={{ color: brandColor }} />
+                            <Bot className="h-3.5 w-3.5 text-review-700" />
                             <span>Agent 接入指南</span>
                           </button>
                         )}
@@ -774,8 +773,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                   key={tab.id}
                   type="button"
                   onClick={() => handleSwitchMode(tab.id)}
-                  className={`relative h-10 text-[13px] font-semibold ${active ? '' : 'text-[#64748b]'}`}
-                  style={active ? { color: brandColor } : undefined}
+                  className={`relative h-10 text-[13px] font-semibold ${active ? 'text-review-700' : 'text-[#64748b]'}`}
                 >
                   {tab.label}
                   {active && (

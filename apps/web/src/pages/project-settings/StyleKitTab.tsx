@@ -447,7 +447,7 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
           </div>
 
           <div
-            className="p-5 space-y-4 transition-colors"
+            className="design-token-preview p-5 space-y-4 transition-colors"
             style={{
               backgroundColor: t.bg,
               color: t.textPrimary,

@@ -1,3 +1,4 @@
+import { brandBadgeStyle } from '../lib/brand';
 import { confirmMessage } from '../components/ui/feedback';
 import { CountBadge, PageContainer, PageHeader } from '../components/ui/PageLayout';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -766,8 +767,8 @@ export function PageGraphPage({
                   <div className="px-3.5 py-3 border-b border-line/80 bg-canvas flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center text-white"
-                        style={{ backgroundColor: col.brandColor }}
+                        className="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center"
+                        style={brandBadgeStyle(col.brandColor)}
                       >
                         <EndpointKindIcon kind={col.endpointKind} />
                       </span>

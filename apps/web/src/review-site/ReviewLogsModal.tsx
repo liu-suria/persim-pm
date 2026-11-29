@@ -413,7 +413,7 @@ export function ReviewLogsModal({
                             className="group flex w-full items-center justify-between gap-2 rounded-md border border-[#e4e7e9] bg-white px-3 py-2 text-left transition hover:border-[#eeab6f] hover:bg-[#fff8f0]"
                           >
                             <span className="flex min-w-0 items-center gap-2">
-                              <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--review-brand)]" />
+                              <FileText className="h-3.5 w-3.5 shrink-0 text-review-700" />
                               <b className="truncate text-xs font-bold text-[#26333d] group-hover:text-[#b95400]">
                                 {req.code} · {req.title}
                               </b>

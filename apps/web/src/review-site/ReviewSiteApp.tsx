@@ -1,5 +1,5 @@
 import { PROJECT_ROUTE_LABELS } from '../types/nav';
-import { reviewLoginPalette } from './brandPalette';
+import { reviewLoginPalette } from '../lib/brand';
 import { ReadError } from '../components/ui/ReadError';
 import { reviewScrollbarCss } from '@persim/shared';
 import { lazy, Suspense, useCallback, useState, type CSSProperties } from 'react';
@@ -189,7 +189,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
         <button
           type="button"
           onClick={() => setGuestMemberLoginOpen(true)}
-          className="self-end shrink-0 mr-3.5 my-1.5 inline-flex items-center gap-1.5 rounded-full border border-[#dfe5ed] bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#334155] shadow-[0_4px_14px_rgba(15,23,42,0.08)] backdrop-blur-sm transition hover:border-[var(--review-brand)] hover:text-[var(--review-brand)]"
+          className="self-end shrink-0 mr-3.5 my-1.5 inline-flex items-center gap-1.5 rounded-full border border-[#dfe5ed] bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#334155] shadow-[0_4px_14px_rgba(15,23,42,0.08)] backdrop-blur-sm transition hover:border-[var(--review-brand)] hover:text-review-700"
         >
           <LogIn className="h-3.5 w-3.5 shrink-0" />
           <span>成员登录</span>

@@ -330,7 +330,7 @@ export function DevCollabDrawer({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#e2e8f0] bg-white px-5 py-4">
           <div className="flex items-center gap-2">
-            <MessageSquareCode className="h-5 w-5 text-[var(--review-brand)]" />
+            <MessageSquareCode className="h-5 w-5 text-review-700" />
             <h2 className="text-base font-bold text-[#0f172a]">联调问题清单</h2>
             <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-xs font-semibold text-[#475569]">
               {visibleIssues.length}

@@ -1,3 +1,4 @@
+import { brandBadgeStyle } from '../lib/brand';
 import { takeSettingsSectionHint } from './project-settings/section-hint';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowRight, Bell, Code2, Layers, Palette, Sparkles, Users } from 'lucide-react';
@@ -170,8 +171,8 @@ export function ProjectSettingsPage({
       <PageHeader
         icon={
           <span
-            className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-sm font-bold text-white shadow-2xs"
-            style={{ backgroundColor: project.brandColor || '#D95D39' }}
+            className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-sm font-bold shadow-2xs"
+            style={brandBadgeStyle(project.brandColor || '#D95D39')}
           >
             {[...project.name][0] || '项'}
           </span>

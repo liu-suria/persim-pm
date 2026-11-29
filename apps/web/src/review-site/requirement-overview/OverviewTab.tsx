@@ -46,7 +46,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
             <section className="border border-[#dfe5ea] bg-white p-5">
               <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#edf1f5] pb-3">
                 <div className="flex items-center gap-2">
-                  <FileCode2 className="h-4 w-4 text-[var(--review-brand)]" />
+                  <FileCode2 className="h-4 w-4 text-review-700" />
                   <h2 className="text-[15px] font-bold text-[#283743]">
                     原型页面与子视图导航
                   </h2>
@@ -69,7 +69,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                     <div key={group.endpointId} className="min-w-0">
                       <div className="mb-2 flex items-center justify-between border-b border-[#f1f5f9] pb-1.5">
                         <h3 className="flex items-center gap-1.5 text-xs font-bold text-[#52616b]">
-                          <Layers className="h-3.5 w-3.5 text-[var(--review-brand)]" />
+                          <Layers className="h-3.5 w-3.5 text-review-700" />
                           <span>{group.endpointName}</span>
                         </h3>
                         <span className="font-mono text-[11px] text-[#89949f]">
@@ -494,7 +494,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
               <section className="border border-[#dfe5ea] bg-[#f9fafb] p-4">
                 <div className="flex items-center justify-between">
                   <h2 className="flex items-center gap-1.5 text-xs font-bold text-[#283743]">
-                    <Clock className="h-3.5 w-3.5 text-[var(--review-brand)]" />
+                    <Clock className="h-3.5 w-3.5 text-review-700" />
                     <span>当前业务依据与版本记录</span>
                   </h2>
                   <span

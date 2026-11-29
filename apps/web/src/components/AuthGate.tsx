@@ -178,7 +178,7 @@ export function AuthGate({ children }: AuthGateProps) {
         className="relative flex flex-col overflow-hidden bg-[#fcf2e8] px-6 pb-7 pt-6 sm:px-10 lg:min-h-[100dvh] lg:px-[clamp(36px,5vw,88px)] lg:pb-8 lg:pt-10"
         style={{
           backgroundImage:
-            'radial-gradient(ellipse at 12% 92%, #f9ddc8 0, transparent 52%), radial-gradient(ellipse at 92% 8%, #fffaf1 0, transparent 55%)',
+            'radial-gradient(ellipse at 12% 92%, light-dark(#f9ddc8, #463020) 0, transparent 52%), radial-gradient(ellipse at 92% 8%, light-dark(#fffaf1, #342a24) 0, transparent 55%)',
         }}
       >
         <div className="relative z-10 flex items-center gap-3">

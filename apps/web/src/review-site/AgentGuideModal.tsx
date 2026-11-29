@@ -222,7 +222,7 @@ export function AgentGuideModal({
               <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <KeyRound className="h-4 w-4" style={{ color: brandColor }} />
+                    <KeyRound className="h-4 w-4 text-review-700" />
                     <span className="text-xs font-bold text-[#0f172a]">
                       第一步 · 获取或更换个人令牌
                     </span>

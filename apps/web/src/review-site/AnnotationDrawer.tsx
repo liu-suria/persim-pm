@@ -561,7 +561,7 @@ export function AnnotationDrawer({
         <div className="border-b border-[#e2e8f0] bg-white px-5 py-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <MessageSquarePlus className="h-4 w-4 shrink-0" style={{ color: brandColor }} />
+              <MessageSquarePlus className="h-4 w-4 shrink-0 text-review-700" />
               <h2 className="text-base font-bold text-[#0f172a]">评论</h2>
               <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
                 {globalOpenCount} 待处理

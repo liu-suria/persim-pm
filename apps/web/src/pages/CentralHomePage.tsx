@@ -1,3 +1,4 @@
+import { brandBadgeStyle } from '../lib/brand';
 import { CollaborationActivityCard } from '../components/CollaborationActivityCard';
 import { livePreviewHref, reviewSiteHref } from '../lib/review-links';
 import { PageContainer } from '../components/ui/PageLayout';
@@ -125,8 +126,8 @@ export function CentralHomePage({
                 >
                   <div className="flex items-center gap-2.5">
                     <span
-                      className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-sm font-bold text-white"
-                      style={{ backgroundColor: p.brandColor || '#D95D39' }}
+                      className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-sm font-bold"
+                      style={brandBadgeStyle(p.brandColor || '#D95D39')}
                     >
                       {[...p.name][0]?.toUpperCase() || '项'}
                     </span>
@@ -265,8 +266,8 @@ export function CentralHomePage({
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-3 min-w-0">
                         <span
-                          className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-sm font-bold text-white shadow-xs"
-                          style={{ backgroundColor: p.brandColor || '#D95D39' }}
+                          className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-sm font-bold shadow-xs"
+                          style={brandBadgeStyle(p.brandColor || '#D95D39')}
                         >
                           {[...p.name][0]?.toUpperCase() || '项'}
                         </span>

@@ -1,3 +1,4 @@
+import { brandBadgeStyle } from '../lib/brand';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, FolderKanban, Search, X } from 'lucide-react';
 import type { ProjectSummary } from '@persim/shared';
@@ -92,8 +93,8 @@ export function ProjectPickerDialog({
                 className="ui-press flex w-full items-center gap-3 rounded-xl border border-line px-3 py-2.5 text-left hover:border-brand/40 hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
               >
                 <span
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white"
-                  style={{ backgroundColor: p.brandColor || '#78716c' }}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                  style={brandBadgeStyle(p.brandColor || '#78716c')}
                   aria-hidden
                 >
                   {p.logoUrl ? <img src={p.logoUrl} alt="" className="h-8 w-8 rounded-lg object-cover" /> : <FolderKanban className="h-4 w-4" />}

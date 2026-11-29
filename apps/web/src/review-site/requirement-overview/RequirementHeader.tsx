@@ -109,7 +109,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                     className="inline-flex items-center gap-1 rounded bg-[#eef2f6] px-2 py-0.5 font-mono text-[11px] font-bold text-[#334155] transition hover:bg-[#e2e8f0]"
                     title={`所属上线版本：${v.code} · ${v.title}`}
                   >
-                    <GitBranch className="h-3 w-3 text-[var(--review-brand)]" />
+                    <GitBranch className="h-3 w-3 text-review-700" />
                     {v.code}
                   </button>
                 ))}
@@ -257,7 +257,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                         title={unpublishedReason || trackHint}
                         className="inline-flex items-center gap-1.5 border border-[#e1cbb7] bg-white px-3.5 py-1.5 text-xs font-bold text-[#a64b00] transition hover:border-[var(--review-brand)] hover:bg-[#fff8f0] disabled:cursor-not-allowed disabled:opacity-55"
                       >
-                        <Terminal className="h-3.5 w-3.5 text-[var(--review-brand)]" />
+                        <Terminal className="h-3.5 w-3.5 text-review-700" />
                         <span>
                           {devBusy
                             ? '生成中…'

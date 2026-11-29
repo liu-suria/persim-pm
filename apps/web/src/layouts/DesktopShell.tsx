@@ -1,3 +1,4 @@
+import { brandBadgeStyle } from '../lib/brand';
 import { livePreviewHref, reviewSiteHref } from '../lib/review-links';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { APP_VERSION } from '../lib/app-version';
@@ -230,11 +231,8 @@ export function DesktopShell({
             title={activeProject ? activeProject.name : '柿柿 AI · 产品工作台'}
           >
             <span
-              className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold text-white shadow-xs"
-              style={{
-                backgroundColor:
-                  location.scope === 'project' && activeProject ? activeProject.brandColor || '#D95D39' : '#D95D39',
-              }}
+              className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold shadow-xs"
+              style={brandBadgeStyle(location.scope === 'project' && activeProject ? activeProject.brandColor || '#D95D39' : '#D95D39')}
             >
               {location.scope === 'project' && activeProject
                 ? [...activeProject.name][0]?.toUpperCase() || '项'

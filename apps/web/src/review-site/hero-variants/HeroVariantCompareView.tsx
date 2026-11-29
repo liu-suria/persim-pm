@@ -165,7 +165,7 @@ export function HeroVariantCompareView({
     >
       <header className="flex min-h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[#dfe5e9] bg-white px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Palette className="h-4 w-4 shrink-0 text-[var(--review-brand)]" />
+          <Palette className="h-4 w-4 shrink-0 text-review-700" />
           <h2 className="shrink-0 text-sm font-bold text-[#202d3d]">主视觉小样对比</h2>
           <span className="hidden min-w-0 truncate text-xs text-[#7b8790] sm:inline">
             <span className="font-mono font-semibold text-[#34444e]">{page.code}</span> · {page.title} · 共 {variants.length} 版，按同一比例（{Math.round(scale * 100)}%）并排

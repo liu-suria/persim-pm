@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./appearance.css";
 
 /*
  * v2.7.6 design tokens. Use these utilities (bg-brand, text-brand-ink, border-line, bg-canvas…)
@@ -11,15 +12,15 @@
   /* v2.13.5: solid fills carrying small white text use ink (4.85:1); this is their hover/pressed shade. */
   --color-brand-deep: #a63f21;
   --color-brand-soft-hover: #f9e3d8;
-  --color-brand-soft: #fdf1ec;
-  --color-brand-border: #f5d5c8;
-  --color-canvas: #faf7f2;
-  --color-subtle: #f5efe6;
-  --color-line: #e8dfd5;
+  --color-brand-soft: var(--brand-persimmon-soft);
+  --color-brand-border: var(--brand-persimmon-border);
+  --color-canvas: var(--surface-canvas);
+  --color-subtle: var(--surface-subtle);
+  --color-line: var(--border-warm);
   /* v2.17: the warm text greys used across the workbench (same values as --ink-* below), as utilities. */
-  --color-ink: #1c1917;
-  --color-ink-secondary: #57534e;
-  --color-ink-muted: #78716c;
+  --color-ink: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
 
   /*
    * v2.13 motion language — one set of curves and durations for the whole app.
@@ -210,19 +211,6 @@
 /* Numbers that tick: keep width steady so the layout never jumps. */
 .ui-num { font-variant-numeric: tabular-nums; }
 
-}
-
-/* Semantic dark theme tokens (foundation for opt-in dark surfaces; native color-scheme remains light until all components migrate). */
-:root[data-theme="dark"] {
-  --surface-canvas: #141210;
-  --surface-card: #1d1a17;
-  --surface-subtle: #26221e;
-  --border-warm: #35302a;
-  --ink-primary: #f5f0ea;
-  --ink-secondary: #c7bfb6;
-  --ink-muted: #9a9188;
-  --brand-persimmon-soft: #2e1d17;
-  --brand-persimmon-border: #5a3225;
 }
 
 /* Press feedback for the shared Button and anything opting in with ui-press. Kept outside the layers on

@@ -64,7 +64,7 @@ export function MermaidBlock({ chart }: { chart: string }) {
 
   return (
     <div
-      className="ui-fade my-4 overflow-x-auto rounded-xl border border-line bg-white p-4 shadow-2xs [&_svg]:mx-auto [&_svg]:max-w-full [&_svg]:h-auto"
+      className="design-token-preview ui-fade my-4 overflow-x-auto rounded-xl border border-line bg-white p-4 shadow-2xs [&_svg]:mx-auto [&_svg]:max-w-full [&_svg]:h-auto"
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );

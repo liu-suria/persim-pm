@@ -217,7 +217,7 @@ export function ContractsModal({
         {/* Header */}
         <header className="flex items-center justify-between border-b border-[#eee4da] bg-[#fffdfa] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <BookOpen className="h-4 w-4 text-[var(--review-brand)]" />
+            <BookOpen className="h-4 w-4 text-review-700" />
             <h2 className="text-[16px] font-bold text-[#26333d]">接口文档与 OpenAPI 契约</h2>
             <span className="rounded-full bg-[#f5efe8] px-2 py-0.5 font-mono text-xs font-semibold text-[#8b6d4e]">
               {totalCount}
@@ -281,7 +281,7 @@ export function ContractsModal({
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <Globe className="h-4 w-4 shrink-0 text-[var(--review-brand)]" />
+                              <Globe className="h-4 w-4 shrink-0 text-review-700" />
                               <h3 className="text-[14px] font-bold text-[#26333d]">{doc.type}</h3>
                               {isLan && (
                                 <span className="rounded bg-[#fff4e8] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#b95400] ring-1 ring-inset ring-[#f3cfa8]">

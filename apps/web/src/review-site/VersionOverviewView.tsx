@@ -359,7 +359,7 @@ export function VersionOverviewView({
                 <button
                   type="button"
                   onClick={() => setStatusFilter('all')}
-                  className="ml-2 font-semibold text-[var(--review-brand)] hover:underline"
+                  className="ml-2 font-semibold text-review-700 hover:underline"
                 >
                   查看全部需求
                 </button>
@@ -482,7 +482,7 @@ export function VersionOverviewView({
               {versionMilestones.slice(0, 40).map(ms => (
                 <div key={ms.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs">
                   <div className="flex items-center gap-2.5">
-                    <History className="h-4 w-4 text-[var(--review-brand)]" />
+                    <History className="h-4 w-4 text-review-700" />
                     <span className="rounded bg-[#f1f5f9] px-1.5 py-0.5 font-mono font-semibold text-[#202d3d]">
                       {ms.label || `v${ms.version}`}
                     </span>
