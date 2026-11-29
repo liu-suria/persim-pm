@@ -63,10 +63,10 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
         delete next[logId];
         return next;
       });
-      onNotify(`更新日志已发布，已通知 ${notifiedCount} 位成员`, 'success');
+      onNotify(`更新日志已发布，站内通知覆盖 ${notifiedCount} 位成员`, 'success');
     } catch {
       setFailedNotices(prev => ({ ...prev, [logId]: notice }));
-      onNotify('更新日志已发布，成员通知发送失败。可在这条日志上重试通知。', 'error');
+      onNotify('更新日志已发布，站内通知发送失败。可在这条日志上重试通知。', 'error');
     }
   };
 
@@ -368,7 +368,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
           <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-semibold text-stone-700">
-                发版消息通知对象（按账号推送未读提醒）
+                接收站内通知的成员
               </label>
               <div className="inline-flex rounded-lg bg-white border border-stone-200 p-0.5 text-[11px]">
                 {(

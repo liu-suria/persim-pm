@@ -108,7 +108,7 @@ test('C29 publishing reports the delivery count from the receipt', async ({ page
   await page.getByRole('tab', { name: '更新日志管理' }).click();
   await page.getByPlaceholder(/例如：发布 REQ/).fill('送达回执测试');
   await page.getByRole('button', { name: '发布更新日志', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: '已通知 0 位成员' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '站内通知覆盖 0 位成员' })).toBeVisible();
 });
 
 test('G14 touch status actions respect review permissions', async () => {
