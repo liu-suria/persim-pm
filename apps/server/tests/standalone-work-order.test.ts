@@ -4,6 +4,13 @@ import { proposeWorkOrderDelivery } from '@persim/shared';
 import { createApp } from '../src/app.js';
 import { executeProductTool } from '../src/modules/mcp/server.js';
 
+test('proposes the requested deliverable when a feature and a report share a name', () => {
+  assert.equal(proposeWorkOrderDelivery('为客服设计发布说明页面的交互原型'), 'product');
+  assert.equal(proposeWorkOrderDelivery('基于访谈记录设计门店收银原型'), 'product');
+  assert.equal(proposeWorkOrderDelivery('为新设计的支付页面编写发布说明'), 'release_notes');
+  assert.equal(proposeWorkOrderDelivery('核对改版页面，出具验收报告'), 'acceptance_report');
+});
+
 test('the owner can review a report without freezing a reference page or PRD', async t => {
   const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false });
   t.after(() => app.close());
