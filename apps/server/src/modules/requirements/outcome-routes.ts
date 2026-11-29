@@ -1,5 +1,6 @@
 import { readMeasurements, rolloutChoices, validSample, visibleRollout, writeMeasurement } from './outcome-measurements.js';
-import type { FastifyInstance } from 'fastify';
+import { requirementPublication } from '../review/requirement-publication.js';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { RequirementOutcome, RequirementOutcomeResponse, RequirementOutcomeChange } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { workbenchActor } from '../../utils/actor.js';
@@ -20,7 +21,8 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
     return row && { ...observationCalendar(String(row.zone), now), projectTimeZone: String(row.projectZone),
       projectToday: localDate(String(row.projectZone), now), round: Number(row.round) };
   };
-  const read = ({ id, reqId }: Params, calendar: NonNullable<ReturnType<typeof calendarFor>>, allowed: Set<string> | null): RequirementOutcomeResponse => {
+  const read = (request: FastifyRequest<{ Params: Params }>, calendar: NonNullable<ReturnType<typeof calendarFor>>, allowed: Set<string> | null): RequirementOutcomeResponse => {
+    const { id, reqId } = request.params;
     const outcome = app.db.prepare(`SELECT revision, expectation, observe_on AS observeOn, actual, evidence_url AS evidenceUrl,
       decision FROM requirement_outcomes WHERE requirement_id=?`).get(reqId) as unknown as RequirementOutcome | undefined;
     const versions = app.db.prepare(`SELECT v.id,v.code,v.title,retro.summary AS retrospective
@@ -43,7 +45,7 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
       const value = measures.get(result.revision);
       if (value && visibleRollout(value.rollout,allowed)) result.measurement = value;
     }
-    return { rolloutChoices:rolloutChoices(app.db,id,reqId,allowed), outcome: outcome ?? null, ...calendar, versions, followUps, history, importedSources: importedSources.filter(s => !followUps.some(f => f.revision === s.revision && f.workOrderId === s.sourceId)),
+    return { reviewPublication: requirementPublication(app.db, request, id, reqId), rolloutChoices:rolloutChoices(app.db,id,reqId,allowed), outcome: outcome ?? null, ...calendar, versions, followUps, history, importedSources: importedSources.filter(s => !followUps.some(f => f.revision === s.revision && f.workOrderId === s.sourceId)),
       canStartNext: outcome?.decision === 'adjust' && Boolean(accepted || importedSources.some(item => item.revision === outcome.revision && item.status === 'accepted')) };
   };
   function archiveResult(requirementId: string) {
@@ -56,7 +58,7 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
     if (!calendar) return reply.code(404).send({ error: '需求不存在' });
     const { allowedRequirementIds } = resolveReviewActor(app.db, request, request.params.id);
     if (allowedRequirementIds && !allowedRequirementIds.has(request.params.reqId)) return reply.code(403).send({ error: '需求不在授权范围' });
-    return read(request.params, calendar, allowedRequirementIds);
+    return read(request, calendar, allowedRequirementIds);
   });
   app.put<{ Params: Params; Body: RequirementOutcomeChange }>(path, async (request, reply) => {
     const input = request.body;
@@ -70,7 +72,7 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
       const { allowedRequirementIds } = resolveReviewActor(app.db, request, request.params.id);
       if (allowedRequirementIds && !allowedRequirementIds.has(reqId)) return reply.code(403).send({ error: '需求不在授权范围' });
       const { today, timeZone } = calendar;
-      const saved = read(request.params, calendar, allowedRequirementIds);
+      const saved = read(request, calendar, allowedRequirementIds);
       const current = saved.outcome;
       if ((current?.revision ?? 0) !== input.revision) return reply.code(409).send({ error: '回看记录已更新，请重新加载后核对' });
       if (input.action === 'next') {
@@ -121,7 +123,7 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
       } else return reply.code(400).send({ error: '未知的回看操作' });
       logAudit(app.db, { projectId: request.params.id, actor, action: 'requirement.outcome.' + input.action,
         entityType: 'requirement', entityId: reqId, payload: { revision: input.revision + 1 } });
-      return read(request.params, calendarFor(request.params, now)!, allowedRequirementIds);
+      return read(request, calendarFor(request.params, now)!, allowedRequirementIds);
     });
   });
 }

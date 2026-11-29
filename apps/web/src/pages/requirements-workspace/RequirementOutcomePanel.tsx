@@ -1,3 +1,4 @@
+import { RequirementReleaseFacts } from './RequirementReleaseFacts';
 import { MeasurementFacts, MeasurementFields, measurementDraft, serializeMeasurement } from './OutcomeMeasurementFields';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { OutcomeDecision, RequirementOutcomeChange, RequirementOutcomeResponse } from '@persim/shared';
@@ -77,7 +78,9 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
     } catch (err) { setMessage(err instanceof Error ? err.message : '保存失败'); }
     finally { setBusy(false); }
   }
-  return <section aria-label="上线结果回看" className="rounded-2xl border border-line bg-white p-5 space-y-3 text-sm">
+  return <>
+    {data && <RequirementReleaseFacts data={data} />}
+    <section aria-label="上线结果回看" className="rounded-2xl border border-line bg-white p-5 space-y-3 text-sm">
     <div className="flex items-center justify-between gap-3">
       <h3 className="font-bold">上线结果回看</h3>
       {data && <span className="text-xs text-stone-600">{done ? '已回看' : due ? '已到期，待回看' : record ? '等待观察日' : '待登记'}</span>}
@@ -128,9 +131,7 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
       {item.measurement && <MeasurementFacts value={item.measurement}/>}
       <a href={item.evidenceUrl!} target="_blank" rel="noreferrer">历史来源证据</a><p>{item.recordedBy} · {item.recordedAt}</p></details>)}
     {data?.importedSources.map(item => <p key={item.revision + item.sourceId}>回看第 {item.revision} 版 · 迁移来源工单 {item.title}（{item.sourceId} · {item.status}）</p>)}
-    {data?.versions.map(v => <details key={v.id} className="text-xs"><summary>关联版本 {v.code} · {v.title}</summary>
-      <p className="mt-2 whitespace-pre-wrap">{v.retrospective || '该版本尚未填写复盘摘要。'}</p></details>)}
     {message && <div role="alert">{message} <Button size="xs" disabled={busy} onClick={() => setReload(n => n + 1)}>重新加载已保存记录</Button></div>}
     {!data && busy && <p>加载中…</p>}
-  </section>;
+  </section></>;
 }

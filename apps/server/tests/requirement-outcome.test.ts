@@ -1,3 +1,4 @@
+import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp as authenticatedApp } from './fixtures/authenticated-setup.js';
@@ -120,7 +121,12 @@ test('combined workbench and review sessions cannot read or edit hidden outcomes
   const login = await app.inject({ method: 'POST', url: base + '/review-login', payload: { username: 'partial', password } });
   const pair = String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)?.[0];
   assert.ok(pair, login.body);
+  confirmReleaseFixture(app, project);
+  const active = (await post(base + '/snapshots', {versionLabel:'公开版', activate:true})).snapshot;
   const headers = { cookie: cookie + '; ' + pair };
+  const exportUrl = base + '/export/spec-pack?requirementId=' + hidden;
+  assert.equal((await app.inject({ url:exportUrl, headers })).statusCode, 403);
+  assert.equal((await app.inject({ url:exportUrl + '&archivedSnapshot=' + active.id, headers })).statusCode, 403);
   const endpoint = (id: string) => base + '/requirements/' + id + '/outcome';
   const payload = { revision: 0, action: 'plan', observeOn: '2099-01-01', expectation: '检查签收' };
   for (const method of ['GET', 'PUT'] as const) {
@@ -129,6 +135,8 @@ test('combined workbench and review sessions cannot read or edit hidden outcomes
     assert.equal(forbidden.statusCode, 403, forbidden.body);
     const ok = await app.inject({ method, url: endpoint(visible), headers, ...body });
     assert.equal(ok.statusCode, 200, ok.body);
+    assert.equal(ok.json().reviewPublication.id, active.id);
+    assert.equal(ok.json().reviewPublication.audience, null);
     assert.deepEqual(ok.json().versions.map((v: {retrospective:string}) => v.retrospective), ['visible summary']);
   }
   assert.equal(app.db.prepare('SELECT 1 FROM requirement_outcomes WHERE requirement_id=?').get(hidden), undefined);

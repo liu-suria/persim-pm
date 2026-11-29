@@ -503,3 +503,32 @@ it('freezes scoped acceptance at candidate creation, previews criteria-only chan
   app.db.prepare("UPDATE review_snapshots SET manifest_json='{}' WHERE id=?").run(first.id);
   assert.match(await call('GET', pack), /暂无需求条目/);
 });
+
+it('shows only published requirement content and currently eligible audiences, independently of planning and rollouts', async () => {
+  const base = '/api/projects/' + project;
+  const outcome = base + '/requirements/' + req + '/outcome';
+  assert.equal((await call('GET', outcome)).reviewPublication, null);
+  await draft(a, '<main>prototype only</main>');
+  await confirm(a);
+  const published = (await call('POST', base + '/snapshots', {versionLabel:'P', activate:true, acknowledgeUnconfirmed:true})).snapshot;
+  await call('POST', base + '/guest-links', {label:'试点门店',scopeType:'requirement',scopeIds:[req]});
+  await call('POST', base + '/guest-links', {label:'已关闭',scopeType:'project'});
+  app.db.prepare("UPDATE guest_links SET revoked_at='2020-01-01' WHERE label='已关闭'").run();
+  app.db.prepare("UPDATE guest_links SET scope_type='obsolete',revoked_at=NULL WHERE label='已关闭'").run();
+  await call('POST', base + '/members', { username:'reader', displayName:'试点审核人', password:'Read-only-2026', role:'customer', scopeType:'project' });
+  const result = await call('GET', outcome);
+  assert.deepEqual(result.reviewPublication.audience.members, [{ name:'试点审核人', prd:false }]);
+  app.db.prepare("UPDATE project_members SET role='retired_role' WHERE project_id=?").run(project);
+  assert.deepEqual((await call('GET', outcome)).reviewPublication.audience.members, []);
+  assert.equal(result.reviewPublication.id, published.id);
+  assert.equal(result.reviewPublication.includesPrd, false);
+  assert.equal(result.reviewPublication.pageCount, 1);
+  assert.deepEqual(result.reviewPublication.audience.guestLinks, ['试点门店']);
+  assert.deepEqual(result.rolloutChoices, []);
+  const outside = (await call('POST', base + '/requirements', { title: '快照后新增' })).id;
+  assert.equal((await call('GET', base + '/requirements/' + outside + '/outcome')).reviewPublication, null);
+  await snap('P+PRD');
+  assert.equal((await call('GET', outcome)).reviewPublication.includesPrd, true);
+  await call('PATCH', base, { status:'archived' });
+  assert.equal((await call('GET', outcome)).reviewPublication, null);
+});

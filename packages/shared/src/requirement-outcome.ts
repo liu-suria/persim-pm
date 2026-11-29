@@ -39,6 +39,16 @@ export interface OutcomeOrderSource {
 }
 
 export interface RequirementOutcomeResponse {
+  reviewPublication: {
+    id: string;
+    versionLabel: string;
+    activatedAt: string;
+    includesPrd: boolean;
+    confirmedOnly: boolean;
+    confirmedVersion: number;
+    pageCount: number;
+    audience: { members: { name: string; prd: boolean }[]; guestLinks: string[] } | null;
+  } | null;
   rolloutChoices: OutcomeRollout[];
   round: number;
   history: PastOutcomeResult[];

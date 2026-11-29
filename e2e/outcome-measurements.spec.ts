@@ -29,6 +29,11 @@ test('在需求回看选择已发布批次、登记前后样本，刷新后仍�
     ).ok()
   ).toBeTruthy();
   await page.goto('/?project=persim-demo&tab=requirements&req=' + req);
+  const facts = page.getByRole('region', { name: '需求的计划、评审与投放' });
+  await expect(facts).toContainText('批次核对');
+  await expect(facts).toContainText('正式快照未收录本需求');
+  await expect(facts).toContainText('三家试点');
+  await expect(facts).toContainText('试点签收单');
   const panel = page.getByRole('region', { name: '上线结果回看' });
   await panel.getByLabel('实际发布批次').selectOption(batch.id);
   await expect(panel).toContainText('试点签收单');
