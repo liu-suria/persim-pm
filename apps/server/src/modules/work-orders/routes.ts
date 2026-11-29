@@ -470,6 +470,13 @@ export async function registerWorkOrderRoutes(
       const blocked = actionBlock(existing.status, 'submit', ensureWorkOrderPipeline(app.db, existing));
       if (blocked) throw new CommandError(blocked);
     }
+    if (REVIEWABLE_WORK_ORDER_STATUSES.has(existing.status) && ensureWorkOrderPipeline(app.db, existing).deliveryKind !== 'product') {
+      const scopeFields = ['title', 'goal', 'summary', 'brief', 'workflowType', 'requirementId', 'pageId', 'targetId',
+        'linkedRequirementIds', 'linkedPageIds', 'pipeline'];
+      if (event === 'resume' || scopeFields.some(key => Object.hasOwn(body, key))) {
+        throw new CommandError('报告已提交，请先退回返工，再调整目标或范围');
+      }
+    }
     let nextStatus = existing.status;
     if (!command && body.status !== undefined && body.status !== existing.status) {
       if (!VALID_WORK_ORDER_STATUSES.includes(body.status)) {
@@ -573,8 +580,6 @@ export async function registerWorkOrderRoutes(
     const laneChanged = Boolean(body.workflowType?.trim()) && normalizeWorkOrderLane(body.workflowType) !== normalizeWorkOrderLane(existing.workflow_type);
     if (body.pipeline || laneChanged || (!command && body.status !== undefined)) {
       let currentPipeline = ensureWorkOrderPipeline(app.db, existing);
-      if (currentPipeline.deliveryKind !== 'product' && REVIEWABLE_WORK_ORDER_STATUSES.has(existing.status) && body.pipeline)
-        throw new CommandError('工单已提交验收，请先申请返工');
       if (laneChanged) {
         if (existing.status !== 'open' || nextStatus !== 'open' || body.pipeline || command ||
             (currentPipeline.scopeConfirmed && currentPipeline.lane !== 'quick_fix') ||
@@ -975,8 +980,10 @@ export async function registerWorkOrderRoutes(
 
     const selection = body.removePageIds ?? body.keepPageIds;
     const hasSelection = body.removePageIds !== undefined || body.keepPageIds !== undefined;
-    if (hasSelection && ensureWorkOrderPipeline(app.db, existing).deliveryKind !== 'product')
-      throw new CommandError('报告工单的参考页面不能通过范围调整废弃');
+    if (ensureWorkOrderPipeline(app.db, existing).deliveryKind !== 'product') {
+      if (REVIEWABLE_WORK_ORDER_STATUSES.has(existing.status)) throw new CommandError('报告已提交，请先退回返工，再调整目标或范围');
+      if (hasSelection) throw new CommandError('报告工单的参考页面不能通过范围调整废弃');
+    }
     if (hasSelection && (!Array.isArray(selection) || selection.some(id => typeof id !== 'string' || !id.trim()) ||
       !body.scopeRevision || (body.removePageIds !== undefined && body.keepPageIds !== undefined))) {
       return reply.code(400).send({ error: '调整页面须提供 scopeRevision，并且只传 removePageIds 或 keepPageIds 之一' });

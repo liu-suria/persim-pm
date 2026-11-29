@@ -53,6 +53,10 @@ test('the owner can review a report without freezing a reference page or PRD', a
   const scope = tool('accept_work_order', { preview: true });
   assert.deepEqual(scope.targets, []);
   assert.deepEqual(scope.deliveryReport, report);
+  assert.deepEqual(scope.scope.acceptance, ['核验两份交接班样本']);
+  await post(url + '/rescope', { goal: '另查支付失败', reason: '改变方向' }, 409);
+  assert.equal((await app.inject({ method: 'PATCH', url, payload: { goal: '换一个目标' } })).statusCode, 409);
+  assert.equal((await app.inject({ method: 'PATCH', url, payload: { status: 'in_progress' } })).statusCode, 409);
   await post(url + '/accept', { revision: 'another-order' }, 409);
   const accepted = tool('accept_work_order', { revision: scope.revision, ownerConfirmation: '同意暂缓' });
   assert.equal(accepted.workOrder.status, 'accepted');

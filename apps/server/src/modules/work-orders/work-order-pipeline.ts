@@ -774,7 +774,9 @@ export function acceptanceScope(db: DatabaseSync, wo: WorkOrderRow) {
   const pipeline = ensureWorkOrderPipeline(db, wo);
   if (pipeline.deliveryKind !== 'product') return {
     targets: [], deliveryKind: pipeline.deliveryKind, deliveryReport: pipeline.deliveryReport,
-    revision: sha256(JSON.stringify([wo.id, pipeline.deliveryKind, pipeline.deliveryReport, wo.submission_json])),
+    goal: wo.goal, scope: pipeline.scope,
+    revision: sha256(JSON.stringify([wo.id, wo.title, wo.goal, pipeline.scope, wo.requirement_id, wo.page_id,
+      wo.linked_requirement_ids_json, wo.linked_page_ids_json, pipeline.deliveryKind, pipeline.deliveryReport, wo.submission_json])),
   };
   const pages = new Set<string>(wo.page_id ? [wo.page_id] : []);
   const prds = new Set<string>();
