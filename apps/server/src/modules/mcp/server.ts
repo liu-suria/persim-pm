@@ -158,6 +158,7 @@ export function executeProductTool(
     stageFiles
   };
 
+  if (typeof args.workOrderId === 'string') args = { ...args, workOrderId: args.workOrderId.trim() };
   const violation = productToolDenial(auth, name) ?? toolScopeViolation(db, args, auth.projectScope) ?? productContentViolation(db, name, args, auth);
   if (violation) {
     return toolResult({ error: violation }, true);

@@ -1,3 +1,4 @@
+import { workOrderReferenceText } from './work-order-references.js';
 import { deliveryRuleScene } from '@persim/shared';
 import { TASK_RULE_SCENES, resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import { renderBriefLayout, type BriefLayout, type BriefSection } from './brief-rule-sections.js';
@@ -441,6 +442,7 @@ export function assembleWorkOrderBrief(
       '范围确认用 confirm_work_order_scope 记录负责人原话，提交后凭本次报告 revision 验收。'].join('\n');
     const facts = [relayPrompt, untrustedMaterial(wo.title),
       options?.access?.canViewPrd !== false && wo.brief && untrustedMaterial(wo.brief),
+      workOrderReferenceText(db, wo, options?.access, true, origin),
       pipeline.deliveryReport && untrustedMaterial(JSON.stringify(pipeline.deliveryReport))].filter((part): part is string => typeof part === 'string' && !!part);
     const layout: BriefLayout = { sections: [...facts, { slot: 'guards' }, { slot: 'rules' }], stage: selectedRules.stage, standalone: true };
     options?.captureLayout?.(layout);
@@ -655,51 +657,8 @@ export function assembleWorkOrderBrief(
     sections.push(specLines.join('\n'));
   }
 
-  const refReqIds: string[] = (() => {
-    try {
-      const parsed = JSON.parse(String(wo.linked_requirement_ids_json ?? '[]'));
-      return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
-    } catch {
-      return [];
-    }
-  })();
-  const refPageIds: string[] = (() => {
-    try {
-      const parsed = JSON.parse(String(wo.linked_page_ids_json ?? '[]'));
-      return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
-    } catch {
-      return [];
-    }
-  })();
-
-  if (refReqIds.length > 0 || refPageIds.length > 0) {
-    const refLines = [
-      '## Reference Requirements & Pages（参考上下文，只读 — 用于复用、跨页关联与业务口径对齐，请勿误改参考需求）'
-    ];
-    if (refReqIds.length > 0) {
-      refLines.push('### 参考需求');
-      for (const rid of refReqIds) {
-        const r = db
-          .prepare('SELECT id, code, title, summary FROM requirements WHERE id = ? AND project_id = ?')
-          .get(rid, wo.project_id) as { id: string; code: string; title: string; summary: string } | undefined;
-        if (r) {
-          refLines.push(`- **${r.code} · ${r.title}** (\`id: ${r.id}\`)${r.summary ? `：${summarizeText(r.summary, 160)}` : ''}`);
-        }
-      }
-    }
-    if (refPageIds.length > 0) {
-      refLines.push('### 参考页面');
-      for (const pid of refPageIds) {
-        const p = db
-          .prepare('SELECT id, code, title, menu_path FROM pages WHERE id = ? AND project_id = ?')
-          .get(pid, wo.project_id) as { id: string; code: string; title: string; menu_path: string } | undefined;
-        if (p) {
-          refLines.push(`- **${p.code} · ${p.title}** (\`id: ${p.id}\`${p.menu_path ? `, 菜单: ${p.menu_path}` : ''})`);
-        }
-      }
-    }
-    sections.push(untrustedMaterial(refLines.join('\n')));
-  }
+  const referenceText = workOrderReferenceText(db, wo, options?.access, false, '');
+  if (referenceText) sections.push(referenceText);
 
   let pageGraphContext: ReturnType<typeof getWorkOrderPageGraphContext> | null = null;
   try {

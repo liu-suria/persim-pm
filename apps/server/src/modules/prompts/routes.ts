@@ -1,3 +1,4 @@
+import { assertOrderAccess, orderAccess, readOrder } from '../work-orders/work-order-commands.js';
 import { QA_BOUNDARY_CHECKLIST } from '@persim/shared';
 import type { WorkOrderBriefResponse } from '@persim/shared';
 import type { OkResponse, PromptTemplateResponse, PromptTemplatesListResponse, PurgeDisabledResponse } from '@persim/shared';
@@ -311,7 +312,11 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
   }>('/api/work-orders/:id/brief', async (request, reply) => {
     const reqOrigin = requestHost(request) ? requestOrigin(request) : undefined;
 
+    const order = readOrder(app.db, request.params.id);
+    const access = orderAccess(app.db, request, order.project_id);
+    assertOrderAccess(app.db, order, access);
     const assembled = assembleWorkOrderBrief(app.db, request.params.id, {
+      access,
       origin: reqOrigin,
       dialect: request.query?.dialect
     });
