@@ -1,3 +1,5 @@
+import { executionActor } from './handlers/shared.js';
+import { activeTargetRequiresAttempt, checkExecutionWrite, executions, recordStepWrite, stepCommand } from '../work-orders/step-executions.js';
 import { requestOrigin } from '../../utils/request-origin.js';
 import { FlowError } from '../page-graph/flow-rules.js';
 import type { DatabaseSync } from 'node:sqlite';
@@ -105,7 +107,7 @@ function authenticateProductMcp(
       if (!device) return null;
       return {
         actor: `mcp:device:${device.user.username}:${device.name}`,
-        source: 'device',
+        source: 'device', credentialId: device.keyId,
         workbenchRole: device.user.role,
         projectScope: device.projectScope
       };
@@ -135,7 +137,7 @@ function authenticateProductMcp(
   if (session) {
     return {
       actor: `mcp:session:${session.user.username}`,
-      source: 'session',
+      source: 'session', credentialId: sha256(session.sid),
       workbenchRole: session.user.role,
       projectScope: getWorkbenchProjectScope(db, session.user)
     };
@@ -171,6 +173,34 @@ export function executeProductTool(
     const order = db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow | undefined;
     if (order && ensureWorkOrderPipeline(db, order).deliveryKind !== 'product') return toolResult({ error: '此工单交付独立报告，关联页面与需求仅供查阅' }, true);
   }
+  const executionTools = ['advance_work_order_task','create_or_update_requirement','create_or_update_page','save_prd_draft','save_page_draft','link_requirement_context_pages','upsert_page_flow_rules'];
+  if (typeof args.workOrderId === 'string' && (executionTools.includes(name) || name === 'execute_work_order_step')) {
+    const wo = db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow | undefined;
+    if (!wo) return toolResult({error:'找不到工单'},true);
+    try {
+      if (name==='execute_work_order_step') {
+        stepCommand(db,wo,args,executionActor(auth),auth);
+        return toolResult(executions(db,wo,auth));
+      }
+      checkExecutionWrite(db,wo,name,args,executionActor(auth));
+    } catch (error) {
+      if (error instanceof CommandError) return toolResult({error:error.message,status:error.statusCode},true);
+      throw error;
+    }
+  }
+  if (executionTools.includes(name) && name!=='advance_work_order_task' &&
+      ((!args.workOrderId && args.attemptId) || (!args.attemptId && activeTargetRequiresAttempt(db,name,args)))) {
+    return toolResult({error:'此交付对象已有执行，请携带 workOrderId 和当前 attemptId'},true);
+  }
+  const result = dispatchProductTool(ctx,name,args);
+  if (!result.isError && executionTools.includes(name) && typeof args.attemptId==='string' && typeof args.workOrderId==='string') {
+    const wo=db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow;
+    recordStepWrite(db,wo,args.attemptId,name,result.content[0].text,args,auth);
+  }
+  return result;
+}
+
+function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<string,unknown>):ProductToolResult {
   switch (name) {
     case 'get_working_draft':
       return handleGetWorkingDraft(ctx, args);
@@ -370,7 +400,7 @@ export async function registerProductMcpServer(
           toolName === 'accept_work_order' || toolName === 'submit_work_order' ||
           toolName === 'resolve_work_order_annotation' ||
           toolName === 'confirm_work_order_scope' ||
-          toolName === 'advance_work_order_task' ||
+          toolName === 'advance_work_order_task' || toolName === 'execute_work_order_step' ||
           toolName === 'record_work_order_conversation' ||
           toolName === 'create_or_update_requirement' ||
           toolName === 'save_prd_draft' ||

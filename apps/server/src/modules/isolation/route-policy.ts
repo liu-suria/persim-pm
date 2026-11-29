@@ -122,6 +122,9 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'knowledge-rule-write', methods: ['POST', 'PATCH', 'DELETE'], pattern: /^\/api\/(?:knowledge\/rules|knowledge-rules)(?:\/(?!purge-disabled$)[^/]+(?:\/(?:rollback|analyze|confirm))?)?$/, review: false, auth: 'workbench' },
   { id: 'requirement-polish-definition', methods: ['POST'], pattern: proj('requirements/polish-definition'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'builtin-ai-project-tools', methods: ['POST'], pattern: proj('(?:polish-summary|endpoints/polish-profile|pages/[^/]+/polish-spec|release-logs/polish|specs/extract-candidates)'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
+  { id: 'work-order-execution-read', methods: ['GET'], pattern: /^\/api\/work-orders\/[^/]+\/executions$/, review: false, auth:'workbench' },
+  { id: 'work-order-execution-write', methods: ['POST'], pattern: /^\/api\/work-orders\/[^/]+\/executions$/, review: false, auth:'workbench', workbenchRoles:CONFIG_ADMINS },
+  { id: 'work-order-delegation-choices', methods: ['GET'], pattern: proj('work-order-delegation'), review:false,auth:'workbench',projectFrom:'param' },
   { id: 'work-order-project-pages', methods: ['GET'], pattern: proj('pages'), review: false, projectFrom: 'param', auth: 'workbench' },
   { id: 'work-order-return-reopen', methods: ['POST'], pattern: /^\/api\/work-orders\/[^/]+\/(?:reopen|rework-with-annotations)$/, review: false, auth: 'workbench' },
   // These workbench collections can name the target project in parsed query/body references.

@@ -125,6 +125,7 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
   record_work_order_conversation: 'product',
   confirm_work_order_scope: 'product',
   advance_work_order_task: 'product',
+  execute_work_order_step: 'product',
   create_or_update_requirement: 'product',
   link_requirement_context_pages: 'product',
   resolve_work_order_annotation: 'product',

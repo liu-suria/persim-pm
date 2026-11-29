@@ -1,3 +1,4 @@
+import { ensureStepsClosed, executions } from '../../work-orders/step-executions.js';
 import { freezeBrief, readBrief, relayContract } from '../../prompts/brief-versions.js';
 import { deliveryRuleScene } from '@persim/shared';
 import { selectDeliveryKind, standaloneGuidance } from '../../work-orders/work-order-pipeline.js';
@@ -467,6 +468,7 @@ export function handleGetWorkOrderRelay(
         phases: journeyPhases
       }
     },
+    stepExecutions: executions(db,wo,ctx.auth),
     ...(frozen ? { briefVersion: frozen.version, confirmedBrief: readBrief(db, wo.id, { access: ctx.auth })?.fullBrief } : {}),
     governance: {
       ruleStage: selectedRules.stage,
@@ -658,6 +660,7 @@ export function handleConfirmWorkOrderScope(
 
   const ts = nowIso();
   const pipeline = ensureWorkOrderPipeline(db, wo);
+  ensureStepsClosed(db,wo.id,pipeline.tasks.filter(t=>t.phase==='discovery' || (args.deliveryKind && args.deliveryKind!==pipeline.deliveryKind)).map(t=>t.id));
   selectDeliveryKind(pipeline, args.deliveryKind);
   if (typeof args.understanding === 'string' && args.understanding.trim()) {
     pipeline.scope.understanding = args.understanding.trim();

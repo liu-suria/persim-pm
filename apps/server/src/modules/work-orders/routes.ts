@@ -1,3 +1,6 @@
+import { registerExecutionRoutes } from './execution-routes.js';
+import { checkExecutionWrite, ensureStepsClosed, initialDelegation } from './step-executions.js';
+import type { StepDelegation } from '@persim/shared';
 import { requestOrigin } from '../../utils/request-origin.js';
 import { freezeBrief } from '../prompts/brief-versions.js';
 import { proposeWorkOrderDelivery, type WorkOrderDeliveryReport } from '@persim/shared';
@@ -79,6 +82,7 @@ export async function registerWorkOrderRoutes(
   options?: { dbPath?: string }
 ): Promise<void> {
   const assetsRootDir = resolveAssetsRootDir(options?.dbPath ?? process.env.DB_PATH ?? 'data/suria-v2.db');
+  registerExecutionRoutes(app);
   registerWorkOrderAttachmentsAndPolishRoutes(app, assetsRootDir);
   app.get<{
     Params: { id: string };
@@ -122,6 +126,7 @@ export async function registerWorkOrderRoutes(
       title?: string;
       goal?: string;
       requirementId?: string | null;
+      delegation?: StepDelegation;
       outcomeRevision?: number;
       requirementMode?: 'existing' | 'new' | 'revise' | 'none';
       newRequirement?: {
@@ -380,6 +385,7 @@ export async function registerWorkOrderRoutes(
       .prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`)
       .get(id) as unknown as WorkOrderRow;
     assertOrderAccess(app.db, row, access);
+    initialDelegation(app.db,id,project.id,pipeline,body.delegation);
     if (pipeline.scopeConfirmed) freezeBrief(app.db, id, requestOrigin(request));
     reply.code(201);
     return { workOrder: mapOrderForReader(row, access) } satisfies WorkOrderResponse;
@@ -599,6 +605,7 @@ export async function registerWorkOrderRoutes(
       }
     }
 
+    if (body.pipeline?.tasks || body.workflowType || (body.status && ['closed','resolved'].includes(body.status))) ensureStepsClosed(app.db,existing.id);
     const laneChanged = Boolean(body.workflowType?.trim()) && normalizeWorkOrderLane(body.workflowType) !== normalizeWorkOrderLane(existing.workflow_type);
     if (body.pipeline || laneChanged || (!command && body.status !== undefined)) {
       let currentPipeline = ensureWorkOrderPipeline(app.db, existing);
@@ -713,6 +720,7 @@ export async function registerWorkOrderRoutes(
     let commentText = '';
 
     if (body.action === 'confirm_scope' || body.action === 'authorize_delivery') {
+      ensureStepsClosed(app.db,existing.id,pipeline.tasks.filter(t => t.phase==='discovery' || (body.scope?.deliveryKind && body.scope.deliveryKind!==pipeline.deliveryKind)).map(t=>t.id));
       selectDeliveryKind(pipeline, body.scope?.deliveryKind);
       if (body.scope) {
         pipeline.scope = { ...pipeline.scope, ...body.scope };
@@ -741,6 +749,7 @@ export async function registerWorkOrderRoutes(
       body.action === 'complete_task'
     ) {
       const taskId = String(body.taskId ?? '').trim();
+      checkExecutionWrite(app.db,existing,'advance_work_order_task',{taskId},{key:'',actor,source:'manual',human:true});
       const targetIdx = pipeline.tasks.findIndex(t => t.id === taskId);
       if (targetIdx < 0) {
         return reply.code(400).send({ error: `Unknown baseline task: ${taskId}` });

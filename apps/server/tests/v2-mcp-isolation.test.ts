@@ -458,6 +458,7 @@ describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & D
       'get_work_order_relay',
       'record_work_order_conversation',
       'confirm_work_order_scope',
+      'execute_work_order_step',
       'advance_work_order_task',
       'create_or_update_requirement',
       'create_or_update_page',

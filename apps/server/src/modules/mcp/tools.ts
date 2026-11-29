@@ -50,6 +50,15 @@ export const PRODUCT_TOOLS = [
     }
   },
   {
+    name:'execute_work_order_step',
+    description:'Claim, hand off or deliver one delegated step. Read get_work_order_relay.stepExecutions first. Use the returned attemptId on delegated draft writes. Agent and model names are self-reported.',
+    inputSchema:{type:'object',properties:{
+      workOrderId:{type:'string'},taskId:{type:'string'},action:{type:'string',enum:['claim','handoff','deliver']},
+      agent:{type:'string'},model:{type:'string'},attemptId:{type:'string'},previousAttemptId:{type:'string'},
+      briefVersionId:{type:'string'},summary:{type:'string'},evidence:{type:'string'}
+    },required:['workOrderId','taskId','action']}
+  },
+  {
     name: 'advance_work_order_task',
     description: 'Start, complete or reset a baseline task (clarify|requirements|business|prototype|prd|verify|apply_fix|self_check|tidy_*).',
     inputSchema: {
@@ -71,6 +80,7 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
         expectedRevision: { type: ['string', 'null'], description: 'Use revision from get_working_draft; omit only on first creation.' },
         workOrderId: { type: 'string' },
         projectId: { type: 'string' },
@@ -94,6 +104,7 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
         expectedRevision: { type: ['string', 'null'], description: 'Use revision from get_working_draft; omit only on first creation.' },
         workOrderId: { type: 'string' },
         requirementId: { type: 'string' },
@@ -133,6 +144,8 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        workOrderId: { type: 'string' },
+        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
         requirementId: { type: 'string' },
         pages: {
           type: 'array',
@@ -206,6 +219,7 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
         expectedRevision: { type: ['string', 'null'], description: 'Use revision from get_working_draft; omit only on first creation.' },
         requirementId: { type: 'string' },
         content: { type: 'string' },
@@ -221,6 +235,7 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
         html: { type: 'string', description: 'Alias for content.' },
         expectedRevision: { type: ['string', 'null'], description: 'Use revision from get_working_draft; omit only on first creation.' },
         pageId: { type: 'string' },
@@ -298,6 +313,8 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        workOrderId: { type: 'string' },
+        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
         projectId: { type: 'string' },
         pageId: { type: 'string' },
         mode: { type: 'string', enum: ['replace', 'append'], default: 'append' },

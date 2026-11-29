@@ -422,8 +422,11 @@ export function assembleWorkOrderBrief(
   // Assemble concise, high-signal Markdown brief
   const task = progress.currentTask;
   const scope = pipeline.scope;
+  const delegates = db.prepare('SELECT task_id,agent FROM work_order_delegations WHERE work_order_id=? ORDER BY task_id').all(wo.id);
   const contract = [
     '# 工单执行简报',
+    delegates.length > 0 && '步骤委派 · ' + delegates.map(d=>(pipeline.tasks.find(t=>t.id===d.task_id)?.name || '整单默认')+' · '+untrustedMaterial(String(d.agent))).join('；'),
+    '已委派的步骤从 get_work_order_relay.stepExecutions 读取当前执行、交接材料与依据版本。用 execute_work_order_step 认领、交接或提交本步，写稿时携带 attemptId。离线执行请负责人记录实际 Agent 和交付来源。',
     `当前产品阶段 · ${TASK_RULE_SCENES[selectedRules.stage]}`,
     `工单目标 · ${untrustedMaterial(wo.goal || wo.title)}`,
     scope.goal && scope.goal !== wo.goal && `已确认目标 · ${untrustedMaterial(scope.goal)}`,

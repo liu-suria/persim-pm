@@ -14,11 +14,17 @@ export interface ProductMcpActor extends AgentContentScope {
   memberRole?: string;
   issuerRole?: string | null;
   tokenId?: string;
+  credentialId?: string;
   /**
    * v2.7.14: projects this caller may reach (null = every project). A product token is pinned to
    * its project; a session / OAuth caller inherits the workbench account's per-project access.
    */
   projectScope?: ReadonlySet<string> | null;
+}
+
+export function executionActor(auth: ProductMcpActor) {
+  return { key: auth.source + ':' + (auth.credentialId || auth.tokenId || auth.actor),
+    actor: auth.actor, source: 'mcp:' + auth.source, human: false };
 }
 
 export function workOrderEditError(db: DatabaseSync, id: string, target?: { projectId: string; requirementId: string }) {

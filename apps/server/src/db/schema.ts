@@ -535,6 +535,22 @@ export function initSchema(db: DatabaseSync): void {
     );
 
     -- 24. work_order_comments (discussion thread on work orders)
+    CREATE TABLE IF NOT EXISTS work_order_delegations (
+      work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
+      task_id TEXT NOT NULL, agent TEXT NOT NULL, PRIMARY KEY(work_order_id, task_id)
+    );
+    CREATE TABLE IF NOT EXISTS work_order_step_attempts (
+      id TEXT PRIMARY KEY, work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
+      task_id TEXT NOT NULL, work_type TEXT NOT NULL, ordinal INTEGER NOT NULL, state TEXT NOT NULL,
+      agent TEXT NOT NULL, identity_key TEXT NOT NULL, visibility TEXT NOT NULL, record TEXT NOT NULL,
+      UNIQUE(work_order_id,task_id,ordinal)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_step_one_live ON work_order_step_attempts(work_order_id,task_id)
+      WHERE state IN ('active','delivered');
+    CREATE TABLE IF NOT EXISTS step_agent_preferences (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, work_type TEXT NOT NULL,
+      agent TEXT NOT NULL, preference TEXT NOT NULL, PRIMARY KEY(project_id,work_type,agent)
+    );
     CREATE TABLE IF NOT EXISTS work_order_replay_receipts (
     id TEXT PRIMARY KEY, work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
     submission_id TEXT, kind TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL, note TEXT NOT NULL,

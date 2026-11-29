@@ -1,3 +1,4 @@
+import { ensureReadyForSubmission } from './step-executions.js';
 import { recordReplayDecision, recordReplaySubmission } from './replay-receipts.js';
 import { briefAlignment, declaredBrief } from '../prompts/brief-versions.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
@@ -143,6 +144,7 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
     }
   }
   assertAction(db, existing, 'submit');
+  ensureReadyForSubmission(db,existing);
   if (report) currentPipeline.deliveryReport = report;
   const ts = nowIso();
   const humanCard: HumanDeliveryCard | null = report ? {
