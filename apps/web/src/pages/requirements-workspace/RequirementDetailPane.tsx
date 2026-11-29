@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from '../../components/UnsavedChangesProvider';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -39,6 +40,7 @@ export function RequirementDetailPane({
   listCollapsed?: boolean;
   onToggleListCollapsed?: () => void;
 }) {
+  const { confirmLeaveIfDirty } = useUnsavedChanges();
   const {
     project, endpoints, filteredRequirements, setSelectedReqId, onCreateWorkOrderForRequirement, onOpenPublish, selectedReqId,
     setMobileDetailOpen, activeTab, selectTab, loadingWorkspace, prdContent, prdMilestones,
@@ -99,7 +101,9 @@ export function RequirementDetailPane({
                 icon={ArrowLeft}
                 iconOnly
                 className="mt-0.5 -ml-1.5"
-                onClick={() => setMobileDetailOpen(false)}
+                onClick={async () => {
+                  if (activeTab !== 'overview' || await confirmLeaveIfDirty('返回需求列表')) setMobileDetailOpen(false);
+                }}
                 aria-label="返回列表"
               />
             ) : onToggleListCollapsed ? (

@@ -8,7 +8,7 @@ import {
 } from '@persim/shared';
 import { ApiError, api, type DraftLintResult, type RequirementConsistencyResult } from '../../lib/api';
 import { useViewport } from '../../hooks/useViewport';
-import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
+import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { STATUS_META } from './WorkspaceModals';
 import { DEFAULT_PAGE_HTML, type MilestoneWithContent, type PageWithOrder, type RequirementsWorkspacePageProps, type WorkspaceTab } from './types';
 
@@ -23,6 +23,7 @@ export function useWorkspaceState({
   onNotify,
   onProjectStatsChanged,
 }: RequirementsWorkspacePageProps) {
+  const { confirmLeaveIfDirty } = useUnsavedChanges();
   const { isMobile } = useViewport();
 
   const [endpoints, setEndpoints] = useState<EndpointItem[]>([]);
@@ -212,11 +213,13 @@ export function useWorkspaceState({
     [requirements, selectedReqId]
   );
 
-  const selectRequirement = (id: string | null) => {
+  const selectRequirement = async (id: string | null) => {
+    if (activeTab === 'overview' && id !== selectedReqId && !await confirmLeaveIfDirty('切换需求')) return;
     setSelectedReqId(id);
     if (id) onSelect?.(id);
   };
-  const selectTab = (tab: WorkspaceTab) => {
+  const selectTab = async (tab: WorkspaceTab) => {
+    if (activeTab === 'overview' && tab !== activeTab && !await confirmLeaveIfDirty('切换标签')) return;
     setActiveTab(tab);
     if (!selectedReqId) return;
     if (tab === 'pages' && selectedPageId) onSelect?.(selectedReqId, selectedPageId);

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { requestJson } from '../lib/api/client';
 import { buildWorkbenchUrl } from '../lib/workbench-router';
 import { Button } from './ui/Button';
+import { useUnsavedChangesGuard } from './UnsavedChangesProvider';
 
 type Kind = 'requirement' | 'work_order';
 type Entry = {
@@ -64,9 +65,11 @@ export function IntakeSources({ projectId, kind, target }: { projectId: string; 
 }
 export function ProjectIntake({ projectId }: { projectId: string }) {
   const url = '/api/projects/' + projectId + '/intake';
-  const [source, setSource] = useState(''),
-    [quote, setQuote] = useState(''),
-    [active, setActive] = useState(new URLSearchParams(location.search).get('intake') || '');
+  const [draft, setDraft] = useState({ source: '', quote: '' });
+  const [active, setActive] = useState(new URLSearchParams(location.search).get('intake') || '');
+  const selectionRevision = useRef(0);
+  const saving = useRef(false);
+  useUnsavedChangesGuard('project-intake:' + projectId, Boolean(draft.source || draft.quote), '先记原话');
   const [data, setData] = useState<{
     items: Entry[];
     canManage: boolean;
@@ -111,6 +114,7 @@ export function ProjectIntake({ projectId }: { projectId: string }) {
     };
   }, [active, chosen, query, url]);
   function open(id: string) {
+    selectionRevision.current++;
     setActive(id);
     setQuery('');
     setGoal('');
@@ -118,6 +122,8 @@ export function ProjectIntake({ projectId }: { projectId: string }) {
     setError('');
   }
   async function save(action: () => Promise<void>) {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError('');
     try {
@@ -126,6 +132,7 @@ export function ProjectIntake({ projectId }: { projectId: string }) {
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -139,10 +146,11 @@ export function ProjectIntake({ projectId }: { projectId: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           void save(async () => {
-            const r = await send<Entry>(url, { source, quote });
-            setQuote('');
-            setSource('');
-            open(r.id);
+            const selected = selectionRevision.current;
+            const r = await send<Entry>(url, draft);
+            setDraft(current => current.source === draft.source && current.quote === draft.quote
+              ? { source: '', quote: '' } : current);
+            if (selectionRevision.current === selected && !active) open(r.id);
           });
         }}
       >
@@ -153,8 +161,8 @@ export function ProjectIntake({ projectId }: { projectId: string }) {
             placeholder="门店、访谈或反馈单号"
             maxLength={350}
             required
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
+            value={draft.source}
+            onChange={(e) => setDraft({ ...draft, source: e.target.value })}
           />
         </label>
         <label className="block">
@@ -163,8 +171,8 @@ export function ProjectIntake({ projectId }: { projectId: string }) {
             className={field}
             maxLength={5000}
             required
-            value={quote}
-            onChange={(e) => setQuote(e.target.value)}
+            value={draft.quote}
+            onChange={(e) => setDraft({ ...draft, quote: e.target.value })}
           />
         </label>
         <Button type="submit" disabled={busy}>

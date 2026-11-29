@@ -120,18 +120,16 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
   }, [loadRules, loadPrompts]);
 
   useEffect(() => {
-    if (!addOpen && !editingRule && !historyRule && !createPromptOpen) return;
+    if (!historyRule && !createPromptOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (createPromptOpen) setCreatePromptOpen(false);
         else if (historyRule) setHistoryRule(null);
-        else if (editingRule) setEditingRule(null);
-        else if (addOpen) setAddOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [addOpen, editingRule, historyRule, createPromptOpen]);
+  }, [historyRule, createPromptOpen]);
 
   const archivedRulesCount = rules.filter(r => !r.enabled && !r.review && !r.builtin && r.category === 'rule').length;
   const ruleNames = useMemo(() => new Map(rules.map(r => [r.id, r.title])), [rules]);
