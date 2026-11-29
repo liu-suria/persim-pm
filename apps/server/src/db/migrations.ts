@@ -1647,7 +1647,7 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
   {
     version: '202612_step_delegation_time',
     apply(db) {
-      if (!hasColumn(db, 'work_order_delegations', 'assigned_at')) {
+      if (getTableSql(db, 'work_order_delegations') && !hasColumn(db, 'work_order_delegations', 'assigned_at')) {
         db.exec('ALTER TABLE work_order_delegations ADD COLUMN assigned_at TEXT');
       }
     }

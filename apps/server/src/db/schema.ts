@@ -557,7 +557,7 @@ export function initSchema(db: DatabaseSync): void {
     );
     CREATE TABLE IF NOT EXISTS work_order_delegations (
       work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
-      task_id TEXT NOT NULL, agent TEXT NOT NULL, PRIMARY KEY(work_order_id, task_id)
+      task_id TEXT NOT NULL, agent TEXT NOT NULL, assigned_at TEXT, PRIMARY KEY(work_order_id, task_id)
     );
     CREATE TABLE IF NOT EXISTS work_order_step_attempts (
       id TEXT PRIMARY KEY, work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
