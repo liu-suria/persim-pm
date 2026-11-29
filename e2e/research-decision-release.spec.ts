@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 test('an accepted research receipt follows a candidate into a confirmed rollout', async ({ page, request }) => {
+  const keyWarnings: string[] = [];
+  page.on('console', message => {
+    if (message.type() === 'error' && message.text().includes('children with the same key')) {
+      keyWarnings.push(message.text());
+    }
+  });
   async function post(url: string, data: Record<string, unknown>) {
     const res = await request.post(url, { data });
     expect(res.ok(), await res.text()).toBeTruthy();
@@ -46,4 +52,5 @@ test('an accepted research receipt follows a candidate into a confirmed rollout'
   await page.reload();
   await release.getByRole('button', { name: '实际发布记录' }).click();
   await expect(release).toContainText('西湖门店晚班');
+  expect(keyWarnings).toEqual([]);
 });
