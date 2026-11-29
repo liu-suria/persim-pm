@@ -92,3 +92,46 @@ test('a project-scoped reader can see assigned outcomes and cannot modify them',
     action: 'plan', revision: 0, expectation: '检查签收', observeOn: '2099-01-01',
   } })).statusCode, 403);
 });
+
+test('combined workbench and review sessions cannot read or edit hidden outcomes or see mixed-version retrospectives', async t => {
+  const app = await authenticatedApp({ dbPath: ':memory:', requireAuth: true, seedDemo: false });
+  t.after(() => app.close());
+  const password = 'Receipt-Test-2026';
+  const setup = await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { username: 'owner', password } });
+  const cookie = String(setup.headers['set-cookie']).split(';')[0];
+  const post = async (url: string, payload: Record<string, unknown>) => {
+    const res = await app.inject({ method: 'POST', url, headers: { cookie }, payload });
+    assert.ok(res.statusCode < 300, res.body);
+    return res.json();
+  };
+  const project = (await post('/api/projects', { name: '签收项目', slug: 'dual-receipts' })).id;
+  const base = '/api/projects/' + project;
+  const visible = (await post(base + '/requirements', { title: '可见需求' })).id;
+  const hidden = (await post(base + '/requirements', { title: '未授权需求' })).id;
+  for (const version of ['visible', 'mixed']) {
+    app.db.prepare('INSERT INTO project_versions(id,project_id,code,title,created_at,updated_at) VALUES (?,?,?,?,?,?)')
+      .run(version, project, version, version, 'now', 'now');
+    app.db.prepare('INSERT INTO project_version_requirements VALUES (?,?)').run(version, visible);
+    app.db.prepare('INSERT INTO version_retrospectives(id,project_id,version_id,summary,created_at,updated_at) VALUES (?,?,?,?,?,?)')
+      .run(version, project, version, version + ' summary', 'now', 'now');
+  }
+  app.db.prepare("INSERT INTO project_version_requirements VALUES ('mixed',?)").run(hidden);
+  await post(base + '/members', { username: 'partial', password, role: 'pm', scopeType: 'requirement', scopeIds: [visible] });
+  const login = await app.inject({ method: 'POST', url: base + '/review-login', payload: { username: 'partial', password } });
+  const pair = String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)?.[0];
+  assert.ok(pair, login.body);
+  const headers = { cookie: cookie + '; ' + pair };
+  const endpoint = (id: string) => base + '/requirements/' + id + '/outcome';
+  const payload = { revision: 0, action: 'plan', observeOn: '2099-01-01', expectation: '检查签收' };
+  for (const method of ['GET', 'PUT'] as const) {
+    const body = method === 'PUT' ? { payload } : {};
+    const forbidden = await app.inject({ method, url: endpoint(hidden), headers, ...body });
+    assert.equal(forbidden.statusCode, 403, forbidden.body);
+    const ok = await app.inject({ method, url: endpoint(visible), headers, ...body });
+    assert.equal(ok.statusCode, 200, ok.body);
+    assert.deepEqual(ok.json().versions.map((v: {retrospective:string}) => v.retrospective), ['visible summary']);
+  }
+  assert.equal(app.db.prepare('SELECT 1 FROM requirement_outcomes WHERE requirement_id=?').get(hidden), undefined);
+  const unrestricted = await app.inject({ url: endpoint(visible), headers: { cookie } });
+  assert.equal(unrestricted.json().versions.length, 2);
+});

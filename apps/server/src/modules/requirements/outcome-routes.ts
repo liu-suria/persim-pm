@@ -4,6 +4,7 @@ import { runTransaction } from '../../db/connection.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { nowIso } from '../../utils/ids.js';
 import { validDate, validExpectation, validResult } from './outcome-validation.js';
+import { resolveReviewActor } from '../review/auth.js';
 import { logAudit } from '../../utils/crypto.js';
 
 export function registerOutcomeRoutes(app: FastifyInstance) {
@@ -11,18 +12,23 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
   const path = '/api/projects/:id/requirements/:reqId/outcome';
   const exists = ({ id, reqId }: Params) => app.db.prepare(`SELECT 1 FROM requirements r JOIN projects p ON p.id=r.project_id
     WHERE p.id=? AND r.id=? AND r.deleted_at IS NULL AND p.deleted_at IS NULL`).get(id, reqId);
-  const read = ({ id, reqId }: Params, today: string): RequirementOutcomeResponse => {
+  const read = ({ id, reqId }: Params, today: string, allowed: Set<string> | null): RequirementOutcomeResponse => {
     const outcome = app.db.prepare(`SELECT revision, expectation, observe_on AS observeOn, actual, evidence_url AS evidenceUrl,
       decision FROM requirement_outcomes WHERE requirement_id=?`).get(reqId) as unknown as RequirementOutcome | undefined;
     const versions = app.db.prepare(`SELECT v.id,v.code,v.title,retro.summary AS retrospective
       FROM project_version_requirements binding JOIN project_versions v ON v.id=binding.version_id
       LEFT JOIN version_retrospectives retro ON retro.version_id=v.id AND retro.project_id=v.project_id
-      WHERE binding.requirement_id=? AND v.project_id=? ORDER BY v.created_at DESC,v.id`).all(reqId, id) as unknown as RequirementOutcomeResponse['versions'];
+      WHERE binding.requirement_id=$req AND v.project_id=$project AND ($scope IS NULL OR NOT EXISTS (
+        SELECT 1 FROM project_version_requirements linked WHERE linked.version_id=v.id
+        AND linked.requirement_id NOT IN (SELECT value FROM json_each($scope))
+      )) ORDER BY v.created_at DESC,v.id`).all({ $req: reqId, $project: id, $scope: allowed ? JSON.stringify([...allowed]) : null }) as unknown as RequirementOutcomeResponse['versions'];
     return { outcome: outcome ?? null, today, versions };
   };
   app.get<{ Params: Params }>(path, async (request, reply) => {
     if (!exists(request.params)) return reply.code(404).send({ error: '需求不存在' });
-    return read(request.params, nowIso().slice(0, 10));
+    const { allowedRequirementIds } = resolveReviewActor(app.db, request, request.params.id);
+    if (allowedRequirementIds && !allowedRequirementIds.has(request.params.reqId)) return reply.code(403).send({ error: '需求不在授权范围' });
+    return read(request.params, nowIso().slice(0, 10), allowedRequirementIds);
   });
   app.put<{ Params: Params; Body: RequirementOutcomeChange }>(path, async (request, reply) => {
     const input = request.body;
@@ -33,7 +39,9 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
     return runTransaction(app.db, () => {
       if (!exists(request.params)) return reply.code(404).send({ error: '需求不存在' });
       const { reqId } = request.params;
-      const current = read(request.params, today).outcome;
+      const { allowedRequirementIds } = resolveReviewActor(app.db, request, request.params.id);
+      if (allowedRequirementIds && !allowedRequirementIds.has(reqId)) return reply.code(403).send({ error: '需求不在授权范围' });
+      const current = read(request.params, today, allowedRequirementIds).outcome;
       if ((current?.revision ?? 0) !== input.revision) return reply.code(409).send({ error: '回看记录已更新，请重新加载后核对' });
       if (input.action === 'plan') {
         if (current && (current.actual !== null || today >= current.observeOn)) return reply.code(409).send({ error: '已到观察日期，预期和日期已锁定' });
@@ -51,7 +59,7 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
       } else return reply.code(400).send({ error: '未知的回看操作' });
       logAudit(app.db, { projectId: request.params.id, actor, action: 'requirement.outcome.' + input.action,
         entityType: 'requirement', entityId: reqId, payload: { revision: input.revision + 1 } });
-      return read(request.params, today);
+      return read(request.params, today, allowedRequirementIds);
     });
   });
 }
