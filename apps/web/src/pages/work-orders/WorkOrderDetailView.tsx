@@ -1,3 +1,4 @@
+import { ResearchDecision } from './ResearchDecision';
 import { plainTextPreview, WORK_ORDER_DELIVERY_LABELS } from '@persim/shared';
 import {
   ArrowLeft,
@@ -439,6 +440,8 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
         onNotify={onNotify}
       />}
 
+      {selectedOrder.status === 'accepted' && deliveryKind === 'research' && pipeline.deliveryReport?.decision === 'continue' &&
+        <ResearchDecision key={selectedOrder.id + selectedOrder.updatedAt} projectId={project.id} orderId={selectedOrder.id} title={selectedOrder.title} />}
       {scopeEditorFor === selectedOrder.id && <WorkOrderScopeDialog kind={deliveryKind} fixed={['quick_fix', 'project_tidy'].includes(pipeline.lane)}
         scope={scope} busy={stageActionBusy !== null} onClose={() => setScopeEditorFor(null)}
         onConfirm={changes => handleRunStageAction('confirm_scope', undefined, { scope: changes })} />}

@@ -1551,6 +1551,19 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
     }
   },
   {
+    version: '202611_research_requirement_decisions',
+    apply(db) {
+      db.exec(`CREATE TABLE IF NOT EXISTS research_requirement_decisions (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        work_order_id TEXT NOT NULL, receipt_id TEXT NOT NULL,
+        requirement_id TEXT REFERENCES requirements(id) ON DELETE SET NULL,
+        order_title TEXT NOT NULL, scope_json TEXT NOT NULL, report_json TEXT NOT NULL,
+        decided_at TEXT NOT NULL, decided_by TEXT NOT NULL, PRIMARY KEY(work_order_id, receipt_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_research_decisions_requirement ON research_requirement_decisions(requirement_id)`);
+    }
+  },
+  {
     version: '202611_project_observation_time_zones',
     apply(db) {
       if (getTableSql(db, 'projects') && !hasColumn(db, 'projects', 'time_zone')) {

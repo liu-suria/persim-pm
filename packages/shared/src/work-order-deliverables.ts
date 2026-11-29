@@ -31,3 +31,19 @@ export function proposeWorkOrderDelivery(goal: string, workflowType = ''): WorkO
 export function deliveryRuleScene(kind: WorkOrderDeliveryKind) {
   return ({ research: 'discovery', release_notes: 'release', acceptance_report: 'review', product: null } as const)[kind];
 }
+
+export interface ResearchRequirementSource {
+  workOrderId: string;
+  receiptId: string;
+  title: string;
+  report: WorkOrderDeliveryReport;
+  decidedAt: string;
+}
+
+export interface ResearchRequirementDecision {
+  receiptId: string | null;
+  target: { id: string; code: string; title: string } | null;
+  linked: boolean;
+  canCreate: boolean;
+  choices: { id: string; code: string; title: string }[];
+}

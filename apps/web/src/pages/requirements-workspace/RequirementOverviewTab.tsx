@@ -1,3 +1,4 @@
+import { ResearchSources } from '../work-orders/ResearchDecision';
 import { getPrdScoreMeta } from '../../lib/prd-score';
 import { plainTextPreview } from '@persim/shared';
 import { CheckCircle2, FileText, Layers, Pencil, Sparkles, Target } from 'lucide-react';
@@ -247,6 +248,7 @@ export function RequirementOverviewTab({
           </div>
         </>
       )}
+      <ResearchSources key={requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
       <RequirementOutcomePanel key={requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
     </div>
   );
