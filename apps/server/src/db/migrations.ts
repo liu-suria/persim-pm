@@ -1663,6 +1663,17 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
       INSERT INTO decision_progress_tracking SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')
         WHERE NOT EXISTS(SELECT 1 FROM decision_progress_tracking);`);
     }
+  },
+  {
+    version: '202612_rollout_observation_links',
+    apply(db) {
+      db.exec(`CREATE TABLE rollout_observation_links(
+        rollout_id TEXT NOT NULL REFERENCES version_rollouts(id) ON DELETE CASCADE,
+        requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
+        round INTEGER CHECK(round > 0), recorded_at TEXT NOT NULL, recorded_by TEXT NOT NULL,
+        PRIMARY KEY(rollout_id,requirement_id)
+      )`);
+    }
   }
 ];
 

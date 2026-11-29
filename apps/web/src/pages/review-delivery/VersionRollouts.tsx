@@ -5,6 +5,8 @@ import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
 import { useConfigAccess } from '../../components/workbench-access';
 
+import { RolloutObservation } from './RolloutObservation';
+
 type RolloutIndex = {
   unverifiedDate: string | null;
   rollouts: VersionRollout[];
@@ -29,6 +31,7 @@ export function VersionRollouts({
     '/api/projects/' + encodeURIComponent(projectId) + '/versions/' + encodeURIComponent(version.id) + '/rollouts';
   const { config: canEdit } = useConfigAccess();
   const [open, setOpen] = useState(false);
+  const [observing, setObserving] = useState('');
   const [data, setData] = useState<RolloutIndex | null>(null);
   const [coverage, setCoverage] = useState('');
   const [evidence, setEvidence] = useState('');
@@ -76,7 +79,11 @@ export function VersionRollouts({
     setBusy(true);
     setError('');
     try {
-      await requestJson(path, { method: 'POST', body: JSON.stringify({ ...body, requestId: attempt.current.id }) });
+      const result = await requestJson<{ id: string }>(path, {
+        method: 'POST',
+        body: JSON.stringify({ ...body, requestId: attempt.current.id })
+      });
+      setObserving(result.id);
       setCoverage('');
       setEvidence('');
       setIds([]);
@@ -104,6 +111,26 @@ export function VersionRollouts({
               </p>
               <p>{r.requirements.map((item) => item.code + ' ' + item.title).join('、')}</p>
               <p className="whitespace-pre-wrap break-words">验证凭据 · {r.evidence}</p>
+              {r.requirements.length > 0 && (
+                <button
+                  type="button"
+                  className="text-brand"
+                  aria-expanded={observing === r.id}
+                  onClick={() => setObserving(observing === r.id ? '' : r.id)}
+                >
+                  {observing === r.id ? '收起观察安排' : '查看与安排回看'}
+                </button>
+              )}
+              {observing === r.id &&
+                r.requirements.map((requirement) => (
+                  <RolloutObservation
+                    key={requirement.id}
+                    projectId={projectId}
+                    requirement={requirement}
+                    rolloutId={r.id}
+                    canEdit={canEdit}
+                  />
+                ))}
             </div>
           ))}
           {data && !data.rollouts.length && <p>暂无可查看的实际发布批次。</p>}

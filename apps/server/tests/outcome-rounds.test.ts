@@ -34,10 +34,15 @@ test('到期提醒、验收门槛、跨时区的新轮次、修订留存及项�
   await post(path + '/accept',{revision:(await get(path + '/acceptance-scope')).revision});
   app.db.prepare("UPDATE projects SET time_zone='Asia/Tokyo' WHERE id=?").run(project);
   assert.equal((await put({...next,expectedTimeZone:'UTC'})).statusCode,409);
-  const result = await put(next);
+  const version = (await post(base+'/versions',{code:'V2', title:'调整后投放', requirementIds:[id]})).version;
+  const batch = await post(base+'/versions/'+version.id+'/rollouts',{
+    requestId:'second',coverage:'二次投放',evidence:'签收单',releasedAt:'2020-01-01T00:00:00.000Z',requirementIds:[id]});
+  const result = await put({...next,rolloutId:batch.id});
   assert.equal(result.statusCode,200,result.body);
   const saved = result.json();
   assert.equal(saved.round,2);
+  assert.equal(saved.rolloutChoices[0].observationRound,2);
+  assert.equal(saved.outcome.measurement.rollout.id,batch.id);
   assert.equal(saved.timeZone,'Asia/Tokyo');
   assert.equal(saved.outcome.actual,null);
   assert.deepEqual(saved.history.map((h:{actual:string,timeZone:string}) => [h.actual,h.timeZone]),[['十份九签','UTC'],['十份八签','UTC']]);

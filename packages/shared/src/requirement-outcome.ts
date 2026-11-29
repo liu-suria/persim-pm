@@ -49,7 +49,7 @@ export interface RequirementOutcomeResponse {
     pageCount: number;
     audience: { members: { name: string; prd: boolean }[]; guestLinks: string[] } | null;
   } | null;
-  rolloutChoices: OutcomeRollout[];
+  rolloutChoices: (OutcomeRollout & { observationRound?: number | null })[];
   round: number;
   history: PastOutcomeResult[];
   importedSources: OutcomeOrderSource[];
@@ -65,6 +65,7 @@ export interface RequirementOutcomeResponse {
 }
 
 export type RequirementOutcomeChange = { revision: number } & (
-  | { action: 'plan' | 'next'; expectation: string; observeOn: string; expectedTimeZone?: string }
+  | { action: 'plan' | 'next'; expectation: string; observeOn: string; expectedTimeZone?: string; rolloutId?: string }
+  | { action: 'reuse-rollout' | 'skip-rollout'; rolloutId: string }
   | { action: 'review'; actual: string; evidenceUrl: string; decision: OutcomeDecision; measurement?: { rolloutId: string | null; before: OutcomeSample | null; after: OutcomeSample | null } }
 );

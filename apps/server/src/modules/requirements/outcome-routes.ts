@@ -74,8 +74,26 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
       const { today, timeZone } = calendar;
       const saved = read(request, calendar, allowedRequirementIds);
       const current = saved.outcome;
+      const disposition = input.action === 'reuse-rollout' || input.action === 'skip-rollout';
+      const hasBatch = 'rolloutId' in input || disposition;
+      if (hasBatch && !disposition && input.action !== 'plan' && input.action !== 'next')
+        return reply.code(400).send({ error: '此操作不能更改批次安排' });
+      const batch = 'rolloutId' in input && saved.rolloutChoices.find(r => r.id === input.rolloutId);
+      if (hasBatch && !batch) return reply.code(400).send({ error: '请选择本需求有权查看的实际发布批次' });
+      if (batch && batch.observationRound !== undefined) {
+        if ((input.action === 'plan' || input.action === 'next') && current &&
+            current.revision === input.revision + 1 && batch.observationRound === saved.round &&
+            typeof input.expectation === 'string' && current.expectation === input.expectation.trim() &&
+            current.observeOn === input.observeOn) return saved;
+        if ((input.action === 'skip-rollout' && batch.observationRound === null) ||
+            (input.action === 'reuse-rollout' && batch.observationRound === saved.round)) return saved;
+        return reply.code(409).send({ error: '本批次已登记回看安排，请重新加载后核对' });
+      }
       if ((current?.revision ?? 0) !== input.revision) return reply.code(409).send({ error: '回看记录已更新，请重新加载后核对' });
-      if (input.action === 'next') {
+      if (disposition) {
+        if (input.action === 'reuse-rollout' && (!current || current.actual !== null))
+          return reply.code(409).send({ error: '当前没有可沿用的待观察计划' });
+      } else if (input.action === 'next') {
         if (!saved.canStartNext) return reply.code(409).send({ error: '请先验收本轮调整的后续工单' });
         if (!validExpectation(input.expectation) || !validDate(input.observeOn) || input.observeOn < calendar.projectToday)
           return reply.code(400).send({ error: '请填写新一轮预期和有效的观察日期' });
@@ -89,6 +107,7 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
           time_zone=?,actual=NULL,evidence_url=NULL,decision=NULL,updated_at=?,updated_by=? WHERE requirement_id=?`)
           .run(input.expectation.trim(), input.observeOn, calendar.projectTimeZone, now, actor, reqId);
       } else if (input.action === 'plan') {
+        if (batch && current) return reply.code(409).send({ error: '已有回看计划，请核对后沿用' });
         if (input.expectedTimeZone !== undefined && input.expectedTimeZone !== timeZone) {
           return reply.code(409).send({ error: '项目时区已更新，请重新加载后核对观察日期' });
         }
@@ -121,8 +140,22 @@ export function registerOutcomeRoutes(app: FastifyInstance) {
         app.db.prepare(`UPDATE requirement_outcomes SET revision=revision+1,actual=?,evidence_url=?,decision=?,updated_at=?,updated_by=?
           WHERE requirement_id=?`).run(input.actual.trim(), input.evidenceUrl.trim(), input.decision, now, actor, reqId);
       } else return reply.code(400).send({ error: '未知的回看操作' });
+      if (batch) {
+        const round = input.action === 'skip-rollout' ? null : calendar.round + Number(input.action === 'next');
+        app.db.prepare('INSERT INTO rollout_observation_links VALUES (?,?,?,?,?)').run(batch.id, reqId, round, now, actor);
+        if (round !== null) {
+          const revision = input.revision + 1;
+          const previous = input.action === 'reuse-rollout' ? readMeasurements(app.db,reqId).get(input.revision) : undefined;
+          if (input.action === 'reuse-rollout')
+            app.db.prepare('UPDATE requirement_outcomes SET revision=?,updated_at=?,updated_by=? WHERE requirement_id=?').run(revision,now,actor,reqId);
+          writeMeasurement(app.db,reqId,revision,previous ?? { rollout: batch,before:null,after:null });
+        }
+      } else if (input.action === 'plan' && current) {
+        const previous = readMeasurements(app.db,reqId).get(current.revision);
+        if (previous) writeMeasurement(app.db,reqId,current.revision+1,previous);
+      }
       logAudit(app.db, { projectId: request.params.id, actor, action: 'requirement.outcome.' + input.action,
-        entityType: 'requirement', entityId: reqId, payload: { revision: input.revision + 1 } });
+        entityType: 'requirement', entityId: reqId, payload: { revision: input.revision + Number(input.action !== 'skip-rollout'), ...(batch && { rolloutId: batch.id }) } });
       return read(request, calendarFor(request.params, now)!, allowedRequirementIds);
     });
   });

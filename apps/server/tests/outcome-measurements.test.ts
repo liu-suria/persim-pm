@@ -90,3 +90,72 @@ test('only observed releases in the readable requirement scope are selectable an
   assert.deepEqual(restored.outcome.measurement.rollout.requirementIds, [mapped]);
   assert.equal(restored.outcome.expectation, '原始预期');
 });
+
+test('batch plans reuse one reminder and keep an independent scoped disposition per release and requirement', async (t) => {
+  const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: true });
+  t.after(() => app.close());
+  const password = 'Rollout-Review-2026';
+  const setup = await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { username: 'owner', password } });
+  const cookie = String(setup.headers['set-cookie']).split(';')[0];
+  const post = async (url: string, payload: Record<string, unknown>) => {
+    const response = await app.inject({ method: 'POST', url, payload, headers: { cookie } });
+    assert.ok(response.statusCode < 300, response.body);
+    return response.json();
+  };
+  const project = (await post('/api/projects', { name: '批次观察', slug: 'batch-observation' })).id;
+  const base = '/api/projects/' + project;
+  const a = (await post(base + '/requirements', { title: '门店' })).id;
+  const b = (await post(base + '/requirements', { title: '仓库' })).id;
+  const version = (await post(base + '/versions', { title: '投放', code: 'V3', requirementIds: [a, b] })).version;
+  const make = (name: string, ids: string[]) =>
+    post(base + '/versions/' + version.id + '/rollouts', {
+      requestId: name,
+      coverage: name,
+      evidence: '上线确认',
+      releasedAt: '2024-10-25T09:00:00.000Z',
+      requirementIds: ids
+    });
+  const first = await make('联合试点', [a, b]);
+  const second = await make('扩展投放', [a]);
+  const url = (id: string) => base + '/requirements/' + id + '/outcome';
+  const get = async (path: string, auth = cookie) =>
+    (await app.inject({ url: path, headers: { cookie: auth } })).json();
+  const put = (id: string, payload: Record<string, unknown>, auth = cookie) =>
+    app.inject({ method: 'PUT', url: url(id), payload, headers: { cookie: auth } });
+  await post(base + '/members', { username: 'limited', password, role: 'pm', scopeType: 'requirement', scopeIds: [a] });
+  const login = await app.inject({
+    method: 'POST',
+    url: base + '/review-login',
+    payload: { username: 'limited', password }
+  });
+  const limited = cookie + '; ' + String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
+  const day = (await get(url(a))).today;
+  const plan = { action: 'plan', revision: 0, expectation: '降低漏单率', observeOn: day, rolloutId: first.id };
+  assert.equal((await put(a, plan, limited)).statusCode, 400);
+  assert.equal((await put(a, plan)).statusCode, 200);
+  assert.equal((await put(a, plan)).statusCode, 200);
+  assert.equal((await put(a, { ...plan, expectation: '另一份计划' })).statusCode, 409);
+  const reuse = { action: 'reuse-rollout', rolloutId: second.id, revision: 1 };
+  assert.equal((await put(a, { ...reuse, revision: 0 })).statusCode, 409);
+  const result = (await put(a, reuse)).json();
+  assert.equal(result.outcome.observeOn, day);
+  assert.equal(result.outcome.measurement.rollout.id, first.id);
+  assert.equal((await put(a, reuse)).json().outcome.revision, 2);
+  assert.equal((await get(url(a), limited)).outcome.measurement, undefined);
+  const skip = { action: 'skip-rollout', revision: 0, rolloutId: first.id };
+  assert.equal((await put(b, { ...skip, rolloutId: second.id })).statusCode, 400);
+  assert.equal((await put(b, skip)).statusCode, 200);
+  assert.equal((await put(b, skip)).statusCode, 200);
+  const saved = await get(url(b));
+  assert.equal(saved.rolloutChoices[0].observationRound, null);
+  assert.equal(saved.outcome, null);
+  const inbox = await get('/api/todos?projectId=' + project);
+  assert.deepEqual(
+    inbox.items
+      .filter((i: { kind: string }) => i.kind === 'outcome_review')
+      .map((i: { requirementId: string }) => i.requirementId),
+    [a]
+  );
+  const bundle = await get(base + '/export/portable');
+  assert.ok((await post('/api/projects/import-portable', { bundle, newSlug: 'copied-batch-observation' })).projectId);
+});

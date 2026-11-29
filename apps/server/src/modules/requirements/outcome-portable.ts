@@ -20,7 +20,8 @@ export function exportRounds(db: DatabaseSync, project: string, req: string): Ro
     sources.push({ revision: order.revision, sourceId: order.workOrderId, title: order.title, status: row ? String(row.status) : 'rebound' });
   }
   const provenance = { recordedAt: String(current.updated_at), recordedBy: String(current.updated_by) };
-  const measurements = [...readMeasurements(db,req)].map(([revision,value])=>({revision,value}));
+  const included = new Set([Number(current.revision), ...history.map(item => item.revision)]);
+  const measurements = [...readMeasurements(db,req)].filter(([revision]) => included.has(revision)).map(([revision,value])=>({revision,value}));
   return history.length || sources.length || measurements.length ? { ...provenance, ...(measurements.length ? {measurements} : {}), revision: Number(current.revision), round: Number(current.round), history, sources } : provenance;
 }
 
@@ -41,7 +42,7 @@ export function validRoundMetadata(row: RoundMetadata, now: string, req:string, 
     rounds.add(h.round);
   }
   const measures=row.measurements ?? [];
-  if (!Array.isArray(measures) || !measures.every(m=>m && (versions.has(m.revision) || (hasResult && m.revision===revision)) &&
+  if (!Array.isArray(measures) || !measures.every(m=>m && (versions.has(m.revision) || (m.revision===revision && (hasResult || (m.value?.rollout && m.value.before === null && m.value.after === null)))) &&
     validSavedMeasurement(m.value,req,now)) || new Set(measures.map(m=>m.revision)).size!==measures.length) return false;
   rounds.add(round);
   if (rounds.size !== round) return false;

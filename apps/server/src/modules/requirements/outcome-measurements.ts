@@ -12,17 +12,18 @@ export function rolloutChoices(
   project: string,
   req: string,
   allowed: Set<string> | null
-): OutcomeRollout[] {
+) {
   const rows = db
     .prepare(
-      `SELECT id,released_at AS releasedAt,coverage,evidence,requirements_json AS targets
-    FROM version_rollouts WHERE project_id=? AND EXISTS (
+      `SELECT id,released_at AS releasedAt,coverage,evidence,requirements_json AS targets,link.rollout_id AS linked,link.round
+    FROM version_rollouts LEFT JOIN rollout_observation_links link ON link.rollout_id=id AND link.requirement_id=? WHERE project_id=? AND EXISTS (
       SELECT 1 FROM json_each(requirements_json) WHERE json_extract(value,'$.id')=?
     ) ORDER BY released_at DESC,id`
     )
-    .all(project, req);
+    .all(req, project, req);
   return rows
     .map((r) => ({
+      ...(r.linked ? { observationRound: r.round === null ? null : Number(r.round) } : {}),
       id: String(r.id),
       releasedAt: String(r.releasedAt),
       coverage: String(r.coverage),

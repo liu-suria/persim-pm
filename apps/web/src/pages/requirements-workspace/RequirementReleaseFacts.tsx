@@ -19,7 +19,7 @@ export function RequirementReleaseFacts({ data }: { data: RequirementOutcomeResp
       </div>
       <div className="space-y-2"><h4 className="font-semibold">实际投放批次</h4>
         {data.rolloutChoices.length ? <ul className="space-y-2">{data.rolloutChoices.map(r => <li key={r.id}>
-          <p>{r.coverage}</p><p className="text-xs">{r.releasedAt}</p>
+          <p>{r.coverage}</p>{r.observationRound !== undefined && <p>{r.observationRound === null ? '本次无需回看' : '第 ' + r.observationRound + ' 轮回看'}</p>}<p className="text-xs">{r.releasedAt}</p>
           {/^https?:\/\//i.test(r.evidence) ? <a className="underline" href={r.evidence} rel="noreferrer" target="_blank">查看投放凭据</a>
             : <p className="break-words text-xs">凭据：{r.evidence || '尚未登记'}</p>}
         </li>)}</ul> : <p>暂无可见的实际投放记录。</p>}
