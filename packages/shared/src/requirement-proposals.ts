@@ -33,7 +33,9 @@ export interface ProposalRound {
   number: number;
   question: string;
   brief: string;
-  status: 'open' | 'signed' | 'superseded';
+  status: 'open' | 'signed' | 'superseded' | 'closed';
+  revision: number;
+  closeReason: string;
   createdAt: string;
   deadline: string;
   invites: ProposalInvite[];

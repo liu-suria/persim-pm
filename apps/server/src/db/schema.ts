@@ -544,6 +544,10 @@ export function initSchema(db: DatabaseSync): void {
       UNIQUE(work_order_id,number)
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_proposal_round_active ON proposal_rounds(work_order_id) WHERE state='active';
+    CREATE TABLE IF NOT EXISTS proposal_closures (
+      round_id TEXT PRIMARY KEY REFERENCES proposal_rounds(id) ON DELETE CASCADE,
+      actor TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL, visibility_json TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS proposal_invites (
       id TEXT PRIMARY KEY, round_id TEXT NOT NULL REFERENCES proposal_rounds(id) ON DELETE CASCADE,
       agent TEXT NOT NULL, focus TEXT NOT NULL, visibility_json TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,

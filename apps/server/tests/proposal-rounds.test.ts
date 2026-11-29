@@ -5,6 +5,7 @@ import { readOrder } from '../src/modules/work-orders/work-order-commands.js';
 import { askDecision, answerDecision, requireDecision } from '../src/modules/work-orders/owner-decisions.js';
 import {
   openProposalRound,
+  closeProposalRound,
   proposalInvitation,
   submitProposal,
   addProposalInvite,
@@ -153,16 +154,48 @@ test('proposal rounds isolate invite identities, freeze the same topic, and pres
   assert.throws(() =>
     requireProposalRound({ ...owner, access: { allowedRequirementIds: new Set(['elsewhere']) } }, roundId),
   );
-  const copied=next.invitations[0];
-  const payload={...msg,roundId:next.roundId,inviteToken:copied.inviteToken,messageId:'in-time'};
-  const onTime=submitProposal(alice,payload);
-  app.db.prepare('UPDATE proposal_rounds SET deadline=? WHERE id=?').run('2000-01-01T00:00:00Z',next.roundId);
-  assert.deepEqual(submitProposal(alice,payload),onTime);
-  assert.throws(()=>submitProposal(alice,{...payload,expectedRevision:1,messageId:'past-cutoff'}),/截稿/);
+  const copied = next.invitations[0];
+  const payload = { ...msg, roundId: next.roundId, inviteToken: copied.inviteToken, messageId: 'in-time' };
+  const onTime = submitProposal(alice, payload);
+  app.db.prepare('UPDATE proposal_rounds SET deadline=? WHERE id=?').run('2000-01-01T00:00:00Z', next.roundId);
+  assert.deepEqual(submitProposal(alice, payload), onTime);
+  assert.throws(() => submitProposal(alice, { ...payload, expectedRevision: 1, messageId: 'past-cutoff' }), /截稿/);
   app.db.prepare("UPDATE proposal_rounds SET state='signed',revision=revision+1 WHERE id=?").run(next.roundId);
-  assert.deepEqual(submitProposal(alice,payload),onTime);
-  assert.throws(()=>addProposalInvite(owner,{roundId:next.roundId,name:'迟到'}));
-  assert.throws(()=>rotateProposalInvite(owner,{roundId:next.roundId,inviteId:copied.inviteId}));
-  assert.throws(()=>clarifyProposalRound(owner,{roundId:next.roundId,text:'事后改题'}));
+  assert.deepEqual(submitProposal(alice, payload), onTime);
+  assert.throws(() => addProposalInvite(owner, { roundId: next.roundId, name: '迟到' }));
+  assert.throws(() => rotateProposalInvite(owner, { roundId: next.roundId, inviteId: copied.inviteId }));
+  assert.throws(() => clarifyProposalRound(owner, { roundId: next.roundId, text: '事后改题' }));
 
+  // A scoped coordinator sees the same redaction as the normal work-order reader.
+  app.db.prepare('UPDATE work_orders SET brief=? WHERE id=?').run('PRIVATE PRD BODY', unrelated);
+  const restricted = {
+    ...owner,
+    wo: readOrder(app.db, unrelated),
+    access: { allowedRequirementIds: new Set([req]), canViewPrd: false },
+  };
+  const empty = openProposalRound(restricted, input);
+  const live = proposalWorkspace(restricted).rounds[0];
+  assert.ok(!live.brief.includes('PRIVATE PRD BODY'));
+  addProposalInvite(restricted, { roundId: empty.roundId, name: '补充' });
+  assert.throws(() =>
+    closeProposalRound(restricted, { roundId: empty.roundId, expectedRevision: live.revision, reason: '不采纳' }),
+  );
+  const fresh = proposalWorkspace(restricted).rounds[0];
+  const closed = closeProposalRound(restricted, {
+    roundId: empty.roundId,
+    expectedRevision: fresh.revision,
+    reason: '无人交稿，恢复常规确认',
+  });
+  assert.equal(closed.status, 'closed');
+  assert.equal(closed.revision, fresh.revision + 1);
+  assert.match(closed.closeReason, /无人交稿/);
+  assert.equal(closed.invites.length, 3);
+  assert.throws(() =>
+    submitProposal(restricted, {
+      ...offline,
+      roundId: empty.roundId,
+      inviteId: empty.invitations[0].inviteId,
+      messageId: 'too-late',
+    }),
+  );
 });

@@ -139,7 +139,7 @@ function snapshotTopic(ctx: ProposalContext, question: string) {
   const material = [
     ['工单目标', wo.goal || wo.title],
     ['负责人描述', wo.description],
-    ['工单原始简报', wo.brief],
+    ['工单原始简报', ctx.access.canViewPrd === false ? '' : wo.brief],
     ['范围及已确认约束', JSON.stringify(pipe.scope)],
     ...sources.map((s) => ['来源原话 ' + s.id, s.source + '\n' + s.quote]),
     ...decisions.map((d) => ['已确认决定 ' + d.id, d.question + '\n' + d.answer]),
@@ -171,7 +171,11 @@ function bump(ctx: ProposalContext, id: string) {
 function addInvite(ctx: ProposalContext, roundId: string, args: Input) {
   const name = text(args.name, 120),
     angle = text(args.angle, 2400, false);
-  if (ctx.db.prepare('SELECT id FROM proposal_invites WHERE round_id=? AND agent=? AND focus=?').get(roundId, name, angle))
+  if (
+    ctx.db
+      .prepare('SELECT id FROM proposal_invites WHERE round_id=? AND agent=? AND focus=?')
+      .get(roundId, name, angle)
+  )
     throw new CommandError('本轮已邀请该供稿者查看同一角度');
   const inviteId = createId('invite'),
     inviteToken = randomBytes(32).toString('base64url');
@@ -226,7 +230,7 @@ export function addProposalInvite(ctx: ProposalContext, args: Input) {
   return atomic(ctx, () => {
     coordinator(ctx);
     const round = requireProposalRound(ctx, args.roundId, true);
-    if (round.deadline && round.deadline<=nowIso()) throw new CommandError('本轮已截稿，追加复核请开新轮');
+    if (round.deadline && round.deadline <= nowIso()) throw new CommandError('本轮已截稿，追加复核请开新轮');
     const invite = addInvite(ctx, round.id, args);
     bump(ctx, round.id);
     return { roundId: round.id, invitations: [invite] };
@@ -352,10 +356,16 @@ export function proposalRoundForReview(ctx: ProposalContext, id: unknown, write 
   const rows = ctx.db
     .prepare('SELECT * FROM proposal_invites WHERE round_id=? ORDER BY rowid')
     .all(round.id) as unknown as InviteRow[];
+  const closure = ctx.db
+    .prepare('SELECT reason,visibility_json FROM proposal_closures WHERE round_id=?')
+    .get(round.id);
+  if (closure) visibleOrDeny(ctx, String(closure.visibility_json));
   return {
     id: round.id,
     number: round.number,
-    status: round.state === 'active' ? 'open' : round.state,
+    status: closure ? 'closed' : round.state === 'active' ? 'open' : round.state,
+    revision: round.revision,
+    closeReason: closure ? String(closure.reason) : '',
     createdAt: round.created_at,
     deadline: round.deadline,
     ...JSON.parse(round.topic_json),
@@ -523,5 +533,24 @@ export function linkProposalQuestion(ctx: ProposalContext, args: Input) {
       .run(id, round.id, invite.id);
     bump(ctx, round.id);
     return { id };
+  });
+}
+
+export function closeProposalRound(ctx: ProposalContext, args: Input): ProposalRound {
+  return atomic(ctx, () => {
+    const round = proposalRoundForReview(ctx, args.roundId, true);
+    if (!Number.isSafeInteger(args.expectedRevision) || round.revision !== args.expectedRevision)
+      throw new CommandError('竞稿轮次已变化，请重新核对再结束');
+    const reason = text(args.reason, 2400);
+    const result = ctx.db
+      .prepare(
+        "UPDATE proposal_rounds SET state='superseded',revision=revision+1 WHERE id=? AND revision=? AND state='active'",
+      )
+      .run(round.id, args.expectedRevision);
+    if (!result.changes) throw new CommandError('轮次已结束或已变更');
+    ctx.db
+      .prepare('INSERT INTO proposal_closures(round_id,actor,reason,created_at,visibility_json) VALUES (?,?,?,?,?)')
+      .run(round.id, ctx.actor, reason, nowIso(), JSON.stringify(visibility(ctx)));
+    return proposalRoundForReview(ctx, round.id);
   });
 }
