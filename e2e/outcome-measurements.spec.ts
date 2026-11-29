@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 test('在需求回看选择已发布批次、登记前后样本，刷新后仍可核对来源', async ({ request, page }) => {
   const p = (await (await request.get('/api/projects')).json()).projects.find(
-    (v: { slug: string }) => v.slug === 'persim-demo',
+    (v: { slug: string }) => v.slug === 'persim-demo'
   );
   const base = '/api/projects/' + p.id;
   const send = async (url: string, data: Record<string, unknown>) => {
@@ -17,16 +17,16 @@ test('在需求回看选择已发布批次、登记前后样本，刷新后仍�
     coverage: '三家试点',
     releasedAt: '2022-03-01T20:00:00.000Z',
     evidence: '试点签收单',
-    requirementIds: [req],
+    requirementIds: [req]
   });
   const url = base + '/requirements/' + req + '/outcome';
   const today = (await (await request.get(url)).json()).today;
   expect(
     (
       await request.put(url, {
-        data: { revision: 0, action: 'plan', expectation: '签收信息更完整', observeOn: today },
+        data: { revision: 0, action: 'plan', expectation: '签收信息更完整', observeOn: today }
       })
-    ).ok(),
+    ).ok()
   ).toBeTruthy();
   await page.goto('/?project=persim-demo&tab=requirements&req=' + req);
   const panel = page.getByRole('region', { name: '上线结果回看' });
@@ -37,7 +37,7 @@ test('在需求回看选择已发布批次、登记前后样本，刷新后仍�
     ['发布前样本数', '20'],
     ['发布前事件数', '5'],
     ['发布后样本数', '10'],
-    ['发布后事件数', '8'],
+    ['发布后事件数', '8']
   ])
     await panel.getByLabel(field).fill(count);
   await panel.getByLabel('实际结果').fill('试点样本中八份有签收');

@@ -8,15 +8,18 @@ import { orderAccess, type OrderAccess } from './work-order-commands.js';
 import { foreignWorkOrderReferences, type WorkOrderRow } from './work-order-pipeline.js';
 
 export function registerCollaborationActivity(app: FastifyInstance) {
-  app.get('/api/workbench/collaboration-activity', request => {
+  app.get('/api/workbench/collaboration-activity', (request) => {
     const db = app.db;
     const scope = projectScopeSql(request.workbenchProjectScope, 'w.project_id');
-    const orders = db.prepare(`SELECT w.*, p.name AS project_name FROM work_orders w JOIN projects p ON p.id=w.project_id
+    const orders = db
+      .prepare(
+        `SELECT w.*, p.name AS project_name FROM work_orders w JOIN projects p ON p.id=w.project_id
       WHERE p.deleted_at IS NULL AND ${scope.sql} AND w.status IN ('open','in_progress','rework')
       AND (EXISTS (SELECT 1 FROM work_order_step_attempts a WHERE a.work_order_id=w.id AND a.state IN ('active','delivered','handed_off'))
-        OR EXISTS (SELECT 1 FROM work_order_decisions d WHERE d.source_order_id=w.id AND d.blocking=1 AND d.answered_at!=''))`)
-      .all(...scope.params) as unknown as Array<WorkOrderRow & {project_name:string}>;
-    const accessByProject = new Map<string,OrderAccess>();
+        OR EXISTS (SELECT 1 FROM work_order_decisions d WHERE d.source_order_id=w.id AND d.blocking=1 AND d.answered_at!=''))`
+      )
+      .all(...scope.params) as unknown as Array<WorkOrderRow & { project_name: string }>;
+    const accessByProject = new Map<string, OrderAccess>();
     const activity: CollaborationActivity[] = [];
     for (const order of orders) {
       let access = accessByProject.get(order.project_id);
@@ -24,26 +27,45 @@ export function registerCollaborationActivity(app: FastifyInstance) {
         access = orderAccess(db, request, order.project_id);
         accessByProject.set(order.project_id, access);
       }
-      if (!workOrderInScope(db,access,order) || foreignWorkOrderReferences(db,order.project_id,[order]).size) continue;
-      const blocked = new Set(pendingDecisionTaskIds(db,order.id));
-      const answers = decisionsForOrder(db,order.id,access)
-        .filter(d => d.sourceOrderId === order.id && d.blocking && d.answeredAt)
-        .sort((a,b) => b.answeredAt.localeCompare(a.answeredAt));
-      for (const {step,attempt,assignedAgent} of currentStepActivity(db,order,access)) {
+      if (!workOrderInScope(db, access, order) || foreignWorkOrderReferences(db, order.project_id, [order]).size)
+        continue;
+      const blocked = new Set(pendingDecisionTaskIds(db, order.id));
+      const answers = decisionsForOrder(db, order.id, access)
+        .filter((d) => d.sourceOrderId === order.id && d.blocking && d.answeredAt)
+        .sort((a, b) => b.answeredAt.localeCompare(a.answeredAt));
+      for (const { step, attempt, assignedAgent } of currentStepActivity(db, order, access)) {
         if (blocked.has(step.id)) continue;
-        const lastAction = [step.updatedAt || '', attempt?.startedAt || '', attempt?.finishedAt || '', attempt?.writes?.at(-1)?.at || ''].sort().at(-1)!;
-        const answer = answers.find(d=>d.taskId === step.id);
-        const base = {projectId:order.project_id,projectName:order.project_name,workOrderId:order.id,title:order.title,
-          taskId:step.id,taskName:step.name,agent:assignedAgent || attempt?.agent || '',attemptId:attempt?.id};
+        const lastAction = [
+          step.updatedAt || '',
+          attempt?.startedAt || '',
+          attempt?.finishedAt || '',
+          attempt?.writes?.at(-1)?.at || ''
+        ]
+          .sort()
+          .at(-1)!;
+        const answer = answers.find((d) => d.taskId === step.id);
+        const base = {
+          projectId: order.project_id,
+          projectName: order.project_name,
+          workOrderId: order.id,
+          title: order.title,
+          taskId: step.id,
+          taskName: step.name,
+          agent: assignedAgent || attempt?.agent || '',
+          attemptId: attempt?.id
+        };
         if (answer && answer.answeredAt >= lastAction && attempt?.state !== 'delivered') {
-          activity.push({...base,state:'answered',at:answer.answeredAt});
+          activity.push({ ...base, state: 'answered', at: answer.answeredAt });
         } else if (attempt && attempt.state !== 'evaluated') {
-          const state = {active:'executing',delivered:'review',handed_off:'handoff'} as const;
-          activity.push({...base,state:state[attempt.state],at:lastAction || attempt.startedAt});
+          const state = { active: 'executing', delivered: 'review', handed_off: 'handoff' } as const;
+          activity.push({ ...base, state: state[attempt.state], at: lastAction || attempt.startedAt });
         }
       }
     }
-    activity.sort((a,b)=>b.at.localeCompare(a.at) || a.workOrderId.localeCompare(b.workOrderId) || a.taskId.localeCompare(b.taskId));
+    activity.sort(
+      (a, b) =>
+        b.at.localeCompare(a.at) || a.workOrderId.localeCompare(b.workOrderId) || a.taskId.localeCompare(b.taskId)
+    );
     return { activity };
   });
 }

@@ -9,7 +9,7 @@ test('only observed releases in the readable requirement scope are selectable an
   const setup = await app.inject({
     method: 'POST',
     url: '/api/auth/setup',
-    payload: { username: 'owner', password },
+    payload: { username: 'owner', password }
   });
   const cookie = String(setup.headers['set-cookie']).split(';')[0];
   const post = async (url: string, payload: Record<string, unknown>) => {
@@ -21,22 +21,20 @@ test('only observed releases in the readable requirement scope are selectable an
     prefix = '/api/projects/' + p;
   const a = (await post(prefix + '/requirements', { title: '甲需求' })).id,
     b = (await post(prefix + '/requirements', { title: '乙需求' })).id;
-  const version = (await post(prefix + '/versions', { title: '发布', code: 'v1', requirementIds: [a, b] }))
-    .version;
+  const version = (await post(prefix + '/versions', { title: '发布', code: 'v1', requirementIds: [a, b] })).version;
   const make = (ids: string[], coverage: string) =>
     post(prefix + '/versions/' + version.id + '/rollouts', {
       requestId: coverage,
       releasedAt: '2022-03-01T20:00:00.000Z',
       coverage,
       evidence: '发布单 ' + coverage,
-      requirementIds: ids,
+      requirementIds: ids
     });
   const own = await make([a], 'A试点'),
     mixed = await make([a, b], 'AB联合'),
     unrelated = await make([b], 'B单独');
   const url = prefix + '/requirements/' + a + '/outcome';
-  const get = async (path = url, auth = cookie) =>
-    (await app.inject({ url: path, headers: { cookie: auth } })).json();
+  const get = async (path = url, auth = cookie) => (await app.inject({ url: path, headers: { cookie: auth } })).json();
   const put = (payload: Record<string, unknown>, auth = cookie) =>
     app.inject({ method: 'PUT', url, payload, headers: { cookie: auth } });
   await post(prefix + '/members', {
@@ -44,17 +42,17 @@ test('only observed releases in the readable requirement scope are selectable an
     password,
     role: 'pm',
     scopeType: 'requirement',
-    scopeIds: [a],
+    scopeIds: [a]
   });
   const login = await app.inject({
     method: 'POST',
     url: prefix + '/review-login',
-    payload: { username: 'limited', password },
+    payload: { username: 'limited', password }
   });
   const limited = cookie + '; ' + String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
   assert.deepEqual(
     (await get(url, limited)).rolloutChoices.map((r: { id: string }) => r.id),
-    [own.id],
+    [own.id]
   );
   await put({ revision: 0, action: 'plan', expectation: '原始预期', observeOn: (await get()).today });
   const measure = { rolloutId: mixed.id, before: { total: 10, events: 0 }, after: { total: 20, events: 8 } };
@@ -64,26 +62,20 @@ test('only observed releases in the readable requirement scope are selectable an
     decision: 'continue',
     actual: '本次抽样',
     evidenceUrl: 'https://example.org/count',
-    measurement: measure,
+    measurement: measure
   };
   assert.equal((await put(review, limited)).statusCode, 400);
   assert.equal((await put({ ...review, measurement: { ...measure, rolloutId: unrelated.id } })).statusCode, 400);
   for (const total of [-1, 0, 1.5, 5])
-    assert.equal(
-      (await put({ ...review, measurement: { ...measure, after: { total, events: 8 } } })).statusCode,
-      400,
-    );
+    assert.equal((await put({ ...review, measurement: { ...measure, after: { total, events: 8 } } })).statusCode, 400);
   const writes = await Promise.all([put(review), put(review)]);
   assert.deepEqual(writes.map((r) => r.statusCode).sort(), [200, 409]);
   assert.equal((await get(url, limited)).outcome.measurement, undefined);
   assert.equal(
     (await put({ ...review, revision: 2, measurement: { ...measure, rolloutId: own.id } }, limited)).statusCode,
-    403,
+    403
   );
-  assert.equal(
-    (await put({ ...review, revision: 2, measurement: { ...measure, rolloutId: own.id } })).statusCode,
-    200,
-  );
+  assert.equal((await put({ ...review, revision: 2, measurement: { ...measure, rolloutId: own.id } })).statusCode, 200);
   const saved = await get();
   assert.equal(saved.history[0].measurement.rollout.coverage, 'AB联合');
   assert.equal(saved.outcome.measurement.rollout.coverage, 'A试点');

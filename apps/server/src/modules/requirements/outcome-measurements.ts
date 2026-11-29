@@ -3,9 +3,7 @@ import type { OutcomeMeasurement, OutcomeRollout, OutcomeSample } from '@persim/
 
 export function visibleRollout(rollout: OutcomeRollout | null, allowed: Set<string> | null) {
   return (
-    !rollout ||
-    !allowed ||
-    (rollout.requirementIds.length > 0 && rollout.requirementIds.every((id) => allowed.has(id)))
+    !rollout || !allowed || (rollout.requirementIds.length > 0 && rollout.requirementIds.every((id) => allowed.has(id)))
   );
 }
 
@@ -13,14 +11,14 @@ export function rolloutChoices(
   db: DatabaseSync,
   project: string,
   req: string,
-  allowed: Set<string> | null,
+  allowed: Set<string> | null
 ): OutcomeRollout[] {
   const rows = db
     .prepare(
       `SELECT id,released_at AS releasedAt,coverage,evidence,requirements_json AS targets
     FROM version_rollouts WHERE project_id=? AND EXISTS (
       SELECT 1 FROM json_each(requirements_json) WHERE json_extract(value,'$.id')=?
-    ) ORDER BY released_at DESC,id`,
+    ) ORDER BY released_at DESC,id`
     )
     .all(project, req);
   return rows
@@ -29,7 +27,7 @@ export function rolloutChoices(
       releasedAt: String(r.releasedAt),
       coverage: String(r.coverage),
       evidence: String(r.evidence),
-      requirementIds: (JSON.parse(String(r.targets)) as { id: string }[]).map((v) => v.id),
+      requirementIds: (JSON.parse(String(r.targets)) as { id: string }[]).map((v) => v.id)
     }))
     .filter((r) => visibleRollout(r, allowed));
 }
@@ -49,11 +47,9 @@ export function validSample(v: unknown): v is OutcomeSample | null {
 }
 
 export function readMeasurements(db: DatabaseSync, req: string) {
-  const rows = db
-    .prepare('SELECT revision,evidence_json FROM outcome_measurements WHERE requirement_id=?')
-    .all(req);
+  const rows = db.prepare('SELECT revision,evidence_json FROM outcome_measurements WHERE requirement_id=?').all(req);
   return new Map(
-    rows.map((row) => [Number(row.revision), JSON.parse(String(row.evidence_json)) as OutcomeMeasurement]),
+    rows.map((row) => [Number(row.revision), JSON.parse(String(row.evidence_json)) as OutcomeMeasurement])
   );
 }
 
