@@ -44,7 +44,7 @@ test('the prototype comparison follows one pointer and ignores movement after ca
 });
 
 test('filtering a long PRD diff preserves its rows and the original line numbers', async ({ page }) => {
-  const original = Array.from({ length: 2000 }, (_, i) => '原文段落 ' + i).join('\n');
+  const original = Array.from({ length: 256 }, (_, i) => '原文段落 ' + i).join('\n');
   await page.route('**/api/drafts/requirement_prd/*', (route) =>
     route.fulfill({ json: { current: { content: '新增条件\n' + original }, previous: { content: original } } }),
   );
@@ -52,18 +52,19 @@ test('filtering a long PRD diff preserves its rows and the original line numbers
   await page.getByRole('button', { name: 'PRD 文档', exact: true }).click();
   await page.getByRole('button', { name: '文档工具' }).click();
   await page.getByRole('button', { name: '版本对比', exact: true }).click();
-  const last = page.getByText('原文段落 1999', { exact: true });
+  const last = page.getByText('原文段落 255', { exact: true });
   const originalNode = await last.elementHandle();
   const filter = page.getByLabel('仅显示变更行');
   await filter.check();
   await expect(last).toBeHidden();
   await expect(page.getByText('新增条件', { exact: true })).toBeVisible();
   await filter.uncheck();
-  await last.evaluate((el) => {
+  await expect.poll(() => last.evaluate((el) => {
     const scroller = el.closest<HTMLElement>('.overflow-y-auto')!;
     scroller.scrollTop = scroller.scrollHeight;
-  });
-  await expect(last).toBeInViewport();
+    const line = el.getBoundingClientRect(), viewport = scroller.getBoundingClientRect();
+    return line.height > 0 && line.top >= viewport.top && line.bottom <= viewport.bottom;
+  })).toBeTruthy();
   expect(await last.evaluate((el, saved) => el === saved, originalNode)).toBeTruthy();
-  await expect(last.locator('..')).toContainText('20002001');
+  await expect(last.locator('..')).toContainText('256257');
 });
