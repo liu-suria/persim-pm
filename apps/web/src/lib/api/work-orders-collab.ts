@@ -399,7 +399,7 @@ export const workOrdersCollabApi = {
     return requestJson<import('@persim/shared').DecisionWorkspace>(`/api/work-orders/${encodeURIComponent(orderId)}/decisions`);
   },
   async decide(orderId:string, args:Record<string,unknown>) {
-    const result=await requestJson<{id:string}>(`/api/work-orders/${encodeURIComponent(orderId)}/decisions`,{method:'POST',body:JSON.stringify(args)});
+    const result=await requestJson<{id:string;needsSignature?:boolean}>(`/api/work-orders/${encodeURIComponent(orderId)}/decisions`,{method:'POST',body:JSON.stringify(args)});
     window.dispatchEvent(new Event('persim:collaboration-changed'));
     return result;
   },

@@ -1,4 +1,5 @@
 import { CriterionReviewPanel } from './CriterionReviewPanel';
+import { OFFLINE_DECISION_HEADER } from '@persim/shared';
 import { OwnerDecisionPanel, parseOwnerReceipt } from './OwnerDecisionPanel';
 import type { OwnerDecision } from '@persim/shared';
 import { IntakeSources } from '../../components/ProjectIntake';
@@ -961,6 +962,19 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                   </div></div>}
                 <form
                   onSubmit={async event=>{
+                    if(commentText.trim().split(/\s/u,1)[0]===OFFLINE_DECISION_HEADER) {
+                      event.preventDefault();
+                      if(questionId){onNotify('离线回执自带问题，请先切回普通讨论','error');return;}
+                      setSendingAnswer(true);
+                      try {
+                        const receipt=JSON.parse(commentText.trim().slice(OFFLINE_DECISION_HEADER.length));
+                        const result=await api.decide(selectedOrder.id,{...receipt,action:'offline_receipt'});
+                        setCommentText('');setDecisionTick(n=>n+1);void loadData();
+                        if(result.needsSignature)setScopeReply({id:result.id,answer:receipt.ownerReply});
+                        onNotify(result.needsSignature?'已登记离线提议，请核对验收条件':'已归档离线问答','success');
+                      } catch(error){onNotify((error as Error).message,'error');} finally{setSendingAnswer(false);}
+                      return;
+                    }
                     const pasted=parseOwnerReceipt(commentText);
                     if(!questionId && !pasted && !/^拍板\s/u.test(commentText.trim())) return handleAddComment(event);
                     event.preventDefault();

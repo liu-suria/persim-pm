@@ -14,6 +14,7 @@ import {
 import {
   acceptanceRevision,
   activeOrder,
+  recordOfflineDecision,
   answerDecision,
   askDecision,
   decisionOrder,
@@ -66,9 +67,15 @@ export function registerDecisionRoutes(app: FastifyInstance) {
           wo = decisionOrder(db, request.params.id),
           access = orderAccess(db, request, wo.project_id);
         assertOrderAccess(db, wo, access);
-        activeOrder(wo);
         const args = request.body ?? {},
           actor = workbenchActor(request);
+        if (args.action === 'offline_receipt') {
+          const result = recordOfflineDecision(db, wo, args, actor, request.workbenchUser?.id ?? actor, access);
+          if (result.applied && ensureWorkOrderPipeline(db, wo).scopeConfirmed)
+            freezeBrief(db, wo.id, requestOrigin(request));
+          return { id: result.id, needsSignature: result.needsSignature };
+        }
+        activeOrder(wo);
         if (args.action === 'ask') return { id: askDecision(db, wo, args, actor, access) };
         const id = textValue(args.decisionId, 120, true),
           decision = requireDecision(db, id, wo.project_id, access);

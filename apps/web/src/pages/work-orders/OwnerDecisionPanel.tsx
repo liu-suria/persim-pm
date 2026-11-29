@@ -113,7 +113,8 @@ export function OwnerDecisionPanel({
                 外部会话提议 · {p.text}
                 <br />
                 <small>
-                  Agent 转录 · {p.actor} · 凭证 {p.credentialTag}
+                  {p.credentialTag.startsWith('offline:') ? '离线转录 · 录入人' : 'Agent 转录'} · {p.actor} · 凭证{' '}
+                  {p.credentialTag}
                 </small>
               </p>
             ))}
@@ -122,8 +123,12 @@ export function OwnerDecisionPanel({
                 {q.answer}
                 <br />
                 <small>
-                  {q.answerSource === 'transcribed' ? 'Agent 转录的负责人答复' : '工作台负责人答复'} · {q.answeredBy}{' '}
-                  {q.credentialTag && ' · 凭证 ' + q.credentialTag}
+                  {q.answerSource === 'offline'
+                    ? '离线转录 · 录入人'
+                    : q.answerSource === 'transcribed'
+                      ? 'Agent 转录的负责人答复'
+                      : '工作台负责人答复'}{' '}
+                  · {q.answeredBy} {q.credentialTag && ' · 凭证 ' + q.credentialTag}
                 </small>
               </p>
             ) : (

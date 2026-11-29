@@ -27,3 +27,20 @@ export interface DecisionWorkspace {
   acceptance: string[];
   revision: string;
 }
+
+export const OFFLINE_DECISION_HEADER = '离线拍板';
+
+export function offlineDecisionExample(workOrderId: string, taskId: string) {
+  return (
+    OFFLINE_DECISION_HEADER +
+    '\n' +
+    JSON.stringify({
+      workOrderId,
+      taskId,
+      messageId: '会话稳定标识/消息序号',
+      question: '问题原文',
+      ownerReply: '负责人原话',
+      scopeQuestion: false
+    })
+  );
+}

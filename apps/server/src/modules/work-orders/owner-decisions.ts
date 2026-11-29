@@ -118,7 +118,11 @@ export function decisionText(rows: OwnerDecision[]) {
               r.sourceTitle + ' · ' + r.taskId + ' · ' + r.id,
               r.question,
               '负责人答复 · ' + r.answer,
-              (r.answerSource === 'transcribed' ? 'Agent 转录的负责人答复 · ' : '工作台答复 · ') + r.answeredBy
+              (r.answerSource === 'offline'
+                ? '离线转录 · 录入人 '
+                : r.answerSource === 'transcribed'
+                  ? 'Agent 转录的负责人答复 · '
+                  : '工作台答复 · ') + r.answeredBy
             ].join('\n')
           )
         )
@@ -150,7 +154,8 @@ export function askDecision(
   wo: WorkOrderRow,
   args: Record<string, unknown>,
   actor: string,
-  access: AgentContentScope
+  access: AgentContentScope,
+  offlineId?: string
 ) {
   activeOrder(wo);
   const taskId = textValue(args.taskId, 100, true);
@@ -166,8 +171,8 @@ export function askDecision(
       "SELECT id FROM work_order_decisions WHERE source_order_id=? AND task_id=? AND question=? AND answered_at='' AND asked_by=?"
     )
     .get(wo.id, taskId, question, actor);
-  if (duplicate) return String(duplicate.id);
-  const id = createId('decision');
+  if (!offlineId && duplicate) return String(duplicate.id);
+  const id = offlineId ?? createId('decision');
   db.prepare(
     `INSERT INTO work_order_decisions(id,source_order_id,source_title,task_id,blocking,question,options_json,recommendation,asked_by,asked_at,visibility_json,scope_question)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
@@ -177,7 +182,7 @@ export function askDecision(
     wo.title,
     taskId,
     Number(blocking),
-    question,
+    offlineId ? String(args.question) : question,
     JSON.stringify(options),
     recommendation,
     actor,
@@ -204,10 +209,12 @@ export function answerDecision(
   answer: string,
   actor: string,
   access: AgentContentScope,
-  transcription?: { credential: string; messageId: string }
+  transcription?: { credential: string; messageId: string; offline?: boolean }
 ) {
   if (wo.id !== row.sourceOrderId) throw new CommandError('请在问题来源工单作答', 400);
-  const tag = transcription ? sha256(transcription.credential).slice(0, 24) : '';
+  const tag = transcription
+    ? (transcription.offline ? 'offline:' : '') + sha256(transcription.credential).slice(0, 24)
+    : '';
   if (transcription) {
     const previous = db
       .prepare(
@@ -247,7 +254,7 @@ export function answerDecision(
         answer,
         actor,
         nowIso(),
-        transcription ? 'transcribed' : 'workbench',
+        transcription?.offline ? 'offline' : transcription ? 'transcribed' : 'workbench',
         tag,
         transcription?.messageId ?? null,
         JSON.stringify(snapshot(db, wo, access, JSON.parse(row.visibility_json))),
@@ -271,4 +278,57 @@ export function assertNoPendingDecision(db: DatabaseSync, id: string, tasks?: st
     .all(id);
   if (rows.some((r) => !tasks || tasks.includes(String(r.task_id))))
     throw new CommandError('本步骤有待负责人拍板的问题，请先作答');
+}
+
+export function recordOfflineDecision(
+  db: DatabaseSync,
+  wo: WorkOrderRow,
+  args: Record<string, unknown>,
+  actor: string,
+  credential: string,
+  access: AgentContentScope
+) {
+  if (args.workOrderId !== wo.id) throw new CommandError('离线回执的来源工单不匹配', 400);
+  const taskId = textValue(args.taskId, 100, true),
+    messageId = textValue(args.messageId, 240, true);
+  textValue(args.question, 2400, true);
+  if (messageId === '会话稳定标识/消息序号') throw new CommandError('请填写本次会话的实际稳定消息标识', 400);
+  if (
+    typeof args.ownerReply !== 'string' ||
+    !args.ownerReply.trim() ||
+    args.ownerReply.length > 8000 ||
+    typeof args.scopeQuestion !== 'boolean'
+  )
+    throw new CommandError('回执须包含负责人原话及范围变更标记', 400);
+  const answer = args.ownerReply;
+  const id = 'decision_offline_' + sha256(messageId);
+  const prior = db
+    .prepare('SELECT source_order_id,task_id,question,scope_question FROM work_order_decisions WHERE id=?')
+    .get(id);
+  if (prior) {
+    const receipt = db
+      .prepare('SELECT text FROM work_order_decision_transcripts WHERE decision_id=? AND message_id=?')
+      .get(id, messageId);
+    if (
+      prior.source_order_id !== wo.id ||
+      prior.task_id !== taskId ||
+      prior.question !== args.question ||
+      !!prior.scope_question !== args.scopeQuestion ||
+      receipt?.text !== answer
+    )
+      throw new CommandError('同一消息标识已归档为不同回执');
+    const existing = requireDecision(db, id, wo.project_id, access);
+    return { id, needsSignature: !!existing.scope_question && !existing.answeredAt, applied: false };
+  }
+  askDecision(
+    db,
+    wo,
+    { taskId, question: args.question, scopeQuestion: args.scopeQuestion },
+    '离线转录 · ' + actor,
+    access,
+    id
+  );
+  const row = requireDecision(db, id, wo.project_id, access);
+  const applied = answerDecision(db, wo, row, answer, actor, access, { messageId, credential, offline: true });
+  return { id, needsSignature: args.scopeQuestion, applied };
 }

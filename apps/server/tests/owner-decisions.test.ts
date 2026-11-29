@@ -173,3 +173,65 @@ test('owner can answer from the original conversation, share selected decisions 
   assert.match(after.fullBrief, /两份联签/);
   assert.deepEqual((await get(decisions(from))).acceptance, ['两份联签']);
 });
+
+test('offline receipts bind one message to one order and task and preserve original words through signing', async (t) => {
+  const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false });
+  t.after(() => app.close());
+  const post = async (url: string, payload: Record<string, unknown>, status = 200) => {
+    const r = await app.inject({ method: 'POST', url, payload });
+    assert.equal(r.statusCode, status, r.body);
+    return r.json();
+  };
+  const p = (await post('/api/projects', { name: '离线', slug: 'offline-receipts' }, 201)).id;
+  const create = async () =>
+    (await post('/api/projects/' + p + '/work-orders', { goal: '调查门店为什么漏单' }, 201)).workOrder.id;
+  const id = await create(),
+    other = await create(),
+    url = '/api/work-orders/' + id;
+  await post(url + '/stage-action', { action: 'confirm_scope', scope: { acceptance: ['原条件'] } });
+  const receipt = {
+    action: 'offline_receipt',
+    workOrderId: id,
+    taskId: 'report',
+    messageId: 'chat-local-165/5',
+    question: '查早班还是晚班？',
+    ownerReply: '  早班。\n含周一。 ',
+    scopeQuestion: false,
+    actor: '冒名'
+  };
+  const submit = (patch: Record<string, unknown> = {}, status = 200) =>
+    post(url + '/decisions', { ...receipt, ...patch }, status);
+  const get = async (path: string) => (await app.inject({ url: url + path })).json();
+  const first = await submit();
+  const version = (await get('/brief')).version.id;
+  assert.deepEqual(await submit(), first);
+  assert.equal((await get('/brief')).version.id, version);
+  const [row] = (await get('/decisions')).decisions;
+  assert.equal(row.answerSource, 'offline');
+  assert.equal(row.answer, receipt.ownerReply);
+  assert.equal(row.answeredBy, 'pm');
+  await submit({ taskId: 'nonexistent', messageId: 'unused' }, 400);
+  await submit({ taskId: 'discovery' }, 409);
+  await submit({ ownerReply: '删改' }, 409);
+  await submit({ scopeQuestion: true }, 409);
+  await post('/api/work-orders/' + other + '/decisions', receipt, 400);
+  await post('/api/work-orders/' + other + '/decisions', { ...receipt, workOrderId: other }, 409);
+  const proposal = await submit({ scopeQuestion: true, messageId: 'chat-local-165/6' });
+  assert.ok(proposal.needsSignature);
+  const pending = await get('/decisions');
+  assert.deepEqual(pending.acceptance, ['原条件']);
+  assert.equal(pending.decisions.length, 2);
+  assert.equal(
+    pending.decisions.find((r: { id: string }) => r.id === proposal.id).proposals[0].text,
+    receipt.ownerReply
+  );
+  await post(url + '/decisions', {
+    action: 'answer',
+    decisionId: proposal.id,
+    answer: '签发',
+    confirmAcceptance: true,
+    revision: pending.revision,
+    acceptance: ['早班查周一']
+  });
+  assert.equal((await submit({ scopeQuestion: true, messageId: 'chat-local-165/6' })).needsSignature, false);
+});

@@ -44,6 +44,21 @@ test('the same decision can be answered on the home dashboard or in the order di
   const answers = (await tool('get_work_order_relay', {})).ownerDecisions;
   expect(answers.find((q: { id: string }) => q.id === first).answer).toBe('按门店晚班');
   expect(answers.find((q: { id: string }) => q.id === second).answer).toBe('以每日盘点表为准');
+  const offline = {
+    workOrderId: id,
+    taskId: 'report',
+    messageId: id + '/off-thread/7',
+    question: '收据必须留存吗？',
+    ownerReply: '必须留存电子收据。',
+    scopeQuestion: true
+  };
+  await page.getByPlaceholder(/输入沟通补充说明/).fill('离线拍板\n' + JSON.stringify(offline));
+  await page.getByRole('button', { name: '提交沟通留档' }).click();
+  const offlineDialog = page.getByRole('dialog', { name: '确认验收条件答复' });
+  await expect(offlineDialog.getByRole('textbox', { name: '负责人答复' })).toHaveValue(offline.ownerReply);
+  await offlineDialog.getByRole('button', { name: '确认答复并保留原验收条件' }).click();
+  await expect(offlineDialog).toHaveCount(0);
+  expect((await (await page.request.get(base + '/decisions')).json()).acceptance).toEqual(['追踪原始订单']);
   const scopeQ = (
     await tool('record_work_order_conversation', {
       decisionQuestion: '同时验证主管复核吗？' + id,
