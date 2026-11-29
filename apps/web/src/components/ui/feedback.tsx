@@ -92,9 +92,12 @@ export function toast(message: string, opts: ToastOptions = {}): number {
   };
   // Same message again: replace instead of stacking duplicates.
   const kept = state.toasts.filter(x => item.action || x.action || x.message !== message || x.leaving);
-  const overflow = kept.filter((x) => !x.leaving).length - (MAX_TOASTS - 1);
+  const visible = kept.slice(0, MAX_TOASTS);
   emit({ ...state, toasts: [...kept, item] });
-  if (overflow > 0) kept.filter((x) => !x.leaving).slice(0, overflow).forEach((x) => dismissToast(x.id));
+  if (visible.length === MAX_TOASTS && !visible.some(x => x.leaving)) {
+    const replaceable = visible.find(x => !x.action);
+    if (replaceable) dismissToast(replaceable.id);
+  }
   return id;
 }
 
@@ -341,7 +344,7 @@ export function FeedbackHost() {
         aria-live="polite"
         className="pointer-events-none fixed inset-x-0 bottom-20 z-[2100] flex flex-col items-center gap-2 px-4 md:inset-x-auto md:right-6 md:bottom-6 md:items-end"
       >
-        {s.toasts.map((t) => (
+        {s.toasts.slice(0, MAX_TOASTS).map((t) => (
           <ToastView key={t.id} item={t} />
         ))}
       </div>
