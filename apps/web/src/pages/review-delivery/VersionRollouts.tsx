@@ -36,7 +36,10 @@ export function VersionRollouts({projectId,version,onRefresh}:{projectId:string;
     if (busy || !releasedAt) return;
     const body={coverage:coverage.trim(), evidence:evidence.trim(), releasedAt:new Date(releasedAt).toISOString(), requirementIds:ids};
     const signature=JSON.stringify(body);
-    if (signature!==attempt.current.payload) attempt.current={payload:signature,id:crypto.randomUUID()};
+    if (signature!==attempt.current.payload) {
+      const words = crypto.getRandomValues(new Uint32Array(4));
+      attempt.current = {payload:signature, id:Array.from(words, word => word.toString(16).padStart(8,'0')).join('')};
+    }
     setBusy(true); setError('');
     try {
       await requestJson(path,{method:'POST',body:JSON.stringify({...body,requestId:attempt.current.id})});
