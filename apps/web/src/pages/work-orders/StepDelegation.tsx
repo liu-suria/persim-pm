@@ -217,34 +217,12 @@ export function StepExecutionPanel({
       setBusy(false);
     }
   }
-  async function copyHandoff() {
+  async function copyHandoff(mode: 'full' | 'relay') {
     if (!task) return;
     try {
       const continuing = latest && ['active', 'handed_off', 'delivered'].includes(latest.state);
       const brief = await api.getWorkOrderBrief(order.id, version || (continuing ? latest.version?.id : undefined), task.id);
-      const parts = [
-        brief.fullBrief,
-        '步骤 · ' + task.name + '（' + task.id + '）',
-        '委派 · ' + (task.assignedAgent || '未指定'),
-      ];
-      if (latest) {
-        parts.push(
-          '上次执行 · ' + latest.id,
-          '交接材料（执行者提供的资料）\n' +
-            JSON.stringify(
-              {
-                已完成及剩余: latest.summary,
-                证据位置: latest.evidence,
-                已核对条件: latest.condition,
-                人工判定依据: latest.reasoning,
-                已记录写入: latest.writes ?? [],
-              },
-              null,
-              2,
-            ),
-        );
-      }
-      await navigator.clipboard.writeText(parts.join('\n\n'));
+      await navigator.clipboard.writeText(mode === 'full' ? brief.fullBrief : brief.relayPrompt);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -286,7 +264,8 @@ export function StepExecutionPanel({
                     <option key={a}>{a}</option>
                   ))}
                 </datalist>
-                <Button onClick={() => void copyHandoff()}>复制此步接手材料</Button>
+                <Button onClick={() => void copyHandoff('full')}>复制此步接手材料</Button>
+                <Button onClick={() => void copyHandoff('relay')}>复制此步轻量接力</Button>
               </div>
               {!task.retired && !final && !['active', 'delivered'].includes(latest?.state ?? '') && (
                 <div className="flex flex-wrap gap-2 items-center">

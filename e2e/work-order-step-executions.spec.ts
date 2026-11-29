@@ -35,6 +35,21 @@ test('a PM delegates a research step, hands off the recorded evidence and judges
   await panel.getByLabel('Agent 名称').fill(successor);
   await panel.getByRole('button', { name: '交接给所填 Agent' }).click();
   await panel.getByRole('button', { name: '记录认领' }).click();
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  const decisions = '/api/work-orders/' + id + '/decisions';
+  const asked = await page.request.post(decisions,{data:{action:'ask',taskId:'report',question:'复核哪组？',blocking:false}});
+  const answer = await page.request.post(decisions,{data:{action:'answer',decisionId:(await asked.json()).id,answer:'晚班组'}});
+  expect(answer.ok()).toBeTruthy();
+  for(const name of ['复制此步接手材料','复制此步轻量接力']) {
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await panel.getByRole('button',{name}).click();
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+    await expect.poll(clipboard).toContain('新增负责人决定');
+    const text = await clipboard();
+    expect(text).toContain('晚班组');
+    expect(text).toContain('待核对第二组');
+    expect(text).toContain('核对两次漏单记录 · 未见');
+  }
   await panel.getByLabel('已完成内容、剩余事项').fill('两组均已核对');
   await panel.getByLabel('证据与产物位置').fill('A01 与 B02');
   await panel.getByRole('button', { name: '提交本步执行' }).click();

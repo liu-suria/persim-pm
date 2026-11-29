@@ -58,7 +58,7 @@ export function criterionSources(db: DatabaseSync, wo: WorkOrderRow, access: Age
   return sources;
 }
 // Old receipts could select a report field that was absent from the submitted report.
-function invalidHistoricalEvidence(row: Row, item: CriterionReviewItem) {
+function invalidHistoricalEvidence(row: Pick<Row,'source_hash'>, item: CriterionReviewItem) {
   const source = item.evidence?.source;
   if (!source?.startsWith('report.')) return false;
   const hash = JSON.parse(row.source_hash)[source];
@@ -91,6 +91,32 @@ export function readCriterionReview(
       }
     }
   return { receiptId: row.receipt_id, versionId: row.version_id, revision: row.revision, items };
+}
+/** Project the latest readable receipt against the evidence sources available for the handoff. */
+export function handoffEvidenceGaps(db: DatabaseSync, wo: WorkOrderRow, access: AgentContentScope, criteria: string[]) {
+  const review = readCriterionReview(db, wo, access);
+  const receipt = review && db.prepare('SELECT source_hash FROM work_order_criterion_reviews WHERE receipt_id=? AND order_id=?')
+    .get(review.receiptId, wo.id);
+  const recorded: Record<string, string> = receipt ? JSON.parse(String(receipt.source_hash)) : {};
+  const current = review ? evidenceHashes(criterionSources(db, wo, access)) : {};
+  return criteria.flatMap(criterion => {
+    const item = review?.items.find(i => i.criterion === criterion);
+    if (item?.verdict === 'revise') return [criterion + ' · 需更正：' + item.reason];
+    if (!item?.evidence || (receipt && invalidHistoricalEvidence({source_hash:String(receipt.source_hash)},item)))
+      return [criterion + ' · 未见可核对的逐项证据'];
+    const source = item.evidence.source ?? 'all';
+    // Returning a report archives it and clears the working report until the next submission.
+    // The retained receipt is still the source for fields already reviewed.
+    if (source.startsWith('report.') && recorded[source] && !current[source] &&
+        !Object.keys(current).some(key => key.startsWith('report.'))) return [];
+    return recorded[source] && current[source] === recorded[source] ? [] : [criterion + ' · 请补充当前产物版本的证据'];
+  });
+}
+
+function evidenceHashes(sources: ReturnType<typeof criterionSources>): Record<string,string> {
+  const hashes = Object.fromEntries(Object.entries(sources).map(([key, entry]) => [key, entry.hash]));
+  hashes.all = sha256(JSON.stringify(hashes));
+  return hashes;
 }
 export function recordCriterionSubmission(
   db: DatabaseSync,
@@ -132,8 +158,7 @@ export function recordCriterionSubmission(
   // The submission command has just written the new delivery; read that version inside its transaction.
   const submitted = db.prepare('SELECT * FROM work_orders WHERE id=?').get(wo.id) as unknown as WorkOrderRow;
   const sources = criterionSources(db, submitted, access);
-  const hashes = Object.fromEntries(Object.entries(sources).map(([key, entry]) => [key, entry.hash]));
-  hashes.all = sha256(JSON.stringify(hashes));
+  const hashes = evidenceHashes(sources);
   for (const evidence of byIndex.values()) {
     if (evidence.source && (typeof evidence.source !== 'string' || !Object.hasOwn(sources, evidence.source)))
       throw new CommandError('证据产物不在本工单交付范围内', 400);

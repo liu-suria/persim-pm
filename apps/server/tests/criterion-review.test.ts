@@ -4,6 +4,9 @@ import { createApp } from '../src/app.js';
 import { createApp as createSecureApp } from './fixtures/authenticated-setup.js';
 import { executeProductTool } from '../src/modules/mcp/server.js';
 
+import { handoffEvidenceGaps } from '../src/modules/work-orders/criterion-review.js';
+import { readOrder } from '../src/modules/work-orders/work-order-commands.js';
+
 test('partial receipt reviews keep untouched passes, invalidate changed evidence and bind retries to the original receipt', async (t) => {
   const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
   t.after(() => app.close());
@@ -63,6 +66,8 @@ test('partial receipt reviews keep untouched passes, invalidate changed evidence
   const old = decide(view, [pass(0), gap(1)]);
   await post(check, old);
   await post(check, old);
+  assert.deepEqual(handoffEvidenceGaps(app.db,readOrder(app.db,wo.id),{},['白班样本','晚班样本']),
+    ['晚班样本 · 需更正：缺少晚班位置']);
   const relay = JSON.parse(tool('get_work_order_relay', {}).content[0].text);
   assert.equal(relay.criterionReview.items[1].reason, '缺少晚班位置');
   async function resume() {

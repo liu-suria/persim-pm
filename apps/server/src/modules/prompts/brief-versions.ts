@@ -211,3 +211,11 @@ export function relayContract(db: DatabaseSync, orderId: string, access: AgentCo
   const contract = JSON.parse(row.basis) as ReturnType<typeof basis>;
   return { version: { id: row.id, number: row.number }, rules: contract['适用规则'], guards: contract['守卫检查'] };
 }
+
+/** Signed facts that can be compared without rendering a full handoff. */
+export function handoffBasis(db: DatabaseSync, orderId: string, versionId: string, access: AgentContentScope) {
+  const row = lookup(db, orderId, versionId)!;
+  assertReadable(row, access);
+  const contract = JSON.parse(row.basis) as Contract;
+  return { criteria: contract['验收条件'] ?? [], decisions: contract['负责人决定'] ?? [] };
+}

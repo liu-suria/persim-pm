@@ -1,3 +1,4 @@
+import { handoffChanges } from '../work-orders/handoff-changes.js';
 import { executions } from '../work-orders/step-executions.js';
 import { assertOrderAccess, orderAccess, readOrder } from '../work-orders/work-order-commands.js';
 import { QA_BOUNDARY_CHECKLIST } from '@persim/shared';
@@ -329,6 +330,13 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
     const view = executions(app.db, order, access);
     const instruction = taskId ? view.tasks.find(task => task.id === taskId)?.instruction : view.nextInstruction;
     if (!instruction) return reply.code(404).send({error:'此步骤不可查看'});
-    return { ...assembled, executionInstruction:instruction } satisfies WorkOrderBriefResponse;
+    const selected = taskId && view.tasks.find(t => t.id === taskId);
+    const supplement = selected && handoffChanges(app.db, order, access, selected, view.currentVersion);
+    const text = supplement ? {
+      fullBrief: assembled.fullBrief + '\n\n' + supplement,
+      relayPrompt: assembled.relayPrompt + '\n\n' + supplement,
+      brief: assembled.brief + '\n\n' + supplement
+    } : {};
+    return { ...assembled, ...text, executionInstruction:instruction } satisfies WorkOrderBriefResponse;
   });
 }

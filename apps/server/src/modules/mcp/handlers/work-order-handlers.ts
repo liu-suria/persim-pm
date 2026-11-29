@@ -1,6 +1,7 @@
 import { executionActor, executionViewer } from './shared.js';
 import { CommandError } from '../../work-orders/work-order-pipeline.js';
 import { activeOrder, answerDecision, askDecision, assertNoPendingDecision, decisionsForOrder, requireDecision, textValue } from '../../work-orders/owner-decisions.js';
+import { handoffChanges } from '../../work-orders/handoff-changes.js';
 import { readCriterionReview } from '../../work-orders/criterion-review.js';
 import { ensureStepsClosed, executions } from '../../work-orders/step-executions.js';
 import { freezeBrief, readBrief, relayContract } from '../../prompts/brief-versions.js';
@@ -345,8 +346,10 @@ export function handleGetWorkOrderRelay(
       ];
 
   const stepView = executions(db, wo, ctx.auth, executionViewer(ctx.auth, args.agent));
-  const nextTask = pipeline.tasks.find(task => task.id === stepView.nextTaskId);
-  const nextAction = formatStepInstruction(stepView.nextInstruction);
+  const relayStep = stepView.tasks.find(task => task.id === (args.taskId ?? stepView.nextTaskId));
+  if (args.taskId !== undefined && !relayStep) return toolResult({error: '此步骤不可查看'}, true);
+  const instruction = relayStep?.instruction ?? stepView.nextInstruction;
+  const nextAction = formatStepInstruction(instruction);
   const workflowRule = pipeline.deliveryKind !== 'product' ? standaloneGuidance(pipeline) :
     '按当前步骤交付并自检；需要修改草稿时，' + editDraftGuidance;
 
@@ -473,6 +476,7 @@ export function handleGetWorkOrderRelay(
     criterionReview: readCriterionReview(db,wo,ctx.auth),
     ownerDecisions: decisionsForOrder(db,wo.id,ctx.auth),
     stepExecutions: stepView,
+    handoffChanges: relayStep ? handoffChanges(db,wo,ctx.auth,relayStep,stepView.currentVersion) : '',
     ...(frozen ? { briefVersion: frozen.version, confirmedBrief: readBrief(db, wo.id, { access: ctx.auth }, frozen.version.id)?.fullBrief, currentSourceAddendum: (readBrief(db,wo.id,{access:ctx.auth}) as {sourceAddendum?:string})?.sourceAddendum || undefined } : {}),
     governance: {
       ruleStage: selectedRules.stage,
@@ -490,11 +494,11 @@ export function handleGetWorkOrderRelay(
       lane: pipeline.lane,
       currentPhase: pipeline.phase,
       currentPhaseLabel: progress.currentPhaseLabel,
-      currentTaskId: stepView.nextTaskId,
-      currentTaskName: nextTask?.name ?? progress.currentTaskName,
+      currentTaskId: relayStep?.id ?? null,
+      currentTaskName: relayStep?.name ?? progress.currentTaskName,
       nextAction,
-      command: stepView.nextInstruction.command,
-      conversationAndEvidence: coordinationGuidance(wo.id, stepView.nextTaskId ?? pipeline.tasks[0]?.id ?? ''),
+      command: instruction.command,
+      conversationAndEvidence: coordinationGuidance(wo.id, relayStep?.id ?? pipeline.tasks[0]?.id ?? ''),
       workflowRule
     },
     requirement: requirementInfo,
