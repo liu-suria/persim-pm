@@ -18,6 +18,9 @@
 | 跨模型回放 | knowledge/method-replays 冻结工单输入和验收条件，prompts/brief-rule-sections 拥有简报中的可替换规则与检查，运行与人工评分随样例版本归档 | method-replays 服务端和浏览器测试 |
 | 需求上线回看 | requirements/outcome-routes 持有每条需求的预期、观察日期、证据和决定。总览从已有版本绑定读取复盘摘要，迁移包按需求重映射回看记录。projects/time-zone 提供观察日历；outcome-follow-ups 关联回看版本与常规工单 | requirement-outcome 服务端和浏览器测试 |
 | 自定义规则审查 | knowledge/rule-analysis 对照内置规则和受影响范围内的现行规则。knowledge/rule-review 保存草稿、分析和确认记录，负责将通过审查的正文写入规则库或项目覆盖。rule-case-evidence 核验真实工单的引文并沿用项目权限；工作台和 REST 共用同一条发布路径 | rule-analysis、rule-review 和 flows 中的规则审查用例 |
+| 步骤委派、执行和偏好 | work-orders/step-executions 管理委派、逐次认领、交接、归因与项目偏好。REST、MCP 及受委派的草稿写入经过同一命令和授权检查，shared/work-order-executions 定义契约 | step-executions、work-order-step-executions |
+| 交付与决策证据 | work-orders/replay-receipts 保存提交和验收时点的历史依据，knowledge/method-replays 用回执生成案例。lifecycle/research-decisions 关联已验收研究与需求。dev-collab/content-scope 解析证据对应的需求 | work-order-receipt-replays、research-decisions |
+| 实际上线批次 | versions/rollouts 拥有时间、覆盖范围、需求快照和凭据。版本登记与工单验收分别写入各自的事实。requirements/outcome-routes 保存观察轮次，todos 读取到期事项 | version-rollouts、research-decision-release、outcome-rounds |
 | 异步与可观测性 | jobs、review Worker、notifications 分别持有任务进度、队列与通知投递。审计持久化，运行日志缓冲与请求 ID 提供诊断 | 队列失败、审计、可见性与重试 |
 | 本地工具与 CI | npm workspaces 按 shared、server、web 构建。Docker 使用编译产物。Playwright 登录与冒烟使用各自的端口和数据库。tools 包含发行、MCP 与 QA 工具 | npm ci、typecheck、test、build、Playwright |
 
