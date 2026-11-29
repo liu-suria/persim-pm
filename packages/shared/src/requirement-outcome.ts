@@ -1,0 +1,21 @@
+export type OutcomeDecision = 'continue' | 'adjust' | 'stop';
+
+export interface RequirementOutcome {
+  revision: number;
+  expectation: string;
+  observeOn: string;
+  actual: string | null;
+  evidenceUrl: string | null;
+  decision: OutcomeDecision | null;
+}
+
+export interface RequirementOutcomeResponse {
+  outcome: RequirementOutcome | null;
+  today: string;
+  versions: { id: string; code: string; title: string; retrospective: string | null }[];
+}
+
+export type RequirementOutcomeChange = { revision: number } & (
+  | { action: 'plan'; expectation: string; observeOn: string }
+  | { action: 'review'; actual: string; evidenceUrl: string; decision: OutcomeDecision }
+);

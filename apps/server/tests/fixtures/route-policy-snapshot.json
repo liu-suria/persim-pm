@@ -200,6 +200,8 @@
   "DELETE /api/projects/:id/requirements/:reqId/acceptance-items/:itemId -> workbench-write [admin,pm]",
   "PATCH /api/projects/:id/requirements/:reqId/acceptance-items/:itemId -> workbench-write [admin,pm]",
   "POST /api/projects/:id/requirements/:reqId/humanize-prd -> workbench-write [admin,pm]",
+  "GET /api/projects/:id/requirements/:reqId/outcome -> (default: workbench)",
+  "PUT /api/projects/:id/requirements/:reqId/outcome -> workbench-write [admin,pm]",
   "GET /api/projects/:id/requirements/:reqId/pages -> (default: workbench)",
   "POST /api/projects/:id/requirements/:reqId/pages -> workbench-write [admin,pm]",
   "POST /api/projects/:id/requirements/polish-definition -> requirement-polish-definition [admin,pm,designer]",

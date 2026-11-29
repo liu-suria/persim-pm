@@ -6,6 +6,7 @@ import {
   hasRequirementDefinition,
   parseRequirementDefinition,
 } from './requirementDefinition';
+import { RequirementOutcomePanel } from './RequirementOutcomePanel';
 import { Button } from '../../components/ui/Button';
 
 export function RequirementOverviewTab({
@@ -246,6 +247,7 @@ export function RequirementOverviewTab({
           </div>
         </>
       )}
+      <RequirementOutcomePanel key={requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
     </div>
   );
 }

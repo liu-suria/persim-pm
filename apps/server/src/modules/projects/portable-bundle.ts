@@ -1,3 +1,4 @@
+import { validImportedOutcome } from '../requirements/outcome-validation.js';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -7,7 +8,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { loadProjectStatusConfigs } from '../project-config/status-config.js';
-import type { ProjectStatusConfigs } from '@persim/shared';
+import type { ProjectStatusConfigs, RequirementOutcome } from '@persim/shared';
 
 export const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
 
@@ -17,6 +18,7 @@ interface PortableProjectBundle {
   project: Record<string, unknown>;
   endpoints: Array<Record<string, unknown>>;
   requirements: Array<Record<string, unknown>>;
+  outcomes?: Array<Record<string, unknown>>;
   pages: Array<Record<string, unknown>>;
   workingDrafts: Array<Record<string, unknown>>;
   versions: Array<Record<string, unknown>>;
@@ -114,6 +116,9 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       project,
       endpoints,
       requirements,
+      outcomes: app.db.prepare(`SELECT o.requirement_id AS requirementId,o.expectation,o.observe_on AS observeOn,o.actual,
+        o.evidence_url AS evidenceUrl,o.decision FROM requirement_outcomes o JOIN requirements r ON r.id=o.requirement_id
+        WHERE r.project_id=? AND r.deleted_at IS NULL`).all(projectId),
       pages: livePages,
       workingDrafts,
       versions,
@@ -141,6 +146,13 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
         return reply.code(400).send({ error: '无效的 Persim 项目迁移包格式（需要 persim-project-bundle/v1）' });
       }
 
+      const outcomes = bundle.outcomes ?? [];
+      const requirementIds = new Set((Array.isArray(bundle.requirements) ? bundle.requirements : []).map(r => r.id));
+      type ImportedOutcome = Record<string, unknown> & Omit<RequirementOutcome, 'revision'> & { requirementId: string };
+      if (!Array.isArray(outcomes) || !outcomes.every((o): o is ImportedOutcome => !!o && typeof o.requirementId === 'string' &&
+        requirementIds.has(o.requirementId) && validImportedOutcome(o)) || new Set(outcomes.map(o => o.requirementId)).size !== outcomes.length) {
+        return reply.code(400).send({ error: '迁移包中的需求回看记录无效' });
+      }
       const now = nowIso();
       const actor = workbenchActor(request);
       const baseSlug = sanitizeSlug(request.body?.newSlug || String(bundle.project.slug || 'imported-project'));
@@ -282,6 +294,13 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               now,
               now
             );
+        }
+
+        for (const outcome of outcomes) {
+          const mapped = reqMap.get(String(outcome.requirementId))!;
+          app.db.prepare(`INSERT INTO requirement_outcomes(requirement_id,revision,expectation,observe_on,
+            actual,evidence_url,decision,updated_at,updated_by) VALUES (?,1,?,?,?,?,?,?,?)`).run(mapped,
+            outcome.expectation, outcome.observeOn, outcome.actual, outcome.evidenceUrl, outcome.decision, now, actor);
         }
 
         const pageMap = new Map<string, string>();

@@ -1521,6 +1521,22 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
       if (!getTableSql(db, 'knowledge_rules') || hasColumn(db, 'knowledge_rules', 'first_public_version')) return;
       db.exec('ALTER TABLE knowledge_rules ADD COLUMN first_public_version INTEGER DEFAULT 1');
     }
+  },
+  {
+    version: '202611_requirement_outcomes',
+    apply(db) {
+      db.exec(`CREATE TABLE IF NOT EXISTS requirement_outcomes (
+        requirement_id TEXT PRIMARY KEY REFERENCES requirements(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL,
+        expectation TEXT NOT NULL,
+        observe_on TEXT NOT NULL,
+        actual TEXT,
+        evidence_url TEXT,
+        decision TEXT CHECK(decision IN ('continue','adjust','stop')),
+        updated_at TEXT NOT NULL,
+        updated_by TEXT NOT NULL
+      )`);
+    }
   }
 ];
 

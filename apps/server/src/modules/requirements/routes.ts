@@ -15,6 +15,7 @@ import {
   type PageRow,
   type RequirementRow
 } from './requirement-model.js';
+import { registerOutcomeRoutes } from './outcome-routes.js';
 import { registerPageRoutes } from './page-routes.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { registerRequirementTrashRoutes } from './trash.js';
@@ -23,6 +24,7 @@ export async function registerRequirementRoutes(
   app: FastifyInstance,
   options: { dbPath?: string } = {}
 ): Promise<void> {
+  registerOutcomeRoutes(app);
   const assetsRootDir =
     resolveAssetsRootDir(options.dbPath);
   const loadPageEntriesForProject = createPageEntriesLoader(app, assetsRootDir);

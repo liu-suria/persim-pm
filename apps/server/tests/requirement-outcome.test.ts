@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createApp as authenticatedApp } from './fixtures/authenticated-setup.js';
+import { createApp } from '../src/app.js';
+
+test('requirement observations lock the expectation at the review date and detect stale writers', async t => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => app.close());
+  const create = async (url: string, payload: Record<string, unknown>) => (await app.inject({ method: 'POST', url, payload })).json();
+  const project = (await create('/api/projects', { name: '签收', slug: 'receipts' })).id;
+  const other = (await create('/api/projects', { name: '发货', slug: 'shipping' })).id;
+  const prefix = '/api/projects/' + project;
+  const { id } = await create(prefix + '/requirements', { title: '凭证' });
+  const url = prefix + '/requirements/' + id + '/outcome';
+  const put = (payload: Record<string, unknown>, target = url) => app.inject({ method: 'PUT', url: target, payload });
+  const before = (await app.inject({ url })).json();
+  assert.equal(before.outcome, null);
+  const future = new Date(Date.parse(before.today) + 86400000).toISOString().slice(0,10);
+  const plan = { action: 'plan', revision: 0, expectation: '工单有凭证', observeOn: future };
+  assert.equal((await put({ ...plan, observeOn: '2028-02-31' })).statusCode, 400);
+  const foreign = url.replace(project, other);
+  assert.equal((await app.inject({ url: foreign })).statusCode, 404);
+  assert.equal((await put(plan, foreign)).statusCode, 404);
+  assert.equal((await put(plan)).json().outcome.revision, 1);
+  const review = { action: 'review', revision: 1, actual: '十单里九单有凭证', evidenceUrl: 'https://example.org/receipts', decision: 'adjust' };
+  assert.equal((await put(review)).statusCode, 409);
+  assert.equal((await put(plan)).statusCode, 409);
+  assert.equal((await put({ ...plan, observeOn: before.today, revision: 1 })).json().outcome.revision, 2);
+  assert.equal((await put({ ...plan, revision: 2 })).statusCode, 409);
+  assert.equal((await put({ ...review, revision: 2, evidenceUrl: 'file:///tmp/report' })).statusCode, 400);
+  const saved = await put({ ...review, revision: 2 });
+  assert.equal(saved.statusCode, 200, saved.body);
+  assert.equal(saved.json().outcome.decision, 'adjust');
+  assert.equal((await put({ ...review, revision: 2, decision: 'stop' })).statusCode, 409);
+  assert.equal((await app.inject({ url })).json().outcome.revision, 3);
+
+  app.db.prepare(`INSERT INTO project_versions(id,project_id,code,title,created_at,updated_at)
+    VALUES ('receipt-v1',?,'v1','签收版本','now','now')`).run(project);
+  app.db.prepare("INSERT INTO project_version_requirements VALUES ('receipt-v1',?)").run(id);
+  app.db.prepare(`INSERT INTO version_retrospectives(id,project_id,version_id,summary,created_at,updated_at)
+    VALUES ('receipt-retro',?,'receipt-v1','优化签收入口','now','now')`).run(project);
+  assert.deepEqual((await app.inject({ url })).json().versions, [{ id: 'receipt-v1', code: 'v1', title: '签收版本', retrospective: '优化签收入口' }]);
+
+  const bundle = (await app.inject({ url: prefix + '/export/portable' })).json();
+  const imported = await create('/api/projects/import-portable', { bundle, newSlug: 'receipt-copy' });
+  const copied = (await app.inject({ url: '/api/projects/' + imported.projectId + '/requirements' })).json().requirements[0];
+  const copiedUrl = '/api/projects/' + imported.projectId + '/requirements/' + copied.id + '/outcome';
+  assert.notEqual(copied.id, id);
+  assert.deepEqual((await app.inject({ url: copiedUrl })).json().outcome, { ...saved.json().outcome, revision: 1 });
+  app.db.prepare('UPDATE requirements SET deleted_at=? WHERE id=?').run(before.today, id);
+  assert.equal((await app.inject({ url })).statusCode, 404);
+  assert.equal((await put({ ...review, revision: 3 })).statusCode, 404);
+});
+
+test('a project-scoped reader can see assigned outcomes and cannot modify them', async t => {
+  const app = await authenticatedApp({ dbPath: ':memory:', requireAuth: true, seedDemo: false });
+  t.after(() => app.close());
+  const password = 'Suria-Test-2026';
+  const auth = (cookie: string | string[] | undefined) => ({ cookie: String(cookie).split(';')[0] });
+  const owner = await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { username: 'owner', password } });
+  assert.equal(owner.statusCode, 201, owner.body);
+  const create = async (url: string, payload: Record<string, unknown>) => (await app.inject({
+    method: 'POST', url, payload, headers: auth(owner.headers['set-cookie']),
+  })).json();
+  const routes = [];
+  for (const slug of ['our-receipts', 'other-receipts']) {
+    const project = await create('/api/projects', { name: slug, slug });
+    const prefix = '/api/projects/' + project.id + '/requirements';
+    const req = await create(prefix, { title: '签收观察' });
+    routes.push({ id: project.id, url: prefix + '/' + req.id + '/outcome' });
+  }
+  await create('/api/workbench-users', { username: 'outcome-reader', password, role: 'reviewer', projectIds: [routes[0].id] });
+  const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'outcome-reader', password } });
+  const headers = auth(login.headers['set-cookie']);
+  assert.equal((await app.inject({ url: routes[0].url, headers })).statusCode, 200);
+  assert.equal((await app.inject({ url: routes[1].url, headers })).statusCode, 403);
+  assert.equal((await app.inject({ method: 'PUT', url: routes[0].url, headers, payload: {
+    action: 'plan', revision: 0, expectation: '检查签收', observeOn: '2099-01-01',
+  } })).statusCode, 403);
+});
