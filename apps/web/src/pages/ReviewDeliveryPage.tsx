@@ -19,6 +19,7 @@ import type { ReviewTab, ShareDraft } from './review-delivery/types';
 export type ReviewDeliverySection = 'versions' | 'delivery';
 
 interface ReviewDeliveryPageProps {
+  currentUserId: string;
   project: ProjectSummary;
   section: ReviewDeliverySection;
   initialSubTab?: string;
@@ -107,6 +108,7 @@ const readExportCatalog = (projectId: string) =>
   requestJson<ExportCatalog>(`/api/projects/${encodeURIComponent(projectId)}/review-data?lite=1`);
 
 export function ReviewDeliveryPage({
+  currentUserId,
   project,
   section,
   initialSubTab,
@@ -296,6 +298,8 @@ export function ReviewDeliveryPage({
       {/* TAB 0.25: Review Snapshots (releases of confirmed content) */}
       {activeTab === 'snapshots' && (
         <SnapshotsTab
+          key={JSON.stringify([project.id,currentUserId])}
+          currentUserId={currentUserId}
           onChanged={catalog.reload}
           projectId={project.id}
           requirements={reqs.data}

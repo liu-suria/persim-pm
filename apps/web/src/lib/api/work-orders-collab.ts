@@ -772,6 +772,7 @@ export const workOrdersCollabApi = {
   async createReviewSnapshotAsync(
     projectId: string,
     input: {
+      requestId?: string;
       versionLabel: string;
       note?: string;
       activate?: boolean;

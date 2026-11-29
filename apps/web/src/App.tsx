@@ -773,6 +773,7 @@ function WorkbenchApp({
       case 'delivery':
         return (
           <ReviewDeliveryPage
+            currentUserId={user?.id ?? 'local'}
             project={activeProject}
             section={location.route}
             initialSubTab={location.subTab}

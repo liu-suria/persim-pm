@@ -270,6 +270,7 @@
   "POST /api/projects/:id/snapshots/:snapId/activate -> workbench-write [admin,pm]",
   "GET /api/projects/:id/snapshots/changelog-suggestions -> (default: workbench)",
   "GET /api/projects/:id/snapshots/preflight -> (default: workbench)",
+  "GET /api/projects/:id/snapshots/publish-requests/:requestId -> (default: workbench)",
   "GET /api/projects/:id/specs -> (default: workbench)",
   "POST /api/projects/:id/specs -> workbench-write [admin,pm]",
   "DELETE /api/projects/:id/specs/:specId -> workbench-write [admin,pm]",

@@ -27,7 +27,10 @@ import {
 import { formatDate, type NotifyFn } from './types';
 import { Button } from '../../components/ui/Button';
 
+import { useSnapshotPublication } from './use-snapshot-publication';
+
 interface SnapshotsTabProps {
+  currentUserId: string;
   onChanged: () => Promise<void>;
   projectId: string;
   requirements?: RequirementItem[];
@@ -84,7 +87,7 @@ function extractDiffCounts(diff?: ReviewSnapshotDiffSummary): {
 }
 
 export function SnapshotsTab({
-  projectId, onChanged,
+  projectId, currentUserId, onChanged,
   onNotify,
 }: SnapshotsTabProps) {
   const [snapshots, setSnapshots] = useState<ReviewSnapshotItem[]>([]);
@@ -99,13 +102,6 @@ export function SnapshotsTab({
   const [syncChangelog, setSyncChangelog] = useState(true);
   const [notifyMembers, setNotifyMembers] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [publishJob, setPublishJob] = useState<{
-    id: string;
-    status: string;
-    progressPct: number;
-    stageLabel: string;
-    collapsed?: boolean;
-  } | null>(null);
   // Releases freeze confirmed content only; this is what the next release would leave out.
   const [unconfirmed, setUnconfirmed] = useState<UnconfirmedReleaseItem[] | null>(null);
   const [showUnconfirmed, setShowUnconfirmed] = useState(false);
@@ -138,31 +134,31 @@ export function SnapshotsTab({
     }
   }, [projectId, onNotify]);
 
-  const mountedRef = useRef(true);
-  const projectRef = useRef(projectId);
-  projectRef.current = projectId;
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    setPublishJob(null);
+  const publication = useSnapshotPublication(projectId,currentUserId,() => {
     void loadData();
-  }, [loadData, projectId]);
+    void onChanged().catch(() => onNotify('快照已生成，目录暂未刷新，请重新读取。','info'));
+  });
+  const preflighting = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => { void loadData(); }, [loadData]);
 
   const handleCreateSnapshot = async (e: FormEvent) => {
     e.preventDefault();
+    if (preflighting.current || publication.receipt) return;
     if (!versionLabel.trim()) {
       onNotify('请填写快照版本标签（例如 v2.1.0-rc1）', 'error');
       return;
     }
+    preflighting.current = true;
     setCreating(true);
     try {
       // Check again right before publishing: someone may have edited since the page loaded.
       const preflight = await api.getReleasePreflight(projectId);
+      if (!mounted.current) return;
       setUnconfirmed(preflight.unconfirmed);
       const blocking = preflight.unconfirmed.filter(i => i.reason === 'milestone_missing' || i.reason === 'package_unavailable');
       if (blocking.length) {
@@ -178,7 +174,8 @@ export function SnapshotsTab({
         );
         if (!ok) return;
       }
-      const { job, reused } = await api.createReviewSnapshotAsync(projectId, {
+      if (!mounted.current) return;
+      publication.start({
         versionLabel: versionLabel.trim(),
         note: note.trim(),
         activate: activateNow,
@@ -187,79 +184,11 @@ export function SnapshotsTab({
           ? { publishChangelog: { title: versionLabel.trim(), notes: note.trim(), notifyMembers } }
           : {}),
       });
-      if (!mountedRef.current || projectRef.current !== projectId) return;
-      setPublishJob({
-        id: job.id,
-        status: job.status,
-        progressPct: job.progressPct,
-        stageLabel: job.stageLabel || '后台打包中',
-      });
-      let current = job;
-      let pollFailures = 0;
-      let pollLost = false;
-      while (current.status === 'queued' || current.status === 'running') {
-        const delayMs = pollFailures > 0 ? Math.min(3000, 500 * pollFailures) : 350;
-        await new Promise((r) => setTimeout(r, delayMs));
-        if (!mountedRef.current || projectRef.current !== projectId) return;
-        try {
-          current = await api.getProjectAsyncJob(projectId, job.id);
-          pollFailures = 0;
-        } catch (pollErr) {
-          pollFailures += 1;
-          if (pollFailures >= 6) {
-            pollLost = true;
-            setPublishJob((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    stageLabel: `网络波动，后台任务 ${job.id} 仍在执行，请稍后刷新查看结果`,
-                  }
-                : null
-            );
-            onNotify(
-              pollErr instanceof Error
-                ? `状态轮询中断（后台任务 ${job.id} 仍在执行）：${pollErr.message}`
-                : `状态轮询中断，后台任务 ${job.id} 仍在执行`,
-              'info'
-            );
-            return;
-          }
-          continue;
-        }
-        if (!mountedRef.current || projectRef.current !== projectId) return;
-        setPublishJob((prev) =>
-          prev
-            ? {
-                ...prev,
-                status: current.status,
-                progressPct: current.progressPct,
-                stageLabel: current.stageLabel || '后台打包中',
-              }
-            : null
-        );
-      }
-      if (pollLost || !mountedRef.current || projectRef.current !== projectId) return;
-      if (current.status !== 'succeeded' || !current.result?.snapshot) {
-        throw new Error(current.errorText || '冻结快照失败');
-      }
-      const created = current.result.snapshot;
-      setPublishJob(null);
-      if (!reused) {
-        setVersionLabel('');
-        setNote('');
-      }
-      onNotify(
-        created.status === 'active'
-          ? `已发布 ${created.versionLabel}，并设为当前对外正式版${syncChangelog && note.trim() ? '；更新日志已同步' : ''}`
-          : `已冻结候选快照 ${created.versionLabel}`,
-        'success'
-      );
-      await Promise.all([loadData(), onChanged()]);
     } catch (err) {
-      setPublishJob(null);
-      onNotify(err instanceof Error ? err.message : '冻结快照失败', 'error');
+      onNotify(err instanceof Error ? err.message : '无法记录此次发布请求', 'error');
     } finally {
-      setCreating(false);
+      preflighting.current = false;
+      if (mounted.current) setCreating(false);
     }
   };
 
@@ -346,33 +275,23 @@ export function SnapshotsTab({
 
   return (
     <div className="space-y-5">
-      {publishJob && (
-        <div className="rounded-xl border border-brand-border bg-brand-soft/60 px-4 py-3 text-xs text-stone-800 space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="inline-block w-2 h-2 rounded-full bg-brand shrink-0" />
-              <span className="font-semibold text-stone-900 truncate">
-                后台打包发布中：{publishJob.stageLabel}
-              </span>
-              <span className="text-stone-500 ui-num shrink-0">{publishJob.progressPct}%</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPublishJob((prev) => (prev ? { ...prev, collapsed: !prev.collapsed } : null))}
-              className="text-[11px] font-medium text-brand-ink hover:underline cursor-pointer shrink-0"
-            >
-              {publishJob.collapsed ? '展开进度' : '收起'}
-            </button>
-          </div>
-          {!publishJob.collapsed && (
-            <div className="h-1.5 rounded-full bg-white/90 overflow-hidden">
-              <div
-                className="ui-meter h-full w-full bg-brand"
-                style={{ transform: `scaleX(${Math.max(0, Math.min(1, publishJob.progressPct / 100))})` }}
-              />
-            </div>
-          )}
-        </div>
+      {publication.receipt && (
+        <section aria-label="本次发布结果" className="rounded-xl border border-brand-border bg-brand-soft/60 p-4 text-sm space-y-2">
+          <p role="status"><strong>{publication.receipt.input.versionLabel}</strong> · {publication.problem ||
+            (publication.job?.status === 'succeeded' ? '快照已生成：' + (publication.job.result?.snapshot?.id ?? '') :
+             publication.job?.status === 'failed' || publication.job?.status === 'cancelled' ? publication.job.errorText || '发布未完成' :
+             publication.job ? publication.job.stageLabel + ' ' + publication.job.progressPct + '%' : '正在查询发布请求…')}</p>
+          {publication.problem && !publication.terminal && <Button onClick={publication.recheck}>{publication.missing ? '按原确认重新提交' : '重新查询此次发布'}</Button>}
+          {publication.terminal && <Button onClick={() => {
+            const previous = publication.receipt!.input;
+            setVersionLabel(previous.versionLabel);
+            setNote(previous.note ?? '');
+            setActivateNow(previous.activate === true);
+            setSyncChangelog(Boolean(previous.publishChangelog));
+            setNotifyMembers(Boolean(previous.publishChangelog?.notifyMembers));
+            publication.next();
+          }}>发起下一次发布</Button>}
+        </section>
       )}
       {loadError && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-700">
@@ -390,7 +309,7 @@ export function SnapshotsTab({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Freeze Snapshot Form & Changelog Draft */}
         <div className="lg:col-span-5 space-y-4">
-          <form
+          <form hidden={Boolean(publication.receipt)}
             onSubmit={handleCreateSnapshot}
             className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4"
           >

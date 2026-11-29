@@ -23,14 +23,14 @@ import {
 import { registerVerdictAndConsistencyRoutes } from './verdict-consistency-routes.js';
 import { workbenchActor } from '../../utils/actor.js';
 import {
-  createAsyncJob,
-  getActiveJobWithHash,
   markJobFailed,
   markJobRunning,
   markJobSucceeded,
 } from '../jobs/service.js';
 import { runSnapshotWorker, SnapshotWorkerError } from './snapshot-worker-runner.js';
 import type { ActivateCheckResult, PreparedPublishResult } from './snapshot-worker-task.js';
+
+import { claimPublication, initializePublishRequests, publicationReceipt } from './publish-requests.js';
 
 class EmptyReleasePages extends Error {
   constructor(readonly pageCodes: string[]) { super('页面主入口为空：' + pageCodes.join('、')); }
@@ -253,7 +253,15 @@ function commitPreparedSnapshot(
 }
 
 export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir: string): void {
+  initializePublishRequests(app.db);
   initializeMilestonePackages(app.db, assetsRootDir);
+
+  app.get<{ Params:{id:string;requestId:string} }>('/api/projects/:id/snapshots/publish-requests/:requestId', async (request,reply) => {
+    const project = resolveProject(app.db,request.params.id);
+    const receipt = project && publicationReceipt(app.db,project.id,request.workbenchUser?.id ?? 'local',request.params.requestId);
+    if (!receipt) return reply.code(404).send({error:'暂未找到此次确认的发布请求'});
+    return {job:receipt.job};
+  });
 
   // Path 1: Preflight (offloaded to Worker thread — zero event-loop blocking)
   app.get<{ Params: { id: string } }>('/api/projects/:id/snapshots/preflight', async (request, reply) => {
@@ -321,6 +329,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
       publishChangelog?: { title?: string; notes: string; notifyMembers?: boolean };
       createdBy?: string;
       async?: boolean;
+      requestId?: string;
     };
   }>('/api/projects/:id/snapshots', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
@@ -340,6 +349,9 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
     const acknowledgeUnconfirmed = body.acknowledgeUnconfirmed === true;
     const asyncMode = request.query?.async === '1' || request.query?.async === 'true' || body.async === true;
 
+    if (body.requestId !== undefined && (!asyncMode || typeof body.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(body.requestId))) {
+      return reply.code(400).send({ error: '后台发布需要有效的请求标识' });
+    }
     if (asyncMode) {
       const payloadHash = createHash('sha256')
         .update(
@@ -348,29 +360,21 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
             note: String(body.note ?? '').trim(),
             activate,
             acknowledgeUnconfirmed,
-            changelog: changelog ?? null,
+            changelog: changelog ? { title: changelog.title?.trim() ?? null, notes: changelog.notes.trim(), notifyMembers: changelog.notifyMembers === true } : null,
           })
         )
         .digest('hex');
-      const active = getActiveJobWithHash(app.db, project.id, 'snapshot_publish');
-      if (active) {
-        if (active.payloadHash === payloadHash) {
-          return reply.code(202).send({ job: active.job, reused: true });
-        }
-        return reply.code(409).send({
-          code: 'publish_in_progress',
-          error: '当前项目已有另一个进行中的发布任务，请等待其完成后再提交不同配置',
-          activeJobId: active.job.id,
-        });
+      let claim: ReturnType<typeof claimPublication>;
+      try {
+        claim = claimPublication(app.db, project.id, request.workbenchUser?.id ?? 'local', body.requestId,
+          payloadHash, createdBy, { versionLabel: body.versionLabel ?? '', activate });
+      } catch (err) {
+        const conflict = err as {statusCode?:number; code?:string; message:string; activeJobId?:string};
+        if (conflict.statusCode !== 409) throw err;
+        return reply.code(409).send({error:conflict.message,code:conflict.code,activeJobId:conflict.activeJobId});
       }
-      const job = createAsyncJob(app.db, {
-        projectId: project.id,
-        kind: 'snapshot_publish',
-        stageLabel: '准备发布快照',
-        payloadHash,
-        payload: { versionLabel: body.versionLabel ?? '', activate },
-        createdBy,
-      });
+      const {job} = claim;
+      if (claim.reused) return reply.code(202).send(claim);
 
       // Detach background worker execution; main thread returns 202 immediately.
       void (async () => {
