@@ -132,6 +132,8 @@ test('a reviewer can verify full-width operational numbers in the scope before c
     await expect(review).toContainText('已确认');
     expect(app.db.prepare("SELECT status FROM material_findings WHERE id='numeric'").get()?.status).toBe('confirmed');
   } finally {
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.close();
     await app.close();
   }
 });
