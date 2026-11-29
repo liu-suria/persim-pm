@@ -4,9 +4,10 @@ import { Button } from '../../components/ui/Button';
 
 const field = 'block w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-stone-900';
 
-export function WorkOrderScopeDialog({ kind, fixed, scope, busy, onConfirm, onClose }: {
+export function WorkOrderScopeDialog({ kind, fixed, scope, busy, onConfirm, onClose, onProposals }: {
   kind: WorkOrderDeliveryKind;
   fixed: boolean;
+  onProposals?: () => void;
   scope: WorkOrderScopeRecord;
   busy: boolean;
   onConfirm: (scope: Partial<WorkOrderScopeRecord>) => Promise<boolean>;
@@ -35,6 +36,7 @@ export function WorkOrderScopeDialog({ kind, fixed, scope, busy, onConfirm, onCl
         <textarea className={field} rows={3} value={acceptance} disabled={busy} onChange={e => setAcceptance(e.target.value)}
           placeholder="例如：每项判断能追溯到访谈原话或订单记录" />
       </label>
+      {onProposals && choice==='product' && <Button variant="soft" disabled={busy} onClick={onProposals}>多人独立竞稿</Button>}
       <div className="flex justify-end gap-2"><Button disabled={busy} onClick={onClose}>取消</Button>
         <Button variant="primary" type="submit" loading={busy}>确认并开始执行</Button></div>
     </form>

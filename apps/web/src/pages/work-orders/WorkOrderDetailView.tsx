@@ -1,3 +1,5 @@
+import { ProposalWorkspaceDialog } from './ProposalWorkspaceDialog';
+import { useConfigAccess } from '../../components/workbench-access';
 import { CollaborationTimingsPanel } from './CollaborationTimingsPanel';
 import { CriterionReviewPanel } from './CriterionReviewPanel';
 import { OFFLINE_DECISION_HEADER } from '@persim/shared';
@@ -135,6 +137,8 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
   const [sendingAnswer,setSendingAnswer]=useState(false);
   useEffect(()=>{setScopeReply(null);setQuestionId('');setPendingQuestions([]);},[selectedOrder?.id]);
   const [moreOpen, setMoreOpen] = useState(false);
+  const {config:canManageProposals}=useConfigAccess();
+  const [proposalsFor,setProposalsFor]=useState<string|null>(null);
   const [scopeEditorFor, setScopeEditorFor] = useState<string | null>(null);
   const [lowerTab, setLowerTab] = useState<'annotations' | 'comments' | 'prd'>('comments');
   const [reportFields,setReportFields]=useState<Array<{id:string;label:string}>>([]);
@@ -462,7 +466,12 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
 
       {selectedOrder.status === 'accepted' && deliveryKind === 'research' && pipeline.deliveryReport?.decision === 'continue' &&
         <ResearchDecision key={selectedOrder.id + selectedOrder.updatedAt} projectId={project.id} orderId={selectedOrder.id} title={selectedOrder.title} />}
+      {canManageProposals && !standalone && selectedOrder.requirementId && <div className="px-4"><Button size="xs" onClick={()=>setProposalsFor(selectedOrder.id)}>需求确认竞稿记录</Button></div>}
+      {canManageProposals && proposalsFor===selectedOrder.id && selectedOrder.requirementId && <ProposalWorkspaceDialog key={selectedOrder.id} orderId={selectedOrder.id}
+        goal={selectedOrder.goal} editable={!pipeline.scopeConfirmed && !isFinal && !isReviewable} onClose={()=>setProposalsFor(null)}
+        onSigned={()=>{setProposalsFor(null);void loadData();onOpenRequirementWorkspace?.(selectedOrder.requirementId!);}}/>}
       {scopeEditorFor === selectedOrder.id && <WorkOrderScopeDialog kind={deliveryKind} fixed={['quick_fix', 'project_tidy'].includes(pipeline.lane)}
+        onProposals={canManageProposals && selectedOrder.requirementId && !pipeline.scopeConfirmed ? ()=>{setScopeEditorFor(null);setProposalsFor(selectedOrder.id);} : undefined}
         scope={scope} busy={stageActionBusy !== null} onClose={() => setScopeEditorFor(null)}
         onConfirm={changes => handleRunStageAction('confirm_scope', undefined, { scope: changes })} />}
       <div className="flex-1 overflow-y-auto">
