@@ -1,3 +1,4 @@
+import { decisionsForOrder, decisionText } from '../work-orders/owner-decisions.js';
 import { workOrderReferenceText } from './work-order-references.js';
 import { deliveryRuleScene } from '@persim/shared';
 import { TASK_RULE_SCENES, resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
@@ -272,7 +273,7 @@ export function selectContextKnowledgeRules(
 export function assembleWorkOrderBrief(
   db: DatabaseSync,
   workOrderId: string,
-  options?: { origin?: string; dialect?: ModelPersonaDialect; access?: AgentContentScope; captureLayout?: (layout: BriefLayout) => void }
+  options?: { origin?: string; dialect?: ModelPersonaDialect; omitOwnerAnswers?: boolean; access?: AgentContentScope; captureLayout?: (layout: BriefLayout) => void }
 ): AssembledWorkOrderBrief | null {
   const wo = db
     .prepare('SELECT * FROM work_orders WHERE id = ?')
@@ -425,6 +426,7 @@ export function assembleWorkOrderBrief(
   const delegates = db.prepare('SELECT task_id,agent FROM work_order_delegations WHERE work_order_id=? ORDER BY task_id').all(wo.id);
   const contract = [
     '# 工单执行简报',
+    !options?.omitOwnerAnswers && decisionText(decisionsForOrder(db,wo.id,options?.access ?? {})),
     delegates.length > 0 && '步骤委派 · ' + delegates.map(d=>(pipeline.tasks.find(t=>t.id===d.task_id)?.name || '整单默认')+' · '+untrustedMaterial(String(d.agent))).join('；'),
     '执行时读取 get_work_order_relay.executionInstruction.nextAction；并行执行指定步骤时读取 stepExecutions 中对应步骤的 instruction。离线执行使用交接时附带的当前指令。',
     `当前产品阶段 · ${TASK_RULE_SCENES[selectedRules.stage]}`,

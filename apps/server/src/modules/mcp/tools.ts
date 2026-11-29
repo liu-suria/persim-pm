@@ -16,18 +16,20 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'record_work_order_conversation',
-    description: 'Record communication round on work order timeline.',
+    description: 'Record a round, ask decisionQuestion for taskId, or transcribe the owner’s exact ownerReply with questionId and a stable externalMessageId. Scope changes require workbench confirmation.',
     inputSchema: {
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
         summary: { type: 'string' },
+        decisionQuestion:{type:'string'}, questionId:{type:'string'}, ownerReply:{type:'string'}, externalMessageId:{type:'string'},
+        recommendation:{type:'string'},options:{type:'array',items:{type:'string'}},blocking:{type:'boolean'},scopeQuestion:{type:'boolean'},
         decisions: { type: 'array', items: { type: 'string' } },
         openQuestions: { type: 'array', items: { type: 'string' } },
         nextStep: { type: 'string' },
         taskId: { type: 'string' }
       },
-      required: ['workOrderId', 'summary']
+      required: ['workOrderId']
     }
   },
   {

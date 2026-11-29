@@ -1,3 +1,5 @@
+import { registerDecisionRoutes } from './decision-routes.js';
+import { assertNoPendingDecision } from './owner-decisions.js';
 import { registerExecutionRoutes } from './execution-routes.js';
 import { checkExecutionWrite, ensureStepsClosed, initialDelegation } from './step-executions.js';
 import type { StepDelegation } from '@persim/shared';
@@ -82,6 +84,7 @@ export async function registerWorkOrderRoutes(
   options?: { dbPath?: string }
 ): Promise<void> {
   const assetsRootDir = resolveAssetsRootDir(options?.dbPath ?? process.env.DB_PATH ?? 'data/suria-v2.db');
+  registerDecisionRoutes(app);
   registerExecutionRoutes(app);
   registerWorkOrderAttachmentsAndPolishRoutes(app, assetsRootDir);
   app.get<{
@@ -606,6 +609,11 @@ export async function registerWorkOrderRoutes(
       }
     }
 
+    if (body.pipeline?.tasks) {
+      const currentTasks=ensureWorkOrderPipeline(app.db,existing).tasks;
+      assertNoPendingDecision(app.db,existing.id,currentTasks.filter(t=>JSON.stringify(t)!==JSON.stringify(body.pipeline?.tasks?.find(next=>next.id===t.id))).map(t=>t.id));
+    }
+    if (body.workflowType && body.workflowType!==existing.workflow_type) assertNoPendingDecision(app.db,existing.id);
     if (body.pipeline?.tasks || body.workflowType || (body.status && ['closed','resolved'].includes(body.status))) ensureStepsClosed(app.db,existing.id);
     const laneChanged = Boolean(body.workflowType?.trim()) && normalizeWorkOrderLane(body.workflowType) !== normalizeWorkOrderLane(existing.workflow_type);
     if (body.pipeline || laneChanged || (!command && body.status !== undefined)) {
@@ -625,6 +633,9 @@ export async function registerWorkOrderRoutes(
           (body.pipeline.scope?.deliveryKind !== undefined && body.pipeline.scope.deliveryKind !== currentPipeline.scope.deliveryKind))
           throw new CommandError('请通过范围确认选择交付物，通过提交验收保存报告', 400);
       }
+      if (currentPipeline.scopeConfirmed && body.pipeline?.scope?.acceptance !== undefined &&
+          JSON.stringify(body.pipeline.scope.acceptance) !== JSON.stringify(currentPipeline.scope.acceptance))
+        throw new CommandError('修改已确认的验收条件须通过范围确认显式签发新简报');
       if (body.pipeline?.outputs) {
         for (const output of body.pipeline.outputs) assertOutputProject(app.db, existing.project_id, output);
       }
@@ -722,6 +733,10 @@ export async function registerWorkOrderRoutes(
     let commentText = '';
 
     if (body.action === 'confirm_scope' || body.action === 'authorize_delivery') {
+      if (pipeline.scopeConfirmed && body.scope?.acceptance!==undefined && JSON.stringify(body.scope.acceptance)!==JSON.stringify(pipeline.scope.acceptance) &&
+          app.db.prepare("SELECT 1 FROM work_order_decisions WHERE source_order_id=? AND scope_question=1 AND answered_at=''").get(existing.id))
+        throw new CommandError('请在待拍板的验收问题中核对原话并签发新条件');
+      assertNoPendingDecision(app.db,existing.id,pipeline.tasks.filter(t=>t.phase==='discovery' || (body.scope?.deliveryKind && body.scope.deliveryKind!==pipeline.deliveryKind)).map(t=>t.id));
       ensureStepsClosed(app.db,existing.id,pipeline.tasks.filter(t => t.phase==='discovery' || (body.scope?.deliveryKind && body.scope.deliveryKind!==pipeline.deliveryKind)).map(t=>t.id));
       selectDeliveryKind(pipeline, body.scope?.deliveryKind);
       if (body.scope) {

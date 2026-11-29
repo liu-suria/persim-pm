@@ -1,3 +1,4 @@
+import { decisionsForOrder, decisionText, signedAnswerIds } from '../work-orders/owner-decisions.js';
 import type { BriefLayout } from './brief-rule-sections.js';
 import { workOrderReferenceText, type ReferencePart } from './work-order-references.js';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -48,7 +49,7 @@ function basis(db: DatabaseSync, wo: WorkOrderRow, executionScene?: TaskRuleScen
   const { acceptance, ...scope } = pipeline.scope;
   return { '目标': [wo.title, wo.goal, pipeline.scope.goal], '交付范围': { ...scope, deliveryKind: pipeline.deliveryKind }, '验收条件': acceptance,
     '资料内容': sources, '参考资料': [wo.requirement_id, wo.page_id, wo.linked_requirement_ids_json, wo.linked_page_ids_json],
-    '适用规则': rules, '守卫检查': projectGuardHints(db, wo.project_id) };
+    '适用规则': rules, '守卫检查': projectGuardHints(db, wo.project_id), '负责人决定': signedAnswerIds(db,wo.id) };
 }
 export function freezeBrief(db: DatabaseSync, orderId: string, origin?: string) {
   const wo = db.prepare('SELECT * FROM work_orders WHERE id=?').get(orderId) as unknown as WorkOrderRow;
@@ -79,7 +80,7 @@ export function freezeBrief(db: DatabaseSync, orderId: string, origin?: string) 
       let layout: BriefLayout | undefined;
       const prefix = header + '平台实时进度用于安排下一步，执行依据以本版本冻结的材料为准。\n';
       const brief = assembleWorkOrderBrief(db, orderId,
-        { origin, captureLayout: value => { layout = value; }, access: { allowedRequirementIds: restricted ? reqIds : null, canViewPrd: prd } })!;
+        { origin, omitOwnerAnswers:true, captureLayout: value => { layout = value; }, access: { allowedRequirementIds: restricted ? reqIds : null, canViewPrd: prd } })!;
       variants[variantKey(restricted, prd)] = { ...brief, relayPrompt, brief: relayPrompt,
         replayLayout: layout && { ...layout, prefix }, fullBrief: prefix + brief.fullBrief };
     }
@@ -102,7 +103,9 @@ export function readBrief(db: DatabaseSync, orderId: string, options: { access: 
   assertReadable(row, options.access);
   const brief: AssembledWorkOrderBrief = JSON.parse(gunzipSync(row.variants!).toString('utf8'))[variantKey(!!options.access.allowedRequirementIds, options.access.canViewPrd !== false)];
   const { replayLayout: _layout, ...publicBrief } = brief as AssembledWorkOrderBrief & { replayLayout?: BriefLayout };
-  return { ...publicBrief, version: { id: row.id, number: row.number }, versions: versions(db, orderId) };
+  const ids=(JSON.parse(row.basis) as Contract)['负责人决定'] ?? [];
+  const answers=decisionText(decisionsForOrder(db,orderId,options.access,ids));
+  return { ...publicBrief, fullBrief: [publicBrief.fullBrief, answers].filter(Boolean).join('\n\n'), version: { id: row.id, number: row.number }, versions: versions(db, orderId) };
 }
 export function briefCriteria(db: DatabaseSync, orderId: string, versionId: string, access: AgentContentScope): string[] {
   const row = lookup(db,orderId,versionId)!;
@@ -113,7 +116,9 @@ export function receiptBrief(db: DatabaseSync, orderId: string, versionId: strin
   const row = lookup(db, orderId, versionId, true)!;
   const variant = JSON.parse(gunzipSync(row.variants!).toString('utf8'))[variantKey(restricted, prd)];
   const contract = JSON.parse(row.basis) as ReturnType<typeof basis>;
-  return { brief: String(variant.fullBrief), layout: variant.replayLayout as BriefLayout | undefined,
+  const answers=decisionText(decisionsForOrder(db,orderId,{allowedRequirementIds: restricted ? new Set<string>(JSON.parse(row.requirement_ids)) : null,canViewPrd:prd},contract['负责人决定'] ?? []));
+  const layout=variant.replayLayout as BriefLayout | undefined;
+  return { brief: [String(variant.fullBrief),answers].filter(Boolean).join('\n\n'), layout: layout && answers ? {...layout,sections:[...layout.sections,answers]} : layout,
     criteria: contract['验收条件'] ?? [], title: String(contract['目标'][0]) };
 }
 export function declaredBrief(db: DatabaseSync, orderId: string, id: unknown, access: AgentContentScope) {
@@ -165,9 +170,17 @@ export function briefAlignment(db: DatabaseSync, wo: WorkOrderRow, access: Agent
     previous['资料内容'] = previous['资料内容'].filter(source => !source.prd);
     live['资料内容'] = live['资料内容'].filter(source => !source.prd);
   }
+  const answerRows=decisionsForOrder(db,wo.id,access);
+  const allowedAnswers=new Set(answerRows.map(d=>d.id));
+  previous['负责人决定']=(previous['负责人决定'] ?? []).filter(id=>allowedAnswers.has(id));
+  live['负责人决定']=live['负责人决定'].filter(id=>allowedAnswers.has(id));
   const differences = Object.entries(live).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(previous[key as keyof Contract])).map(([key]) => key);
   const details = [];
   if (readable(archived, access)) {
+    for(const decision of answerRows) {
+      const before=previous['负责人决定'].includes(decision.id), after=live['负责人决定'].includes(decision.id);
+      if(before!==after) details.push({label:'负责人决定 · '+decision.question,before:before?decision.answer:undefined,after:after?decision.answer:undefined});
+    }
     const before = contractLines(previous);
     const after = contractLines(live);
     for (const key of new Set([...before.keys(), ...after.keys()])) {

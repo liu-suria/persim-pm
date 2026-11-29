@@ -838,6 +838,7 @@ export const api = {
       workOrderScope: raw.summary.workOrderScope,
       annotations: raw.summary.openAnnotations,
       devIssues: raw.summary.openDevIssues,
+      ownerDecisions:raw.summary.ownerDecisions,
       outcomeReviews: raw.summary.outcomeReviews,
       openVerdicts: raw.summary.openVerdicts,
     };

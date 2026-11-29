@@ -1,5 +1,7 @@
+import { useWorkbenchRefresh } from '../hooks/useWorkbenchRefresh';
+import { OwnerDecisionPanel } from '../pages/work-orders/OwnerDecisionPanel';
 import { plainTextPreview } from '@persim/shared';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -15,7 +17,7 @@ import {
 import { api, type TodoInboxItem, type TodosSummary } from '../lib/api';
 import { Button } from './ui/Button';
 
-type TodoFilter = 'all' | 'work_order_review' | 'work_order_scope' | 'annotation' | 'dev_issue' | 'review_verdict' | 'outcome_review';
+type TodoFilter = 'owner_decision' | 'all' | 'work_order_review' | 'work_order_scope' | 'annotation' | 'dev_issue' | 'review_verdict' | 'outcome_review';
 
 interface TodosInboxCardProps {
   projectId?: string;
@@ -43,6 +45,7 @@ const KIND_META: Record<
     icon: typeof ClipboardCheck;
   }
 > = {
+  owner_decision:{label:'给我拍板',badgeCls:'bg-amber-50 text-amber-700 border-amber-200',dotCls:'bg-amber-500',icon:MessageSquareWarning},
   work_order_review: {
     label: '待验收协作工单',
     badgeCls: 'bg-brand-soft text-brand-ink border-brand-border',
@@ -103,32 +106,39 @@ export function TodosInboxCard({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [answering,setAnswering]=useState<TodoInboxItem|null>(null);
   const [filter, setFilter] = useState<TodoFilter>('all');
 
+  const generation=useRef(0);
   const fetchTodos = useCallback(
-    async (isManual = false) => {
+    async (isManual = false, background = false) => {
+      const request=++generation.current;
       if (isManual) setRefreshing(true);
-      else setLoading(true);
+      else if (!background) setLoading(true);
       setLoadError(null);
       try {
         const res = await api.getTodos(projectId);
+        if(request!==generation.current) return;
         setItems(res.items);
         setSummary(res.summary);
       } catch (err) {
+        if(request!==generation.current || background) return;
         setItems([]);
         setSummary(EMPTY_SUMMARY);
         setLoadError(err instanceof Error ? err.message : '加载待处理事项失败，请稍后重试');
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if(request===generation.current){setLoading(false);setRefreshing(false);}
       }
     },
     [projectId]
   );
 
   useEffect(() => {
+    setAnswering(null);
     void fetchTodos(false);
+    return ()=>{generation.current++;};
   }, [fetchTodos]);
+  useWorkbenchRefresh(useCallback(()=>{void fetchTodos(false,true);},[fetchTodos]));
 
   const filteredItems = useMemo(() => {
     if (filter === 'all') return items;
@@ -140,6 +150,7 @@ export function TodosInboxCard({
     label: string;
     count: number;
   }> = [
+    { key:'owner_decision',label:'给我拍板',count:summary.ownerDecisions ?? 0 },
     { key: 'work_order_review', label: '待验收协作工单', count: summary.workOrderReview },
     { key: 'work_order_scope', label: '待确认范围', count: summary.workOrderScope },
     { key: 'annotation', label: '待处理评论', count: summary.annotations },
@@ -173,6 +184,12 @@ export function TodosInboxCard({
 
   return (
     <section className="rounded-2xl border border-line bg-white overflow-hidden">
+      {answering?.workOrderId && <div role="dialog" aria-label="回答待拍板问题" className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4">
+        <div className="w-full max-w-xl max-h-[85vh] overflow-auto rounded-xl bg-white p-5">
+          <Button onClick={()=>setAnswering(null)}>关闭</Button>
+          <OwnerDecisionPanel orderId={answering.workOrderId} questionId={answering.id}
+            onChange={()=>{setAnswering(null);void fetchTodos(true);}}/>
+        </div></div>}
       {/* Header */}
       <div className={`flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 ${compact ? 'px-4 py-3' : 'px-5 py-3.5'}`}>
         <div className="flex items-center gap-2">
@@ -266,7 +283,7 @@ export function TodosInboxCard({
             return (
               <div
                 key={`${item.kind}-${item.id}`}
-                onClick={() => onNavigateTodo(item)}
+                onClick={() => item.kind==='owner_decision' ? setAnswering(item) : onNavigateTodo(item)}
                 className={`cursor-pointer hover:bg-canvas/80 transition flex items-center justify-between gap-3 ${
                   compact ? 'px-4 py-3' : 'px-5 py-3.5'
                 }`}
@@ -310,10 +327,10 @@ export function TodosInboxCard({
                   className="shrink-0"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onNavigateTodo(item);
+                    if(item.kind==='owner_decision') setAnswering(item); else onNavigateTodo(item);
                   }}
                 >
-                  <span>去处理</span>
+                  <span>{item.kind==='owner_decision'?'直接回答':'去处理'}</span>
                   <ArrowRight className="w-3 h-3" />
                 </Button>
               </div>

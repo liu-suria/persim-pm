@@ -1,3 +1,4 @@
+import { assertNoPendingDecision, pendingDecisionTaskIds } from './owner-decisions.js';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   STEP_OUTCOMES,
@@ -250,6 +251,7 @@ export function stepCommand(
       throw new CommandError('交接记录已变化，请刷新');
     const expected = assignment(db, wo.id, task.id);
     const agent = name || expected;
+  if (['claim','deliver','evaluate'].includes(String(args.action))) assertNoPendingDecision(db,wo.id,[task.id]);
     if (!agent || (expected && expected !== agent))
       throw new CommandError('请使用已委派的 Agent 名称，或先由负责人调整委派');
     requireAvailable(db, wo.project_id, type, agent);
@@ -494,8 +496,11 @@ export function activeTargetRequiresAttempt(db: DatabaseSync, tool: string, args
   if (!reqId) return false;
   const targets = db
     .prepare(
-      `SELECT w.*,a.task_id FROM work_orders w JOIN work_order_step_attempts a ON a.work_order_id=w.id
-    WHERE a.state IN ('active','delivered') AND (w.requirement_id=? OR w.page_id=? OR EXISTS
+      `SELECT w.*,a.task_id FROM work_orders w JOIN (
+      SELECT work_order_id,task_id FROM work_order_step_attempts WHERE state IN ('active','delivered')
+      UNION SELECT source_order_id,task_id FROM work_order_decisions WHERE blocking=1 AND answered_at=''
+    ) a ON a.work_order_id=w.id WHERE (w.requirement_id=? OR w.page_id=? OR EXISTS
+  assertNoPendingDecision(db,wo.id,[taskId]);
       (SELECT 1 FROM json_each(w.pipeline_json,'$.outputs') o WHERE json_extract(o.value,'$.id') IN (?,?)))`,
     )
     .all(reqId, pageId, reqId, pageId) as unknown as Array<WorkOrderRow & { task_id: string }>;
@@ -511,6 +516,7 @@ export function activeTargetRequiresAttempt(db: DatabaseSync, tool: string, args
 function artifactTask(pipe: WorkOrderPipeline, tool: string) {
   if (pipe.lane === 'quick_fix') return 'apply_fix';
   if (pipe.lane === 'project_tidy') return 'tidy_calibrate';
+  assertNoPendingDecision(db,wo.id);
   return ['save_prd_draft', 'create_or_update_requirement'].includes(tool) ? 'prd' : 'prototype';
 }
 

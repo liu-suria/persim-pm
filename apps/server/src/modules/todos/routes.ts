@@ -1,3 +1,4 @@
+import { decisionsForOrder } from '../work-orders/owner-decisions.js';
 import { resolveReviewActor } from '../review/auth.js';
 import { localDate } from '../projects/time-zone.js';
 import { nowIso } from '../../utils/ids.js';
@@ -234,7 +235,23 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
           priority: String(row.priority), createdAt: String(row.updated_at) });
       }
     }
+    const ownerItems:TodoItem[]=[];
+    if (!request.workbenchRole || ['admin','pm'].includes(request.workbenchRole)) {
+      const pending=app.db.prepare(`SELECT DISTINCT w.id,w.project_id,p.name,w.priority FROM work_orders w
+        JOIN work_order_decisions d ON d.source_order_id=w.id JOIN projects p ON p.id=w.project_id
+        WHERE p.deleted_at IS NULL AND d.answered_at='' AND w.status IN ('open','in_progress','rework')${projectFilterSql}`).all(...projectParams);
+      for (const source of pending) {
+        const actor=resolveReviewActor(app.db,request,String(source.project_id));
+        for (const d of decisionsForOrder(app.db,String(source.id),{allowedRequirementIds:actor.allowedRequirementIds,canViewPrd:actor.memberPermissions?.canViewPrd})) {
+          if(d.answeredAt || d.sourceOrderId!==source.id) continue;
+          ownerItems.push({id:d.id,kind:'owner_decision',projectId:String(source.project_id),projectName:String(source.name),
+            title:d.question,subtitle:d.sourceTitle+' · '+(d.blocking?'该步等答复':'待澄清'),targetTab:'work-orders',targetId:d.sourceOrderId,
+            workOrderId:d.sourceOrderId,priority:String(source.priority),createdAt:d.askedAt});
+        }
+      }
+    }
     const items: TodoItem[] = [
+      ...ownerItems,
       ...observationItems,
       ...workOrderReviewItems,
       ...workOrderScopeItems,
@@ -251,7 +268,8 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
     return {
       summary: {
         outcomeReviews: observationItems.length,
-        total: observationItems.length + workOrderReviewItems.length + workOrderScopeItems.length + openAnnotations + openDevIssues,
+        ownerDecisions:ownerItems.length,
+        total: ownerItems.length + observationItems.length + workOrderReviewItems.length + workOrderScopeItems.length + openAnnotations + openDevIssues,
         workOrderReview: workOrderReviewItems.length,
         workOrderScope: workOrderScopeItems.length,
         openAnnotations,

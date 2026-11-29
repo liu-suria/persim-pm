@@ -1,4 +1,6 @@
 import { CriterionReviewPanel } from './CriterionReviewPanel';
+import { OwnerDecisionPanel, parseOwnerReceipt } from './OwnerDecisionPanel';
+import type { OwnerDecision } from '@persim/shared';
 import { StepExecutionPanel } from './StepDelegation';
 import { ResearchDecision } from './ResearchDecision';
 import { WorkOrderReplayReceipts } from './WorkOrderReplayReceipts';
@@ -27,7 +29,7 @@ import {
 } from 'lucide-react';
 import type { PageItem, RequirementItem, WorkOrderAction } from '@persim/shared';
 import { useEffect, useRef, useState } from 'react';
-import { type WorkOrderStatus } from '../../lib/api';
+import { api, type WorkOrderStatus } from '../../lib/api';
 import { MarkdownRenderer } from '../../review-site/MarkdownRenderer';
 import {
   FINAL_WORK_ORDER_STATUSES,
@@ -123,6 +125,12 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
     handleRunStageAction,
     handleConvertAnnotationsToWorkOrder,
   } = ws;
+  const [pendingQuestions,setPendingQuestions]=useState<OwnerDecision[]>([]);
+  const [questionId,setQuestionId]=useState('');
+  const [decisionTick,setDecisionTick]=useState(0);
+  const [scopeReply,setScopeReply]=useState<{id:string;answer:string}|null>(null);
+  const [sendingAnswer,setSendingAnswer]=useState(false);
+  useEffect(()=>{setScopeReply(null);setQuestionId('');setPendingQuestions([]);},[selectedOrder?.id]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [scopeEditorFor, setScopeEditorFor] = useState<string | null>(null);
   const [lowerTab, setLowerTab] = useState<'annotations' | 'comments' | 'prd'>('comments');
@@ -427,6 +435,8 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
         />
       </div>
 
+      <OwnerDecisionPanel key={selectedOrder.id + ':' + decisionTick} orderId={selectedOrder.id}
+        onPending={setPendingQuestions} onChange={()=>void loadData()}/>
       <StepExecutionPanel key={selectedOrder.id} order={selectedOrder} projectSlug={project.slug} refresh={()=>void loadData()}/>
       {/* Multi-Model Collaboration Governance Strip */}
       {!standalone && <WorkOrderGovernanceStrip
@@ -941,8 +951,28 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                   </div>
                 )}
 
+                {scopeReply && <div role="dialog" aria-label="确认验收条件答复" className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4">
+                  <div className="max-h-full overflow-auto rounded-xl bg-white p-5">
+                    <Button onClick={()=>setScopeReply(null)}>返回讨论</Button>
+                    <OwnerDecisionPanel orderId={selectedOrder.id} questionId={scopeReply.id} initialAnswer={scopeReply.answer}
+                      onChange={()=>{setScopeReply(null);setCommentText('');setQuestionId('');setDecisionTick(n=>n+1);void loadData();}}/>
+                  </div></div>}
                 <form
-                  onSubmit={handleAddComment}
+                  onSubmit={async event=>{
+                    const pasted=parseOwnerReceipt(commentText);
+                    if(!questionId && !pasted && !/^拍板\s/u.test(commentText.trim())) return handleAddComment(event);
+                    event.preventDefault();
+                    const id=pasted?.decisionId || questionId;
+                    if(!id || (pasted && questionId && pasted.decisionId!==questionId)) {onNotify('回执的问题 ID 与所选问题不一致','error');return;}
+                    const answer=pasted?.answer ?? commentText.trim();
+                    if(!answer || answer==='（填写负责人原话）') {onNotify('请填写实际答复','error');return;}
+                    if(pendingQuestions.some(q=>q.id===id && q.scopeQuestion)){setScopeReply({id,answer});return;}
+                    setSendingAnswer(true);
+                    try {
+                      await api.decide(selectedOrder.id,{action:'answer',decisionId:id,answer});
+                      setCommentText('');setQuestionId('');setDecisionTick(n=>n+1);void loadData();onNotify('答复已记录','success');
+                    } catch(error){onNotify((error as Error).message,'error');} finally{setSendingAnswer(false);}
+                  }}
                   className="pt-3 border-t border-stone-100 space-y-2.5"
                 >
                   <div className="flex items-center gap-2">
@@ -961,6 +991,11 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                       记录需求细节答复、修改补充或验收结论
                     </span>
                   </div>
+                  {pendingQuestions.length>0 && <label className="text-xs">讨论或答复
+                    <select className="ml-2 rounded border border-line px-2 py-1" value={questionId} onChange={e=>setQuestionId(e.target.value)}>
+                      <option value="">普通讨论／粘贴带问题 ID 的回执</option>
+                      {pendingQuestions.map(q=><option value={q.id} key={q.id}>{q.question}</option>)}
+                    </select></label>}
                   <textarea
                     rows={3}
                     value={commentText}
@@ -979,10 +1014,10 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                       variant="primary"
                       type="submit"
                       icon={Send}
-                      loading={submittingComment}
-                      disabled={submittingComment || !commentText.trim()}
+                      loading={submittingComment || sendingAnswer}
+                      disabled={submittingComment || sendingAnswer || !commentText.trim()}
                     >
-                      <span>提交沟通留档</span>
+                      <span>{questionId || parseOwnerReceipt(commentText)?'提交此问题的答复':'提交沟通留档'}</span>
                     </Button>
                   </div>
                 </form>

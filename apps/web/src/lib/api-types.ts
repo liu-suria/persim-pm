@@ -165,6 +165,7 @@ export interface TodoInboxItem {
 }
 
 export interface TodosSummary {
+  ownerDecisions?:number;
   openVerdicts?: number;
   total: number;
   workOrderReview: number;

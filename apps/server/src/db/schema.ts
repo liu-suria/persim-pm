@@ -535,6 +535,26 @@ export function initSchema(db: DatabaseSync): void {
     );
 
     -- 24. work_order_comments (discussion thread on work orders)
+    CREATE TABLE IF NOT EXISTS work_order_decisions (
+      id TEXT PRIMARY KEY, source_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
+      source_title TEXT NOT NULL, task_id TEXT NOT NULL, blocking INTEGER NOT NULL, question TEXT NOT NULL, options_json TEXT NOT NULL,
+      recommendation TEXT NOT NULL, asked_by TEXT NOT NULL, asked_at TEXT NOT NULL, scope_question INTEGER NOT NULL DEFAULT 0,
+      answer TEXT NOT NULL DEFAULT '', answered_by TEXT NOT NULL DEFAULT '', answered_at TEXT NOT NULL DEFAULT '',
+      answer_source TEXT NOT NULL DEFAULT '', credential_tag TEXT NOT NULL DEFAULT '', external_message_id TEXT,
+      visibility_json TEXT NOT NULL, UNIQUE(credential_tag,external_message_id)
+    );
+    CREATE TABLE IF NOT EXISTS work_order_decision_transcripts (
+      decision_id TEXT NOT NULL REFERENCES work_order_decisions(id) ON DELETE CASCADE,
+      credential_tag TEXT NOT NULL, message_id TEXT NOT NULL, text TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL,
+      proposal INTEGER NOT NULL, PRIMARY KEY(credential_tag,message_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_decision_transcripts_question ON work_order_decision_transcripts(decision_id,at);
+    CREATE INDEX IF NOT EXISTS idx_owner_decisions_order ON work_order_decisions(source_order_id,answered_at,task_id);
+    CREATE TABLE IF NOT EXISTS work_order_decision_links (
+      work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
+      decision_id TEXT NOT NULL REFERENCES work_order_decisions(id) ON DELETE CASCADE,
+      linked_by TEXT NOT NULL, linked_at TEXT NOT NULL, PRIMARY KEY(work_order_id,decision_id)
+    );
     CREATE TABLE IF NOT EXISTS work_order_delegations (
       work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
       task_id TEXT NOT NULL, agent TEXT NOT NULL, PRIMARY KEY(work_order_id, task_id)

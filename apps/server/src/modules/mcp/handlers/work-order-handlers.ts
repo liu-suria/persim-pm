@@ -1,3 +1,6 @@
+import { executionActor } from './shared.js';
+import { CommandError } from '../../work-orders/work-order-pipeline.js';
+import { activeOrder, answerDecision, askDecision, assertNoPendingDecision, decisionsForOrder, requireDecision, textValue } from '../../work-orders/owner-decisions.js';
 import { readCriterionReview } from '../../work-orders/criterion-review.js';
 import { ensureStepsClosed, executions } from '../../work-orders/step-executions.js';
 import { freezeBrief, readBrief, relayContract } from '../../prompts/brief-versions.js';
@@ -467,6 +470,7 @@ export function handleGetWorkOrderRelay(
       }
     },
     criterionReview: readCriterionReview(db,wo,ctx.auth),
+    ownerDecisions: decisionsForOrder(db,wo.id,ctx.auth),
     stepExecutions: stepView,
     ...(frozen ? { briefVersion: frozen.version, confirmedBrief: readBrief(db, wo.id, { access: ctx.auth })?.fullBrief } : {}),
     governance: {
@@ -560,7 +564,7 @@ export function handleRecordWorkOrderConversation(
   const { db, auth } = ctx;
   const workOrderId = String(args.workOrderId ?? '').trim();
   const summary = String(args.summary ?? '').trim();
-  if (!workOrderId || !summary) {
+  if (!workOrderId || (!summary && !args.decisionQuestion && !args.questionId)) {
     return toolResult({ error: 'workOrderId and summary are required' }, true);
   }
   const wo = db
@@ -568,6 +572,26 @@ export function handleRecordWorkOrderConversation(
     .get(workOrderId) as unknown as WorkOrderRow | undefined;
   if (!wo) {
     return toolResult({ error: `Work order not found: ${workOrderId}` }, true);
+  }
+  try {
+    if(args.questionId!==undefined || args.decisionQuestion!==undefined) {
+      if(args.questionId!==undefined && args.decisionQuestion!==undefined) throw new CommandError('一次操作只能提问或答复',400);
+      if(args.questionId!==undefined) {
+        if(args.acceptance!==undefined || args.targetIds!==undefined || args.confirmShare || args.confirmAcceptance) throw new CommandError('验收变更与跨单共享须由负责人在工作台确认',403);
+        const decision=requireDecision(db,textValue(args.questionId,120,true),wo.project_id,auth);
+        if(!decision.answeredAt) activeOrder(wo);
+        textValue(args.ownerReply,8000,true);
+        const rawAnswer=args.ownerReply as string;
+        const applied=answerDecision(db,wo,decision,rawAnswer,auth.actor,auth,{credential:executionActor(auth).key,messageId:textValue(args.externalMessageId,240,true)});
+        if(applied && ensureWorkOrderPipeline(db,wo).scopeConfirmed) freezeBrief(db,wo.id,ctx.origin);
+        return toolResult({ok:true,questionId:decision.id,transcribed:true,awaitingOwnerConfirmation:!!decision.scope_question && !decision.answeredAt});
+      }
+      return toolResult({ok:true,questionId:askDecision(db,wo,{...args,question:args.decisionQuestion},auth.actor,auth)});
+    }
+    if(args.taskId) assertNoPendingDecision(db,wo.id,[String(args.taskId)]);
+  } catch(error) {
+    if(error instanceof CommandError) return toolResult({error:error.message,status:error.statusCode},true);
+    throw error;
   }
   const blockedByStatus = ['awaiting_review', 'submitted'].includes(wo.status)
     ? '工单已提交验收，请先申请返工' : transitionError(wo.status, 'progress');
@@ -659,6 +683,8 @@ export function handleConfirmWorkOrderScope(
 
   const ts = nowIso();
   const pipeline = ensureWorkOrderPipeline(db, wo);
+  if (pipeline.scopeConfirmed && args.acceptance!==undefined && JSON.stringify(args.acceptance)!==JSON.stringify(pipeline.scope.acceptance)) return toolResult({error:'改变已签发的验收条件须由负责人在工作台确认'},true);
+  assertNoPendingDecision(db,wo.id,pipeline.tasks.filter(t=>t.phase==='discovery' || (args.deliveryKind && args.deliveryKind!==pipeline.deliveryKind)).map(t=>t.id));
   ensureStepsClosed(db,wo.id,pipeline.tasks.filter(t=>t.phase==='discovery' || (args.deliveryKind && args.deliveryKind!==pipeline.deliveryKind)).map(t=>t.id));
   selectDeliveryKind(pipeline, args.deliveryKind);
   if (typeof args.understanding === 'string' && args.understanding.trim()) {

@@ -509,7 +509,7 @@ export interface SearchResponse {
   prompts: SearchPromptRow[];
 }
 
-export type TodoItemKind = 'work_order_review' | 'work_order_scope' | 'open_annotation' | 'open_dev_issue' | 'review_verdict' | 'outcome_review';
+export type TodoItemKind = 'owner_decision' | 'work_order_review' | 'work_order_scope' | 'open_annotation' | 'open_dev_issue' | 'review_verdict' | 'outcome_review';
 
 export interface TodoItem {
   id: string;
@@ -535,6 +535,7 @@ export interface TodosApiResponse {
     workOrderScope: number;
     openAnnotations: number;
     openDevIssues: number;
+    ownerDecisions?:number;
     outcomeReviews?: number;
     openVerdicts?: number;
   };

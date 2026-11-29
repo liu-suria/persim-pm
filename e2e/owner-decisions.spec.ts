@@ -1,0 +1,48 @@
+import { test, expect } from '@playwright/test';
+
+test('the same decision can be answered on the home dashboard or in the order discussion and reaches the Agent',async ({page},testInfo)=>{
+  const p=(await (await page.request.get('/api/projects')).json()).projects.find((x:{slug:string})=>x.slug==='persim-demo');
+  const post=async(url:string,data:Record<string,unknown>)=>{const r=await page.request.post(url,{data});expect(r.ok(),await r.text()).toBeTruthy();return r.json();};
+  const id=(await post('/api/projects/'+p.id+'/work-orders',{goal:'调查门店为什么漏单'})).workOrder.id;
+  const base='/api/work-orders/'+id;
+  await post(base+'/stage-action',{action:'confirm_scope',scope:{acceptance:['追踪原始订单']}});
+  const token=(await post('/api/projects/'+p.id+'/dev-tokens',{label:'原会话研究助手',track:'product'})).token;
+  const tool=async(name:string,args:Record<string,unknown>)=>{const res=await page.request.post(String(testInfo.config.metadata.apiURL)+'/mcp',{headers:{authorization:'Bearer '+token},
+    data:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:{workOrderId:id,...args}}}});const result=(await res.json()).result;
+    expect(result.isError,result.content[0].text).toBeFalsy();return JSON.parse(result.content[0].text);};
+  const q1='门店按哪个班次核对？'+id,q2='把哪份表作为依据？'+id;
+  const first=(await tool('record_work_order_conversation',{decisionQuestion:q1,taskId:'report'})).questionId;
+  const second=(await tool('record_work_order_conversation',{decisionQuestion:q2,taskId:'report'})).questionId;
+  await page.goto('/?project=persim-demo&tab=overview');
+  await page.getByText(q1,{exact:true}).first().click();
+  const dialog=page.getByRole('dialog',{name:'回答待拍板问题'});
+  await dialog.getByLabel('负责人答复',{exact:true}).fill('按门店晚班');
+  await dialog.getByRole('button',{name:'确认答复',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(q1,{exact:true})).toHaveCount(0);
+  await page.goto('/?project=persim-demo&tab=work-orders&wo='+id);
+  await page.getByLabel('讨论或答复').selectOption(second);
+  await page.getByPlaceholder(/输入沟通补充说明/).fill('以每日盘点表为准');
+  await page.getByRole('button',{name:'提交此问题的答复'}).click();
+  await expect(page.getByPlaceholder(/输入沟通补充说明/)).toHaveValue('');
+  const answers=(await tool('get_work_order_relay',{})).ownerDecisions;
+  expect(answers.find((q:{id:string})=>q.id===first).answer).toBe('按门店晚班');
+  expect(answers.find((q:{id:string})=>q.id===second).answer).toBe('以每日盘点表为准');
+  const scopeQ=(await tool('record_work_order_conversation',{decisionQuestion:'同时验证主管复核吗？'+id,taskId:'report',scopeQuestion:true})).questionId;
+  await tool('record_work_order_conversation',{questionId:scopeQ,ownerReply:'必须有主管签名',externalMessageId:'mobile-'+id});
+  await page.reload();
+  await page.getByLabel('讨论或答复').selectOption(scopeQ);
+  await page.getByPlaceholder(/输入沟通补充说明/).fill('拍板 '+scopeQ+'\n离线建议');
+  await page.getByRole('button',{name:'提交此问题的答复'}).click();
+  const local=page.getByRole('dialog',{name:'确认验收条件答复'});
+  await expect(local.getByRole('textbox',{name:'负责人答复'})).toHaveValue('离线建议');
+  await local.getByRole('button',{name:'返回讨论'}).click();
+  await page.goto('/?project=persim-demo&tab=overview');
+  await page.getByText('同时验证主管复核吗？'+id,{exact:true}).first().click();
+  await expect(dialog.getByLabel('负责人答复',{exact:true})).toHaveValue('必须有主管签名');
+  await dialog.getByLabel('同时变更本单已确认的验收条件，并签发新简报').check();
+  await dialog.getByRole('button',{name:'将转录提议加入新条件'}).click();
+  await dialog.getByRole('button',{name:'确认答复并签发新验收条件'}).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await (await page.request.get(base+'/decisions')).json()).acceptance).toEqual(['追踪原始订单','必须有主管签名']);
+});

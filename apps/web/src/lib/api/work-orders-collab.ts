@@ -395,6 +395,14 @@ export const workOrdersCollabApi = {
     return data.workOrder;
   },
 
+  async workOrderDecisions(orderId:string) {
+    return requestJson<import('@persim/shared').DecisionWorkspace>(`/api/work-orders/${encodeURIComponent(orderId)}/decisions`);
+  },
+  async decide(orderId:string, args:Record<string,unknown>) {
+    const result=await requestJson<{id:string}>(`/api/work-orders/${encodeURIComponent(orderId)}/decisions`,{method:'POST',body:JSON.stringify(args)});
+    window.dispatchEvent(new Event('persim:collaboration-changed'));
+    return result;
+  },
   async workOrderExecutions(orderId:string) {
     return requestJson<import('@persim/shared').WorkOrderExecutionView>(`/api/work-orders/${encodeURIComponent(orderId)}/executions`);
   },
