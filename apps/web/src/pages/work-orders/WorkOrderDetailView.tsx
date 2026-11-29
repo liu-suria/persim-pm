@@ -1,3 +1,4 @@
+import { StepExecutionPanel } from './StepDelegation';
 import { ResearchDecision } from './ResearchDecision';
 import { WorkOrderReplayReceipts } from './WorkOrderReplayReceipts';
 import { plainTextPreview, WORK_ORDER_DELIVERY_LABELS } from '@persim/shared';
@@ -424,6 +425,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
         />
       </div>
 
+      <StepExecutionPanel key={selectedOrder.id} order={selectedOrder} projectSlug={project.slug} refresh={()=>void loadData()}/>
       {/* Multi-Model Collaboration Governance Strip */}
       {!standalone && <WorkOrderGovernanceStrip
         projectId={project.id}

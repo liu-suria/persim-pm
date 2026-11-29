@@ -394,6 +394,16 @@ export const workOrdersCollabApi = {
     return data.workOrder;
   },
 
+  async workOrderExecutions(orderId:string) {
+    return requestJson<import('@persim/shared').WorkOrderExecutionView>(`/api/work-orders/${encodeURIComponent(orderId)}/executions`);
+  },
+  async stepCommand(orderId:string, command:Record<string,unknown>) {
+    return requestJson<import('@persim/shared').WorkOrderExecutionView>(`/api/work-orders/${encodeURIComponent(orderId)}/executions`,{method:'POST',body:JSON.stringify(command)});
+  },
+  async workOrderDelegation(projectId:string, workflowType:string, deliveryKind:string) {
+    return requestJson<import('@persim/shared').DelegationChoices>(`/api/projects/${encodeURIComponent(projectId)}/work-order-delegation?`+new URLSearchParams({workflowType,deliveryKind}));
+  },
+
   async workOrderAcceptanceScope(id: string) {
     return requestJson<{
       briefAlignment?: import('@persim/shared').WorkOrderBriefAlignment;

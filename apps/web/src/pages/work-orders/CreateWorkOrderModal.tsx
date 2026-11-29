@@ -1,3 +1,5 @@
+import { CreateDelegation } from './StepDelegation';
+import type { StepDelegation } from '@persim/shared';
 import { formatAttachmentSize } from '../../lib/format';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react';
@@ -119,6 +121,7 @@ export function CreateWorkOrderModal({
   const [expandedRefReqIds, setExpandedRefReqIds] = useState<string[]>([]);
 
   // Goal, discipline, title, priority
+  const [delegation,setDelegation]=useState<StepDelegation>({});
   const [goal, setGoal] = useState('');
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<'p0' | 'p1' | 'p2'>('p1');
@@ -126,6 +129,7 @@ export function CreateWorkOrderModal({
   const workflowType = scene === 'new' ? 'product' : scene === 'existing'
     ? (existingMode === 'quick_fix' ? 'quick_fix' : 'iteration') : 'project_tidy';
   const deliveryKind = proposeWorkOrderDelivery(goal.trim() || title.trim() || newReqTitle.trim(), workflowType);
+  useEffect(()=>{setDelegation(previous=>({defaultAgent:previous.defaultAgent}));},[workflowType,deliveryKind]);
   const createRequirement = scene === 'new' && deliveryKind === 'product';
 
   // Step 2: created work order & relay prompt
@@ -139,6 +143,7 @@ export function CreateWorkOrderModal({
   useEffect(() => {
     if (open) {
       setStep(1);
+      setDelegation({});
       setError(null);
       setCreatedOrder(null);
       setRelayPrompt('');
@@ -414,6 +419,7 @@ export function CreateWorkOrderModal({
       const created = await api.createWorkOrder(projectId, {
         title: computedTitle,
         goal: assembledGoal,
+        delegation,
         brief: assembledGoal,
         description: assembledGoal,
         workflowType,
@@ -1039,7 +1045,7 @@ export function CreateWorkOrderModal({
                 <WorkOrderRulePreview projectId={projectId}
                   scene={deliveryRuleScene(deliveryKind) ?? resolveTaskRuleScene(workflowType, null, null, goal || title)} />
               </div>
-              {/* 6. Optional Title & Priority (NO Execution Agent field) */}
+              <CreateDelegation projectId={projectId} workflow={workflowType} kind={deliveryKind} value={delegation} update={setDelegation}/>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-stone-700 mb-1">

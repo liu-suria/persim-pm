@@ -1,0 +1,49 @@
+import { test, expect } from '@playwright/test';
+
+test('a PM delegates a research step, hands off the recorded evidence and judges the named execution', async ({
+  page,
+}) => {
+  await page.goto('/?project=persim-demo&tab=work-orders');
+  await page.getByRole('button', { name: '新建协作工单' }).first().click();
+  await page.getByPlaceholder(/客户扫码提交售后工单/).fill('调查门店为什么漏单');
+  await page.getByText('委派 Agent（选填）', { exact: true }).click();
+  await page.getByLabel('研究结论 · Agent').fill('访谈员');
+  const created = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && /\/api\/projects\/[^/]+\/work-orders$/.test(r.url()),
+  );
+  await page.getByRole('button', { name: /创建协作工单并生成/ }).click();
+  const id = (await (await created).json()).workOrder.id;
+  await page.getByRole('button', { name: '进入协作工单详情' }).click();
+  await page
+    .getByRole('button', { name: /确认交付范围/ })
+    .first()
+    .click();
+  const dialog = page.getByRole('dialog', { name: '确认本单交付范围' });
+  await dialog.getByLabel(/验收条件/).fill('核对两次漏单记录');
+  await dialog.getByRole('button', { name: '确认并开始执行' }).click();
+  await page.getByText('步骤委派与执行记录', { exact: true }).click();
+  const panel = page
+    .locator('details')
+    .filter({ has: page.locator('summary').filter({ hasText: '步骤委派与执行记录' }) })
+    .first();
+  await panel.getByLabel('工单步骤').selectOption('report');
+  await expect(panel.getByLabel('Agent 名称')).toHaveValue('访谈员');
+  await panel.getByRole('button', { name: '记录认领' }).click();
+  await panel.getByLabel('已完成内容、剩余事项').fill('访谈完成，待核对第二组');
+  await panel.getByLabel('证据与产物位置').fill('记录 A01');
+  await panel.getByLabel('Agent 名称').fill('复核员');
+  await panel.getByRole('button', { name: '交接给所填 Agent' }).click();
+  await panel.getByRole('button', { name: '记录认领' }).click();
+  await panel.getByLabel('已完成内容、剩余事项').fill('两组均已核对');
+  await panel.getByLabel('证据与产物位置').fill('A01 与 B02');
+  await panel.getByRole('button', { name: '提交本步执行' }).click();
+  await panel.getByLabel('核对条件').selectOption('核对两次漏单记录');
+  await panel.getByLabel('判定依据').fill('两份记录都附带订单号');
+  await panel.getByRole('button', { name: '保存人工判定' }).click();
+  await expect(panel.getByText(/通过 · 核对两次漏单记录/)).toBeVisible();
+  await panel.getByText('本项目同类步骤 · 最近 90 天').click();
+  await expect(panel.getByText(/首次通过 1\/1/)).toBeVisible();
+  await panel.getByLabel('复核员的委派偏好').selectOption('blocked');
+  await expect(panel.getByLabel('复核员的委派偏好')).toHaveValue('blocked');
+  await expect(panel.getByRole('link', { name: /调查门店为什么漏单/ }).last()).toHaveAttribute('href', new RegExp(id));
+});

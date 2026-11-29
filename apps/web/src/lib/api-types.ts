@@ -339,6 +339,7 @@ export type WorkOrderItem = import('@persim/shared').WorkOrderRecord & {
 };
 
 export interface CreateWorkOrderInput {
+  delegation?: import('@persim/shared').StepDelegation;
   outcomeRevision?: number;
   ruleScene?: TaskRuleScene | null;
   title: string;
