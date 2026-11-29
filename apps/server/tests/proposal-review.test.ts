@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { outbound } from '../src/utils/outbound.js';
 import { createApp } from '../src/app.js';
 import { ensureProposalReviewTables } from '../src/db/proposal-review-schema.js';
 import { readOrder } from '../src/modules/work-orders/work-order-commands.js';
@@ -29,10 +30,25 @@ test('竞稿来源、实时范围、并发和人工签发在同一工单下闭�
   const early=getProposalReview(ctx,roundId);
   submit(1,'建议乙');
   assert.throws(()=>saveProposalReview(ctx,roundId,early),/已变化/);
-  const all=getProposalReview(ctx,roundId);
+  let all=getProposalReview(ctx,roundId);
   assert.throws(()=>getProposalReview({...ctx,access:{allowedRequirementIds:new Set<string>()}},roundId));
   assert.throws(()=>getProposalReview({...ctx,credential:'invite'},roundId));
   await assert.rejects(analyzeProposals(app,ctx,roundId,all),/人工核对/);
+  app.db.prepare("INSERT INTO integrations(id,project_id,provider,name,config_json,updated_at) VALUES('local',?,'llm','test',?,'now')")
+    .run(project,JSON.stringify({baseUrl:'https://unused.invalid',apiKey:'fixture',model:'fixture'}));
+  let cited=all.items.flatMap(i=>i.sources);
+  t.mock.method(outbound,'fetch',async()=>Response.json({model:'fixture',choices:[{finish_reason:'stop',message:{content:JSON.stringify({
+    groups:[{classification:'conflict',summary:'需核对白班与夜班差异',sources:cited}]
+  })}}]}));
+  await assert.rejects(analyzeProposals(app,ctx,roundId,all,()=>({...ctx,access:{allowedRequirementIds:new Set<string>()}})));
+  assert.equal(getProposalReview(ctx,roundId).analysis,null);
+  const validSources=cited;
+  cited=[{submissionId:'凭空生成',pointIndex:0}];
+  await assert.rejects(analyzeProposals(app,ctx,roundId,all),/有效稿件/);
+  cited=validSources;
+  all=await analyzeProposals(app,ctx,roundId,all);
+  assert.equal(all.analysis?.groups[0].classification,'conflict');
+  assert.ok(all.items.every(i=>i.disposition==='pending'));
   assert.throws(()=>signProposalReview(ctx,roundId,{...all,ownerConfirmation:'确认'}),/处理每项/);
   const items=all.items.map(i=>({...i,field:'acceptance' as const,disposition:'adopt' as const,reason:'负责人查阅原稿'}));
   assert.throws(()=>saveProposalReview(ctx,roundId,{...all,items:[{...items[0],sources:[{submissionId:'其他轮次',pointIndex:0}]}]}),/当前稿件/);
