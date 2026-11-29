@@ -255,7 +255,8 @@ export const PRODUCT_TOOLS = [
         summary: { type: 'string' },
         deliveryReport: { type: 'object', properties: {
           content: { type: 'string' }, evidence: { type: 'string' }, counterEvidence: { type: 'string' },
-          decision: { type: 'string', enum: ['continue','pause','stop'] }
+          decision: { type: 'string', enum: ['continue','pause','stop'] },
+          reopenCondition: { type: 'string', maxLength: 500, description: 'Optional evidence that would justify reopening a paused investigation.' }
         }, required: ['content','evidence'] },
         visibleChanges: { type: 'string' },
         alignedSiblings: { type: 'string' },

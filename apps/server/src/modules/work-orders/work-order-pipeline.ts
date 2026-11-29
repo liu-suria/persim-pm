@@ -208,7 +208,7 @@ export function selectDeliveryKind(pipeline: WorkOrderPipeline, kind: unknown) {
 }
 
 export function standaloneGuidance(pipeline: WorkOrderPipeline) {
-  return `与负责人确认${WORK_ORDER_DELIVERY_LABELS[pipeline.deliveryKind]}的范围和验收标准。关联需求和页面仅供查阅。在 submit_work_order 的 deliveryReport 中填写 content 正文、evidence 证据${pipeline.deliveryKind === 'research' ? '、counterEvidence 反例或证据局限，以及 decision（continue、pause 或 stop）' : ''}，提交后由负责人核对本次报告。`;
+  return `与负责人确认${WORK_ORDER_DELIVERY_LABELS[pipeline.deliveryKind]}的范围和验收标准。关联需求和页面仅供查阅。在 submit_work_order 的 deliveryReport 中填写 content 正文、evidence 证据${pipeline.deliveryKind === 'research' ? '、counterEvidence 反例或证据局限，以及 decision（continue、pause 或 stop）；暂缓时可用 reopenCondition 记录何种证据值得重开' : ''}，提交后由负责人核对本次报告。`;
 }
 
 export function normalizeWorkOrderLane(workflowType?: string | null): WorkOrderLane {

@@ -51,8 +51,9 @@ test('the owner can review a report without freezing a reference page or PRD', a
   const full = (await app.inject({ url: url + '/brief' })).json().fullBrief;
   assert.match(full, /核验两份交接班样本/);
   assert.doesNotMatch(full, /同步唯一 PRD/);
-  const report = { content: '跨班次资源没有转交', evidence: '两份交班记录\n  001，002', counterEvidence: '白班对照未漏单', decision: 'pause' };
+  const report = { content: '跨班次资源没有转交', evidence: '两份交班记录\n  001，002', counterEvidence: '白班对照未漏单', decision: 'pause', reopenCondition: '再取得一周夜班记录' };
   await stage({ action: 'submit_review', deliveryReport: { ...report, decision: '' } }, 400);
+  await stage({ action: 'submit_review', deliveryReport: { ...report, decision: 'stop' } }, 400);
   const submitted = tool('submit_work_order', { deliveryReport: report });
   assert.deepEqual(submitted.workOrder.pipeline.deliveryReport, report);
   assert.equal(tool('submit_work_order', { deliveryReport: report }).receipt.id, submitted.receipt.id);
@@ -71,10 +72,10 @@ test('the owner can review a report without freezing a reference page or PRD', a
   assert.equal(app.db.prepare('SELECT confirmed_version FROM requirements WHERE id=?').get(req)?.confirmed_version, 0);
   await post(url + '/reopen', { reason: '补采一组' });
   await stage({ action: 'submit_review' }, 400);
-  await stage({ action: 'submit_review', deliveryReport: { ...report, decision: 'continue' } });
+  await stage({ action: 'submit_review', deliveryReport: { ...report, decision: 'continue', reopenCondition: undefined } });
   await post(url + '/accept', { revision: scope.revision }, 409);
   const comments = (await app.inject({ url: url + '/comments' })).json().comments;
-  assert.ok(comments.some((c: {content:string}) => c.content.includes('白班对照未漏单') && c.content.includes('暂缓')));
+  assert.ok(comments.some((c: {content:string}) => c.content.includes('再取得一周夜班记录') && c.content.includes('暂缓')));
 
   for (const [goal, kind] of [['编写发布说明', 'release_notes'], ['出具验收报告', 'acceptance_report']]) {
     const reportOrder = await create(goal);

@@ -66,6 +66,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
         if (scope.deliveryReport.decision) lines.push('建议决定 · ' + RESEARCH_DECISION_LABELS[scope.deliveryReport.decision]);
         lines.push(scope.deliveryReport.content, '证据来源 · ' + scope.deliveryReport.evidence);
         if (scope.deliveryReport.counterEvidence) lines.push('反例或局限 · ' + scope.deliveryReport.counterEvidence);
+        if (scope.deliveryReport.reopenCondition) lines.push('重开条件 · ' + scope.deliveryReport.reopenCondition);
       } else if (!scope.targets.length) lines.push('  本单没有关联交付物');
     }
     return (await confirmMessage(['确认验收以下工单及交付物？', ...lines].join('\n'))) ? revisions : null;

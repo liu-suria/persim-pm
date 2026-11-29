@@ -52,12 +52,14 @@ export function WorkOrderReport({ kind, report, editable, busy, onSubmit }: {
   const [evidence, setEvidence] = useState(report?.evidence ?? '');
   const [counterEvidence, setCounterEvidence] = useState(report?.counterEvidence ?? '');
   const [decision, setDecision] = useState<NonNullable<WorkOrderDeliveryReport['decision']> | ''>(report?.decision ?? '');
+  const [reopenCondition, setReopenCondition] = useState(report?.reopenCondition ?? '');
   const research = kind === 'research';
   return <section className="lg:col-span-8 rounded-2xl border border-line bg-white p-4 sm:p-5 space-y-3">
     <h3 className="text-sm font-bold">{WORK_ORDER_DELIVERY_LABELS[kind]}</h3>
     {editable ? <form id="work-order-delivery-report" className="space-y-3" onSubmit={event => {
       event.preventDefault();
-      void onSubmit({ content: content.trim(), evidence: evidence.trim(), ...(research && decision ? { decision, counterEvidence: counterEvidence.trim() } : {}) });
+      void onSubmit({ content: content.trim(), evidence: evidence.trim(), ...(research && decision ? { decision, counterEvidence: counterEvidence.trim() } : {}),
+        ...(research && decision === 'pause' && reopenCondition.trim() ? { reopenCondition: reopenCondition.trim() } : {}) });
     }}>
       <label className="block text-xs font-semibold">交付正文<textarea required className={field} rows={5} value={content}
         placeholder={research ? '观察到了什么？哪些证据支持这个判断？' : '粘贴或填写本次交付内容'} onChange={e => setContent(e.target.value)} /></label>
@@ -69,6 +71,8 @@ export function WorkOrderReport({ kind, report, editable, busy, onSubmit }: {
         <label className="block text-xs font-semibold">建议决定<select aria-label="建议决定" required className={field} value={decision}
           onChange={e => setDecision(e.target.value as typeof decision)}><option value="">选择决定</option>
           {Object.entries(RESEARCH_DECISION_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+        {decision === 'pause' && <label className="block text-xs font-semibold">重开条件（选填）<textarea className={field} rows={2} maxLength={500}
+          value={reopenCondition} onChange={e => setReopenCondition(e.target.value)} placeholder="出现什么新证据时，值得再调查？" /></label>}
       </>}
       <Button variant="primary" type="submit" loading={busy}>提交交付物</Button>
     </form> : report ? <dl className="space-y-2 whitespace-pre-wrap break-words text-sm">
@@ -76,6 +80,7 @@ export function WorkOrderReport({ kind, report, editable, busy, onSubmit }: {
       <dt className="font-semibold">证据来源</dt><dd>{report.evidence}</dd>
       {report.counterEvidence && <><dt className="font-semibold">反例或局限</dt><dd>{report.counterEvidence}</dd></>}
       {report.decision && <><dt className="font-semibold">建议决定</dt><dd>{RESEARCH_DECISION_LABELS[report.decision]}</dd></>}
+      {report.reopenCondition && <><dt className="font-semibold">重开条件</dt><dd>{report.reopenCondition}</dd></>}
     </dl> : <p className="text-sm text-stone-600">确认交付范围后，可在这里提交正文和证据。</p>}
   </section>;
 }

@@ -106,7 +106,12 @@ function readReport(kind: WorkOrderDeliveryKind, input: unknown): WorkOrderDeliv
   if (kind !== 'research') return { content, evidence };
   const counterEvidence = required(data.counterEvidence, '反例或证据局限');
   if (data.decision !== 'continue' && data.decision !== 'pause' && data.decision !== 'stop') throw new CommandError('请选择继续、暂缓或停止', 400);
-  return { content, evidence, counterEvidence, decision: data.decision };
+  if (data.reopenCondition !== undefined && (typeof data.reopenCondition !== 'string' ||
+      data.reopenCondition.length > 500 || (data.reopenCondition.trim() && data.decision !== 'pause'))) {
+    throw new CommandError('暂缓研究时可填写 500 字以内的重开条件', 400);
+  }
+  const reopenCondition = data.reopenCondition?.trim();
+  return { content, evidence, counterEvidence, decision: data.decision, ...(reopenCondition ? { reopenCondition } : {}) };
 }
 
 // Callers hold a write transaction from the initial order read through the receipt and audit writes.
@@ -163,7 +168,7 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
 
   const effectiveSummary = report
     ? [summary, report.content, '证据：' + report.evidence, report.counterEvidence && '反例或局限：' + report.counterEvidence,
-      report.decision && '判断：' + RESEARCH_DECISION_LABELS[report.decision]].filter(Boolean).join('\n')
+      report.decision && '判断：' + RESEARCH_DECISION_LABELS[report.decision], report.reopenCondition && '重开条件：' + report.reopenCondition].filter(Boolean).join('\n')
     : summary ||
     (humanCard
       ? `用户可见变化：${humanCard.visibleChanges}｜连带核对：${humanCard.alignedSiblings}${

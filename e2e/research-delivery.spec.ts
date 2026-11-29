@@ -21,12 +21,16 @@ test('a goal-only investigation can be accepted with evidence and a decision to 
   await page.getByLabel('交付正文', { exact: true }).fill('核过六次漏单，均发生在交班时。');
   await page.getByLabel('证据来源', { exact: true }).fill('门店交接记录 A01 至 A06');
   await page.getByLabel('反例或局限', { exact: true }).fill('样本仅来自一家门店，周末尚未观察。');
+  await page.getByLabel('建议决定', { exact: true }).selectOption('pause');
+  await page.getByLabel('重开条件（选填）').fill('取得对照门店订单明细');
   await page.getByLabel('建议决定', { exact: true }).selectOption('stop');
+  await expect(page.getByLabel('重开条件（选填）')).toHaveCount(0);
   await page.getByRole('button', { name: '提交交付物', exact: true }).click();
   await page.getByRole('button', { name: '通过验收', exact: true }).click();
   const confirmation = page.getByRole('alertdialog');
   await expect(confirmation).toContainText('门店交接记录 A01 至 A06');
   await expect(confirmation).toContainText('建议决定 · 停止');
+  await expect(confirmation).not.toContainText('取得对照门店订单明细');
   await confirmation.getByRole('button').last().click();
   await expect(page.getByRole('button', { name: '重新打开' })).toBeVisible();
   await page.goto('/?project=persim-demo&tab=work-orders&wo=' + order.id);

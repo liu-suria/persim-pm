@@ -10,6 +10,7 @@ export interface WorkOrderDeliveryReport {
   content: string;
   evidence: string;
   counterEvidence?: string;
+  reopenCondition?: string;
   decision?: keyof typeof RESEARCH_DECISION_LABELS;
 }
 
