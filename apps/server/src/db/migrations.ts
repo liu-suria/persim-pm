@@ -1643,6 +1643,14 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
           entry_id TEXT NOT NULL REFERENCES project_intake(id) ON DELETE CASCADE, kind TEXT NOT NULL, target TEXT NOT NULL,
           audience TEXT NOT NULL, previous_action TEXT NOT NULL, restored_by TEXT NOT NULL, restored_at TEXT NOT NULL)`);
     }
+  },
+  {
+    version: '202612_step_delegation_time',
+    apply(db) {
+      if (!hasColumn(db, 'work_order_delegations', 'assigned_at')) {
+        db.exec('ALTER TABLE work_order_delegations ADD COLUMN assigned_at TEXT');
+      }
+    }
   }
 ];
 

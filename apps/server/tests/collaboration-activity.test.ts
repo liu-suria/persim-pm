@@ -32,6 +32,10 @@ test('a reply in the original Agent conversation unblocks only its step and appe
   };
   const board = async () => (await app.inject({ url: '/api/workbench/collaboration-activity' })).json().activity;
   const relay = () => tools('get_work_order_relay', {});
+  const [assigned] = await board();
+  assert.equal(assigned.state, 'assigned');
+  assert.equal(assigned.agent, '登记员');
+  assert.ok(assigned.at);
   const prompt = relay().executionInstruction.command;
   tools(prompt.tool, prompt.args);
   assert.equal((await board())[0].state, 'executing');
@@ -107,4 +111,34 @@ test('the global view applies both project grants and the active member requirem
     ['可见执行人']
   );
   assert.equal((await app.inject({ url: list })).statusCode, 401);
+});
+
+test('effective assignment times survive identical edits, distinguish overrides and leave legacy time unknown', async (t) => {
+  const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false });
+  t.after(() => app.close());
+  const post = async (url: string, payload: Record<string, unknown>) => {
+    const r = await app.inject({ method: 'POST', url, payload });
+    assert.ok(r.statusCode < 300, r.body);
+    return r.json();
+  };
+  const project = (await post('/api/projects', {name: '排班', slug: 'schedule'})).id;
+  const {workOrder} = await post('/api/projects/' + project + '/work-orders', {
+    goal: '修改签收', workflowType: 'quick_fix', delegation: { defaultAgent: '甲', steps: { apply_fix: '乙' } }
+  });
+  const id = workOrder.id;
+  const assign = (agent: string) => post('/api/work-orders/' + id + '/executions', { action: 'assign', agent, taskId: 'apply_fix' });
+  const step = async () => (await app.inject({url:'/api/workbench/collaboration-activity'})).json().activity
+    .find((row: { taskId: string }) => row.taskId === 'apply_fix');
+  app.db.prepare("UPDATE work_order_delegations SET assigned_at=NULL WHERE work_order_id=?").run(id);
+  assert.equal((await step()).at, null);
+  await assign('乙');
+  assert.equal((await step()).at, null);
+  await assign('');
+  const inherited = await step();
+  assert.equal(inherited.agent, '甲');
+  assert.ok(inherited.at);
+  await assign('');
+  assert.equal((await step()).at, inherited.at);
+  await assign('甲');
+  assert.equal((await step()).at, inherited.at);
 });

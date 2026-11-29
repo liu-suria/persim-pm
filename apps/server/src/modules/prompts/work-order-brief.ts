@@ -435,7 +435,7 @@ export function assembleWorkOrderBrief(
   // Assemble concise, high-signal Markdown brief
   const task = progress.currentTask;
   const scope = pipeline.scope;
-  const delegates = db.prepare('SELECT task_id,agent FROM work_order_delegations WHERE work_order_id=? ORDER BY task_id').all(wo.id);
+  const delegates = db.prepare("SELECT task_id,agent FROM work_order_delegations WHERE work_order_id=? AND agent!='' ORDER BY task_id").all(wo.id);
   const contract = [
     '# 工单执行简报',
     coordinationGuidance(wo.id, task?.id ?? pipeline.tasks[0]?.id ?? ''),

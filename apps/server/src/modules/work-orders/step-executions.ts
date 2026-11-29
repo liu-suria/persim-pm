@@ -49,14 +49,21 @@ function value(v: unknown, max: number, required = false) {
   if (text.length > max || (required && !text)) throw new CommandError('必填内容缺失或超出长度限制', 400);
   return text;
 }
+export function effectiveDelegation(db: DatabaseSync, id: string, task: string) {
+  const rows = db.prepare(`SELECT task_id,agent,assigned_at AS assignedAt FROM work_order_delegations
+    WHERE work_order_id=? AND task_id IN (?, '')`).all(id, task) as Array<{
+    task_id: string; agent: string; assignedAt: string | null;
+  }>;
+  const override = rows.find(row => row.task_id === task && task !== '');
+  if (override?.agent) return { agent: override.agent, assignedAt: override.assignedAt };
+  const standard = rows.find(row => row.task_id === '');
+  if (!standard?.agent) return undefined;
+  // Clearing an override starts a new assignment to the default Agent.
+  const assignedAt = [standard.assignedAt, override?.assignedAt].filter((at): at is string => !!at).sort().at(-1);
+  return { agent: standard.agent, assignedAt: assignedAt ?? null };
+}
 function assignment(db: DatabaseSync, id: string, task: string) {
-  return String(
-    db
-      .prepare(
-        "SELECT agent FROM work_order_delegations WHERE work_order_id=? AND task_id IN (?,'') ORDER BY length(task_id) DESC LIMIT 1",
-      )
-      .get(id, task)?.agent ?? '',
-  );
+  return effectiveDelegation(db, id, task)?.agent ?? '';
 }
 function unavailable(db: DatabaseSync, project: string, type: string, name: string) {
   return Boolean(db
@@ -70,11 +77,14 @@ function requireAvailable(db: DatabaseSync, project: string, type: string, name:
     throw new CommandError('该 Agent 已设为此类工作的「不再委派」，可先恢复选择');
 }
 function setAssignment(db: DatabaseSync, id: string, task: string, name: string) {
-  if (!name) db.prepare('DELETE FROM work_order_delegations WHERE work_order_id=? AND task_id=?').run(id, task);
-  else
-    db.prepare(
-      'INSERT INTO work_order_delegations VALUES (?,?,?) ON CONFLICT(work_order_id,task_id) DO UPDATE SET agent=excluded.agent',
-    ).run(id, task, name);
+  const stored = db.prepare('SELECT agent FROM work_order_delegations WHERE work_order_id=? AND task_id=?').get(id, task);
+  if ((!stored && !name) || stored?.agent === name) return;
+  const previous = effectiveDelegation(db, id, task);
+  const nextName = name || (task ? assignment(db, id, '') : '');
+  const assignedAt = previous?.agent === nextName ? previous.assignedAt : nowIso();
+  db.prepare(`INSERT INTO work_order_delegations(work_order_id, task_id, agent, assigned_at) VALUES (?,?,?,?)
+    ON CONFLICT(work_order_id,task_id) DO UPDATE SET agent=excluded.agent, assigned_at=excluded.assigned_at`)
+    .run(id, task, name, assignedAt);
 }
 export function initialDelegation(
   db: DatabaseSync,
@@ -220,7 +230,8 @@ export function currentStepActivity(db: DatabaseSync, wo: WorkOrderRow, access: 
     const head = byTask.get(step.id);
     if (step.status === 'completed' || (head && !visible(head,access))) return [];
     const attempt: StepAttempt | undefined = head && JSON.parse(head.record);
-    return [{step, attempt, assignedAgent:assignment(db,wo.id,step.id)}];
+    const delegation = effectiveDelegation(db, wo.id, step.id);
+    return [{step, attempt, assignedAgent: delegation?.agent ?? '', assignedAt: delegation?.assignedAt ?? null}];
   });
 }
 
@@ -422,7 +433,7 @@ export function delegationChoices(
   for (const row of db
     .prepare(
       `SELECT d.agent,d.work_order_id FROM work_order_delegations d JOIN work_orders w ON w.id=d.work_order_id
-    WHERE w.project_id=? ORDER BY w.updated_at DESC`,
+    WHERE w.project_id=? AND d.agent!='' ORDER BY w.updated_at DESC`,
     )
     .all(project))
     if (eligible.has(String(row.work_order_id))) recent.add(String(row.agent));

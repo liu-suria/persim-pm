@@ -15,7 +15,8 @@ export function registerCollaborationActivity(app: FastifyInstance) {
       .prepare(
         `SELECT w.*, p.name AS project_name FROM work_orders w JOIN projects p ON p.id=w.project_id
       WHERE p.deleted_at IS NULL AND ${scope.sql} AND w.status IN ('open','in_progress','rework')
-      AND (EXISTS (SELECT 1 FROM work_order_step_attempts a WHERE a.work_order_id=w.id AND a.state IN ('active','delivered','handed_off'))
+      AND (EXISTS (SELECT 1 FROM work_order_delegations g WHERE g.work_order_id=w.id AND g.agent!='')
+        OR EXISTS (SELECT 1 FROM work_order_step_attempts a WHERE a.work_order_id=w.id AND a.state IN ('active','delivered','handed_off'))
         OR EXISTS (SELECT 1 FROM work_order_decisions d WHERE d.source_order_id=w.id AND d.blocking=1 AND d.answered_at!=''))`
       )
       .all(...scope.params) as unknown as Array<WorkOrderRow & { project_name: string }>;
@@ -33,7 +34,7 @@ export function registerCollaborationActivity(app: FastifyInstance) {
       const answers = decisionsForOrder(db, order.id, access)
         .filter((d) => d.sourceOrderId === order.id && d.blocking && d.answeredAt)
         .sort((a, b) => b.answeredAt.localeCompare(a.answeredAt));
-      for (const { step, attempt, assignedAgent } of currentStepActivity(db, order, access)) {
+      for (const { step, attempt, assignedAgent, assignedAt } of currentStepActivity(db, order, access)) {
         if (blocked.has(step.id)) continue;
         const lastAction = [
           step.updatedAt || '',
@@ -59,12 +60,14 @@ export function registerCollaborationActivity(app: FastifyInstance) {
         } else if (attempt && attempt.state !== 'evaluated') {
           const state = { active: 'executing', delivered: 'review', handed_off: 'handoff' } as const;
           activity.push({ ...base, state: state[attempt.state], at: lastAction || attempt.startedAt });
+        } else if (assignedAgent) {
+          activity.push({ ...base, state: 'assigned', at: assignedAt });
         }
       }
     }
     activity.sort(
       (a, b) =>
-        b.at.localeCompare(a.at) || a.workOrderId.localeCompare(b.workOrderId) || a.taskId.localeCompare(b.taskId)
+        (b.at ?? '').localeCompare(a.at ?? '') || a.workOrderId.localeCompare(b.workOrderId) || a.taskId.localeCompare(b.taskId)
     );
     return { activity };
   });

@@ -80,7 +80,7 @@ export function CollaborationActivityCard() {
                   </strong>
                   <span className="block text-xs text-stone-600">
                     {r.projectName} · {COLLABORATION_STATES[r.state]}
-                    {r.agent && ' · ' + r.agent} · {new Date(r.at).toLocaleString()}
+                    {r.agent && ' · ' + r.agent} · {r.at ? new Date(r.at).toLocaleString() : '历史派出时间未记录'}
                   </span>
                 </a>
               </li>

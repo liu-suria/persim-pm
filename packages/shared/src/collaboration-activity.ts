@@ -1,5 +1,7 @@
 export const COLLABORATION_STATES = {
-  answered: '已答复，可继续',
+  assigned: '已派出，待认领',
+  answered: '已答复，等待继续',
+  resumed: '答复后已登记进展',
   handoff: '待接手',
   review: '待核对交付',
   executing: '已认领'
@@ -14,6 +16,6 @@ export interface CollaborationActivity {
   taskName: string;
   agent: string;
   state: keyof typeof COLLABORATION_STATES;
-  at: string;
+  at: string | null;
   attemptId?: string;
 }

@@ -13,9 +13,14 @@ test('the coordinator opens the recorded Agent step from the global activity lis
     workflowType: 'quick_fix',
     delegation: { steps: { apply_fix: agent } }
   });
-  await post('/api/work-orders/' + workOrder.id + '/executions', { action: 'claim', taskId: 'apply_fix', agent });
   await page.goto('/');
   const board = page.getByRole('region', { name: '协作动态' });
+  await board.getByLabel('协作动态状态').selectOption('assigned');
+  const assigned = board.getByRole('link', { name: /修改夜班签收/ });
+  await expect(assigned).toContainText('已派出，待认领');
+  await expect(assigned).toContainText(agent);
+  await post('/api/work-orders/' + workOrder.id + '/executions', { action: 'claim', taskId: 'apply_fix', agent });
+  await page.reload();
   await board.getByLabel('协作动态状态').selectOption('executing');
   await board.getByRole('link', { name: /修改夜班签收/ }).click();
   await expect(page).toHaveURL(new RegExp(workOrder.id));
