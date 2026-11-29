@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { materialNumbers, MEETING_ITEM_LABELS } from '@persim/shared';
 import type {
   MaterialDetail,
@@ -7,6 +7,7 @@ import type {
   MaterialFormat,
   MaterialPolicy
 } from '@persim/shared';
+import { ApiError } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
 import { DetailDrafts, mayLeaveDetail, useDetailDraft } from './detail-drafts';
 import { MeetingFollowUp } from './MeetingFollowUp';
@@ -286,13 +287,16 @@ function PolicyEditor({
     </details>
   );
 }
-function VersionUpload({ base, m, done }: { base: string; m: MaterialDetail; done: (id: string) => void }) {
+function VersionUpload({ base, m, refresh, selectVersion }: {
+  base: string; m: MaterialDetail; refresh: () => void; selectVersion: (id: string) => void
+}) {
   const [raw, setRaw] = useState(''),
     [format, setFormat] = useState<MaterialFormat>(m.version.format),
     [name, setName] = useState(''),
     [error, setError] = useState(''),
     action = useAction();
-  const drafts = useContext(DetailDrafts);
+  const revision = useRef(0);
+  const [savedVersion, setSavedVersion] = useState('');
   useDetailDraft('新资料版本', Boolean(raw || name));
   return (
     <details>
@@ -301,6 +305,7 @@ function VersionUpload({ base, m, done }: { base: string; m: MaterialDetail; don
         <FileInput
           onError={setError}
           onRead={(r, f, n) => {
+            revision.current++;
             setRaw(r);
             setFormat(f);
             setName(n);
@@ -309,27 +314,34 @@ function VersionUpload({ base, m, done }: { base: string; m: MaterialDetail; don
         />
         <label className="block">
           新版本原文
-          <textarea className={fieldClass} value={raw} onChange={(e) => setRaw(e.target.value)} />
+          <textarea className={fieldClass} value={raw} onChange={(e) => { revision.current++; setRaw(e.target.value); }} />
         </label>
         <button
           className={buttonClass}
           disabled={action.busy || !raw}
           onClick={() =>
             void action.run(async () => {
-              if (!(await mayLeaveDetail(drafts, '新资料版本'))) return;
+              const submitted = revision.current;
               const v = await write<{ id: string }>(base + '/versions', {
                 base: m.source.latest,
                 raw,
                 format,
                 fileName: name
               });
-              setRaw(''); setName('');
-              done(v.id);
+              if (revision.current === submitted) {
+                setRaw('');
+                setName('');
+              }
+              setSavedVersion(v.id);
+              refresh();
             })
           }
         >
-          保存新版本
+          {action.busy ? '正在保存新版本…' : '保存新版本'}
         </button>
+        {savedVersion && <p role="status">提交的原文已保存。{' '}
+          {savedVersion !== m.version.id && <button className={buttonClass} onClick={() => selectVersion(savedVersion)}>查看已保存版本</button>}
+        </p>}
         {(error || action.message) && <p role="alert">{error || action.message}</p>}
       </div>
     </details>
@@ -357,8 +369,9 @@ export function MaterialReview({
     [version, setVersion] = useState(initialVersion ?? ''),
     [tick, setTick] = useState(0);
   const [m, setData] = useState<MaterialDetail | null>(null),
-    [error, setError] = useState(''),
+    [error, setError] = useState<Error | null>(null),
     action = useAction();
+  const displayedVersion = useRef('');
   const [previous, setPrevious] = useState<MaterialFinding[]>([]);
   const refresh = () => {
     setTick((n) => n + 1);
@@ -366,26 +379,32 @@ export function MaterialReview({
   };
   useEffect(() => {
     const c = new AbortController();
-    setError('');
-    requestJson<MaterialDetail>(endpoint + (version ? '?version=' + encodeURIComponent(version) : ''), {
+    const requestedVersion = version || displayedVersion.current;
+    requestJson<MaterialDetail>(endpoint + (requestedVersion ? '?version=' + encodeURIComponent(requestedVersion) : ''), {
       signal: c.signal
     })
       .then((r) => {
-        if (!c.signal.aborted) setData(r);
+        if (c.signal.aborted) return;
+        displayedVersion.current = r.version.id;
+        setData(r);
+        setError(null);
       })
       .catch((e) => {
         if (!c.signal.aborted) {
-          setData(null);
-          setError(e.message);
+          if (e instanceof ApiError && e.status >= 400 && e.status < 500 && ![408,429].includes(e.status)) {
+            setData(null);
+            setPrevious([]);
+          }
+          setError(e);
         }
       });
     return () => c.abort();
   }, [endpoint, version, tick]);
   useEffect(() => {
     if (m?.version.analysis !== 'running') return;
-    const id = window.setTimeout(() => setTick((n) => n + 1), 900);
+    const id = window.setTimeout(() => setTick((n) => n + 1), error ? 5000 : 900);
     return () => clearTimeout(id);
-  }, [m]);
+  }, [m,error]);
   useEffect(() => {
     if (!m?.canConfirm) return;
     const c = new AbortController();
@@ -400,7 +419,14 @@ export function MaterialReview({
       });
     return () => c.abort();
   }, [base, id, m]);
-  if (!m) return <p role={error ? 'alert' : 'status'}>{error || '正在读取资料…'}</p>;
+  const retry = error && <p role="alert">{error.message}{' '}<button className={buttonClass} onClick={() => setTick(n => n+1)}>重试读取资料</button></p>;
+  if (!m) return retry || <p role="status">正在读取资料…</p>;
+  const selectVersion = async (next: string) => {
+    if (next === m.version.id || !(await mayLeaveDetail(drafts))) return;
+    setData(null);
+    setError(null);
+    setVersion(next);
+  };
   const path = endpoint + '/versions/' + m.version.id;
   const download = () => {
     const url = URL.createObjectURL(new Blob([m.raw], { type: 'application/octet-stream' }));
@@ -414,6 +440,7 @@ export function MaterialReview({
   const references = m.usedBy.filter((ref) => ref.type !== 'work_order' || !ref.actionFindingId);
   return (
     <section aria-label="资料详情" className="space-y-4 rounded-xl border border-line bg-white p-5 text-sm">
+      {retry}
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold">{m.source.title}</h2>
@@ -426,12 +453,7 @@ export function MaterialReview({
           <select
             className={fieldClass}
             value={m.version.id}
-            onChange={async (e) => {
-              const next = e.target.value;
-              if (!(await mayLeaveDetail(drafts))) return;
-              setData(null);
-              setVersion(next);
-            }}
+            onChange={(e) => void selectVersion(e.target.value)}
           >
             {m.versions.map((v) => (
               <option key={v.id} value={v.id}>
@@ -495,11 +517,8 @@ export function MaterialReview({
                 <VersionUpload
                   base={endpoint}
                   m={m}
-                  done={(v) => {
-                    setData(null);
-                    setVersion(v);
-                    refresh();
-                  }}
+                  refresh={refresh}
+                  selectVersion={selectVersion}
                 />
               )}
             </>

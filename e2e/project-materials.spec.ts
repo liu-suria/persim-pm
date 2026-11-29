@@ -203,3 +203,71 @@ test('引用反馈和自行收录的原文、来源和外发授权彼此独立',
   await form.getByRole('button',{name:'保存原件'}).click();
   await expect(page.getByRole('region',{name:'资料详情'})).toContainText('自行采集的记录');
 });
+
+test('追加版本只保存提交时的原文，等待响应时的修改和候选留在原版本',async({page,request})=>{
+  const p=(await (await request.post('/api/projects',{data:{name:'版本回执',slug:'material-save-'+Date.now()}})).json()).id;
+  const base='/api/projects/'+p+'/materials';
+  const source=(await (await request.post(base,{data:{title:'交接资料',raw:'原版原文',kind:'research',visibility:'private'}})).json()).id;
+  await page.goto('/?project='+p+'&tab=materials');
+  await page.getByRole('button',{name:/交接资料/}).click();
+  const detail=page.getByRole('region',{name:'资料详情'});
+  await detail.getByText('追加来源版本').click();
+  const raw=detail.getByLabel('新版本原文');
+  await raw.fill('已提交的第二版');
+  let release!:()=>void;
+  const gate=new Promise<void>(r=>{release=r;});
+  await page.route('**'+base+'/'+source+'/versions',async route=>{
+    const response=await route.fetch();
+    await gate;
+    await route.fulfill({response});
+  });
+  await detail.getByRole('button',{name:'保存新版本'}).click();
+  await expect(detail.getByRole('button',{name:'正在保存新版本…'})).toBeDisabled();
+  await raw.fill('保存期间补写的下一版');
+  await detail.getByText('手工整理或计算候选').click();
+  await detail.getByLabel('候选结论').fill('原版的判断');
+  release();
+  await expect(detail.getByRole('button',{name:'查看已保存版本'})).toBeVisible();
+  await expect(detail.getByLabel('来源版本').locator('option')).toHaveCount(2);
+  await expect(raw).toHaveValue('保存期间补写的下一版');
+  await expect(detail.getByLabel('候选结论')).toHaveValue('原版的判断');
+  await detail.getByRole('button',{name:'查看已保存版本'}).click();
+  await page.getByRole('alertdialog').getByRole('button',{name:'继续编辑'}).click();
+  await expect(raw).toHaveValue('保存期间补写的下一版');
+  const actual=(await (await request.get(base+'/'+source)).json());
+  expect(actual.raw).toBe('已提交的第二版');
+});
+
+test('AI 轮询 503 后可重读并保留草稿，撤销读取后会立即清除详情',async({page,request})=>{
+  const p=(await (await request.post('/api/projects',{data:{name:'轮询恢复',slug:'material-retry-'+Date.now()}})).json()).id;
+  const base='/api/projects/'+p+'/materials';
+  const source=(await (await request.post(base,{data:{title:'样本研究',raw:'受限原始数据',kind:'research',visibility:'private'}})).json()).id;
+  let state:'running'|'unavailable'|'denied'='running';
+  await page.route(url=>url.pathname===base+'/'+source,async route=>{
+    if(state!=='running') {
+      await route.fulfill({status:state==='denied'?403:503,json:{error:state==='denied'?'权限撤销':'轮询暂不可用'}});
+      return;
+    }
+    const response=await route.fetch();
+    const data=await response.json();
+    await route.fulfill({json:{...data,version:{...data.version,analysis:'running'}}});
+  });
+  await page.goto('/?project='+p+'&tab=materials');
+  await page.getByRole('button',{name:/样本研究/}).click();
+  const detail=page.getByRole('region',{name:'资料详情'});
+  await detail.getByText('手工整理或计算候选').click();
+  const input=detail.getByLabel('候选结论');
+  await input.fill('待保存观点');
+  state='unavailable';
+  await expect(detail.getByRole('alert')).toContainText('轮询暂不可用');
+  await expect(input).toHaveValue('待保存观点');
+  await input.fill('停机期间补充的观点');
+  state='running';
+  await detail.getByRole('button',{name:'重试读取资料'}).click();
+  await expect(detail.getByRole('alert')).toHaveCount(0);
+  await expect(input).toHaveValue('停机期间补充的观点');
+  state='denied';
+  await expect(page.getByRole('alert')).toContainText('权限撤销');
+  await expect(detail).toHaveCount(0);
+  await expect(page.getByText('受限原始数据',{exact:true})).toHaveCount(0);
+});
