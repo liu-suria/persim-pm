@@ -102,6 +102,7 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   // Shared templates contain no project ownership column.
   { id: 'global-template-write', methods: ['POST', 'PATCH', 'PUT', 'DELETE'], pattern: /^\/api\/(?:prompts|prototype-templates)(?:\/[^/]+)?$/, review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'share-management', methods: ANY, pattern: proj('guest-links'), review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
+  { id: 'project-intake-capture', methods: ['POST'], pattern: proj('intake'), review: false, auth: 'workbench', projectFrom:'param', workbenchRoles: ['admin','pm','designer','dev','reviewer'] },
   { id: 'workbench-collaboration', methods: ['POST', 'PATCH', 'DELETE'], pattern: /^\/api\/(?:annotations(?:\/(?!to-work-order$)[^/]+(?:\/comments)?)?|work-orders\/[^/]+\/comments|notifications\/(?:read-all|[^/]+\/read))$/, review: false, auth: 'workbench', workbenchRoles: ['admin', 'pm', 'designer', 'dev', 'reviewer'] },
   { id: 'dev-collaboration', methods: ['POST', 'PATCH'], pattern: /^\/api\/(?:projects\/[^/]+\/dev-issues|dev-issues\/[^/]+|contracts\/[^/]+\/ack)$/, review: false, auth: 'workbench', workbenchRoles: CONTRACT_EDITORS },
   { id: 'designer-draft', methods: ['PUT'], pattern: /^\/api\/drafts\/page_html\/[^/]+$/, review: false, auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },

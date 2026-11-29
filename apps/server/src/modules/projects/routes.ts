@@ -1,3 +1,4 @@
+import { registerIntake } from '../intake/routes.js';
 import { canonicalTimeZone, DEFAULT_PROJECT_TIME_ZONE } from './time-zone.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -181,6 +182,7 @@ function purgeProject(
 }
 
 export async function registerProjectRoutes(app: FastifyInstance): Promise<void> {
+  registerIntake(app);
   // Match the router's URL parsing exactly. Connection-local triggers protect every writer
   // on the production connection without requiring a custom SQL function in backup tools.
   app.db.function('suria_domain_host', { deterministic: true }, raw => normalizeHostname(raw == null ? null : String(raw)));

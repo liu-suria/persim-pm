@@ -1,3 +1,4 @@
+import { ProjectIntake } from '../components/ProjectIntake';
 import { getPrdScoreMeta } from '../lib/prd-score';
 import { plainTextPreview } from '@persim/shared';
 import { useEffect, useMemo, useState } from 'react';
@@ -413,6 +414,7 @@ export function ProjectOverviewPage({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         {/* Left 8 Cols: Decision Inbox + Recent Active Requirements */}
         <div className="xl:col-span-8 space-y-4 min-w-0">
+          <ProjectIntake key={project.id} projectId={project.id}/>
           <ProjectCharterCard projectId={project.id} onNotify={onNotify} />
           <TodosInboxCard
             projectId={project.id}

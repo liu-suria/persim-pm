@@ -1,6 +1,7 @@
 import { CriterionReviewPanel } from './CriterionReviewPanel';
 import { OwnerDecisionPanel, parseOwnerReceipt } from './OwnerDecisionPanel';
 import type { OwnerDecision } from '@persim/shared';
+import { IntakeSources } from '../../components/ProjectIntake';
 import { StepExecutionPanel } from './StepDelegation';
 import { ResearchDecision } from './ResearchDecision';
 import { WorkOrderReplayReceipts } from './WorkOrderReplayReceipts';
@@ -437,6 +438,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
 
       <OwnerDecisionPanel key={selectedOrder.id + ':' + decisionTick} orderId={selectedOrder.id}
         onPending={setPendingQuestions} onChange={()=>void loadData()}/>
+      <IntakeSources projectId={project.id} kind="work_order" target={selectedOrder.id}/>
       <StepExecutionPanel key={selectedOrder.id} order={selectedOrder} projectSlug={project.slug} refresh={()=>void loadData()}/>
       {/* Multi-Model Collaboration Governance Strip */}
       {!standalone && <WorkOrderGovernanceStrip

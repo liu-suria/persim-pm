@@ -1623,6 +1623,17 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         revision INTEGER NOT NULL, evidence_json TEXT NOT NULL, PRIMARY KEY(requirement_id,revision)
       )`);
     }
+  },
+  {
+    version: '202612_project_intake',
+    apply(db) {
+      db.exec(`CREATE TABLE IF NOT EXISTS project_intake (
+        id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        owner TEXT NOT NULL, source TEXT NOT NULL, quote TEXT NOT NULL, created_at TEXT NOT NULL,
+        kind TEXT, target TEXT, audience TEXT, action TEXT, UNIQUE(project_id,owner,source,quote)
+      );
+      CREATE INDEX IF NOT EXISTS project_intake_target ON project_intake(project_id,kind,target);`);
+    }
   }
 ];
 

@@ -1,4 +1,5 @@
 import { decisionsForOrder, decisionText } from '../work-orders/owner-decisions.js';
+import { agentSources } from '../intake/service.js';
 import { workOrderReferenceText } from './work-order-references.js';
 import { deliveryRuleScene } from '@persim/shared';
 import { TASK_RULE_SCENES, resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
@@ -427,6 +428,7 @@ export function assembleWorkOrderBrief(
   const contract = [
     '# 工单执行简报',
     !options?.omitOwnerAnswers && decisionText(decisionsForOrder(db,wo.id,options?.access ?? {})),
+    ...agentSources(db,wo,options?.access).map(row=>'来源原话 '+row.id+' · '+untrustedMaterial(row.source)+' · '+untrustedMaterial(row.quote)),
     delegates.length > 0 && '步骤委派 · ' + delegates.map(d=>(pipeline.tasks.find(t=>t.id===d.task_id)?.name || '整单默认')+' · '+untrustedMaterial(String(d.agent))).join('；'),
     '执行时读取 get_work_order_relay.executionInstruction.nextAction；并行执行指定步骤时读取 stepExecutions 中对应步骤的 instruction。离线执行使用交接时附带的当前指令。',
     `当前产品阶段 · ${TASK_RULE_SCENES[selectedRules.stage]}`,

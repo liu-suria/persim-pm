@@ -1,5 +1,6 @@
 import { registerDecisionRoutes } from './decision-routes.js';
 import { assertNoPendingDecision } from './owner-decisions.js';
+import { bind as bindIntake, context as intakeContext, intake } from '../intake/service.js';
 import { registerExecutionRoutes } from './execution-routes.js';
 import { checkExecutionWrite, ensureStepsClosed, initialDelegation } from './step-executions.js';
 import type { StepDelegation } from '@persim/shared';
@@ -130,6 +131,7 @@ export async function registerWorkOrderRoutes(
       goal?: string;
       requirementId?: string | null;
       delegation?: StepDelegation;
+      intakeId?: string;
       outcomeRevision?: number;
       requirementMode?: 'existing' | 'new' | 'revise' | 'none';
       newRequirement?: {
@@ -206,6 +208,19 @@ export async function registerWorkOrderRoutes(
       }
     }
     const access = orderAccess(app.db, request, project.id);
+    const voiceContext=body.intakeId!==undefined ? intakeContext(app.db,request,project.id) : null;
+    if(voiceContext) {
+      const voice=intake(app.db,body.intakeId,voiceContext);
+      if(!voiceContext.manage)throw new CommandError('创建调查需要项目管理权限',403);
+      if(workflowType!=='research' || body.outcomeRevision!==undefined || body.newRequirement)throw new CommandError('请选择调查工单',400);
+      if(voice.kind) {
+        if(voice.action!=='investigate' || !voice.target)throw new CommandError('原话已补充到其他目标',409);
+        const existing=readOrder(app.db,voice.target);
+        assertOrderAccess(app.db,existing,access);
+        if(existing.goal!==goal || (existing.requirement_id ?? null)!==(body.requirementId ?? null))throw new CommandError('这条原话已创建调查，请刷新核对',409);
+        return {workOrder:mapOrderForReader(existing,access)};
+      }
+    }
     const fromOutcome = body.outcomeRevision !== undefined;
     if (fromOutcome) {
       if (body.newRequirement || (body.requirementMode && body.requirementMode !== 'existing')) throw new CommandError('后续工单须绑定原有需求', 400);
@@ -302,7 +317,7 @@ export async function registerWorkOrderRoutes(
 
     assertPrimaryTargets(app.db, project.id, resolvedRequirementId, body.pageId ?? null);
     const pipeline = buildDefaultPipeline('open', workflowType);
-    selectDeliveryKind(pipeline, proposeWorkOrderDelivery(goal || title, workflowType));
+    selectDeliveryKind(pipeline, voiceContext ? 'research' : proposeWorkOrderDelivery(goal || title, workflowType));
     if (resolvedRequirementId && pipeline.scopeConfirmed) pipeline.pageBaseline = scopePageBaseline(app.db, project.id, resolvedRequirementId);
     if (goal) {
       pipeline.scope.goal = goal;
@@ -351,6 +366,7 @@ export async function registerWorkOrderRoutes(
         ts
       );
 
+    if (voiceContext) bindIntake(app.db,voiceContext,body.intakeId,'work_order',id,'investigate');
     if (fromOutcome) {
       app.db.prepare('INSERT INTO requirement_outcome_followups(requirement_id,outcome_revision,work_order_id,action) VALUES (?,?,?,?)')
         .run(resolvedRequirementId, body.outcomeRevision!, id, goal);

@@ -1,4 +1,5 @@
 import { decisionsForOrder, decisionText, signedAnswerIds } from '../work-orders/owner-decisions.js';
+import { agentSources } from '../intake/service.js';
 import type { BriefLayout } from './brief-rule-sections.js';
 import { workOrderReferenceText, type ReferencePart } from './work-order-references.js';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -32,6 +33,7 @@ function basis(db: DatabaseSync, wo: WorkOrderRow, executionScene?: TaskRuleScen
   function capture({ key, label, text, prd }: ReferencePart) {
     sources.push({ key, label, digest: sha256(text), preview: text.replace(/\s+/g, ' ').slice(0, 120), prd });
   }
+  for(const row of agentSources(db,wo)) capture({key:'voice/'+row.id,label:'来源原话',text:sha256(row.source+'\n'+row.quote),prd:false});
   workOrderReferenceText(db, wo, undefined, pipeline.deliveryKind !== 'product', '', capture);
   if (pipeline.deliveryKind === 'product' && wo.requirement_id) {
     const row = db.prepare('SELECT title,summary,confirmed_version FROM requirements WHERE project_id=? AND id=?').get(wo.project_id, wo.requirement_id);
