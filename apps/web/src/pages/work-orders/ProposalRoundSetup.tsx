@@ -7,20 +7,24 @@ export type NewProposalRound = { question: string; invites: ProposalInviteInput[
 
 export function ProposalRoundSetup({
   initialQuestion,
+  initialInvites,
   busy,
   onOpen,
   onCancel,
 }: {
   initialQuestion: string;
+  initialInvites?: ProposalInviteInput[];
   busy: boolean;
   onOpen: (round: NewProposalRound) => Promise<boolean>;
   onCancel?: () => void;
 }) {
   const [question, setQuestion] = useState(initialQuestion);
-  const [invites, setInvites] = useState<ProposalInviteInput[]>([
-    { name: '', angle: '' },
-    { name: '', angle: '' },
-  ]);
+  const [invites, setInvites] = useState<ProposalInviteInput[]>(
+    initialInvites ?? [
+      { name: '', angle: '' },
+      { name: '', angle: '' },
+    ],
+  );
   const [deadline, setDeadline] = useState('');
   function edit(i: number, field: keyof ProposalInviteInput, value: string) {
     setInvites((prev) => prev.map((item, n) => (n === i ? { ...item, [field]: value } : item)));
@@ -67,7 +71,7 @@ export function ProposalRoundSetup({
                 placeholder={i === 0 ? '例如，门店现场操作' : '例如，异常处理与核验'}
               />
             </label>
-            {invites.length > 2 && (
+            {invites.length > 1 && (
               <button
                 type="button"
                 className="justify-self-start text-xs underline"
@@ -79,7 +83,9 @@ export function ProposalRoundSetup({
           </fieldset>
         ))}
       </div>
-      <Button onClick={() => setInvites((prev) => [...prev, { name: '', angle: '' }])}>添加受邀人</Button>
+      <Button disabled={invites.length >= 40} onClick={() => setInvites((prev) => [...prev, { name: '', angle: '' }])}>
+        添加受邀人
+      </Button>
       <label className="block text-xs">
         交稿截止时间（选填，本地时间）
         <input
@@ -91,7 +97,11 @@ export function ProposalRoundSetup({
       </label>
       <div className="flex gap-2">
         {onCancel && <Button onClick={onCancel}>取消改题</Button>}
-        <Button type="submit" variant="primary" disabled={busy || !question.trim() || invites.some((i) => !i.name.trim())}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={busy || !question.trim() || invites.some((i) => !i.name.trim())}
+        >
           发起独立竞稿
         </Button>
       </div>

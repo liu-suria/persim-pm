@@ -33,14 +33,22 @@ test('负责人在确认范围中邀请独立竞稿，按来源签发并返回�
     await card.getByRole('button', { name: /复制.*独立简报/ }).click();
     const copied = dialog.getByRole('textbox', { name: '完整独立简报' });
     await expect(copied).toHaveValue(new RegExp(model));
+    await expect(copied).toHaveValue(new RegExp('"expectedRevision": ' + (messageId === 'revision-message' ? 1 : 0)));
     const text = await copied.inputValue(),
       marker = '需求竞稿回执\n';
     const receipt = JSON.parse(text.slice(text.lastIndexOf(marker) + marker.length));
-    receipt.messageId = messageId;
+    receipt.messageId = order.id + "-" + messageId;
     receipt.draft = {
       model,
       points: [
-        { topic: '签收凭证', condition, proposal, basis: '门店访谈记录', assumption: false, acceptance: '在现场样本复核' },
+        {
+          topic: '签收凭证',
+          condition,
+          proposal,
+          basis: '门店访谈记录',
+          assumption: false,
+          acceptance: '在现场样本复核',
+        },
       ],
     };
     await card.getByRole('button', { name: '粘贴此人的离线回执' }).click();
@@ -75,4 +83,46 @@ test('负责人在确认范围中邀请独立竞稿，按来源签发并返回�
   await review.getByLabel('负责人签发确认').fill('确认将两项验收条件写入本需求');
   await review.getByRole('button', { name: '签发并返回需求' }).click();
   await expect(page).toHaveURL(new RegExp('req=' + req.id));
+});
+
+test('改题保留原轮，负责人说明原因后可回到常规范围确认', async ({ page, request }) => {
+  const project = (await (await request.get('/api/projects')).json()).projects.find(
+    (p: { slug: string }) => p.slug === 'persim-demo',
+  );
+  const base = '/api/projects/' + project.id;
+  const req = await (await request.post(base + '/requirements', { data: { title: '竞稿退出 ' + Date.now() } })).json();
+  const { workOrder } = await (
+    await request.post(base + '/work-orders', { data: { goal: '制作收银终端页面', requirementId: req.id } })
+  ).json();
+  const path = '/api/work-orders/' + workOrder.id + '/proposals';
+  const opened = await request.post(path, {
+    data: { action: 'open', question: '如何签收？', invites: [{ name: '门店', angle: '收银' }] },
+  });
+  expect(opened.ok(), await opened.text()).toBeTruthy();
+  await page.goto('/?project=persim-demo&tab=work-orders&wo=' + workOrder.id);
+  await page.getByRole('button', { name: '确认范围并进入制作', exact: true }).first().click();
+  const scope = page.getByRole('dialog', { name: '确认本单交付范围' });
+  await scope.getByRole('button', { name: '多人独立竞稿' }).click();
+  const dialog = page.getByRole('dialog', { name: '需求确认竞稿' });
+  await dialog.getByRole('button', { name: '改题另开一轮' }).click();
+  await expect(dialog.getByLabel('受邀人名称')).toHaveValue('门店');
+  await dialog.getByLabel('共同问题').fill('如何在月底签收？');
+  await dialog.getByRole('button', { name: '发起独立竞稿' }).click();
+  await expect(dialog.getByLabel('竞稿轮次').locator('option')).toHaveCount(2);
+  await dialog.getByRole('button', { name: '结束竞稿，返回常规确认' }).click();
+  const end = dialog.getByRole('button', { name: '确认结束本轮' });
+  await expect(end).toBeDisabled();
+  await dialog.getByLabel('结束原因').fill('该门店已有签收规范，可由负责人直接确认');
+  await end.click();
+  await expect(scope).toBeVisible();
+  await scope.getByLabel('验收条件').fill('月底签收保留门店凭据');
+  await scope.getByRole('button', { name: '确认并开始执行' }).click();
+  await expect(scope).toHaveCount(0);
+  const { rounds } = await (await request.get(path)).json();
+  expect(rounds).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ status: 'closed', closeReason: '该门店已有签收规范，可由负责人直接确认' }),
+      expect.objectContaining({ status: 'superseded', question: '如何签收？' }),
+    ]),
+  );
 });

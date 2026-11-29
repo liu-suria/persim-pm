@@ -17,7 +17,7 @@ import { copyText } from '../../lib/clipboard';
 import { ProposalReviewEditor, sourceKey, type SourceCard } from './ProposalReviewEditor';
 import { ProposalRoundSetup, proposalField } from './ProposalRoundSetup';
 
-const statusLabel = { open: '征稿中', signed: '已签发', superseded: '已改题' };
+const statusLabel = { open: '征稿中', signed: '已签发', superseded: '已改题', closed: '已结束' };
 const localTime = (s: string) => new Date(s).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short' });
 type Tab = 'manuscripts' | 'review';
 function DraftHistory({ invite, deadline, closed }: { invite: ProposalInvite; deadline: string; closed: boolean }) {
@@ -63,12 +63,14 @@ export function ProposalWorkspaceDialog({
   editable,
   onClose,
   onSigned,
+  onEnded,
 }: {
   orderId: string;
   goal: string;
   editable: boolean;
   onClose: () => void;
   onSigned: () => void;
+  onEnded: () => void;
 }) {
   const path = '/api/work-orders/' + encodeURIComponent(orderId) + '/proposals';
   const dialog = useRef<HTMLDialogElement>(null);
@@ -78,6 +80,9 @@ export function ProposalWorkspaceDialog({
     [review, setReview] = useState<ProposalReviewView | null>(null);
   const [tokens, setTokens] = useState<Record<string, string>>({}),
     [copied, setCopied] = useState('');
+  const [ending, setEnding] = useState(false),
+    [closeReason, setCloseReason] = useState('');
+  const [now, setNow] = useState(Date.now());
   const [denied, setDenied] = useState(false);
   const [message, setMessage] = useState(''),
     [error, setError] = useState(''),
@@ -96,7 +101,20 @@ export function ProposalWorkspaceDialog({
     [decisions, setDecisions] = useState<DecisionWorkspace['decisions']>([]);
   const round = workspace?.rounds.find((r) => r.id === selected);
   const active = round?.status === 'open' && editable;
-  const send = <T,>(body: Record<string, unknown>) => requestJson<T>(path, { method: 'POST', body: JSON.stringify(body) });
+  const cutoff = round?.deadline ? Date.parse(round.deadline) : null;
+  const accepting = active && (cutoff === null || now < cutoff);
+  useEffect(() => {
+    let timer: number | undefined;
+    function tick() {
+      const time = Date.now();
+      setNow(time);
+      if (cutoff !== null && time < cutoff) timer = window.setTimeout(tick, Math.min(cutoff - time + 1, 86400000));
+    }
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [cutoff]);
+  const send = <T,>(body: Record<string, unknown>) =>
+    requestJson<T>(path, { method: 'POST', body: JSON.stringify(body) });
   function remember(v: ProposalInvitationTokens) {
     setTokens((prev) => ({ ...prev, ...Object.fromEntries(v.invitations.map((i) => [i.inviteId, i.inviteToken])) }));
   }
@@ -179,6 +197,8 @@ export function ProposalWorkspaceDialog({
     }
   }
   function resetInputs() {
+    setEnding(false);
+    setCloseReason('');
     setRetopic(false);
     setInviteOpen(false);
     setName('');
@@ -200,6 +220,11 @@ export function ProposalWorkspaceDialog({
     setTab('manuscripts');
   }
   function challenge(text: string) {
+    if (!accepting) {
+      setRetopic(true);
+      setTab('manuscripts');
+      return;
+    }
     setInviteOpen(true);
     setAngle('复核争点：' + text);
     setName('');
@@ -275,6 +300,7 @@ export function ProposalWorkspaceDialog({
               <ProposalRoundSetup
                 key={round?.id || 'new'}
                 initialQuestion={round?.question || goal}
+                initialInvites={retopic ? round?.invites.map((i) => ({ name: i.name, angle: i.angle })) : undefined}
                 busy={busy}
                 onCancel={retopic ? () => setRetopic(false) : undefined}
                 onOpen={(payload) =>
@@ -303,6 +329,10 @@ export function ProposalWorkspaceDialog({
                   {round.invites.length}
                   {round.deadline && ' · 截止 ' + localTime(round.deadline)}
                 </p>
+                {round.closeReason && <p className="mt-2 text-sm">结束原因　{round.closeReason}</p>}
+                {active && !accepting && (
+                  <p className="mt-2 text-sm">本轮已截稿。迟交可在新一轮重新邀请；现有稿件仍可对照签发。</p>
+                )}
                 <details className="mt-2 text-xs">
                   <summary>本轮冻结的共同简报</summary>
                   <pre className="mt-2 whitespace-pre-wrap break-words">{round.brief}</pre>
@@ -342,7 +372,9 @@ export function ProposalWorkspaceDialog({
                     void run(async () => {
                       await refresh(selected);
                       if (tab === 'review')
-                        setReview(await requestJson<ProposalReviewView>(path + '?roundId=' + encodeURIComponent(selected)));
+                        setReview(
+                          await requestJson<ProposalReviewView>(path + '?roundId=' + encodeURIComponent(selected)),
+                        );
                     })
                   }
                 >
@@ -393,7 +425,7 @@ export function ProposalWorkspaceDialog({
                     <section key={inv.id} className="space-y-2 rounded-lg border border-line p-3">
                       <h3 className="font-semibold">{inv.name}</h3>
                       <p className="text-sm">{inv.angle}</p>
-                      {active && (
+                      {accepting && (
                         <div className="flex flex-wrap gap-2">
                           <Button size="xs" disabled={busy} onClick={() => void run(() => preview(inv.id))}>
                             {tokens[inv.id] ? '复制完整独立简报' : '复制离线独立简报'}
@@ -415,7 +447,7 @@ export function ProposalWorkspaceDialog({
                           </Button>
                         </div>
                       )}
-                      {active && renew === inv.id && (
+                      {accepting && renew === inv.id && (
                         <div className="rounded bg-amber-50 p-2 text-xs">
                           更新后旧邀请凭据失效。
                           <Button
@@ -441,7 +473,7 @@ export function ProposalWorkspaceDialog({
                           </Button>
                         </div>
                       )}
-                      {active && recipient === inv.id && (
+                      {accepting && recipient === inv.id && (
                         <form
                           className="space-y-2"
                           onSubmit={(e) => {
@@ -483,12 +515,48 @@ export function ProposalWorkspaceDialog({
                   )}
                   {active && (
                     <div className="flex flex-wrap gap-2">
-                      <Button onClick={() => setInviteOpen(true)}>补邀参与者</Button>
+                      <Button disabled={!accepting} onClick={() => setInviteOpen(true)}>
+                        补邀参与者
+                      </Button>
                       <Button onClick={() => setClarify(true)}>向全员同步澄清</Button>
                       <Button onClick={() => setRetopic(true)}>改题另开一轮</Button>
+                      <Button onClick={() => setEnding(true)}>结束竞稿，返回常规确认</Button>
                     </div>
                   )}
-                  {active && inviteOpen && (
+                  {active && ending && (
+                    <form
+                      className="space-y-2 rounded border border-amber-200 p-3"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void run(async () => {
+                          await send({
+                            action: 'close',
+                            roundId: round.id,
+                            expectedRevision: round.revision,
+                            reason: closeReason.trim(),
+                          });
+                          onEnded();
+                        });
+                      }}
+                    >
+                      <label className="block text-xs">
+                        结束原因
+                        <textarea
+                          className={proposalField}
+                          required
+                          maxLength={2000}
+                          value={closeReason}
+                          onChange={(e) => setCloseReason(e.target.value)}
+                        />
+                      </label>
+                      <p className="text-xs">已交稿件将归档。返回常规确认后，由负责人填写范围与验收条件。</p>
+                      <Button type="submit" disabled={busy || !closeReason.trim()}>
+                        确认结束本轮
+                      </Button>
+                      <Button onClick={() => setEnding(false)}>继续竞稿</Button>
+                    </form>
+                  )}
+                  {accepting && inviteOpen && (
                     <form
                       className="space-y-2"
                       onSubmit={(e) => {
@@ -510,7 +578,12 @@ export function ProposalWorkspaceDialog({
                     >
                       <label className="block text-xs">
                         补邀人名称
-                        <input className={proposalField} value={name} required onChange={(e) => setName(e.target.value)} />
+                        <input
+                          className={proposalField}
+                          value={name}
+                          required
+                          onChange={(e) => setName(e.target.value)}
+                        />
                       </label>
                       <label className="block text-xs">
                         补邀角度或待复核争点

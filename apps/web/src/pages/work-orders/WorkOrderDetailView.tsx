@@ -469,6 +469,11 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
       {canManageProposals && !standalone && selectedOrder.requirementId && <div className="px-4"><Button size="xs" onClick={()=>setProposalsFor(selectedOrder.id)}>需求确认竞稿记录</Button></div>}
       {canManageProposals && proposalsFor===selectedOrder.id && selectedOrder.requirementId && <ProposalWorkspaceDialog key={selectedOrder.id} orderId={selectedOrder.id}
         goal={selectedOrder.goal} editable={!pipeline.scopeConfirmed && !isFinal && !isReviewable} onClose={()=>setProposalsFor(null)}
+        onEnded={() => {
+          setProposalsFor(null);
+          setScopeEditorFor(selectedOrder.id);
+          void loadData();
+        }}
         onSigned={()=>{setProposalsFor(null);void loadData();onOpenRequirementWorkspace?.(selectedOrder.requirementId!);}}/>}
       {scopeEditorFor === selectedOrder.id && <WorkOrderScopeDialog kind={deliveryKind} fixed={['quick_fix', 'project_tidy'].includes(pipeline.lane)}
         onProposals={canManageProposals && selectedOrder.requirementId && !pipeline.scopeConfirmed ? ()=>{setScopeEditorFor(null);setProposalsFor(selectedOrder.id);} : undefined}
