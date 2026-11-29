@@ -1,6 +1,7 @@
 import { deliveryRuleScene } from '@persim/shared';
 import { TASK_RULE_SCENES, resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
-import { readProjectRules, coveredByGuard, projectGuardHints } from '../knowledge/task-rules.js';
+import { renderBriefLayout, type BriefLayout, type BriefSection } from './brief-rule-sections.js';
+import { readProjectRules, coveredByGuard } from '../knowledge/task-rules.js';
 import { listProjectSpecs } from '../../db/project-specs.js';
 import { workbenchStandardsForAgents } from '../workbench-standards/standards.js';
 import { untrustedMaterial, untrustedPolicy } from './untrusted.js';
@@ -270,7 +271,7 @@ export function selectContextKnowledgeRules(
 export function assembleWorkOrderBrief(
   db: DatabaseSync,
   workOrderId: string,
-  options?: { origin?: string; dialect?: ModelPersonaDialect; access?: AgentContentScope }
+  options?: { origin?: string; dialect?: ModelPersonaDialect; access?: AgentContentScope; captureLayout?: (layout: BriefLayout) => void }
 ): AssembledWorkOrderBrief | null {
   const wo = db
     .prepare('SELECT * FROM work_orders WHERE id = ?')
@@ -438,17 +439,19 @@ export function assembleWorkOrderBrief(
     const relayPrompt = [untrustedPolicy, contract, standaloneGuidance(pipeline),
       `MCP: ${origin}/mcp · get_work_order_relay(workOrderId="${wo.id}")`,
       '范围确认用 confirm_work_order_scope 记录负责人原话，提交后凭本次报告 revision 验收。'].join('\n');
-    const fullBrief = [relayPrompt, untrustedMaterial(wo.title),
+    const facts = [relayPrompt, untrustedMaterial(wo.title),
       options?.access?.canViewPrd !== false && wo.brief && untrustedMaterial(wo.brief),
-      pipeline.deliveryReport && untrustedMaterial(JSON.stringify(pipeline.deliveryReport)),
-      ...selectedRules.offlineRules.map(rule => `- **${rule.title}** (${rule.id})\n${rule.content}`)].filter(Boolean).join('\n\n');
+      pipeline.deliveryReport && untrustedMaterial(JSON.stringify(pipeline.deliveryReport))].filter((part): part is string => typeof part === 'string' && !!part);
+    const layout: BriefLayout = { sections: [...facts, { slot: 'guards' }, { slot: 'rules' }], stage: selectedRules.stage, standalone: true };
+    options?.captureLayout?.(layout);
+    const fullBrief = renderBriefLayout(db, wo.project_id, layout, selectedRules);
     return { workOrderId: wo.id, projectId: wo.project_id, fullBrief, relayPrompt, brief: relayPrompt,
       metadata: { matchedPromptSlugs: [], specCount: 0, endpointCount: 0, ruleCount: selectedRules.totalEnabledCount,
         openAnnotationCount: openAnnotations.length, hasPrdDraft: false, prdConfirmedVersion: 0,
         currentPhase: pipeline.phase, currentPhaseLabel: progress.currentPhaseLabel, currentTaskName: progress.currentTaskName,
         nextActionLabel: progress.nextActionLabel, dialect: options?.dialect } };
   }
-  const sections: string[] = [untrustedPolicy, contract, editDraftGuidance, '范围确认工具 confirm_work_order_scope 的 ownerConfirmation 须转录负责人明确同意制作的答复。'];
+  const sections: BriefSection[] = [untrustedPolicy, contract, editDraftGuidance, '范围确认工具 confirm_work_order_scope 的 ownerConfirmation 须转录负责人明确同意制作的答复。'];
 
   const woExt = wo as WorkOrderRow & {
     model_persona?: string;
@@ -478,12 +481,7 @@ export function assembleWorkOrderBrief(
   const siblingMd = formatSiblingChecklistMarkdown(siblingChecklist);
 
   sections.push(executionHeader);
-  const guards = projectGuardHints(db, wo.project_id);
-  if (guards.length) {
-    sections.push(['## 保存与验收检查', ...guards.map(g =>
-      `- [${g.code}] ${g.title}（${g.targetType} / ${g.endpointKind} / ${g.severity}） ${g.fixHint}`
-    )].join('\n'));
-  }
+  sections.push({ slot: 'guards' });
   if (siblingMd) {
     sections.push(untrustedMaterial(siblingMd));
   }
@@ -760,14 +758,7 @@ export function assembleWorkOrderBrief(
     }
   }
 
-  if (selectedRules.totalEnabledCount > 0) {
-    const ruleLines = ['## 3. Active Knowledge Rules · 本工单适用规则'];
-    for (const rule of selectedRules.offlineRules) {
-      ruleLines.push(`- **${rule.title}** (${rule.id})\n${rule.content}`);
-    }
-    ruleLines.push(...selectedRules.guardNotes.map(title => `- ${title}`));
-    sections.push(ruleLines.join('\n'));
-  }
+  sections.push({ slot: 'rules' });
 
   if (reqRow) {
     const reqLines = [
@@ -859,7 +850,9 @@ export function assembleWorkOrderBrief(
     '从 get_work_order_relay 的 governance、knowledgeRules 和 ruleIndex 读取当前工单的执行约定、检查与适用规则。'
   ].join('\n');
 
-  const fullBrief = sections.join('\n\n---\n\n');
+  const layout: BriefLayout = { sections, stage: selectedRules.stage, standalone: false };
+  options?.captureLayout?.(layout);
+  const fullBrief = renderBriefLayout(db, wo.project_id, layout, selectedRules);
 
   return {
     workOrderId: wo.id,
