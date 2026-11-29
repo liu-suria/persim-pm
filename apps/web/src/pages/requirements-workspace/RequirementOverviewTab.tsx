@@ -1,3 +1,4 @@
+import { ObjectAudit } from '../system/ObjectAudit';
 import { MaterialReferences } from '../materials/MaterialReferences';
 import { IntakeSources } from '../../components/ProjectIntake';
 import { ResearchSources } from '../work-orders/ResearchDecision';
@@ -251,6 +252,7 @@ export function RequirementOverviewTab({
         </>
       )}
       <ResearchSources key={'research-sources-' + requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
+      <ObjectAudit projectId={requirement.projectId} entityType="requirement" entityId={requirement.id}/>
       <IntakeSources projectId={requirement.projectId} kind="requirement" target={requirement.id}/>
       <MaterialReferences key={'material-references-' + requirement.id} projectId={requirement.projectId} type="requirement" id={requirement.id}/>
       <RequirementOutcomePanel key={requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />

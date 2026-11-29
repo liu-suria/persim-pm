@@ -78,6 +78,19 @@ test('v1.0.10: Portable project bundle export & atomic ID-remapped import roundt
     assert.equal(bundle.format, 'persim-project-bundle/v1');
     assert.equal(bundle.pages.length, 1);
 
+    assert.equal(bundle.manifest.included.find((row: {label:string}) => row.label==='需求').count, 1);
+    const material = app.db.prepare(`INSERT INTO material_sources (id,project_id,owner,title,kind,origin,period,visibility)
+      VALUES (?,?,'other-user',?,'interview','','',?)`);
+    material.run('private-only',pid,'非授权原话','private');
+    const afterPrivate=(await app.inject({url:`/api/projects/${pid}/export/portable`})).json();
+    assert.deepEqual(afterPrivate.manifest,bundle.manifest);
+    assert.doesNotMatch(JSON.stringify(afterPrivate),/非授权原话|private-only/);
+    material.run('published-source',pid,'共同材料','project');
+    const afterShared=(await app.inject({url:`/api/projects/${pid}/export/portable`})).json();
+    assert.equal(afterShared.manifest.excluded.find((row:{label:string})=>row.label.startsWith('共享资料')).count,1);
+    assert.doesNotMatch(JSON.stringify(afterShared),/共同材料/);
+    // A v1 handoff created before manifests were introduced is still importable.
+    delete bundle.manifest;
     const impRes = await app.inject({
       method: 'POST',
       url: '/api/projects/import-portable',

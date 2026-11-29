@@ -1,3 +1,4 @@
+import { PortableExport } from './PortableExport';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -281,6 +282,7 @@ export function ProfileAndBrandTab({
 
   return (
     <div className="space-y-6">
+      <PortableExport key={project.id} projectId={project.id} slug={project.slug}/>
       {/* Project Basic Profile & Brand Form */}
       <form
         onSubmit={handleSave}

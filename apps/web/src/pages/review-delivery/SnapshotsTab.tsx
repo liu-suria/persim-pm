@@ -1,3 +1,4 @@
+import { ObjectAudit } from '../system/ObjectAudit';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
@@ -666,6 +667,7 @@ export function SnapshotsTab({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      <ObjectAudit projectId={projectId} entityType="review_snapshot" entityId={snap.id}/>
                       {snap.status !== 'candidate' && <a className="text-xs text-brand-ink underline" download
                         href={api.specPackUrl(projectId, true) + '&archivedSnapshot=' + encodeURIComponent(snap.id)}
                         aria-label={`下载 ${snap.versionLabel} 的规格包`}>下载此版规格包</a>}

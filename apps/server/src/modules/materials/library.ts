@@ -56,6 +56,10 @@ function access(reader: Reader) {
     }
   };
 }
+export function countSharedMaterialSources(db:DatabaseSync,project:string) {
+  const a = access({project});
+  return Number(db.prepare(`SELECT count(*) AS n FROM material_sources s WHERE ${a.sql} AND s.visibility!='private'`).get(a.args)!.n);
+}
 export function sources(db: DatabaseSync, reader: Reader, id?: string): MaterialSource[] {
   const a = access(reader);
   const rows = db

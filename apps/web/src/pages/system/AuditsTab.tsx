@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Activity, Loader2, RefreshCw } from 'lucide-react';
 import { api, type AuditLogItem } from '../../lib/api';
 import { formatDateTime } from './format';
@@ -11,7 +11,7 @@ const auditObjects: Record<string, string> = {
   project: '项目', dev_token: '研发令牌', review_agent_token: '个人令牌', device_credential: '设备凭据',
   endpoint: '产品端', project_member: '项目成员', member: '成员', user: '账号', workbench_user: '工作台账号',
   api_contract: '接口契约', dev_issue: '联调问题', work_order: '协作工单', annotation: '评论',
-  annotations: '评论', requirement: '需求', page: '原型页面', page_link: '页面连线',
+  annotations: '评论', requirement: '需求', requirement_prd: '需求文档', page: '原型页面', page_link: '页面连线',
   integration: '集成配置', review_snapshot: '发布快照', guest_link: '分享链接', prompt_template: '提示词模板',
   knowledge_rule: '知识规则', project_spec: '项目规范', spec: '项目规范', dictionaries: '项目字典',
   status_config: '状态配置', system_settings: '系统配置', ui_library: '界面库', review_verdict: '评审表态',
@@ -27,29 +27,39 @@ const auditVerbs: Record<string, string> = {
   domain_unbound: '解绑评审站域名', rename: '修改编码', migrate: '迁移', adopt: '采纳', dismiss: '忽略',
 };
 
-export function AuditsTab({
-  onNotify,
-}: {
-  onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
+export type AuditSearch = { projectId?: string; entityType?: string; entityId?: string };
+export function AuditsTab({object}: {
+  object?: AuditSearch;
+  onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }) {
+  const [input,setInput] = useState<AuditSearch>(object ?? {});
+  const [search,setSearch] = useState<AuditSearch>(object ?? {});
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error,setError] = useState('');
+  const [next,setNext] = useState<string|null>(null);
+  const generation = useRef(0);
 
-  const loadLogs = useCallback(async () => {
+  async function loadLogs(cursor?:string) {
+    const token = ++generation.current;
     setLoading(true);
+    setError('');
+    if (!cursor) { setLogs([]); setNext(null); }
     try {
-      const list = await api.listAuditLogs(50);
-      setLogs(list);
+      const page = await api.searchAuditLogs({...search,...(cursor ? {cursor} : {})});
+      if (token !== generation.current) return;
+      setLogs(previous => cursor ? [...previous,...page.logs] : page.logs);
+      setNext(page.nextCursor);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '加载审计日志失败', 'error');
+      if (token === generation.current) setError(err instanceof Error ? err.message : '加载审计日志失败');
     } finally {
-      setLoading(false);
+      if (token === generation.current) setLoading(false);
     }
-  }, [onNotify]);
-
+  }
   useEffect(() => {
     void loadLogs();
-  }, [loadLogs]);
+    return () => { generation.current++; };
+  }, [search]);
 
   return (
     <div className="space-y-4">
@@ -66,12 +76,20 @@ export function AuditsTab({
         </Button>
       </div>
 
-      {loading ? (
+      {!object && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {event.preventDefault();setSearch({...input});}}>
+        <label className="text-xs">对象类型<select className="block rounded border p-2" value={input.entityType ?? ''} onChange={e=>setInput({...input,entityType:e.target.value})}>
+          <option value="">全部类型</option>{Object.entries(auditObjects).map(([key,name])=><option key={key} value={key}>{name} · {key}</option>)}</select></label>
+        <label className="text-xs">对象 ID<input className="block rounded border p-2" value={input.entityId ?? ''} onChange={e=>setInput({...input,entityId:e.target.value})}/></label>
+        <label className="text-xs">项目 ID<input className="block rounded border p-2" value={input.projectId ?? ''} onChange={e=>setInput({...input,projectId:e.target.value})}/></label>
+        <Button type="submit">检索审计</Button>
+      </form>}
+      {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+      {loading && !logs.length ? (
         <div className="rounded-2xl border border-line bg-white p-10 text-center text-xs text-stone-400">
           <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-brand" />
           正在加载审计日志...
         </div>
-      ) : logs.length === 0 ? (
+      ) : error && !logs.length ? null : logs.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center space-y-2">
           <Activity className="w-8 h-8 text-stone-300 mx-auto" />
           <div className="text-xs font-semibold text-stone-700">暂无审计日志记录</div>
@@ -116,6 +134,7 @@ export function AuditsTab({
           </div>
         </div>
       )}
+      {next && <Button disabled={loading} onClick={()=>void loadLogs(next)}>加载更早记录</Button>}
     </div>
   );
 }

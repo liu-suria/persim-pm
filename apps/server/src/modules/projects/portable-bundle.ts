@@ -1,3 +1,4 @@
+import { countSharedMaterialSources } from '../materials/library.js';
 import { exportRounds, importRounds, validRoundMetadata, type RoundMetadata } from '../requirements/outcome-portable.js';
 import { resolveReviewActor } from '../review/auth.js';
 import { canonicalTimeZone, DEFAULT_PROJECT_TIME_ZONE, localDate } from './time-zone.js';
@@ -21,7 +22,7 @@ interface PortableProjectBundle {
   project: Record<string, unknown>;
   endpoints: Array<Record<string, unknown>>;
   requirements: Array<Record<string, unknown>>;
-  outcomes?: Array<Record<string, unknown>>;
+  outcomes?: Array<Record<string, unknown> & RoundMetadata>;
   pages: Array<Record<string, unknown>>;
   workingDrafts: Array<Record<string, unknown>>;
   versions: Array<Record<string, unknown>>;
@@ -47,8 +48,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
   app.get<{ Params: { id: string } }>('/api/projects/:id/export/portable', async (request, reply) => {
     const projectId = request.params.id;
     const actor = resolveReviewActor(app.db, request, projectId);
-    if (actor.allowedRequirementIds || actor.memberPermissions?.canViewPrd === false) {
-      return reply.code(403).send({ error: '完整项目导出需要全项目需求和文档读取权限' });
+    if (actor.allowedRequirementIds || actor.memberPermissions?.canViewPrd === false || actor.memberPermissions?.canDownloadPrd === false) {
+      return reply.code(403).send({ error: '完整项目导出需要全项目需求和文档下载权限' });
     }
     const project = app.db
       .prepare('SELECT id, slug, name, company, summary, brand_color, time_zone, status FROM projects WHERE id = ? AND deleted_at IS NULL')
@@ -129,7 +130,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       pages: livePages,
       workingDrafts,
       versions,
-      versionRequirements,
+      versionRequirements: versionRequirements.filter(link => liveReqIds.has(link.requirement_id)),
       charter,
       kpis,
       competitors,
@@ -138,7 +139,25 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
 
     const safeFile = `${sanitizeSlug(String(project.slug || 'project'))}.persim.json`;
     reply.header('Content-Disposition', `attachment; filename="${safeFile}"`);
-    return bundle;
+    // Count the serialized collection, not every database row matching a broad resource type.
+    const included = [
+      ['项目档案', 1], ['产品端', endpoints.length], ['需求', requirements.length], ['原型页面元数据', livePages.length],
+      ['工作正文草稿', workingDrafts.length], ['上线版本', versions.length], ['版本与需求关联', bundle.versionRequirements.length],
+      ['需求回看', bundle.outcomes?.length ?? 0],
+      ['历史回看轮次', (bundle.outcomes ?? []).reduce((n,o)=>n+(o.history?.length ?? 0),0)],
+      ['回看量化记录', (bundle.outcomes ?? []).reduce((n,o)=>n+(o.measurements?.length ?? 0),0)],
+      ['回看后续单来源引用', (bundle.outcomes ?? []).reduce((n,o)=>n+(o.sources?.length ?? 0),0)],
+      ['项目章程', Number(Boolean(charter))], ['项目指标', kpis.length],
+      ['竞品记录', competitors.length], ['状态配置项', Object.values(statusConfigs).reduce((n, list) => n + list.length, 0)],
+    ].map(([label,count]) => ({label,count}));
+    const excluded = [
+      {label:'协作工单（回看中保存的来源引用除外）', count:Number(app.db.prepare('SELECT COUNT(*) AS n FROM work_orders WHERE project_id=?').get(projectId)!.n)},
+      {label:'正式评审快照', count:Number(app.db.prepare('SELECT COUNT(*) AS n FROM review_snapshots WHERE project_id=?').get(projectId)!.n)},
+      {label:'共享资料来源（含会议资料）',count:countSharedMaterialSources(app.db,projectId)},
+      {label:'工单附件', count:Number(app.db.prepare('SELECT COUNT(*) AS n FROM work_order_attachments WHERE project_id=? AND work_order_id IS NOT NULL').get(projectId)!.n)},
+      ...['原型资源文件和规格包','私人资料、反馈原话及未绑定附件','成员账号、访问凭据','操作审计、评审批注和执行历史'].map(label => ({label,count:null})),
+    ];
+    return {...bundle, manifest:{included,excluded}};
   });
 
   app.post<{ Body: { bundle?: PortableProjectBundle; newSlug?: string; newName?: string } }>(

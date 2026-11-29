@@ -143,6 +143,12 @@ export const systemOpsApi = {
     );
   },
 
+  async searchAuditLogs(filters: {projectId?: string; entityType?: string; entityId?: string; cursor?: string}) {
+    const query = new URLSearchParams(filters);
+    const data = await requestJson<AuditLogsListResponse & {nextCursor?:string|null}>('/api/audit-logs?' + query);
+    return {logs:data.logs.map(normalizeAuditItem), nextCursor:data.nextCursor ?? null};
+  },
+
   async listAuditLogs(limit = 50): Promise<AuditLogItem[]> {
     const data = await requestJson<AuditLogsListResponse>(
       `/api/audit-logs?limit=${encodeURIComponent(String(limit))}`

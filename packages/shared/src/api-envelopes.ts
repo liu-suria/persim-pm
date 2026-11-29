@@ -784,6 +784,7 @@ export type AuditLogRecord = {
 /** GET /api/audit-logs */
 export interface AuditLogsListResponse {
   logs: AuditLogRecord[];
+  nextCursor?: string | null;
 }
 
 export const DEFAULT_SITE_SETTINGS = {
