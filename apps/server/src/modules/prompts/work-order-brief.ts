@@ -426,6 +426,8 @@ export function assembleWorkOrderBrief(
     '# 工单执行简报',
     `当前产品阶段 · ${TASK_RULE_SCENES[selectedRules.stage]}`,
     `工单目标 · ${untrustedMaterial(wo.goal || wo.title)}`,
+    scope.goal && scope.goal !== wo.goal && `已确认目标 · ${untrustedMaterial(scope.goal)}`,
+    scope.understanding && `业务理解 · ${untrustedMaterial(scope.understanding)}`,
     `当前任务 · ${progress.currentTaskName}`,
     `预期交付 · ${untrustedMaterial(scope.deliverables?.length ? scope.deliverables.join('；') : task?.deliverable || progress.nextActionLabel)}`,
     scope.inScope && `范围内 · ${untrustedMaterial(scope.inScope)}`,
@@ -657,7 +659,7 @@ export function assembleWorkOrderBrief(
     sections.push(specLines.join('\n'));
   }
 
-  const referenceText = workOrderReferenceText(db, wo, options?.access, false, '');
+  const referenceText = workOrderReferenceText(db, wo, options?.access, false, resolveWorkbenchOrigin(db, options?.origin));
   if (referenceText) sections.push(referenceText);
 
   let pageGraphContext: ReturnType<typeof getWorkOrderPageGraphContext> | null = null;

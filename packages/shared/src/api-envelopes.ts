@@ -976,7 +976,10 @@ export interface WorkOrderProgressRecord {
 
 export type WorkOrderAction = 'submit' | 'return' | 'accept' | 'reopen';
 
+export interface WorkOrderBriefVersion { id: string; number: number }
+export interface WorkOrderBriefAlignment { used: WorkOrderBriefVersion | null; current: WorkOrderBriefVersion | null; differences: string[]; details?: Array<{ label: string; before?: string; after?: string }>; historicalDetailsRestricted?: boolean }
 export interface SubmissionReceipt {
+  briefVersion?: WorkOrderBriefVersion;
   id: string;
   submittedAt: string;
   submittedBy: string;
@@ -1085,6 +1088,8 @@ export interface WorkOrderCommentResponse {
 
 /** GET /api/work-orders/:id/brief */
 export interface WorkOrderBriefResponse {
+  version?: WorkOrderBriefVersion;
+  versions?: WorkOrderBriefVersion[];
   workOrderId: string;
   projectId: string;
   relayPrompt: string;

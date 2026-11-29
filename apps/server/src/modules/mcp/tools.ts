@@ -182,6 +182,7 @@ export const PRODUCT_TOOLS = [
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
+        briefVersionId: { type: 'string', description: 'Immutable brief ID copied from this work order.' },
         mode: { type: 'string' }
       },
       required: ['workOrderId']
@@ -252,6 +253,7 @@ export const PRODUCT_TOOLS = [
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
+        briefVersionId: { type: 'string', description: 'Immutable brief ID copied from this work order.' },
         summary: { type: 'string' },
         deliveryReport: { type: 'object', properties: {
           content: { type: 'string' }, evidence: { type: 'string' }, counterEvidence: { type: 'string' },

@@ -535,6 +535,12 @@ export function initSchema(db: DatabaseSync): void {
     );
 
     -- 24. work_order_comments (discussion thread on work orders)
+    CREATE TABLE IF NOT EXISTS work_order_brief_versions (
+      id TEXT PRIMARY KEY,
+      work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
+      number INTEGER NOT NULL, basis TEXT NOT NULL, requirement_ids TEXT NOT NULL,
+      variants BLOB NOT NULL, created_at TEXT NOT NULL, UNIQUE(work_order_id,number)
+    );
     CREATE TABLE IF NOT EXISTS work_order_comments (
       id TEXT PRIMARY KEY,
       work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,

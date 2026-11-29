@@ -385,6 +385,7 @@ export interface WorkOrderAttachmentItem {
 }
 
 export interface UpdateWorkOrderPatch {
+  briefVersionId?: string;
   note?: string;
   revision?: string;
   confirmMilestones?: boolean;
@@ -839,6 +840,8 @@ export interface UpdatePromptTemplatePatch {
 }
 
 export interface WorkOrderBriefResult {
+  version?: import('@persim/shared').WorkOrderBriefVersion;
+  versions?: import('@persim/shared').WorkOrderBriefVersion[];
   brief: string;
   relayPrompt: string;
   fullBrief: string;

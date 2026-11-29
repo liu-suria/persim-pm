@@ -62,6 +62,18 @@ describe('v2.7.14 work-order guards', () => {
     tokenA = (await j('POST', `/api/projects/${A}/dev-tokens`, { label: 'A product', track: 'product' })).body.token;
   });
 
+  it('freezes the externally reachable MCP origin when the first scope confirmation arrives over HTTP', async () => {
+    const workOrder = await newOrder(A, { goal: '调查门店为什么漏单', requirementId: reqA });
+    const args = { workOrderId: workOrder.id, ownerConfirmation: '同意调查' };
+    const response = await j('POST', '/mcp', { jsonrpc: '2.0', id: 7, method: 'tools/call',
+      params: { name: 'confirm_work_order_scope', arguments: args } }, { authorization: 'Bearer ' + tokenA, host: 'workbench.example.test' });
+    assert.ok(!response.body.result?.isError && response.body.result?.content, JSON.stringify(response.body));
+    const frozen = (await j('GET', '/api/work-orders/' + workOrder.id + '/brief')).body;
+    assert.equal(frozen.version.number, 1);
+    assert.match(frozen.relayPrompt, /http:\/\/workbench\.example\.test\/mcp/);
+    assert.match(frozen.fullBrief, /http:\/\/workbench\.example\.test\/mcp/);
+  });
+
   after(async () => {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

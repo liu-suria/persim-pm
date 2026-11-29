@@ -1,7 +1,7 @@
 import { RESEARCH_DECISION_LABELS, WORK_ORDER_DELIVERY_LABELS, type WorkOrderDeliveryReport, type WorkOrderScopeRecord } from '@persim/shared';
 import { confirmMessage, promptAction } from '../../components/ui/feedback';
 import { ApiError } from '../../lib/api-types';
-import { useLayoutEffect, useRef, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { api, type WorkOrderBriefResult, type WorkOrderStatus } from '../../lib/api';
 import { STATUS_META } from './constants';
 import { type StageActionType } from './WorkOrderPipelineBar';
@@ -11,6 +11,7 @@ import type { WorkOrdersState } from './useWorkOrdersState';
 export function useWorkOrderActions(ws: WorkOrdersState) {
   // Title / goal as they were when the rescope dialog opened: only fields the user changed are sent,
   // and a change someone else made meanwhile is never silently written back.
+  const [declaration, setDeclaration] = useState({ orderId: '', versionId: '' });
   const rescopeBase = useRef<{ title: string; goal: string } | null>(null);
   const {
     project, onNotify, onProjectStatsChanged, workOrders, setWorkOrders, allPages, setActiveDetailId,
@@ -25,6 +26,9 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     openAnnotations, awaitingReviewOrders, selectedOrderReqPages,
     setRescopeRevision, rescopeRevision, setRescopePages, rescopePages,
   } = ws;
+
+  const declaredVersion = declaration.orderId === selectedOrder?.id ? declaration.versionId.trim() : '';
+  const setDeclaredVersion = (versionId: string) => setDeclaration({ orderId: selectedOrder?.id ?? '', versionId });
 
   /**
    * v2.7.14: the server refuses acceptance while annotations are open (code `open_annotations`).
@@ -49,6 +53,17 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       const scope = await api.workOrderAcceptanceScope(id);
       revisions[id] = scope.revision;
       lines.push(workOrders.find((w) => w.id === id)?.title ?? id);
+      if (scope.briefAlignment) {
+        const { used, current, differences } = scope.briefAlignment;
+        lines.push(used ? `交付使用简报 v${used.number} · 最近确认 v${current?.number ?? used.number}` : '交付未声明简报版本');
+        for (const detail of scope.briefAlignment.details ?? []) {
+          lines.push(detail.label);
+          if (detail.before) lines.push('  原简报 · ' + detail.before);
+          if (detail.after) lines.push('  当前 · ' + detail.after);
+        }
+        if (scope.briefAlignment.historicalDetailsRestricted) lines.push('原简报的参考资料超出当前授权，仅显示变更类别');
+        if (used) lines.push(differences.length ? '与当前范围的差异 · ' + differences.join('、') : '与当前范围及验收依据一致');
+      }
       for (const item of scope.targets) {
         // v2.14.x: the server's own decision (新建 vN / 复用 vN / 无草稿 / 保持版本), the same one the
         // acceptance receipt will record — never a guess made here.
@@ -283,9 +298,10 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     if (!selectedOrder) return;
     setStatusBusy(true);
     try {
-      const updated = await api.updateWorkOrder(selectedOrder.id, { status: 'awaiting_review' });
+      const updated = await api.updateWorkOrder(selectedOrder.id, { status: 'awaiting_review', briefVersionId: declaredVersion || undefined });
       setWorkOrders((prev) => prev.map((w) => (w.id === updated.id ? { ...w, ...updated } : w)));
       onProjectStatsChanged();
+      setDeclaredVersion('');
       onNotify('已提交验收，等待负责人验收', 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '提交验收失败', 'error');
@@ -425,12 +441,12 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     setBriefData(null);
     setBriefBusy(false);
   };
-  const fetchWorkOrderBrief = async (workOrderId: string): Promise<WorkOrderBriefResult | null> => {
+  const fetchWorkOrderBrief = async (workOrderId: string, versionId?: string): Promise<WorkOrderBriefResult | null> => {
     const generation = ++briefGeneration.current;
     setBriefData(null);
     setBriefBusy(true);
     try {
-      const result = await api.getWorkOrderBrief(workOrderId);
+      const result = await api.getWorkOrderBrief(workOrderId, versionId);
       if (generation !== briefGeneration.current || result.workOrderId !== workOrderId) return null;
       setBriefData(result);
       return result;
@@ -482,6 +498,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       const updated = await api.runWorkOrderStageAction(selectedOrder.id, {
         action,
         ...(taskId ? { taskId } : {}),
+        ...(action === 'submit_review' && declaredVersion ? { briefVersionId: declaredVersion } : {}),
         ...details,
       });
       setWorkOrders((prev) => prev.map((w) => (w.id === updated.id ? { ...w, ...updated } : w)));
@@ -491,6 +508,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       if (action === 'confirm_scope' || action === 'authorize_delivery') {
         onNotify('范围和交付物已确认，可以开始执行', 'success');
       } else if (action === 'submit_review') {
+        setDeclaredVersion('');
         onNotify('交付物已提交，等待负责人验收', 'success');
       } else if (action === 'toggle_task') {
         const toggledTask = updated.pipeline?.tasks.find((t) => t.id === taskId);
@@ -517,7 +535,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     handleBatchAccept, openRescopeModal, handleSubmitRescope, openLessonModal, handleSubmitLesson,
     handleConvertAnnotationsToWorkOrder, handleChangeStatus, handleSubmitForReview, handleReopenWorkOrder,
     handleDeleteWorkOrder, handleAddComment, handleSubmitRework, handleAcceptWorkOrder,
-    closeBrief, fetchWorkOrderBrief, markBriefCopied, handleCopyAiBrief, handleOpenBriefPreview,
+    declaredVersion, setDeclaredVersion, closeBrief, fetchWorkOrderBrief, markBriefCopied, handleCopyAiBrief, handleOpenBriefPreview,
     handleRunStageAction, previewAcceptance,
   };
 }

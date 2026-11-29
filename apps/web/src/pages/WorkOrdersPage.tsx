@@ -90,7 +90,7 @@ export function WorkOrdersPage(props: WorkOrdersPageProps) {
           briefCopied={briefCopied}
           briefPreviewMode={briefPreviewMode}
           onChangeMode={setBriefPreviewMode}
-          onRefresh={() => void fetchWorkOrderBrief(selectedOrder.id)}
+          onRefresh={versionId => void fetchWorkOrderBrief(selectedOrder.id, versionId)}
           onCopied={markBriefCopied}
           onNotify={onNotify}
           onClose={closeBrief}

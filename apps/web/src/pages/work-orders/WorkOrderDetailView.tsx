@@ -279,6 +279,10 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
               </button>
             </div>
 
+            {allowed.includes('submit') && <label className="text-xs text-stone-600">交付使用的简报版本
+              <input className="ml-2 rounded border border-line px-2 py-1" placeholder="选填，粘贴简报 ID" value={ws.declaredVersion}
+                onChange={event => ws.setDeclaredVersion(event.target.value)} />
+            </label>}
             {standalone ? (allowed.includes('submit') && <Button variant="primary" type="submit" form="work-order-delivery-report" icon={Send} loading={stageActionBusy === 'submit_review'}>提交验收</Button>) : allowed.includes('submit') ? (
               <Button variant="primary" icon={Send} loading={statusBusy} disabled={statusBusy} onClick={() => void handleSubmitForReview()}>
                 <span>提交验收</span>

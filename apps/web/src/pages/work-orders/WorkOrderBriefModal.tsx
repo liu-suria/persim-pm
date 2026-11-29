@@ -11,7 +11,7 @@ export interface WorkOrderBriefModalProps {
   briefCopied: boolean;
   briefPreviewMode: 'relay' | 'full';
   onChangeMode: (mode: 'relay' | 'full') => void;
-  onRefresh: () => void;
+  onRefresh: (versionId?: string) => void;
   onCopied: () => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
   onClose: () => void;
@@ -88,6 +88,10 @@ export function WorkOrderBriefModal({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {briefData.version && <label>已确认简报 <select aria-label="查看简报版本" value={briefData.version.id}
+                onChange={event => onRefresh(event.target.value)}>
+                {briefData.versions?.map(version => <option key={version.id} value={version.id}>v{version.number}</option>)}
+              </select></label>}
               <span className="px-2 py-0.5 rounded-full bg-brand-soft text-brand-ink border border-brand-border font-semibold">
                 已匹配 {briefData.promptCount} 条阶段提示词
               </span>
@@ -97,7 +101,7 @@ export function WorkOrderBriefModal({
               <button
                 type="button"
                 disabled={briefBusy}
-                onClick={onRefresh}
+                onClick={() => onRefresh(briefData.version?.id)}
                 className="inline-flex items-center gap-1 text-brand-ink hover:underline font-medium disabled:opacity-50"
               >
                 <RefreshCw className={`w-3 h-3 ${briefBusy ? 'animate-spin' : ''}`} />

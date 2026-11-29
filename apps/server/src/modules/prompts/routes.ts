@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, slugify } from '../../utils/ids.js';
 import type { ModelPersonaDialect } from '@persim/shared';
-import { assembleWorkOrderBrief } from './work-order-brief.js';
+import { readBrief } from './brief-versions.js';
 import { upgradeBuiltinPrompt, VALID_PROMPT_ROLES, mapPromptTemplateRow, type PromptRole, type PromptTemplateRow } from './prompt-model.js';
 export async function registerPromptRoutes(app: FastifyInstance): Promise<void> {
   // Seed concise built-in baseline prompt_templates for core roles (idempotent INSERT OR IGNORE)
@@ -308,18 +308,18 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
 
   app.get<{
     Params: { id: string };
-    Querystring: { dialect?: ModelPersonaDialect };
+    Querystring: { dialect?: ModelPersonaDialect; briefVersionId?: string };
   }>('/api/work-orders/:id/brief', async (request, reply) => {
     const reqOrigin = requestHost(request) ? requestOrigin(request) : undefined;
 
     const order = readOrder(app.db, request.params.id);
     const access = orderAccess(app.db, request, order.project_id);
     assertOrderAccess(app.db, order, access);
-    const assembled = assembleWorkOrderBrief(app.db, request.params.id, {
+    const assembled = readBrief(app.db, request.params.id, {
       access,
       origin: reqOrigin,
       dialect: request.query?.dialect
-    });
+    }, request.query?.briefVersionId);
     if (!assembled) {
       return reply.code(404).send({ error: 'Work order not found' });
     }

@@ -1,3 +1,4 @@
+import { requestOrigin } from '../../utils/request-origin.js';
 import { FlowError } from '../page-graph/flow-rules.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -149,13 +150,14 @@ export function executeProductTool(
   args: Record<string, unknown>,
   auth: ProductMcpActor,
   assetsRootDir: string,
-  stageFiles?: StagePageFiles
+  stageFiles?: StagePageFiles,
+  origin?: string
 ): ProductToolResult {
   const ctx: ProductToolContext = {
     db,
     auth,
     assetsRootDir: assetsRootDir ?? '/var/lib/persim-pm/assets',
-    stageFiles
+    stageFiles, origin
   };
 
   if (typeof args.workOrderId === 'string') args = { ...args, workOrderId: args.workOrderId.trim() };
@@ -352,7 +354,7 @@ export async function registerProductMcpServer(
             current.canViewPrd = reader.memberPermissions?.canViewPrd;
           }
         }
-        const execute = () => executeProductTool(app.db, toolName, toolArgs, current, assetsRootDir, stage);
+        const execute = () => executeProductTool(app.db, toolName, toolArgs, current, assetsRootDir, stage, requestOrigin(request));
         if (!UI_CONFIG_WRITE_TOOLS.has(toolName)) return execute();
         if (current.tokenId) return withAuditCredential(current.tokenId, execute);
         const bearer = extractBearerToken(request);

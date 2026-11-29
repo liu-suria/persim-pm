@@ -1,3 +1,5 @@
+import { requestOrigin } from '../../utils/request-origin.js';
+import { freezeBrief } from '../prompts/brief-versions.js';
 import { proposeWorkOrderDelivery, type WorkOrderDeliveryReport } from '@persim/shared';
 import { isTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review/target-scope.js';
@@ -33,14 +35,13 @@ import {
   normalizeWorkOrderLane,
   selectDeliveryKind,
   scopePageBaseline,
-  acceptanceScope,
   buildDefaultPipeline,
   ensureWorkOrderPipeline,
   mapOrderForReader,
   syncPipelinePhase,
 } from './work-order-pipeline.js';
 
-import { commandTransaction, CommandError, orderAccess, assertAcceptanceAccess, assertOrderAccess, acceptOrder, prepareAcceptance, readOrder, reopenOrder, returnOrder, submitOrder } from './work-order-commands.js';
+import { acceptanceWithBrief, commandTransaction, CommandError, orderAccess, assertAcceptanceAccess, assertOrderAccess, acceptOrder, prepareAcceptance, readOrder, reopenOrder, returnOrder, submitOrder } from './work-order-commands.js';
 import { prepareOutcomeFollowUp } from '../requirements/outcome-follow-ups.js';
 import { removeDeletedAttachmentFiles } from './attachment-files.js';
 
@@ -379,6 +380,7 @@ export async function registerWorkOrderRoutes(
       .prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`)
       .get(id) as unknown as WorkOrderRow;
     assertOrderAccess(app.db, row, access);
+    if (pipeline.scopeConfirmed) freezeBrief(app.db, id, requestOrigin(request));
     reply.code(201);
     return { workOrder: mapOrderForReader(row, access) } satisfies WorkOrderResponse;
   }));
@@ -440,6 +442,7 @@ export async function registerWorkOrderRoutes(
       acceptWithOpenAnnotations?: boolean;
       title?: string;
       goal?: string;
+      briefVersionId?: string;
       deliveryReport?: WorkOrderDeliveryReport;
       summary?: string;
       brief?: string;
@@ -484,7 +487,7 @@ export async function registerWorkOrderRoutes(
     if (command === 'submit') {
       if (existing.status === 'awaiting_review') {
         // Replay before applying editable fields again (e.g. the original pre-submission brief).
-        return submitOrder(app.db, existing, { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport }, workbenchActor(request), 'pm', access);
+        return submitOrder(app.db, existing, { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport, briefVersionId: body.briefVersionId }, workbenchActor(request), 'pm', access);
       }
       const blocked = actionBlock(existing.status, 'submit', ensureWorkOrderPipeline(app.db, existing));
       if (blocked) throw new CommandError(blocked);
@@ -647,7 +650,7 @@ export async function registerWorkOrderRoutes(
     const actor = workbenchActor(request);
     if (command) {
       const order = readOrder(app.db, existing.id);
-      if (command === 'submit') return submitOrder(app.db, order, { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport }, actor, 'pm', access);
+      if (command === 'submit') return submitOrder(app.db, order, { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport, briefVersionId: body.briefVersionId }, actor, 'pm', access);
       if (command === 'accept') return acceptOrder(app.db, order, actor, body, access);
       return returnOrder(app.db, order, actor, body.note?.trim() ?? '', access);
     }
@@ -677,6 +680,7 @@ export async function registerWorkOrderRoutes(
       acceptWithOpenAnnotations?: boolean;
       taskId?: string;
       status?: WorkOrderTaskStatus;
+      briefVersionId?: string;
       deliveryReport?: WorkOrderDeliveryReport;
       summary?: string;
       evidence?: string;
@@ -697,7 +701,7 @@ export async function registerWorkOrderRoutes(
     const actor = workbenchActor(request, body.actor);
     if (body.action === 'accept') return acceptOrder(app.db, existing, actor, body, access);
     if (body.action === 'submit_review') return submitOrder(app.db, existing,
-      { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport }, actor, 'pm', access);
+      { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport, briefVersionId: body.briefVersionId }, actor, 'pm', access);
     if (body.action === 'rework') return returnOrder(app.db, existing, actor, body.note?.trim() ?? '', access);
     if (REVIEWABLE_WORK_ORDER_STATUSES.has(existing.status)) throw new CommandError('工单已提交验收，请先申请返工');
     const stageBlocked = transitionError(existing.status, 'progress');
@@ -805,6 +809,7 @@ export async function registerWorkOrderRoutes(
     app.db.prepare('UPDATE work_orders SET status = ?, pipeline_json = ?, updated_at = ? WHERE id = ?')
       .run(nextStatus, JSON.stringify(pipeline), ts, existing.id);
 
+    if (body.action === 'confirm_scope' || body.action === 'authorize_delivery') freezeBrief(app.db, existing.id, requestOrigin(request));
     if (commentText) {
       app.db
         .prepare(
@@ -953,8 +958,9 @@ export async function registerWorkOrderRoutes(
       .prepare('SELECT * FROM work_orders WHERE id=?')
       .get(request.params.id) as unknown as WorkOrderRow;
     if (!wo) return reply.code(404).send({ error: 'Work order not found' });
-    assertAcceptanceAccess(app.db, wo, orderAccess(app.db, request, wo.project_id));
-    return acceptanceScope(app.db, wo);
+    const access = orderAccess(app.db, request, wo.project_id);
+    assertAcceptanceAccess(app.db, wo, access);
+    return acceptanceWithBrief(app.db, wo, access);
   });
 
   app.post<{
@@ -1057,6 +1063,9 @@ export async function registerWorkOrderRoutes(
       }
     }
 
+    if (ensureWorkOrderPipeline(app.db, existing).scopeConfirmed && (nextTitle !== existing.title || nextGoal !== existing.goal || deferredPageIds.length)) {
+      freezeBrief(app.db, existing.id, requestOrigin(request));
+    }
     const commentLines: string[] = ['【范围瘦身 / 方向调整】'];
     if (nextTitle !== existing.title) {
       commentLines.push(`- 标题调整：「${existing.title}」→「${nextTitle}」`);

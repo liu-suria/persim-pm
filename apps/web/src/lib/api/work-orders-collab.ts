@@ -396,6 +396,7 @@ export const workOrdersCollabApi = {
 
   async workOrderAcceptanceScope(id: string) {
     return requestJson<{
+      briefAlignment?: import('@persim/shared').WorkOrderBriefAlignment;
       revision: string;
       goal?: string;
       scope?: WorkOrderScope;
@@ -462,6 +463,7 @@ export const workOrdersCollabApi = {
       status?: WorkOrderTaskStatus;
       summary?: string;
       evidence?: string;
+      briefVersionId?: string;
       scope?: Partial<WorkOrderScope>;
       deliveryReport?: WorkOrderDeliveryReport;
       note?: string;
@@ -478,11 +480,12 @@ export const workOrdersCollabApi = {
     return data.workOrder;
   },
 
-  async getWorkOrderBrief(workOrderId: string): Promise<WorkOrderBriefResult> {
+  async getWorkOrderBrief(workOrderId: string, versionId?: string): Promise<WorkOrderBriefResult> {
     const data = await requestJson<WorkOrderBriefResponse>(
-      `/api/work-orders/${encodeURIComponent(workOrderId)}/brief`
+      `/api/work-orders/${encodeURIComponent(workOrderId)}/brief${versionId ? `?briefVersionId=${encodeURIComponent(versionId)}` : ''}`
     );
     return {
+      version: data.version, versions: data.versions,
       brief: data.relayPrompt,
       relayPrompt: data.relayPrompt,
       fullBrief: data.fullBrief,

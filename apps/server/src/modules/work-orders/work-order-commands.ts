@@ -1,3 +1,4 @@
+import { briefAlignment, declaredBrief } from '../prompts/brief-versions.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { resolveReviewActor } from '../review/auth.js';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review/target-scope.js';
@@ -128,8 +129,9 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
 
   const currentPipeline = ensureWorkOrderPipeline(db, existing);
   const report = readReport(currentPipeline.deliveryKind, args.deliveryReport);
+  const briefVersion = declaredBrief(db, existing.id, args.briefVersionId, access);
   const fingerprint = sha256(JSON.stringify([actor, summary, visibleChanges, alignedSiblings, pendingDecisions,
-    args.siblingChecks ?? [], args.allowPageDrop === true, ...(report ? [report] : [])]));
+    args.siblingChecks ?? [], args.allowPageDrop === true, ...(report ? [report] : []), ...(briefVersion ? [briefVersion.id] : [])]));
   if (existing.status === 'awaiting_review' && existing.submission_json) {
     const saved = JSON.parse(existing.submission_json) as {
       fingerprint: string; receipt: SubmissionReceipt; pageDropWarning?: PageDropWarning
@@ -196,7 +198,7 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
   db.prepare(
       `INSERT INTO work_order_comments (id, work_order_id, author_name, author_role, content, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(createId('woc'), existing.id, actor, role, `【提交验收】${effectiveSummary || "已提交负责人验收"}`, ts);
+    ).run(createId('woc'), existing.id, actor, role, `【提交验收】${effectiveSummary || "已提交负责人验收"}${briefVersion ? "\n使用简报 v" + briefVersion.number + " · " + briefVersion.id : ""}`, ts);
 
   logAudit(db, {
     projectId: existing.project_id,
@@ -204,7 +206,7 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
     action: role === 'ai' ? 'mcp.submit_work_order' : 'work_order.stage.submit_review',
     entityType: 'work_order',
     entityId: existing.id,
-    payload: { summary, ...(report ? { deliveryKind: currentPipeline.deliveryKind, deliveryReport: report } : {}) }
+    payload: { summary, briefVersion, ...(report ? { deliveryKind: currentPipeline.deliveryKind, deliveryReport: report } : {}) }
   });
 
   let pageDropWarning: PageDropWarning | undefined;
@@ -241,7 +243,7 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
     }
   }
 
-  const receipt: SubmissionReceipt = { id: createId('submission'), submittedAt: ts, submittedBy: actor, summary: effectiveSummary };
+  const receipt: SubmissionReceipt = { ...(briefVersion ? { briefVersion } : {}), id: createId('submission'), submittedAt: ts, submittedBy: actor, summary: effectiveSummary };
   db.prepare('UPDATE work_orders SET submission_json = ? WHERE id = ?')
     .run(JSON.stringify({ receipt, fingerprint, pageDropWarning }), existing.id);
   return { workOrder: mapOrderForReader(readOrder(db, existing.id), access), receipt, ...(pageDropWarning ? { pageDropWarning } : {}) };
@@ -317,12 +319,19 @@ interface AcceptanceOptions {
   acceptWithOpenAnnotations?: boolean;
 }
 
+export function acceptanceWithBrief(db: DatabaseSync, wo: WorkOrderRow, access: OrderAccess) {
+  const scope = acceptanceScope(db, wo);
+  const alignment = briefAlignment(db, wo, access);
+  return { ...scope, briefAlignment: alignment, revision: alignment.used
+    ? sha256(JSON.stringify([scope.revision, alignment])) : scope.revision };
+}
+
 export function prepareAcceptance(db: DatabaseSync, wo: WorkOrderRow, options: AcceptanceOptions, access: OrderAccess) {
   assertAcceptanceAccess(db, wo, access);
   assertAction(db, wo, 'accept');
   const blocked = openAnnotationsBlockingAccept(db, wo, options.acceptWithOpenAnnotations);
   if (blocked) throw new CommandError(blocked, 409, 'open_annotations');
-  const scope = acceptanceScope(db, wo);
+  const scope = acceptanceWithBrief(db, wo, access);
   if (scope.deliveryKind && !scope.deliveryReport) throw new CommandError('独立交付报告尚未提交');
   if (options.revision !== undefined && options.revision !== scope.revision)
     throw new CommandError('交付内容已变更，请重新核对后验收');

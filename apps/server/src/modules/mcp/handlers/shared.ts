@@ -50,6 +50,7 @@ export interface ProductToolContext {
   auth: ProductMcpActor;
   assetsRootDir: string;
   stageFiles?: StagePageFiles;
+  origin?: string;
 }
 
 export { safeParseJson } from '../../../utils/json.js';
