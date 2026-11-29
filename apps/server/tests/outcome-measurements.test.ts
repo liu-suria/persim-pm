@@ -77,6 +77,12 @@ test('only observed releases in the readable requirement scope are selectable an
   );
   assert.equal((await put({ ...review, revision: 2, measurement: { ...measure, rolloutId: own.id } })).statusCode, 200);
   const saved = await get();
+  // These result revisions predate any batch planning records. Both remain authoritative.
+  assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM rollout_observation_links').get()!.n, 0);
+  for (const id of [own.id, mixed.id]) {
+    assert.equal(saved.rolloutChoices.find((r: { id: string }) => r.id === id).observationRound, 1);
+    assert.equal((await put({ revision: 3, action: 'skip-rollout', rolloutId: id })).statusCode, 409);
+  }
   assert.equal(saved.history[0].measurement.rollout.coverage, 'AB联合');
   assert.equal(saved.outcome.measurement.rollout.coverage, 'A试点');
   assert.equal((await get(url, limited)).history[0].measurement, undefined);
@@ -156,6 +162,23 @@ test('batch plans reuse one reminder and keep an independent scoped disposition 
       .map((i: { requirementId: string }) => i.requirementId),
     [a]
   );
+  // The requirement detail can later record actual evidence for an explicitly skipped batch.
+  assert.equal(
+    (await put(b, { action: 'plan', revision: 0, expectation: '观察仓库', observeOn: day })).statusCode,
+    200
+  );
+  const measured = await put(b, {
+    action: 'review',
+    revision: 1,
+    actual: '已核查',
+    decision: 'continue',
+    evidenceUrl: 'https://example.org/warehouse',
+    measurement: { rolloutId: first.id, before: null, after: null }
+  });
+  assert.equal(measured.statusCode, 200, measured.body);
+  assert.equal(measured.json().rolloutChoices[0].observationRound, 1);
+  assert.equal((await put(b, { ...skip, revision: 2 })).statusCode, 409);
+  assert.equal((await get(url(b))).rolloutChoices[0].observationRound, 1);
   const bundle = await get(base + '/export/portable');
   assert.ok((await post('/api/projects/import-portable', { bundle, newSlug: 'copied-batch-observation' })).projectId);
 });
