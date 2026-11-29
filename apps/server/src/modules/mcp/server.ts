@@ -211,7 +211,10 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
     case 'submit_proposal':
       return handleProposalTool(ctx,name,args);
     case 'record_work_order_conversation':
-      if (args.proposalRoundId !== undefined || args.inviteToken !== undefined || args.shareWithRound !== undefined) return handleProposalTool(ctx,name,args);
+      if (args.shareWithRound !== false &&
+          (args.proposalRoundId !== undefined || args.inviteToken !== undefined || args.shareWithRound !== undefined)) {
+        return handleProposalTool(ctx,name,args);
+      }
       return handleRecordWorkOrderConversation(ctx, args);
     case 'confirm_work_order_scope':
       return handleConfirmWorkOrderScope(ctx, args);

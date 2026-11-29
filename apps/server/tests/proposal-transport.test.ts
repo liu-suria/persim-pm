@@ -57,7 +57,9 @@ test('original-chat answers are shared only with the explicitly invited round an
   const peer = await rpc(second, 'get_proposal_invitation', i2);
   assert.equal(own.brief, peer.brief);
   const question = { decisionQuestion: '夜班交班由谁签字？', taskId: 'clarify', blocking: false };
-  const privateId = (await rpc(second, 'record_work_order_conversation', question)).questionId;
+  const privateId = (await rpc(second, 'record_work_order_conversation', {
+    ...question, proposalRoundId: roundId, inviteToken: i2.inviteToken, shareWithRound: false,
+  })).questionId;
   const sharedArgs = { ...question, proposalRoundId: roundId, inviteToken: i1.inviteToken, shareWithRound: true };
   const sharedId = (await rpc(first, 'record_work_order_conversation', sharedArgs)).questionId;
   assert.notEqual(sharedId, privateId);
