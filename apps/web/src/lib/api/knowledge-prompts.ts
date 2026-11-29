@@ -1,5 +1,5 @@
 import {
-  type RuleReviewDraft, type TaskRuleScene, type ProjectRuleOverride, type TaskRulePreview,
+  type RuleCaseSelection, type RuleCaseEvidence, type RuleReviewDraft, type TaskRuleScene, type ProjectRuleOverride, type TaskRulePreview,
   type KnowledgeRuleOkResponse,
   type KnowledgeRuleResponse,
   type KnowledgeRulesListResponse,
@@ -109,8 +109,11 @@ export const knowledgePromptsApi = {
       method: 'PUT', body: JSON.stringify({ enabled: override.enabled, content: override.content }),
     });
   },
-  analyzeRule(ruleId: string, overrideProject?: string) {
-    return requestJson<{ review: RuleReviewDraft }>(ruleReviewPath(ruleId, overrideProject) + '/analyze', { method: 'POST', body: '{}' });
+  analyzeRule(ruleId: string, draftId: string, overrideProject?: string, example?: RuleCaseSelection) {
+    return requestJson<{ review: RuleReviewDraft; evidence: RuleCaseEvidence | null }>(ruleReviewPath(ruleId, overrideProject) + '/analyze', { method: 'POST', body: JSON.stringify({draftId,example}) });
+  },
+  ruleCaseEvidence(projectId: string, analysisId: string) {
+    return requestJson<{ evidence: RuleCaseEvidence | null; stale?: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/rule-case-evidence/${encodeURIComponent(analysisId)}`);
   },
   confirmRule(ruleId: string, analysisId: string, overrideProject?: string) {
     return requestJson<OkResponse>(ruleReviewPath(ruleId, overrideProject) + '/confirm', {

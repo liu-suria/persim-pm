@@ -1,3 +1,4 @@
+import { caseReply,realCaseFixture } from './fixtures/rule-review.js';
 import { outbound } from '../src/utils/outbound.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -85,10 +86,10 @@ describe('v2.7.11 AI governance · per-project access', () => {
       const config = JSON.stringify({ baseUrl: 'https://test.invalid', model: 'test', apiKey: 'test' });
       app.db.prepare("INSERT INTO integrations(id,provider,name,config_json,updated_at) VALUES('scope-review','llm','test',?,'now')").run(config);
       t.mock.method(outbound, 'fetch', async () => Response.json({ choices: [{ finish_reason: 'stop', message: { content:
-        JSON.stringify({ verdict: 'supplement', reason: '补充签收凭据', acceptance: '检查凭据', suggestedContent: '', relatedRuleIds: [] }),
+        JSON.stringify({ ...caseReply, verdict: 'supplement', reason: '补充签收凭据', acceptance: '检查凭据', suggestedContent: '', relatedRuleIds: [] }),
       } }] }));
       await app.inject({ method: 'PATCH', url: globalUrl, headers: admin, payload: { content: '结算后归档签收凭据。' } });
-      const analysis = await app.inject({ method: 'POST', url: globalUrl + '/analyze', headers: admin });
+      const analysis = await app.inject({ method: 'POST', url: globalUrl + '/analyze', headers: admin, payload: await realCaseFixture(app,globalUrl,admin) });
       const activation = await app.inject({ method: 'POST', url: globalUrl + '/confirm', headers: admin, payload: { analysisId: analysis.json().review.analysisId } });
       assert.equal(activation.statusCode, 200, activation.body);
       await app.inject({ method: 'PATCH', url: globalUrl, headers: admin, payload: { content: '尚未审定的草案' } });
@@ -117,7 +118,7 @@ describe('v2.7.11 AI governance · per-project access', () => {
       await app.inject({ method: 'PATCH', url: importedUrl, headers: admin, payload: { content: revised } });
       assert.equal((await readImported()).content, firstBody);
       assert.equal((await readImported()).review, undefined);
-      const importedAnalysis = await app.inject({ method: 'POST', url: importedUrl + '/analyze', headers: admin });
+      const importedAnalysis = await app.inject({ method: 'POST', url: importedUrl + '/analyze', headers: admin, payload: await realCaseFixture(app,importedUrl,admin) });
       const accepted = await app.inject({ method: 'POST', url: importedUrl + '/confirm', headers: admin,
         payload: { analysisId: importedAnalysis.json().review.analysisId } });
       assert.equal(accepted.statusCode, 200, accepted.body);

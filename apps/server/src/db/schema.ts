@@ -441,6 +441,11 @@ export function initSchema(db: DatabaseSync): void {
       confirmed_by TEXT,
       confirmed_at TEXT
     );
+    CREATE TABLE IF NOT EXISTS rule_case_evidence (
+      analysis_id TEXT PRIMARY KEY, draft_id TEXT NOT NULL REFERENCES rule_review_drafts(id) ON DELETE CASCADE,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, work_order_id TEXT NOT NULL,
+      source_hash TEXT NOT NULL, evidence_json TEXT NOT NULL
+    );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_rule_review_pending ON rule_review_drafts
       (rule_id, IFNULL(override_project_id, '')) WHERE status='pending';
 

@@ -240,6 +240,7 @@
   "GET /api/projects/:id/review-requirements/:reqId/content -> review-content",
   "PATCH /api/projects/:id/review-status -> review-status [admin,pm]",
   "POST /api/projects/:id/review-status -> review-status [admin,pm]",
+  "GET /api/projects/:id/rule-case-evidence/:analysisId -> rule-case-evidence [admin,pm]",
   "GET /api/projects/:id/rule-overrides -> task-rule-preview",
   "PUT /api/projects/:id/rule-overrides/:ruleId -> task-rule-override [admin,pm]",
   "POST /api/projects/:id/rule-overrides/:ruleId/analyze -> task-rule-override [admin,pm]",

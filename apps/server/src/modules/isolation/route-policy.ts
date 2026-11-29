@@ -114,6 +114,7 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'integrations', methods: ANY, pattern: /^\/api\/integrations(?:\/.*)?$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
 
   { id: 'global-knowledge-write', methods: ['POST'], pattern: /^\/api\/(?:lessons\/[^/]+\/adopt|knowledge\/(?:rules\/)?reset-builtins|knowledge\/rules\/[^/]+\/reset)$/, review: false, auth: 'workbench' },
+  { id: 'rule-case-evidence', methods: ['GET'], pattern: proj('rule-case-evidence/[^/]+'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'method-replay-read', methods: ['GET'], pattern: proj('method-replays(?:/[^/]+)?'), review: false, projectFrom: 'param', auth: 'workbench' },
   { id: 'method-replay-write', methods: ['POST', 'PUT'], pattern: proj('method-replays(?:/[^/]+/(?:run|refresh-rules|runs(?:/[^/]+/assessment)?))?'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'task-rule-preview', methods: ['GET'], pattern: proj('(?:task-rules|rule-overrides)'), review: false, projectFrom: 'param', auth: 'workbench' },

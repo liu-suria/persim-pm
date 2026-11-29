@@ -1,10 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { FastifyInstance } from 'fastify';
-import type { RuleAnalysis, RuleReviewDraft } from '@persim/shared';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { RuleAnalysis, RuleCaseSelection, RuleReviewDraft } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { logAudit } from '../../utils/crypto.js';
 import { ensureBaselineRuleVersion, mapRuleRow, snapshotRuleVersion, type KnowledgeRuleRow } from './knowledge-service.js';
+import { loadActiveLlmConfig, MISSING_LLM_ERROR } from '../builtin-ai/core.js';
+import { analyzeCase, caseSource } from './rule-case-evidence.js';
 import { analyzeRuleProposal, ruleProposalContext, type RuleProposal } from './rule-analysis.js';
 
 interface DraftRow {
@@ -30,8 +32,10 @@ function readPending(db: DatabaseSync, ruleId: string, project: string | null) {
 
 function mapDraft(row: DraftRow): RuleReviewDraft {
   const { id, ...fields } = JSON.parse(row.proposal_json) as RuleProposal;
+  const analysis: RuleAnalysis | null = row.analysis_json ? JSON.parse(row.analysis_json) : null;
+  if (analysis && !analysis.caseStatus) { analysis.caseStatus = 'missing'; analysis.canConfirm = false; }
   return { ...fields, draftId: row.id, ruleId: id, analysisId: row.analysis_json ? row.analysis_id : null,
-    analysis: row.analysis_json ? JSON.parse(row.analysis_json) as RuleAnalysis : null };
+    analysis };
 }
 
 function sourceHash(db: DatabaseSync, ruleId: string, project: string | null) {
@@ -76,23 +80,32 @@ function context(app: FastifyInstance, row: DraftRow, proposal: RuleProposal) {
   return ruleProposalContext(app, proposal);
 }
 
-export async function analyzeDraft(app: FastifyInstance, ruleId: string, project: string | null) {
+export async function analyzeDraft(app: FastifyInstance, ruleId: string, project: string | null, request: FastifyRequest, selection?: RuleCaseSelection, expectedDraft?: string) {
   const attempt = createId('analysis');
   const row = runTransaction(app.db, () => {
     const row = readPending(app.db, ruleId, project) ?? fail('没有待审规则草稿', 404);
+    if ((expectedDraft && expectedDraft !== row.id) || (selection && selection.draftId !== row.id)) fail('草稿已变化，请重新打开');
     app.db.prepare('UPDATE rule_review_drafts SET analysis_id=?,analysis_json=NULL,context_hash=NULL WHERE id=?').run(attempt, row.id);
     return row;
   });
   try {
     const proposal = JSON.parse(row.proposal_json) as RuleProposal;
     const hash = context(app, row, proposal);
+    const source = selection ? caseSource(app, request, row.id, proposal, selection) : null;
     const analysis = await analyzeRuleProposal(app, proposal);
+    const evidence = source && selection ? await analyzeCase(app, selection, source) : null;
+    analysis.caseStatus = evidence ? evidence.applicable ? 'verified' : 'unrelated' : 'missing';
+    analysis.canConfirm = analysis.canConfirm && analysis.caseStatus === 'verified';
     return runTransaction(app.db, () => {
+      if (selection && source && caseSource(app, request, row.id, proposal, selection).sourceHash !== source.sourceHash) fail('案例或工单规则已变更，请重新分析');
       if (context(app, row, proposal) !== hash) fail('规则或审查上下文已变更，请重新分析');
       const saved = app.db.prepare(`UPDATE rule_review_drafts SET analysis_json=?,context_hash=?
         WHERE id=? AND analysis_id=? AND status='pending'`).run(JSON.stringify(analysis), hash, row.id, attempt);
       if (!saved.changes) fail('草稿已变更，请重新分析');
-      return { review: pendingReview(app.db, ruleId, project)! };
+      if (evidence && source) app.db.prepare(`INSERT INTO rule_case_evidence
+        (analysis_id,draft_id,project_id,work_order_id,source_hash,evidence_json) VALUES(?,?,?,?,?,?)`)
+        .run(attempt,row.id,evidence.projectId,evidence.workOrderId,source.sourceHash,JSON.stringify(evidence));
+      return { review: pendingReview(app.db, ruleId, project)!, evidence };
     });
   } catch (error) {
     app.db.prepare('UPDATE rule_review_drafts SET analysis_id=NULL WHERE id=? AND analysis_id=? AND analysis_json IS NULL').run(row.id, attempt);
@@ -107,14 +120,22 @@ export function detachChangedRuleGuards(db: DatabaseSync, ruleId: string, conten
   db.prepare('UPDATE knowledge_rules SET enforced_by_guard_id=NULL WHERE id=?').run(ruleId);
 }
 
-export function confirmDraft(app: FastifyInstance, ruleId: string, project: string | null, analysisId: unknown, actor: string) {
+export function confirmDraft(app: FastifyInstance, ruleId: string, project: string | null, analysisId: unknown, actor: string, request: FastifyRequest) {
   const db = app.db;
   return runTransaction(db, () => {
     const row = readPending(db, ruleId, project) ?? fail('没有待审规则草稿', 404);
     if (!row.analysis_json || typeof analysisId !== 'string' || analysisId !== row.analysis_id) fail('请先分析当前草稿，再确认该次分析结果');
     const analysis = JSON.parse(row.analysis_json) as RuleAnalysis;
+    if (analysis.caseStatus !== 'verified') fail('请选择真实工单完成适用性举证，再确认生效');
     if (analysis.verdict !== 'supplement' || analysis.canConfirm !== true) fail('规则存在重复、冲突或待修改内容，请修改后重新分析');
     const proposal = JSON.parse(row.proposal_json) as RuleProposal;
+    const proof = db.prepare('SELECT work_order_id,project_id,source_hash FROM rule_case_evidence WHERE analysis_id=? AND draft_id=?').get(row.analysis_id,row.id);
+    if (!proof) fail('未找到该次审核的真实工单举证，请重新分析');
+    const selected = { projectId: String(proof.project_id), workOrderId: String(proof.work_order_id), draftId: row.id };
+    if (caseSource(app,request,row.id,proposal,selected).sourceHash !== proof.source_hash) fail('工单或其适用规则已变更，请重新分析');
+    if (!loadActiveLlmConfig(app,proposal.projectId) || !loadActiveLlmConfig(app,selected.projectId)) {
+      fail(MISSING_LLM_ERROR.error,503);
+    }
     if (context(app, row, proposal) !== row.context_hash) fail('规则或审查上下文已变更，请重新分析');
     let version: number | null = null;
     if (project) {

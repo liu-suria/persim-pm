@@ -51,6 +51,7 @@ export interface TaskRulePreview {
 }
 
 export interface RuleAnalysis {
+  caseStatus?: 'missing' | 'verified' | 'unrelated';
   verdict: 'supplement' | 'duplicate' | 'conflict' | 'revise';
   canConfirm: boolean;
   reason: string;
@@ -69,4 +70,23 @@ export interface RuleReviewDraft {
   scope: 'project' | 'global';
   analysisId: string | null;
   analysis: RuleAnalysis | null;
+}
+
+export interface RuleCaseSelection {
+  projectId: string;
+  workOrderId: string;
+  draftId: string;
+}
+
+export interface RuleCaseEvidence {
+  projectId: string;
+  workOrderId: string;
+  workOrderTitle: string;
+  updatedAt: string;
+  sourceField: 'title' | 'goal' | 'brief' | 'description';
+  quote: string;
+  applicable: boolean;
+  before: string;
+  after: string;
+  cost: string;
 }

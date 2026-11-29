@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { HTTPMethods } from 'fastify';
 import { createApp } from '../src/app.js';
+import { caseReply,realCaseFixture } from './fixtures/rule-review.js';
 import { outbound } from '../src/utils/outbound.js';
 
 test('only the reviewed revision can enter work orders after explicit confirmation', async t => {
@@ -26,10 +27,10 @@ test('only the reviewed revision can enter work orders after explicit confirmati
   let verdict = 'supplement';
   const related = 'task_prd_state';
   const model = t.mock.method(outbound, 'fetch', async () => Response.json({ choices: [{ finish_reason: 'stop', message: {
-    content: JSON.stringify({ verdict, relatedRuleIds: [related], reason: '项目有独立签收记录', suggestedContent: '', acceptance: '核对签收记录' }),
+    content: JSON.stringify({ ...caseReply, verdict, relatedRuleIds: [related], reason: '项目有独立签收记录', suggestedContent: '', acceptance: '核对签收记录' }),
   } }] }));
   async function analyze(target: string) {
-    const response = await call('POST', target + '/analyze');
+    const response = await call('POST', target + '/analyze', await realCaseFixture(app,target));
     assert.equal(response.statusCode, 200, response.body);
     return response.json().review.analysisId as string;
   }
@@ -119,7 +120,7 @@ test('confirmation detaches an obsolete guard and purge keeps pending rules and 
   app.db.prepare("INSERT INTO integrations(id,provider,name,config_json,updated_at) VALUES ('test','llm','test',?,'now')")
     .run(JSON.stringify({ baseUrl: 'https://review.invalid', apiKey: 'test', model: 'review' }));
   t.mock.method(outbound, 'fetch', async () => Response.json({ choices: [{ finish_reason: 'stop', message: { content:
-    JSON.stringify({ verdict: 'supplement', reason: '核对凭证', acceptance: '检查凭证', suggestedContent: '', relatedRuleIds: [] }),
+    JSON.stringify({ ...caseReply, verdict: 'supplement', reason: '核对凭证', acceptance: '检查凭证', suggestedContent: '', relatedRuleIds: [] }),
   } }] }));
   const rules = '/api/knowledge/rules';
   const id = 'task_prd_data';
@@ -130,7 +131,7 @@ test('confirmation detaches an obsolete guard and purge keeps pending rules and 
     return response.json().guard.id as string;
   };
   async function activate(target: string) {
-    const check = await call('POST', target + '/analyze');
+    const check = await call('POST', target + '/analyze', await realCaseFixture(app,target));
     assert.equal(check.statusCode, 200, check.body);
     const result = await call('POST', target + '/confirm', { analysisId: check.json().review.analysisId });
     assert.equal(result.statusCode, 200, result.body);

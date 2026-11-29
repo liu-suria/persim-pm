@@ -1,7 +1,7 @@
 import { BUILTIN_KNOWLEDGE_RULES, isBuiltinKnowledgeRule } from './product-methods.js';
 import { projectScopeSql } from '../auth/project-scope.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { isTaskRuleScene, type TaskRuleScene } from '@persim/shared';
+import { isTaskRuleScene, type TaskRuleScene, type RuleCaseSelection } from '@persim/shared';
 import type { KnowledgeRuleOkResponse, KnowledgeRuleResponse, KnowledgeRulesListResponse, OkResponse, PurgeDisabledResponse, RuleVersionsListResponse } from '@persim/shared';
 import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
 import { runTransaction } from '../../db/connection.js';
@@ -36,6 +36,8 @@ import {
   snapshotRuleVersion,
 } from './knowledge-service.js';
 
+import { caseSource, requireCaseProject } from './rule-case-evidence.js';
+import type { RuleProposal } from './rule-analysis.js';
 import { analyzeDraft, closeReview, confirmDraft, detachChangedRuleGuards, pendingReview, pendingReviews, proposalFor, proposeRule } from './rule-review.js';
 import { previewTaskRules } from './task-rules.js';
 
@@ -265,14 +267,28 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     }
   }
 
-  app.post<{ Params: { id: string } }>('/api/knowledge/rules/:id/analyze', (request, reply) =>
-    reviewResponse(reply, () => analyzeDraft(app, request.params.id, null)));
+  app.post<{ Params: { id: string }; Body: { example?: RuleCaseSelection; draftId?: string } }>('/api/knowledge/rules/:id/analyze', (request, reply) =>
+    reviewResponse(reply, () => analyzeDraft(app, request.params.id, null, request, request.body?.example, request.body?.draftId)));
   app.post<{ Params: { id: string }; Body: { analysisId?: string } }>('/api/knowledge/rules/:id/confirm', (request, reply) =>
-    reviewResponse(reply, () => confirmDraft(app, request.params.id, null, request.body?.analysisId, workbenchActor(request))));
-  app.post<{ Params: { id: string; ruleId: string } }>('/api/projects/:id/rule-overrides/:ruleId/analyze', (request, reply) =>
-    reviewResponse(reply, () => analyzeDraft(app, request.params.ruleId, request.params.id)));
+    reviewResponse(reply, () => confirmDraft(app, request.params.id, null, request.body?.analysisId, workbenchActor(request), request)));
+  app.post<{ Params: { id: string; ruleId: string }; Body: { example?: RuleCaseSelection; draftId?: string } }>('/api/projects/:id/rule-overrides/:ruleId/analyze', (request, reply) =>
+    reviewResponse(reply, () => analyzeDraft(app, request.params.ruleId, request.params.id, request, request.body?.example, request.body?.draftId)));
   app.post<{ Params: { id: string; ruleId: string }; Body: { analysisId?: string } }>('/api/projects/:id/rule-overrides/:ruleId/confirm', (request, reply) =>
-    reviewResponse(reply, () => confirmDraft(app, request.params.ruleId, request.params.id, request.body?.analysisId, workbenchActor(request))));
+    reviewResponse(reply, () => confirmDraft(app, request.params.ruleId, request.params.id, request.body?.analysisId, workbenchActor(request), request)));
+
+  app.get<{ Params: { id: string; analysisId: string } }>('/api/projects/:id/rule-case-evidence/:analysisId', (request, reply) =>
+    reviewResponse(reply, () => {
+      const { id, analysisId } = request.params;
+      requireCaseProject(app,request,id);
+      const saved = app.db.prepare(`SELECT e.*,d.proposal_json FROM rule_case_evidence e
+        JOIN rule_review_drafts d ON d.id=e.draft_id WHERE e.project_id=? AND e.analysis_id=?`).get(id,analysisId);
+      if (!saved) return { evidence: null };
+      const proposal: RuleProposal = JSON.parse(String(saved.proposal_json));
+      if (!canReadRuleDraft(request,proposal.projectId)) return { evidence: null };
+      const selection = { draftId: String(saved.draft_id), projectId: id, workOrderId: String(saved.work_order_id) };
+      const current = caseSource(app,request,selection.draftId,proposal,selection);
+      return { evidence: JSON.parse(String(saved.evidence_json)), stale: current.sourceHash !== saved.source_hash };
+    }));
 
   const handlePatchKnowledgeRule = async (
     request: ActorSource & {

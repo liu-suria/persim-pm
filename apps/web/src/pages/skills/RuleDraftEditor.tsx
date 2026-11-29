@@ -70,7 +70,7 @@ export function RuleDraftEditor({ initial, projects, ruleNames, onSaved, onConfi
           <label className="block text-xs">草稿正文<textarea className={field} rows={5} required value={content} onChange={e => setContent(e.target.value)} /></label>
           <Button type="submit" disabled={busy || !content.trim() || !dirty} loading={busy}>保存草稿</Button>
           {message && <p role="status" className="text-xs">{message}</p>}
-          {rule && review && <RuleAnalysisPanel review={review} dirty={dirty} busy={busy} onBusy={setBusy} ruleNames={ruleNames}
+          {rule && review && <RuleAnalysisPanel projects={projects} review={review} dirty={dirty} busy={busy} onBusy={setBusy} ruleNames={ruleNames}
             onReview={next => update({ ...rule, review: next })} onSuggestion={setContent} onConfirm={onConfirmed} />}
         </fieldset>
       </form>

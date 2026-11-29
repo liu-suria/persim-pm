@@ -66,6 +66,7 @@ test('a project rule is reviewed before it can match the work order objective', 
     for await (const _chunk of req) { /* Consume the model request. */ }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      applicable: true, sourceField:'goal',quote:'客服查询', before:'只说明发布版本', after:'补充客服查询入口',cost:'增加一次客服核对',
       verdict, reason: '核对客服查询入口的适用范围', relatedRuleIds: ['task_release_evidence'],
       suggestedContent: verdict === 'supplement' ? '' : '为客服列出查询入口', acceptance: '客服能按说明打开对应记录',
     }) } }] }));
@@ -99,6 +100,14 @@ test('a project rule is reviewed before it can match the work order objective', 
     await page.reload();
     await page.getByRole('button', { name: '编辑草稿' }).first().click();
     await expect(form.getByLabel('草稿正文')).toHaveValue(requirement);
+    const createdOrder = await request.post(origin + '/api/projects/' + project.id + '/work-orders', { data: {
+      title: '客服上线走查', goal: '客服查询入口发布说明', ruleScene: 'release',
+    } });
+    expect(createdOrder.ok()).toBeTruthy();
+    const sourceId = (await createdOrder.json()).workOrder.id;
+    await page.reload();
+    await page.getByRole('button', { name: '编辑草稿' }).first().click();
+    await form.getByLabel('举证工单').selectOption(sourceId);
     const config = await request.post(origin + '/api/integrations', { data: {
       provider: 'llm', projectId: project.id, name: '本地测试模型',
       config: { baseUrl, apiKey: 'fixture', model: 'local-test' },
@@ -114,6 +123,7 @@ test('a project rule is reviewed before it can match the work order objective', 
     verdict = 'supplement';
     await form.getByRole('button', { name: 'AI 分析' }).click();
     await expect(form.getByText('可补充')).toBeVisible();
+    await expect(form.getByText('代价与取舍：增加一次客服核对')).toBeVisible();
     expect(await effective()).not.toContainEqual(expect.objectContaining({ content: requirement }));
     await form.getByRole('button', { name: '确认原文生效' }).click();
     await expect(form).toHaveCount(0);
@@ -125,6 +135,7 @@ test('a project rule is reviewed before it can match the work order objective', 
     const override = page.getByLabel('项目专用草稿');
     await override.fill('客服发布前核对上线批次和记录入口');
     await page.getByRole('button', { name: '保存项目草稿' }).click();
+    await page.getByLabel('举证工单').selectOption(sourceId);
     await page.getByRole('button', { name: 'AI 分析' }).click();
     await expect(page.getByText('可补充', { exact: true })).toBeVisible();
     expect(await effective()).not.toContainEqual(expect.objectContaining({ content: await override.inputValue() }));
