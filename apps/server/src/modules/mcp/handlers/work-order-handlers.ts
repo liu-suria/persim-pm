@@ -1,3 +1,4 @@
+import { assertNoActiveProposal } from '../../work-orders/confirm-scope.js';
 import { executionActor, executionViewer } from './shared.js';
 import { conversationStepOwner, recordDecisionProgress } from '../../work-orders/decision-progress.js';
 import { CommandError } from '../../work-orders/work-order-pipeline.js';
@@ -698,6 +699,7 @@ export function handleConfirmWorkOrderScope(
   const ownerConfirmation = typeof args.ownerConfirmation === 'string' ? args.ownerConfirmation.trim() : '';
   if (!ownerConfirmation) return toolResult({ error: '请先向负责人展示本次制作范围，取得明确答复后填写 ownerConfirmation 原文' }, true);
 
+  assertNoActiveProposal(db,wo.id);
   const ts = nowIso();
   const pipeline = ensureWorkOrderPipeline(db, wo);
   if (pipeline.scopeConfirmed && args.acceptance!==undefined && JSON.stringify(args.acceptance)!==JSON.stringify(pipeline.scope.acceptance)) return toolResult({error:'改变已签发的验收条件须由负责人在工作台确认'},true);

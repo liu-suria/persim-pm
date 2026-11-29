@@ -1,3 +1,4 @@
+import { assertNoActiveProposal, confirmedScopePipeline } from './confirm-scope.js';
 import { recordDecisionProgress } from './decision-progress.js';
 import { registerProposalRoutes } from './proposal-routes.js';
 import { registerDecisionRoutes } from './decision-routes.js';
@@ -767,24 +768,8 @@ export async function registerWorkOrderRoutes(
       if (pipeline.scopeConfirmed && body.scope?.acceptance!==undefined && JSON.stringify(body.scope.acceptance)!==JSON.stringify(pipeline.scope.acceptance) &&
           app.db.prepare("SELECT 1 FROM work_order_decisions WHERE source_order_id=? AND scope_question=1 AND answered_at=''").get(existing.id))
         throw new CommandError('请在待拍板的验收问题中核对原话并签发新条件');
-      assertNoPendingDecision(app.db,existing.id,pipeline.tasks.filter(t=>t.phase==='discovery' || (body.scope?.deliveryKind && body.scope.deliveryKind!==pipeline.deliveryKind)).map(t=>t.id));
-      ensureStepsClosed(app.db,existing.id,pipeline.tasks.filter(t => t.phase==='discovery' || (body.scope?.deliveryKind && body.scope.deliveryKind!==pipeline.deliveryKind)).map(t=>t.id));
-      selectDeliveryKind(pipeline, body.scope?.deliveryKind);
-      if (body.scope) {
-        pipeline.scope = { ...pipeline.scope, ...body.scope };
-      }
-      pipeline.tasks = pipeline.tasks.map(t => {
-        if (t.phase === 'discovery') {
-          return { ...t, status: 'completed', updatedAt: ts };
-        }
-        if ((t.id === 'prototype' || t.id === 'apply_fix') && t.status === 'pending') {
-          return { ...t, status: 'working', updatedAt: ts };
-        }
-        return t;
-      });
-      pipeline.scopeConfirmed = true;
-      pipeline.deliveryAuthorized = true;
-      pipeline.phase = 'delivery';
+      assertNoActiveProposal(app.db,existing.id);
+      Object.assign(pipeline,confirmedScopePipeline(app.db,existing,body.scope,ts));
       if (nextStatus === 'open') {
         nextStatus = 'in_progress';
       }

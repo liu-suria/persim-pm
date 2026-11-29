@@ -54,12 +54,15 @@ function basis(db: DatabaseSync, wo: WorkOrderRow, executionScene?: TaskRuleScen
     '资料内容': sources, '参考资料': [wo.requirement_id, wo.page_id, wo.linked_requirement_ids_json, wo.linked_page_ids_json],
     '适用规则': rules, '守卫检查': projectGuardHints(db, wo.project_id), '负责人决定': signedAnswerIds(db,wo.id) };
 }
-export function freezeBrief(db: DatabaseSync, orderId: string, origin?: string) {
+export function liveBriefBasisHash(db: DatabaseSync, wo: WorkOrderRow) {
+  return sha256(JSON.stringify(basis(db,wo)));
+}
+export function freezeBrief(db: DatabaseSync, orderId: string, origin?: string, issueNewVersion=false) {
   const wo = db.prepare('SELECT * FROM work_orders WHERE id=?').get(orderId) as unknown as WorkOrderRow;
   const contract = basis(db, wo);
   const latest = lookup(db, orderId);
   const serialized = JSON.stringify(contract);
-  if (latest?.basis === serialized) return;
+  if (!issueNewVersion && latest?.basis === serialized) return;
   const reqIds = new Set<string>(JSON.parse(wo.linked_requirement_ids_json || '[]'));
   if (wo.requirement_id) reqIds.add(wo.requirement_id);
   const pages = new Set<string>(JSON.parse(wo.linked_page_ids_json || '[]'));
