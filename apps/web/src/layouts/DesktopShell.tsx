@@ -178,6 +178,7 @@ export function DesktopShell({
     badge?: number;
     badgeTone?: 'brand' | 'amber';
   }[] = [
+    { route:'materials',label:PROJECT_ROUTE_LABELS.materials,group:'概览',icon:FileText },
     { route: 'overview', label: PROJECT_ROUTE_LABELS.overview, group: '概览', icon: LayoutDashboard },
     { route: 'versions', label: PROJECT_ROUTE_LABELS.versions, group: '规划与创作', icon: Tag },
     { route: 'endpoints', label: PROJECT_ROUTE_LABELS.endpoints, group: '规划与创作', icon: Layers },

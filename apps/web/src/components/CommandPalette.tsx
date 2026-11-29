@@ -1,3 +1,4 @@
+import type { SearchKnowledgeRow } from '@persim/shared';
 import { plainTextPreview } from '@persim/shared';
 import { promptRoleLabel } from '../lib/labels';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -43,6 +44,7 @@ interface CommandPaletteProps {
   onSelectMilestone?: (projectId: string, milestone: SearchMilestoneHit) => void;
   onSelectWorkOrder?: (projectId: string, workOrderId: string) => void;
   onSelectDevIssue?: (projectId: string, issueId: string) => void;
+  onSelectKnowledge?: (hit: SearchKnowledgeRow)=>void;
   onSelectPrompt?: (promptId: string) => void;
   onSelectField?: (projectId: string, field: SearchFieldHit) => void;
   onSelectContract?: (projectId: string, contract: SearchContractHit) => void;
@@ -57,6 +59,7 @@ type SearchKindFilter =
   | 'contract'
   | 'work_order'
   | 'dev_issue'
+  | 'knowledge'
   | 'prompt';
 
 const KIND_CHIPS: Array<{ value: SearchKindFilter; label: string }> = [
@@ -68,6 +71,7 @@ const KIND_CHIPS: Array<{ value: SearchKindFilter; label: string }> = [
   { value: 'contract', label: '接口契约' },
   { value: 'work_order', label: '协作工单' },
   { value: 'dev_issue', label: '联调问题' },
+  { value:'knowledge',label:'项目知识' },
   { value: 'prompt', label: '提示词' },
 ];
 
@@ -80,6 +84,7 @@ type ResultItem =
   | { kind: 'milestone'; milestone: SearchMilestoneHit }
   | { kind: 'workOrder'; workOrder: SearchWorkOrderHit }
   | { kind: 'devIssue'; devIssue: SearchDevIssueHit }
+  | { kind:'knowledge'; hit:SearchKnowledgeRow }
   | { kind: 'prompt'; prompt: SearchPromptHit };
 
 export function CommandPalette({
@@ -87,6 +92,7 @@ export function CommandPalette({
   projects,
   onClose,
   onSelectProject,
+  onSelectKnowledge,
   onSelectRequirement,
   onSelectPage,
   onSelectMilestone,
@@ -109,6 +115,7 @@ export function CommandPalette({
   const [remoteMilestones, setRemoteMilestones] = useState<SearchMilestoneHit[]>([]);
   const [remoteWorkOrders, setRemoteWorkOrders] = useState<SearchWorkOrderHit[]>([]);
   const [remoteDevIssues, setRemoteDevIssues] = useState<SearchDevIssueHit[]>([]);
+  const [knowledge,setKnowledge]=useState<SearchKnowledgeRow[]>([]);
   const [remotePrompts, setRemotePrompts] = useState<SearchPromptHit[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -149,7 +156,7 @@ export function CommandPalette({
             res.milestones.length +
             res.workOrders.length +
             res.devIssues.length +
-            res.prompts.length;
+            res.prompts.length + (res.knowledge?.length ?? 0);
 
           if (!trimmed && totalHits === 0 && (kindFilter === 'all' || kindFilter === 'project')) {
             setRemoteProjects(projects);
@@ -164,6 +171,7 @@ export function CommandPalette({
           setRemoteWorkOrders(res.workOrders);
           setRemoteDevIssues(res.devIssues);
           setRemotePrompts(res.prompts);
+          setKnowledge(res.knowledge ?? []);
         }
       } catch {
         // Fallback to local project filter if backend is offline
@@ -191,6 +199,7 @@ export function CommandPalette({
           setRemoteWorkOrders([]);
           setRemoteDevIssues([]);
           setRemotePrompts([]);
+          setKnowledge([]);
         }
       } finally {
         if (!cancelled) { setResultKey(queryKey); setLoading(false); }
@@ -232,6 +241,7 @@ export function CommandPalette({
     if (kindFilter === 'all' || kindFilter === 'prompt') {
       items.push(...remotePrompts.map((prompt) => ({ kind: 'prompt' as const, prompt })));
     }
+    if (kindFilter==='all' || kindFilter==='knowledge') items.push(...knowledge.map(hit=>({kind:'knowledge' as const,hit})));
     return items;
   }, [
     kindFilter,
@@ -243,7 +253,7 @@ export function CommandPalette({
     remoteWorkOrders,
     remoteDevIssues,
     remoteMilestones,
-    remotePrompts,
+    remotePrompts, knowledge,
   ]);
 
   useEffect(() => {
@@ -302,6 +312,7 @@ export function CommandPalette({
             onSelectProject(item.devIssue.projectId);
           }
           break;
+        case 'knowledge': onSelectKnowledge?.(item.hit); break;
         case 'prompt':
           onSelectPrompt?.(item.prompt.id);
           break;
@@ -310,7 +321,7 @@ export function CommandPalette({
     },
     [
       onClose, loading, resultKey, queryKey,
-      onSelectContract,
+      onSelectKnowledge, onSelectContract,
       onSelectDevIssue,
       onSelectField,
       onSelectMilestone,
@@ -646,6 +657,10 @@ export function CommandPalette({
                   );
                 }
 
+                if (item.kind==='knowledge') return <button type="button" key={item.hit.id} className={rowCls}
+                  data-palette-row="" onMouseEnter={()=>setSelectedIndex(idx)} onClick={()=>handleSelectItem(item)}>
+                  <FileText className="w-4 h-4"/><div className="min-w-0 text-left"><div className="truncate">{item.hit.statement}</div>
+                  <small>项目知识 · {item.hit.title}</small></div></button>;
                 const prm = item.prompt;
                 return (
                   <button

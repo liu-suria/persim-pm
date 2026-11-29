@@ -1,3 +1,4 @@
+import { MaterialReferences } from '../materials/MaterialReferences';
 import { ProposalWorkspaceDialog } from './ProposalWorkspaceDialog';
 import { useConfigAccess } from '../../components/workbench-access';
 import { CollaborationTimingsPanel } from './CollaborationTimingsPanel';
@@ -444,6 +445,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
 
       <OwnerDecisionPanel key={selectedOrder.id + ':' + decisionTick} orderId={selectedOrder.id}
         onPending={setPendingQuestions} onChange={()=>void loadData()}/>
+      <MaterialReferences key={selectedOrder.id} projectId={project.id} type="work_order" id={selectedOrder.id}/>
       <IntakeSources projectId={project.id} kind="work_order" target={selectedOrder.id}/>
       <CollaborationTimingsPanel key={'timing-'+selectedOrder.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt}/>
       <StepExecutionPanel key={selectedOrder.id} order={selectedOrder} projectSlug={project.slug} refresh={()=>void loadData()}/>

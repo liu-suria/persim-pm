@@ -1,0 +1,137 @@
+import { test, expect } from '@playwright/test';
+
+test('a product owner archives a report, verifies its ratio, and references the original version in a requirement', async ({
+  page,
+  request
+}) => {
+  const p = await (
+    await request.post('/api/projects', { data: { name: '知识试点', slug: 'material-' + Date.now() } })
+  ).json();
+  const req = await (
+    await request.post('/api/projects/' + p.id + '/requirements', { data: { title: '试点签收' } })
+  ).json();
+  await page.goto('/?project=' + p.id + '&tab=materials');
+  await page.getByRole('button', { name: '收录资料' }).click();
+  const form = page.getByRole('form', { name: '收录项目资料' });
+  await form.getByLabel('资料标题').fill('三店周报');
+  await form.getByLabel('资料类别').selectOption('operations');
+  await form.getByLabel('来源或提供人').fill('运营周报');
+  await form
+    .getByLabel('上传 UTF-8 文件', { exact: false })
+    .setInputFiles({ name: 'report.csv', mimeType: 'text/csv', buffer: Buffer.from('门店,漏签,订单\n三店,18,200\n') });
+  await form.getByLabel('原件可见范围').selectOption('project');
+  await form.getByLabel('允许 Agent 和外发简报', { exact: false }).check();
+  await form.getByRole('button', { name: '保存原件' }).click();
+  const review = page.getByRole('region', { name: '资料详情' });
+  await expect(review.getByRole('heading', { name: '三店周报' })).toBeVisible();
+  await review.getByText('手工整理或计算候选').click();
+  await review.getByLabel('引用位置').selectOption('1');
+  await review.getByLabel('适用范围或待核实问题').fill('三家试点门店，本周');
+  await review.getByLabel('分子列').selectOption('漏签');
+  await review.getByLabel('分母列').selectOption('订单');
+  await review.getByRole('button', { name: '计算本行比例' }).click();
+  await review.getByRole('button', { name: '确认采用' }).click();
+  await expect(review).toContainText('已确认');
+  await page.getByRole('button', { name: '已确认知识', exact: true }).click();
+  await page.getByRole('searchbox').fill('9%');
+  await expect(page.getByRole('region', { name: '已确认知识列表' })).toContainText('三店周报 v1');
+  await page.goto('/?project=' + p.id + '&tab=requirements&req=' + req.id);
+  const refs = page.getByRole('region', { name: '引用的项目知识' });
+  await refs.getByRole('button', { name: '引用项目资料' }).click();
+  await refs.getByRole('button', { name: /18 \/ 200 = 9%.*引用/ }).click();
+  await expect(refs.getByRole('link', { name: '查看来源版本' })).toBeVisible();
+  await refs.getByRole('link', { name: '查看来源版本' }).click();
+  await expect(page.getByRole('region', { name: '资料详情' })).toContainText('三店,18,200');
+});
+
+test('copying a previously opened brief rereads permissions after the source owner revokes external use', async ({
+  page,
+  context,
+  request
+}) => {
+  const post = async (url: string, data: Record<string, unknown>) => {
+    const r = await request.post(url, { data });
+    expect(r.ok(), await r.text()).toBeTruthy();
+    return r.json();
+  };
+  const p = await post('/api/projects', { name: '资料撤权', slug: 'material-revoke-' + Date.now() });
+  const base = '/api/projects/' + p.id;
+  const req = await post(base + '/requirements', { title: '试点名单' });
+  const order = (await post(base + '/work-orders', { goal: '整理运营问题', requirementId: req.id })).workOrder;
+  const raw = '密级样例仅限西区';
+  const source =
+    base +
+    '/materials/' +
+    (
+      await post(base + '/materials', {
+        title: '客户证据',
+        raw,
+        kind: 'research',
+        visibility: 'project',
+        allowAgent: true
+      })
+    ).id;
+  const v = source + '/versions/' + (await (await request.get(source)).json()).version.id;
+  await post(v + '/candidates', { statement: '西区意见', quote: raw, scope: '试点', locator: '第 1 行' });
+  const f = (await (await request.get(source)).json()).findings[0].id;
+  await post(v + '/review/' + f, { action: 'confirm' });
+  await post(base + '/materials/references', { type: 'work_order', target: order.id, findingId: f });
+  await post('/api/work-orders/' + order.id + '/stage-action', { action: 'confirm_scope' });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/?project=' + p.id + '&tab=work-orders&wo=' + order.id);
+  await page.getByRole('button', { name: '预览完整 AI 接力指令' }).click();
+  const modal = page.getByRole('dialog');
+  await expect(modal).toContainText(raw);
+  const revoke = await request.patch(source + '/policy', {
+    data: { revision: 1, visibility: 'project', allowAgent: false }
+  });
+  expect(revoke.ok()).toBeTruthy();
+  await modal.getByRole('button', { name: '复制完整工单简报', exact: true }).click();
+  await expect(modal.getByRole('button', { name: '已复制', exact: true })).toBeVisible();
+  const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clipboard).toContain('整理运营问题');
+  expect(clipboard).not.toContain(raw);
+  await expect(modal).not.toContainText(raw);
+});
+
+test('a reviewer can verify full-width operational numbers in the scope before confirming', async ({ page }) => {
+  const { createApp } = await import('../apps/server/src/app');
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  try {
+    const origin = await app.listen({ port: 0, host: '127.0.0.1' });
+    await page.route(
+      (url) => url.pathname.startsWith('/api/'),
+      async (route) => {
+        const url = new URL(route.request().url());
+        await route.fulfill({
+          response: await route.fetch({
+            url: origin + url.pathname + url.search,
+            headers: { ...route.request().headers(), origin, referer: origin + '/' }
+          })
+        });
+      }
+    );
+    const post = async (url: string, payload: Record<string, unknown>) =>
+      (await app.inject({ method: 'POST', url, payload })).json();
+    const p = await post('/api/projects', { name: '数据复核' });
+    const raw = '本期试点率９％',
+      base = '/api/projects/' + p.id + '/materials';
+    const m = await post(base, { kind: 'operations', raw, title: '本期试点' });
+    const { version } = (await app.inject({ url: base + '/' + m.id })).json();
+    app.db
+      .prepare(
+        "INSERT INTO material_findings(id,version_id,statement,scope,quote,locator,method) VALUES ('numeric',?,'仅在试点','占比９％',?,'第 1 行','ai')"
+      )
+      .run(version.id, raw);
+    await page.goto('/?project=' + p.id + '&tab=materials&material=' + m.id);
+    const review = page.getByRole('region', { name: '资料详情' });
+    const confirm = review.getByRole('button', { name: '确认采用' });
+    await expect(confirm).toBeDisabled();
+    await review.getByRole('checkbox', { name: /我已对照原始行列/ }).check();
+    await confirm.click();
+    await expect(review).toContainText('已确认');
+    expect(app.db.prepare("SELECT status FROM material_findings WHERE id='numeric'").get()?.status).toBe('confirmed');
+  } finally {
+    await app.close();
+  }
+});

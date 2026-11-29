@@ -327,6 +327,7 @@ export function CentralHomePage({
                         <MessageSquareCode className="w-3 h-3" />
                         <span>工单</span>
                       </button>
+                      {onOpenProjectRoute && <button className="rounded-lg border border-line px-2 py-1 text-xs" onClick={e=>{e.stopPropagation();onOpenProjectRoute(p.id,'materials');}}>项目资料</button>}
                       <a
                         href={p.publicDomain ? reviewSiteHref(p.publicDomain) : livePreviewHref(p.slug)}
                         target="_blank"

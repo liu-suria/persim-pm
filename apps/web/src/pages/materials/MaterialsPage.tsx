@@ -1,0 +1,215 @@
+import { useEffect, useState } from 'react';
+import type { MaterialFinding, MaterialKind, MaterialSource } from '@persim/shared';
+import { requestJson } from '../../lib/api/client';
+import { MaterialForm } from './MaterialForm';
+import { MaterialReview } from './MaterialReview';
+import { buttonClass, Citation, fieldClass, kindNames, type Choice } from './controls';
+
+export function MaterialsPage({
+  projectId,
+  initialId,
+  initialVersion
+}: {
+  projectId: string;
+  initialId?: string;
+  initialVersion?: string;
+}) {
+  const base = '/api/projects/' + projectId + '/materials';
+  const [id, setId] = useState(initialId ?? ''),
+    [version, setVersion] = useState(initialVersion ?? '');
+  const [tab, setTab] = useState<'sources' | 'knowledge' | 'add'>('sources'),
+    [query, setQuery] = useState(''),
+    [kind, setKind] = useState(''),
+    [pending, setPending] = useState(false);
+  const [data, setData] = useState<{ sources: MaterialSource[]; requirements: Choice[]; scoped: boolean } | null>(null),
+    [items, setItems] = useState<MaterialFinding[]>([]);
+  const [tick, setTick] = useState(0),
+    [offset, setOffset] = useState(0),
+    [err, setError] = useState('');
+  useEffect(() => {
+    const c = new AbortController();
+    setError('');
+    requestJson<NonNullable<typeof data>>(base, { signal: c.signal })
+      .then((v) => {
+        if (!c.signal.aborted) setData(v);
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) {
+          setData(null);
+          setError(e.message);
+        }
+      });
+    return () => c.abort();
+  }, [base, tick]);
+  useEffect(() => {
+    if (tab !== 'knowledge') return;
+    const c = new AbortController();
+    setItems([]);
+    setError('');
+    requestJson<{ items: MaterialFinding[] }>(
+      base + '/knowledge?' + new URLSearchParams({ q: query, offset: String(offset) }),
+      { signal: c.signal }
+    )
+      .then((v) => {
+        if (!c.signal.aborted) setItems(v.items);
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) setError(e.message);
+      });
+    return () => c.abort();
+  }, [base, tab, query, tick, offset]);
+  function open(source: string, v = '') {
+    setId(source);
+    setVersion(v);
+    setTab('sources');
+  }
+  return (
+    <main className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">项目资料</h1>
+          <p className="text-sm text-stone-600">运营数据、战略决定、客户原话与研究依据</p>
+        </div>
+        <button className={buttonClass} onClick={() => setTab('add')}>
+          收录资料
+        </button>
+      </header>
+      <nav className="flex gap-2" aria-label="资料视图">
+        {(
+          [
+            ['sources', '原始资料'],
+            ['knowledge', '已确认知识']
+          ] as const
+        ).map(([v, n]) => (
+          <button
+            className={buttonClass}
+            aria-pressed={v === tab}
+            key={v}
+            onClick={() => {
+              setTab(v);
+              setQuery('');
+              setOffset(0);
+            }}
+          >
+            {n}
+          </button>
+        ))}
+      </nav>
+      {err && <p role="alert">{err}</p>}
+      {data && tab === 'add' && (
+        <MaterialForm
+          base={base}
+          choices={data.requirements}
+          scoped={data.scoped}
+          onCreated={(next) => {
+            setTick((n) => n + 1);
+            open(next);
+          }}
+        />
+      )}
+      {tab !== 'add' && (
+        <div className="flex flex-wrap items-center gap-3">
+          <label>
+            搜索{tab === 'knowledge' ? '已确认知识' : '原始资料'}
+            <input
+              type="search"
+              value={query}
+              className={fieldClass}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setOffset(0);
+              }}
+            />
+          </label>
+          {tab === 'sources' && (
+            <>
+              <label>
+                筛选资料类别
+                <select className={fieldClass} value={kind} onChange={(e) => setKind(e.target.value)}>
+                  <option value="">全部</option>
+                  {Object.entries(kindNames).map(([v, n]) => (
+                    <option key={v} value={v}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <input type="checkbox" checked={pending} onChange={(e) => setPending(e.target.checked)} />{' '}
+                只看有待核对候选的资料
+              </label>
+            </>
+          )}
+        </div>
+      )}
+      {data && tab === 'sources' && (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(180px,23%)_1fr]">
+          <aside className="max-h-[65vh] space-y-2 overflow-auto" aria-label="来源列表">
+            {data.sources
+              .filter(
+                (s) =>
+                  (!kind || s.kind === kind) &&
+                  (!pending || s.pending > 0) &&
+                  [s.title, s.origin, s.period].some((v) => v.toLowerCase().includes(query.toLowerCase()))
+              )
+              .map((s) => (
+                <button
+                  key={s.id}
+                  aria-pressed={s.id === id}
+                  className="block w-full rounded-lg border border-line bg-white p-3 text-left text-sm hover:bg-brand-soft"
+                  onClick={() => open(s.id)}
+                >
+                  <strong>{s.title}</strong>
+                  <small className="block text-stone-500">
+                    {kindNames[s.kind as MaterialKind]} · v{s.latest}
+                    {s.pending > 0 ? ' · 待核对 ' + s.pending : ''}
+                  </small>
+                </button>
+              ))}
+          </aside>
+          {id ? (
+            <MaterialReview
+              projectId={projectId}
+              key={id + '-' + version}
+              base={base}
+              id={id}
+              initialVersion={version}
+              choices={data.requirements}
+              scoped={data.scoped}
+              onUpdated={() => setTick((n) => n + 1)}
+            />
+          ) : (
+            <p className="rounded-lg border border-line bg-white p-5 text-sm">
+              {data.sources.length
+                ? '选择资料，查看原文和核对记录。'
+                : '尚未收录资料。可粘贴原文、上传文件或引用客户反馈。'}
+            </p>
+          )}
+        </div>
+      )}
+      {tab === 'knowledge' && (
+        <section className="space-y-3" aria-label="已确认知识列表">
+          {items.map((i) => (
+            <div key={i.id}>
+              <Citation item={i} />
+              <button className={buttonClass} onClick={() => open(i.sourceId, i.versionId)}>
+                查看引用原件
+              </button>
+            </div>
+          ))}
+          {!items.length && <p>暂无匹配的已确认知识。</p>}
+          {offset > 0 && (
+            <button className={buttonClass} onClick={() => setOffset((n) => Math.max(0, n - 50))}>
+              上一页
+            </button>
+          )}
+          {items.length === 50 && (
+            <button className={buttonClass} onClick={() => setOffset((n) => n + 50)}>
+              下一页
+            </button>
+          )}
+        </section>
+      )}
+    </main>
+  );
+}

@@ -1,3 +1,4 @@
+import { MaterialReferences } from '../materials/MaterialReferences';
 import { IntakeSources } from '../../components/ProjectIntake';
 import { ResearchSources } from '../work-orders/ResearchDecision';
 import { getPrdScoreMeta } from '../../lib/prd-score';
@@ -251,6 +252,7 @@ export function RequirementOverviewTab({
       )}
       <ResearchSources key={'research-sources-' + requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
       <IntakeSources projectId={requirement.projectId} kind="requirement" target={requirement.id}/>
+      <MaterialReferences key={requirement.id} projectId={requirement.projectId} type="requirement" id={requirement.id}/>
       <RequirementOutcomePanel key={requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
     </div>
   );

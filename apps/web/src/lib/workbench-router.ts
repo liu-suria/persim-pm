@@ -5,6 +5,7 @@ export const VALID_CENTRAL_ROUTES: CentralRoute[] = ['home', 'projects', 'standa
 
 export const VALID_PROJECT_ROUTES: ProjectRoute[] = [
   'overview',
+  'materials',
   'versions',
   'endpoints',
   'requirements',
@@ -33,6 +34,7 @@ export function normalizeProjectRoute(
   }
 
   switch (tab) {
+    case 'materials': return {route:'materials'};
     case 'overview':
       return { route: 'overview' };
     case 'versions':
@@ -109,6 +111,7 @@ export function parseWorkbenchLocationFromUrl(projects: ProjectSummary[]): AppLo
       scope: 'project',
       projectId: resolvedProjectId,
       route,
+      ...(route==='materials'?{materialId:params.get('material') || undefined,materialVersion:params.get('mv') || undefined}:{}),
       subTab: subTabParam ?? normalized.subTab,
       endpointId: endpointParam,
       requirementId: reqParam,
@@ -127,6 +130,8 @@ export function parseWorkbenchLocationFromUrl(projects: ProjectSummary[]): AppLo
 
 export function buildWorkbenchUrl(loc: AppLocation, projects: ProjectSummary[]): string {
   const url = new URL(window.location.href);
+  url.searchParams.delete('material');
+  url.searchParams.delete('mv');
   url.searchParams.delete('project');
   url.searchParams.delete('tab');
   url.searchParams.delete('sub');
@@ -154,6 +159,8 @@ export function buildWorkbenchUrl(loc: AppLocation, projects: ProjectSummary[]):
     const proj = projects.find((p) => p.id === loc.projectId);
     url.searchParams.set('project', proj?.slug || loc.projectId);
     url.searchParams.set('tab', loc.route);
+    if (loc.materialId) url.searchParams.set('material',loc.materialId);
+    if (loc.materialVersion) url.searchParams.set('mv',loc.materialVersion);
     if (loc.subTab) url.searchParams.set('sub', loc.subTab);
     if (loc.endpointId) url.searchParams.set('ep', loc.endpointId);
     if (loc.requirementId) url.searchParams.set('req', loc.requirementId);

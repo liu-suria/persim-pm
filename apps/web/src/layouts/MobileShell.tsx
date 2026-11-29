@@ -410,6 +410,8 @@ export function MobileShell({
                     </div>
                     {location.scope === 'project' ? (
                       <>
+                        <SheetRow icon={<Layers className="w-4 h-4"/>} label={PROJECT_ROUTE_LABELS.materials} active={location.route==='materials'}
+                          onClick={()=>{setSheetMode('none');onNavigateProject(location.projectId,'materials');}}/>
                         <SheetRow
                           icon={<Tag className="w-4 h-4 text-emerald-600" />}
                           label={PROJECT_ROUTE_LABELS.versions}

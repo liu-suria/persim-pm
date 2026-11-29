@@ -456,13 +456,21 @@ export function CreateWorkOrderModal({
   };
 
   const handleCopyRelay = async () => {
-    if (!relayPrompt) return;
+    if (!createdOrder) return;
+    setBusy(true);
+    setError('');
     try {
-      await navigator.clipboard.writeText(relayPrompt);
+      const fresh = await api.getWorkOrderBrief(createdOrder.id);
+      const text = fresh.fullBrief || fresh.relayPrompt || fresh.brief;
+      setRelayPrompt(text);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
-    } catch {
-      setError('浏览器剪贴板受限，请手动全选下方文本框复制');
+    } catch (error) {
+      setRelayPrompt('');
+      setError(error instanceof Error ? error.message : '暂时无法复制，请重试');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -1124,7 +1132,7 @@ export function CreateWorkOrderModal({
                   </span>
                   <button
                     type="button"
-                    disabled={!relayPrompt}
+                    disabled={!createdOrder || busy}
                     onClick={() => void handleCopyRelay()}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-brand-soft hover:bg-brand-soft-hover text-brand-ink px-3 py-1.5 text-xs font-semibold transition"
                   >

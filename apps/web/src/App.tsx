@@ -36,6 +36,7 @@ import { ProjectOverviewPage } from './pages/ProjectOverviewPage';
 import type { AppLocation, CentralRoute, ProjectRoute } from './types/nav';
 
 // v2.7.6: on-demand dialogs are split out of the main bundle.
+const MaterialsPage=lazy(()=>import('./pages/materials/MaterialsPage').then(m=>({default:m.MaterialsPage})));
 const CommandPalette = lazy(() => import('./components/CommandPalette').then(m => ({ default: m.CommandPalette })));
 const ConnectAgentModal = lazy(() => import('./components/ConnectAgentModal').then(m => ({ default: m.ConnectAgentModal })));
 const NewProjectModal = lazy(() => import('./components/NewProjectModal').then(m => ({ default: m.NewProjectModal })));
@@ -681,6 +682,7 @@ function WorkbenchApp({
     }
 
     switch (location.route) {
+      case 'materials': return <MaterialsPage key={[activeProject.id,location.materialId,location.materialVersion].join('/')} projectId={activeProject.id} initialId={location.materialId} initialVersion={location.materialVersion}/>;
       case 'overview':
         return (
           <ProjectOverviewPage
@@ -882,6 +884,7 @@ function WorkbenchApp({
         }
         onSelectField={(projectId, field) => void safeSetLocation({ scope: 'project', projectId, route: 'settings', target: { kind: 'field', id: field.id } })}
         onSelectContract={(projectId, contract) => void safeSetLocation({ scope: 'project', projectId, route: 'engineering', target: { kind: 'contract', id: contract.id } })}
+        onSelectKnowledge={hit=>void safeSetLocation({scope:'project',projectId:hit.projectId,route:'materials',materialId:hit.sourceId,materialVersion:hit.versionId})}
         onSelectPrompt={id => void safeSetLocation({ scope: 'central', route: 'skills', target: { kind: 'prompt', id } })}
       />
         </Suspense>

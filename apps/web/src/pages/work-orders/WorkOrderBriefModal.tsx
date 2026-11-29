@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Check, Copy, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
 import type { WorkOrderBriefResult } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
@@ -11,7 +12,7 @@ export interface WorkOrderBriefModalProps {
   briefCopied: boolean;
   briefPreviewMode: 'relay' | 'full';
   onChangeMode: (mode: 'relay' | 'full') => void;
-  onRefresh: (versionId?: string) => void;
+  onRefresh: (versionId?: string) => Promise<WorkOrderBriefResult | null>;
   onCopied: () => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
   onClose: () => void;
@@ -31,6 +32,7 @@ export function WorkOrderBriefModal({
   onNotify,
   onClose,
 }: WorkOrderBriefModalProps) {
+  const selectedVersion = useRef<string | undefined>(undefined);
   const briefData = incomingBrief?.workOrderId === workOrderId ? incomingBrief : null;
   if (!open) return null;
 
@@ -89,7 +91,7 @@ export function WorkOrderBriefModal({
 
             <div className="flex flex-wrap items-center gap-2">
               {briefData.version && <label>已确认简报 <select aria-label="查看简报版本" value={briefData.version.id}
-                onChange={event => onRefresh(event.target.value)}>
+                onChange={event => { selectedVersion.current = event.target.value; void onRefresh(selectedVersion.current); }}>
                 {briefData.versions?.map(version => <option key={version.id} value={version.id}>v{version.number}</option>)}
               </select></label>}
               <span className="px-2 py-0.5 rounded-full bg-brand-soft text-brand-ink border border-brand-border font-semibold">
@@ -101,7 +103,7 @@ export function WorkOrderBriefModal({
               <button
                 type="button"
                 disabled={briefBusy}
-                onClick={() => onRefresh(briefData.version?.id)}
+                onClick={() => void onRefresh(selectedVersion.current)}
                 className="inline-flex items-center gap-1 text-brand-ink hover:underline font-medium disabled:opacity-50"
               >
                 <RefreshCw className={`w-3 h-3 ${briefBusy ? 'animate-spin' : ''}`} />
@@ -137,7 +139,13 @@ export function WorkOrderBriefModal({
               disabled={briefBusy || !(briefPreviewMode === 'relay' ? activeRelay : activeFull)}
               onClick={async () => {
                 if (!briefData) return;
-                const textToCopy = briefPreviewMode === 'relay' ? activeRelay : activeFull;
+                const fresh = await onRefresh(selectedVersion.current);
+                if (!fresh) return;
+                if (fresh.version?.id !== briefData.version?.id) {
+                  onNotify('简报已重新签发，请核对新版本后复制', 'info');
+                  return;
+                }
+                const textToCopy = briefPreviewMode === 'relay' ? fresh.relayPrompt : fresh.fullBrief;
                 try {
                   await navigator.clipboard.writeText(textToCopy);
                   onCopied();

@@ -800,6 +800,7 @@ export const api = {
       workOrders: data.workOrders,
       devIssues: data.devIssues,
       prompts: data.prompts,
+      knowledge: data.knowledge ?? [],
       fields: data.fields,
       contracts: data.contracts,
     };

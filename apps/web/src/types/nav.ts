@@ -1,6 +1,7 @@
 export type CentralRoute = 'home' | 'projects' | 'standards' | 'skills' | 'system';
 
 export type ProjectRoute =
+  | 'materials'
   | 'overview'
   | 'versions'
   | 'endpoints'
@@ -20,6 +21,7 @@ export type AppLocation =
       projectId: string;
       route: ProjectRoute;
       subTab?: string;
+      materialId?: string; materialVersion?: string;
       endpointId?: string;
       target?: SearchTarget;
       requirementId?: string;
@@ -41,6 +43,7 @@ export const CENTRAL_ROUTE_LABELS: Record<CentralRoute, string> = {
 
 export const PROJECT_ROUTE_LABELS: Record<ProjectRoute, string> = {
   overview: '项目概览',
+  materials:'项目资料',
   versions: '版本与规划',
   endpoints: '产品端与视觉',
   requirements: '需求与原型',
