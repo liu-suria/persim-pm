@@ -83,6 +83,7 @@ export function CreateWorkOrderModal({
 }: CreateWorkOrderModalProps) {
   const submitting = useRef(false);
   const polishRequest = useRef(0);
+  const polishedGoal = useRef('');
   const startingTarget = useRef('');
   const [step, setStep] = useState<1 | 2>(1);
   const [scene, setScene] = useState<CollabScene>(defaultRequirementId ? 'existing' : 'new');
@@ -364,6 +365,7 @@ export function CreateWorkOrderModal({
         throw new Error('内置 AI 返回内容为空，请重试');
       }
       setOriginalGoalBeforePolish(goal);
+      polishedGoal.current = res.polishedGoal;
       setGoal(res.polishedGoal);
       setPolishedModel(res.model);
     } catch (err) {
@@ -378,12 +380,15 @@ export function CreateWorkOrderModal({
     polishRequest.current++;
     setPolishing(false);
     setGoal(next);
-    setOriginalGoalBeforePolish(null);
-    setPolishedModel(null);
   };
 
-  const handleUndoPolish = () => {
+  const handleUndoPolish = async () => {
     if (originalGoalBeforePolish !== null) {
+      if (goal !== polishedGoal.current && !(await confirmMessage('还原为 AI 完善前的原话？\n完善后手动修改的内容将被替换。', {
+        confirmLabel: '还原原话', cancelLabel: '保留修改', danger: true
+      }))) return;
+      polishRequest.current++;
+      setPolishing(false);
       setGoal(originalGoalBeforePolish);
       setOriginalGoalBeforePolish(null);
       setPolishedModel(null);

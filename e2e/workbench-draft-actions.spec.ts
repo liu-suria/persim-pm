@@ -22,6 +22,15 @@ test('工单放弃前保留输入，创建期间锁定提交与关闭', async ({
   finishPolish();
   await returned;
   await expect(goal).toHaveValue('我已补充夜班交接证据');
+  await dialog.getByRole('button',{name:/内置 AI 完善/}).click();
+  await expect(goal).toHaveValue('延迟的旧建议');
+  await goal.fill('保留手动补充的细节');
+  await dialog.getByRole('button',{name:'还原原话'}).click();
+  await page.getByRole('alertdialog').getByRole('button',{name:'保留修改'}).click();
+  await expect(goal).toHaveValue('保留手动补充的细节');
+  await dialog.getByRole('button',{name:'还原原话'}).click();
+  await page.getByRole('alertdialog').getByRole('button',{name:'还原原话'}).click();
+  await expect(goal).toHaveValue('我已补充夜班交接证据');
   let release!:()=>void;
   const gate=new Promise<void>(r=>{release=r;});
   let submitted=0;
