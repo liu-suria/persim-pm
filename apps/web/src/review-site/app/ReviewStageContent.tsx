@@ -17,8 +17,8 @@ const PrototypeStage = lazy(() => import('../PrototypeStage').then(m => ({ defau
 
 function StageLoading({ text = '正在加载正式评审内容…' }: { text?: string }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[#68768a]">
-      <Loader2 className="h-7 w-7 animate-spin text-[var(--review-brand)]" />
+    <div role="status" className="flex flex-1 flex-col items-center justify-center gap-3 text-[#68768a]">
+      <Loader2 className="h-7 w-7 animate-spin motion-reduce:animate-none text-[var(--review-brand)]" />
       <p className="text-sm font-medium">{text}</p>
     </div>
   );
@@ -96,10 +96,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
             keyed on the view kind only, so moving between pages keeps the stage's own state. */}
         <div key={selection.type} className="ui-fade flex min-h-0 flex-1 flex-col">
         {loading && !reviewData ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[#68768a]">
-            <Loader2 className="h-7 w-7 animate-spin text-[var(--review-brand)]" />
-            <p className="text-sm font-medium">正在加载正式评审内容…</p>
-          </div>
+          <StageLoading />
         ) : error && !reviewData ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
             <AlertCircle className="h-8 w-8 text-rose-500" />

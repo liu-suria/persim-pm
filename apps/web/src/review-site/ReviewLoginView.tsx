@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { ArrowRight, Eye, EyeOff, Globe2, Link2, Loader2, Lock, User } from 'lucide-react';
 import { buildSiteFaviconSvg } from '@persim/shared';
 import { svgToDataUrl } from '../lib/favicon';
@@ -42,16 +42,29 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const usernameInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const [invalid, setInvalid] = useState<'username' | 'password' | null>(null);
+  function clearError() {
+    setError(null);
+    setInvalid(null);
+  }
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
+    if (submitting) return;
+    clearError();
 
     const trimmedUser = username.trim();
     if (!trimmedUser) {
+      setInvalid('username');
+      usernameInput.current?.focus();
       setError('请输入账号');
       return;
     }
     if (!password) {
+      setInvalid('password');
+      passwordInput.current?.focus();
       setError('请输入密码');
       return;
     }
@@ -67,7 +80,11 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
 
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-        setError(data.error || data.message || '账号或密码错误，请核对后重试');
+        if (res.status === 401) {
+          setInvalid('password');
+          passwordInput.current?.focus();
+        }
+        setError(data.error || data.message || (res.status === 401 ? '账号或密码错误，请核对后重试' : '暂时无法登录，请稍后重试'));
         return;
       }
 
@@ -183,7 +200,7 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
             使用项目授权账号登录，查看版本、需求与交互原型。
           </p>
 
-          <form onSubmit={e => void handleSubmit(e)} noValidate className="mt-8 space-y-5">
+          <form aria-busy={submitting} onSubmit={e => void handleSubmit(e)} noValidate className="mt-8 space-y-5">
             <div>
               <label htmlFor="portal-username" className="mb-2 block text-[13px] font-semibold text-slate-700">
                 成员账号
@@ -192,13 +209,15 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
                 <User aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   id="portal-username"
+                  ref={usernameInput} required aria-invalid={invalid === 'username'}
+                  aria-describedby={invalid === 'username' ? 'portal-login-error' : undefined}
                   type="text"
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
                   autoFocus
                   value={username}
-                  onChange={e => setUsername(e.target.value)}
+                  onChange={e => { setUsername(e.target.value); clearError(); }}
                   placeholder="请输入账号"
                   className={inputClass}
                 />
@@ -213,10 +232,12 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
                 <Lock aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   id="portal-password"
+                  ref={passwordInput} required aria-invalid={invalid === 'password'}
+                  aria-describedby={invalid === 'password' ? 'portal-login-error' : undefined}
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   value={password}
-                  onChange={e => setPassword(e.target.value)}
+                  onChange={e => { setPassword(e.target.value); clearError(); }}
                   placeholder="请输入密码"
                   className={`${inputClass} pr-12`}
                 />
@@ -225,14 +246,14 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
                   onClick={() => setShowPassword(v => !v)}
                   aria-label={showPassword ? '隐藏密码' : '显示密码'}
                   aria-pressed={showPassword}
-                  className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-md text-slate-400 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-[var(--rl-brand)]"
+                  className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-md text-slate-400 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-[var(--rl-brand)]"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
             </div>
 
-            <div role="alert" aria-live="polite">
+            <div id="portal-login-error" role="alert">
               {error && (
                 <p className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13px] font-medium text-rose-700">
                   {error}
@@ -248,7 +269,7 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
             >
               {submitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
                   正在验证并进入…
                 </>
               ) : (
@@ -262,6 +283,7 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
             {onContinuePreview && (
               <button
                 type="button"
+                disabled={submitting}
                 onClick={onContinuePreview}
                 className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100"
               >

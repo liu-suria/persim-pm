@@ -427,7 +427,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
             {/* Quick Jump Palette Trigger (Cmd/Ctrl + K) */}
             <button
               type="button"
-              onClick={() => setQuickJumpOpen(true)}
+              aria-label="快速跳转" onClick={() => setQuickJumpOpen(true)}
               className="h-8 items-center gap-1.5 rounded-lg border border-[#e5dfd6] bg-canvas px-2.5 text-xs font-medium text-[#475569] transition hover:border-review-300 hover:bg-white hover:text-review-700 inline-flex cursor-pointer"
               title="按编号、旧编号或页面名快速跳转（Cmd+K / Ctrl+K）"
             >
@@ -726,7 +726,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas"
                         >
                           <RefreshCw
-                            className={`h-3.5 w-3.5 text-[#64748b] ${loading ? 'animate-spin' : ''}`}
+                            className={`h-3.5 w-3.5 text-[#64748b] ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`}
                           />
                           <span>刷新评审数据</span>
                         </button>

@@ -38,6 +38,7 @@ export const QuickJumpPalette: React.FC<{
 }) => {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -45,11 +46,17 @@ export const QuickJumpPalette: React.FC<{
   const reqMap = useMemo(() => new Map(requirements.map(r => [r.id, r])), [requirements]);
 
   useEffect(() => {
-    if (open) {
-      setQuery('');
-      setActiveIndex(0);
-      window.setTimeout(() => inputRef.current?.focus(), 20);
-    }
+    if (!open) return;
+    const dialog = dialogRef.current;
+    const opener = document.activeElement;
+    setQuery('');
+    setActiveIndex(0);
+    dialog?.showModal();
+    inputRef.current?.focus();
+    return () => {
+      dialog?.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
   }, [open]);
 
   const results = useMemo<QuickJumpItem[]>(() => {
@@ -196,9 +203,10 @@ export const QuickJumpPalette: React.FC<{
   };
 
   return (
-    <div
-      data-no-dirty-guard className="ui-overlay ui-overlay-solo fixed inset-0 z-[80] flex items-start justify-center bg-slate-900/45 pt-[12vh] px-4"
-      onClick={onClose}
+    <dialog ref={dialogRef} aria-label="快速跳转" data-no-dirty-guard
+      className="ui-fade fixed inset-x-0 top-[min(12dvh,5rem)] mx-auto w-[min(36rem,calc(100%-2rem))] max-h-[85dvh] overflow-y-auto rounded-2xl border-0 p-0 backdrop:bg-slate-900/45"
+      onCancel={e => { e.preventDefault(); onClose(); }}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
         className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
@@ -208,6 +216,9 @@ export const QuickJumpPalette: React.FC<{
           <Search className="h-4 w-4 text-review-600 shrink-0" />
           <input
             ref={inputRef}
+            role="combobox" aria-label="搜索版本、页面或需求" aria-autocomplete="list"
+            aria-expanded aria-controls="review-quick-jump-results"
+            aria-activedescendant={results[activeIndex] ? 'review-jump-option-' + activeIndex : undefined}
             type="text"
             value={query}
             onChange={e => setQuery(e.target.value)}
@@ -218,7 +229,7 @@ export const QuickJumpPalette: React.FC<{
                 onClose();
               } else if (e.key === 'ArrowDown') {
                 e.preventDefault();
-                setActiveIndex(i => Math.min(results.length - 1, i + 1));
+                setActiveIndex(i => Math.max(0, Math.min(results.length - 1, i + 1)));
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault();
                 setActiveIndex(i => Math.max(0, i - 1));
@@ -228,18 +239,18 @@ export const QuickJumpPalette: React.FC<{
               }
             }}
             placeholder="输入版本号、页面编号（如 C-020-v1）、旧编号、页面名或需求号…"
-            className="flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
           />
           <button aria-label="关闭" title="关闭"
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="max-h-[55vh] overflow-y-auto py-1.5">
+        <div id="review-quick-jump-results" role="listbox" aria-label="匹配结果" className="max-h-[50dvh] overflow-y-auto py-1.5">
           {results.length === 0 ? (
             <div className="py-10 text-center text-xs text-slate-400">未找到匹配的版本、页面或需求</div>
           ) : (
@@ -248,13 +259,14 @@ export const QuickJumpPalette: React.FC<{
               return (
                 <button
                   key={`${item.kind}-${item.id}-${item.entryFile ?? ''}`}
+                  id={'review-jump-option-' + idx} role="option" aria-selected={isSelected} tabIndex={-1}
                   ref={el => {
                     itemRefs.current[idx] = el;
                   }}
                   type="button"
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => commit(item)}
-                  className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-[var(--dur-instant)] cursor-pointer ${
+                  className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors motion-reduce:transition-none duration-[var(--dur-instant)] cursor-pointer ${
                     isSelected ? 'bg-review-50/90 text-review-950' : 'text-slate-700 hover:bg-slate-50'
                   }`}
                 >
@@ -314,6 +326,6 @@ export const QuickJumpPalette: React.FC<{
           <span>支持新编号、旧编号与中文模糊检索</span>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

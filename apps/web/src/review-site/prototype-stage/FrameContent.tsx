@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react';
-import { MobilePreview } from './MobilePreview';
-import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
+import { ReviewPrototypePreview } from './ReviewPrototypePreview';
 import { Crosshair } from 'lucide-react';
 import type { PrototypeStageModel } from './usePrototypeStageModel';
 
@@ -18,44 +16,12 @@ export function FrameContent({ m }: { m: PrototypeStageModel }) {
     handleMobileFrameLoad,
     handleCanvasClick,
   } = m;
-  // v2.13.2: desktop pages get the same fading loading veil as the phone frame, so switching pages
-  // cross-fades instead of flashing an empty white frame.
-  const [desktopReady, setDesktopReady] = useState(false);
-  useEffect(() => {
-    setDesktopReady(false);
-    const t = window.setTimeout(() => setDesktopReady(true), 900);
-    return () => window.clearTimeout(t);
-  }, [renderUrl]);
   return (
     <>
       <div ref={frameContainerRef} className="relative h-full w-full overflow-hidden bg-white">
-        {isMobile ? (
-          <MobilePreview
-            key={renderUrl}
-            src={renderUrl}
-            title={`${currentEntry?.code || page.code} · ${currentEntry?.title || page.title}`}
-            onFrameLoad={handleMobileFrameLoad}
-          />
-        ) : (
-          <IsolatedPrototypeFrame
-            key={renderUrl}
-            title={`${currentEntry?.code || page.code} · ${currentEntry?.title || page.title}`}
-            src={renderUrl}
-            className="h-full w-full border-0 bg-white"
-            onLoad={() => setDesktopReady(true)}
-          />
-        )}
-        {!isMobile && (
-          <div
-            role="status"
-            aria-hidden={desktopReady}
-            className={`pointer-events-none absolute inset-0 z-[5] grid place-items-center bg-white/80 text-xs font-medium text-slate-500 transition-opacity duration-[var(--dur-fast)] ease-[var(--ease-standard)] ${
-              desktopReady ? 'opacity-0' : 'opacity-100'
-            }`}
-          >
-            正在加载页面…
-          </div>
-        )}
+        <ReviewPrototypePreview key={renderUrl} src={renderUrl}
+          title={`${currentEntry?.code || page.code} · ${currentEntry?.title || page.title}`}
+          onFrameLoad={isMobile ? handleMobileFrameLoad : undefined} />
 
         {!readOnly && pinnedAnnotations.length > 0 && (
           <div className="pointer-events-none absolute inset-0 z-10">

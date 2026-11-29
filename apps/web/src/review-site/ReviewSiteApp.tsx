@@ -75,7 +75,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
 
   const readerId = new URLSearchParams(window.location.search).get('prd');
   if (readerId) {
-    if (!reviewData) return <main className="p-8">{error || '正在打开需求文档…'}</main>;
+    if (!reviewData) return <main role="status" className="p-8">正在打开需求文档…</main>;
     const requirement = scopedRequirements.find((r) => r.id === readerId);
     if (!canViewPrd || !requirement) {
       const home = new URL(window.location.href);
@@ -99,7 +99,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
         value={reviewData?.statusConfigs}
         dictionaries={reviewData?.dictionaries}
       >
-        <Suspense fallback={<main className="p-8">正在打开需求文档…</main>}>
+        <Suspense fallback={<main role="status" className="p-8">正在打开需求文档…</main>}>
           <div style={{ '--review-solid': solid, '--review-brand': brandColor } as CSSProperties}>
             <PrdReader
               projectId={project.id}
