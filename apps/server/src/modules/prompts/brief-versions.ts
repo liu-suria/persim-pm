@@ -104,6 +104,11 @@ export function readBrief(db: DatabaseSync, orderId: string, options: { access: 
   const { replayLayout: _layout, ...publicBrief } = brief as AssembledWorkOrderBrief & { replayLayout?: BriefLayout };
   return { ...publicBrief, version: { id: row.id, number: row.number }, versions: versions(db, orderId) };
 }
+export function briefCriteria(db: DatabaseSync, orderId: string, versionId: string, access: AgentContentScope): string[] {
+  const row = lookup(db,orderId,versionId)!;
+  assertReadable(row,access);
+  return (JSON.parse(row.basis) as Contract)['验收条件'] ?? [];
+}
 export function receiptBrief(db: DatabaseSync, orderId: string, versionId: string, restricted: boolean, prd: boolean) {
   const row = lookup(db, orderId, versionId, true)!;
   const variant = JSON.parse(gunzipSync(row.variants!).toString('utf8'))[variantKey(restricted, prd)];

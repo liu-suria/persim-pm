@@ -1,4 +1,5 @@
-import { RESEARCH_DECISION_LABELS, WORK_ORDER_DELIVERY_LABELS, type WorkOrderDeliveryReport, type WorkOrderScopeRecord } from '@persim/shared';
+import { requestJson } from '../../lib/api/client';
+import { RESEARCH_DECISION_LABELS, WORK_ORDER_DELIVERY_LABELS, type CriterionEvidence, type WorkOrderDeliveryReport, type WorkOrderScopeRecord } from '@persim/shared';
 import { confirmMessage, promptAction } from '../../components/ui/feedback';
 import { ApiError } from '../../lib/api-types';
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
@@ -11,7 +12,7 @@ import type { WorkOrdersState } from './useWorkOrdersState';
 export function useWorkOrderActions(ws: WorkOrdersState) {
   // Title / goal as they were when the rescope dialog opened: only fields the user changed are sent,
   // and a change someone else made meanwhile is never silently written back.
-  const [declaration, setDeclaration] = useState({ orderId: '', versionId: '' });
+  const [declaration, setDeclaration] = useState({ orderId: '', versionId: '', evidence:[] as CriterionEvidence[] });
   const rescopeBase = useRef<{ title: string; goal: string } | null>(null);
   const {
     project, onNotify, onProjectStatsChanged, workOrders, setWorkOrders, allPages, setActiveDetailId,
@@ -28,7 +29,9 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
   } = ws;
 
   const declaredVersion = declaration.orderId === selectedOrder?.id ? declaration.versionId.trim() : '';
-  const setDeclaredVersion = (versionId: string) => setDeclaration({ orderId: selectedOrder?.id ?? '', versionId });
+  const setDeclaredVersion = (versionId: string) => setDeclaration({ orderId: selectedOrder?.id ?? '', versionId, evidence:[] });
+  const criterionEvidence = declaredVersion ? declaration.evidence : [];
+  const setCriterionEvidence = (evidence:CriterionEvidence[]) => setDeclaration(prev=>({...prev,evidence}));
 
   /**
    * v2.7.14: the server refuses acceptance while annotations are open (code `open_annotations`).
@@ -298,7 +301,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     if (!selectedOrder) return;
     setStatusBusy(true);
     try {
-      const updated = await api.updateWorkOrder(selectedOrder.id, { status: 'awaiting_review', briefVersionId: declaredVersion || undefined });
+      const updated = await api.updateWorkOrder(selectedOrder.id, { status: 'awaiting_review', briefVersionId: declaredVersion || undefined, criterionEvidence:declaredVersion ? criterionEvidence : undefined });
       setWorkOrders((prev) => prev.map((w) => (w.id === updated.id ? { ...w, ...updated } : w)));
       onProjectStatsChanged();
       setDeclaredVersion('');
@@ -447,6 +450,15 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     setBriefBusy(true);
     try {
       const result = await api.getWorkOrderBrief(workOrderId, versionId);
+      if (!versionId) {
+        const {review} = await requestJson<{review:import('@persim/shared').CriterionReview|null}>('/api/work-orders/'+encodeURIComponent(workOrderId)+'/criterion-review');
+        if (review?.items.some(item=>item.verdict==='revise')) {
+          const feedback = '\n\n## 上轮验收回执 '+review.receiptId+'（简报 '+review.versionId+'）\n' +
+            review.items.map(item=>(item.verdict==='pass'?'已通过':'需补充')+' · '+item.criterion+' · '+item.reason).join('\n');
+          result.fullBrief += feedback;
+          result.relayPrompt += feedback;
+        }
+      }
       if (generation !== briefGeneration.current || result.workOrderId !== workOrderId) return null;
       setBriefData(result);
       return result;
@@ -498,7 +510,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       const updated = await api.runWorkOrderStageAction(selectedOrder.id, {
         action,
         ...(taskId ? { taskId } : {}),
-        ...(action === 'submit_review' && declaredVersion ? { briefVersionId: declaredVersion } : {}),
+        ...(action === 'submit_review' && declaredVersion ? { briefVersionId: declaredVersion, criterionEvidence } : {}),
         ...details,
       });
       setWorkOrders((prev) => prev.map((w) => (w.id === updated.id ? { ...w, ...updated } : w)));
@@ -535,7 +547,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     handleBatchAccept, openRescopeModal, handleSubmitRescope, openLessonModal, handleSubmitLesson,
     handleConvertAnnotationsToWorkOrder, handleChangeStatus, handleSubmitForReview, handleReopenWorkOrder,
     handleDeleteWorkOrder, handleAddComment, handleSubmitRework, handleAcceptWorkOrder,
-    declaredVersion, setDeclaredVersion, closeBrief, fetchWorkOrderBrief, markBriefCopied, handleCopyAiBrief, handleOpenBriefPreview,
+    declaredVersion, setDeclaredVersion, criterionEvidence, setCriterionEvidence, closeBrief, fetchWorkOrderBrief, markBriefCopied, handleCopyAiBrief, handleOpenBriefPreview,
     handleRunStageAction, previewAcceptance,
   };
 }

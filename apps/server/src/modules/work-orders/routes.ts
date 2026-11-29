@@ -449,6 +449,7 @@ export async function registerWorkOrderRoutes(
       title?: string;
       goal?: string;
       briefVersionId?: string;
+      criterionEvidence?: unknown;
       deliveryReport?: WorkOrderDeliveryReport;
       summary?: string;
       brief?: string;
@@ -493,7 +494,7 @@ export async function registerWorkOrderRoutes(
     if (command === 'submit') {
       if (existing.status === 'awaiting_review') {
         // Replay before applying editable fields again (e.g. the original pre-submission brief).
-        return submitOrder(app.db, existing, { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport, briefVersionId: body.briefVersionId }, workbenchActor(request), 'pm', access);
+        return submitOrder(app.db, existing, { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport, briefVersionId: body.briefVersionId, criterionEvidence: body.criterionEvidence }, workbenchActor(request), 'pm', access);
       }
       const blocked = actionBlock(existing.status, 'submit', ensureWorkOrderPipeline(app.db, existing));
       if (blocked) throw new CommandError(blocked);
@@ -657,7 +658,7 @@ export async function registerWorkOrderRoutes(
     const actor = workbenchActor(request);
     if (command) {
       const order = readOrder(app.db, existing.id);
-      if (command === 'submit') return submitOrder(app.db, order, { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport, briefVersionId: body.briefVersionId }, actor, 'pm', access);
+      if (command === 'submit') return submitOrder(app.db, order, { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport, briefVersionId: body.briefVersionId, criterionEvidence: body.criterionEvidence }, actor, 'pm', access);
       if (command === 'accept') return acceptOrder(app.db, order, actor, body, access);
       return returnOrder(app.db, order, actor, body.note?.trim() ?? '', access);
     }
@@ -688,6 +689,7 @@ export async function registerWorkOrderRoutes(
       taskId?: string;
       status?: WorkOrderTaskStatus;
       briefVersionId?: string;
+      criterionEvidence?: unknown;
       deliveryReport?: WorkOrderDeliveryReport;
       summary?: string;
       evidence?: string;
@@ -708,7 +710,7 @@ export async function registerWorkOrderRoutes(
     const actor = workbenchActor(request, body.actor);
     if (body.action === 'accept') return acceptOrder(app.db, existing, actor, body, access);
     if (body.action === 'submit_review') return submitOrder(app.db, existing,
-      { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport, briefVersionId: body.briefVersionId }, actor, 'pm', access);
+      { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport, briefVersionId: body.briefVersionId, criterionEvidence: body.criterionEvidence }, actor, 'pm', access);
     if (body.action === 'rework') return returnOrder(app.db, existing, actor, body.note?.trim() ?? '', access);
     if (REVIEWABLE_WORK_ORDER_STATUSES.has(existing.status)) throw new CommandError('工单已提交验收，请先申请返工');
     const stageBlocked = transitionError(existing.status, 'progress');

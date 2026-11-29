@@ -1,3 +1,4 @@
+import { readCriterionReview } from '../../work-orders/criterion-review.js';
 import { ensureStepsClosed, executions } from '../../work-orders/step-executions.js';
 import { freezeBrief, readBrief, relayContract } from '../../prompts/brief-versions.js';
 import { deliveryRuleScene, formatStepInstruction } from '@persim/shared';
@@ -465,6 +466,7 @@ export function handleGetWorkOrderRelay(
         phases: journeyPhases
       }
     },
+    criterionReview: readCriterionReview(db,wo,ctx.auth),
     stepExecutions: stepView,
     ...(frozen ? { briefVersion: frozen.version, confirmedBrief: readBrief(db, wo.id, { access: ctx.auth })?.fullBrief } : {}),
     governance: {

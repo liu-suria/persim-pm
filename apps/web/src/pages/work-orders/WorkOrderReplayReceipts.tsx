@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
 
-type Receipt = { id:string; kind:'submit'|'return'|'accept'; actor:string; at:string; note:string; sampleId:string|null;
+type Receipt = { submissionId:string|null; id:string; kind:'submit'|'return'|'accept'; actor:string; at:string; note:string; sampleId:string|null;
   versionNumber:number|null; hasDelivery:number|null };
 export const receiptLabels = { submit:'提交验收', return:'打回返工', accept:'验收通过' };
 
@@ -11,6 +11,13 @@ export function WorkOrderReplayReceipts({projectId,orderId,updatedAt}:{projectId
   const [history,setHistory] = useState<{receipts:Receipt[];canManage:boolean}>();
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
+  const [checks,setChecks] = useState<Record<string,import('@persim/shared').CriterionReview|null>>({});
+  async function showCriteria(receiptId:string) {
+    try {
+      const {review}=await requestJson<{review:import('@persim/shared').CriterionReview|null}>('/api/work-orders/'+encodeURIComponent(orderId)+'/criterion-review?'+new URLSearchParams({receiptId}));
+      setChecks(old=>({...old,[receiptId]:review}));
+    } catch(err) {setError(err instanceof Error ? err.message : '读取回执失败');}
+  }
   const path = '/api/projects/' + encodeURIComponent(projectId) + '/method-replays';
   const link = (sample?:string) => '/?tab=skills#' + new URLSearchParams({replayProject:projectId,...sample ? {sample} : {order:orderId}});
   useEffect(() => {
@@ -33,6 +40,11 @@ export function WorkOrderReplayReceipts({projectId,orderId,updatedAt}:{projectId
     {history?.receipts.map(r => <section key={r.id} className="space-y-1 border-t border-line pt-2">
       <strong>{receiptLabels[r.kind]}</strong> · {new Date(r.at).toLocaleString()} · {r.actor}
       {r.note && <p className="whitespace-pre-wrap">{r.note}</p>}
+      {r.kind==='submit' && r.submissionId && <details onToggle={e=>{if(e.currentTarget.open) void showCriteria(r.id);}}>
+        <summary className="cursor-pointer">查看逐项验收记录</summary>
+        {checks[r.id]===null ? <p>没有可查看的逐项记录。</p> : checks[r.id]?.items.map((item,i)=><p key={i} className="whitespace-pre-wrap">
+          {i+1}. {item.criterion} · {{pass:'已通过',revise:'需补充',pending:'待核对'}[item.verdict]} {item.reviewer} {item.reason}
+          {item.evidence && <><br/>{item.evidence.location} · {item.evidence.artifactVersion} · {item.evidence.explanation}</>}</p>)}</details>}
       {r.versionNumber && <p>提交声明使用简报 v{r.versionNumber}</p>}
       {r.sampleId ? <a className="text-brand underline" href={link(r.sampleId)}>查看此回执的回放</a> :
         r.hasDelivery && r.versionNumber ? history.canManage && <Button disabled={busy} onClick={() => void freeze(r.id)}>从此回执创建回放</Button> :

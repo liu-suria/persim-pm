@@ -389,6 +389,7 @@ export interface WorkOrderAttachmentItem {
 
 export interface UpdateWorkOrderPatch {
   briefVersionId?: string;
+      criterionEvidence?: import('@persim/shared').CriterionEvidence[];
   note?: string;
   revision?: string;
   confirmMilestones?: boolean;

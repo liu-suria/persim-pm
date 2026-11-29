@@ -1,3 +1,4 @@
+import { registerCriterionRoutes } from '../work-orders/criterion-routes.js';
 import { registerResearchDecisionRoutes } from './research-decisions.js';
 import type { FastifyInstance } from 'fastify';
 import { allocateNextRequirementCode, createId, nowIso } from '../../utils/ids.js';
@@ -29,6 +30,7 @@ function safeParseJsonArray<T>(raw: string | null | undefined): T[] {
 
 export async function registerLifecycleRoutes(app: FastifyInstance): Promise<void> {
   registerResearchDecisionRoutes(app);
+  registerCriterionRoutes(app);
   const resolveProject = (idOrSlug: string) =>
     app.db.prepare('SELECT id, name FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL').get(idOrSlug, idOrSlug) as
       | { id: string; name: string }

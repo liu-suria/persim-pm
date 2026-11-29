@@ -475,6 +475,7 @@ export const workOrdersCollabApi = {
       summary?: string;
       evidence?: string;
       briefVersionId?: string;
+      criterionEvidence?: import('@persim/shared').CriterionEvidence[];
       scope?: Partial<WorkOrderScope>;
       deliveryReport?: WorkOrderDeliveryReport;
       note?: string;

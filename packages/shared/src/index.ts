@@ -25,3 +25,4 @@ export * from './work-order-deliverables.js';
 export * from './method-replays.js';
 
 export * from './work-order-executions.js';
+export * from './criterion-review.js';

@@ -1,3 +1,4 @@
+import { checkCriterionAcceptance, recordCriterionSubmission } from './criterion-review.js';
 import { ensureReadyForSubmission } from './step-executions.js';
 import { recordReplayDecision, recordReplaySubmission } from './replay-receipts.js';
 import { briefAlignment, declaredBrief } from '../prompts/brief-versions.js';
@@ -133,7 +134,7 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
   const report = readReport(currentPipeline.deliveryKind, args.deliveryReport);
   const briefVersion = declaredBrief(db, existing.id, args.briefVersionId, access);
   const fingerprint = sha256(JSON.stringify([actor, summary, visibleChanges, alignedSiblings, pendingDecisions,
-    args.siblingChecks ?? [], args.allowPageDrop === true, ...(report ? [report] : []), ...(briefVersion ? [briefVersion.id] : [])]));
+    args.siblingChecks ?? [], args.allowPageDrop === true, ...(report ? [report] : []), ...(briefVersion ? [briefVersion.id] : []), ...(args.criterionEvidence !== undefined ? [args.criterionEvidence] : [])]));
   if (existing.status === 'awaiting_review' && existing.submission_json) {
     const saved = JSON.parse(existing.submission_json) as {
       fingerprint: string; receipt: SubmissionReceipt; pageDropWarning?: PageDropWarning
@@ -249,11 +250,12 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
   const receipt: SubmissionReceipt = { ...(briefVersion ? { briefVersion } : {}), id: createId('submission'), submittedAt: ts, submittedBy: actor, summary: effectiveSummary };
   db.prepare('UPDATE work_orders SET submission_json = ? WHERE id = ?')
     .run(JSON.stringify({ receipt, fingerprint, pageDropWarning }), existing.id);
+  recordCriterionSubmission(db, existing, receipt, args.criterionEvidence, access);
   recordReplaySubmission(db, existing, receipt, access, { summary, visibleChanges, alignedSiblings, pendingDecisions, deliveryReport: report ?? undefined, siblingChecks: args.siblingChecks });
   return { workOrder: mapOrderForReader(readOrder(db, existing.id), access), receipt, ...(pageDropWarning ? { pageDropWarning } : {}) };
 }
 
-export function returnOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, note: string, access: OrderAccess, withAnnotations = false) {
+export function returnOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, note: string, access: OrderAccess, withAnnotations = false, receiptNote?:string) {
   assertOrderAccess(db, wo, access);
   const pipeline = assertAction(db, wo, 'return');
   const ts = nowIso();
@@ -280,7 +282,7 @@ export function returnOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, n
   db.prepare(`UPDATE work_orders SET status = 'rework', brief = ?, pipeline_json = ?, submission_json = NULL,
     rework_count = rework_count + 1, circuit_breaker_resolution = '', updated_at = ? WHERE id = ?`)
     .run(withAnnotations ? brief : wo.brief, JSON.stringify(pipeline), ts, wo.id);
-  recordReplayDecision(db, wo, 'return', actor, ts, [note,checklist].filter(Boolean).join('\n'));
+  recordReplayDecision(db, wo, 'return', actor, ts, [receiptNote ?? note,checklist].filter(Boolean).join('\n'));
   timeline(db, wo.id, actor, `【打回返工】${note || '已退回制作阶段'}`, ts);
   logAudit(db, { projectId: wo.project_id, actor, action: withAnnotations ? 'work_order.rework_with_annotations' : 'work_order.stage.rework',
     entityType: 'work_order', entityId: wo.id, payload: { note, annotationCount: annotations.length, annotationIds: annotations.map(a => a.id) } });
@@ -337,6 +339,7 @@ export function prepareAcceptance(db: DatabaseSync, wo: WorkOrderRow, options: A
   const blocked = openAnnotationsBlockingAccept(db, wo, options.acceptWithOpenAnnotations);
   if (blocked) throw new CommandError(blocked, 409, 'open_annotations');
   const scope = acceptanceWithBrief(db, wo, access);
+  checkCriterionAcceptance(db,wo,access,scope.revision);
   if (scope.deliveryKind && !scope.deliveryReport) throw new CommandError('独立交付报告尚未提交');
   if (options.revision !== undefined && options.revision !== scope.revision)
     throw new CommandError('交付内容已变更，请重新核对后验收');

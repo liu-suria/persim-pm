@@ -1,3 +1,4 @@
+import { CriterionReviewPanel } from './CriterionReviewPanel';
 import { StepExecutionPanel } from './StepDelegation';
 import { ResearchDecision } from './ResearchDecision';
 import { WorkOrderReplayReceipts } from './WorkOrderReplayReceipts';
@@ -732,6 +733,8 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                 </div>
               )}
 
+              <CriterionReviewPanel key={'criteria-'+selectedOrder.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt}
+                status={selectedOrder.status} version={ws.declaredVersion} evidence={ws.criterionEvidence} setEvidence={ws.setCriterionEvidence} refresh={ws.loadData} />
               <WorkOrderReplayReceipts key={selectedOrder.id} projectId={project.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt} />
               <WorkOrderAttachmentsCard
                 projectId={project.id}

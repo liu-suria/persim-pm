@@ -551,6 +551,11 @@ export function initSchema(db: DatabaseSync): void {
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, work_type TEXT NOT NULL,
       agent TEXT NOT NULL, preference TEXT NOT NULL, PRIMARY KEY(project_id,work_type,agent)
     );
+    CREATE TABLE IF NOT EXISTS work_order_criterion_reviews (
+      receipt_id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
+      version_id TEXT NOT NULL, items TEXT NOT NULL, source_hash TEXT NOT NULL, revision TEXT NOT NULL,
+      scope TEXT NOT NULL, structured INTEGER NOT NULL, reviewed_hash TEXT, decision_key TEXT);
+    CREATE INDEX IF NOT EXISTS idx_work_order_criterion_reviews ON work_order_criterion_reviews(order_id);
     CREATE TABLE IF NOT EXISTS work_order_replay_receipts (
     id TEXT PRIMARY KEY, work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
     submission_id TEXT, kind TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL, note TEXT NOT NULL,

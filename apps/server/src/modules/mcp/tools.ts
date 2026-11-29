@@ -269,6 +269,9 @@ export const PRODUCT_TOOLS = [
       properties: {
         workOrderId: { type: 'string' },
         briefVersionId: { type: 'string', description: 'Immutable brief ID copied from this work order.' },
+        criterionEvidence: { type:'array', description:'逐项提交原简报的验收证据。index 从 0 开始；返工查看 get_work_order_relay.criterionReview。',items:{
+          type:'object',properties:{index:{type:'integer',minimum:0},location:{type:'string'},artifactVersion:{type:'string'},explanation:{type:'string'},source:{type:'string',description:'可填本单交付对象 ID、report.content / report.evidence 等报告字段，或 external。省略则核对整个交付。'}},
+          required:['index','location','artifactVersion','explanation'] } },
         summary: { type: 'string' },
         deliveryReport: { type: 'object', properties: {
           content: { type: 'string' }, evidence: { type: 'string' }, counterEvidence: { type: 'string' },
