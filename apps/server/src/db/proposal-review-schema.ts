@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-export function ensureProposalReviewTables(db:DatabaseSync) {
+export function ensureProposalReviewTables(db: DatabaseSync) {
   db.exec(`CREATE TABLE IF NOT EXISTS proposal_reviews (
     round_id TEXT PRIMARY KEY REFERENCES proposal_rounds(id) ON DELETE CASCADE,
     revision INTEGER NOT NULL, round_revision INTEGER NOT NULL, scope_revision TEXT NOT NULL,

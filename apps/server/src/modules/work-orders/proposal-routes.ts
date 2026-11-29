@@ -5,8 +5,17 @@ import { requestOrigin } from '../../utils/request-origin.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { assertOrderAccess, commandTransaction, CommandError, orderAccess, readOrder } from './work-order-commands.js';
-import { addProposalInvite, clarifyProposalRound, closeProposalRound, openProposalRound, previewProposalInvite, proposalWorkspace,
-  rotateProposalInvite, submitProposal, type ProposalContext } from './proposal-rounds.js';
+import {
+  addProposalInvite,
+  clarifyProposalRound,
+  closeProposalRound,
+  openProposalRound,
+  previewProposalInvite,
+  proposalWorkspace,
+  rotateProposalInvite,
+  submitProposal,
+  type ProposalContext,
+} from './proposal-rounds.js';
 import { analyzeProposals, getProposalReview, saveProposalReview, signProposalReview } from './proposal-review.js';
 
 const path = '/api/work-orders/:id/proposals';
@@ -27,7 +36,7 @@ function ownerContext(app: FastifyInstance, request: FastifyRequest, orderId: st
 }
 
 export function registerProposalRoutes(app: FastifyInstance) {
-  app.get<{ Params: Params; Querystring: { roundId?: string } }>(path, async request => {
+  app.get<{ Params: Params; Querystring: { roundId?: string } }>(path, async (request) => {
     const ctx = ownerContext(app, request, request.params.id);
     return request.query.roundId === undefined ? proposalWorkspace(ctx) : getProposalReview(ctx, request.query.roundId);
   });
@@ -35,28 +44,39 @@ export function registerProposalRoutes(app: FastifyInstance) {
     const body = request.body;
     if (!body || typeof body !== 'object') throw new CommandError('请提供竞稿操作', 400);
     const context = () => ownerContext(app, request, request.params.id);
-    if (body.workOrderId !== undefined && body.workOrderId !== request.params.id) throw new CommandError('回执工单不匹配',400);
+    if (body.workOrderId !== undefined && body.workOrderId !== request.params.id)
+      throw new CommandError('回执工单不匹配', 400);
     if (body.action === 'compare') {
       try {
         return await analyzeProposals(app, context(), body.roundId, body, context);
       } catch (error) {
-        if (error instanceof CommandError) return reply.code(error.statusCode).send({error:error.message});
+        if (error instanceof CommandError) return reply.code(error.statusCode).send({ error: error.message });
         throw error;
       }
     }
     return commandTransaction(app.db, reply, () => {
       const ctx = context();
       switch (body.action) {
-        case 'open': return openProposalRound(ctx, body);
-        case 'add_invite': return addProposalInvite(ctx, body);
-        case 'renew_invite': return rotateProposalInvite(ctx, body);
-        case 'preview_invite': return previewProposalInvite(ctx, body);
-        case 'submit': return submitProposal(ctx, body);
-        case 'close': return {id:closeProposalRound(ctx, body).id};
-        case 'clarify': return clarifyProposalRound(ctx, body);
-        case 'review': return saveProposalReview(ctx, body.roundId, body);
-        case 'sign': return signProposalReview(ctx, body.roundId, body, requestOrigin(request));
-        default: throw new CommandError('未知竞稿操作', 400);
+        case 'open':
+          return openProposalRound(ctx, body);
+        case 'add_invite':
+          return addProposalInvite(ctx, body);
+        case 'renew_invite':
+          return rotateProposalInvite(ctx, body);
+        case 'preview_invite':
+          return previewProposalInvite(ctx, body);
+        case 'submit':
+          return submitProposal(ctx, body);
+        case 'close':
+          return { id: closeProposalRound(ctx, body).id };
+        case 'clarify':
+          return clarifyProposalRound(ctx, body);
+        case 'review':
+          return saveProposalReview(ctx, body.roundId, body);
+        case 'sign':
+          return signProposalReview(ctx, body.roundId, body, requestOrigin(request));
+        default:
+          throw new CommandError('未知竞稿操作', 400);
       }
     });
   });
