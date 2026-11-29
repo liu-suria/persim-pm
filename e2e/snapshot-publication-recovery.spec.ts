@@ -211,10 +211,10 @@ test('two simultaneous confirmations after the same preflight claim only one req
     unblock = resolve;
   });
   await context.route('**/snapshots/preflight', async (route) => {
-    const response = await route.fetch();
+    if (waiting >= 2) return route.continue();
     if (++waiting === 2) unblock();
     await gate;
-    await route.fulfill({ response });
+    await route.continue();
   });
   await context.route('**/snapshots?async=1', (route) => {
     posts++;
@@ -231,4 +231,5 @@ test('two simultaneous confirmations after the same preflight claim only one req
   expect(await status(page).textContent()).toBe(await status(other).textContent());
   expect(posts).toBe(1);
   expect((await (await request.get('/api/projects/' + id + '/snapshots')).json()).snapshots).toHaveLength(1);
+  await context.unrouteAll({behavior:'wait'});
 });
