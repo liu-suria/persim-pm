@@ -248,7 +248,7 @@ export function RequirementOverviewTab({
           </div>
         </>
       )}
-      <ResearchSources key={requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
+      <ResearchSources key={'research-sources-' + requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
       <RequirementOutcomePanel key={requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
     </div>
   );
