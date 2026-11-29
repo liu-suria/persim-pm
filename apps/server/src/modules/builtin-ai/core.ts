@@ -26,6 +26,7 @@ export interface LlmChoiceMessage {
 }
 
 export interface LlmCompletionResponse {
+  model?: string;
   choices?: Array<{
     finish_reason?: string | null;
     message?: LlmChoiceMessage;
@@ -78,7 +79,7 @@ function recordAiUsage(
   }
 }
 
-export function loadActiveLlmConfig(app: FastifyInstance, projectId: string | null): BuiltinLlmConfig | null {
+export function listActiveLlmConfigs(app: FastifyInstance, projectId: string | null): BuiltinLlmConfig[] {
   const rows = app.db
     .prepare(
       `SELECT id, config_json, project_id
@@ -118,6 +119,11 @@ export function loadActiveLlmConfig(app: FastifyInstance, projectId: string | nu
       // skip malformed
     }
   }
+  return parsedList;
+}
+
+export function loadActiveLlmConfig(app: FastifyInstance, projectId: string | null): BuiltinLlmConfig | null {
+  const parsedList = listActiveLlmConfigs(app, projectId);
   if (parsedList.length === 0) return null;
 
   // Primary models first; only explicitly marked fallback models enter fallbackConfigs
@@ -611,19 +617,26 @@ export async function callBuiltinLlmJson(
   return last;
 }
 
+type TextUserContent = string | Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }>;
+export interface FrozenTextInput { system: string; user: string }
+
+export function freezeBuiltinTextInput(system: string, user: string): FrozenTextInput {
+  return { system: [system, untrustedPolicy].join('\n'), user: untrustedMaterial(user) };
+}
+
+type TextCallOptions = ({ systemPrompt: string; userContent: TextUserContent } | { frozen: FrozenTextInput }) & {
+  maxTokens?: number;
+  temperature?: number;
+  timeoutMs?: number;
+  rejectTruncated?: boolean;
+};
+
 async function executeSingleLlmText(
   llm: BuiltinLlmConfig,
-  opts: {
-    systemPrompt: string;
-    userContent: string | Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }>;
-    maxTokens?: number;
-    temperature?: number;
-    timeoutMs?: number;
-    rejectTruncated?: boolean;
-  },
+  opts: TextCallOptions,
   isFallbackAttempt: boolean
 ): Promise<
-  | { ok: true; text: string; finishReason: string | null; model: string; integrationId?: string }
+  | { ok: true; text: string; finishReason: string | null; model: string; reportedModel?: string; integrationId?: string }
   | { ok: false; status: number; error: string; retryable?: boolean; model?: string }
 > {
   if (llm.useProxy && !llm.proxyUrl) {
@@ -639,12 +652,10 @@ async function executeSingleLlmText(
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90000);
 
   try {
-    const wrappedUserContent =
-      typeof opts.userContent === 'string'
-        ? untrustedMaterial(opts.userContent)
-        : opts.userContent.map(part =>
-            part.type === 'text' ? { type: 'text' as const, text: untrustedMaterial(part.text) } : part
-          );
+    const system = 'frozen' in opts ? opts.frozen.system : [opts.systemPrompt, untrustedPolicy].join('\n');
+    const user = 'frozen' in opts ? opts.frozen.user : typeof opts.userContent === 'string'
+      ? untrustedMaterial(opts.userContent)
+      : opts.userContent.map(part => part.type === 'text' ? { type: 'text' as const, text: untrustedMaterial(part.text) } : part);
     const res = await outbound.fetch(
       endpointUrl,
       {
@@ -659,8 +670,8 @@ async function executeSingleLlmText(
           temperature: opts.temperature ?? llm.temperature ?? 0.35,
           max_tokens: opts.maxTokens ?? 4096,
           messages: [
-            { role: 'system', content: [opts.systemPrompt, untrustedPolicy].join('\n') },
-            { role: 'user', content: wrappedUserContent },
+            { role: 'system', content: system },
+            { role: 'user', content: user },
           ],
         }),
       },
@@ -732,7 +743,7 @@ async function executeSingleLlmText(
         error: `内置 AI 未完整结束答复（finish_reason=${finishReason ?? '未返回'}），请缩短单次处理的内容后重试`,
       };
     }
-    const raw = stripOrphanThinkPrefix(extractLlmMessageContent(json), promptTextOf(opts.userContent));
+    const raw = stripOrphanThinkPrefix(extractLlmMessageContent(json), promptTextOf('frozen' in opts ? opts.frozen.user : opts.userContent));
     if (/^\s*<\/?(?:thinking|analysis|reasoning)(?=[\s>])/i.test(stripThinkTags(raw))) {
       recordAiUsage(llm.db, {
         projectId: llm.projectId,
@@ -746,7 +757,7 @@ async function executeSingleLlmText(
       });
       return { ok: false, status: 502, model: llm.model, error: '内置 AI 答复含思考过程标记，请重试' };
     }
-    const content = stripOuterMarkdownFence(raw);
+    const content = 'frozen' in opts ? stripThinkTags(raw) : stripOuterMarkdownFence(raw);
     if (!content) {
       recordAiUsage(llm.db, {
         projectId: llm.projectId,
@@ -769,7 +780,7 @@ async function executeSingleLlmText(
       usage: json.usage,
       latencyMs: Date.now() - start,
     });
-    return { ok: true, text: content, finishReason, model: llm.model, integrationId: llm.integrationId };
+    return { ok: true, text: content, finishReason, model: llm.model, reportedModel: typeof json.model === 'string' ? json.model.trim() || undefined : undefined, integrationId: llm.integrationId };
   } catch (err) {
     const isAbort = err instanceof Error && (err.name === 'AbortError' || /abort|timeout/i.test(err.message));
     const isLocalValidation =
@@ -792,16 +803,9 @@ async function executeSingleLlmText(
 
 export async function callBuiltinLlmText(
   llm: BuiltinLlmConfig,
-  opts: {
-    systemPrompt: string;
-    userContent: string | Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }>;
-    maxTokens?: number;
-    temperature?: number;
-    timeoutMs?: number;
-    rejectTruncated?: boolean;
-  }
+  opts: TextCallOptions
 ): Promise<
-  | { ok: true; text: string; finishReason: string | null; model: string; integrationId?: string }
+  | { ok: true; text: string; finishReason: string | null; model: string; reportedModel?: string; integrationId?: string }
   | { ok: false; status: number; error: string; model?: string }
 > {
   const overallBudgetMs = Math.max(5_000, opts.timeoutMs ?? 90_000);

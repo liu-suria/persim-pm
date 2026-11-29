@@ -13,6 +13,7 @@ import {
   type KnowledgeRuleItem,
   type PromptTemplateItem,
 } from '../lib/api';
+import { MethodReplays } from './skills/MethodReplays';
 import { RuleDraftEditor } from './skills/RuleDraftEditor';
 import { RuleVersionHistoryModal } from './skills/RuleVersionHistoryModal';
 import { LintGuardsAndDialectTab } from '../components/ai-governance/LintGuardsAndDialectTab';
@@ -32,7 +33,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
   const { isMobile } = useViewport();
   // v2.14.1: a search hit / deep link can ask for a specific prompt (consumed once).
   const [promptHint] = useState(() => takeSkillsPromptHint());
-  const [activeView, setActiveView] = useState<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox'>(
+  const [activeView, setActiveView] = useState<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox' | 'replays'>(
     promptHint ? 'prompts' : 'rules'
   );
   const [sandboxText, setSandboxText] = useState(SAMPLE_PRD);
@@ -756,7 +757,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
     );
   };
 
-  const navGroups: Array<SectionNavGroup<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox'>> = [
+  const navGroups: Array<SectionNavGroup<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox' | 'replays'>> = [
     {
       label: '产品方法',
       items: [
@@ -785,6 +786,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
     {
       label: '质量与治理',
       items: [
+        { id: 'replays', label: '跨模型工单回放', icon: BookOpen },
         { id: 'governance', label: '工单执行规则与检查', icon: ShieldCheck },
         {
           id: 'sandbox',
@@ -1129,6 +1131,8 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
           onNotify={onNotify}
         />
       )}
+
+      {activeView === 'replays' && <MethodReplays projects={projects} />}
 
       {activeView === 'sandbox' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
