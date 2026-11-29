@@ -426,7 +426,7 @@ export function assembleWorkOrderBrief(
   const contract = [
     '# 工单执行简报',
     delegates.length > 0 && '步骤委派 · ' + delegates.map(d=>(pipeline.tasks.find(t=>t.id===d.task_id)?.name || '整单默认')+' · '+untrustedMaterial(String(d.agent))).join('；'),
-    '已委派的步骤从 get_work_order_relay.stepExecutions 读取当前执行、交接材料与依据版本。用 execute_work_order_step 认领、交接或提交本步，写稿时携带 attemptId。离线执行请负责人记录实际 Agent 和交付来源。',
+    '执行时读取 get_work_order_relay.executionInstruction.nextAction；并行执行指定步骤时读取 stepExecutions 中对应步骤的 instruction。离线执行使用交接时附带的当前指令。',
     `当前产品阶段 · ${TASK_RULE_SCENES[selectedRules.stage]}`,
     `工单目标 · ${untrustedMaterial(wo.goal || wo.title)}`,
     scope.goal && scope.goal !== wo.goal && `已确认目标 · ${untrustedMaterial(scope.goal)}`,
@@ -774,40 +774,15 @@ export function assembleWorkOrderBrief(
       ? `\n待处理 4D 画布打点批注：${openAnnotations.length} 条（通过 get_work_order_relay 读取锚点并调用 resolve_work_order_annotation 逐条核销）`
       : '';
 
-  const isQuickFixLane = pipeline.lane === 'quick_fix';
-  const relayPrompt = pipeline.lane === 'project_tidy'
-    ? [`workOrderId=${wo.id}｜项目整理`, `MCP：${origin}/mcp`,
-        '先用 get_work_order_relay 读取范围及进度。按 tidy_audit、tidy_calibrate、tidy_report 完成盘点、授权范围内的校准和报告，最后 submit_work_order 提交验收。'].join('\n')
-    : isQuickFixLane
-    ? [
-        `${untrustedMaterial(projectName)}｜${wo.id}｜${untrustedMaterial(wo.title)}`,
-        `极速修补协作单（quick_fix 2 步通道）：应用改动（apply_fix）→ 自检提交（self_check），无需重复范围澄清。`,
-        `当前阶段：${progress.currentPhaseLabel}（当前任务：${progress.currentTaskName}｜待办：${progress.nextActionLabel}）`,
-        `MCP：${origin}/mcp`,
-        `projectId=${wo.project_id}`,
-        `workOrderId=${wo.id}`,
-        `${reqLine}${pageLine}${annLine}`,
-        `首先调用 MCP 工具 \`get_work_order_relay\`（传入 workOrderId="${wo.id}"）读取目标页面、4D 批注锚点与项目样式/字段规范。`,
-        `执行闭环（2 步极速通道）：`,
-        `1. 应用改动（apply_fix）：调用 \`advance_work_order_task\` (taskId="apply_fix", action="start_task")，使用 \`create_or_update_page\` / \`save_page_draft\`（或 \`save_prd_draft\`）完成目标修补并确保 Auto-Lint 通过（\`lint.passed === true\`），如有 4D 批注逐条调用 \`resolve_work_order_annotation\` 核销，完成后标记 \`apply_fix\` 为 \`completed\`；`,
-        `2. 自检并提交验收（self_check）：确认无样式/交互回归后调用 \`advance_work_order_task\` (taskId="self_check", action="complete_task")，并调用 \`submit_work_order\` 提交负责人快速验收（不自行验收或发布）。`
-      ].join('\n')
-    : [
-        `${untrustedMaterial(projectName)}｜${wo.id}｜${untrustedMaterial(wo.title)}`,
-        `任务协作单：继续原单推进全流程（明确目标 → 制作完善 → 确认交付），不新建副本。`,
-        `当前阶段：${progress.currentPhaseLabel}（当前任务：${progress.currentTaskName}｜待办：${progress.nextActionLabel}）`,
-        `MCP：${origin}/mcp`,
-        `projectId=${wo.project_id}`,
-        `workOrderId=${wo.id}`,
-        `${reqLine}${pageLine}${annLine}`,
-        `首先调用 MCP 工具 \`get_work_order_relay\`（传入 workOrderId="${wo.id}"）读取当前阶段的实时执行指令、已完成基线任务与待办；仅按当前阶段按需读取规则、PRD 与页面，不要一次性写入无关内容。`,
-        `执行闭环：`,
-        `1. 认领并开始当前任务：调用 \`advance_work_order_task\` (action="start_task") 标记任务进行中；`,
-        `2. 明确目标阶段：与负责人澄清范围、角色、流程与字段规则，调用 \`record_work_order_conversation\` 同步每轮沟通结论，调用 \`confirm_work_order_scope\` 锁定本阶段范围与业务定义检查点；`,
-        quickSpec ? '3. 轻量变更单：按已确认范围修订目标页面与 specMd，逐项自检。' :
-        `3. 制作完善阶段：范围与业务定义确认后，调用 \`create_or_update_requirement\` / \`save_prd_draft\` 同步唯一 PRD，调用 \`create_or_update_page\` / \`save_page_draft\` 制作或修订原型页面（确保 Auto-Lint \`lint.passed === true\`；如有 4D 画布打点批注，逐条修复并调用 \`resolve_work_order_annotation\`）；每完成一项基线任务调用 \`advance_work_order_task\` (action="complete_task")；`,
-        `4. 确认交付阶段：全部基线任务完成后调用 \`submit_work_order\`（务必附带三句话人话摘要 \`visibleChanges\`、\`alignedSiblings\` 与待拍板项 \`pendingDecisions\`）提交验收并读回状态，等待负责人确认，不自行验收或发布。正式发布只冻结已定稿的 PRD 和完整页面包，未定稿改动由负责人在发布前核对。`
-      ].join('\n');
+  const relayPrompt = [
+    untrustedMaterial(projectName) + '｜' + wo.id + '｜' + untrustedMaterial(wo.title),
+    'MCP：' + origin + '/mcp', 'projectId=' + wo.project_id, 'workOrderId=' + wo.id,
+    reqLine + pageLine + annLine,
+    '先读取 get_work_order_relay，再按当前步骤的实时指令推进。修订既有产物前核对原稿，逐条处理关联批注，完成自检后提交负责人验收。',
+    pipeline.lane === 'project_tidy' && '按 tidy_audit、tidy_calibrate、tidy_report 盘点、校准并提交报告。',
+    pipeline.lane === 'quick_fix' && '按 apply_fix、self_check 修补并自检。',
+    quickSpec && '轻量变更单只处理已确认页面、说明与验收清单。'
+  ].filter(Boolean).join('\n');
 
   const relayWithRules = [
     untrustedPolicy, contract, editDraftGuidance, relayPrompt,

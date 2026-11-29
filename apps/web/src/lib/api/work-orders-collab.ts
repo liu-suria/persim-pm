@@ -1,3 +1,4 @@
+import { formatStepInstruction } from '@persim/shared';
 import type { WorkOrderDeliveryKind, WorkOrderDeliveryReport, UnconfirmedReleaseItem } from '@persim/shared';
 import {
   normalizeAnnotation,
@@ -490,15 +491,19 @@ export const workOrdersCollabApi = {
     return data.workOrder;
   },
 
-  async getWorkOrderBrief(workOrderId: string, versionId?: string): Promise<WorkOrderBriefResult> {
+  async getWorkOrderBrief(workOrderId: string, versionId?: string, taskId?: string): Promise<WorkOrderBriefResult> {
+    const query = new URLSearchParams();
+    if (versionId) query.set('briefVersionId',versionId);
+    if (taskId) query.set('taskId',taskId);
     const data = await requestJson<WorkOrderBriefResponse>(
-      `/api/work-orders/${encodeURIComponent(workOrderId)}/brief${versionId ? `?briefVersionId=${encodeURIComponent(versionId)}` : ''}`
+      `/api/work-orders/${encodeURIComponent(workOrderId)}/brief${query.size ? '?' + query : ''}`
     );
+    const live = data.executionInstruction ? '当前可执行步骤（以本次接手状态为准）\n' + formatStepInstruction(data.executionInstruction,versionId) + '\n\n' : '';
     return {
       version: data.version, versions: data.versions,
-      brief: data.relayPrompt,
-      relayPrompt: data.relayPrompt,
-      fullBrief: data.fullBrief,
+      brief: live + data.relayPrompt,
+      relayPrompt: live + data.relayPrompt,
+      fullBrief: live + data.fullBrief,
       workOrderId: data.workOrderId,
       promptCount: data.metadata.matchedPromptSlugs.length,
       annotationCount: data.metadata.openAnnotationCount,

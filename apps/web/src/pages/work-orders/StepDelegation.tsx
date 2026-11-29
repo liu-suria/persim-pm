@@ -217,7 +217,7 @@ export function StepExecutionPanel({
     if (!task) return;
     try {
       const continuing = latest && ['active', 'handed_off', 'delivered'].includes(latest.state);
-      const brief = await api.getWorkOrderBrief(order.id, version || (continuing ? latest.version?.id : undefined));
+      const brief = await api.getWorkOrderBrief(order.id, version || (continuing ? latest.version?.id : undefined), task.id);
       const parts = [
         brief.fullBrief,
         '步骤 · ' + task.name + '（' + task.id + '）',
@@ -240,21 +240,6 @@ export function StepExecutionPanel({
             ),
         );
       }
-      if (latest?.state === 'active') parts.push('本步已有执行人。接手前请先登记交接，保留当前执行人的材料。');
-      else if (latest?.state === 'delivered') parts.push('本次执行已提交，等待负责人核对条件并判定。');
-      else if (!task.retired)
-        parts.push(
-          'MCP 认领 · execute_work_order_step(' +
-            JSON.stringify({
-              action: 'claim',
-              workOrderId: order.id,
-              taskId: task.id,
-              agent: task.assignedAgent || '填写实际 Agent 名称',
-              previousAttemptId: latest?.id,
-              briefVersionId: brief.version?.id,
-            }) +
-            ')。离线执行请负责人在工作台记录认领。',
-        );
       await navigator.clipboard.writeText(parts.join('\n\n'));
     } catch (e) {
       setError((e as Error).message);

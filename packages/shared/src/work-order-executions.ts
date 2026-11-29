@@ -54,9 +54,23 @@ export interface StepAgentStats {
   counts: Record<StepOutcome, number>;
   samples: AgentSample[];
 }
+export interface WorkOrderStepInstruction {
+  text: string;
+  command?: { tool: 'execute_work_order_step' | 'advance_work_order_task'; args: Record<string, string> };
+}
+
+export function formatStepInstruction(instruction: WorkOrderStepInstruction, briefVersionId?: string) {
+  const {text, command} = instruction;
+  if (!command) return text;
+  const args = command.args.action === 'claim' && briefVersionId
+    ? {...command.args, briefVersionId} : command.args;
+  return text + '\n' + command.tool + '(' + JSON.stringify(args) + ')';
+}
+
 export interface WorkOrderExecutionView {
+  nextInstruction: WorkOrderStepInstruction;
   defaultAgent: string;
-  tasks: Array<{ id: string; name: string; retired?: boolean; assignedAgent: string; attempts: StepAttempt[] }>;
+  tasks: Array<{ id: string; name: string; retired?: boolean; instruction: WorkOrderStepInstruction; assignedAgent: string; attempts: StepAttempt[] }>;
   currentVersion: WorkOrderBriefVersion | null;
 }
 export interface DelegationChoices {

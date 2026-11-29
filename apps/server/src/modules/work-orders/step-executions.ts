@@ -8,12 +8,15 @@ import {
   type StepDelegation,
   type StepOutcome,
   type WorkOrderExecutionView,
+  type WorkOrderStepInstruction,
 } from '@persim/shared';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { workOrderRequirementIds, workOrderInScope, type AgentContentScope } from '../dev-collab/content-scope.js';
 import { declaredBrief } from '../prompts/brief-versions.js';
 import {
   CommandError,
+  describePipelineProgress,
+  type WorkOrderBaselineTask,
   ensureWorkOrderPipeline,
   foreignWorkOrderReferences,
   type WorkOrderPipeline,
@@ -134,25 +137,50 @@ export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentCont
   const rows = db
     .prepare('SELECT * FROM work_order_step_attempts WHERE work_order_id=? ORDER BY ordinal DESC')
     .all(wo.id) as unknown as AttemptRow[];
-  const tasks: Array<{ id: string; name: string; retired?: boolean }> = [...pipe.tasks];
+  const version = latestVersion(db, wo.id) ?? null;
+  const tasks = pipe.tasks.map(task => {
+    const history = rows.filter(row => row.task_id === task.id);
+    const attempts: StepAttempt[] = history.filter(row => visible(row, access)).map(row => JSON.parse(row.record));
+    const assignedAgent = assignment(db, wo.id, task.id);
+    const restricted = history[0] && !visible(history[0], access) && history[0].state !== 'evaluated';
+    const instruction = nextStep(wo, pipe, task, assignedAgent, attempts[0], history.length > 0, Boolean(restricted), version?.id);
+    return {id:task.id as string, name:task.name, assignedAgent, attempts, instruction, retired:false};
+  });
   for (const row of rows) {
-    if (visible(row, access) && !tasks.some((t) => t.id === row.task_id)) {
-      tasks.push({ id: row.task_id, name: (JSON.parse(row.record) as StepAttempt).taskName, retired: true });
+    if (pipe.tasks.some(task => task.id === row.task_id) || !visible(row, access)) continue;
+    const attempt: StepAttempt = JSON.parse(row.record);
+    let task = tasks.find(t => t.id === row.task_id);
+    if (!task) {
+      task = {id:row.task_id, name:attempt.taskName, assignedAgent:'', attempts:[], instruction:{text:'此步骤已撤下，可查看历史记录。'}, retired:true};
+      tasks.push(task);
     }
+    task.attempts.push(attempt);
   }
-  return {
-    defaultAgent: assignment(db, wo.id, ''),
-    currentVersion: latestVersion(db, wo.id) ?? null,
-    tasks: tasks.map((t) => ({
-      id: t.id,
-      name: t.name,
-      retired: t.retired,
-      assignedAgent: assignment(db, wo.id, t.id),
-      attempts: rows
-        .filter((r) => r.task_id === t.id && visible(r, access))
-        .map((r) => JSON.parse(r.record) as StepAttempt),
-    })),
-  };
+  const progress = describePipelineProgress(pipe,wo.status);
+  return {defaultAgent:assignment(db,wo.id,''), currentVersion:version, tasks,
+    nextInstruction:tasks.find(t => t.id === progress.currentTask?.id)?.instruction ?? {text: progress.nextActionLabel}};
+}
+
+function nextStep(wo: WorkOrderRow, pipe: WorkOrderPipeline, task: WorkOrderBaselineTask, agent: string,
+  last: StepAttempt | undefined, hasHistory: boolean, restricted: boolean, version?: string): WorkOrderStepInstruction {
+  if (isFinalWorkOrderStatus(wo.status)) return {text:'工单已结束，可查看交付记录。'};
+  if (REVIEWABLE_WORK_ORDER_STATUSES.has(wo.status)) return {text:'工单已提交，等待负责人验收。'};
+  if (restricted) return {text:'此步骤由有权读取交接材料的执行人继续处理。'};
+  if (task.status === 'completed') return {text:'此步骤已完成。'};
+  if (task.phase === 'delivery' && !pipe.scopeConfirmed) return {text:'等待负责人确认交付范围后开始此步骤。'};
+  const args = {workOrderId:wo.id, taskId:task.id};
+  if (last?.state === 'active') return {text:'继续执行 '+ JSON.stringify(task.name)+'。本次认领的凭据写入产物时携带 attemptId='+last.id+'。换人前请用 execute_work_order_step 的 handoff 动作登记已做、待做及证据。'};
+  if (last?.state === 'delivered') return {text:'本步已交付，等待负责人按原条件判定。'};
+  if (agent || hasHistory) {
+    const briefVersionId = (last?.state === 'handed_off' && last.version?.id) || version;
+    return {text:'核对本步委派与交接材料后认领；离线执行由负责人在工作台登记。', command:{
+      tool:'execute_work_order_step', args:{...args, action:'claim', agent:agent || last?.agent || '填写实际 Agent 名称',
+        ...(last ? {previousAttemptId:last.id} : {}), ...(briefVersionId ? {briefVersionId} : {})}}};
+  }
+  return task.status === 'working'
+    ? {text:'完成 '+JSON.stringify(task.name)+' 并核验交付后记录完成。', command:{tool:'advance_work_order_task',args:{...args,action:'complete_task'}}}
+    : {text:'开始 '+JSON.stringify(task.name)+'。',command:{tool:'advance_work_order_task',args:{...args,action:'start_task'}}};
+
 }
 export function liveAttempts(db: DatabaseSync, id: string) {
   return db

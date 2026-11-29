@@ -1,3 +1,4 @@
+import { executions } from '../work-orders/step-executions.js';
 import { assertOrderAccess, orderAccess, readOrder } from '../work-orders/work-order-commands.js';
 import { QA_BOUNDARY_CHECKLIST } from '@persim/shared';
 import type { WorkOrderBriefResponse } from '@persim/shared';
@@ -308,7 +309,7 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
 
   app.get<{
     Params: { id: string };
-    Querystring: { dialect?: ModelPersonaDialect; briefVersionId?: string };
+    Querystring: { dialect?: ModelPersonaDialect; briefVersionId?: string; taskId?: string };
   }>('/api/work-orders/:id/brief', async (request, reply) => {
     const reqOrigin = requestHost(request) ? requestOrigin(request) : undefined;
 
@@ -323,6 +324,11 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
     if (!assembled) {
       return reply.code(404).send({ error: 'Work order not found' });
     }
-    return assembled satisfies WorkOrderBriefResponse;
+    const { briefVersionId, taskId } = request.query;
+    if (briefVersionId && !taskId) return assembled satisfies WorkOrderBriefResponse;
+    const view = executions(app.db, order, access);
+    const instruction = taskId ? view.tasks.find(task => task.id === taskId)?.instruction : view.nextInstruction;
+    if (!instruction) return reply.code(404).send({error:'此步骤不可查看'});
+    return { ...assembled, executionInstruction:instruction } satisfies WorkOrderBriefResponse;
   });
 }

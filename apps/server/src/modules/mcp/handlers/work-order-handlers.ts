@@ -1,6 +1,6 @@
 import { ensureStepsClosed, executions } from '../../work-orders/step-executions.js';
 import { freezeBrief, readBrief, relayContract } from '../../prompts/brief-versions.js';
-import { deliveryRuleScene } from '@persim/shared';
+import { deliveryRuleScene, formatStepInstruction } from '@persim/shared';
 import { selectDeliveryKind, standaloneGuidance } from '../../work-orders/work-order-pipeline.js';
 import { projectGuardHints } from '../../knowledge/task-rules.js';
 import { logAudit } from '../../../utils/crypto.js';
@@ -289,7 +289,6 @@ export function handleGetWorkOrderRelay(
   }
 
   const isQuickFixLane = pipeline.lane === 'quick_fix';
-  const isProjectTidyLane = pipeline.lane === 'project_tidy';
   const journeyPhases = isQuickFixLane
     ? [
         {
@@ -341,12 +340,10 @@ export function handleGetWorkOrderRelay(
         }
       ];
 
-  const workflowRule = pipeline.deliveryKind !== 'product' ? standaloneGuidance(pipeline) : isQuickFixLane
-    ? '极速修补通道（quick_fix 2 步直达）：无需范围澄清，先调用 advance_work_order_task(taskId="apply_fix", action="start_task") 认领任务，直接调用 create_or_update_page / save_page_draft（或 save_prd_draft）完成修补并确保 Auto-Lint 通过（lint.passed===true），如有 4D 批注逐条调用 resolve_work_order_annotation 核销；依次完成 apply_fix 与 self_check 后调用 submit_work_order 提交快速验收。'
-    : isProjectTidyLane
-      ? '项目整理通道（project_tidy 3 步闭环）：① tidy_audit（盘点现状与冲突，对齐品牌定位、页面目录与重复状态并用 confirm_work_order_scope 锁定整理范围）→ ② tidy_calibrate（校准资料、合并冗余页面并用 list_page_flow_rules / upsert_page_flow_rules 补齐页面流转泳道与外部入口）→ ③ tidy_report（输出项目整理核查报告后调用 submit_work_order 提交验收）。'
-      : requirementInfo?.docMode === 'quick_spec' ? '轻量变更单：仅修订负责人确认的页面、旁注与验收清单，然后提交验收。'
-      : '按「① 明确目标 → ② 制作完善 → ③ 确认交付」一条线推进：先调用 advance_work_order_task(action="start_task") 认领当前任务；在明确目标阶段与负责人对齐范围并用 record_work_order_conversation 与 confirm_work_order_scope 锁定范围；进入制作完善阶段后使用 create_or_update_requirement / save_prd_draft 同步唯一 PRD，使用 create_or_update_page / save_page_draft 制作原型页面（确保 Auto-Lint lint.passed===true；若有 4D 画布批注，逐条修复并调用 resolve_work_order_annotation）；全部任务完成后调用 submit_work_order 提交验收。';
+  const stepView = executions(db,wo,ctx.auth);
+  const nextAction = formatStepInstruction(stepView.nextInstruction);
+  const workflowRule = pipeline.deliveryKind !== 'product' ? standaloneGuidance(pipeline) :
+    '按当前步骤交付并自检；需要修改草稿时，' + editDraftGuidance;
 
   const mappedWo = mapOrderForReader(wo, ctx.auth);
   const siblingChecklist = computeWorkOrderSiblingChecklist(db, wo.id).filter(i => !i.pageId || pageInScope(db, ctx.auth, i.pageId));
@@ -468,7 +465,7 @@ export function handleGetWorkOrderRelay(
         phases: journeyPhases
       }
     },
-    stepExecutions: executions(db,wo,ctx.auth),
+    stepExecutions: stepView,
     ...(frozen ? { briefVersion: frozen.version, confirmedBrief: readBrief(db, wo.id, { access: ctx.auth })?.fullBrief } : {}),
     governance: {
       ruleStage: selectedRules.stage,
@@ -488,9 +485,9 @@ export function handleGetWorkOrderRelay(
       currentPhaseLabel: progress.currentPhaseLabel,
       currentTaskId: progress.currentTask?.id ?? null,
       currentTaskName: progress.currentTaskName,
-      nextAction: progress.nextActionLabel,
-      workflowRule: [wo.status === 'rework' ? '返工先用 advance_work_order_task(action="start_task") 恢复执行，再修订并重新提交。' : '',
-        workflowRule, pipeline.deliveryKind === 'product' ? editDraftGuidance : ''].filter(Boolean).join(' ')
+      nextAction,
+      command: stepView.nextInstruction.command,
+      workflowRule
     },
     requirement: requirementInfo,
     attachments,

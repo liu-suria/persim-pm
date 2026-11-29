@@ -1098,6 +1098,7 @@ export interface WorkOrderCommentResponse {
 
 /** GET /api/work-orders/:id/brief */
 export interface WorkOrderBriefResponse {
+  executionInstruction?: import('./work-order-executions.js').WorkOrderStepInstruction;
   version?: WorkOrderBriefVersion;
   versions?: WorkOrderBriefVersion[];
   workOrderId: string;
