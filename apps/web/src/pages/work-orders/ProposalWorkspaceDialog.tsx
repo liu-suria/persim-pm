@@ -62,6 +62,7 @@ export function ProposalWorkspaceDialog({
   goal,
   editable,
   onClose,
+  returnToRequirement,
   onSigned,
   onEnded,
 }: {
@@ -69,6 +70,7 @@ export function ProposalWorkspaceDialog({
   goal: string;
   editable: boolean;
   onClose: () => void;
+  returnToRequirement: boolean;
   onSigned: () => void;
   onEnded: () => void;
 }) {
@@ -389,6 +391,7 @@ export function ProposalWorkspaceDialog({
                     busy={busy}
                     locked={!active}
                     onChallenge={challenge}
+                    returnToRequirement={returnToRequirement}
                     onSigned={onSigned}
                     send={(action, items, confirmation) =>
                       run(async () => {

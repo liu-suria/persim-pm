@@ -33,6 +33,7 @@ export function ProposalReviewEditor({
   locked,
   send,
   onChallenge,
+  returnToRequirement,
   onSigned,
 }: {
   view: ProposalReviewView;
@@ -41,6 +42,7 @@ export function ProposalReviewEditor({
   locked: boolean;
   send: (action: Command, items: Item[], confirmation?: string) => Promise<boolean>;
   onChallenge: (text: string) => void;
+  returnToRequirement: boolean;
   onSigned: () => void;
 }) {
   const [items, setItems] = useState<Item[]>(view.items);
@@ -317,7 +319,7 @@ export function ProposalReviewEditor({
               if (await send('sign', items, confirm.trim())) onSigned();
             }}
           >
-            签发并返回需求
+            {returnToRequirement ? '签发并返回需求' : '签发并返回协作单'}
           </Button>
         </div>
       )}

@@ -466,17 +466,17 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
 
       {selectedOrder.status === 'accepted' && deliveryKind === 'research' && pipeline.deliveryReport?.decision === 'continue' &&
         <ResearchDecision key={selectedOrder.id + selectedOrder.updatedAt} projectId={project.id} orderId={selectedOrder.id} title={selectedOrder.title} />}
-      {canManageProposals && !standalone && selectedOrder.requirementId && <div className="px-4"><Button size="xs" onClick={()=>setProposalsFor(selectedOrder.id)}>需求确认竞稿记录</Button></div>}
-      {canManageProposals && proposalsFor===selectedOrder.id && selectedOrder.requirementId && <ProposalWorkspaceDialog key={selectedOrder.id} orderId={selectedOrder.id}
-        goal={selectedOrder.goal} editable={!pipeline.scopeConfirmed && !isFinal && !isReviewable} onClose={()=>setProposalsFor(null)}
+      {canManageProposals && <div className="px-4"><Button size="xs" onClick={()=>setProposalsFor(selectedOrder.id)}>需求确认竞稿记录</Button></div>}
+      {canManageProposals && proposalsFor===selectedOrder.id && <ProposalWorkspaceDialog key={'proposals-' + selectedOrder.id} orderId={selectedOrder.id}
+        goal={selectedOrder.goal} returnToRequirement={Boolean(selectedOrder.requirementId && onOpenRequirementWorkspace)} editable={['open', 'in_progress', 'rework'].includes(selectedOrder.status)} onClose={()=>setProposalsFor(null)}
         onEnded={() => {
           setProposalsFor(null);
-          setScopeEditorFor(selectedOrder.id);
+          if (!pipeline.scopeConfirmed) setScopeEditorFor(selectedOrder.id);
           void loadData();
         }}
-        onSigned={()=>{setProposalsFor(null);void loadData();onOpenRequirementWorkspace?.(selectedOrder.requirementId!);}}/>}
+        onSigned={()=>{setProposalsFor(null);void loadData();if(selectedOrder.requirementId) onOpenRequirementWorkspace?.(selectedOrder.requirementId);}}/>}
       {scopeEditorFor === selectedOrder.id && <WorkOrderScopeDialog kind={deliveryKind} fixed={['quick_fix', 'project_tidy'].includes(pipeline.lane)}
-        onProposals={canManageProposals && selectedOrder.requirementId && !pipeline.scopeConfirmed ? ()=>{setScopeEditorFor(null);setProposalsFor(selectedOrder.id);} : undefined}
+        onProposals={canManageProposals && !pipeline.scopeConfirmed ? ()=>{setScopeEditorFor(null);setProposalsFor(selectedOrder.id);} : undefined}
         scope={scope} busy={stageActionBusy !== null} onClose={() => setScopeEditorFor(null)}
         onConfirm={changes => handleRunStageAction('confirm_scope', undefined, { scope: changes })} />}
       <div className="flex-1 overflow-y-auto">
