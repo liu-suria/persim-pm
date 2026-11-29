@@ -608,7 +608,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     [activeEntryFile, buildRenderUrl]
   );
 
-  const handleMobileFrameLoad = useInnerPhoneShell({
+  useInnerPhoneShell({
     isMobile,
     isMobileScreenPage,
     page,
@@ -744,7 +744,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     pinnedAnnotations,
     buildRenderUrl,
     renderUrl,
-    handleMobileFrameLoad,
     handleCopyCode,
     handleCanvasClick,
     openPageStatusMenu,

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { confirmAllAndPublish } from './support/release';
 
 test('移动端登录校验可键盘恢复，慢原型持续显示真实加载状态', async ({ page, request }) => {
+  test.slow();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const slug = 'persim-demo';
@@ -50,8 +51,15 @@ test('移动端登录校验可键盘恢复，慢原型持续显示真实加载�
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
+  let stalling = true;
+  let status = 403;
   await page.route('**/review-pages/*/render*', async (route) => {
-    await gate;
+    if (!route.request().isNavigationRequest()) return route.continue();
+    if (stalling) {
+      await gate;
+      return route.fulfill({ status: 200, body: '已取消' });
+    }
+    if (status !== 200) return route.fulfill({ status, contentType: 'text/html', body: '<p>无法读取原型</p>' });
     await route.continue();
   });
   try {
@@ -63,10 +71,16 @@ test('移动端登录校验可键盘恢复，慢原型持续显示真实加载�
     await expect.poll(() => veil.evaluate((el) => getComputedStyle(el.parentElement!).transitionProperty)).toBe('none');
     await expect(page.getByRole('button', { name: '重新加载原型' })).toBeVisible({ timeout: 12000 });
     await page.getByRole('button', { name: '重新加载原型' }).focus();
+    stalling = false;
     await page.keyboard.press('Enter');
-    await expect(veil).toBeVisible();
   } finally {
     release();
+  }
+  // The original stalled attempt was replaced. Each subsequent HTTP error document also fires load.
+  for (const nextStatus of [404, 503, 200]) {
+    await expect(page.getByText('原型加载失败，请重新加载。')).toBeVisible();
+    status = nextStatus;
+    await page.getByRole('button', { name: '重新加载原型' }).click();
   }
   await expect(page.locator('iframe[aria-busy=false]').first()).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: '正在加载原型' })).toHaveCount(0);

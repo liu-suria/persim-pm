@@ -68,6 +68,12 @@ const frameRuntime = String.raw`(function () {
     Object.defineProperty(window,area,{value:named,configurable:false});
   }
   window.addEventListener('message',function(e){
+    if(e.source===parent && e.data?.type==='suria:preview-ready' && e.ports[0]){
+      e.stopImmediatePropagation();
+      e.ports[0].postMessage(true);
+      e.ports[0].close();
+      return;
+    }
     if(e.source!==parent || e.data?.type!=='suria:preview-hit' || !e.ports[0]) return;
     var x=Number(e.data.x), y=Number(e.data.y);
     if(!Number.isFinite(x)||!Number.isFinite(y))return;

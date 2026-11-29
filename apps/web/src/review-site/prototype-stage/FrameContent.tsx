@@ -8,20 +8,17 @@ export function FrameContent({ m }: { m: PrototypeStageModel }) {
     pinMode,
     readOnly,
     onOpenAnnotations,
-    isMobile,
     frameContainerRef,
     currentEntry,
     pinnedAnnotations,
     renderUrl,
-    handleMobileFrameLoad,
     handleCanvasClick,
   } = m;
   return (
     <>
       <div ref={frameContainerRef} className="relative h-full w-full overflow-hidden bg-white">
         <ReviewPrototypePreview key={renderUrl} src={renderUrl}
-          title={`${currentEntry?.code || page.code} · ${currentEntry?.title || page.title}`}
-          onFrameLoad={isMobile ? handleMobileFrameLoad : undefined} />
+          title={`${currentEntry?.code || page.code} · ${currentEntry?.title || page.title}`} />
 
         {!readOnly && pinnedAnnotations.length > 0 && (
           <div className="pointer-events-none absolute inset-0 z-10">

@@ -1,14 +1,9 @@
-import { useCallback, useEffect, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import type { ReviewPage } from '../types';
 const INNER_PHONE_SHELL_SELECTOR =
   '.phone-frame, .phone-shell, .iphone-frame, .device-mockup, .screen-phone';
 
-const INNER_PHONE_STRIP_CSS = `${INNER_PHONE_SHELL_SELECTOR} { border: none !important; box-shadow: none !important; border-radius: 0 !important; width: 100% !important; max-width: 100% !important; margin: 0 !important; }`;
-
-/**
- * Legacy mobile pages sometimes embed their own phone frame(s). Detect them, from the iframe
- * DOM when it is readable and from the fetched markup when the sandbox is opaque.
- */
+/** Detect legacy phone frames from the page markup while preserving the opaque sandbox. */
 export function useInnerPhoneShell({
   isMobile,
   isMobileScreenPage,
@@ -28,7 +23,6 @@ export function useInnerPhoneShell({
   setInnerPhoneShellCount: Dispatch<SetStateAction<number>>;
   setIframeHasInnerPhoneShell: Dispatch<SetStateAction<boolean>>;
 }) {
-  // Fallback HTML inspection when iframe uses an opaque sandbox (contentDocument === null)
   useEffect(() => {
     if (!isMobile || isMobileScreenPage || typeof DOMParser === 'undefined') {
       setIframeHasInnerPhoneShell(false);
@@ -76,7 +70,7 @@ export function useInnerPhoneShell({
         }
       })
       .catch(() => {
-        // Fallback handled in onLoad
+        // The shell is optional when the renderer is unavailable.
       });
     return () => controller.abort();
   }, [
@@ -88,36 +82,4 @@ export function useInnerPhoneShell({
     page.previewHtml,
     pageEntries.length,
   ]);
-
-  const handleMobileFrameLoad = useCallback(
-    (iframe: HTMLIFrameElement | null) => {
-      if (!isMobile || isMobileScreenPage || !iframe) return;
-      try {
-        const doc = iframe.contentDocument;
-        if (!doc) return; // Opaque sandbox origin: handled by markup probe above
-        const shells = doc.querySelectorAll(INNER_PHONE_SHELL_SELECTOR);
-        setInnerPhoneShellCount(shells.length);
-        if (shells.length === 0) {
-          setIframeHasInnerPhoneShell(false);
-          return;
-        }
-        if (shells.length === 1 && pageEntries.length === 1 && !isMobileScreenPage) {
-          if (!doc.querySelector('style[data-suria-inner-phone-strip]')) {
-            const styleEl = doc.createElement('style');
-            styleEl.setAttribute('data-suria-inner-phone-strip', '1');
-            styleEl.textContent = INNER_PHONE_STRIP_CSS;
-            (doc.head || doc.documentElement).appendChild(styleEl);
-          }
-          setIframeHasInnerPhoneShell(false);
-          return;
-        }
-        setIframeHasInnerPhoneShell(true);
-      } catch {
-        // Cross-origin / sandboxed frame fallback
-      }
-    },
-    [isMobile, isMobileScreenPage, pageEntries.length]
-  );
-
-  return handleMobileFrameLoad;
 }
