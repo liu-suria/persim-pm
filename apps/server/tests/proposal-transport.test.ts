@@ -49,6 +49,12 @@ test('original-chat answers are shared only with the explicitly invited round an
   const revision = await rpc(first,'submit_proposal',message);
   assert.equal((await rpc(first,'submit_proposal',message)).id,revision.id);
   assert.equal((await rpc(second,'get_proposal_invitation',i2)).submissions.length,0);
+  // Separate chats often both number their messages from 1. The invitation identifies each conversation.
+  for (const [index,expectedRevision] of [1,0].entries()) {
+    const receipt = {action:'submit',roundId,inviteId:invitations[index].inviteId,messageId:'1',expectedRevision,draft};
+    const saved = await write(path+'/proposals',receipt);
+    assert.equal((await write(path+'/proposals',receipt)).id,saved.id);
+  }
   const ownerOnly = await app.inject({url:path+'/proposals',headers:{authorization:'Bearer '+first}});
   assert.ok([401,403].includes(ownerOnly.statusCode),ownerOnly.body);
   await write(path+'/stage-action',{action:'confirm_scope'},409);

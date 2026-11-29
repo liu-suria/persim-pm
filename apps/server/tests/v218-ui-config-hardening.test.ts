@@ -58,7 +58,8 @@ it('srcset validates every candidate and supports local and inline image candida
 it('tool schemas document revision source, PM confirmation and draft-only operations', () => {
   for (const tool of PRODUCT_TOOLS) {
     const props: Args = tool.inputSchema.properties;
-    if (props.expectedRevision) assert.match(props.expectedRevision.description ?? '', /get_working_draft/);
+    if (props.expectedRevision) assert.match(props.expectedRevision.description ?? '',
+      tool.name === 'submit_proposal' ? /get_proposal_invitation/ : /get_working_draft/);
     if (props.allowPageDrop) assert.match(props.allowPageDrop.description ?? '', /PM confirmation/);
     if (tool.name === importer) assert.equal(props.publish, undefined);
     if (tool.name === publisher) assert.ok(tool.inputSchema.required.includes('expectedDraftToken'));

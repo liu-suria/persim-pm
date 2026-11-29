@@ -428,10 +428,11 @@ export function submitProposal(ctx: ProposalContext, args: Input): ProposalSubmi
     const draft = parseDraft(args.draft),
       payload = JSON.stringify(draft);
     // Hand-entered receipts may be retried by a different authorized coordinator.
-    const sender = ctx.credential === undefined ? 'offline' : 'mcp:' + sha256(ctx.credential);
+    const credential = ctx.credential === undefined ? 'offline' : 'mcp:' + sha256(ctx.credential);
+    const sender = invite.id + '/' + credential;
     const prior = ctx.db
-      .prepare('SELECT * FROM proposal_drafts WHERE sender_key=? AND message_id=?')
-      .get(sender, message) as unknown as DraftRow | undefined;
+      .prepare('SELECT * FROM proposal_drafts WHERE invite_id=? AND sender_key IN (?,?) AND message_id=?')
+      .get(invite.id, sender, credential, message) as unknown as DraftRow | undefined;
     if (prior) {
       if (
         prior.invite_id !== invite.id ||

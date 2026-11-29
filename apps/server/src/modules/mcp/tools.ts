@@ -300,7 +300,7 @@ export const PRODUCT_TOOLS = [
             }
           }
         },
-        allowPageDrop: { type: 'boolean', description: 'Requires PM approval to remove previously confirmed pages.' }
+        allowPageDrop: { type: 'boolean', description: 'PM confirmation required to drop confirmed pages.' }
       },
       required: ['workOrderId']
     }
