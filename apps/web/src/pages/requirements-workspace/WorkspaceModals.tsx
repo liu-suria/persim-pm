@@ -1,5 +1,7 @@
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PrototypeCompareSlider } from '../../components/PrototypeCompareSlider';
+import { DiffRows, type DiffLine } from '../../components/DiffRows';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -87,13 +89,6 @@ export function WorkspaceTabButton({
 // ============================================================================
 // Version Diff Modal (Split-Slider Visual Diff for HTML + Line Diff for PRD)
 // ============================================================================
-
-interface DiffLine {
-  type: 'same' | 'added' | 'removed';
-  text: string;
-  oldLineNo: number | null;
-  newLineNo: number | null;
-}
 
 function computeLineDiff(oldText: string, newText: string): {
   approximate: boolean;
@@ -296,10 +291,9 @@ export function VersionDiffModal({
   );
   const [selectedTargetId, setSelectedTargetId] = useState<string>('current');
   const [pageCompareMode, setPageCompareMode] = useState<'slider' | 'side-by-side'>('slider');
-  const [splitPct, setSplitPct] = useState<number>(50);
-  const [dragging, setDragging] = useState(false);
+  const sliderPosition = useRef(50);
   const [onlyChanges, setOnlyChanges] = useState(false);
-  const sliderStageRef = useRef<HTMLDivElement | null>(null);
+
 
   useEffect(() => {
     if (!baselineOptions.some(o => o.id === selectedBaselineId)) {
@@ -336,32 +330,9 @@ export function VersionDiffModal({
     };
   }, [kind, selectedBaseline, selectedTarget]);
 
-  const updateSliderFromClientX = useCallback((clientX: number) => {
-    const el = sliderStageRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const pct = ((clientX - rect.left) / Math.max(1, rect.width)) * 100;
-    setSplitPct(Math.max(0, Math.min(100, Math.round(pct))));
-  }, []);
-
-  useEffect(() => {
-    if (!dragging) return;
-    const handleMove = (e: PointerEvent) => updateSliderFromClientX(e.clientX);
-    const handleUp = () => setDragging(false);
-    window.addEventListener('pointermove', handleMove);
-    window.addEventListener('pointerup', handleUp);
-    return () => {
-      window.removeEventListener('pointermove', handleMove);
-      window.removeEventListener('pointerup', handleUp);
-    };
-  }, [dragging, updateSliderFromClientX]);
-
   if (!open) return null;
 
-  const displayedDiffLines =
-    lineDiff && onlyChanges
-      ? lineDiff.lines.filter(l => l.type !== 'same')
-      : lineDiff?.lines ?? [];
+  const emptyDiff = !lineDiff || (onlyChanges ? lineDiff.addedCount + lineDiff.removedCount === 0 : !lineDiff.lines.length);
 
   return (
     <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
@@ -496,83 +467,9 @@ export function VersionDiffModal({
             )}
 
             {pageCompareMode === 'slider' ? (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-[11px] font-semibold">
-                      左侧：{selectedBaseline.label}
-                    </span>
-                    <span className="text-stone-400">vs</span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-[11px] font-semibold">
-                      右侧：{selectedTarget.label}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-stone-500 font-mono">
-                      滑块位置：{splitPct}%
-                    </span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={splitPct}
-                      onChange={e => setSplitPct(Number(e.target.value))}
-                      className="w-32 accent-brand"
-                      aria-label="对比滑块百分比"
-                    />
-                  </div>
-                </div>
-
-                <div
-                  ref={sliderStageRef}
-                  className="relative w-full h-[540px] rounded-2xl border border-stone-300 bg-white overflow-hidden shadow-sm select-none"
-                >
-                  <IsolatedPrototypeFrame
-                    title="Target Version"
-                    srcDoc={selectedTarget.content}
-                    className="absolute inset-0 w-full h-full border-0 bg-white pointer-events-none"
-                  />
-
-                  <div
-                    className="absolute inset-0 overflow-hidden pointer-events-none"
-                    style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
-                  >
-                    <IsolatedPrototypeFrame
-                      title="Baseline Version"
-                      srcDoc={selectedBaseline.content}
-                      className="w-full h-full border-0 bg-white"
-                    />
-                  </div>
-
-                  <div className="absolute top-3 left-3 z-20 rounded-full bg-stone-900/80 text-white px-2.5 py-1 text-[11px] font-semibold backdrop-blur-xs pointer-events-none">
-                    {selectedBaseline.label}
-                  </div>
-                  <div className="absolute top-3 right-3 z-20 rounded-full bg-emerald-700/90 text-white px-2.5 py-1 text-[11px] font-semibold backdrop-blur-xs pointer-events-none">
-                    {selectedTarget.label}
-                  </div>
-
-                  <div
-                    role="slider"
-                    aria-label="拖动对比分界线"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={splitPct}
-                    tabIndex={0}
-                    onPointerDown={e => {
-                      e.preventDefault();
-                      setDragging(true);
-                      updateSliderFromClientX(e.clientX);
-                    }}
-                    style={{ left: `${splitPct}%` }}
-                    className="absolute top-0 bottom-0 z-30 -translate-x-1/2 w-6 cursor-ew-resize flex items-center justify-center group"
-                  >
-                    <div className="w-0.5 h-full bg-brand shadow-[0_0_0_1px_rgba(255,255,255,0.8)]" />
-                    <div className="absolute w-8 h-8 rounded-full bg-brand-ink text-white shadow-lg border-2 border-white flex items-center justify-center group-hover:scale-110 transition">
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                    </div>
-                  </div>
-                </div>
-              </>
+              <PrototypeCompareSlider
+                baseline={selectedBaseline} target={selectedTarget} savedPosition={sliderPosition}
+              />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden flex flex-col">
@@ -628,45 +525,13 @@ export function VersionDiffModal({
             )}
 
             <div className="flex-1 overflow-y-auto bg-canvas/40 font-mono text-xs">
-              {displayedDiffLines.length === 0 ? (
+              {emptyDiff ? (
                 <div className="p-12 text-center text-stone-500 font-sans">
                   「{selectedTarget.label}」与「{selectedBaseline.label}」内容完全一致，无行级差异。
                 </div>
               ) : (
-                <div className="divide-y divide-stone-100/70">
-                  {displayedDiffLines.map((line, idx) => (
-                    <div
-                      key={idx}
-                      className={`flex items-start px-3 py-1 leading-relaxed ${
-                        line.type === 'added'
-                          ? 'bg-emerald-50/90 text-emerald-950'
-                          : line.type === 'removed'
-                            ? 'bg-rose-50/90 text-rose-950'
-                            : 'bg-white text-stone-700'
-                      }`}
-                    >
-                      <span className="w-10 shrink-0 text-right pr-2 text-[10px] text-stone-400 select-none">
-                        {line.oldLineNo ?? ''}
-                      </span>
-                      <span className="w-10 shrink-0 text-right pr-2 text-[10px] text-stone-400 select-none">
-                        {line.newLineNo ?? ''}
-                      </span>
-                      <span
-                        className={`w-5 shrink-0 text-center font-bold select-none ${
-                          line.type === 'added'
-                            ? 'text-emerald-600'
-                            : line.type === 'removed'
-                              ? 'text-rose-600'
-                              : 'text-stone-300'
-                        }`}
-                      >
-                        {line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '}
-                      </span>
-                      <span className="flex-1 whitespace-pre-wrap break-words">
-                        {line.text || ' '}
-                      </span>
-                    </div>
-                  ))}
+                <div className={onlyChanges ? '[&_[data-unchanged]]:hidden' : undefined}>
+                  <DiffRows lines={lineDiff!.lines} />
                 </div>
               )}
             </div>
