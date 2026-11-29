@@ -148,14 +148,15 @@ export function SnapshotsTab({
 
   const handleCreateSnapshot = async (e: FormEvent) => {
     e.preventDefault();
-    if (preflighting.current || publication.receipt) return;
-    if (!versionLabel.trim()) {
-      onNotify('请填写快照版本标签（例如 v2.1.0-rc1）', 'error');
-      return;
-    }
+    if (preflighting.current || publication.receipt || publication.checking) return;
     preflighting.current = true;
     setCreating(true);
     try {
+      if (await publication.recover()) return;
+      if (!versionLabel.trim()) {
+        onNotify('请填写快照版本标签（例如 v2.1.0-rc1）', 'error');
+        return;
+      }
       // Check again right before publishing: someone may have edited since the page loaded.
       const preflight = await api.getReleasePreflight(projectId);
       if (!mounted.current) return;
@@ -175,7 +176,7 @@ export function SnapshotsTab({
         if (!ok) return;
       }
       if (!mounted.current) return;
-      publication.start({
+      await publication.start({
         versionLabel: versionLabel.trim(),
         note: note.trim(),
         activate: activateNow,
@@ -275,6 +276,8 @@ export function SnapshotsTab({
 
   return (
     <div className="space-y-5">
+      {publication.storageError && <p role="alert" className="text-sm text-rose-700">{publication.storageError}{' '}
+        {!publication.receipt && <Button onClick={() => void publication.recover()}>重新读取发布回执</Button>}</p>}
       {publication.receipt && (
         <section aria-label="本次发布结果" className="rounded-xl border border-brand-border bg-brand-soft/60 p-4 text-sm space-y-2">
           <p role="status"><strong>{publication.receipt.input.versionLabel}</strong> · {publication.problem ||
@@ -284,12 +287,14 @@ export function SnapshotsTab({
           {publication.problem && !publication.terminal && <Button onClick={publication.recheck}>{publication.missing ? '按原确认重新提交' : '重新查询此次发布'}</Button>}
           {publication.terminal && <Button onClick={() => {
             const previous = publication.receipt!.input;
-            setVersionLabel(previous.versionLabel);
-            setNote(previous.note ?? '');
-            setActivateNow(previous.activate === true);
-            setSyncChangelog(Boolean(previous.publishChangelog));
-            setNotifyMembers(Boolean(previous.publishChangelog?.notifyMembers));
-            publication.next();
+            if (!versionLabel.trim()) {
+              setVersionLabel(previous.versionLabel);
+              setNote(previous.note ?? '');
+              setActivateNow(previous.activate === true);
+              setSyncChangelog(Boolean(previous.publishChangelog));
+              setNotifyMembers(Boolean(previous.publishChangelog?.notifyMembers));
+            }
+            void publication.next();
           }}>发起下一次发布</Button>}
         </section>
       )}
@@ -427,7 +432,7 @@ export function SnapshotsTab({
             )}
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Button variant="primary" icon={Camera} loading={creating} type="submit" disabled={creating}>
+              <Button variant="primary" icon={Camera} loading={creating} type="submit" disabled={creating || publication.checking || Boolean(publication.storageError)}>
                 {/* v2.13: the label says what will actually happen for the current checkbox state. */}
                 <span>{activateNow ? '发布已定稿内容并设为正式版' : '仅生成已定稿快照'}</span>
               </Button>

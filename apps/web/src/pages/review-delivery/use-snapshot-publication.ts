@@ -1,24 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../../lib/api';
 import { requestJson } from '../../lib/api/client';
 
-type Input = Parameters<typeof api.createReviewSnapshotAsync>[1];
+import {
+  findPublication,
+  type PublicationReceipt as Receipt,
+  type PublishInput as Input,
+} from './publication-receipts';
 type Job = Awaited<ReturnType<typeof api.getProjectAsyncJob>>;
-type Receipt = { input: Input & { requestId: string } };
 
 // Keep the confirmed parameters intact through a lost POST response. The server owns the result.
 export function useSnapshotPublication(projectId: string, userId: string, onSuccess: () => void) {
-  const key = 'persim:snapshot-request:' + JSON.stringify([projectId, userId]);
-  const [receipt, setReceipt] = useState<Receipt | null>(() => {
-    try {
-      const saved = JSON.parse(
-        sessionStorage.getItem(key) ?? localStorage.getItem(key) ?? 'null',
-      ) as Receipt | null;
-      return saved?.input?.requestId && typeof saved.input.versionLabel === 'string' ? saved : null;
-    } catch {
-      return null;
-    }
-  });
+  const key = JSON.stringify([projectId, userId]);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [storageError, setStorageError] = useState('');
+  const alive = useRef(false);
   const [job, setJob] = useState<Job | null>(null);
   const [problem, setProblem] = useState('');
   const [rejected, setRejected] = useState(false);
@@ -28,32 +25,61 @@ export function useSnapshotPublication(projectId: string, userId: string, onSucc
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
   const receiptRef = useRef(receipt);
-  function remember(next: Receipt | null) {
-    if (next) {
-      const saved = JSON.stringify(next);
-      // An existing tab keeps its own confirmation if another tab starts a different publish.
-      sessionStorage.setItem(key, saved);
-      localStorage.setItem(key, saved);
-    } else {
-      sessionStorage.removeItem(key);
-      const latest = localStorage.getItem(key);
-      if (latest && JSON.parse(latest)?.input?.requestId === receiptRef.current?.input.requestId)
-        localStorage.removeItem(key);
-    }
+  function show(next: Receipt | null) {
     receiptRef.current = next;
     setReceipt(next);
+    setJob(null);
+    setProblem('');
+    setRejected(false);
+    setMissing(false);
   }
-  function start(input: Input) {
+  const recover = useCallback(async () => {
+    try {
+      const { receipt: pending } = await findPublication(key);
+      if (!alive.current) return true;
+      setStorageError('');
+      if (pending) {
+        if (pending.input.requestId !== receiptRef.current?.input.requestId) show(pending);
+        return true;
+      }
+      return false;
+    } catch {
+      if (alive.current)
+        setStorageError(
+          '无法读取发布回执，请允许此站点使用浏览器存储或释放空间，然后重新读取。本页未提交新的发布请求。',
+        );
+      return true;
+    } finally {
+      if (alive.current) setChecking(false);
+    }
+  }, [key]);
+  useEffect(() => {
+    alive.current = true;
+    void recover();
+    return () => {
+      alive.current = false;
+    };
+  }, [recover]);
+  async function start(input: Input) {
     if (receiptRef.current) return;
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    const requestId = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-    shouldSubmit.current = true;
-    remember({ input: { ...input, requestId } });
+    try {
+      const claim = await findPublication(key, { input });
+      if (!alive.current) return;
+      setStorageError('');
+      shouldSubmit.current = claim.created;
+      show(claim.receipt);
+    } catch {
+      if (alive.current)
+        setStorageError(
+          '无法保存发布回执，本次未提交。请允许此站点使用浏览器存储或释放空间，再重新读取并确认发布。',
+        );
+    }
   }
   useEffect(() => {
     const saved = receiptRef.current;
     if (!saved) return;
     let active = true;
+    let missingChecks = 0;
     let timer: ReturnType<typeof setTimeout>;
     setProblem('');
     setMissing(false);
@@ -82,6 +108,11 @@ export function useSnapshotPublication(projectId: string, userId: string, onSucc
       } catch (error) {
         if (!active) return;
         if (error instanceof ApiError && error.status === 404) {
+          // Another tab may have committed the local receipt just before its POST reaches the server.
+          if (++missingChecks < 3) {
+            timer = setTimeout(observe, 400);
+            return;
+          }
           setMissing(true);
           setProblem('服务端暂未找到此次发布。可用原确认参数重新提交。');
           return;
@@ -101,16 +132,27 @@ export function useSnapshotPublication(projectId: string, userId: string, onSucc
     };
   }, [key, projectId, receipt?.input.requestId, attempt]);
 
-  function next() {
-    remember(null);
-    setJob(null);
-    setProblem('');
-    setMissing(false);
-    setRejected(false);
+  async function next() {
+    const id = receiptRef.current?.input.requestId;
+    if (!id) return;
+    try {
+      const { receipt: remaining } = await findPublication(key, { retire: id });
+      if (!alive.current) return;
+      setStorageError('');
+      show(remaining);
+    } catch {
+      if (alive.current)
+        setStorageError(
+          '已收到的发布结果仍然保留。无法更新本地回执，请检查浏览器存储后重试「发起下一次发布」。',
+        );
+    }
   }
   const terminal = rejected || Boolean(job && ['succeeded', 'failed', 'cancelled'].includes(job.status));
   return {
     receipt,
+    recover,
+    checking,
+    storageError,
     job,
     problem,
     missing,
