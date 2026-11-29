@@ -20,7 +20,7 @@ import {
   CommandError, foreignWorkOrderReferences, acceptanceScope, buildDefaultPipeline, ensureWorkOrderPipeline, formatAnnotationsChecklist, mapOrderForReader,
   openAnnotationsBlockingAccept, WORK_ORDER_SELECT, type AnnotationAnchorRow, type WorkOrderRow
 } from './work-order-pipeline.js';
-import { confirmMilestoneInTx, upsertProjectReleaseLog } from '../drafts/service.js';
+import { confirmMilestoneInTx } from '../drafts/service.js';
 
 export { CommandError } from './work-order-pipeline.js';
 
@@ -401,34 +401,6 @@ function applyAcceptance(
     .run(JSON.stringify(pipeline), ts, wo.id);
   // v2.7.14: acceptance no longer closes open annotations behind the reviewers' backs — they stay
   // open (and in 待处理批注) unless the AI or a reviewer resolves them. See openAnnotationsBlockingAccept.
-  // A release log is visible only to people who can see every requirement and page it names, and its
-  // text is copied from the work order — so it names everything the work order drew on (main, linked
-  // and reference requirements and pages, and the accepted outputs). A work order tied to no
-  // requirement or page gets no automatic log: its text has no audience to bound it.
-  const parseIds = (raw: unknown) => {
-    try { const v: unknown = JSON.parse(String(raw ?? '[]')); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : []; }
-    catch { return []; }
-  };
-  const logRequirementIds = [...new Set([
-    ...(wo.requirement_id ? [wo.requirement_id] : []),
-    ...parseIds(wo.linked_requirement_ids_json),
-    ...scope.targets.filter((t) => t.type === 'requirement_prd').map((t) => t.id)
-  ])];
-  const logPageIds = [...new Set([
-    ...(wo.page_id ? [wo.page_id] : []),
-    ...parseIds(wo.linked_page_ids_json),
-    ...scope.targets.filter((t) => t.type === 'page_html').map((t) => t.id)
-  ])];
-  if (pipeline.deliveryKind === 'product' && (logRequirementIds.length || logPageIds.length)) {
-    upsertProjectReleaseLog(db, {
-      projectId: wo.project_id,
-      title: wo.title,
-      content: note || wo.goal || '协作单已验收交付',
-      requirementIds: logRequirementIds,
-      pageIds: logPageIds,
-      publishedAt: ts
-    });
-  }
   logAudit(db, {
     projectId: wo.project_id,
     actor,

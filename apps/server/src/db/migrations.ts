@@ -1551,6 +1551,23 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
     }
   },
   {
+    version: '202611_confirmed_version_rollouts',
+    apply(db) {
+      if (!hasColumn(db, 'project_versions', 'unverified_launch_date')) db.exec('ALTER TABLE project_versions ADD COLUMN unverified_launch_date TEXT');
+      db.exec(`CREATE TABLE IF NOT EXISTS version_rollouts (
+        id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        version_id TEXT NOT NULL REFERENCES project_versions(id) ON DELETE CASCADE,
+        fingerprint TEXT NOT NULL, released_at TEXT NOT NULL, local_date TEXT NOT NULL,
+        coverage TEXT NOT NULL, evidence TEXT NOT NULL, requirements_json TEXT NOT NULL,
+        recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL,
+        UNIQUE(version_id,fingerprint)
+      ); CREATE TABLE IF NOT EXISTS version_rollout_requests (
+        version_id TEXT NOT NULL REFERENCES project_versions(id) ON DELETE CASCADE, request_id TEXT NOT NULL,
+        rollout_id TEXT NOT NULL REFERENCES version_rollouts(id) ON DELETE CASCADE, PRIMARY KEY(version_id,request_id)
+      )`);
+    }
+  },
+  {
     version: '202611_research_requirement_decisions',
     apply(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS research_requirement_decisions (

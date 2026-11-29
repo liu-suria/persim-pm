@@ -1,3 +1,4 @@
+import { registerRolloutRoutes } from './rollouts.js';
 import { listProjectVersionsWithBindings, type ProjectVersionRow } from './version-query.js';
 import type { FastifyInstance } from 'fastify';
 import type { ProjectVersionDeleteResponse, ProjectVersionResponse, ProjectVersionsListResponse } from '@persim/shared';
@@ -24,6 +25,7 @@ function requestedBindings(app: FastifyInstance, projectId: string, input: unkno
 }
 
 export async function registerVersionRoutes(app: FastifyInstance): Promise<void> {
+  registerRolloutRoutes(app);
   // GET /api/projects/:id/versions
   app.get<{ Params: { id: string } }>('/api/projects/:id/versions', async (request, reply) => {
     const project = resolveProject(app, request.params.id);
@@ -140,6 +142,10 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
     if (!existing) return reply.code(404).send({ error: 'Version not found' });
 
     const body = request.body ?? {};
+    if (body.launchedDate !== undefined && body.launchedDate !== existing.launched_date &&
+        app.db.prepare('SELECT 1 FROM version_rollouts WHERE version_id=?').get(existing.id)) {
+      return reply.code(409).send({ error: '上线日期按已确认的最早发布批次计算' });
+    }
     const nextCode = body.code !== undefined ? String(body.code).trim() : existing.code;
     const nextTitle = body.title !== undefined ? String(body.title).trim() : existing.title;
     const nextStatus = body.status !== undefined ? String(body.status).trim() : existing.status;
@@ -207,6 +213,9 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       const project = resolveProject(app, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
 
+      if (app.db.prepare('SELECT 1 FROM version_rollouts WHERE project_id=? AND version_id=?').get(project.id, request.params.versionId)) {
+        return reply.code(409).send({ error: '该版本已有实际发布凭据，请保留版本和发布历史' });
+      }
       const res = app.db
         .prepare('DELETE FROM project_versions WHERE id = ? AND project_id = ?')
         .run(request.params.versionId, project.id);

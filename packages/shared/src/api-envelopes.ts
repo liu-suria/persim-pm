@@ -340,6 +340,15 @@ export interface ProjectSpecResponse {
   spec: ProjectSpecRecord;
 }
 
+export interface VersionRollout {
+  id: string;
+  releasedAt: string;
+  coverage: string;
+  evidence: string;
+  requirements: {id: string; code: string; title: string}[];
+  recordedBy: string;
+}
+
 export interface ProjectVersionRecord {
   id: string;
   projectId: string;

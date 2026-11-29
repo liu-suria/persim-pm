@@ -1,3 +1,4 @@
+import { VersionRollouts } from './VersionRollouts';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
@@ -164,7 +165,7 @@ export function VersionsTab({
   };
 
   const handleDeleteVersion = async (v: ProjectVersionItem) => {
-    if (!(await confirmMessage(`确认删除上线版本 ${v.code}（${v.title}）？不会删除关联的需求本身。`))) return;
+    if (!(await confirmMessage(`确认删除上线版本 ${v.code}（${v.title}）？关联的需求会保留。`))) return;
     try {
       await api.deleteProjectVersion(projectId, v.id);
       if (editingVersionId === v.id) resetVersionForm();
@@ -431,6 +432,7 @@ export function VersionsTab({
                   </div>
                 </div>
 
+                <VersionRollouts projectId={projectId} version={v} onRefresh={onRefresh} />
                 {progress.total > 0 && (
                   <div
                     data-testid="version-live-progress"
