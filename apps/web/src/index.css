@@ -116,12 +116,6 @@
   display: none;
 }
 
-/* v2.7.14 login persimmon: gentle float (applied via motion-safe:, so reduced motion stays still). */
-@keyframes persimmon-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
-}
-
 /* ── v2.13 motion primitives ────────────────────────────────────────────────
  * Overlays: mark the full-screen wrapper with `ui-overlay` (centered dialog), `ui-overlay ui-overlay-right`
  * (edge drawer) or `ui-overlay ui-overlay-bottom` (bottom sheet). The first child is the scrim, the
@@ -201,8 +195,15 @@
 .ui-graph :is(rect, path, line, circle, text) {
   transition: opacity var(--dur-fast) var(--ease-standard), stroke var(--dur-fast) var(--ease-standard), fill var(--dur-fast) var(--ease-standard);
 }
-/* Sidebar labels appear after the rail has widened (expand), so text never squeezes mid-animation. */
-.ui-fade-late { animation-delay: 80ms; }
+/* Settle the workspace layout once. Only the sidebar surface travels over the changing edge. */
+.ui-navigation-rail { --rail-wide: 240px; --rail-narrow: 68px; width: var(--rail-wide); isolation: isolate; }
+.ui-navigation-rail[data-collapsed="true"] { width: var(--rail-narrow); }
+.ui-navigation-rail::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: var(--rail-wide); z-index: -1;
+  background: var(--surface-card); border-right: 1px solid var(--border-warm); pointer-events: none;
+  transition: transform var(--dur-fast) var(--ease-standard);
+}
+.ui-navigation-rail[data-collapsed="true"]::before { transform: translateX(calc(var(--rail-narrow) - var(--rail-wide))); }
 /* Single fills animate their fraction using scaleX. Stacked fills settle their widths together. */
 .ui-meter { transform-origin: left center; transition: transform var(--dur-base) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard); }
 

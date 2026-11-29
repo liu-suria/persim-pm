@@ -213,9 +213,8 @@ export function DesktopShell({
     <div className="min-h-screen flex bg-canvas text-stone-900">
       {/* Collapsible Left Sidebar */}
       <aside
-        className={`shrink-0 sticky top-0 h-screen flex flex-col border-r border-line bg-white transition-[width] duration-[var(--dur-base)] ease-[var(--ease-standard)] z-30 ${
-          collapsed ? 'w-[68px]' : 'w-[240px]'
-        }`}
+        data-collapsed={collapsed}
+        className="ui-navigation-rail shrink-0 sticky top-0 h-screen flex flex-col z-30"
       >
         {/* Top WorkspaceSwitcher */}
         <div className="relative px-2.5 pt-2.5 pb-2 border-b border-line/70" ref={switcherRef}>
@@ -382,7 +381,7 @@ export function DesktopShell({
                     } ${collapsed ? 'justify-center' : ''}`}
                   >
                     <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-brand' : 'text-stone-400'}`} />
-                    {!collapsed && <span className="ui-fade ui-fade-late truncate whitespace-nowrap">{item.label}</span>}
+                    {!collapsed && <span className="ui-fade truncate whitespace-nowrap">{item.label}</span>}
                   </button>
                 </div>
               );
@@ -413,7 +412,7 @@ export function DesktopShell({
                   >
                     <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-brand' : 'text-stone-400'}`} />
                     {!collapsed && (
-                      <span className="ui-fade ui-fade-late flex-1 text-left truncate whitespace-nowrap">
+                      <span className="ui-fade flex-1 text-left truncate whitespace-nowrap">
                         {item.label}
                       </span>
                     )}

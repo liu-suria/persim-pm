@@ -92,7 +92,8 @@ export function PrdReader({
   const [activeChapterId, setActiveChapterId] = useState<string>('');
   const [tocCollapsed, setTocCollapsed] = useState(false);
   const [tocQuery, setTocQuery] = useState('');
-  const [readProgress, setReadProgress] = useState(0);
+  const progressFill = useRef<HTMLDivElement>(null);
+  const [readPercent, setReadPercent] = useState(0);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [fontSize, setFontSize] = useState<FontSizePreset>(() => {
     try {
@@ -219,31 +220,38 @@ export function PrdReader({
     const container = scrollContainerRef.current;
     if (!container) return;
 
-    const handleScroll = () => {
-      const maxScroll = container.scrollHeight - container.clientHeight;
-      const pct = maxScroll > 0 ? Math.min(100, Math.max(0, (container.scrollTop / maxScroll) * 100)) : 0;
-      setReadProgress(pct);
-      setShowBackToTop(container.scrollTop > 360);
-
-      if (chapters.length === 0) return;
-      const containerTop = container.getBoundingClientRect().top;
-      let current = chapters[0].id;
-      for (const ch of chapters) {
-        const el = document.getElementById(ch.id);
-        if (!el) continue;
-        const offset = el.getBoundingClientRect().top - containerTop;
-        if (offset <= 120) {
-          current = ch.id;
-        } else {
-          break;
-        }
+    const headings = chapters.map(ch => document.getElementById(ch.id)).filter(el => el !== null);
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const top = container.scrollTop;
+      const max = container.scrollHeight - container.clientHeight;
+      const fraction = max > 0 ? Math.min(1, Math.max(0, top / max)) : 0;
+      const threshold = container.getBoundingClientRect().top + 120;
+      // Headings are in reading order. Never walk the entire document for a scroll event.
+      let low = 0;
+      let high = headings.length;
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (headings[mid].getBoundingClientRect().top <= threshold) low = mid + 1;
+        else high = mid;
       }
-      setActiveChapterId(current);
+      if (progressFill.current) progressFill.current.style.transform = `scaleX(${fraction})`;
+      setReadPercent(Math.round(fraction * 100));
+      setShowBackToTop(top > 360);
+      if (headings.length) setActiveChapterId(headings[Math.max(0, low - 1)].id);
     };
-
-    handleScroll();
-    container.addEventListener('scroll', handleScroll, { passive: true });
-    return () => container.removeEventListener('scroll', handleScroll);
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    const resize = new ResizeObserver(schedule);
+    resize.observe(container);
+    if (articleRef.current) resize.observe(articleRef.current);
+    update();
+    container.addEventListener('scroll', schedule, { passive: true });
+    return () => {
+      container.removeEventListener('scroll', schedule);
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [chapters, markdown]);
 
   const handleClose = useCallback(() => {
@@ -793,8 +801,9 @@ export function PrdReader({
       {/* Top Reading Progress Bar */}
       <div className="relative h-[2px] w-full shrink-0 bg-[#efe8df]">
         <div
-          className="h-full transition-[width] duration-[var(--dur-instant)] ease-linear"
-          style={{ width: `${readProgress}%`, backgroundColor: brandColor }}
+          ref={progressFill}
+          className="h-full origin-left"
+          style={{ backgroundColor: brandColor, transform: 'scaleX(0)' }}
         />
       </div>
 
@@ -865,7 +874,7 @@ export function PrdReader({
               <div className="truncate font-medium text-ink-secondary">{projectName}</div>
               <div className="mt-0.5 flex items-center justify-between text-[#a8a29e]">
 
-                <span>{Math.round(readProgress)}%</span>
+                <span>{readPercent}%</span>
               </div>
             </div>
           </aside>

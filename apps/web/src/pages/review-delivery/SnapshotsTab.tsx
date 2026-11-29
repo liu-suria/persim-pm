@@ -366,8 +366,8 @@ export function SnapshotsTab({
           {!publishJob.collapsed && (
             <div className="h-1.5 rounded-full bg-white/90 overflow-hidden">
               <div
-                className="h-full w-full origin-left bg-brand transition-transform duration-200"
-                style={{ transform: `scaleX(${Math.max(0.05, Math.min(1, publishJob.progressPct / 100))})` }}
+                className="ui-meter h-full w-full bg-brand"
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, publishJob.progressPct / 100))})` }}
               />
             </div>
           )}

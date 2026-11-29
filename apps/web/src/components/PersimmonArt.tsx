@@ -86,11 +86,8 @@ export function PersimmonHero({ className = '' }: { className?: string }) {
         <Fruit id={id} />
       </g>
 
-      {/* main persimmon (floats gently unless reduced motion is requested) */}
-      <g className="motion-safe:animate-[persimmon-float_7s_ease-in-out_infinite]">
-        <g transform="translate(36 6)">
-          <Fruit id={id} />
-        </g>
+      <g transform="translate(36 6)">
+        <Fruit id={id} />
       </g>
 
       {/* sparkles */}
