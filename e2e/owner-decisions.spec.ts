@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { issueDevToken } from './support/dev-token';
 
 test('the same decision can be answered on the home dashboard or in the order discussion and reaches the Agent', async ({
-  page
+  page, playwright, baseURL
 }, testInfo) => {
   const p = (await (await page.request.get('/api/projects')).json()).projects.find(
     (x: { slug: string }) => x.slug === 'persim-demo'
@@ -14,8 +15,10 @@ test('the same decision can be answered on the home dashboard or in the order di
   const id = (await post('/api/projects/' + p.id + '/work-orders', { goal: '调查门店为什么漏单' })).workOrder.id;
   const base = '/api/work-orders/' + id;
   await post(base + '/stage-action', { action: 'confirm_scope', scope: { acceptance: ['追踪原始订单'] } });
-  const token = (await post('/api/projects/' + p.id + '/dev-tokens', { label: '原会话研究助手', track: 'product' }))
-    .token;
+  const token = await issueDevToken(page.request, playwright, baseURL, p.id, {
+    label: '原会话研究助手',
+    track: 'product'
+  });
   const tool = async (name: string, args: Record<string, unknown>) => {
     const res = await page.request.post(String(testInfo.config.metadata.apiURL) + '/mcp', {
       headers: { authorization: 'Bearer ' + token },
