@@ -49,6 +49,9 @@ export interface MaterialFinding {
   period: string;
   status: 'draft' | 'confirmed' | 'rejected' | 'superseded';
   method: 'human' | 'ai' | 'calculation';
+  classification: 'proposal' | 'decision' | null;
+  decisionMaker: string | null;
+  effectiveOn: string | null;
   reviewedBy: string;
   reviewedAt: string | null;
 }
@@ -59,9 +62,14 @@ export interface MaterialDetail {
   raw: string;
   fragments: MaterialFragment[];
   findings: MaterialFinding[];
+  usedBy: Array<MaterialReferenceTarget & { title: string }>;
   canConfirm: boolean;
 }
 export interface MaterialReferenceTarget {
   type: 'requirement' | 'work_order';
   id: string;
+}
+
+export function materialNumbers(text: string): string[] {
+  return text.normalize('NFKC').match(/[-+]?\d+(?:[.,]\d+)*%?/g) ?? [];
 }

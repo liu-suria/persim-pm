@@ -21,6 +21,10 @@ export function ensureMaterialsTables(db: DatabaseSync) {
       method TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', reviewed_by TEXT NOT NULL DEFAULT '', reviewed_at TEXT,
       UNIQUE(version_id,statement,locator,quote,scope)
     );
+    CREATE TABLE IF NOT EXISTS material_strategy_reviews (
+      finding_id TEXT PRIMARY KEY REFERENCES material_findings(id) ON DELETE CASCADE,
+      classification TEXT NOT NULL CHECK(classification IN ('proposal','decision')), decision_maker TEXT, effective_on TEXT
+    );
     CREATE TABLE IF NOT EXISTS material_pins (
       id INTEGER PRIMARY KEY, finding_id TEXT NOT NULL REFERENCES material_findings(id) ON DELETE CASCADE,
       requirement_id TEXT REFERENCES requirements(id) ON DELETE CASCADE,

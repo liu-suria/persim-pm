@@ -6,9 +6,13 @@ import { PROPOSAL_TOOLS } from './proposal-tools.js';
 
 export const PRODUCT_TOOLS = [
   ...PROPOSAL_TOOLS,
+  { name:'search_project_knowledge', description:'Search authorized, confirmed project evidence.',
+    inputSchema:{type:'object',properties:{projectId:{type:'string'},query:{type:'string'},offset:{type:'integer',minimum:0}},required:['projectId']}},
+  { name:'get_project_evidence', description:'Read a cited source version and quote.',
+    inputSchema:{type:'object',properties:{projectId:{type:'string'},findingId:{type:'string'}},required:['projectId','findingId']}},
   {
     name: 'get_work_order_relay',
-    description: 'Call first for executionInstruction, ownerDecisions, criterionReview and scoped design context.',
+    description: 'Call first: executionInstruction, ownerDecisions, criterionReview, design context.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -40,7 +44,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'confirm_work_order_scope',
-    description: 'Record explicit owner approval of scope and deliverables.',
+    description: 'Record owner-approved scope and deliverables.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -59,7 +63,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name:'execute_work_order_step',
-    description:'Read relay.stepExecutions to claim, hand off or deliver a step. Use its attemptId for writes. Agent/model are self-reported.',
+    description:'Read relay.stepExecutions to claim/handoff/deliver. Writes use attemptId. Agent/model self-reported.',
     inputSchema:{type:'object',properties:{
       workOrderId:{type:'string'},taskId:{type:'string'},action:{type:'string',enum:['claim','handoff','deliver']},
       agent:{type:'string'},model:{type:'string'},attemptId:{type:'string'},previousAttemptId:{type:'string'},
@@ -88,8 +92,8 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        attemptId: { type: 'string', description: 'ID from step claim.' },
-        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft revision; omit on creation.' },
+        attemptId: { type: 'string', description: 'Step claim ID.' },
+        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft; omit on create.' },
         workOrderId: { type: 'string' },
         projectId: { type: 'string' },
         requirementId: { type: 'string' },
@@ -112,8 +116,8 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        attemptId: { type: 'string', description: 'ID from step claim.' },
-        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft revision; omit on creation.' },
+        attemptId: { type: 'string', description: 'Step claim ID.' },
+        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft; omit on create.' },
         workOrderId: { type: 'string' },
         requirementId: { type: 'string' },
         pageId: { type: 'string' },
@@ -153,7 +157,7 @@ export const PRODUCT_TOOLS = [
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
-        attemptId: { type: 'string', description: 'ID from step claim.' },
+        attemptId: { type: 'string', description: 'Step claim ID.' },
         requirementId: { type: 'string' },
         pages: {
           type: 'array',
@@ -186,7 +190,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'list_work_orders',
-    description: 'List project work orders, optionally filtered by status.',
+    description: 'Filter orders by status.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -203,7 +207,7 @@ export const PRODUCT_TOOLS = [
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
-        briefVersionId: { type: 'string', description: 'Issued brief ID for this order.' },
+        briefVersionId: { type: 'string', description: 'Issued brief ID.' },
         mode: { type: 'string' }
       },
       required: ['workOrderId']
@@ -211,7 +215,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'get_working_draft',
-    description: 'Read draft content and revision before editing.',
+    description: 'Read draft and revision before editing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -227,8 +231,8 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        attemptId: { type: 'string', description: 'ID from step claim.' },
-        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft revision; omit on creation.' },
+        attemptId: { type: 'string', description: 'Step claim ID.' },
+        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft; omit on create.' },
         requirementId: { type: 'string' },
         content: { type: 'string' },
         note: { type: 'string' },
@@ -239,13 +243,13 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'save_page_draft',
-    description: 'Save HTML, entries, assets and specMd to draft. Returns lint. Releases use the confirmed package.',
+    description: 'Save HTML, entries, assets, specMd. Returns lint. Release the confirmed package.',
     inputSchema: {
       type: 'object',
       properties: {
-        attemptId: { type: 'string', description: 'ID from step claim.' },
+        attemptId: { type: 'string', description: 'Step claim ID.' },
         html: { type: 'string', description: 'Alias for content.' },
-        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft revision; omit on creation.' },
+        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft; omit on create.' },
         pageId: { type: 'string' },
         content: { type: 'string' },
         entries: {
@@ -276,7 +280,7 @@ export const PRODUCT_TOOLS = [
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
-        briefVersionId: { type: 'string', description: 'Issued brief ID for this order.' },
+        briefVersionId: { type: 'string', description: 'Issued brief ID.' },
         criterionEvidence: { type:'array', description:'Per original criterion (zero-based); rework uses relay.criterionReview.',items:{
           type:'object',properties:{index:{type:'integer',minimum:0},location:{type:'string'},artifactVersion:{type:'string'},explanation:{type:'string'},source:{type:'string',description:'Order output ID, report field or external. Omit for whole delivery.'}},
           required:['index','location','artifactVersion','explanation'] } },
@@ -284,7 +288,7 @@ export const PRODUCT_TOOLS = [
         deliveryReport: { type: 'object', properties: {
           content: { type: 'string' }, evidence: { type: 'string' }, counterEvidence: { type: 'string' },
           decision: { type: 'string', enum: ['continue','pause','stop'] },
-          reopenCondition: { type: 'string', maxLength: 500, description: 'Evidence required to reopen investigation.' }
+          reopenCondition: { type: 'string', maxLength: 500, description: 'Evidence needed to reopen.' }
         }, required: ['content','evidence'] },
         visibleChanges: { type: 'string' },
         alignedSiblings: { type: 'string' },
@@ -325,7 +329,7 @@ export const PRODUCT_TOOLS = [
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
-        attemptId: { type: 'string', description: 'ID from step claim.' },
+        attemptId: { type: 'string', description: 'Step claim ID.' },
         projectId: { type: 'string' },
         pageId: { type: 'string' },
         mode: { type: 'string', enum: ['replace', 'append'], default: 'append' },
@@ -381,9 +385,9 @@ export const PRODUCT_TOOLS = [
       type: 'object',
       properties: {
         projectId: { type: 'string' },
-        endpointId: { type: 'string', description: 'Include this endpoint’s shell contract and golden pages.' },
+        endpointId: { type: 'string', description: 'Include shell contract and golden pages.' },
         ruleScene: { type: 'string', enum: Object.keys(TASK_RULE_SCENES), description: 'Read rules that apply to this task.' },
-        ruleId: { type: 'string', description: 'Return the full text and version of this enabled project or global rule.' }
+        ruleId: { type: 'string', description: 'Read enabled rule text and version.' }
       },
       required: ['projectId']
     }
@@ -409,7 +413,7 @@ export const ACCEPT_WORK_ORDER_TOOL = {
   inputSchema: {
     type: 'object',
     properties: {
-      workOrderId: { type: 'string' }, preview: { type: 'boolean', description: 'Read the scope and revision without accepting. Show them to the owner before confirmation.' }, revision: { type: 'string', description: 'Required for acceptance. Use the revision approved by the owner.' }, note: { type: 'string' },
+      workOrderId: { type: 'string' }, preview: { type: 'boolean', description: 'Preview scope and revision for owner confirmation.' }, revision: { type: 'string', description: 'Required: owner-approved revision.' }, note: { type: 'string' },
       ownerConfirmation: { type: 'string', description: 'Verbatim owner response accepting the previewed revision.' },
       lintExceptionReason: { type:'string',maxLength:1500,description:'Record the owner’s reason for accepting the specific errors in this revision.' },
       confirmLintErrors: { type: 'boolean', description: 'Explicit owner override of error findings shown in the preview.' },

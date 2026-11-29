@@ -1,3 +1,5 @@
+import { findings } from '../materials/library.js';
+import { signedMaterialIds, materialBriefSection } from '../materials/agent.js';
 import { decisionsForOrder, decisionText, signedAnswerIds } from '../work-orders/owner-decisions.js';
 import { untrustedMaterial } from './untrusted.js';
 import { agentSources } from '../intake/service.js';
@@ -49,8 +51,9 @@ function basis(db: DatabaseSync, wo: WorkOrderRow, executionScene?: TaskRuleScen
       capture({ key: 'scopePage/' + page.id, label: '范围内页面', text: String(page.code) + ' · ' + page.title, prd: false });
     }
   }
+  const knowledge = signedMaterialIds(db,wo.project_id,wo.id);
   const { acceptance, ...scope } = pipeline.scope;
-  return { '目标': [wo.title, wo.goal, pipeline.scope.goal], '交付范围': { ...scope, deliveryKind: pipeline.deliveryKind }, '验收条件': acceptance,
+  return { ...(knowledge.length ? { knowledge } : {}), '目标': [wo.title, wo.goal, pipeline.scope.goal], '交付范围': { ...scope, deliveryKind: pipeline.deliveryKind }, '验收条件': acceptance,
     '资料内容': sources, '参考资料': [wo.requirement_id, wo.page_id, wo.linked_requirement_ids_json, wo.linked_page_ids_json],
     '适用规则': rules, '守卫检查': projectGuardHints(db, wo.project_id), '负责人决定': signedAnswerIds(db,wo.id) };
 }
@@ -105,11 +108,18 @@ function assertReadable(row: RecordRow, access: AgentContentScope) {
 }
 export function readBrief(db: DatabaseSync, orderId: string, options: { access: AgentContentScope; origin?: string; dialect?: ModelPersonaDialect }, id?: string) {
   const row = lookup(db, orderId, id, true);
-  if (!row) return assembleWorkOrderBrief(db, orderId, options);
+  if (!row) {
+    const live = assembleWorkOrderBrief(db, orderId, options);
+    if (!live) return live;
+    const citations = materialBriefSection(db,live.projectId,options.access,signedMaterialIds(db,live.projectId,orderId));
+    return {...live, fullBrief:live.fullBrief + citations, brief:live.brief + citations};
+  }
   assertReadable(row, options.access);
   const brief: AssembledWorkOrderBrief = JSON.parse(gunzipSync(row.variants!).toString('utf8'))[variantKey(!!options.access.allowedRequirementIds, options.access.canViewPrd !== false)];
   const { replayLayout: _layout, ...publicBrief } = brief as AssembledWorkOrderBrief & { replayLayout?: BriefLayout };
-  const ids=(JSON.parse(row.basis) as Contract)['负责人决定'] ?? [];
+  const contract=JSON.parse(row.basis) as Contract;
+  const citations=materialBriefSection(db,publicBrief.projectId,options.access,contract.knowledge ?? []);
+  const ids=contract['负责人决定'] ?? [];
   const answers=decisionText(decisionsForOrder(db,orderId,options.access,ids));
   // A pinned handoff always reproduces the signed text. Only the current handoff can carry later source material.
   const frozenKeys=new Set((JSON.parse(row.basis) as Contract)['资料内容'].map(r=>r.key));
@@ -118,8 +128,8 @@ export function readBrief(db: DatabaseSync, orderId: string, options: { access: 
     .filter(source=>!frozenKeys.has('voice/'+source.id)) : [];
   const addendum=late.length ? '\n\n## 签发后补充的来源原话（实时附录）\n请负责人核对后重新确认范围，以签入下一版简报。\n'
     +late.map(r=>r.id+' · '+untrustedMaterial(r.source)+' · '+untrustedMaterial(r.quote)).join('\n') : '';
-  return { ...publicBrief, fullBrief:[publicBrief.fullBrief,answers].filter(Boolean).join('\n\n') + addendum,
-    relayPrompt:[publicBrief.relayPrompt,answers].filter(Boolean).join('\n\n') + addendum, brief:[publicBrief.brief,answers].filter(Boolean).join('\n\n') + addendum,
+  return { ...publicBrief, fullBrief:[publicBrief.fullBrief + citations,answers].filter(Boolean).join('\n\n') + addendum,
+    relayPrompt:[publicBrief.relayPrompt,answers].filter(Boolean).join('\n\n') + addendum, brief:[publicBrief.brief + citations,answers].filter(Boolean).join('\n\n') + addendum,
     sourceAddendum:addendum, version: { id: row.id, number: row.number }, versions: versions(db, orderId) };
 }
 export function briefCriteria(db: DatabaseSync, orderId: string, versionId: string, access: AgentContentScope): string[] {
@@ -189,7 +199,10 @@ export function briefAlignment(db: DatabaseSync, wo: WorkOrderRow, access: Agent
   const allowedAnswers=new Set(answerRows.map(d=>d.id));
   previous['负责人决定']=(previous['负责人决定'] ?? []).filter(id=>allowedAnswers.has(id));
   live['负责人决定']=live['负责人决定'].filter(id=>allowedAnswers.has(id));
-  const differences = Object.entries(live).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(previous[key as keyof Contract])).map(([key]) => key);
+  for (const comparison of [previous,live]) {
+    comparison.knowledge = findings(db,{project:wo.project_id,...access,external:true},{pins:comparison.knowledge ?? []}).map(f => f.id);
+  }
+  const differences = Object.entries(live).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(previous[key as keyof Contract])).map(([key]) => key === 'knowledge' ? '项目知识' : key);
   const details = [];
   if (readable(archived, access)) {
     for(const decision of answerRows) {

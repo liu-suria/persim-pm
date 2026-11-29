@@ -1,3 +1,6 @@
+import { findings } from '../materials/library.js';
+import { context as materialReader } from '../intake/service.js';
+import type { SearchKnowledgeRow } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
 import type {
   SearchContractRow,
@@ -25,6 +28,7 @@ type SearchKind =
   | 'milestone'
   | 'work_order'
   | 'dev_issue'
+  | 'knowledge'
   | 'prompt';
 
 const VALID_KINDS = new Set<SearchKind>([
@@ -37,7 +41,7 @@ const VALID_KINDS = new Set<SearchKind>([
   'milestone',
   'work_order',
   'dev_issue',
-  'prompt'
+  'prompt', 'knowledge'
 ]);
 
 function summarizeSpecValue(valueJson: string): string {
@@ -359,7 +363,22 @@ export async function registerSearchRoutes(app: FastifyInstance): Promise<void> 
         .map(row => ({ ...row, enabled: Boolean(row.enabled) }));
     }
 
+    const knowledge: SearchKnowledgeRow[] = [];
+    if (shouldSearch('knowledge') && (hasQuery || kind==='knowledge')) {
+      const permitted = projectScopeSql(scope,'p.id');
+      const sourceProjects=app.db.prepare(`SELECT DISTINCT p.id FROM material_sources s JOIN projects p ON p.id=s.project_id
+        WHERE p.deleted_at IS NULL AND ${permitted.sql} AND (? IS NULL OR p.id=?) ORDER BY p.id`)
+        .all(...permitted.params,projectId ?? null,projectId ?? null);
+      for (const row of sourceProjects) {
+        const project=String(row.id);
+        const hits=findings(app.db,materialReader(app.db,request,project),{query:q});
+        for (const hit of hits.slice(0,20-knowledge.length)) knowledge.push({id:hit.id,projectId:project,sourceId:hit.sourceId,
+          versionId:hit.versionId,title:hit.title,statement:hit.statement});
+        if (knowledge.length>=20) break;
+      }
+    }
     return {
+      knowledge,
       query: q,
       kind,
       projects,

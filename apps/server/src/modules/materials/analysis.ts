@@ -5,7 +5,7 @@ import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { callBuiltinLlmJson, loadActiveLlmConfig } from '../builtin-ai/core.js';
 import { untrustedPolicy } from '../prompts/untrusted.js';
 import { fail } from './fragments.js';
-import { requireSource, saveCandidate, type Reader } from './library.js';
+import { ANALYSIS_LEASE_MS, requireSource, saveCandidate, type Reader } from './library.js';
 
 const prompt =
   untrustedPolicy +
@@ -47,13 +47,13 @@ export function startAnalysis(
       .prepare('SELECT analysis,analysis_key,started_at FROM material_versions WHERE id=?')
       .get(version.id)!;
     if (row.analysis === 'done' && row.analysis_key === key) return false;
-    if (row.analysis === 'running' && Date.now() - Date.parse(String(row.started_at)) < 120000) return false;
+    if (row.analysis === 'running' && Date.now() - Date.parse(String(row.started_at)) < ANALYSIS_LEASE_MS) return false;
     const active = app.db
       .prepare(
         `SELECT count(*) AS n FROM material_versions v JOIN material_sources s ON s.id=v.source_id
       WHERE s.project_id=? AND v.analysis='running' AND v.started_at>?`
       )
-      .get(reader.project, new Date(Date.now() - 120000).toISOString());
+      .get(reader.project, new Date(Date.now() - ANALYSIS_LEASE_MS).toISOString());
     if (Number(active?.n) >= 2) fail('本项目正在处理两份资料，请稍后重试', 429);
     app.db
       .prepare(
@@ -120,13 +120,6 @@ export function startAnalysis(
         for (const item of candidates) saveCandidate(app.db, version.id, item, 'ai', material.fragments);
       });
     } catch (error) {
-      const active = app.db
-        .prepare(
-          `SELECT count(*) AS n FROM material_versions v JOIN material_sources s ON s.id=v.source_id
-      WHERE s.project_id=? AND v.analysis='running' AND v.started_at>?`
-        )
-        .get(reader.project, new Date(Date.now() - 120000).toISOString());
-      if (Number(active?.n) >= 2) fail('本项目正在处理两份资料，请稍后重试', 429);
       app.db
         .prepare(
           "UPDATE material_versions SET analysis='failed',message=?,analysis_token=NULL WHERE id=? AND analysis_token=?"

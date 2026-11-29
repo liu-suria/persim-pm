@@ -1,3 +1,4 @@
+import { findings } from '../materials/library.js';
 import { handleProposalTool } from './handlers/proposal-handlers.js';
 import { executionActor, executionViewer } from './handlers/shared.js';
 import { activeTargetRequiresAttempt, checkExecutionWrite, executions, recordStepWrite, stepCommand } from '../work-orders/step-executions.js';
@@ -203,6 +204,22 @@ export function executeProductTool(
 
 function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<string,unknown>):ProductToolResult {
   switch (name) {
+    case 'search_project_knowledge':
+    case 'get_project_evidence': {
+      const project = typeof args.projectId === 'string' && ctx.db.prepare('SELECT id FROM projects WHERE id=? AND deleted_at IS NULL').get(args.projectId);
+      if (!project || (ctx.auth.projectScope && !ctx.auth.projectScope.has(String(project.id))))
+        return toolResult({error:'找不到有权访问的项目'},true);
+      const reader={...ctx.auth,project:String(project.id),external:true};
+      if (name==='get_project_evidence') {
+        if (typeof args.findingId!=='string' || !args.findingId) return toolResult({error:'需要知识编号'},true);
+        const [item]=findings(ctx.db,reader,{id:args.findingId});
+        return item ? toolResult(item) : toolResult({error:'找不到可读取的依据'},true);
+      }
+      const offset=args.offset ?? 0;
+      if (typeof offset!=='number' || !Number.isSafeInteger(offset) || offset<0 ||
+        (args.query!==undefined && (typeof args.query!=='string' || args.query.length>200))) return toolResult({error:'搜索条件无效'},true);
+      return toolResult({items:findings(ctx.db,reader,{query:String(args.query ?? ''),offset})});
+    }
     case 'get_working_draft':
       return handleGetWorkingDraft(ctx, args);
     case 'get_work_order_relay':
@@ -391,6 +408,11 @@ export async function registerProductMcpServer(
             current.allowedRequirementIds = reader.allowedRequirementIds;
             current.canViewPrd = reader.memberPermissions?.canViewPrd;
           }
+        }
+        if (current.source === 'session' && ['search_project_knowledge','get_project_evidence'].includes(toolName) && typeof toolArgs.projectId === 'string') {
+          const reader = resolveReviewActor(app.db,request,toolArgs.projectId);
+          current.allowedRequirementIds=reader.allowedRequirementIds;
+          current.canViewPrd=reader.memberPermissions?.canViewPrd;
         }
         const execute = () => executeProductTool(app.db, toolName, toolArgs, current, assetsRootDir, stage, requestOrigin(request));
         if (!UI_CONFIG_WRITE_TOOLS.has(toolName)) return execute();

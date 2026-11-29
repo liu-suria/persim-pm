@@ -177,7 +177,7 @@ it('A37 discovery and invocation share the product and developer tool permission
   const product = [...PRODUCT_TOOLS, ACCEPT_WORK_ORDER_TOOL].map(t => t.name).sort();
   assert.deepEqual(Object.keys(PRODUCT_TOOL_PERMISSIONS).sort(), product);
   assert.deepEqual(Object.keys(DEV_TOOL_PERMISSIONS).sort(), DEV_MCP_TOOLS.map(t => t.name).sort());
-  assert.equal(product.length + DEV_MCP_TOOLS.length, 37);
+  assert.equal(product.length + DEV_MCP_TOOLS.length, 39);
   for (const role of ['admin', 'pm', 'designer', 'dev', 'reviewer']) {
     const cookie = user('wb-' + role, role);
     const res = await call('POST', '/mcp', cookie, { jsonrpc: '2.0', id: 1, method: 'tools/list' });

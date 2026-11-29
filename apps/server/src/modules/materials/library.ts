@@ -10,6 +10,7 @@ import type {
 } from '@persim/shared';
 import type { AgentContentScope } from '../dev-collab/content-scope.js';
 import { workOrderInScope } from '../dev-collab/content-scope.js';
+import { foreignWorkOrderReferences, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { fail, field, materialFragments } from './fragments.js';
 
@@ -21,12 +22,16 @@ export interface Reader extends AgentContentScope {
 }
 const sourceFields = `s.id,s.title,s.kind,s.origin,s.period,s.intake_id AS intakeId,s.visibility,
   s.requirement_id AS requirementId,s.allow_ai AS allowAi,s.allow_agent AS allowAgent,s.revision`;
-const versionFields =
-  'id,number,format,file_name AS fileName,digest,created_at AS createdAt,parse_error AS parseError,analysis,message';
+// A healthy extraction refreshes this lease before each bounded provider call.
+export const ANALYSIS_LEASE_MS = 120_000;
+const staleAnalysis = "analysis='running' AND (started_at IS NULL OR started_at<=$expired)";
+const versionFields = `id,number,format,file_name AS fileName,digest,created_at AS createdAt,parse_error AS parseError,
+  CASE WHEN ${staleAnalysis} THEN 'failed' ELSE analysis END AS analysis,
+  CASE WHEN ${staleAnalysis} THEN '上次分析已中断，可以重试' ELSE message END AS message`;
 const findingFields = `f.id,s.id AS sourceId,s.title,s.kind,s.origin,s.period,v.id AS versionId,v.number AS version,
-  f.statement,f.locator,f.quote,f.scope,f.method,f.status,f.reviewed_by AS reviewedBy,f.reviewed_at AS reviewedAt`;
+  f.statement,f.locator,f.quote,f.scope,f.method,f.status,f.reviewed_by AS reviewedBy,f.reviewed_at AS reviewedAt,d.classification,d.decision_maker AS decisionMaker,d.effective_on AS effectiveOn`;
 const fromFindings =
-  ' FROM material_findings f JOIN material_versions v ON v.id=f.version_id JOIN material_sources s ON s.id=v.source_id ';
+  ' FROM material_findings f JOIN material_versions v ON v.id=f.version_id JOIN material_sources s ON s.id=v.source_id LEFT JOIN material_strategy_reviews d ON d.finding_id=f.id ';
 
 // The same predicate is used for discovery, exact-ID lookup and resolving a previously pinned brief.
 function access(reader: Reader) {
@@ -54,7 +59,7 @@ export function sources(db: DatabaseSync, reader: Reader, id?: string): Material
     .prepare(
       `SELECT ${sourceFields},s.owner=$owner AS canEdit,
     (SELECT count(*) FROM material_findings f JOIN material_versions v ON v.id=f.version_id
-      WHERE v.source_id=s.id AND f.status='draft' AND (s.owner=$owner OR $manager)) AS pending,
+      WHERE v.source_id=s.id AND v.number=(SELECT MAX(v2.number) FROM material_versions v2 WHERE v2.source_id=s.id) AND f.status='draft' AND (s.owner=$owner OR $manager)) AS pending,
     (SELECT MAX(number) FROM material_versions WHERE source_id=s.id) AS latest
     FROM material_sources s WHERE ${a.sql} AND ($id IS NULL OR s.id=$id) ORDER BY s.rowid DESC`
     )
@@ -101,18 +106,45 @@ export function findings(
 export function detail(db: DatabaseSync, reader: Reader, sourceId: string, versionId?: string): MaterialDetail {
   const source = requireSource(db, reader, sourceId);
   const versions = db
-    .prepare(`SELECT ${versionFields} FROM material_versions WHERE source_id=? ORDER BY number DESC`)
-    .all(sourceId) as unknown as MaterialVersion[];
+    .prepare(`SELECT ${versionFields} FROM material_versions WHERE source_id=$source ORDER BY number DESC`)
+    .all({
+      $source: sourceId,
+      $expired: new Date(Date.now() - ANALYSIS_LEASE_MS).toISOString()
+    }) as unknown as MaterialVersion[];
   const version = versionId ? versions.find((v) => v.id === versionId) : versions[0];
   if (!version) fail('资料版本不存在', 404);
   const raw = String(db.prepare('SELECT raw FROM material_versions WHERE id=?').get(version.id)!.raw);
+  const items = findings(db, reader, { versionId: version.id });
+  const pins = JSON.stringify(items.map((f) => f.id));
+  const usedBy: MaterialDetail['usedBy'] = [];
+  for (const req of db
+    .prepare(
+      `SELECT DISTINCT r.id,r.title FROM material_pins p JOIN requirements r ON p.requirement_id=r.id
+    WHERE r.project_id=? AND r.deleted_at IS NULL AND p.finding_id IN (SELECT value FROM json_each(?)) ORDER BY r.title,r.id`
+    )
+    .all(reader.project, pins)) {
+    if (!reader.allowedRequirementIds || reader.allowedRequirementIds.has(String(req.id)))
+      usedBy.push({ type: 'requirement', id: String(req.id), title: String(req.title) });
+  }
+  const orders = db
+    .prepare(
+      `SELECT DISTINCT w.* FROM material_pins p JOIN work_orders w ON w.id=p.order_id
+    WHERE w.project_id=? AND p.finding_id IN (SELECT value FROM json_each(?)) ORDER BY w.title,w.id`
+    )
+    .all(reader.project, pins) as unknown as WorkOrderRow[];
+  const foreign = foreignWorkOrderReferences(db, reader.project, orders);
+  for (const order of orders) {
+    if (!foreign.has(order.id) && workOrderInScope(db, reader, order))
+      usedBy.push({ type: 'work_order', id: order.id, title: order.title });
+  }
   return {
     source,
     versions,
     version,
     raw,
     fragments: version.parseError ? [] : materialFragments(raw, version.format),
-    findings: findings(db, reader, { versionId: version.id }),
+    findings: items,
+    usedBy,
     canConfirm: !!reader.manager
   };
 }
@@ -260,8 +292,10 @@ export function targetAccess(db: DatabaseSync, reader: Reader, type: unknown, id
     )
       fail('找不到可见需求', 404);
   } else {
-    const order = db.prepare('SELECT * FROM work_orders WHERE project_id=? AND id=?').get(reader.project, id);
-    if (!order || !workOrderInScope(db, reader, order as unknown as Parameters<typeof workOrderInScope>[2]))
+    const order = db
+      .prepare('SELECT * FROM work_orders WHERE project_id=? AND id=?')
+      .get(reader.project, id) as unknown as WorkOrderRow | undefined;
+    if (!order || foreignWorkOrderReferences(db, reader.project, [order]).size || !workOrderInScope(db, reader, order))
       fail('找不到可见协作单', 404);
   }
   return { type, id };

@@ -79,42 +79,124 @@ test('unparseable and oversized CSV projections retain exact archival bytes', as
   }
 });
 
-test('AI extraction publishes only cited drafts, reuses completed work, and stops on revoked access',async t=>{
-  const app=await createApp({dbPath:':memory:',requireAuth:false,seedDemo:false});t.after(()=>app.close());
-  const {outbound}=await import('../src/utils/outbound.js');
-  const p=(await app.inject({method:'POST',url:'/api/projects',payload:{name:'证据审阅'}})).json();
-  const prefix='/api/projects/'+p.id, base=prefix+'/materials';
-  const req=(await app.inject({method:'POST',url:prefix+'/requirements',payload:{title:'门店'}})).json().id;
-  app.db.prepare("INSERT INTO integrations(id,provider,name,config_json,updated_at) VALUES('llm','llm','test',?,'now')")
-    .run(JSON.stringify({baseUrl:'https://model.invalid',apiKey:'fixture',model:'test'}));
-  const insight={locator:'第 1 行',quote:'本月三店试点',scope:'本月',statement:'试点覆盖三家门店'};
-  const response=()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({items:[insight]})}}]});
-  const mock=t.mock.method(outbound,'fetch',async()=>response());
-  const source=async(raw:string)=>{
-    const result=await app.inject({method:'POST',url:base,payload:{title:'试点纪要',kind:'strategy',raw,visibility:'requirement',requirementId:req,allowAi:true}});
-    assert.equal(result.statusCode,200,result.body);
-    const url=base+'/'+result.json().id; const data=(await app.inject({url})).json();return {url,analyze:url+'/versions/'+data.version.id+'/analyze',version:data.version.id};
+test('AI extraction publishes only cited drafts, reuses completed work, and stops on revoked access', async (t) => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => app.close());
+  const { outbound } = await import('../src/utils/outbound.js');
+  const p = (await app.inject({ method: 'POST', url: '/api/projects', payload: { name: '证据审阅' } })).json();
+  const prefix = '/api/projects/' + p.id,
+    base = prefix + '/materials';
+  const req = (await app.inject({ method: 'POST', url: prefix + '/requirements', payload: { title: '门店' } })).json()
+    .id;
+  app.db
+    .prepare("INSERT INTO integrations(id,provider,name,config_json,updated_at) VALUES('llm','llm','test',?,'now')")
+    .run(JSON.stringify({ baseUrl: 'https://model.invalid', apiKey: 'fixture', model: 'test' }));
+  const insight = { locator: '第 1 行', quote: '本月三店试点', scope: '本月', statement: '试点覆盖三家门店' };
+  const response = () =>
+    Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ items: [insight] }) } }] });
+  const mock = t.mock.method(outbound, 'fetch', async () => response());
+  const source = async (raw: string) => {
+    const result = await app.inject({
+      method: 'POST',
+      url: base,
+      payload: {
+        title: '试点纪要',
+        kind: 'strategy',
+        raw,
+        visibility: 'requirement',
+        requirementId: req,
+        allowAi: true
+      }
+    });
+    assert.equal(result.statusCode, 200, result.body);
+    const url = base + '/' + result.json().id;
+    const data = (await app.inject({ url })).json();
+    return { url, analyze: url + '/versions/' + data.version.id + '/analyze', version: data.version.id };
   };
-  const first=await source('本月三店试点');
-  const analyze=async(url:string)=>{const r=await app.inject({method:'POST',url,payload:{}});assert.equal(r.statusCode,202,r.body);};
-  async function waitForResult(version:string){
-    for(let i=0;i<100;i++){const row=app.db.prepare('SELECT analysis FROM material_versions WHERE id=?').get(version);
-      if(row?.analysis!=='running')return row?.analysis;
-      await new Promise(r=>setTimeout(r,10));}
+  const first = await source('本月三店试点');
+  const analyze = async (url: string) => {
+    const r = await app.inject({ method: 'POST', url, payload: {} });
+    assert.equal(r.statusCode, 202, r.body);
+  };
+  async function waitForResult(version: string) {
+    for (let i = 0; i < 100; i++) {
+      const row = app.db.prepare('SELECT analysis FROM material_versions WHERE id=?').get(version);
+      if (row?.analysis !== 'running') return row?.analysis;
+      await new Promise((r) => setTimeout(r, 10));
+    }
     assert.fail('分析作业在预期时间内未结束');
   }
-  await analyze(first.analyze);assert.equal(await waitForResult(first.version),'done');
-  await analyze(first.analyze);assert.equal(mock.mock.callCount(),1);
-  assert.equal((await app.inject({url:first.url})).json().findings[0].status,'draft');
-  assert.deepEqual((await app.inject({url:base+'/knowledge'})).json().items,[]);
-  const broken=await source('另一份纪要');await analyze(broken.analyze);
-  assert.equal(await waitForResult(broken.version),'failed');assert.deepEqual((await app.inject({url:broken.url})).json().findings,[]);
-  const next=await source('本月三店试点\n'+'甲'.repeat(9000)+'\n'+'乙'.repeat(9000));
-  const entered=Promise.withResolvers<void>(),resume=Promise.withResolvers<void>();
-  mock.mock.mockImplementationOnce(async()=>{entered.resolve();await resume.promise;return response();});
-  await analyze(next.analyze);await entered.promise;
-  app.db.prepare('UPDATE requirements SET deleted_at=? WHERE id=?').run(new Date().toISOString(),req);
+  await analyze(first.analyze);
+  assert.equal(await waitForResult(first.version), 'done');
+  await analyze(first.analyze);
+  assert.equal(mock.mock.callCount(), 1);
+  assert.equal((await app.inject({ url: first.url })).json().findings[0].status, 'draft');
+  assert.deepEqual((await app.inject({ url: base + '/knowledge' })).json().items, []);
+  const broken = await source('另一份纪要');
+  await analyze(broken.analyze);
+  assert.equal(await waitForResult(broken.version), 'failed');
+  assert.deepEqual((await app.inject({ url: broken.url })).json().findings, []);
+  const next = await source('本月三店试点\n' + '甲'.repeat(9000) + '\n' + '乙'.repeat(9000));
+  const entered = Promise.withResolvers<void>(),
+    resume = Promise.withResolvers<void>();
+  mock.mock.mockImplementationOnce(async () => {
+    entered.resolve();
+    await resume.promise;
+    return response();
+  });
+  await analyze(next.analyze);
+  await entered.promise;
+  app.db.prepare('UPDATE requirements SET deleted_at=? WHERE id=?').run(new Date().toISOString(), req);
   resume.resolve();
-  assert.equal(await waitForResult(next.version),'failed');assert.equal(mock.mock.callCount(),3);
-  assert.equal(app.db.prepare('SELECT count(*) AS n FROM material_findings WHERE version_id=?').get(next.version)?.n,0);
+  assert.equal(await waitForResult(next.version), 'failed');
+  assert.equal(mock.mock.callCount(), 3);
+  assert.equal(
+    app.db.prepare('SELECT count(*) AS n FROM material_findings WHERE version_id=?').get(next.version)?.n,
+    0
+  );
+});
+
+test('feedback keeps its originating audience and a stopped extraction is retryable from its UI status', async (t) => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => app.close());
+  const post = async (url: string, payload: Record<string, unknown>) => {
+    const r = await app.inject({ method: 'POST', url, payload });
+    assert.ok(r.statusCode < 300, r.body);
+    return r.json();
+  };
+  const project = (await post('/api/projects', { name: '反馈归档' })).id,
+    prefix = '/api/projects/' + project,
+    base = prefix + '/materials';
+  const req = (await post(prefix + '/requirements', { title: '新需求' })).id;
+  const feedback = await post(prefix + '/intake', { source: '到店访谈', quote: '优惠显示过晚' });
+  const source =
+    base +
+    '/' +
+    (await post(base, { title: '访谈记录', intakeId: feedback.id, visibility: 'project', allowAgent: true })).id;
+  const m = (await app.inject({ url: source })).json();
+  assert.equal(m.raw, '优惠显示过晚');
+  app.db
+    .prepare(
+      "UPDATE material_versions SET analysis='running',started_at='2000-01-01',analysis_token='inactive' WHERE id=?"
+    )
+    .run(m.version.id);
+  const stale = (await app.inject({ url: source })).json();
+  assert.equal(stale.version.analysis, 'failed');
+  assert.match(stale.version.message, /重试/);
+  await post(prefix + '/intake/' + feedback.id + '/attach', { kind: 'requirement', target: req });
+  assert.equal((await app.inject({ url: source })).statusCode, 404);
+  assert.deepEqual((await app.inject({ url: base })).json().sources, []);
+  const invalid = await app.inject({
+    method: 'POST',
+    url: base,
+    payload: { title: '错误范围', intakeId: feedback.id, visibility: 'project' }
+  });
+  assert.equal(invalid.statusCode, 403);
+  const narrower = await post(base, {
+    title: '归入对应需求',
+    intakeId: feedback.id,
+    visibility: 'requirement',
+    requirementId: req
+  });
+  assert.equal((await app.inject({ url: base + '/' + narrower.id })).json().raw, m.raw);
 });

@@ -1,3 +1,4 @@
+import { materialNumbers } from '@persim/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { workbenchActor } from '../../utils/actor.js';
@@ -193,17 +194,30 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
         req.body.action === 'confirm' ? 'confirmed' : req.body.action === 'reject' ? 'rejected' : fail('审阅动作无效');
       const item = m.findings.find((f) => f.id === req.params.finding);
       if (!item) fail('找不到候选', 404);
-      if (
-        status === 'confirmed' &&
-        item.kind === 'operations' &&
-        item.method === 'ai' &&
-        /[0-9]/.test(item.statement) &&
-        req.body.checkedNumbers !== true
-      )
-        fail('请按原始行列复核本条 AI 数值和统计口径，或用 CSV 计算候选', 422);
       if (item.status === status) return { ok: true };
+      if (status === 'confirmed' && item.kind === 'operations' && item.method === 'ai') {
+        const claimed = materialNumbers(item.statement + '\n' + item.scope);
+        const quoted = new Set(materialNumbers(item.quote));
+        if (claimed.some((n) => !quoted.has(n)))
+          fail('引文中找不到候选里的数值。请用 CSV 计算比例，或按原文重新整理候选', 422);
+        if (claimed.length && req.body.checkedNumbers !== true) fail('请对照原始行列复核数值和统计口径', 422);
+      }
       if (item.status !== 'draft') fail('候选已处理，请刷新', 409);
       if (m.version.number !== m.source.latest && status === 'confirmed') fail('请核对最新资料版本', 409);
+      if (status === 'confirmed' && item.kind === 'strategy') {
+        const classification = req.body.classification;
+        if (classification !== 'proposal' && classification !== 'decision') fail('请选择讨论提议或已拍板决定', 422);
+        const maker = classification === 'decision' ? field(req.body.decisionMaker, 120, '决策人') : null;
+        const day = classification === 'decision' ? field(req.body.effectiveOn, 10, '生效日期') : null;
+        if (
+          day &&
+          (!/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+            !Number.isFinite(Date.parse(day)) ||
+            new Date(day).toISOString().slice(0, 10) !== day)
+        )
+          fail('生效日期无效');
+        db.prepare('INSERT INTO material_strategy_reviews VALUES (?,?,?,?)').run(item.id, classification, maker, day);
+      }
       if (req.body.supersedes) {
         if (status !== 'confirmed' || typeof req.body.supersedes !== 'string') fail('替代条目无效');
         const prior = db
@@ -234,7 +248,7 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
   app.get<Route>(base + '/references', (req) => {
     const who = reader(req),
       target = targetAccess(db, who, req.query.type, req.query.target);
-    return { items: findings(db, who, { pins: pinIds(db, target) }) };
+    return { items: findings(db, who, { pins: pinIds(db, target) }), canManage: who.manager };
   });
   app.post<Route>(base + '/references', (req) =>
     runTransaction(db, () => {

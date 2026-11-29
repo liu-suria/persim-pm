@@ -495,7 +495,9 @@ export interface SearchPromptRow {
 }
 
 /** GET /api/search */
+export interface SearchKnowledgeRow { id:string; projectId:string; sourceId:string; versionId:string; title:string; statement:string }
 export interface SearchResponse {
+  knowledge?: SearchKnowledgeRow[];
   query: string;
   kind: string;
   projects: SearchProjectRow[];

@@ -457,6 +457,8 @@ describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & D
     assert.deepEqual(tools, [
       'get_proposal_invitation',
       'submit_proposal',
+      'search_project_knowledge',
+      'get_project_evidence',
       'get_work_order_relay',
       'record_work_order_conversation',
       'confirm_work_order_scope',
