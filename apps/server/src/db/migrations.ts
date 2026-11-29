@@ -1549,6 +1549,17 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         updated_by TEXT NOT NULL
       )`);
     }
+  },
+  {
+    version: '202611_project_observation_time_zones',
+    apply(db) {
+      if (getTableSql(db, 'projects') && !hasColumn(db, 'projects', 'time_zone')) {
+        db.exec("ALTER TABLE projects ADD COLUMN time_zone TEXT NOT NULL DEFAULT 'UTC'");
+      }
+      if (getTableSql(db, 'requirement_outcomes') && !hasColumn(db, 'requirement_outcomes', 'time_zone')) {
+        db.exec("ALTER TABLE requirement_outcomes ADD COLUMN time_zone TEXT NOT NULL DEFAULT 'UTC'");
+      }
+    }
   }
 ];
 

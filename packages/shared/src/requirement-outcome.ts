@@ -13,10 +13,12 @@ export interface RequirementOutcomeResponse {
   outcome: RequirementOutcome | null;
   today: string;
   followUps: { revision: number; workOrderId: string; title: string }[];
+  timeZone: string;
+  nextDayAt: string;
   versions: { id: string; code: string; title: string; retrospective: string | null }[];
 }
 
 export type RequirementOutcomeChange = { revision: number } & (
-  | { action: 'plan'; expectation: string; observeOn: string }
+  | { action: 'plan'; expectation: string; observeOn: string; expectedTimeZone?: string }
   | { action: 'review'; actual: string; evidenceUrl: string; decision: OutcomeDecision }
 );

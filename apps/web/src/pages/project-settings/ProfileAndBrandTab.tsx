@@ -23,6 +23,7 @@ import { api, type ProvisionJob } from '../../lib/api';
 import { PRESET_COLORS } from "./shared";
 import { Button } from '../../components/ui/Button';
 import { LogoUploadField } from '../../components/LogoUploadField';
+import { useConfigAccess } from '../../components/workbench-access';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 
 function buildHttpsUrl(domain: string): string {
@@ -42,6 +43,8 @@ export function ProfileAndBrandTab({
   onProjectDeleted?: (projectId: string) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }) {
+  const { config: canConfigure } = useConfigAccess();
+  const [timeZone, setTimeZone] = useState(project.timeZone || 'UTC');
   const [name, setName] = useState(project.name);
   const [company, setCompany] = useState(project.company || '');
   const [summary, setSummary] = useState(project.summary || '');
@@ -83,6 +86,7 @@ export function ProfileAndBrandTab({
   }, [stopPolling]);
 
   useEffect(() => {
+    setTimeZone(project.timeZone || 'UTC');
     setName(project.name);
     setCompany(project.company || '');
     setSummary(project.summary || '');
@@ -90,9 +94,10 @@ export function ProfileAndBrandTab({
     setLogoUrl(project.logoUrl || '');
     setRequirementCodePrefix(project.requirementCodePrefix || '');
     setDomainInput(project.publicDomain || '');
-  }, [project.id, project.name, project.company, project.summary, project.brandColor, project.logoUrl, project.publicDomain, project.requirementCodePrefix]);
+  }, [project.id, project.timeZone, project.name, project.company, project.summary, project.brandColor, project.logoUrl, project.publicDomain, project.requirementCodePrefix]);
 
   const profileDirty =
+    timeZone !== (project.timeZone || 'UTC') ||
     name !== project.name ||
     company !== (project.company || '') ||
     summary !== (project.summary || '') ||
@@ -220,6 +225,7 @@ export function ProfileAndBrandTab({
     setSaving(true);
     try {
       const updated = await api.updateProject(project.id, {
+        ...(canConfigure && timeZone !== (project.timeZone || 'UTC') && { timeZone: timeZone.trim() }),
         name: name.trim(),
         company: company.trim(),
         summary: summary.trim(),
@@ -309,6 +315,14 @@ export function ProfileAndBrandTab({
               className="w-full rounded-xl border border-line bg-canvas/50 focus:bg-white px-3 py-2 text-xs text-stone-900 focus:border-brand focus:outline-none"
             />
           </div>
+
+          <label className="space-y-1.5 text-xs font-semibold text-stone-700">
+            项目时区
+            <input className="block w-full rounded-xl border border-line px-3 py-2" required list="project-time-zones"
+              value={timeZone} disabled={!canConfigure} onChange={e => setTimeZone(e.target.value)} placeholder="Asia/Shanghai" />
+            <datalist id="project-time-zones">{['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])].map(zone => <option key={zone} value={zone} />)}</datalist>
+            <span className="block font-normal">新观察计划使用这个时区，已登记的计划沿用登记时的时区。</span>
+          </label>
 
           <div className="md:col-span-2 space-y-1.5">
             <label className="block text-xs font-semibold text-stone-700">

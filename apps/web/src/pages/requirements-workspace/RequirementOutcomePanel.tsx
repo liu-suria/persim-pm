@@ -39,17 +39,16 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
     return () => { current = false; };
   }, [url, reload]);
   useEffect(() => {
-    const today = data?.today;
-    if (!today) return;
-    const nextDay = Date.parse(today + 'T00:00:00Z') + 86_400_000;
+    if (!data?.nextDayAt) return;
+    const nextDay = Date.parse(data.nextDayAt);
     // Recheck the server's calendar if this tab stays open across the observation date.
     const timer = window.setTimeout(() => {
       requestJson<RequirementOutcomeResponse>(url).then(next => {
-        setData(previous => previous && { ...previous, today: next.today });
+        setData(previous => previous && { ...previous, today: next.today, timeZone: next.timeZone, nextDayAt: next.nextDayAt });
       }).catch(() => setMessage('日期刷新失败，请重新加载已保存记录'));
     }, Math.max(1000, nextDay - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [data?.today, url]);
+  }, [data?.nextDayAt, url]);
   const record = data?.outcome;
   const due = Boolean(record && data && data.today >= record.observeOn);
   const done = Boolean(record?.decision);
@@ -62,7 +61,7 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
     const revision = record?.revision ?? 0;
     const change: RequirementOutcomeChange = due && decision
       ? { action: 'review', revision, actual, evidenceUrl, decision }
-      : { action: 'plan', revision, expectation, observeOn };
+      : { action: 'plan', revision, expectation, observeOn, expectedTimeZone: data.timeZone };
     setBusy(true);
     try {
       apply(await requestJson<RequirementOutcomeResponse>(url, { method: 'PUT', body: JSON.stringify(change) }));
@@ -79,8 +78,8 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
       {canEdit && !due ? <>
         <label className="block">可检验的预期<input className={field} required maxLength={500} value={expectation}
           placeholder="例如，上线后首周的退款工单均附有签收凭证" onChange={e => setExpectation(e.target.value)} /></label>
-        <label className="block">观察日期（UTC）<input type="date" className={field} required min={data.today} value={observeOn} onChange={e => setObserveOn(e.target.value)} /></label>
-      </> : record ? <p className="whitespace-pre-wrap">{record.expectation}<br /><span className="text-xs text-stone-600">观察日期（UTC） {record.observeOn}</span></p> : null}
+        <label className="block">观察日期（{data.timeZone}）<input type="date" className={field} required min={data.today} value={observeOn} onChange={e => setObserveOn(e.target.value)} /></label>
+      </> : record ? <p className="whitespace-pre-wrap">{record.expectation}<br /><span className="text-xs text-stone-600">观察日期（{data.timeZone}） {record.observeOn}</span></p> : null}
       {due && canEdit && <>
         <label className="block">实际结果<textarea className={field} required maxLength={3000} value={actual} onChange={e => setActual(e.target.value)} /></label>
         <label className="block">来源证据链接<input className={field} type="url" required maxLength={2048} value={evidenceUrl} onChange={e => setEvidence(e.target.value)} /></label>

@@ -48,6 +48,7 @@ export interface ProjectSummary {
   logoUrl: string | null;
   publicDomain: string | null;
   requirementCodePrefix?: string;
+  timeZone?: string;
   status: 'active' | 'archived';
   requirementCount: number;
   pageCount: number;

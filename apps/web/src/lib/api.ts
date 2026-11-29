@@ -291,6 +291,7 @@ export const api = {
     summary?: string;
     brandColor?: string;
     publicDomain?: string | null;
+    timeZone?: string;
   }): Promise<ProjectSummary> {
     return requestJson<ProjectResponse>('/api/projects', {
       method: 'POST',
@@ -303,7 +304,7 @@ export const api = {
     patch: Partial<
       Pick<
         ProjectSummary,
-        'name' | 'company' | 'summary' | 'brandColor' | 'logoUrl' | 'publicDomain' | 'requirementCodePrefix' | 'status'
+        'name' | 'company' | 'summary' | 'brandColor' | 'logoUrl' | 'publicDomain' | 'requirementCodePrefix' | 'timeZone' | 'status'
       >
     >
   ): Promise<ProjectSummary> {

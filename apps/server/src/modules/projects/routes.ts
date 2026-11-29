@@ -1,3 +1,4 @@
+import { canonicalTimeZone, DEFAULT_PROJECT_TIME_ZONE } from './time-zone.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { runTransaction } from '../../db/connection.js';
@@ -35,6 +36,7 @@ interface ProjectRow {
   brand_color: string;
   logo_url: string | null;
   public_domain: string | null;
+  time_zone: string;
   requirement_code_prefix?: string;
   status: 'active' | 'archived';
   created_at: string;
@@ -72,6 +74,7 @@ function mapProjectRow(
     brandColor: row.brand_color,
     logoUrl: row.logo_url,
     publicDomain: row.public_domain,
+    timeZone: row.time_zone,
     requirementCodePrefix: String(row.requirement_code_prefix ?? ''),
     status: row.status,
     requirementCount: Number(row.requirement_count ?? 0),
@@ -88,7 +91,7 @@ function mapProjectRow(
 const PROJECT_SUMMARY_SELECT = `
   SELECT
     p.id, p.slug, p.name, p.company, p.summary, p.brand_color, p.logo_url,
-    p.public_domain, p.requirement_code_prefix, p.status, p.created_at, p.updated_at, p.deleted_at,
+    p.public_domain, p.time_zone, p.requirement_code_prefix, p.status, p.created_at, p.updated_at, p.deleted_at,
     (SELECT COUNT(*) FROM requirements r WHERE r.project_id = p.id AND r.deleted_at IS NULL) AS requirement_count,
     (SELECT COUNT(DISTINCT COALESCE(pg.endpoint_id, '') || '::' || LOWER(TRIM(COALESCE(NULLIF(pg.code, ''), pg.title, pg.id)))) FROM pages pg WHERE pg.project_id = p.id AND pg.deleted_at IS NULL) AS page_count,
     (SELECT COUNT(*) FROM work_orders wo WHERE wo.project_id = p.id AND wo.status IN ('open', 'in_progress', 'rework')) AS open_work_order_count,
@@ -241,6 +244,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       brandColor?: string;
       logoUrl?: string | null;
       publicDomain?: string | null;
+      timeZone?: string;
       requirementCodePrefix?: string;
     };
   }>('/api/projects', async (request, reply) => {
@@ -250,6 +254,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       return reply.code(400).send({ error: 'Project name is required' });
     }
 
+    const timeZone = body.timeZone === undefined ? DEFAULT_PROJECT_TIME_ZONE : canonicalTimeZone(body.timeZone);
+    if (!timeZone) return reply.code(400).send({ error: '请输入有效的 IANA 时区名称' });
     const id = createId('prj');
     if (typeof body.publicDomain === 'string' && body.publicDomain.trim()) {
       if (isWorkbenchHost(app.db, body.publicDomain.trim())) {
@@ -280,8 +286,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
 
       app.db
         .prepare(
-          `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, requirement_code_prefix, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`
+          `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, requirement_code_prefix, time_zone, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`
         )
         .run(
           id,
@@ -293,6 +299,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           body.logoUrl ?? null,
           body.publicDomain ?? null,
           reqCodePrefix,
+          timeZone,
           ts,
           ts
         );
@@ -332,6 +339,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       brandColor?: string;
       logoUrl?: string | null;
       publicDomain?: string | null;
+      timeZone?: string;
       requirementCodePrefix?: string;
       status?: 'active' | 'archived';
     };
@@ -377,6 +385,12 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       if (owner) return reply.code(409).send({ error: `域名已被项目「${owner.name}」使用，请换一个域名` });
       updates.push('public_domain = ?');
       params.push(normalizedPublicDomain ? normalizedPublicDomain : null);
+    }
+    if (body.timeZone !== undefined) {
+      const timeZone = canonicalTimeZone(body.timeZone);
+      if (!timeZone) return reply.code(400).send({ error: '请输入有效的 IANA 时区名称' });
+      updates.push('time_zone = ?');
+      params.push(timeZone);
     }
     if (typeof body.requirementCodePrefix === 'string') {
       const normalizedPrefix = body.requirementCodePrefix
