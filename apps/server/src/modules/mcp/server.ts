@@ -1,4 +1,4 @@
-import { executionActor } from './handlers/shared.js';
+import { executionActor, executionViewer } from './handlers/shared.js';
 import { activeTargetRequiresAttempt, checkExecutionWrite, executions, recordStepWrite, stepCommand } from '../work-orders/step-executions.js';
 import { requestOrigin } from '../../utils/request-origin.js';
 import { FlowError } from '../page-graph/flow-rules.js';
@@ -106,7 +106,7 @@ function authenticateProductMcp(
       const device = resolveDeviceCredential(db, bearer, { touch: options.touch === true });
       if (!device) return null;
       return {
-        actor: `mcp:device:${device.user.username}:${device.name}`,
+        agentLabel: device.name, actor: `mcp:device:${device.user.username}:${device.name}`,
         source: 'device', credentialId: device.keyId,
         workbenchRole: device.user.role,
         projectScope: device.projectScope
@@ -120,7 +120,7 @@ function authenticateProductMcp(
 
     if (options.touch) db.prepare('UPDATE dev_tokens SET last_used_at = ? WHERE id = ?').run(nowIso(), row.id);
     return {
-      actor: `mcp:${row.track}:${row.label}`,
+      agentLabel: row.label, actor: `mcp:${row.track}:${row.label}`,
       source: 'dev_token',
       tokenProjectId: row.projectId,
       tokenTrack: row.track as 'product' | 'fullstack',
@@ -136,7 +136,7 @@ function authenticateProductMcp(
   const session = resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
   if (session) {
     return {
-      actor: `mcp:session:${session.user.username}`,
+      agentLabel: session.user.username, actor: `mcp:session:${session.user.username}`,
       source: 'session', credentialId: sha256(session.sid),
       workbenchRole: session.user.role,
       projectScope: getWorkbenchProjectScope(db, session.user)
@@ -180,7 +180,7 @@ export function executeProductTool(
     try {
       if (name==='execute_work_order_step') {
         stepCommand(db,wo,args,executionActor(auth),auth);
-        return toolResult(executions(db,wo,auth));
+        return toolResult(executions(db,wo,auth,executionViewer(auth)));
       }
       checkExecutionWrite(db,wo,name,args,executionActor(auth));
     } catch (error) {

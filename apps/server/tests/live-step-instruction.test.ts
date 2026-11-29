@@ -32,9 +32,9 @@ test('the brief, workbench and MCP issue the same executable next step before an
       assert.ok(!result.isError, result.content[0].text);
       return JSON.parse(result.content[0].text);
     };
-    const current = async (): Promise<WorkOrderStepInstruction> => {
+    const current = async (actor = 'A'): Promise<WorkOrderStepInstruction> => {
       const brief = (await app.inject({ url: base + '/brief' })).json();
-      const relay = mcp('get_work_order_relay', {});
+      const relay = mcp('get_work_order_relay', {}, actor);
       const view = (await app.inject({ url: base + '/executions' })).json();
       const guidance = relay.executionInstruction.conversationAndEvidence;
       assert.ok(guidance.includes(offlineDecisionExample(id, relay.executionInstruction.currentTaskId)));
@@ -68,7 +68,10 @@ test('the brief, workbench and MCP issue the same executable next step before an
       summary: '已核对',
       evidence: '表单 A1'
     });
-    instruction = await current();
+    const former = mcp('get_work_order_relay', {});
+    assert.equal(former.executionInstruction.command, undefined);
+    assert.match(former.executionInstruction.nextAction, /B/);
+    instruction = await current('B');
     assert.equal(instruction.command?.args.agent, 'B');
     assert.equal(instruction.command?.args.previousAttemptId, active.id);
     mcp(instruction.command!.tool, instruction.command!.args, 'B');
@@ -130,4 +133,39 @@ test('a scoped delegate is not handed an inaccessible archived brief as the exec
   const step = scoped.tasks.find((t) => t.id === 'report')!;
   assert.equal(step.instruction.command, undefined);
   assert.match(step.instruction.text, /可见范围/);
+});
+
+test('relay instructions choose a step the calling credential can actually continue', async t => {
+  const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false });
+  t.after(() => app.close());
+  const post = async (url: string, payload: Record<string, unknown>) => {
+    const r = await app.inject({ method: 'POST', url, payload });
+    assert.ok(r.statusCode < 300, r.body);
+    return r.json();
+  };
+  const p = (await post('/api/projects', {name: '接手身份', slug: 'handoff-identity'})).id;
+  const id = (await post('/api/projects/' + p + '/work-orders', { goal: '修改退款说明', workflowType: 'quick_fix',
+    delegation: {steps: {apply_fix:'甲', self_check:'乙'}} })).workOrder.id;
+  const invoke = (actor: string, tool: string, args: Record<string, unknown> = {}, key = actor) => {
+    const result = executeProductTool(app.db,tool,{workOrderId:id,...args},
+      {actor,source:'dev_token',tokenId:key,tokenProjectId:p,projectScope:new Set([p])},'');
+    assert.ok(!result.isError, result.content[0].text);
+    return JSON.parse(result.content[0].text);
+  };
+  const relay = (actor: string, args = {}, key = actor) => invoke(actor,'get_work_order_relay',args,key);
+  const claim = relay('甲').executionInstruction.command;
+  invoke('甲',claim.tool,claim.args);
+  const teammate = relay('乙');
+  assert.equal(teammate.executionInstruction.currentTaskId,'self_check');
+  assert.equal(teammate.executionInstruction.command.args.agent,'乙');
+  const otherStep = teammate.stepExecutions.tasks.find((step: {id:string}) => step.id === 'apply_fix');
+  assert.match(otherStep.instruction.text,/甲.*已认领/);
+  assert.doesNotMatch(otherStep.instruction.text,/attemptId=/);
+  // A display-name collision must still respect the original credential.
+  const collision = relay('甲', {agent:'甲'}, '同名但独立凭据');
+  assert.equal(collision.executionInstruction.command,undefined);
+  assert.match(collision.executionInstruction.nextAction,/已认领/);
+  // A shared connector can declare its actual delegation without assuming another live claim.
+  assert.equal(relay('共享连接器',{agent:'乙'}).executionInstruction.command.args.agent,'乙');
+  assert.match(relay('甲').executionInstruction.nextAction,/attemptId=/);
 });

@@ -68,6 +68,7 @@ export function formatStepInstruction(instruction: WorkOrderStepInstruction, bri
 }
 
 export interface WorkOrderExecutionView {
+  nextTaskId: string | null;
   nextInstruction: WorkOrderStepInstruction;
   defaultAgent: string;
   tasks: Array<{ id: string; name: string; retired?: boolean; instruction: WorkOrderStepInstruction; assignedAgent: string; attempts: StepAttempt[] }>;

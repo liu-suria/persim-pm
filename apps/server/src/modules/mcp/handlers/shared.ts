@@ -6,6 +6,7 @@ import type { StagePageFiles } from '../../drafts/page-files.js';
 import type { AgentContentScope } from '../../dev-collab/content-scope.js';
 
 export interface ProductMcpActor extends AgentContentScope {
+  agentLabel?: string;
   actor: string;
   source: 'dev_token' | 'session' | 'device';
   tokenProjectId?: string;
@@ -25,6 +26,11 @@ export interface ProductMcpActor extends AgentContentScope {
 export function executionActor(auth: ProductMcpActor) {
   return { key: auth.source + ':' + (auth.credentialId || auth.tokenId || auth.actor),
     actor: auth.actor, source: 'mcp:' + auth.source, human: false };
+}
+
+export function executionViewer(auth: ProductMcpActor, selected?: unknown) {
+  const name = typeof selected === 'string' ? selected.trim() : '';
+  return { key: executionActor(auth).key, agent: name || auth.agentLabel || auth.actor, explicitAgent: !!name };
 }
 
 export function workOrderEditError(db: DatabaseSync, id: string, target?: { projectId: string; requirementId: string }) {

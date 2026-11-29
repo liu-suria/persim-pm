@@ -31,7 +31,7 @@ test('a reply in the original Agent conversation unblocks only its step and appe
     return JSON.parse(res.content[0].text);
   };
   const board = async () => (await app.inject({ url: '/api/workbench/collaboration-activity' })).json().activity;
-  const relay = () => tools('get_work_order_relay', {});
+  const relay = () => tools('get_work_order_relay', {agent:'登记员'});
   const [assigned] = await board();
   assert.equal(assigned.state, 'assigned');
   assert.equal(assigned.agent, '登记员');

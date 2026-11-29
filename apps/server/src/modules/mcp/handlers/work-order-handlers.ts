@@ -1,4 +1,4 @@
-import { executionActor } from './shared.js';
+import { executionActor, executionViewer } from './shared.js';
 import { CommandError } from '../../work-orders/work-order-pipeline.js';
 import { activeOrder, answerDecision, askDecision, assertNoPendingDecision, decisionsForOrder, requireDecision, textValue } from '../../work-orders/owner-decisions.js';
 import { readCriterionReview } from '../../work-orders/criterion-review.js';
@@ -344,7 +344,8 @@ export function handleGetWorkOrderRelay(
         }
       ];
 
-  const stepView = executions(db,wo,ctx.auth);
+  const stepView = executions(db, wo, ctx.auth, executionViewer(ctx.auth, args.agent));
+  const nextTask = pipeline.tasks.find(task => task.id === stepView.nextTaskId);
   const nextAction = formatStepInstruction(stepView.nextInstruction);
   const workflowRule = pipeline.deliveryKind !== 'product' ? standaloneGuidance(pipeline) :
     '按当前步骤交付并自检；需要修改草稿时，' + editDraftGuidance;
@@ -489,11 +490,11 @@ export function handleGetWorkOrderRelay(
       lane: pipeline.lane,
       currentPhase: pipeline.phase,
       currentPhaseLabel: progress.currentPhaseLabel,
-      currentTaskId: progress.currentTask?.id ?? null,
-      currentTaskName: progress.currentTaskName,
+      currentTaskId: stepView.nextTaskId,
+      currentTaskName: nextTask?.name ?? progress.currentTaskName,
       nextAction,
       command: stepView.nextInstruction.command,
-      conversationAndEvidence: coordinationGuidance(wo.id, progress.currentTask?.id ?? pipeline.tasks[0]?.id ?? ''),
+      conversationAndEvidence: coordinationGuidance(wo.id, stepView.nextTaskId ?? pipeline.tasks[0]?.id ?? ''),
       workflowRule
     },
     requirement: requirementInfo,

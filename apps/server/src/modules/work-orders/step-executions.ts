@@ -144,7 +144,12 @@ function latestVersion(db: DatabaseSync, id: string) {
     .prepare('SELECT id,number FROM work_order_brief_versions WHERE work_order_id=? ORDER BY number DESC LIMIT 1')
     .get(id) as { id: string; number: number } | undefined;
 }
-export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentContentScope): WorkOrderExecutionView {
+export interface ExecutionViewer {
+  key: string;
+  agent: string;
+  explicitAgent: boolean;
+}
+export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentContentScope, viewer?: ExecutionViewer): WorkOrderExecutionView {
   const pipe = ensureWorkOrderPipeline(db, wo);
   const rows = db
     .prepare('SELECT * FROM work_order_step_attempts WHERE work_order_id=? ORDER BY ordinal DESC')
@@ -163,6 +168,10 @@ export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentCont
   }
   const version = latest && canReadVersion(latest.id) ? latest : null;
   const waiting = new Set(pendingDecisionTaskIds(db,wo.id));
+  const ownTasks = new Set<string>();
+  const previousNames = new Set(viewer && !viewer.explicitAgent
+    ? rows.filter(row => row.identity_key === viewer.key && visible(row, access)).map(row => (JSON.parse(row.record) as StepAttempt).agent)
+    : []);
   const tasks = pipe.tasks.map(task => {
     const history = rows.filter(row => row.task_id === task.id);
     const attempts: StepAttempt[] = history.filter(row => visible(row, access)).map(row => JSON.parse(row.record));
@@ -171,15 +180,23 @@ export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentCont
     const last = hidden ? undefined : attempts[0];
     const nextAgent = assignedAgent || last?.agent || '';
     const basis = (last?.state === 'handed_off' && last.version?.id) || latest?.id;
+    const holdsClaim = !!last && (!viewer || (history[0].identity_key === viewer.key &&
+      (!viewer.explicitAgent || viewer.agent === last.agent)));
+    const matchesAssignment = !viewer || viewer.agent === nextAgent || previousNames.has(nextAgent);
     const instruction = waiting.has(task.id)
       ? {text:'这一步正在等答复。请在原对话或工作台回答同一个问题；接力时按 questionId 读取最新决定。'}
       : nextStep(wo, pipe, task, nextAgent, last, attempts[0]?.id, history.length > 0,
-          Boolean(hidden && history[0].state !== 'evaluated'), basis, () => {
+          Boolean(hidden && history[0].state !== 'evaluated'), holdsClaim, basis, () => {
             if (basis && !canReadVersion(basis)) return '请负责人确认当前可见范围内的接单简报后继续。';
             if (!nextAgent) return '请在工作台为本步指定实际接手的 Agent。';
             if (unavailable(db,wo.project_id,workType(pipe,task.id),nextAgent)) return '该 Agent 已停派此类步骤，请负责人重新委派或恢复偏好。';
+            if (!matchesAssignment) return '此步待 ' + JSON.stringify(nextAgent) + ' 认领。若你确实受派以此名称工作，用 get_work_order_relay 的 agent 参数明确本次接手名称。';
             return '';
           });
+    if (viewer && !waiting.has(task.id) && task.status !== 'completed' &&
+        ((holdsClaim && last?.state === 'active') || instruction.command?.tool === 'execute_work_order_step')) {
+      ownTasks.add(task.id);
+    }
     return {id:task.id as string, name:task.name, assignedAgent, attempts, instruction, retired:false};
   });
   for (const row of rows) {
@@ -193,12 +210,16 @@ export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentCont
     task.attempts.push(attempt);
   }
   const progress = describePipelineProgress(pipe,wo.status);
-  return {defaultAgent:assignment(db,wo.id,''), currentVersion:version, tasks,
-    nextInstruction:tasks.find(t => t.id === progress.currentTask?.id)?.instruction ?? {text: progress.nextActionLabel}};
+  const current = tasks.find(task => task.id === progress.currentTask?.id);
+  const next = viewer && current && !ownTasks.has(current.id)
+    ? tasks.find(task => ownTasks.has(task.id)) ?? current
+    : current;
+  return { defaultAgent: assignment(db, wo.id, ''), currentVersion: version, tasks,
+    nextTaskId: next?.id ?? null, nextInstruction: next?.instruction ?? {text: progress.nextActionLabel} };
 }
 
 function nextStep(wo: WorkOrderRow, pipe: WorkOrderPipeline, task: WorkOrderBaselineTask, agent: string,
-  last: StepAttempt | undefined, previousAttemptId:string | undefined, hasHistory: boolean, restricted: boolean,
+  last: StepAttempt | undefined, previousAttemptId:string | undefined, hasHistory: boolean, restricted: boolean, holdsClaim: boolean,
   briefVersionId: string | undefined, claimBlock:()=>string): WorkOrderStepInstruction {
   if (isFinalWorkOrderStatus(wo.status)) return {text:'工单已结束，可查看交付记录。'};
   if (REVIEWABLE_WORK_ORDER_STATUSES.has(wo.status)) return {text:'工单已提交，等待负责人验收。'};
@@ -206,12 +227,15 @@ function nextStep(wo: WorkOrderRow, pipe: WorkOrderPipeline, task: WorkOrderBase
   if (task.status === 'completed') return {text:'此步骤已完成。'};
   if (task.phase === 'delivery' && !pipe.scopeConfirmed) return {text:'等待负责人确认交付范围后开始此步骤。'};
   const args = {workOrderId:wo.id, taskId:task.id};
-  if (last?.state === 'active') return {text:'继续执行 '+ JSON.stringify(task.name)+'。本次认领的凭据写入产物时携带 attemptId='+last.id+'。换人前请用 execute_work_order_step 的 handoff 动作登记已做、待做及证据。'};
+  if (last?.state === 'active' && !holdsClaim) {
+    return {text: JSON.stringify(last.agent) + ' 已认领此步骤。请等待交接，或继续本单中派给你的其他步骤。'};
+  }
+  if (last?.state === 'active') return {text:JSON.stringify(last.agent)+' 已认领 '+JSON.stringify(task.name)+'。持本次认领凭据的执行人继续工作，写入产物时携带 attemptId='+last.id+'。换人前请用 execute_work_order_step 的 handoff 动作登记已做、待做及证据。'};
   if (last?.state === 'delivered') return {text:'本步已交付，等待负责人按原条件判定。'};
   if (agent || hasHistory) {
     const reason = claimBlock();
     if (reason) return {text:reason};
-    return {text:'核对本步委派与交接材料后认领；离线执行由负责人在工作台登记。', command:{
+    return {text:'本步派给 '+JSON.stringify(agent)+'。核对接手名称及材料后认领；离线执行由负责人在工作台登记。', command:{
       tool:'execute_work_order_step', args:{...args, action:'claim', agent,
         ...(previousAttemptId ? {previousAttemptId} : {}), ...(briefVersionId ? {briefVersionId} : {})}}};
   }

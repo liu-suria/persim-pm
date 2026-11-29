@@ -9,6 +9,7 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        agent: { type: 'string', description: 'Optional assigned Agent name for this handoff. Use when the connector label differs from the delegated name. Active work remains bound to its claiming credential.' },
         workOrderId: { type: 'string' }
       },
       required: ['workOrderId']
