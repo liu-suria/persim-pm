@@ -14,10 +14,10 @@
 | UI 与设计 | 通用控件、反馈和布局由 web/components 管理，shared 的令牌供生成的原型等复用。页面拥有局部交互状态与展示策略 | 浏览器工作流及 PR 视觉报告 |
 | 配置 | config/env 解析进程变量和根 .env。CLI、服务启动及嵌入式工厂有不同默认值。PERSIM 与旧变量名受已有部署契约约束 | 配置优先级和启动检查 |
 | 工单执行规则 | knowledge/product-methods 拥有内置方法正文，shared/task-rules 解析阶段，knowledge/task-rules 按项目和阶段读取启用规则及覆盖项，prompts/work-order-brief 与 MCP 共用它。团队边界归项目先问清单，系统验收由 work-orders 和 drafts 执行 | task-rules 服务端测试、flows 浏览器测试 |
-| 工单交付范围 | shared/work-order-deliverables 提议交付物类型，work-orders/work-order-pipeline 持有确认范围和当前报告。work-order-commands 管理提交、验收与回执，网页和 MCP 共用提交约束 | standalone-work-order、research-delivery |
+| 工单交付范围 | shared/work-order-deliverables 提议交付物类型，work-orders/work-order-pipeline 持有确认范围和当前报告。work-order-commands 管理提交、验收与回执，网页和 MCP 共用提交约束。prompts/brief-versions 固定接单时的简报，提交回执保存交付方声明的版本 | standalone-work-order、research-delivery |
 | 跨模型回放 | knowledge/method-replays 冻结工单输入和验收条件，prompts/brief-rule-sections 拥有简报中的可替换规则与检查，运行与人工评分随样例版本归档 | method-replays 服务端和浏览器测试 |
-| 需求上线回看 | requirements/outcome-routes 持有每条需求的预期、观察日期、证据和决定。总览从已有版本绑定读取复盘摘要，迁移包按需求重映射回看记录 | requirement-outcome 服务端和浏览器测试 |
-| 自定义规则审查 | knowledge/rule-analysis 对照内置规则和受影响范围内的现行规则。knowledge/rule-review 保存草稿、分析和确认记录，负责将通过审查的正文写入规则库或项目覆盖。工作台和 REST 共用同一条发布路径 | rule-analysis、rule-review 和 flows 中的规则审查用例 |
+| 需求上线回看 | requirements/outcome-routes 持有每条需求的预期、观察日期、证据和决定。总览从已有版本绑定读取复盘摘要，迁移包按需求重映射回看记录。projects/time-zone 提供观察日历；outcome-follow-ups 关联回看版本与常规工单 | requirement-outcome 服务端和浏览器测试 |
+| 自定义规则审查 | knowledge/rule-analysis 对照内置规则和受影响范围内的现行规则。knowledge/rule-review 保存草稿、分析和确认记录，负责将通过审查的正文写入规则库或项目覆盖。rule-case-evidence 核验真实工单的引文并沿用项目权限；工作台和 REST 共用同一条发布路径 | rule-analysis、rule-review 和 flows 中的规则审查用例 |
 | 异步与可观测性 | jobs、review Worker、notifications 分别持有任务进度、队列与通知投递。审计持久化，运行日志缓冲与请求 ID 提供诊断 | 队列失败、审计、可见性与重试 |
 | 本地工具与 CI | npm workspaces 按 shared、server、web 构建。Docker 使用编译产物。Playwright 登录与冒烟使用各自的端口和数据库。tools 包含发行、MCP 与 QA 工具 | npm ci、typecheck、test、build、Playwright |
 
