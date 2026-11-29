@@ -168,7 +168,8 @@ export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentCont
     return readableVersions.get(id)!;
   }
   const version = latest && canReadVersion(latest.id) ? latest : null;
-  const waiting = new Set(pendingDecisionTaskIds(db,wo.id));
+  const openForProgress = !isFinalWorkOrderStatus(wo.status) && !REVIEWABLE_WORK_ORDER_STATUSES.has(wo.status);
+  const waiting = new Set(openForProgress ? pendingDecisionTaskIds(db, wo.id) : []);
   const ownTasks = new Set<string>();
   const previousNames = new Set(viewer && !viewer.explicitAgent
     ? rows.filter(row => row.identity_key === viewer.key && visible(row, access)).map(row => (JSON.parse(row.record) as StepAttempt).agent)
@@ -194,7 +195,7 @@ export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentCont
             if (!matchesAssignment) return '此步待 ' + JSON.stringify(nextAgent) + ' 认领。若你确实受派以此名称工作，用 get_work_order_relay 的 agent 参数明确本次接手名称。';
             return '';
           });
-    if (viewer && !waiting.has(task.id) && task.status !== 'completed' &&
+    if (viewer && openForProgress && !waiting.has(task.id) && task.status !== 'completed' &&
         ((holdsClaim && last?.state === 'active') || instruction.command?.tool === 'execute_work_order_step')) {
       ownTasks.add(task.id);
     }

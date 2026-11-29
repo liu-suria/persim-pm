@@ -58,6 +58,9 @@ test('a reply in the original Agent conversation unblocks only its step and appe
   assert.equal(next.ownerDecisions.find((d: { id: string }) => d.id === questionId).answer, '22 点开始。');
   assert.equal(next.ownerDecisions.find((d: { id: string }) => d.id === questionId).answerSource, 'transcribed');
   assert.match(next.executionInstruction.nextAction, /attemptId=/);
+  assert.equal((await board())[0].state, 'answered');
+  tools('record_work_order_conversation', {taskId:'apply_fix', summary:'夜班样本表已按 22 点过滤'});
+  assert.equal((await board())[0].state, 'resumed');
   tools('execute_work_order_step', {
     action: 'deliver',
     taskId: 'apply_fix',
@@ -141,4 +144,30 @@ test('effective assignment times survive identical edits, distinguish overrides 
   assert.equal((await step()).at, inherited.at);
   await assign('甲');
   assert.equal((await step()).at, inherited.at);
+});
+
+test('reassigning an answered step shows the new invitation and closing it suppresses a stale question', async t => {
+  const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false });
+  t.after(() => app.close());
+  const post = async (url: string, payload: Record<string, unknown>) => {
+    const r = await app.inject({ method:'POST',url,payload });
+    assert.ok(r.statusCode < 300, r.body);
+    return r.json();
+  };
+  const project = (await post('/api/projects', {name:'转派',slug:'next-invitation'})).id;
+  const {workOrder} = await post('/api/projects/' + project + '/work-orders', {goal:'校正文案',workflowType:'quick_fix',delegation:{steps:{apply_fix:'甲'}}});
+  const base = '/api/work-orders/' + workOrder.id;
+  const ask = () => post(base + '/decisions', {action:'ask',taskId:'apply_fix',question:'使用夜班数据吗？'});
+  const {id} = await ask();
+  await post(base + '/decisions', {action:'answer',decisionId:id,answer:'是'});
+  await post(base + '/executions', {action:'assign',taskId:'apply_fix',agent:'乙'});
+  const [row] = (await app.inject({url:'/api/workbench/collaboration-activity'})).json().activity;
+  assert.equal(row.state,'assigned');
+  assert.equal(row.agent,'乙');
+  await ask();
+  const close = await app.inject({method:'PATCH',url:base,payload:{status:'closed'}});
+  assert.equal(close.statusCode,200,close.body);
+  const result = (await app.inject({url:base+'/executions'})).json();
+  assert.match(result.nextInstruction.text,/已结束/);
+  assert.equal(result.nextInstruction.command,undefined);
 });

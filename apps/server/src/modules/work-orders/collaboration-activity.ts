@@ -3,6 +3,7 @@ import type { CollaborationActivity } from '@persim/shared';
 import { projectScopeSql } from '../auth/project-scope.js';
 import { workOrderInScope } from '../dev-collab/content-scope.js';
 import { decisionsForOrder, pendingDecisionTaskIds } from './owner-decisions.js';
+import { firstDecisionProgress } from './decision-progress.js';
 import { currentStepActivity } from './step-executions.js';
 import { orderAccess, type OrderAccess } from './work-order-commands.js';
 import { foreignWorkOrderReferences, type WorkOrderRow } from './work-order-pipeline.js';
@@ -34,17 +35,11 @@ export function registerCollaborationActivity(app: FastifyInstance) {
       const answers = decisionsForOrder(db, order.id, access)
         .filter((d) => d.sourceOrderId === order.id && d.blocking && d.answeredAt)
         .sort((a, b) => b.answeredAt.localeCompare(a.answeredAt));
+      const progressByDecision = firstDecisionProgress(db, order.id, access);
       for (const { step, attempt, assignedAgent, assignedAt } of currentStepActivity(db, order, access)) {
         if (blocked.has(step.id)) continue;
-        const lastAction = [
-          step.updatedAt || '',
-          attempt?.startedAt || '',
-          attempt?.finishedAt || '',
-          attempt?.writes?.at(-1)?.at || ''
-        ]
-          .sort()
-          .at(-1)!;
-        const answer = answers.find((d) => d.taskId === step.id);
+        const answer = answers.find(d => d.taskId === step.id);
+        const progress = answer && progressByDecision.get(answer.id);
         const base = {
           projectId: order.project_id,
           projectName: order.project_name,
@@ -55,11 +50,16 @@ export function registerCollaborationActivity(app: FastifyInstance) {
           agent: assignedAgent || attempt?.agent || '',
           attemptId: attempt?.id
         };
-        if (answer && answer.answeredAt >= lastAction && attempt?.state !== 'delivered') {
-          activity.push({ ...base, state: 'answered', at: answer.answeredAt });
-        } else if (attempt && attempt.state !== 'evaluated') {
-          const state = { active: 'executing', delivered: 'review', handed_off: 'handoff' } as const;
-          activity.push({ ...base, state: state[attempt.state], at: lastAction || attempt.startedAt });
+        if (attempt?.state === 'delivered') {
+          activity.push({ ...base, state: 'review', at: attempt.finishedAt });
+        } else if (attempt?.state === 'handed_off' && assignedAgent === attempt.handedTo) {
+          activity.push({ ...base, state: 'handoff', at: assignedAt ?? attempt.finishedAt });
+        } else if (answer && answer.answeredAt >= (assignedAt ?? '') &&
+            (!attempt || attempt.state === 'active' || answer.answeredAt >= attempt.finishedAt)) {
+          // A read, a claim or an owner editing the step is not progress on the answer.
+          activity.push({ ...base, state: progress ? 'resumed' : 'answered', at: progress?.at ?? answer.answeredAt });
+        } else if (attempt?.state === 'active') {
+          activity.push({ ...base, state: 'executing', at: attempt.writes?.at(-1)?.at ?? attempt.startedAt });
         } else if (assignedAgent) {
           activity.push({ ...base, state: 'assigned', at: assignedAt });
         }
