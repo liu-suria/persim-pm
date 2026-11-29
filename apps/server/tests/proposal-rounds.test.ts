@@ -117,7 +117,9 @@ test('proposal rounds isolate invite identities, freeze the same topic, and pres
     stillOpen = ask('下一轮才会答复');
   for (const q of [shared, stillOpen])
     linkProposalQuestion(alice, { roundId, inviteToken: rotated.inviteToken, decisionId: q });
+  const beforeAnswer = requireProposalRound(owner,roundId).revision;
   answer(shared);
+  assert.equal(requireProposalRound(owner,roundId).revision,beforeAnswer+1);
   answer(privateQuestion);
   assert.deepEqual(
     get(bob, second.inviteToken).clarifications.map((c) => c.id),

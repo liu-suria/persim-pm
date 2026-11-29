@@ -590,6 +590,14 @@ export function initSchema(db: DatabaseSync): void {
       answer_source TEXT NOT NULL DEFAULT '', credential_tag TEXT NOT NULL DEFAULT '', external_message_id TEXT,
       visibility_json TEXT NOT NULL, UNIQUE(credential_tag,external_message_id)
     );
+    CREATE TRIGGER IF NOT EXISTS bump_proposal_on_shared_answer
+    AFTER UPDATE OF answered_at ON work_order_decisions
+    WHEN OLD.answered_at='' AND NEW.answered_at!='' AND NEW.scope_question=0
+    BEGIN
+      UPDATE proposal_rounds SET revision=revision+1 WHERE state='active' AND id IN (
+        SELECT round_id FROM proposal_questions WHERE decision_id=NEW.id
+      );
+    END;
     CREATE TABLE IF NOT EXISTS work_order_decision_transcripts (
       decision_id TEXT NOT NULL REFERENCES work_order_decisions(id) ON DELETE CASCADE,
       credential_tag TEXT NOT NULL, message_id TEXT NOT NULL, text TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL,
