@@ -134,10 +134,12 @@ export function StepExecutionPanel({
   const [error, setError] = useState('');
   const [tick, reload] = useState(0);
   const [version, setVersion] = useState('');
-  const requested = new URLSearchParams(location.search).get('attempt');
+  const query = new URLSearchParams(location.search);
+  const requested = query.get('attempt');
+  const requestedStep = query.get('step');
   useEffect(() => {
-    if (requested) setOpen(true);
-  }, [requested]);
+    if (requested || requestedStep) setOpen(true);
+  }, [requested, requestedStep]);
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -152,6 +154,7 @@ export function StepExecutionPanel({
         setTaskId(
           (current) =>
             v.tasks.find((t) => requested && t.attempts.some((a) => a.id === requested))?.id ||
+            v.tasks.find((t) => t.id === requestedStep)?.id ||
             (v.tasks.some((t) => t.id === current) ? current : v.tasks[0]?.id || ''),
         );
       })
@@ -170,6 +173,7 @@ export function StepExecutionPanel({
     order.pipeline?.deliveryKind,
     tick,
     requested,
+    requestedStep,
   ]);
   const task = view?.tasks.find((t) => t.id === taskId);
   const latest = task?.attempts[0];

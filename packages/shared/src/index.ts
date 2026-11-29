@@ -28,3 +28,5 @@ export * from './work-order-executions.js';
 export * from './criterion-review.js';
 
 export * from './owner-decisions.js';
+
+export * from './collaboration-activity.js';

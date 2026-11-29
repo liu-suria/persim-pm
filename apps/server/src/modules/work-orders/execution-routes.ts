@@ -1,3 +1,4 @@
+import { registerCollaborationActivity } from './collaboration-activity.js';
 import type { FastifyInstance } from 'fastify';
 import { proposeWorkOrderDelivery } from '@persim/shared';
 import { workbenchActor } from '../../utils/actor.js';
@@ -6,6 +7,7 @@ import { assertOrderAccess, orderAccess, readOrder, commandTransaction } from '.
 import { delegationChoices, executions, stepCommand } from './step-executions.js';
 
 export function registerExecutionRoutes(app: FastifyInstance) {
+  registerCollaborationActivity(app);
   app.get<{ Params: { id: string }; Querystring: { goal?: string; workflowType?: string; deliveryKind?: string } }>(
     '/api/projects/:id/work-order-delegation',
     async (request) => {

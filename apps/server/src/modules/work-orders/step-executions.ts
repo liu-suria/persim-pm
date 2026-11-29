@@ -58,14 +58,15 @@ function assignment(db: DatabaseSync, id: string, task: string) {
       .get(id, task)?.agent ?? '',
   );
 }
-function requireAvailable(db: DatabaseSync, project: string, type: string, name: string) {
-  if (
-    db
+function unavailable(db: DatabaseSync, project: string, type: string, name: string) {
+  return Boolean(db
       .prepare(
         "SELECT 1 FROM step_agent_preferences WHERE project_id=? AND work_type=? AND agent=? AND preference='blocked'",
       )
-      .get(project, type, name)
-  )
+      .get(project, type, name));
+}
+function requireAvailable(db: DatabaseSync, project: string, type: string, name: string) {
+  if (unavailable(db,project,type,name))
     throw new CommandError('该 Agent 已设为此类工作的「不再委派」，可先恢复选择');
 }
 function setAssignment(db: DatabaseSync, id: string, task: string, name: string) {
@@ -138,13 +139,37 @@ export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentCont
   const rows = db
     .prepare('SELECT * FROM work_order_step_attempts WHERE work_order_id=? ORDER BY ordinal DESC')
     .all(wo.id) as unknown as AttemptRow[];
-  const version = latestVersion(db, wo.id) ?? null;
+  const latest = latestVersion(db, wo.id);
+  const readableVersions = new Map<string,boolean>();
+  function canReadVersion(id: string) {
+    if (!readableVersions.has(id)) {
+      try { declaredBrief(db,wo.id,id,access); readableVersions.set(id,true); }
+      catch (err) {
+        if (!(err instanceof CommandError && err.statusCode === 403)) throw err;
+        readableVersions.set(id,false);
+      }
+    }
+    return readableVersions.get(id)!;
+  }
+  const version = latest && canReadVersion(latest.id) ? latest : null;
+  const waiting = new Set(pendingDecisionTaskIds(db,wo.id));
   const tasks = pipe.tasks.map(task => {
     const history = rows.filter(row => row.task_id === task.id);
     const attempts: StepAttempt[] = history.filter(row => visible(row, access)).map(row => JSON.parse(row.record));
     const assignedAgent = assignment(db, wo.id, task.id);
-    const restricted = history[0] && !visible(history[0], access) && history[0].state !== 'evaluated';
-    const instruction = nextStep(wo, pipe, task, assignedAgent, attempts[0], history.length > 0, Boolean(restricted), version?.id);
+    const hidden = history[0] && !visible(history[0], access);
+    const last = hidden ? undefined : attempts[0];
+    const nextAgent = assignedAgent || last?.agent || '';
+    const basis = (last?.state === 'handed_off' && last.version?.id) || latest?.id;
+    const instruction = waiting.has(task.id)
+      ? {text:'这一步正在等答复。请在原对话或工作台回答同一个问题；接力时按 questionId 读取最新决定。'}
+      : nextStep(wo, pipe, task, nextAgent, last, attempts[0]?.id, history.length > 0,
+          Boolean(hidden && history[0].state !== 'evaluated'), basis, () => {
+            if (basis && !canReadVersion(basis)) return '请负责人确认当前可见范围内的接单简报后继续。';
+            if (!nextAgent) return '请在工作台为本步指定实际接手的 Agent。';
+            if (unavailable(db,wo.project_id,workType(pipe,task.id),nextAgent)) return '该 Agent 已停派此类步骤，请负责人重新委派或恢复偏好。';
+            return '';
+          });
     return {id:task.id as string, name:task.name, assignedAgent, attempts, instruction, retired:false};
   });
   for (const row of rows) {
@@ -163,7 +188,8 @@ export function executions(db: DatabaseSync, wo: WorkOrderRow, access: AgentCont
 }
 
 function nextStep(wo: WorkOrderRow, pipe: WorkOrderPipeline, task: WorkOrderBaselineTask, agent: string,
-  last: StepAttempt | undefined, hasHistory: boolean, restricted: boolean, version?: string): WorkOrderStepInstruction {
+  last: StepAttempt | undefined, previousAttemptId:string | undefined, hasHistory: boolean, restricted: boolean,
+  briefVersionId: string | undefined, claimBlock:()=>string): WorkOrderStepInstruction {
   if (isFinalWorkOrderStatus(wo.status)) return {text:'工单已结束，可查看交付记录。'};
   if (REVIEWABLE_WORK_ORDER_STATUSES.has(wo.status)) return {text:'工单已提交，等待负责人验收。'};
   if (restricted) return {text:'此步骤由有权读取交接材料的执行人继续处理。'};
@@ -173,16 +199,31 @@ function nextStep(wo: WorkOrderRow, pipe: WorkOrderPipeline, task: WorkOrderBase
   if (last?.state === 'active') return {text:'继续执行 '+ JSON.stringify(task.name)+'。本次认领的凭据写入产物时携带 attemptId='+last.id+'。换人前请用 execute_work_order_step 的 handoff 动作登记已做、待做及证据。'};
   if (last?.state === 'delivered') return {text:'本步已交付，等待负责人按原条件判定。'};
   if (agent || hasHistory) {
-    const briefVersionId = (last?.state === 'handed_off' && last.version?.id) || version;
+    const reason = claimBlock();
+    if (reason) return {text:reason};
     return {text:'核对本步委派与交接材料后认领；离线执行由负责人在工作台登记。', command:{
-      tool:'execute_work_order_step', args:{...args, action:'claim', agent:agent || last?.agent || '填写实际 Agent 名称',
-        ...(last ? {previousAttemptId:last.id} : {}), ...(briefVersionId ? {briefVersionId} : {})}}};
+      tool:'execute_work_order_step', args:{...args, action:'claim', agent,
+        ...(previousAttemptId ? {previousAttemptId} : {}), ...(briefVersionId ? {briefVersionId} : {})}}};
   }
   return task.status === 'working'
     ? {text:'完成 '+JSON.stringify(task.name)+' 并核验交付后记录完成。', command:{tool:'advance_work_order_task',args:{...args,action:'complete_task'}}}
     : {text:'开始 '+JSON.stringify(task.name)+'。',command:{tool:'advance_work_order_task',args:{...args,action:'start_task'}}};
 
 }
+// A hidden current attempt cannot be replaced by an older visible attempt in the coordinator.
+export function currentStepActivity(db: DatabaseSync, wo: WorkOrderRow, access: AgentContentScope) {
+  const heads = db.prepare(`SELECT a.* FROM work_order_step_attempts a WHERE a.work_order_id=? AND
+    a.ordinal=(SELECT MAX(b.ordinal) FROM work_order_step_attempts b WHERE b.work_order_id=a.work_order_id AND b.task_id=a.task_id)`)
+    .all(wo.id) as unknown as AttemptRow[];
+  const byTask = new Map(heads.map(row => [row.task_id,row]));
+  return ensureWorkOrderPipeline(db,wo).tasks.flatMap(step => {
+    const head = byTask.get(step.id);
+    if (step.status === 'completed' || (head && !visible(head,access))) return [];
+    const attempt: StepAttempt | undefined = head && JSON.parse(head.record);
+    return [{step, attempt, assignedAgent:assignment(db,wo.id,step.id)}];
+  });
+}
+
 export function liveAttempts(db: DatabaseSync, id: string) {
   return db
     .prepare("SELECT * FROM work_order_step_attempts WHERE work_order_id=? AND state IN ('active','delivered')")
@@ -210,6 +251,7 @@ export function stepCommand(
   const pipe = ensureWorkOrderPipeline(db, wo);
   const task = pipe.tasks.find((t) => t.id === args.taskId);
   if (!task) throw new CommandError('找不到工单步骤', 400);
+  if (['claim','deliver','evaluate'].includes(String(args.action))) assertNoPendingDecision(db,wo.id,[task.id]);
   const type = workType(pipe, task.id);
   const action = args.action;
   const ts = nowIso();
@@ -251,7 +293,6 @@ export function stepCommand(
       throw new CommandError('交接记录已变化，请刷新');
     const expected = assignment(db, wo.id, task.id);
     const agent = name || expected;
-  if (['claim','deliver','evaluate'].includes(String(args.action))) assertNoPendingDecision(db,wo.id,[task.id]);
     if (!agent || (expected && expected !== agent))
       throw new CommandError('请使用已委派的 Agent 名称，或先由负责人调整委派');
     requireAvailable(db, wo.project_id, type, agent);
@@ -457,6 +498,7 @@ export function checkExecutionWrite(
 ) {
   const pipe = ensureWorkOrderPipeline(db, wo);
   const taskId = tool === 'advance_work_order_task' ? String(args.taskId ?? '') : artifactTask(pipe, tool);
+  assertNoPendingDecision(db,wo.id,[taskId]);
   const active = liveAttempts(db, wo.id).find((a) => a.task_id === taskId);
   if (
     !active &&
@@ -472,6 +514,7 @@ export function checkExecutionWrite(
 }
 
 export function ensureReadyForSubmission(db: DatabaseSync, wo: WorkOrderRow) {
+  assertNoPendingDecision(db,wo.id);
   ensureStepsClosed(db, wo.id);
   const pipe = ensureWorkOrderPipeline(db, wo);
   for (const task of pipe.tasks.filter((t) => t.phase === 'delivery')) {
@@ -500,7 +543,6 @@ export function activeTargetRequiresAttempt(db: DatabaseSync, tool: string, args
       SELECT work_order_id,task_id FROM work_order_step_attempts WHERE state IN ('active','delivered')
       UNION SELECT source_order_id,task_id FROM work_order_decisions WHERE blocking=1 AND answered_at=''
     ) a ON a.work_order_id=w.id WHERE (w.requirement_id=? OR w.page_id=? OR EXISTS
-  assertNoPendingDecision(db,wo.id,[taskId]);
       (SELECT 1 FROM json_each(w.pipeline_json,'$.outputs') o WHERE json_extract(o.value,'$.id') IN (?,?)))`,
     )
     .all(reqId, pageId, reqId, pageId) as unknown as Array<WorkOrderRow & { task_id: string }>;
@@ -516,7 +558,6 @@ export function activeTargetRequiresAttempt(db: DatabaseSync, tool: string, args
 function artifactTask(pipe: WorkOrderPipeline, tool: string) {
   if (pipe.lane === 'quick_fix') return 'apply_fix';
   if (pipe.lane === 'project_tidy') return 'tidy_calibrate';
-  assertNoPendingDecision(db,wo.id);
   return ['save_prd_draft', 'create_or_update_requirement'].includes(tool) ? 'prd' : 'prototype';
 }
 

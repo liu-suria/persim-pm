@@ -1,3 +1,4 @@
+import { CollaborationActivityCard } from '../components/CollaborationActivityCard';
 import { livePreviewHref, reviewSiteHref } from '../lib/review-links';
 import { PageContainer } from '../components/ui/PageLayout';
 import {
@@ -86,6 +87,7 @@ export function CentralHomePage({
         {/* Horizontal Snap-Scroll Project Card Rail */}
         {/* What needs me comes before browsing projects. */}
         <TodosInboxCard onNavigateTodo={handleTodoNavigate} compact />
+          <CollaborationActivityCard />
 
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
@@ -349,8 +351,9 @@ export function CentralHomePage({
         </section>
 
         {/* Right 4 Columns: Sticky Actionable Inbox */}
-        <aside className="xl:col-span-4 xl:sticky xl:top-[68px]">
+        <aside className="space-y-4 xl:col-span-4">
           <TodosInboxCard onNavigateTodo={handleTodoNavigate} compact />
+          <CollaborationActivityCard />
         </aside>
       </div>
     </PageContainer>
