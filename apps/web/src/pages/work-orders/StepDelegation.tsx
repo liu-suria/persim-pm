@@ -88,9 +88,12 @@ export function CreateDelegation({
                 onChange={(e) => update({ ...value, steps: { ...value.steps, [t.id]: e.target.value } })}
               />
               <datalist id={'agent-' + t.id}>
-                {candidates(choices, t.id).map((a) => (
-                  <option key={a}>{a}</option>
-                ))}
+                {candidates(choices, t.id).map((agent) => {
+                  const stats = t.agents.find(entry => entry.agent === agent);
+                  const label = stats && [stats.preference === 'preferred' && '优先委派',
+                    stats.firstDecided > 0 && `首次通过 ${stats.firstPassed}/${stats.firstDecided}`].filter(Boolean).join(' · ');
+                  return <option key={agent} value={agent} label={label || undefined}/>;
+                })}
               </datalist>
             </label>
           ))}
