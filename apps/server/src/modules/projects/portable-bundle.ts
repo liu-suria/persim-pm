@@ -146,14 +146,15 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
         return reply.code(400).send({ error: '无效的 Persim 项目迁移包格式（需要 persim-project-bundle/v1）' });
       }
 
+      const now = nowIso();
+      const today = now.slice(0, 10);
       const outcomes = bundle.outcomes ?? [];
       const requirementIds = new Set((Array.isArray(bundle.requirements) ? bundle.requirements : []).map(r => r.id));
       type ImportedOutcome = Record<string, unknown> & Omit<RequirementOutcome, 'revision'> & { requirementId: string };
       if (!Array.isArray(outcomes) || !outcomes.every((o): o is ImportedOutcome => !!o && typeof o.requirementId === 'string' &&
-        requirementIds.has(o.requirementId) && validImportedOutcome(o)) || new Set(outcomes.map(o => o.requirementId)).size !== outcomes.length) {
+        requirementIds.has(o.requirementId) && validImportedOutcome(o, today)) || new Set(outcomes.map(o => o.requirementId)).size !== outcomes.length) {
         return reply.code(400).send({ error: '迁移包中的需求回看记录无效' });
       }
-      const now = nowIso();
       const actor = workbenchActor(request);
       const baseSlug = sanitizeSlug(request.body?.newSlug || String(bundle.project.slug || 'imported-project'));
       const baseName = String(request.body?.newName || bundle.project.name || baseSlug).trim().slice(0, 120) || baseSlug;

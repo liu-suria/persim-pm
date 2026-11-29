@@ -42,6 +42,20 @@ test('requirement observations lock the expectation at the review date and detec
   assert.deepEqual((await app.inject({ url })).json().versions, [{ id: 'receipt-v1', code: 'v1', title: '签收版本', retrospective: '优化签收入口' }]);
 
   const bundle = (await app.inject({ url: prefix + '/export/portable' })).json();
+  const futureBundle = { ...bundle, outcomes: bundle.outcomes.map((o: object) => ({ ...o, observeOn: future })) };
+  const invalidCopy = await app.inject({ method: 'POST', url: '/api/projects/import-portable',
+    payload: { bundle: futureBundle, newSlug: 'premature-report' } });
+  assert.equal(invalidCopy.statusCode, 400);
+  assert.equal(app.db.prepare("SELECT id FROM projects WHERE slug='premature-report'").get(), undefined);
+  const plannedBundle = { ...futureBundle, outcomes: futureBundle.outcomes.map((o: object) => ({
+    ...o, actual: null, evidenceUrl: null, decision: null,
+  })) };
+  const plannedCopy = await create('/api/projects/import-portable', { bundle: plannedBundle, newSlug: 'planned-receipts' });
+  const [plannedReq] = (await app.inject({ url: '/api/projects/' + plannedCopy.projectId + '/requirements' })).json().requirements;
+  const planned = (await app.inject({ url: '/api/projects/' + plannedCopy.projectId + '/requirements/' + plannedReq.id + '/outcome' })).json().outcome;
+  assert.equal(planned.expectation, plan.expectation);
+  assert.equal(planned.observeOn, future);
+  assert.equal(planned.actual, null);
   const imported = await create('/api/projects/import-portable', { bundle, newSlug: 'receipt-copy' });
   const copied = (await app.inject({ url: '/api/projects/' + imported.projectId + '/requirements' })).json().requirements[0];
   const copiedUrl = '/api/projects/' + imported.projectId + '/requirements/' + copied.id + '/outcome';

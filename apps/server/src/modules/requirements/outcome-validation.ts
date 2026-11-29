@@ -21,9 +21,9 @@ export function validResult(actual: unknown, evidence: unknown, decision: unknow
   }
 }
 
-export function validImportedOutcome(raw: unknown): raw is Omit<RequirementOutcome, 'revision'> {
+export function validImportedOutcome(raw: unknown, today: string): raw is Omit<RequirementOutcome, 'revision'> {
   if (!raw || typeof raw !== 'object') return false;
   const row = raw as Partial<RequirementOutcome>;
   return validExpectation(row.expectation) && validDate(row.observeOn) &&
-    ((row.actual === null && row.decision === null && row.evidenceUrl === null) || validResult(row.actual, row.evidenceUrl, row.decision));
+    ((row.actual === null && row.decision === null && row.evidenceUrl === null) || (row.observeOn <= today && validResult(row.actual, row.evidenceUrl, row.decision)));
 }
