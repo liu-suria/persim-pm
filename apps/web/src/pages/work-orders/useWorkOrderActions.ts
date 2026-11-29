@@ -1,3 +1,4 @@
+import { RESEARCH_DECISION_LABELS, WORK_ORDER_DELIVERY_LABELS, type WorkOrderDeliveryReport, type WorkOrderScopeRecord } from '@persim/shared';
 import { confirmMessage, promptAction } from '../../components/ui/feedback';
 import { ApiError } from '../../lib/api-types';
 import { useLayoutEffect, useRef, type FormEvent } from 'react';
@@ -58,7 +59,12 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
         );
         if (item.resourceWarning) lines.push(`    ⚠ ${item.resourceWarning}`);
       }
-      if (!scope.targets.length) lines.push('  本单没有关联交付物');
+      if (scope.deliveryReport) {
+        if (scope.deliveryKind) lines.push(WORK_ORDER_DELIVERY_LABELS[scope.deliveryKind]);
+        if (scope.deliveryReport.decision) lines.push('建议决定 · ' + RESEARCH_DECISION_LABELS[scope.deliveryReport.decision]);
+        lines.push(scope.deliveryReport.content, '证据来源 · ' + scope.deliveryReport.evidence);
+        if (scope.deliveryReport.counterEvidence) lines.push('反例或局限 · ' + scope.deliveryReport.counterEvidence);
+      } else if (!scope.targets.length) lines.push('  本单没有关联交付物');
     }
     return (await confirmMessage(['确认验收以下工单及交付物？', ...lines].join('\n'))) ? revisions : null;
   }
@@ -464,23 +470,25 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     await fetchWorkOrderBrief(selectedOrder.id);
   };
 
-  const handleRunStageAction = async (action: StageActionType, taskId?: string) => {
-    if (!selectedOrder) return;
+  const handleRunStageAction = async (action: StageActionType, taskId?: string,
+    details: { scope?: Partial<WorkOrderScopeRecord>; deliveryReport?: WorkOrderDeliveryReport } = {}) => {
+    if (!selectedOrder) return false;
     const busyKey = taskId ? `${action}:${taskId}` : action;
     setStageActionBusy(busyKey);
     try {
       const updated = await api.runWorkOrderStageAction(selectedOrder.id, {
         action,
         ...(taskId ? { taskId } : {}),
+        ...details,
       });
       setWorkOrders((prev) => prev.map((w) => (w.id === updated.id ? { ...w, ...updated } : w)));
       setBriefData(null);
       void loadComments();
       onProjectStatsChanged();
       if (action === 'confirm_scope' || action === 'authorize_delivery') {
-        onNotify('已确认本阶段范围与业务规则，进入「② 制作完善（原型与唯一 PRD）」阶段', 'success');
+        onNotify('范围和交付物已确认，可以开始执行', 'success');
       } else if (action === 'submit_review') {
-        onNotify('已将全部基线任务标记完成并进入「③ 确认交付」阶段', 'success');
+        onNotify('交付物已提交，等待负责人验收', 'success');
       } else if (action === 'toggle_task') {
         const toggledTask = updated.pipeline?.tasks.find((t) => t.id === taskId);
         if (toggledTask) {
@@ -493,8 +501,10 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
           onNotify(`基线任务「${toggledTask.name}」已切换为：${stLabel}`, 'info');
         }
       }
+      return true;
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '更新工作流阶段失败', 'error');
+      return false;
     } finally {
       setStageActionBusy(null);
     }

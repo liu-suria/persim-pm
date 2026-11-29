@@ -1,0 +1,35 @@
+import { test, expect } from '@playwright/test';
+
+test('a goal-only investigation can be accepted with evidence and a decision to stop', async ({ page }) => {
+  await page.goto('/?project=persim-demo&tab=work-orders');
+  await page.getByRole('button', { name: '新建协作工单' }).first().click();
+  await page.getByPlaceholder(/客户扫码提交售后工单/).fill('查清门店为什么漏单');
+  await expect(page.getByText('研究结论', { exact: true })).toBeVisible();
+  const created = page.waitForResponse(r => r.request().method() === 'POST' && /\/api\/projects\/[^/]+\/work-orders$/.test(r.url()));
+  await page.getByRole('button', { name: /创建协作工单并生成/ }).click();
+  const order = (await (await created).json()).workOrder;
+  expect(order.requirementId).toBeFalsy();
+  await page.getByRole('button', { name: '进入协作工单详情' }).click();
+  await expect(page.getByRole('heading', { name: '研究结论' })).toBeVisible();
+  await expect(page.getByText('原型页面产物', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: /确认交付范围/ }).first().click();
+  const scope = page.getByRole('dialog', { name: '确认本单交付范围' });
+  await expect(scope.getByLabel('交付物', { exact: true })).toHaveValue('research');
+  await scope.getByLabel(/验收条件/).fill('说明漏单原因及反例，并附记录编号。');
+  await scope.getByRole('button', { name: '确认并开始执行' }).click();
+  await expect(scope).toHaveCount(0);
+  await page.getByLabel('交付正文', { exact: true }).fill('核过六次漏单，均发生在交班时。');
+  await page.getByLabel('证据来源', { exact: true }).fill('门店交接记录 A01 至 A06');
+  await page.getByLabel('反例或局限', { exact: true }).fill('样本仅来自一家门店，周末尚未观察。');
+  await page.getByLabel('建议决定', { exact: true }).selectOption('stop');
+  await page.getByRole('button', { name: '提交交付物', exact: true }).click();
+  await page.getByRole('button', { name: '通过验收', exact: true }).click();
+  const confirmation = page.getByRole('alertdialog');
+  await expect(confirmation).toContainText('门店交接记录 A01 至 A06');
+  await expect(confirmation).toContainText('建议决定 · 停止');
+  await confirmation.getByRole('button').last().click();
+  await expect(page.getByRole('button', { name: '重新打开' })).toBeVisible();
+  await page.goto('/?project=persim-demo&tab=work-orders&wo=' + order.id);
+  await expect(page.getByText('核过六次漏单，均发生在交班时。', { exact: true })).toBeVisible();
+  await expect(page.getByText('停止', { exact: true })).toBeVisible();
+});

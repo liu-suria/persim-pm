@@ -4,11 +4,13 @@ export const WORK_ORDER_DELIVERY_LABELS = {
 
 export type WorkOrderDeliveryKind = keyof typeof WORK_ORDER_DELIVERY_LABELS;
 
+export const RESEARCH_DECISION_LABELS = { continue: '继续', pause: '暂缓', stop: '停止' } as const;
+
 export interface WorkOrderDeliveryReport {
   content: string;
   evidence: string;
   counterEvidence?: string;
-  decision?: 'continue' | 'pause' | 'stop';
+  decision?: keyof typeof RESEARCH_DECISION_LABELS;
 }
 
 export function proposeWorkOrderDelivery(goal: string, workflowType = ''): WorkOrderDeliveryKind {

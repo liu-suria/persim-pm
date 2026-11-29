@@ -1,4 +1,4 @@
-import { plainTextPreview } from '@persim/shared';
+import { plainTextPreview, WORK_ORDER_DELIVERY_LABELS } from '@persim/shared';
 import {
   ArrowLeft,
   BookOpen,
@@ -37,7 +37,8 @@ import {
 import { WorkOrderGovernanceStrip } from '../../components/ai-governance/WorkOrderGovernanceStrip';
 import { WorkOrderAnnotationsCard } from './WorkOrderAnnotationsCard';
 import { WorkOrderAttachmentsCard } from './WorkOrderAttachmentsCard';
-import { WorkOrderPipelineBar } from './WorkOrderPipelineBar';
+import { WorkOrderPipelineBar, type StageActionType } from './WorkOrderPipelineBar';
+import { WorkOrderReport, WorkOrderScopeDialog } from './WorkOrderDelivery';
 import type { WorkOrdersController } from './useWorkOrders';
 import { Button } from '../../components/ui/Button';
 
@@ -119,6 +120,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
     handleConvertAnnotationsToWorkOrder,
   } = ws;
   const [moreOpen, setMoreOpen] = useState(false);
+  const [scopeEditorFor, setScopeEditorFor] = useState<string | null>(null);
   const [lowerTab, setLowerTab] = useState<'annotations' | 'comments' | 'prd'>('comments');
   const lastOrderIdRef = useRef<string | null>(null);
   const moreRef = useRef<HTMLDivElement>(null);
@@ -179,6 +181,12 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
     cls: 'bg-stone-100 text-stone-700',
   };
   const pipeline = getOrderPipeline(selectedOrder);
+  const deliveryKind = pipeline.deliveryKind ?? 'product';
+  const standalone = deliveryKind !== 'product';
+  const runStage = (action: StageActionType, taskId?: string) => {
+    if (action === 'confirm_scope' || action === 'authorize_delivery') setScopeEditorFor(selectedOrder.id);
+    else void handleRunStageAction(action, taskId);
+  };
   const laneKey = selectedOrder.workflowType ?? pipeline.lane ?? 'product';
   const laneBadge = LANE_META[laneKey] ?? LANE_META.product;
   const canRescope =
@@ -235,7 +243,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
               <span
                 className={`text-[10px] font-medium px-2 py-0.5 rounded-md border shrink-0 ${laneBadge.cls}`}
               >
-                {laneBadge.label}
+                {standalone ? WORK_ORDER_DELIVERY_LABELS[deliveryKind] : laneBadge.label}
               </span>
             </div>
           </div>
@@ -271,7 +279,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
               </button>
             </div>
 
-            {allowed.includes('submit') ? (
+            {standalone ? (allowed.includes('submit') && <Button variant="primary" type="submit" form="work-order-delivery-report" icon={Send} loading={stageActionBusy === 'submit_review'}>提交验收</Button>) : allowed.includes('submit') ? (
               <Button variant="primary" icon={Send} loading={statusBusy} disabled={statusBusy} onClick={() => void handleSubmitForReview()}>
                 <span>提交验收</span>
               </Button>
@@ -288,7 +296,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                 loading={acceptBusy}
                 disabled={acceptBusy}
                 onClick={() => void handleAcceptWorkOrder()}
-                title={autoConfirmOnAccept ? '验收通过并把目标需求与原型定稿' : '仅将协作工单标记为已验收'}
+                title={standalone ? '核对交付正文及证据后验收' : autoConfirmOnAccept ? '验收通过并把目标需求与原型定稿' : '仅将协作工单标记为已验收'}
               >
                 <span>通过验收</span>
               </Button>
@@ -404,7 +412,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
           order={selectedOrder}
           requirements={requirements}
           stageActionBusy={stageActionBusy}
-          onRunStageAction={(action, taskId) => void handleRunStageAction(action, taskId)}
+          onRunStageAction={runStage}
           compact
           onOpenRequirement={onOpenRequirementWorkspace}
         />
@@ -427,13 +435,16 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
         onNotify={onNotify}
       />
 
-      {/* 3A Deliverable-First Cockpit Workspace */}
+      {scopeEditorFor === selectedOrder.id && <WorkOrderScopeDialog kind={deliveryKind} fixed={['quick_fix', 'project_tidy'].includes(pipeline.lane)}
+        scope={scope} busy={stageActionBusy !== null} onClose={() => setScopeEditorFor(null)}
+        onConfirm={changes => handleRunStageAction('confirm_scope', undefined, { scope: changes })} />}
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-[1360px] mx-auto p-4 sm:p-5 space-y-4">
           {/* First-Fold Bento: Left 65% Deliverables Stage + Right 35% Scope Reference */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            {/* Left 8 cols: Generated Prototype Pages Main Stage */}
-            <div className="lg:col-span-8 rounded-2xl border border-stone-200 bg-white p-4 sm:p-5 space-y-3.5">
+            {standalone ? <WorkOrderReport key={selectedOrder.id + deliveryKind + (pipeline.deliveryReport?.content ?? '')}
+              kind={deliveryKind} report={pipeline.deliveryReport} editable={pipeline.scopeConfirmed && !isFinal && !isReviewable}
+              busy={stageActionBusy !== null} onSubmit={deliveryReport => handleRunStageAction('submit_review', undefined, { deliveryReport })} /> : <div className="lg:col-span-8 rounded-2xl border border-stone-200 bg-white p-4 sm:p-5 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-bold text-stone-900 flex items-center gap-1.5">
@@ -483,7 +494,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                         icon={Check}
                         loading={stageActionBusy === 'confirm_scope'}
                         disabled={stageActionBusy !== null}
-                        onClick={() => void handleRunStageAction('confirm_scope')}
+                        onClick={() => runStage('confirm_scope')}
                       >
                         <span>确认范围并进入制作</span>
                       </Button>
@@ -574,7 +585,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                   })}
                 </div>
               )}
-            </div>
+            </div>}
 
             {/* Right 4 cols: Scope & Context Reference Card */}
             <div className="lg:col-span-4 rounded-2xl border border-stone-200 bg-white p-4 space-y-3">
@@ -656,6 +667,10 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                       <span className="text-stone-700">{scope.deliverables.join('、')}</span>
                     </div>
                   )}
+                  {scope.acceptance && scope.acceptance.length > 0 && <div>
+                    <span className="font-semibold text-stone-600">验收条件</span>
+                    <ul className="list-inside list-disc">{scope.acceptance.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                  </div>}
                   {scope.openQuestions && scope.openQuestions.length > 0 && (
                     <div className="rounded-lg bg-amber-50 border border-amber-200 p-2 space-y-1 mt-1">
                       <div className="font-semibold text-amber-900 text-[11px]">待确认问题：</div>
@@ -765,7 +780,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                   </span>
                 </button>
 
-                <button
+                {!standalone && <button
                   type="button"
                   onClick={() => setLowerTab('prd')}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition ${
@@ -787,10 +802,10 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                       已同步
                     </span>
                   )}
-                </button>
+                </button>}
               </div>
 
-              {selectedOrder.status !== 'accepted' && (
+              {!standalone && selectedOrder.status !== 'accepted' && (
                 <label className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-medium text-stone-500 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -959,7 +974,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
               </div>
             )}
 
-            {lowerTab === 'prd' && (
+            {!standalone && lowerTab === 'prd' && (
               <div>
                 <div className="px-5 py-3 border-b border-stone-100 bg-canvas/40 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">

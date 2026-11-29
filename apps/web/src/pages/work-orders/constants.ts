@@ -119,6 +119,7 @@ export function getOrderPipeline(order: WorkOrderItem): WorkOrderPipeline {
   const doneAll = ['submitted', 'awaiting_review', 'accepted', 'resolved', 'closed'].includes(order.status);
   const isRework = order.status === 'rework';
   return {
+    deliveryKind: 'product',
     lane: 'product',
     phase: doneAll ? 'review' : isRework ? 'delivery' : 'discovery',
     scopeConfirmed: doneAll || isRework,

@@ -6,6 +6,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterCommit, runTransaction } from '../../db/connection.js';
 import { dispatchOutboundWebhookEvent } from '../system/webhooks-and-updates.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { RESEARCH_DECISION_LABELS } from '@persim/shared';
 import type { WorkOrderDeliveryKind, WorkOrderDeliveryReport, AcceptanceReceiptItem, HumanDeliveryCard, SubmissionReceipt, WorkOrderAction } from '@persim/shared';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { logAudit } from '../../utils/crypto.js';
@@ -162,7 +163,7 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
 
   const effectiveSummary = report
     ? [summary, report.content, '证据：' + report.evidence, report.counterEvidence && '反例或局限：' + report.counterEvidence,
-      report.decision && '判断：' + ({ continue: '继续', pause: '暂缓', stop: '停止' } as const)[report.decision]].filter(Boolean).join('\n')
+      report.decision && '判断：' + RESEARCH_DECISION_LABELS[report.decision]].filter(Boolean).join('\n')
     : summary ||
     (humanCard
       ? `用户可见变化：${humanCard.visibleChanges}｜连带核对：${humanCard.alignedSiblings}${

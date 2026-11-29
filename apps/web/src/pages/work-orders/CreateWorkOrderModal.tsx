@@ -25,7 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { WorkOrderRulePreview } from './WorkOrderRulePreview';
-import { resolveTaskRuleScene } from '@persim/shared';
+import { deliveryRuleScene, proposeWorkOrderDelivery, resolveTaskRuleScene, WORK_ORDER_DELIVERY_LABELS } from '@persim/shared';
 import type { EndpointItem, PageItem, RequirementItem } from '@persim/shared';
 import { api, type WorkOrderAttachmentItem, type WorkOrderItem } from '../../lib/api';
 import { deriveWorkOrderTitle } from './constants';
@@ -122,6 +122,11 @@ export function CreateWorkOrderModal({
   const [goal, setGoal] = useState('');
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<'p0' | 'p1' | 'p2'>('p1');
+
+  const workflowType = scene === 'new' ? 'product' : scene === 'existing'
+    ? (existingMode === 'quick_fix' ? 'quick_fix' : 'iteration') : 'project_tidy';
+  const deliveryKind = proposeWorkOrderDelivery(goal.trim() || title.trim() || newReqTitle.trim(), workflowType);
+  const createRequirement = scene === 'new' && deliveryKind === 'product';
 
   // Step 2: created work order & relay prompt
   const [createdOrder, setCreatedOrder] = useState<WorkOrderItem | null>(null);
@@ -369,22 +374,13 @@ export function CreateWorkOrderModal({
     const computedTitle =
       title.trim() ||
       (scene === 'new'
-        ? `新需求：${derivedReqTitle}`.slice(0, 56)
+        ? (createRequirement ? `新需求：${derivedReqTitle}` : derivedReqTitle).slice(0, 56)
         : scene === 'existing' && selectedReq
           ? `${selectedReq.code} ${existingMode === 'quick_fix' ? '极速修补' : '需求重构'}：${deriveWorkOrderTitle(rawGoal, '') || selectedReq.title}`.slice(0, 56)
           : `项目整理：${tidyScopeLabels.slice(0, 2).join('与') || deriveWorkOrderTitle(rawGoal, '项目资料与关联梳理')}`.slice(0, 56));
 
-    const workflowType =
-      scene === 'new'
-        ? 'product'
-        : scene === 'existing'
-          ? existingMode === 'quick_fix'
-            ? 'quick_fix'
-            : 'iteration'
-          : 'project_tidy';
-
     const requirementMode: 'new' | 'existing' | 'none' =
-      scene === 'new' ? 'new' : scene === 'existing' ? 'existing' : 'none';
+      createRequirement ? 'new' : scene === 'existing' ? 'existing' : 'none';
 
     const attachmentBlock =
       attachments.length > 0
@@ -429,7 +425,7 @@ export function CreateWorkOrderModal({
         linkedPageIds,
         attachmentIds: attachments.map((a) => a.id),
         newRequirement:
-          scene === 'new'
+          createRequirement
             ? {
                 title: derivedReqTitle,
                 endpointId: selectedEndpointIds[0] ?? null,
@@ -515,14 +511,14 @@ export function CreateWorkOrderModal({
                 工单归属
                 <select value={scene} onChange={event => setScene(event.target.value as CollabScene)}
                   className="rounded-lg border border-line bg-white px-2 py-1.5">
-                  <option value="new">新需求</option>
+                  <option value="new">{createRequirement || scene !== 'new' ? '新需求' : '独立工单'}</option>
                   <option value="existing">已有需求</option>
                   <option value="project_tidy">项目资料整理</option>
                 </select>
               </label>
 
               {/* 2. Target Requirement Details */}
-              {scene === 'new' && (
+              {createRequirement && (
                 <div className="rounded-xl border border-stone-200 bg-canvas/60 p-3.5 space-y-3">
                   <div>
                     <label className="block text-xs font-semibold text-stone-800 mb-1">
@@ -1038,9 +1034,10 @@ export function CreateWorkOrderModal({
                 </div>
               )}
 
-              <div className="rounded-xl border border-line p-3">
+              <div className="space-y-1.5 rounded-xl border border-line p-3">
+                {goal.trim() && <p className="text-xs">预计交付物 · <strong>{WORK_ORDER_DELIVERY_LABELS[deliveryKind]}</strong></p>}
                 <WorkOrderRulePreview projectId={projectId}
-                  scene={resolveTaskRuleScene(scene === 'existing' ? existingMode : scene, null, null, goal || title)} />
+                  scene={deliveryRuleScene(deliveryKind) ?? resolveTaskRuleScene(workflowType, null, null, goal || title)} />
               </div>
               {/* 6. Optional Title & Priority (NO Execution Agent field) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

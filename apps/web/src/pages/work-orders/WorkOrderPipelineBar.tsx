@@ -49,7 +49,7 @@ export function WorkOrderPipelineBar({
     {
       id: 'discovery' as const,
       step: '① 明确目标',
-      desc: '需求澄清 · 页面矩阵 · 业务规则',
+      desc: discoveryTasks.map(task => task.name).join(' · '),
       done: discoveryDone,
       total: discoveryTasks.length,
       state:
@@ -62,7 +62,7 @@ export function WorkOrderPipelineBar({
     {
       id: 'delivery' as const,
       step: '② 制作完善',
-      desc: '原型页面制作 · 唯一 PRD 同步 · 一致性自检',
+      desc: deliveryTasks.map(task => task.name).join(' · '),
       done: deliveryDone,
       total: deliveryTasks.length,
       state:
@@ -75,7 +75,7 @@ export function WorkOrderPipelineBar({
     {
       id: 'review' as const,
       step: '③ 确认交付',
-      desc: '原型画布打点核验 · 负责人验收归档',
+      desc: '负责人核对交付物与验收条件',
       done: order.status === 'accepted' ? 1 : 0,
       total: 1,
       state:
@@ -139,7 +139,7 @@ export function WorkOrderPipelineBar({
                 disabled={stageActionBusy !== null}
                 onClick={() => onRunStageAction('confirm_scope')}
               >
-                <span>确认范围并进入制作 →</span>
+                <span>确认交付范围 →</span>
               </Button>
             )}
           </div>
@@ -155,7 +155,7 @@ export function WorkOrderPipelineBar({
                 目标需求：<span className="font-mono font-semibold">{linkedReq.code}</span>
               </button>
             ) : (
-              <span className="text-amber-700 font-medium">未绑定需求</span>
+              pipeline.deliveryKind && pipeline.deliveryKind !== 'product' ? null : <span className="text-amber-700 font-medium">未绑定需求</span>
             )}
             <span className="text-stone-400 uppercase">优先级 {order.priority}</span>
             {typeof order.reworkCount === 'number' && order.reworkCount > 0 && (

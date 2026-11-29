@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { usePagedList } from '../../components/ui/usePagedList';
-import { plainTextPreview } from '@persim/shared';
+import { plainTextPreview, WORK_ORDER_DELIVERY_LABELS } from '@persim/shared';
 import { CountBadge, PageContainer, PageHeader } from '../../components/ui/PageLayout';
 import {
   CheckCircle2,
@@ -177,7 +177,7 @@ export function WorkOrderListView({
             icon={MessageSquareCode}
             title="协作工单"
             badge={<CountBadge>{workOrders.length}</CountBadge>}
-            description="向 AI 派发页面生成、需求迭代或画布评论修订任务，按返工 / 验收闭环跟踪。"
+            description="按目标派发工单，跟踪交付物、返工和验收。"
             actions={
             <Button variant="primary" icon={Plus} className="shrink-0" onClick={onOpenCreate}>
               <span>新建协作工单</span>
@@ -332,6 +332,7 @@ export function WorkOrderListView({
                 const totalCount = pipeline.tasks.length;
                 const laneKey = order.workflowType ?? pipeline.lane ?? 'product';
                 const laneBadge = LANE_META[laneKey] ?? LANE_META.product;
+                const standalone = pipeline.deliveryKind && pipeline.deliveryKind !== 'product';
                 const phaseLabel =
                   pipeline.phase === 'discovery'
                     ? '① 明确目标'
@@ -435,7 +436,7 @@ export function WorkOrderListView({
                           <span
                             className={`text-[10px] font-medium px-2 py-0.5 rounded-md border shrink-0 ${laneBadge.cls}`}
                           >
-                            {laneBadge.label}
+                            {standalone ? WORK_ORDER_DELIVERY_LABELS[pipeline.deliveryKind] : laneBadge.label}
                           </span>
                         </div>
 
@@ -457,10 +458,10 @@ export function WorkOrderListView({
                             </span>
                           )}
 
-                          <span className="inline-flex items-center gap-1 text-stone-500" title="关联原型页面数">
+                          {!standalone && <span className="inline-flex items-center gap-1 text-stone-500" title="关联原型页面数">
                             <Layers className="w-3.5 h-3.5 text-stone-400" />
                             <span>{pageCount} 页</span>
-                          </span>
+                          </span>}
 
                           <span
                             className={`inline-flex items-center gap-1 font-medium ${

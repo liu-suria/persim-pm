@@ -1,4 +1,4 @@
-import type { UnconfirmedReleaseItem } from '@persim/shared';
+import type { WorkOrderDeliveryKind, WorkOrderDeliveryReport, UnconfirmedReleaseItem } from '@persim/shared';
 import {
   normalizeAnnotation,
   normalizeContract,
@@ -397,6 +397,8 @@ export const workOrdersCollabApi = {
   async workOrderAcceptanceScope(id: string) {
     return requestJson<{
       revision: string;
+      deliveryKind?: WorkOrderDeliveryKind;
+      deliveryReport?: WorkOrderDeliveryReport;
       targets: Array<import('@persim/shared').AcceptanceDecision & {
         id: string;
         draftRevision: string | null;
@@ -459,6 +461,7 @@ export const workOrdersCollabApi = {
       summary?: string;
       evidence?: string;
       scope?: Partial<WorkOrderScope>;
+      deliveryReport?: WorkOrderDeliveryReport;
       note?: string;
       actor?: string;
     }
