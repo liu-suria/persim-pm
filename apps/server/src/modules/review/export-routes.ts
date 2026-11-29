@@ -40,6 +40,11 @@ export function registerReviewExportRoutes(app: FastifyInstance, requireAuth: bo
     }
     const catalog = snapshot?.manifest.catalog;
     const actorInfo = resolveReviewActor(app.db, request, projectId, catalog);
+    const guest = verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId);
+    if ((!actorInfo.isMemberOrWorkbench && guest) || (actorInfo.memberSession &&
+        (!actorInfo.memberPermissions?.canViewPrd || !actorInfo.memberPermissions.canDownloadPrd))) {
+      return reply.code(403).send({ error: '该账号没有导出 PRD 交付包的权限' });
+    }
     const allowedReqIds = actorInfo.allowedRequirementIds;
 
     // A reviewer asking for a requirement outside their scope is refused rather than given an empty pack.
@@ -60,7 +65,8 @@ export function registerReviewExportRoutes(app: FastifyInstance, requireAuth: bo
       }
       requirements = rawReqs;
     }
-    const html = buildSpecPackHtml(app.db, project, { requirementId, snapshot, allowedReqIds, requirements });
+    const html = buildSpecPackHtml(app.db, project, { requirementId, snapshot, allowedReqIds, requirements,
+      includeContracts: !actorInfo.memberSession || actorInfo.rolePermissions.canViewContracts });
     reply.type('text/html; charset=utf-8');
     if (request.query.download === '1') {
       const safeSlug = String(project.slug || projectId).replace(/[^a-zA-Z0-9_-]/g, '-');

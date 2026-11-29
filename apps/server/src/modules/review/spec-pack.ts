@@ -23,6 +23,7 @@ function acceptanceHtml(db: DatabaseSync, snapshot: ReviewSnapshot | undefined, 
 }
 
 export interface SpecPackOptions {
+  includeContracts?: boolean;
   /** Requirement id or code; limits the pack to that requirement, its pages and its contracts. */
   requirementId?: string;
   /** Active review snapshot: frozen requirements, pages, endpoints and PRDs are read from it. */
@@ -89,7 +90,7 @@ export function buildSpecPackHtml(
         return true;
       });
 
-      const allContracts = reqFilter && !scopedReqId
+      const allContracts = options.includeContracts === false || (reqFilter && !scopedReqId)
         ? []
         : scopedReqId
         ? (db

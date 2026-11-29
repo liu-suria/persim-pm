@@ -121,10 +121,25 @@ test('combined workbench and review sessions cannot read or edit hidden outcomes
   const login = await app.inject({ method: 'POST', url: base + '/review-login', payload: { username: 'partial', password } });
   const pair = String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)?.[0];
   assert.ok(pair, login.body);
+  await post(base + '/requirements/' + hidden + '/acceptance-items', { title:'受限验收条目' });
+  await post(base + '/requirements/' + visible + '/acceptance-items', { title:'获准验收条目' });
   confirmReleaseFixture(app, project);
   const active = (await post(base + '/snapshots', {versionLabel:'公开版', activate:true})).snapshot;
   const headers = { cookie: cookie + '; ' + pair };
-  const exportUrl = base + '/export/spec-pack?requirementId=' + hidden;
+  const allPack = base + '/export/spec-pack';
+  app.db.prepare("UPDATE project_members SET can_download_prd=0 WHERE project_id=? AND username='partial'").run(project);
+  assert.equal((await app.inject({ url:allPack, headers })).statusCode, 403);
+  app.db.prepare("UPDATE project_members SET can_view_prd=1,can_download_prd=1 WHERE project_id=? AND username='partial'").run(project);
+  app.db.prepare(`INSERT INTO api_contracts(id,project_id,requirement_id,title,spec_text,created_at,updated_at)
+    VALUES ('published-spec',?,?,'已发布契约','接口定义试点正文','now','now')`).run(project,visible);
+  app.db.prepare("UPDATE project_members SET role='customer' WHERE project_id=? AND username='partial'").run(project);
+  const authorized = await app.inject({ url:allPack, headers });
+  assert.equal(authorized.statusCode, 200, authorized.body);
+  assert.match(authorized.body, /获准验收条目/);
+  assert.doesNotMatch(authorized.body, /受限验收条目|接口定义试点正文/);
+  app.db.prepare("UPDATE project_members SET role='pm' WHERE project_id=? AND username='partial'").run(project);
+  assert.match((await app.inject({ url:allPack, headers })).body, /接口定义试点正文/);
+  const exportUrl = allPack + '?requirementId=' + hidden;
   assert.equal((await app.inject({ url:exportUrl, headers })).statusCode, 403);
   assert.equal((await app.inject({ url:exportUrl + '&archivedSnapshot=' + active.id, headers })).statusCode, 403);
   const endpoint = (id: string) => base + '/requirements/' + id + '/outcome';
