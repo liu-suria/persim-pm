@@ -374,6 +374,8 @@
   "POST /api/work-orders/:id/decisions -> work-order-decision-write [admin,pm]",
   "GET /api/work-orders/:id/executions -> work-order-execution-read",
   "POST /api/work-orders/:id/executions -> work-order-execution-write [admin,pm]",
+  "GET /api/work-orders/:id/proposals -> work-order-proposals [admin,pm]",
+  "POST /api/work-orders/:id/proposals -> work-order-proposals [admin,pm]",
   "POST /api/work-orders/:id/reopen -> work-order-return-reopen [admin,pm]",
   "POST /api/work-orders/:id/rescope -> workbench-write [admin,pm]",
   "POST /api/work-orders/:id/rework-with-annotations -> work-order-return-reopen [admin,pm]",

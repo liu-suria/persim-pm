@@ -155,7 +155,8 @@ export function askDecision(
   args: Record<string, unknown>,
   actor: string,
   access: AgentContentScope,
-  offlineId?: string
+  offlineId?: string,
+  proposalInviteId?: string
 ) {
   activeOrder(wo);
   const taskId = textValue(args.taskId, 100, true);
@@ -170,9 +171,10 @@ export function askDecision(
   const blocking = args.scopeQuestion === true || args.blocking !== false;
   const duplicate = db
     .prepare(
-      "SELECT id FROM work_order_decisions WHERE source_order_id=? AND task_id=? AND question=? AND answered_at='' AND asked_by=?"
+      `SELECT d.id FROM work_order_decisions d LEFT JOIN proposal_questions p ON p.decision_id=d.id
+       WHERE d.source_order_id=? AND d.task_id=? AND d.question=? AND d.answered_at='' AND d.asked_by=? AND p.invite_id IS ?`
     )
-    .get(wo.id, taskId, question, actor);
+    .get(wo.id, taskId, question, actor, proposalInviteId ?? null);
   if (!offlineId && duplicate) {
     const prior = requireDecision(db, String(duplicate.id), wo.project_id, access);
     if (

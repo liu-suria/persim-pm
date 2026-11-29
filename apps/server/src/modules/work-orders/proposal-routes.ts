@@ -5,7 +5,7 @@ import { requestOrigin } from '../../utils/request-origin.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { assertOrderAccess, commandTransaction, CommandError, orderAccess, readOrder } from './work-order-commands.js';
-import { addProposalInvite, clarifyProposalRound, openProposalRound, previewProposalInvite, proposalWorkspace,
+import { addProposalInvite, clarifyProposalRound, closeProposalRound, openProposalRound, previewProposalInvite, proposalWorkspace,
   rotateProposalInvite, submitProposal, type ProposalContext } from './proposal-rounds.js';
 import { analyzeProposals, getProposalReview, saveProposalReview, signProposalReview } from './proposal-review.js';
 
@@ -23,7 +23,7 @@ function ownerContext(app: FastifyInstance, request: FastifyRequest, orderId: st
     access.projectScope = getWorkbenchProjectScope(db, user) ?? undefined;
   }
   assertOrderAccess(db, wo, access);
-  return { db, wo, access, actor: workbenchActor(request) };
+  return { db, wo, access, actor: workbenchActor(request), origin: requestOrigin(request) };
 }
 
 export function registerProposalRoutes(app: FastifyInstance) {
@@ -52,6 +52,7 @@ export function registerProposalRoutes(app: FastifyInstance) {
         case 'renew_invite': return rotateProposalInvite(ctx, body);
         case 'preview_invite': return previewProposalInvite(ctx, body);
         case 'submit': return submitProposal(ctx, body);
+        case 'close': return {id:closeProposalRound(ctx, body).id};
         case 'clarify': return clarifyProposalRound(ctx, body);
         case 'review': return saveProposalReview(ctx, body.roundId, body);
         case 'sign': return signProposalReview(ctx, body.roundId, body, requestOrigin(request));

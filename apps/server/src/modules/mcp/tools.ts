@@ -8,26 +8,26 @@ export const PRODUCT_TOOLS = [
   ...PROPOSAL_TOOLS,
   {
     name: 'get_work_order_relay',
-    description: 'Call first. Read executionInstruction for the live next step, ownerDecisions for in-chat answers, and criterionReview for outstanding evidence. Includes PRD/pages, annotations, rules and design context.',
+    description: 'Call first for executionInstruction, ownerDecisions, criterionReview and scoped design context.',
     inputSchema: {
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
         taskId: { type: 'string' },
-        agent: { type: 'string', description: 'Optional assigned Agent name for this handoff. Use when the connector label differs from the delegated name. Active work remains bound to its claiming credential.' }
+        agent: { type: 'string', description: 'Delegated name if different from the connector label. Claims bind to credentials.' }
       },
       required: ['workOrderId']
     }
   },
   {
     name: 'record_work_order_conversation',
-    description: 'Record a round, ask decisionQuestion for taskId, or transcribe the owner’s exact ownerReply with questionId and a stable externalMessageId. Mark scopeQuestion on either the question or the reply if acceptance changes. The owner confirms in the workbench.',
+    description: 'Record progress, ask decisionQuestion for taskId, or transcribe exact ownerReply with questionId and stable externalMessageId. Mark scopeQuestion on a question or reply changing acceptance for owner confirmation.',
     inputSchema: {
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
         summary: { type: 'string' },
-        proposalRoundId:{type:'string'}, inviteToken:{type:'string'}, shareWithRound:{type:'boolean',description:'Explicitly share this factual question and its subsequent answer with the invited participants of this round.'},
+        proposalRoundId:{type:'string'}, inviteToken:{type:'string'}, shareWithRound:{type:'boolean',description:'Share the factual question and answer with this round.'},
         decisionQuestion:{type:'string'}, questionId:{type:'string'}, ownerReply:{type:'string'}, externalMessageId:{type:'string'},
         recommendation:{type:'string'},options:{type:'array',items:{type:'string'}},blocking:{type:'boolean'},scopeQuestion:{type:'boolean'},
         decisions: { type: 'array', items: { type: 'string' } },
@@ -40,7 +40,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'confirm_work_order_scope',
-    description: 'Record the owner’s explicit approval of the current scope and deliverables. Task completion alone is not approval.',
+    description: 'Record explicit owner approval of scope and deliverables.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -59,7 +59,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name:'execute_work_order_step',
-    description:'Claim, hand off or deliver one delegated step. Read get_work_order_relay.stepExecutions first. Use the returned attemptId on delegated draft writes. Agent and model names are self-reported.',
+    description:'Read relay.stepExecutions to claim, hand off or deliver a step. Use its attemptId for writes. Agent/model are self-reported.',
     inputSchema:{type:'object',properties:{
       workOrderId:{type:'string'},taskId:{type:'string'},action:{type:'string',enum:['claim','handoff','deliver']},
       agent:{type:'string'},model:{type:'string'},attemptId:{type:'string'},previousAttemptId:{type:'string'},
@@ -88,8 +88,8 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
-        expectedRevision: { type: ['string', 'null'], description: 'Use revision from get_working_draft; omit only on first creation.' },
+        attemptId: { type: 'string', description: 'ID from step claim.' },
+        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft revision; omit on creation.' },
         workOrderId: { type: 'string' },
         projectId: { type: 'string' },
         requirementId: { type: 'string' },
@@ -112,8 +112,8 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
-        expectedRevision: { type: ['string', 'null'], description: 'Use revision from get_working_draft; omit only on first creation.' },
+        attemptId: { type: 'string', description: 'ID from step claim.' },
+        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft revision; omit on creation.' },
         workOrderId: { type: 'string' },
         requirementId: { type: 'string' },
         pageId: { type: 'string' },
@@ -123,7 +123,7 @@ export const PRODUCT_TOOLS = [
         entryFile: { type: 'string' },
         menuPath: { type: 'string' },
         canonicalKey: { type: 'string' },
-        sourcePageId: { type: 'string', description: 'Records source lineage. Use workbench copy to inherit a bundle and allocate a family version.' },
+        sourcePageId: { type: 'string', description: 'Source lineage. Workbench copy inherits the bundle and allocates a version.' },
         isReusable: { type: 'boolean' },
         specMd: { type: 'string' },
         changeRole: { type: 'string', description: 'new|modified|context or project key' },
@@ -148,12 +148,12 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'link_requirement_context_pages',
-    description: 'Link reusable/context pages in project to a requirement (upserts requirement_page_refs).',
+    description: 'Link project context pages to a requirement.',
     inputSchema: {
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
-        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
+        attemptId: { type: 'string', description: 'ID from step claim.' },
         requirementId: { type: 'string' },
         pages: {
           type: 'array',
@@ -198,12 +198,12 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'get_work_order_brief',
-    description: 'Get the work order brief (mode="full"|"relay"). Read get_work_order_relay for the current executable step and any later decisions.',
+    description: 'Full or relay brief. get_work_order_relay gives the current step and decisions.',
     inputSchema: {
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
-        briefVersionId: { type: 'string', description: 'Immutable brief ID copied from this work order.' },
+        briefVersionId: { type: 'string', description: 'Issued brief ID for this order.' },
         mode: { type: 'string' }
       },
       required: ['workOrderId']
@@ -227,8 +227,8 @@ export const PRODUCT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
-        expectedRevision: { type: ['string', 'null'], description: 'Use revision from get_working_draft; omit only on first creation.' },
+        attemptId: { type: 'string', description: 'ID from step claim.' },
+        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft revision; omit on creation.' },
         requirementId: { type: 'string' },
         content: { type: 'string' },
         note: { type: 'string' },
@@ -239,13 +239,13 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'save_page_draft',
-    description: 'Save page HTML draft (2-slot engine), optional entries, assets, specMd. Formal releases use the complete confirmed page package. Returns `lint`.',
+    description: 'Save HTML, entries, assets and specMd to draft. Returns lint. Releases use the confirmed package.',
     inputSchema: {
       type: 'object',
       properties: {
-        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
+        attemptId: { type: 'string', description: 'ID from step claim.' },
         html: { type: 'string', description: 'Alias for content.' },
-        expectedRevision: { type: ['string', 'null'], description: 'Use revision from get_working_draft; omit only on first creation.' },
+        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft revision; omit on creation.' },
         pageId: { type: 'string' },
         content: { type: 'string' },
         entries: {
@@ -271,20 +271,20 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'submit_work_order',
-    description: 'Submit reviewed deliverables → awaiting_review. The receipt can include a historical page warning. Verify the requirement page list before submitting.',
+    description: 'Verify the requirement page list, then submit for review. Check receipt for historical page warnings.',
     inputSchema: {
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
-        briefVersionId: { type: 'string', description: 'Immutable brief ID copied from this work order.' },
-        criterionEvidence: { type:'array', description:'逐项提交原简报的验收证据。index 从 0 开始；返工查看 get_work_order_relay.criterionReview。',items:{
-          type:'object',properties:{index:{type:'integer',minimum:0},location:{type:'string'},artifactVersion:{type:'string'},explanation:{type:'string'},source:{type:'string',description:'可填本单交付对象 ID、report.content / report.evidence 等报告字段，或 external。省略则核对整个交付。'}},
+        briefVersionId: { type: 'string', description: 'Issued brief ID for this order.' },
+        criterionEvidence: { type:'array', description:'Per original criterion (zero-based); rework uses relay.criterionReview.',items:{
+          type:'object',properties:{index:{type:'integer',minimum:0},location:{type:'string'},artifactVersion:{type:'string'},explanation:{type:'string'},source:{type:'string',description:'Order output ID, report field or external. Omit for whole delivery.'}},
           required:['index','location','artifactVersion','explanation'] } },
         summary: { type: 'string' },
         deliveryReport: { type: 'object', properties: {
           content: { type: 'string' }, evidence: { type: 'string' }, counterEvidence: { type: 'string' },
           decision: { type: 'string', enum: ['continue','pause','stop'] },
-          reopenCondition: { type: 'string', maxLength: 500, description: 'Optional evidence that would justify reopening a paused investigation.' }
+          reopenCondition: { type: 'string', maxLength: 500, description: 'Evidence required to reopen investigation.' }
         }, required: ['content','evidence'] },
         visibleChanges: { type: 'string' },
         alignedSiblings: { type: 'string' },
@@ -300,14 +300,14 @@ export const PRODUCT_TOOLS = [
             }
           }
         },
-        allowPageDrop: { type: 'boolean', description: 'Set true only when intentionally removing previously confirmed pages after PM confirmation' }
+        allowPageDrop: { type: 'boolean', description: 'Requires PM approval to remove previously confirmed pages.' }
       },
       required: ['workOrderId']
     }
   },
   {
     name: 'list_page_flow_rules',
-    description: 'List page flow rules (entries, triggers, conditions, actionType, target, toastText).',
+    description: 'List page flow rules.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -320,12 +320,12 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'upsert_page_flow_rules',
-    description: 'Append same-end page rules by default. Explicit replace removes omitted rules from this page. Item IDs are batch-local parent references.',
+    description: 'Append same-end rules. Replace removes omitted rules. Parent IDs are batch-local.',
     inputSchema: {
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
-        attemptId: { type: 'string', description: 'Current delegated step execution ID.' },
+        attemptId: { type: 'string', description: 'ID from step claim.' },
         projectId: { type: 'string' },
         pageId: { type: 'string' },
         mode: { type: 'string', enum: ['replace', 'append'], default: 'append' },
@@ -376,12 +376,12 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'get_project_specs',
-    description: 'Get project specs, uiKitGuide, endpointStyleKits, active endpoints, and optional endpoint shellContract/goldenPages.',
+    description: 'Read specs, UI kits, active endpoints and optional endpoint shell/golden pages.',
     inputSchema: {
       type: 'object',
       properties: {
         projectId: { type: 'string' },
-        endpointId: { type: 'string', description: 'Optional endpoint ID to include its AppShell contract and pinned golden pages.' },
+        endpointId: { type: 'string', description: 'Include this endpoint’s shell contract and golden pages.' },
         ruleScene: { type: 'string', enum: Object.keys(TASK_RULE_SCENES), description: 'Read rules that apply to this task.' },
         ruleId: { type: 'string', description: 'Return the full text and version of this enabled project or global rule.' }
       },

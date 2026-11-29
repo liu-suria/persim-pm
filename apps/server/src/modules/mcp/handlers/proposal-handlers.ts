@@ -18,7 +18,7 @@ export function handleProposalTool(ctx: ProductToolContext, name: string, args: 
       throw new CommandError('请明确共享本轮的事实问题；更改范围须单独由负责人确认',400);
     const invitation = proposalInvitation(participant,{roundId:args.proposalRoundId,inviteToken:args.inviteToken});
     const taskId = args.taskId ?? ensureWorkOrderPipeline(db,wo).tasks.find(task=>task.phase==='discovery')?.id;
-    const questionId = askDecision(db,wo,{...args,question:args.decisionQuestion,taskId,blocking:args.blocking ?? false},auth.actor,auth);
+    const questionId = askDecision(db,wo,{...args,question:args.decisionQuestion,taskId,blocking:args.blocking ?? false},auth.actor,auth,undefined,invitation.inviteId);
     linkProposalQuestion(participant,{roundId:invitation.roundId,inviteToken:args.inviteToken,decisionId:questionId});
     return toolResult({ok:true,questionId,sharedWithRound:true});
   };

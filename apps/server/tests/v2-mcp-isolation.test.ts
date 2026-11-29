@@ -455,6 +455,8 @@ describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & D
     assert.ok(listBytes < 15 * 1024, `Expected tools/list payload < 15 KiB, got ${listBytes} bytes`);
     const tools = listRes.json().result.tools.map((t: { name: string }) => t.name);
     assert.deepEqual(tools, [
+      'get_proposal_invitation',
+      'submit_proposal',
       'get_work_order_relay',
       'record_work_order_conversation',
       'confirm_work_order_scope',
