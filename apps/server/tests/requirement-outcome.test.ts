@@ -134,4 +134,24 @@ test('combined workbench and review sessions cannot read or edit hidden outcomes
   assert.equal(app.db.prepare('SELECT 1 FROM requirement_outcomes WHERE requirement_id=?').get(hidden), undefined);
   const unrestricted = await app.inject({ url: endpoint(visible), headers: { cookie } });
   assert.equal(unrestricted.json().versions.length, 2);
+  const orderPath = base + '/work-orders';
+  const followUp = { requirementId: visible, outcomeRevision: 2, goal: '核对签收时间' };
+  const createFollowUp = (payload: typeof followUp) => app.inject({ method: 'POST', url: orderPath, headers, payload });
+  assert.equal((await createFollowUp({ ...followUp, requirementId: hidden })).statusCode, 403);
+  // Bring the previously created fixture plan to its observation date.
+  app.db.prepare('UPDATE requirement_outcomes SET observe_on=? WHERE requirement_id=?').run(unrestricted.json().today, visible);
+  const reviewed = await app.inject({ method: 'PUT', url: endpoint(visible), headers, payload: {
+    revision: 1, action: 'review', decision: 'adjust', actual: '存在缺签', evidenceUrl: 'https://example.org/check',
+  } });
+  assert.equal(reviewed.statusCode, 200, reviewed.body);
+  const created = await createFollowUp(followUp);
+  assert.equal(created.statusCode, 201, created.body);
+  const orderId = created.json().workOrder.id;
+  assert.equal((await app.inject({ url: endpoint(visible), headers })).json().followUps[0].workOrderId, orderId);
+  const expand = await app.inject({ method: 'PATCH', url: '/api/work-orders/' + orderId, headers: { cookie },
+    payload: { linkedRequirementIds: [hidden] } });
+  assert.equal(expand.statusCode, 200, expand.body);
+  assert.deepEqual((await app.inject({ url: endpoint(visible), headers })).json().followUps, []);
+  assert.equal((await createFollowUp(followUp)).statusCode, 403);
+  assert.equal((await app.inject({ url: endpoint(visible), headers: { cookie } })).json().followUps[0].workOrderId, orderId);
 });
