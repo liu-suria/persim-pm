@@ -56,7 +56,12 @@ test('assignment, claim, answer and first observed progress retain their own pro
   ).attempts[0];
   assert.equal(start.assignedAt, deferred.assignedAt);
   assert.equal(events().size, 0);
-  tool('record_work_order_conversation', { taskId: 'prd', summary: '其他人记录' }, 'other');
+  const before=app.db.prepare('SELECT pipeline_json,updated_at FROM work_orders WHERE id=?').get(wo);
+  const rejected=executeProductTool(app.db,'record_work_order_conversation',{workOrderId:wo,taskId:'prd',summary:'其他人记录'},
+    {actor:'other',credentialId:'other',source:'session',workbenchRole:'pm'},'');
+  assert.equal(rejected.isError,true);assert.equal(JSON.parse(rejected.content[0].text).status,409);
+  assert.deepEqual(app.db.prepare('SELECT pipeline_json,updated_at FROM work_orders WHERE id=?').get(wo),before);
+  tool('record_work_order_conversation',{summary:'同一凭据仍可发普通讨论'},'other');
   assert.equal(events().size, 0);
   tool('record_work_order_conversation', { taskId: 'prd', summary: '在签收规则第 2 段补了年限' });
   const first = events().get(question)!;

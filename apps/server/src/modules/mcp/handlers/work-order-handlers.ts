@@ -1,5 +1,5 @@
 import { executionActor, executionViewer } from './shared.js';
-import { recordConversationProgress } from '../../work-orders/decision-progress.js';
+import { conversationStepOwner, recordDecisionProgress } from '../../work-orders/decision-progress.js';
 import { CommandError } from '../../work-orders/work-order-pipeline.js';
 import { activeOrder, answerDecision, askDecision, assertNoPendingDecision, decisionsForOrder, requireDecision, textValue } from '../../work-orders/owner-decisions.js';
 import { handoffChanges } from '../../work-orders/handoff-changes.js';
@@ -622,6 +622,9 @@ export function handleRecordWorkOrderConversation(
   const commentId = createId('woc');
   const ts = nowIso();
   const pipeline = ensureWorkOrderPipeline(db, wo);
+  if(taskId && !pipeline.tasks.some(t=>t.id===taskId)) return toolResult({error:'工单中没有该步骤',status:400},true);
+  const ownership=taskId ? conversationStepOwner(db,wo.id,taskId,executionActor(auth).key,auth) : {ok:true,attemptId:null} as const;
+  if(!ownership.ok) return toolResult({error:'请由当前认领步骤的凭据上报进展；一般沟通请不要填写 taskId',status:409},true);
   pipeline.scope.understanding = summary;
   if (openQuestions.length > 0) {
     pipeline.scope.openQuestions = openQuestions;
@@ -629,8 +632,8 @@ export function handleRecordWorkOrderConversation(
   if (taskId) {
     const idx = pipeline.tasks.findIndex(t => t.id === taskId);
     if (idx >= 0) {
-      if (summary && summary!==pipeline.tasks[idx].summary) recordConversationProgress(db,wo,auth,executionActor(auth).key,{at:ts,taskId,kind:'conversation',
-        actor:auth.actor,source:'mcp:'+auth.source,attemptId:null,evidence:summary,referenceId:commentId});
+      if (summary && summary!==pipeline.tasks[idx].summary) recordDecisionProgress(db,wo,auth,{at:ts,taskId,kind:'conversation',
+        actor:auth.actor,source:'mcp:'+auth.source,attemptId:ownership.attemptId,evidence:summary,referenceId:commentId});
       pipeline.tasks[idx] = {
         ...pipeline.tasks[idx],
         status: pipeline.tasks[idx].status === 'pending' ? 'working' : pipeline.tasks[idx].status,
@@ -825,7 +828,7 @@ export function handleAdvanceWorkOrderTask(
   const evidence = typeof args.evidence === 'string' ? args.evidence.trim() : undefined;
 
   if ((summary || evidence) && ((summary && summary!==pipeline.tasks[idx].summary) || (evidence && evidence!==pipeline.tasks[idx].evidence)))
-    recordConversationProgress(db,wo,auth,executionActor(auth).key,{at:ts,taskId,kind:'task_report',actor:auth.actor,source:'mcp:'+auth.source,attemptId:null,evidence:[summary,evidence].filter(Boolean).join(' · ')});
+    recordDecisionProgress(db,wo,auth,{at:ts,taskId,kind:'task_report',actor:auth.actor,source:'mcp:'+auth.source,attemptId:null,evidence:[summary,evidence].filter(Boolean).join(' · ')});
   pipeline.tasks[idx] = {
     ...pipeline.tasks[idx],
     status: nextTaskStatus,

@@ -75,21 +75,15 @@ export function firstDecisionProgress(db: DatabaseSync, orderId: string, access:
   return result;
 }
 
-export function recordConversationProgress(
-  db: DatabaseSync,
-  wo: WorkOrderRow,
-  access: AgentContentScope,
-  identityKey: string,
-  event: DecisionProgress,
-) {
-  const last = db
-    .prepare(
-      'SELECT id,identity_key,state FROM work_order_step_attempts WHERE work_order_id=? AND task_id=? ORDER BY ordinal DESC LIMIT 1',
-    )
-    .get(wo.id, event.taskId);
-  const assigned = db
-    .prepare("SELECT 1 FROM work_order_delegations WHERE work_order_id=? AND agent!='' AND task_id IN (?, '')")
-    .get(wo.id, event.taskId);
-  if ((last || assigned) && (!last || last.state !== 'active' || last.identity_key !== identityKey)) return;
-  recordDecisionProgress(db, wo, access, { ...event, attemptId: last ? String(last.id) : null });
+/** A general conversation needs no claim. A report directed at a delegated step belongs to its active credential. */
+export function conversationStepOwner(db:DatabaseSync,orderId:string,taskId:string,identityKey:string,access:AgentContentScope):
+  {ok:true;attemptId:string|null} | {ok:false} {
+  const last=db.prepare('SELECT id,identity_key,state,visibility FROM work_order_step_attempts WHERE work_order_id=? AND task_id=? ORDER BY ordinal DESC LIMIT 1')
+    .get(orderId,taskId);
+  if(last) {
+    if(last.state!=='active' || last.identity_key!==identityKey || !canRead(JSON.parse(String(last.visibility)),access))return {ok:false};
+    return {ok:true,attemptId:String(last.id)};
+  }
+  const assigned=db.prepare("SELECT 1 FROM work_order_delegations WHERE work_order_id=? AND agent!='' AND task_id IN (?, '')").get(orderId,taskId);
+  return assigned ? {ok:false} : {ok:true,attemptId:null};
 }
