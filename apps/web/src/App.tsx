@@ -211,7 +211,8 @@ interface WorkbenchAppProps {
 
 function editorIdentityKey(loc: AppLocation): string {
   if (loc.scope === 'central') return `central:${loc.route}`;
-  return `project:${loc.projectId}:${loc.route}:${loc.subTab ?? ''}`;
+  return JSON.stringify([loc.projectId, loc.route, loc.subTab, loc.requirementId, loc.pageId, loc.devIssueId,
+    loc.materialId, loc.materialVersion, loc.findingId, loc.workOrderId, loc.annotationId]);
 }
 
 function WorkbenchApp({
@@ -415,17 +416,41 @@ function WorkbenchApp({
     label: string;
   } | null>(null);
 
+  const readOnArrival = useRef<{ location: AppLocation; id: string } | null>(null);
+  const reading = useRef(new Set<string>());
+  const markRead = useCallback(async (id: string) => {
+    if (reading.current.has(id)) return;
+    reading.current.add(id);
+    try {
+      await api.markNotificationRead(id);
+      notificationGeneration.current++;
+      setInbox(prev => markInboxRead(prev, id));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '标记已读失败，请重试', 'error');
+    } finally {
+      reading.current.delete(id);
+    }
+  }, [notify]);
+  useEffect(() => {
+    const pending = readOnArrival.current;
+    if (!pending) return;
+    readOnArrival.current = null;
+    if (pending.location === location) void markRead(pending.id);
+  }, [location, markRead]);
+
   const safeSetLocation = useCallback(
-    async (next: AppLocation) => {
+    async (next: AppLocation, unreadId?: string) => {
       const seq = ++navSeqRef.current;
       if (editorIdentityKey(next) !== editorIdentityKey(locationRef.current)) {
         const ok = await confirmLeaveIfDirty('离开当前页面');
-        if (!ok || seq !== navSeqRef.current) return;
+        if (!ok || seq !== navSeqRef.current) return false;
       }
       if (next.scope !== 'project' || (pendingShareDraft && pendingShareDraft.projectId !== next.projectId)) {
         setPendingShareDraft(null);
       }
+      readOnArrival.current = unreadId ? { location: next, id: unreadId } : null;
       setLocation(next);
+      return true;
     },
     [confirmLeaveIfDirty, pendingShareDraft]
   );
@@ -462,15 +487,6 @@ function WorkbenchApp({
 
   const handleSelectNotification = useCallback(
     async (item: NotificationItem) => {
-      if (!item.isRead) {
-        try {
-          await api.markNotificationRead(item.id);
-          notificationGeneration.current++;
-          setInbox(prev => markInboxRead(prev, item.id));
-        } catch (err) {
-          notify(err instanceof Error ? err.message : '标记已读失败，请重试', 'error');
-        }
-      }
       if (item.projectId) {
         const normalized = normalizeProjectRoute(item.targetTab);
         const route =
@@ -481,7 +497,11 @@ function WorkbenchApp({
           item.type === 'release_published' && route === 'delivery'
             ? 'release-logs'
             : normalized.subTab;
-        void safeSetLocation({
+        if (!projects.some(p => p.id === item.projectId || p.slug === item.projectId)) {
+          notify('目标项目不可用，通知仍可在列表中查看', 'info');
+          return;
+        }
+        await safeSetLocation({
           scope: 'project',
           projectId: item.projectId,
           route,
@@ -489,10 +509,12 @@ function WorkbenchApp({
           requirementId: route === 'requirements' ? (item.targetId ?? undefined) : undefined,
           workOrderId: route === 'work-orders' ? (item.targetId ?? undefined) : undefined,
           devIssueId: route === 'engineering' ? (item.targetId ?? undefined) : undefined,
-        });
+        }, item.isRead ? undefined : item.id);
+        return;
       }
+      if (!item.isRead) await markRead(item.id);
     },
-    [notify, safeSetLocation]
+    [markRead, notify, projects, safeSetLocation]
   );
 
   const handleProjectCreated = useCallback(
@@ -538,9 +560,12 @@ function WorkbenchApp({
           if (item.pageId) params.set('page', item.pageId);
           else if (item.requirementId) params.set('req', item.requirementId);
           params.set('comments', '1');
+          params.set('annotation', item.targetId || item.id);
           window.open(`/preview/${encodeURIComponent(slug)}?${params.toString()}`, '_blank', 'noopener');
           return;
         }
+        notify('批注所属项目已失效或不在当前可见范围', 'info');
+        return;
       }
     }
     void safeSetLocation({
@@ -552,6 +577,7 @@ function WorkbenchApp({
         route === 'requirements'
           ? (item.requirementId ?? item.targetId ?? undefined)
           : (item.requirementId ?? undefined),
+      annotationId: isAnnotation ? item.targetId || item.id : undefined,
       pageId: item.pageId ?? undefined,
       workOrderId:
         route === 'work-orders'
@@ -562,7 +588,7 @@ function WorkbenchApp({
           ? (item.targetId ?? item.id ?? undefined)
           : undefined,
     });
-  }, [projects, safeSetLocation]);
+  }, [notify, projects, safeSetLocation]);
 
   const handleProjectDeleted = useCallback(
     (projectId: string) => {
@@ -689,7 +715,7 @@ function WorkbenchApp({
     }
 
     switch (location.route) {
-      case 'materials': return <MaterialsPage key={[activeProject.id,location.materialId,location.materialVersion].join('/')} projectId={activeProject.id} initialId={location.materialId} initialVersion={location.materialVersion}/>;
+      case 'materials': return <MaterialsPage key={[activeProject.id,location.materialId,location.materialVersion,location.findingId].join('/')} projectId={activeProject.id} initialId={location.materialId} initialVersion={location.materialVersion} findingId={location.findingId} onOpenFinding={(source,version,finding)=>void safeSetLocation({...location,materialId:source,materialVersion:version,findingId:finding})}/>;
       case 'overview':
         return (
           <ProjectOverviewPage
@@ -758,6 +784,7 @@ function WorkbenchApp({
           <WorkOrdersPage
             project={activeProject}
             initialWorkOrderId={location.workOrderId}
+            annotationId={location.annotationId}
             openCreateOnMount={location.openCreateWorkOrder}
             createForRequirementId={location.createWorkOrderReqId}
             createForPageId={location.createWorkOrderPageId}
@@ -892,7 +919,7 @@ function WorkbenchApp({
         }
         onSelectField={(projectId, field) => void safeSetLocation({ scope: 'project', projectId, route: 'settings', target: { kind: 'field', id: field.id } })}
         onSelectContract={(projectId, contract) => void safeSetLocation({ scope: 'project', projectId, route: 'engineering', target: { kind: 'contract', id: contract.id } })}
-        onSelectKnowledge={hit=>void safeSetLocation({scope:'project',projectId:hit.projectId,route:'materials',materialId:hit.sourceId,materialVersion:hit.versionId})}
+        onSelectKnowledge={hit=>void safeSetLocation({scope:'project',projectId:hit.projectId,route:'materials',materialId:hit.sourceId,materialVersion:hit.versionId,findingId:hit.id})}
         onSelectPrompt={id => void safeSetLocation({ scope: 'central', route: 'skills', target: { kind: 'prompt', id } })}
       />
         </Suspense>

@@ -160,6 +160,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
           )}
 
           <AnnotationDrawer
+            linkedId={m.linkedAnnotation}
             open={annotationsOpen}
             onClose={() => setAnnotationsOpen(false)}
             projectId={project.id}

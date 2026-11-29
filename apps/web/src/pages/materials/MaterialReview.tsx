@@ -7,6 +7,7 @@ import type {
   MaterialFormat,
   MaterialPolicy
 } from '@persim/shared';
+import { useLinkedItemFocus } from '../../lib/focus-linked-item';
 import { ApiError } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
 import { DetailDrafts, mayLeaveDetail, useDetailDraft } from './detail-drafts';
@@ -20,7 +21,7 @@ function ReviewFinding({
   refresh,
   previous,
   projectId,
-  followUp
+  followUp, targeted
 }: {
   item: MaterialFinding;
   base: string;
@@ -28,8 +29,9 @@ function ReviewFinding({
   refresh: () => void;
   previous: MaterialFinding[];
   projectId: string;
-  followUp?: MaterialOrderLink;
+  followUp?: MaterialOrderLink; targeted?: boolean;
 }) {
+  const focus = useLinkedItemFocus();
   const action = useAction(),
     [supersedes, setSupersedes] = useState(''),
     [checkedNumbers, setChecked] = useState(false);
@@ -55,7 +57,7 @@ function ReviewFinding({
       refresh();
     });
   return (
-    <div className="space-y-2" role="group" aria-label={item.statement}>
+    <div ref={targeted ? focus : undefined} tabIndex={targeted ? -1 : undefined} className="space-y-2" role="group" aria-label={item.statement}>
       <Citation item={item} />
       {item.status === 'draft' && canConfirm && (
         <div className="space-y-2 rounded-lg bg-canvas p-2">
@@ -354,7 +356,7 @@ export function MaterialReview({
   choices,
   scoped,
   onUpdated,
-  initialVersion
+  initialVersion, findingId
 }: {
   base: string;
   id: string;
@@ -362,7 +364,7 @@ export function MaterialReview({
   scoped: boolean;
   projectId: string;
   onUpdated: () => void;
-  initialVersion?: string;
+  initialVersion?: string; findingId?: string;
 }) {
   const drafts = useContext(DetailDrafts);
   const endpoint = base + '/' + encodeURIComponent(id),
@@ -545,10 +547,12 @@ export function MaterialReview({
             </>
           )}
           {(action.message || m.version.message) && <p role="status">{action.message || m.version.message}</p>}
+          {findingId && m.version.id === initialVersion && !m.findings.some(f=>f.id===findingId) && <p role="status">所选结论已失效或不在当前可见范围。</p>}
           {m.findings.map((f) => (
             <ReviewFinding
               key={f.id}
               item={f}
+              targeted={f.id===findingId && m.version.id===initialVersion}
               projectId={projectId}
               followUp={m.usedBy.find(
                 (ref): ref is MaterialOrderLink => ref.type === 'work_order' && ref.actionFindingId === f.id

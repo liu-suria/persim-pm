@@ -21,7 +21,7 @@ export type AppLocation =
       projectId: string;
       route: ProjectRoute;
       subTab?: string;
-      materialId?: string; materialVersion?: string;
+      materialId?: string; materialVersion?: string; findingId?: string; annotationId?: string;
       endpointId?: string;
       target?: SearchTarget;
       requirementId?: string;

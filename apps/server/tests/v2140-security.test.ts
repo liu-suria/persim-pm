@@ -890,6 +890,23 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     assert.equal(accepted.workOrder.status, 'accepted');
   });
 
+  it('linked work order annotation reads honor the active member scope and PRD visibility', async () => {
+    const cookie = admin + '; ' + await member('pin-reader');
+    const grants = base + '/members/' + memberId('pin-reader');
+    await ok('PATCH',grants,{canViewPrd:false});
+    const visiblePin = (await ok('POST',base+'/annotations',{projectId:project,targetType:'requirement',targetId:visible,anchorText:'Selected paragraph',content:'Visible note'})).annotation;
+    const hiddenPin = (await ok('POST','/api/annotations',{projectId:project,pageId:hiddenPage,content:'Other requirement note'})).annotation;
+    for (const path of ['/api/annotations?projectId='+project,base+'/annotations']) {
+      const {annotations}=await ok('GET',path,undefined,cookie);
+      assert.ok(annotations.some((a:{id:string})=>a.id===visiblePin.id));
+      assert.ok(!annotations.some((a:{id:string})=>a.id===hiddenPin.id));
+      assert.ok(!JSON.stringify(annotations).includes('Selected paragraph'));
+      await ok('PATCH',grants,{scopeType:'requirement',scopeIds:[hidden]});
+      assert.ok(!(await ok('GET',path,undefined,cookie)).annotations.some((a:{id:string})=>a.id===visiblePin.id));
+      await ok('PATCH',grants,{scopeType:'requirement',scopeIds:[visible]});
+    }
+  });
+
   it('M3 scopes verdict handling, conversion and retries to frozen ownership and live targets', async () => {
     const memberCookie = await member('verdict-reader');
     const cookie = admin + '; ' + memberCookie;

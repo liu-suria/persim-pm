@@ -1,3 +1,4 @@
+import { useLinkedItemFocus } from '../../lib/focus-linked-item';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { ArrowRightCircle, ExternalLink, RefreshCw, Tag, Trash2 } from 'lucide-react';
@@ -7,6 +8,7 @@ import { CATEGORY_OPTIONS, circledIndex } from './constants';
 import { Button } from '../../components/ui/Button';
 
 export interface WorkOrderAnnotationsCardProps {
+  focusId?: string;
   signedInName?: string | null;
   annotations: AnnotationItem[];
   openCount: number;
@@ -24,7 +26,7 @@ export interface WorkOrderAnnotationsCardProps {
 }
 
 export function WorkOrderAnnotationsCard({
-  signedInName,
+  signedInName, focusId,
   annotations,
   openCount,
   allPages,
@@ -39,6 +41,7 @@ export function WorkOrderAnnotationsCard({
   onAnnotationsChange,
   onNotify,
 }: WorkOrderAnnotationsCardProps) {
+  const focus = useLinkedItemFocus();
   const [editingAnnId, setEditingAnnId] = useState<string | null>(null);
   const [editingAnnText, setEditingAnnText] = useState('');
   const [annCommentDrafts, setAnnCommentDrafts] = useState<Record<string, string>>({});
@@ -161,6 +164,8 @@ export function WorkOrderAnnotationsCard({
             return (
               <div
                 key={ann.id}
+                ref={ann.id===focusId ? focus : undefined}
+                tabIndex={ann.id===focusId ? -1 : undefined}
                 onClick={() => onSelectPin(ann.id)}
                 className={`p-3.5 space-y-2 transition ${
                   isActive ? 'bg-brand-soft/60' : 'hover:bg-canvas'

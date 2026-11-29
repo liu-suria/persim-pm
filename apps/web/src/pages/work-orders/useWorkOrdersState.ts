@@ -2,7 +2,7 @@ import { visibleSearchText } from '@persim/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EndpointItem, PageItem, RequirementItem } from '@persim/shared';
 import {
-  api,
+  api, ApiError,
   type AnnotationItem,
   type WorkOrderBriefResult,
   type WorkOrderCommentItem,
@@ -329,7 +329,7 @@ export function useWorkOrdersState({
           requirementId: selectedOrder.requirementId || undefined,
           includeUnassigned: true,
         })
-        .catch(() => null);
+        .catch((error) => error instanceof ApiError && [401,403,404].includes(error.status) ? [] : null);
       if (seq !== annotationsSeqRef.current) return;
       // A failed refresh keeps the last good list instead of blanking it.
       if (list) {

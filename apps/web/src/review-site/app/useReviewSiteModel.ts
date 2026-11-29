@@ -60,15 +60,27 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // Overlays & Drawers
-  const [annotationsOpen, setAnnotationsOpen] = useState(false);
+  const [annotationsOpen, storeAnnotationsOpen] = useState(false);
+  const [linkedAnnotation, setLinkedAnnotation] = useState('');
+  const setAnnotationsOpen = (open:boolean) => {
+    storeAnnotationsOpen(open);
+    if (!open) {
+      setLinkedAnnotation('');
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('annotation') || url.searchParams.has('comments')) {
+        url.searchParams.delete('annotation');
+        url.searchParams.delete('comments');
+        window.history.replaceState(window.history.state,'',url);
+      }
+    }
+  };
   // v2.14.1: `?comments=1` (e.g. from the workbench 「待我处理」) opens the comments drawer on arrival.
   useEffect(() => {
     try {
       const url = new URL(window.location.href);
-      if (url.searchParams.get('comments') === '1') {
-        setAnnotationsOpen(true);
-        url.searchParams.delete('comments');
-        window.history.replaceState(window.history.state, '', url.toString());
+      if (url.searchParams.get('comments') === '1' || url.searchParams.has('annotation')) {
+        storeAnnotationsOpen(true);
+        setLinkedAnnotation(url.searchParams.get('annotation') ?? '');
       }
     } catch {
       /* ignore */
@@ -246,7 +258,10 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       const res = await fetch(`/api/projects/${encodeURIComponent(project.id)}/annotations`, {
         credentials: 'include',
       });
-      if (!res.ok) throw new Error(`加载评论失败（HTTP ${res.status}）`);
+      if (!res.ok) {
+        if (request === annotationGeneration.current && [401,403,404].includes(res.status)) storeAnnotations([]);
+        throw new Error(`加载评论失败（HTTP ${res.status}）`);
+      }
       const data = (await res.json()) as {
         annotations?: Record<string, unknown>[];
         items?: Record<string, unknown>[];
@@ -752,7 +767,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     annotations,
     setAnnotations,
     annotationCount,
-    annotationsLoading, annotationsError,
+    annotationsLoading, annotationsError, linkedAnnotation,
     statusMenu,
     setStatusMenu,
     pendingStatusSync,

@@ -57,7 +57,7 @@ export function WorkOrdersPage(props: WorkOrdersPageProps) {
           onSelectOrder={(id) => setActiveDetailId(id)}
         />
       ) : (
-        <WorkOrderDetailView ws={ws} />
+        <WorkOrderDetailView ws={ws} annotationId={activeDetailId === props.initialWorkOrderId ? props.annotationId : undefined} />
       )}
 
       <CreateWorkOrderModal

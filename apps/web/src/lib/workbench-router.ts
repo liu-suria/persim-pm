@@ -111,11 +111,12 @@ export function parseWorkbenchLocationFromUrl(projects: ProjectSummary[]): AppLo
       scope: 'project',
       projectId: resolvedProjectId,
       route,
-      ...(route==='materials'?{materialId:params.get('material') || undefined,materialVersion:params.get('mv') || undefined}:{}),
+      ...(route==='materials'?{materialId:params.get('material') || undefined,materialVersion:params.get('mv') || undefined,findingId:params.get('finding') || undefined}:{}),
       subTab: subTabParam ?? normalized.subTab,
       endpointId: endpointParam,
       requirementId: reqParam,
       pageId: pageParam,
+      annotationId: route === 'work-orders' ? params.get('annotation') || undefined : undefined,
       workOrderId: woParam,
       devIssueId: issueParam,
       target,
@@ -132,6 +133,8 @@ export function buildWorkbenchUrl(loc: AppLocation, projects: ProjectSummary[]):
   const url = new URL(window.location.href);
   url.searchParams.delete('material');
   url.searchParams.delete('mv');
+  url.searchParams.delete('finding');
+  url.searchParams.delete('annotation');
   url.searchParams.delete('project');
   url.searchParams.delete('tab');
   url.searchParams.delete('sub');
@@ -161,6 +164,8 @@ export function buildWorkbenchUrl(loc: AppLocation, projects: ProjectSummary[]):
     url.searchParams.set('tab', loc.route);
     if (loc.materialId) url.searchParams.set('material',loc.materialId);
     if (loc.materialVersion) url.searchParams.set('mv',loc.materialVersion);
+    if (loc.findingId) url.searchParams.set('finding', loc.findingId);
+    if (loc.annotationId) url.searchParams.set('annotation', loc.annotationId);
     if (loc.subTab) url.searchParams.set('sub', loc.subTab);
     if (loc.endpointId) url.searchParams.set('ep', loc.endpointId);
     if (loc.requirementId) url.searchParams.set('req', loc.requirementId);

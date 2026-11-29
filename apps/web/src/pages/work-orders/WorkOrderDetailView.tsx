@@ -73,7 +73,7 @@ const COMMENT_ROLE_LABELS: Record<string, string> = {
  * - First-fold bento: Left 65% prototype deliverables stage, Right 35% scope & reference context.
  * - Lower 3-tab panel: 4D annotations summary, conversation archive, and full PRD document.
  */
-export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
+export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersController; annotationId?: string }) {
   const {
     project,
     onOpenRequirementWorkspace,
@@ -158,6 +158,9 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
     }
   }, [selectedOrder?.id, annotationsReady, openAnnotations.length]);
 
+  useEffect(() => {
+    if (annotationId) setLowerTab('annotations');
+  }, [annotationId, annotationsReady]);
   useEffect(() => {
     if (!moreOpen) return;
     const close = (e: MouseEvent) => {
@@ -882,7 +885,11 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                     </Button>
                   )}
                 </div>
+                {annotationId && !loadingAnnotations && !annotations.some(a=>a.id===annotationId && a.workOrderId===selectedOrder.id) && (
+                  <p role="status">此工单中未找到可见的目标批注。</p>
+                )}
                 <WorkOrderAnnotationsCard
+                  focusId={annotationsReady && annotations.some(a=>a.id===annotationId && a.workOrderId===selectedOrder.id) ? annotationId : undefined}
                   signedInName={signedInName}
                   annotations={annotations}
                   openCount={openAnnotations.length}

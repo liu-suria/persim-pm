@@ -62,7 +62,7 @@ export function MaterialReferences({ projectId, type, id }: { projectId: string 
             className="underline"
             href={
               '/?' +
-              new URLSearchParams({ project: projectId, tab: 'materials', material: i.sourceId, mv: i.versionId })
+              new URLSearchParams({ project: projectId, tab: 'materials', material: i.sourceId, mv: i.versionId, finding:i.id })
             }
           >
             查看来源版本

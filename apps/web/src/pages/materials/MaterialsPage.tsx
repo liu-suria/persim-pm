@@ -10,11 +10,13 @@ import { buttonClass, Citation, fieldClass, kindNames, type Choice } from './con
 function ProjectMaterials({
   projectId,
   initialId,
-  initialVersion
+  initialVersion, findingId, onOpenFinding
 }: {
   projectId: string;
   initialId?: string;
   initialVersion?: string;
+  findingId?: string;
+  onOpenFinding?: (source:string,version:string,finding:string) => void;
 }) {
   const [detailDrafts] = useState(() => new Map<string, string>());
   const [formOpen, setFormOpen] = useState(false);
@@ -195,6 +197,7 @@ function ProjectMaterials({
                 base={base}
                 id={id}
                 initialVersion={version}
+                findingId={id === initialId && version === initialVersion ? findingId : undefined}
                 choices={data.requirements}
                 scoped={data.scoped}
                 onUpdated={() => setTick((n) => n + 1)}
@@ -214,7 +217,7 @@ function ProjectMaterials({
           {items.map((i) => (
             <div key={i.id}>
               <Citation item={i} />
-              <button className={buttonClass} onClick={() => open(i.sourceId, i.versionId)}>
+              <button className={buttonClass} onClick={() => onOpenFinding ? onOpenFinding(i.sourceId,i.versionId,i.id) : open(i.sourceId, i.versionId)}>
                 查看引用原件
               </button>
             </div>

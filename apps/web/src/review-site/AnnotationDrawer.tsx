@@ -30,7 +30,10 @@ import type {
   SelectionTarget,
 } from './types';
 
+import { useLinkedItemFocus } from '../lib/focus-linked-item';
+
 interface AnnotationDrawerProps {
+  linkedId?: string;
   open: boolean;
   onClose: () => void;
   projectId: string;
@@ -189,10 +192,11 @@ export function AnnotationDrawer({
   activeSnapshot,
   pendingPin,
   onClearPendingPin,
-  annotations, setAnnotations, fetchAnnotations, loading, error,
+  annotations, setAnnotations, fetchAnnotations, loading, error, linkedId,
   onSelectTarget,
   onNotify,
 }: AnnotationDrawerProps) {
+  const focus = useLinkedItemFocus();
   const { dictionaries } = useReviewStatusConfig();
   const categoryItems = useMemo(() => {
     const custom = dictionaries?.annotationCategories?.filter(c => c.enabled !== false);
@@ -219,6 +223,10 @@ export function AnnotationDrawer({
     selection && (selection.type === 'page' || selection.type === 'requirement') ? 'current' : 'all'
   );
   const [statusFilter, setStatusFilter] = useState<'open' | 'resolved' | 'all'>('all');
+
+  useEffect(() => {
+    if (open && linkedId) { setScopeTab('all'); setStatusFilter('all'); }
+  }, [open, linkedId]);
 
   // Create form
   const [authorName, setAuthorName] = useState(defaultAuthorName);
@@ -633,6 +641,7 @@ export function AnnotationDrawer({
 
         {/* Annotations List */}
         <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3">
+          {linkedId && !loading && !error && !annotations.some(a=>a.id===linkedId) && <p role="status">所选批注已失效或不在当前可见范围。</p>}
           {loading && annotations.length === 0 ? (
             <div className="flex items-center justify-center gap-2 py-12 text-xs text-[#64748b]">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -670,6 +679,8 @@ export function AnnotationDrawer({
               return (
                 <div
                   key={ann.id}
+                  ref={ann.id===linkedId ? focus : undefined}
+                  tabIndex={ann.id===linkedId ? -1 : undefined}
                   className={`rounded-xl border bg-white p-3.5 shadow-2xs transition-colors ${
                     ann.status === 'resolved'
                       ? 'border-[#e2e8f0] opacity-80'
