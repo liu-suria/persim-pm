@@ -172,17 +172,17 @@ test('跨观察日期未提交的计划仍可取回', async ({page, request}) =>
   const savedDate = '2099-06-01';
   expect((await request.put(url,{data:{action:'plan',revision:0,expectation:'已保存的预期',observeOn:savedDate}})).ok()).toBeTruthy();
   await page.clock.install();
-  let first = true;
+  let crossedMidnight = false;
   await page.route(link=>link.pathname===url,async route=>{
     const server = await route.fetch();
     const json = await server.json();
-    const today = first ? '2099-05-31' : savedDate;
-    first = false;
+    const today = crossedMidnight ? savedDate : '2099-05-31';
     await route.fulfill({response:server,json:{...json,today,projectToday:today,nextDayAt:new Date(await page.evaluate(()=>Date.now())+60_000).toISOString()}});
   });
   await page.goto(view);
   const panel = page.getByRole('region',{name:'上线结果回看'});
   await panel.getByLabel('可检验的预期',{exact:true}).fill('午夜前补写的草稿');
+  crossedMidnight = true;
   await page.clock.fastForward(65_000);
   await expect(panel.getByLabel('未保存的预期')).toHaveValue('午夜前补写的草稿');
   await page.getByRole('button',{name:/PRD 文档/}).first().click();
