@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { delegationChoices } from '../src/modules/work-orders/step-executions.js';
+import { buildDefaultPipeline, selectDeliveryKind } from '../src/modules/work-orders/work-order-pipeline.js';
 import { createApp } from '../src/app.js';
 import { executeProductTool } from '../src/modules/mcp/server.js';
 import type { WorkOrderExecutionView } from '@persim/shared';
@@ -231,4 +233,50 @@ test('scoped readers cannot recover a former reference through a historical step
   const relay = JSON.parse(restricted.content[0].text);
   assert.deepEqual(relay.stepExecutions.tasks.find((x: { id: string }) => x.id === 'report').attempts, []);
   assert.ok(!JSON.stringify(relay.stepExecutions).includes('B 样本编号'));
+  await post(path + '/executions', {
+    taskId: 'report',
+    action: 'evaluate',
+    attemptId: attempt.id,
+    outcome: 'omission',
+    condition: 'B 档案的受限判定',
+    reasoning: '旧凭据没有核对',
+  });
+  const restrictedActor = {
+    source: 'dev_token' as const,
+    actor: 'reader',
+    tokenProjectId: p,
+    projectScope: new Set([p]),
+    allowedRequirementIds: new Set([a]),
+    canViewPrd: true,
+  };
+  const next = executeProductTool(
+    app.db,
+    'execute_work_order_step',
+    { workOrderId: id, taskId: 'report', action: 'claim', agent: '小陈' },
+    restrictedActor,
+    '',
+  );
+  assert.ok(!next.isError, next.content[0].text);
+  const nextId = JSON.parse(next.content[0].text).tasks.find((x: { id: string }) => x.id === 'report').attempts[0].id;
+  await post(path + '/executions', {
+    taskId: 'report',
+    action: 'deliver',
+    attemptId: nextId,
+    summary: 'A 结论',
+    evidence: 'A 记录',
+  });
+  await post(path + '/executions', {
+    taskId: 'report',
+    action: 'evaluate',
+    attemptId: nextId,
+    outcome: 'pass',
+    condition: 'A 档案的判定',
+    reasoning: '核过 A 记录',
+  });
+  const pipeline = buildDefaultPipeline('open', 'product');
+  selectDeliveryKind(pipeline, 'research');
+  const choices = delegationChoices(app.db, p, pipeline, restrictedActor);
+  const stats = choices.tasks.find((t) => t.id === 'report')!.agents[0]!;
+  assert.deepEqual([stats.firstPassed, stats.firstDecided, stats.counts.pass, stats.counts.omission], [0, 0, 1, 0]);
+  assert.ok(!JSON.stringify(choices).includes('旧凭据'));
 });

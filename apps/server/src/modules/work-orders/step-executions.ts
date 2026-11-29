@@ -202,7 +202,9 @@ export function stepCommand(
   }
   if (action !== 'evaluate' && (isFinalWorkOrderStatus(wo.status) || REVIEWABLE_WORK_ORDER_STATUSES.has(wo.status)))
     throw new CommandError('请先重开或退回工单，再变更步骤');
-  if (previous && !visible(previous, access)) throw new CommandError('此步骤已有超出当前授权的执行记录', 403);
+  const priorVisible = !previous || visible(previous, access);
+  const independentRestart = last?.state === 'evaluated' && (action === 'claim' || action === 'assign');
+  if (!priorVisible && !independentRestart) throw new CommandError('此步骤已有超出当前授权的执行记录', 403);
   if (action === 'assign') {
     ensureStepsClosed(db, wo.id, [task.id]);
     requireAvailable(db, wo.project_id, type, name || assignment(db, wo.id, ''));
@@ -213,7 +215,11 @@ export function stepCommand(
     if (task.phase === 'delivery' && !pipe.scopeConfirmed) throw new CommandError('请先确认交付范围');
     if (last?.state === 'active' || last?.state === 'delivered')
       throw new CommandError('该步骤已有执行，请刷新后查看或接手');
-    if ((args.previousAttemptId ?? null) !== (last?.id ?? null)) throw new CommandError('交接记录已变化，请刷新');
+    const visibleHead = priorVisible
+      ? last
+      : executions(db, wo, access).tasks.find((t) => t.id === task.id)?.attempts[0];
+    if ((args.previousAttemptId ?? null) !== (visibleHead?.id ?? null))
+      throw new CommandError('交接记录已变化，请刷新');
     const expected = assignment(db, wo.id, task.id);
     const agent = name || expected;
     if (!agent || (expected && expected !== agent))
@@ -255,7 +261,7 @@ export function stepCommand(
       summary: '',
       evidence: '',
       handedTo: '',
-      predecessorId: last?.id ?? null,
+      predecessorId: priorVisible ? (last?.id ?? null) : null,
       outcome: null,
       condition: '',
       reasoning: '',
@@ -272,7 +278,7 @@ export function stepCommand(
       run.state,
       agent,
       actor.key,
-      visibility(db, wo, access, version?.id, previous?.visibility),
+      visibility(db, wo, access, version?.id, last?.state === 'handed_off' ? previous?.visibility : undefined),
       JSON.stringify(run),
     );
     task.status = 'working';
@@ -341,7 +347,7 @@ export function delegationChoices(
     WHERE w.project_id=? ORDER BY w.updated_at DESC,a.work_order_id,a.task_id,a.ordinal`,
     )
     .all(project) as unknown as AttemptRow[];
-  const rows = attempts.filter((r) => eligible.has(r.work_order_id) && visible(r, access));
+  const rows = attempts.filter((r) => eligible.has(r.work_order_id));
   for (const row of db
     .prepare(
       `SELECT d.agent,d.work_order_id FROM work_order_delegations d JOIN work_orders w ON w.id=d.work_order_id
@@ -370,14 +376,14 @@ export function delegationChoices(
     const decided = new Set<string>();
     for (const row of rows.filter((r) => r.work_type === type)) {
       const run: StepAttempt = JSON.parse(row.record);
-      const stat = entry(run.agent);
-      recent.add(run.agent);
-      if (!run.outcome) continue;
       const key = JSON.stringify([row.work_order_id, row.task_id, run.agent]);
       const accountable = run.outcome === 'pass' || run.outcome === 'omission';
       const first = accountable && !decided.has(key);
       if (accountable) decided.add(key);
-      if (run.finishedAt < cutoff) continue;
+      if (!visible(row, access)) continue;
+      const stat = entry(run.agent);
+      recent.add(run.agent);
+      if (!run.outcome || run.finishedAt < cutoff) continue;
       stat.counts[run.outcome]++;
       if (first) {
         stat.firstDecided++;

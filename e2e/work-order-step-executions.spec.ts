@@ -13,6 +13,7 @@ test('a PM delegates a research step, hands off the recorded evidence and judges
   );
   await page.getByRole('button', { name: /创建协作工单并生成/ }).click();
   const id = (await (await created).json()).workOrder.id;
+  const successor = '复核员-' + id;
   await page.getByRole('button', { name: '进入协作工单详情' }).click();
   await page
     .getByRole('button', { name: /确认交付范围/ })
@@ -31,7 +32,7 @@ test('a PM delegates a research step, hands off the recorded evidence and judges
   await panel.getByRole('button', { name: '记录认领' }).click();
   await panel.getByLabel('已完成内容、剩余事项').fill('访谈完成，待核对第二组');
   await panel.getByLabel('证据与产物位置').fill('记录 A01');
-  await panel.getByLabel('Agent 名称').fill('复核员');
+  await panel.getByLabel('Agent 名称').fill(successor);
   await panel.getByRole('button', { name: '交接给所填 Agent' }).click();
   await panel.getByRole('button', { name: '记录认领' }).click();
   await panel.getByLabel('已完成内容、剩余事项').fill('两组均已核对');
@@ -42,8 +43,8 @@ test('a PM delegates a research step, hands off the recorded evidence and judges
   await panel.getByRole('button', { name: '保存人工判定' }).click();
   await expect(panel.getByText(/通过 · 核对两次漏单记录/)).toBeVisible();
   await panel.getByText('本项目同类步骤 · 最近 90 天').click();
-  await expect(panel.getByText(/首次通过 1\/1/)).toBeVisible();
-  await panel.getByLabel('复核员的委派偏好').selectOption('blocked');
-  await expect(panel.getByLabel('复核员的委派偏好')).toHaveValue('blocked');
+  await expect(panel.getByText(new RegExp(successor + '.*首次通过 1/1'))).toBeVisible();
+  await panel.getByLabel(successor + '的委派偏好').selectOption('blocked');
+  await expect(panel.getByLabel(successor + '的委派偏好')).toHaveValue('blocked');
   await expect(panel.getByRole('link', { name: /调查门店为什么漏单/ }).last()).toHaveAttribute('href', new RegExp(id));
 });
