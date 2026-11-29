@@ -28,3 +28,5 @@
 | 本地工具与 CI | npm workspaces 按 shared、server、web 构建。Docker 使用编译产物。Playwright 登录与冒烟使用各自的端口和数据库。tools 包含发行、MCP 与 QA 工具 | npm ci、typecheck、test、build、Playwright |
 
 改一个概念时先找拥有状态或规则的模块，再定位所有入口。涉及数据库事务、Cookie、Worker 消息、外部 JSON 或历史文件名时，先固定输入输出及失败路径。并行修改按领域认领，涉及公共契约的变更在任务池中标注上下游；单批负责迁移全部消费者。
+
+协作进度由步骤委派、认领、答复及后续证据产生。work-orders/decision-progress 保存首条可核对进展，collaboration-timings 读取耗时与来源，handoff-changes 按同一接手链比较已签发材料。work-order-commands 的 acceptancePreview 为各验收入口提供本次定稿的体检及审查版本。
