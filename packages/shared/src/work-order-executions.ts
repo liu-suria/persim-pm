@@ -26,6 +26,7 @@ export interface StepAttempt {
   state: 'active' | 'delivered' | 'handed_off' | 'evaluated';
   version: WorkOrderBriefVersion | null;
   criteria: string[];
+  assignedAt?: string | null;
   startedAt: string;
   summary: string;
   evidence: string;

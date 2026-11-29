@@ -1,3 +1,5 @@
+import { recordDecisionProgress } from './decision-progress.js';
+import { nowIso } from '../../utils/ids.js';
 import type { FastifyInstance } from 'fastify';
 import type { DecisionWorkspace } from '@persim/shared';
 import { requestOrigin } from '../../utils/request-origin.js';
@@ -80,6 +82,18 @@ export function registerDecisionRoutes(app: FastifyInstance) {
         const id = textValue(args.decisionId, 120, true),
           decision = requireDecision(db, id, wo.project_id, access);
         const pipe = ensureWorkOrderPipeline(db, wo);
+        if (args.action === 'record_progress') {
+          if (decision.sourceOrderId!==wo.id || !decision.answeredAt) throw new CommandError('请选择本工单已答复的问题',400);
+          const evidence=textValue(args.evidence,3000,true);
+          const stored=db.prepare('SELECT event FROM decision_first_progress WHERE decision_id=?').get(id);
+          if (stored) {
+            const event=JSON.parse(String(stored.event));
+            if(event.source==='manual' && event.actor===actor && event.evidence===evidence) return {id};
+            throw new CommandError('已记录后续进展，请刷新核对');
+          }
+          recordDecisionProgress(db,wo,access,{at:nowIso(),taskId:decision.taskId,kind:'task_report',actor,source:'manual',attemptId:null,evidence},decision.id);
+          return {id};
+        }
         if (args.action === 'reference') {
           if (!decision.answeredAt || args.confirmShare !== true)
             throw new CommandError('请明确确认引用已答复的决定', 400);

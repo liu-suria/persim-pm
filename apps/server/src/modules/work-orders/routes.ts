@@ -1,3 +1,4 @@
+import { recordDecisionProgress } from './decision-progress.js';
 import { registerDecisionRoutes } from './decision-routes.js';
 import { assertNoPendingDecision } from './owner-decisions.js';
 import { bind as bindIntake, context as intakeContext, checkRecovery, intake } from '../intake/service.js';
@@ -816,6 +817,8 @@ export async function registerWorkOrderRoutes(
               : 'pending';
       }
 
+      if ((body.summary?.trim() || body.evidence?.trim()) && ((body.summary && body.summary!==curr.summary) || (body.evidence && body.evidence!==curr.evidence)))
+        recordDecisionProgress(app.db,existing,access,{at:ts,taskId,kind:'task_report',actor,source:'manual',attemptId:null,evidence:[body.summary,body.evidence].filter(Boolean).join(' · ')});
       pipeline.tasks[targetIdx] = {
         ...curr,
         status: nextTaskStatus,

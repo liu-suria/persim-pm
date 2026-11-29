@@ -1651,6 +1651,18 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         db.exec('ALTER TABLE work_order_delegations ADD COLUMN assigned_at TEXT');
       }
     }
+  },
+  {
+    version: '202612_decision_first_progress',
+    apply(db) {
+      db.exec(`CREATE TABLE IF NOT EXISTS decision_first_progress(
+        decision_id TEXT PRIMARY KEY REFERENCES work_order_decisions(id) ON DELETE CASCADE,
+        event TEXT NOT NULL, visibility TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS decision_progress_tracking(started_at TEXT NOT NULL);
+      INSERT INTO decision_progress_tracking SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE NOT EXISTS(SELECT 1 FROM decision_progress_tracking);`);
+    }
   }
 ];
 

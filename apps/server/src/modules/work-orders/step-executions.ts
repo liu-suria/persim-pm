@@ -1,3 +1,4 @@
+import { recordDecisionProgress } from './decision-progress.js';
 import { assertNoPendingDecision, pendingDecisionTaskIds } from './owner-decisions.js';
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -363,6 +364,7 @@ export function stepCommand(
       state: 'active',
       version,
       criteria,
+      assignedAt: effectiveDelegation(db,wo.id,task.id)?.assignedAt ?? null,
       startedAt: ts,
       summary: '',
       evidence: '',
@@ -421,6 +423,8 @@ export function stepCommand(
     }
     last.finishedAt = ts;
     persist(db, last, visibility(db, wo, access, last.version?.id, previous.visibility));
+    if(action==='deliver') recordDecisionProgress(db,wo,access,{at:ts,taskId:task.id,kind:'delivery',actor:actor.actor,source:actor.source,
+      attemptId:last.id,evidence:last.evidence});
   }
   task.updatedAt = ts;
   const status = ['open', 'rework'].includes(wo.status) ? 'in_progress' : wo.status;
@@ -622,8 +626,11 @@ export function recordStepWrite(
   );
   const revision = String(result.revision || result.contentHash || result.ruleRevision || '');
   const writes = run.writes ?? [];
-  if (!revision || !writes.some((w) => w.tool === tool && w.artifact === artifact && w.revision === revision))
-    writes.push({ tool, artifact, revision, at: nowIso() });
+  const fresh=!revision || !writes.some((w) => w.tool===tool && w.artifact===artifact && w.revision===revision);
+  const at=nowIso();
+  if (fresh) writes.push({tool,artifact,revision,at});
   run.writes = writes;
   persist(db, run, visibility(db, wo, access, run.version?.id, row.visibility));
+  if (fresh) recordDecisionProgress(db,wo,access,{at,taskId:run.taskId,kind:'write',actor:run.actor,source:run.source,attemptId:run.id,
+    evidence:[tool,artifact,revision].filter(Boolean).join(' · ')});
 }

@@ -1,3 +1,4 @@
+import { collaborationTimings } from './collaboration-timings.js';
 import { registerCollaborationActivity } from './collaboration-activity.js';
 import type { FastifyInstance } from 'fastify';
 import { proposeWorkOrderDelivery } from '@persim/shared';
@@ -20,10 +21,11 @@ export function registerExecutionRoutes(app: FastifyInstance) {
       return delegationChoices(app.db, request.params.id, pipe, access);
     },
   );
-  app.get<{ Params: { id: string } }>('/api/work-orders/:id/executions', async (request) => {
+  app.get<{ Params: { id: string }; Querystring:{view?:string} }>('/api/work-orders/:id/executions', async (request) => {
     const wo = readOrder(app.db, request.params.id);
     const access = orderAccess(app.db, request, wo.project_id);
     assertOrderAccess(app.db, wo, access);
+    if(request.query.view==='timing') return collaborationTimings(app.db,wo,access,!request.workbenchRole || ['pm','admin'].includes(request.workbenchRole));
     return executions(app.db, wo, access);
   });
   app.post<{ Params: { id: string }; Body: Record<string, unknown> }>(

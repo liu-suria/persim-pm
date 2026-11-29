@@ -30,3 +30,5 @@ export * from './criterion-review.js';
 export * from './owner-decisions.js';
 
 export * from './collaboration-activity.js';
+
+export * from './collaboration-timings.js';

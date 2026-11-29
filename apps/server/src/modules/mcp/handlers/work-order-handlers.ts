@@ -1,4 +1,5 @@
 import { executionActor, executionViewer } from './shared.js';
+import { recordConversationProgress } from '../../work-orders/decision-progress.js';
 import { CommandError } from '../../work-orders/work-order-pipeline.js';
 import { activeOrder, answerDecision, askDecision, assertNoPendingDecision, decisionsForOrder, requireDecision, textValue } from '../../work-orders/owner-decisions.js';
 import { handoffChanges } from '../../work-orders/handoff-changes.js';
@@ -618,6 +619,7 @@ export function handleRecordWorkOrderConversation(
   const nextStep = typeof args.nextStep === 'string' ? args.nextStep.trim() : '';
   const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
 
+  const commentId = createId('woc');
   const ts = nowIso();
   const pipeline = ensureWorkOrderPipeline(db, wo);
   pipeline.scope.understanding = summary;
@@ -627,6 +629,8 @@ export function handleRecordWorkOrderConversation(
   if (taskId) {
     const idx = pipeline.tasks.findIndex(t => t.id === taskId);
     if (idx >= 0) {
+      if (summary && summary!==pipeline.tasks[idx].summary) recordConversationProgress(db,wo,auth,executionActor(auth).key,{at:ts,taskId,kind:'conversation',
+        actor:auth.actor,source:'mcp:'+auth.source,attemptId:null,evidence:summary,referenceId:commentId});
       pipeline.tasks[idx] = {
         ...pipeline.tasks[idx],
         status: pipeline.tasks[idx].status === 'pending' ? 'working' : pipeline.tasks[idx].status,
@@ -647,7 +651,7 @@ export function handleRecordWorkOrderConversation(
     commentLines.push(`下一步：${nextStep}`);
   }
 
-  const commentId = createId('woc');
+
   db.prepare(
     `INSERT INTO work_order_comments (id, work_order_id, author_name, author_role, content, created_at)
      VALUES (?, ?, ?, 'ai', ?, ?)`
@@ -820,6 +824,8 @@ export function handleAdvanceWorkOrderTask(
   const summary = typeof args.summary === 'string' ? args.summary.trim() : undefined;
   const evidence = typeof args.evidence === 'string' ? args.evidence.trim() : undefined;
 
+  if ((summary || evidence) && ((summary && summary!==pipeline.tasks[idx].summary) || (evidence && evidence!==pipeline.tasks[idx].evidence)))
+    recordConversationProgress(db,wo,auth,executionActor(auth).key,{at:ts,taskId,kind:'task_report',actor:auth.actor,source:'mcp:'+auth.source,attemptId:null,evidence:[summary,evidence].filter(Boolean).join(' · ')});
   pipeline.tasks[idx] = {
     ...pipeline.tasks[idx],
     status: nextTaskStatus,

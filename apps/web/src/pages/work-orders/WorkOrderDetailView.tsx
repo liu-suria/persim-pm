@@ -1,3 +1,4 @@
+import { CollaborationTimingsPanel } from './CollaborationTimingsPanel';
 import { CriterionReviewPanel } from './CriterionReviewPanel';
 import { OFFLINE_DECISION_HEADER } from '@persim/shared';
 import { OwnerDecisionPanel, parseOwnerReceipt } from './OwnerDecisionPanel';
@@ -440,6 +441,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
       <OwnerDecisionPanel key={selectedOrder.id + ':' + decisionTick} orderId={selectedOrder.id}
         onPending={setPendingQuestions} onChange={()=>void loadData()}/>
       <IntakeSources projectId={project.id} kind="work_order" target={selectedOrder.id}/>
+      <CollaborationTimingsPanel key={'timing-'+selectedOrder.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt}/>
       <StepExecutionPanel key={selectedOrder.id} order={selectedOrder} projectSlug={project.slug} refresh={()=>void loadData()}/>
       {/* Multi-Model Collaboration Governance Strip */}
       {!standalone && <WorkOrderGovernanceStrip

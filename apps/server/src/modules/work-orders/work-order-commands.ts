@@ -1,4 +1,5 @@
 import { lintPageHtmlDraft, lintPrdMarkdownDraft } from '../drafts/lint.js';
+import { recordDecisionProgress } from './decision-progress.js';
 import { checkCriterionAcceptance, recordCriterionSubmission } from './criterion-review.js';
 import { ensureReadyForSubmission } from './step-executions.js';
 import { recordReplayDecision, recordReplaySubmission } from './replay-receipts.js';
@@ -252,6 +253,14 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
   db.prepare('UPDATE work_orders SET submission_json = ? WHERE id = ?')
     .run(JSON.stringify({ receipt, fingerprint, pageDropWarning }), existing.id);
   recordCriterionSubmission(db, existing, receipt, args.criterionEvidence, access);
+  const submittedTasks = new Set<string>();
+  if (report) submittedTasks.add('report');
+  else for (const output of currentPipeline.outputs) {
+    const task = currentPipeline.lane==='quick_fix' ? 'apply_fix' : currentPipeline.lane==='project_tidy' ? 'tidy_calibrate' : output.type==='page' ? 'prototype' : 'prd';
+    submittedTasks.add(task);
+  }
+  for (const taskId of submittedTasks) recordDecisionProgress(db,existing,access,{at:ts,taskId,kind:'delivery',actor,source:role==='pm'?'manual':'mcp',
+    attemptId:null,referenceId:receipt.id,evidence:report?.evidence || effectiveSummary});
   recordReplaySubmission(db, existing, receipt, access, { summary, visibleChanges, alignedSiblings, pendingDecisions, deliveryReport: report ?? undefined, siblingChecks: args.siblingChecks });
   return { workOrder: mapOrderForReader(readOrder(db, existing.id), access), receipt, ...(pageDropWarning ? { pageDropWarning } : {}) };
 }
