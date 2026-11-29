@@ -1,14 +1,18 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
-import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
-import { GUEST_COOKIE_NAME } from '../review/guest-session.js';
+import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/guest-session.js';
 import { canAccessIssue, isAnnotationWithinActorScope, resolveReviewTargetActor } from '../review/target-scope.js';
 import { workOrderInScope } from '../dev-collab/content-scope.js';
 
 export function hiddenTodoTargets(db: DatabaseSync, request: FastifyRequest, projects: string[]) {
   const annotations: string[] = [], issues: string[] = [], orders = new Set<string>();
-  if (!request.cookies[MEMBER_COOKIE_NAME] && !request.cookies[GUEST_COOKIE_NAME]) return { annotations, issues, orders };
+  const scopedProjects = new Set([
+    verifyMemberCookie(request.cookies[MEMBER_COOKIE_NAME])?.projectId,
+    verifyGuestCookie(request.cookies[GUEST_COOKIE_NAME])?.projectId,
+  ]);
   for (const project of projects) {
+    if (!scopedProjects.has(project)) continue;
     const scope = resolveReviewTargetActor(db, request, project);
     if (!scope.allowedRequirementIds) continue;
 
