@@ -140,6 +140,7 @@ test('a workbench reader only sees samples inside current project grants', async
   };
   const checkRestricted = async () => {
     const calls: Array<[HTTPMethods,string,Record<string,unknown>?]> = [
+      ['GET',path(a) + '/receipts?workOrderId=' + workOrderId], ['POST',path(a),{workOrderId,receiptId:'any'}],
       ['GET',path(a)], ['GET',samplePath], ['POST',path(a),body], ['POST',samplePath + '/refresh-rules',{}],
       ['POST',samplePath + '/run',{integrationId:'any',requestId:'forbidden'}],
       ['POST',samplePath + '/runs',{model:'外部模型',delivery:'私有记录'}],

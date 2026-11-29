@@ -23,7 +23,7 @@ export interface ReplayRun {
   temperature: number | null;
   id: string;
   model: string;
-  source: 'external' | 'configured';
+  source: 'external' | 'configured' | 'receipt';
   status: 'pending' | 'complete' | 'failed';
   createdAt: string;
   createdBy: string;
@@ -33,6 +33,8 @@ export interface ReplayRun {
 }
 
 export interface ReplaySample extends ReplaySampleSummary {
+  receipt?: { id:string; kind:'submit'|'return'|'accept'; actor:string; note:string; at:string;
+    submissionId:string; decisionCriteria?:string[]; versionNumber:number; versionId:string };
   brief: string;
   input: string;
   criteria: string[];

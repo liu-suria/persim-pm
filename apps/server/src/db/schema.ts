@@ -535,6 +535,12 @@ export function initSchema(db: DatabaseSync): void {
     );
 
     -- 24. work_order_comments (discussion thread on work orders)
+    CREATE TABLE IF NOT EXISTS work_order_replay_receipts (
+    id TEXT PRIMARY KEY, work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
+    submission_id TEXT, kind TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL, note TEXT NOT NULL,
+    version_id TEXT, version_number INTEGER, restricted INTEGER, prd INTEGER,
+    delivery TEXT NOT NULL DEFAULT '', decision_criteria TEXT, sample_id TEXT, UNIQUE(submission_id,kind));
+    CREATE INDEX IF NOT EXISTS idx_replay_receipts_order ON work_order_replay_receipts(work_order_id,at);
     CREATE TABLE IF NOT EXISTS work_order_brief_versions (
       id TEXT PRIMARY KEY,
       work_order_id TEXT NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,

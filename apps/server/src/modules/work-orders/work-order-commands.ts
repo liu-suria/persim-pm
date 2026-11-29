@@ -1,3 +1,4 @@
+import { recordReplayDecision, recordReplaySubmission } from './replay-receipts.js';
 import { briefAlignment, declaredBrief } from '../prompts/brief-versions.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { resolveReviewActor } from '../review/auth.js';
@@ -246,6 +247,7 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
   const receipt: SubmissionReceipt = { ...(briefVersion ? { briefVersion } : {}), id: createId('submission'), submittedAt: ts, submittedBy: actor, summary: effectiveSummary };
   db.prepare('UPDATE work_orders SET submission_json = ? WHERE id = ?')
     .run(JSON.stringify({ receipt, fingerprint, pageDropWarning }), existing.id);
+  recordReplaySubmission(db, existing, receipt, access, { summary, visibleChanges, alignedSiblings, pendingDecisions, deliveryReport: report ?? undefined, siblingChecks: args.siblingChecks });
   return { workOrder: mapOrderForReader(readOrder(db, existing.id), access), receipt, ...(pageDropWarning ? { pageDropWarning } : {}) };
 }
 
@@ -276,6 +278,7 @@ export function returnOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, n
   db.prepare(`UPDATE work_orders SET status = 'rework', brief = ?, pipeline_json = ?, submission_json = NULL,
     rework_count = rework_count + 1, circuit_breaker_resolution = '', updated_at = ? WHERE id = ?`)
     .run(withAnnotations ? brief : wo.brief, JSON.stringify(pipeline), ts, wo.id);
+  recordReplayDecision(db, wo, 'return', actor, ts, [note,checklist].filter(Boolean).join('\n'));
   timeline(db, wo.id, actor, `【打回返工】${note || '已退回制作阶段'}`, ts);
   logAudit(db, { projectId: wo.project_id, actor, action: withAnnotations ? 'work_order.rework_with_annotations' : 'work_order.stage.rework',
     entityType: 'work_order', entityId: wo.id, payload: { note, annotationCount: annotations.length, annotationIds: annotations.map(a => a.id) } });
@@ -387,6 +390,7 @@ function applyAcceptance(
     }
     receipt.push({ entityType: target.type, entityId: target.id, action, actionLabel, resultVersion });
   }
+  recordReplayDecision(db, wo, 'accept', actor, ts, [note, ...receipt.map(item => item.entityId + ' · ' + item.actionLabel)].filter(Boolean).join('\n'));
   pipeline.acceptanceReceipt = receipt;
   pipeline.scopeConfirmed = true;
   pipeline.deliveryAuthorized = true;

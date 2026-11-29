@@ -1,3 +1,4 @@
+import type { BriefLayout } from './brief-rule-sections.js';
 import { workOrderReferenceText, type ReferencePart } from './work-order-references.js';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import type { DatabaseSync } from 'node:sqlite';
@@ -72,13 +73,15 @@ export function freezeBrief(db: DatabaseSync, orderId: string, origin?: string) 
   const header = '工单简报 v' + number + ' · ' + id + '\n提交时请在 briefVersionId 填写 ' + id + '。\n\n';
   const relayPrompt = header + 'MCP · ' + resolveWorkbenchOrigin(db, origin) + '/mcp\n请调用 get_work_order_brief(' + JSON.stringify({ workOrderId: orderId, briefVersionId: id, mode: 'full' }) +
     ') 取得此版本的目标、规则、参考资料及验收条件。当前进度另见工单状态。';
-  const variants: Record<string, AssembledWorkOrderBrief> = {};
+  const variants: Record<string, AssembledWorkOrderBrief & { replayLayout?: BriefLayout }> = {};
   for (const restricted of [true, false]) {
     for (const prd of [true, false]) {
+      let layout: BriefLayout | undefined;
+      const prefix = header + '平台实时进度用于安排下一步，执行依据以本版本冻结的材料为准。\n';
       const brief = assembleWorkOrderBrief(db, orderId,
-        { origin, access: { allowedRequirementIds: restricted ? reqIds : null, canViewPrd: prd } })!;
+        { origin, captureLayout: value => { layout = value; }, access: { allowedRequirementIds: restricted ? reqIds : null, canViewPrd: prd } })!;
       variants[variantKey(restricted, prd)] = { ...brief, relayPrompt, brief: relayPrompt,
-        fullBrief: header + '平台实时进度用于安排下一步，执行依据以本版本冻结的材料为准。\n' + brief.fullBrief };
+        replayLayout: layout && { ...layout, prefix }, fullBrief: prefix + brief.fullBrief };
     }
   }
   db.prepare('INSERT INTO work_order_brief_versions(id,work_order_id,number,basis,requirement_ids,variants,created_at) VALUES (?,?,?,?,?,?,?)')
@@ -98,7 +101,15 @@ export function readBrief(db: DatabaseSync, orderId: string, options: { access: 
   if (!row) return assembleWorkOrderBrief(db, orderId, options);
   assertReadable(row, options.access);
   const brief: AssembledWorkOrderBrief = JSON.parse(gunzipSync(row.variants!).toString('utf8'))[variantKey(!!options.access.allowedRequirementIds, options.access.canViewPrd !== false)];
-  return { ...brief, version: { id: row.id, number: row.number }, versions: versions(db, orderId) };
+  const { replayLayout: _layout, ...publicBrief } = brief as AssembledWorkOrderBrief & { replayLayout?: BriefLayout };
+  return { ...publicBrief, version: { id: row.id, number: row.number }, versions: versions(db, orderId) };
+}
+export function receiptBrief(db: DatabaseSync, orderId: string, versionId: string, restricted: boolean, prd: boolean) {
+  const row = lookup(db, orderId, versionId, true)!;
+  const variant = JSON.parse(gunzipSync(row.variants!).toString('utf8'))[variantKey(restricted, prd)];
+  const contract = JSON.parse(row.basis) as ReturnType<typeof basis>;
+  return { brief: String(variant.fullBrief), layout: variant.replayLayout as BriefLayout | undefined,
+    criteria: contract['验收条件'] ?? [], title: String(contract['目标'][0]) };
 }
 export function declaredBrief(db: DatabaseSync, orderId: string, id: unknown, access: AgentContentScope) {
   if (id === undefined || id === null) return undefined;

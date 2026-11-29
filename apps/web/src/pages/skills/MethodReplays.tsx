@@ -11,7 +11,7 @@ const date = (time: string) => new Date(time).toLocaleString();
 const errorText = (error: unknown) => error instanceof Error ? error.message : '操作失败';
 
 export function MethodReplays({ projects }: { projects: ProjectSummary[] }) {
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('replayProject') ?? '');
   const project = projects.find(p => p.id === selected) ?? projects[0];
   return <section className="space-y-4">
     <label className="block text-sm font-medium">回放项目
@@ -36,7 +36,15 @@ function ProjectReplays({ projectId }: { projectId: string }) {
     let current = true;
     Promise.all([api.listWorkOrders(projectId), requestJson<ReplayIndex>(path)]).then(([orders, index]) => {
       if (!current) return;
-      setOrders(orders); setIndex(index); setSelected(index.samples[0]?.id ?? '');
+      const hint = new URLSearchParams(window.location.hash.slice(1));
+      const linked = hint.get('replayProject') === projectId;
+      const requested = linked && orders.find(o => o.id === hint.get('order'));
+      if (requested) {
+        setOrder(requested.id);
+        setCriteria(requested.pipeline.scope.acceptance?.join('\n') ?? '');
+      }
+      setOrders(orders); setIndex(index);
+      setSelected((linked && index.samples.find(s => s.id === hint.get('sample'))?.id) || index.samples[0]?.id || '');
     }).catch(err => { if (current) setError(errorText(err)); });
     return () => { current = false; };
   }, [projectId, path]);
@@ -51,7 +59,7 @@ function ProjectReplays({ projectId }: { projectId: string }) {
     finally { setBusy(false); }
   }
   return <>
-    {index?.canManage && <details className={card} open={!index.samples.length || undefined}>
+    {index?.canManage && <details className={card} open={!!order || !index.samples.length || undefined}>
       <summary className="cursor-pointer font-semibold">冻结工单样例</summary>
       <label className="block text-sm">来源工单<select className={field} value={order} onChange={e => {
         const id = e.target.value;
@@ -121,6 +129,11 @@ function SampleView({ path, models, onDerived, canManage }: { canManage: boolean
     <div className={card}>
       <h3 className="font-semibold">{sample.title} · v{sample.version}</h3>
       <p>{sample.createdBy} 冻结于 {date(sample.createdAt)}</p>
+      {sample.receipt && <div className="rounded border border-line p-2"><strong>来源回执 · {{submit:'提交验收',return:'打回返工',accept:'验收通过'}[sample.receipt.kind]}</strong>
+        <p>{sample.receipt.actor} · {date(sample.receipt.at)} · 简报 v{sample.receipt.versionNumber}</p>
+        {!!sample.receipt.decisionCriteria?.length && <p>负责人处理时的条件：{sample.receipt.decisionCriteria.join('；')}</p>}
+        <p>提交编号 {sample.receipt.submissionId}</p>
+        {sample.receipt.note && <p className="whitespace-pre-wrap">{sample.receipt.note}</p>}</div>}
       <ol className="list-decimal space-y-1 pl-5">{sample.criteria.map(c => <li key={c}>{c}</li>)}</ol>
       <details><summary className="cursor-pointer">查看冻结的模型输入</summary>
         <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2">{sample.input}</pre></details>
@@ -176,8 +189,8 @@ function RunReview({ run, criteria, path, refresh, canManage }: { canManage: boo
     finally { setBusy(false); }
   }
   return <article className={card}>
-    <h3 className="font-semibold">{run.model} · {run.source === 'external' ? '外部录入' : '配置模型'}</h3>
-    <p>{date(run.createdAt)} · {run.createdBy} · {run.source === 'external' ? '生成参数由外部设置' : run.temperature == null ? '历史运行未记录温度' : '温度 ' + run.temperature}</p>
+    <h3 className="font-semibold">{run.model} · {run.source === 'receipt' ? '历史交付' : run.source === 'external' ? '外部录入' : '配置模型'}</h3>
+    <p>{date(run.createdAt)} · {run.createdBy} · {run.source === 'receipt' ? '提交人及交付按回执记录' : run.source === 'external' ? '生成参数由外部设置' : run.temperature == null ? '历史运行未记录温度' : '温度 ' + run.temperature}</p>
     {run.status === 'complete' ? <>
       <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-canvas p-3">{run.delivery}</pre>
       {canManage && <Button onClick={() => setEditing(!editing)}>{editing ? '收起评估' : '逐项评估'}</Button>}

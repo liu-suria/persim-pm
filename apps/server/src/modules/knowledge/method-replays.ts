@@ -1,3 +1,4 @@
+import { receiptBrief } from '../prompts/brief-versions.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ReplayAssessment, ReplayAssessmentItem, ReplayRun, ReplaySample, ReplaySampleSummary } from '@persim/shared';
 import { renderBriefLayout, type BriefLayout } from '../prompts/brief-rule-sections.js';
@@ -39,6 +40,8 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
     id TEXT PRIMARY KEY,sample_id TEXT NOT NULL REFERENCES method_replay_samples(id) ON DELETE CASCADE,
     request_id TEXT,source TEXT NOT NULL,model TEXT NOT NULL,status TEXT NOT NULL, delivery TEXT NOT NULL DEFAULT '',
     error TEXT NOT NULL DEFAULT '',created_by TEXT NOT NULL,created_at TEXT NOT NULL, UNIQUE(sample_id,request_id));
+    CREATE TABLE IF NOT EXISTS method_replay_origins (
+    sample_id TEXT PRIMARY KEY REFERENCES method_replay_samples(id) ON DELETE CASCADE,receipt TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS method_replay_assessments (
     id INTEGER PRIMARY KEY,run_id TEXT NOT NULL REFERENCES method_replay_runs(id) ON DELETE CASCADE,
     reviewer TEXT NOT NULL,reviewed_at TEXT NOT NULL,items TEXT NOT NULL);
@@ -79,7 +82,54 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
     return { canManage: !req.workbenchRole || req.workbenchRole === 'admin' || req.workbenchRole === 'pm', samples: db.prepare(`SELECT ${summaryFields} FROM method_replay_samples WHERE project_id=? ORDER BY created_at DESC,id`).all(req.params.id),
       models: listActiveLlmConfigs(app, req.params.id).map(({ integrationId, model }) => ({ integrationId, model })) };
   });
+  function receiptRows(project: string, orderId: string) {
+    return db.prepare(`SELECT e.id,e.kind,e.actor,e.at,e.note,e.sample_id AS sampleId,s.id AS submissionId,
+      s.version_id AS versionId,s.version_number AS versionNumber,length(s.delivery)>0 AS hasDelivery
+      FROM work_order_replay_receipts e JOIN work_orders w ON w.id=e.work_order_id
+      LEFT JOIN work_order_replay_receipts s ON s.id=e.submission_id AND s.work_order_id=w.id AND s.kind='submit'
+      WHERE w.project_id=? AND w.id=? ORDER BY e.rowid DESC`).all(project,orderId);
+  }
+  app.get<Route & {Querystring:{workOrderId:string}}>(base + '/receipts', req => {
+    const access = requireFullAccess(req);
+    const wo = readOrder(db,readText(req.query.workOrderId,200,'工单 ID'));
+    if (wo.project_id !== req.params.id) fail(404,'项目中没有该工单');
+    assertOrderAccess(db,wo,access);
+    return { receipts: receiptRows(req.params.id,wo.id), canManage: !req.workbenchRole || ['admin','pm'].includes(req.workbenchRole) };
+  });
+  function fromReceipt(req: FastifyRequest<Route>, receiptId: string) {
+    const access = requireFullAccess(req);
+    const orderId = readText(req.body.workOrderId,200,'工单 ID');
+    const wo = readOrder(db,orderId);
+    if (wo.project_id !== req.params.id) fail(404,'项目中没有该工单');
+    assertOrderAccess(db,wo,access);
+    const event = receiptRows(req.params.id,orderId).find(r => r.id === receiptId) ?? fail(404,'工单中没有该回执');
+    if (event.sampleId) return String(event.sampleId);
+    if (!event.versionId || !event.hasDelivery) fail(409,'缺少提交时声明的简报版本或交付正文，可从当前工单另建样例');
+    const source = db.prepare('SELECT * FROM work_order_replay_receipts WHERE id=? AND work_order_id=?').get(event.submissionId,orderId)!;
+    const {brief,criteria,layout,title} = receiptBrief(db,orderId,String(event.versionId),!!source.restricted,!!source.prd);
+    if (!criteria.length) fail(409,'该简报版本没有已确认的验收条件，可从当前工单另建样例');
+    const id = createId('sample');
+    insertSample.run(id,req.params.id,orderId,title,brief,JSON.stringify(criteria),instructions,brief,workbenchActor(req),nowIso(),id,1,
+      JSON.stringify(layout ?? null),JSON.stringify(freezeBuiltinTextInput(instructions,brief)));
+    db.prepare("INSERT INTO method_replay_runs(id,sample_id,source,model,status,delivery,created_by,created_at) VALUES(?,?,'receipt','原工单提交','complete',?,?,?)")
+      .run(createId('run'),id,source.delivery,source.actor,source.at);
+    const {id:eventId,kind,actor,note,at,submissionId,versionNumber,versionId} = event;
+    const decision = db.prepare('SELECT decision_criteria,delivery FROM work_order_replay_receipts WHERE id=?').get(eventId)!;
+    const decisionCriteria = decision.decision_criteria ? JSON.parse(String(decision.decision_criteria)) : undefined;
+    if (kind !== 'submit' && decision.delivery) {
+      db.prepare("INSERT INTO method_replay_runs(id,sample_id,source,model,status,delivery,created_by,created_at) VALUES(?,?,'receipt',?,'complete',?,?,?)")
+        .run(createId('run'),id,kind === 'accept' ? '验收时目标正文' : '退回时目标正文',decision.delivery,actor,at);
+    }
+    db.prepare('INSERT INTO method_replay_origins(sample_id,receipt) VALUES(?,?)')
+      .run(id,JSON.stringify({id:eventId,kind,actor,note,at,submissionId,versionNumber,versionId,decisionCriteria}));
+    db.prepare('UPDATE work_order_replay_receipts SET sample_id=? WHERE id=?').run(id,event.id);
+    return id;
+  }
   app.post<Route>(base, (req, reply) => {
+    if (req.body?.receiptId !== undefined) {
+      const id = runTransaction(db, () => fromReceipt(req,readText(req.body.receiptId,200,'回执 ID')));
+      return reply.code(201).send({ id });
+    }
     const { workOrderId, criteria } = req.body ?? {};
     if (!Array.isArray(criteria) || !criteria.length || criteria.length > 30) fail(400, '请提供 1 至 30 项已确认的验收条件');
     const checks = criteria.map(value => readText(value, 2000, '验收条件'));
@@ -107,7 +157,8 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
   app.post<Route>(base + '/:sampleId/refresh-rules', (req, reply) => {
     const id = runTransaction(db, () => {
       const row = sample(req);
-      const layout: BriefLayout = JSON.parse(row.layout);
+      const layout: BriefLayout | null = JSON.parse(row.layout);
+      if (!layout) fail(409,'历史简报没有保存规则区段，可复制原输入回放，或从当前工单另建样例');
       const selected = selectContextKnowledgeRules(db, { projectId: req.params.id, scene: layout.stage });
       const brief = renderBriefLayout(db, req.params.id, layout, selected);
       if (brief === row.brief) fail(409, '该阶段的规则与检查没有变化');
@@ -144,7 +195,9 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
     const siblings = db.prepare('SELECT id,version FROM method_replay_samples WHERE family_id=? AND project_id=? AND id<>? ORDER BY version DESC')
       .all(row.familyId,req.params.id,row.id);
     const frozen: FrozenTextInput = JSON.parse(messages);
-    const result: ReplaySample = { ...row, input: [frozen.system, frozen.user].join('\n'),
+    const origin = db.prepare('SELECT receipt FROM method_replay_origins WHERE sample_id=?').get(row.familyId);
+    const receipt: ReplaySample['receipt'] = origin ? JSON.parse(String(origin.receipt)) : undefined;
+    const result: ReplaySample = { ...row, receipt, input: [frozen.system, frozen.user].join('\n'),
       criteria: JSON.parse(criteria), runs: readRuns(row.id), comparisons: siblings.map(s => ({ version: Number(s.version), runs: readRuns(String(s.id)) })) };
     return { sample: result };
   });

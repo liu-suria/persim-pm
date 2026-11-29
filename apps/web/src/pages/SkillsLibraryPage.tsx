@@ -34,7 +34,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
   // v2.14.1: a search hit / deep link can ask for a specific prompt (consumed once).
   const [promptHint] = useState(() => takeSkillsPromptHint());
   const [activeView, setActiveView] = useState<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox' | 'replays'>(
-    promptHint ? 'prompts' : 'rules'
+    new URLSearchParams(window.location.hash.slice(1)).has('replayProject') ? 'replays' : promptHint ? 'prompts' : 'rules'
   );
   const [sandboxText, setSandboxText] = useState(SAMPLE_PRD);
   const grade = useMemo(() => gradePrdMarkdown(sandboxText), [sandboxText]);

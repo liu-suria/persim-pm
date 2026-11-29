@@ -5,6 +5,7 @@ import type { SelectedContextKnowledgeRules } from './work-order-brief.js';
 
 export type BriefSection = string | { slot: 'guards' | 'rules' };
 export interface BriefLayout {
+  prefix?: string;
   sections: BriefSection[];
   stage: TaskRuleScene;
   standalone: boolean;
@@ -20,6 +21,6 @@ export function renderBriefLayout(db: DatabaseSync, project: string, layout: Bri
     ...layout.standalone ? [] : ['## 3. Active Knowledge Rules · 本工单适用规则'], ...rules,
     ...selected.guardNotes.map(title => '- ' + title),
   ].join(layout.standalone ? '\n\n' : '\n') : '';
-  return layout.sections.map(section => typeof section === 'string' ? section : section.slot === 'guards' ? guardText : ruleText)
+  return (layout.prefix ?? '') + layout.sections.map(section => typeof section === 'string' ? section : section.slot === 'guards' ? guardText : ruleText)
     .filter(Boolean).join(layout.standalone ? '\n\n' : '\n\n---\n\n');
 }

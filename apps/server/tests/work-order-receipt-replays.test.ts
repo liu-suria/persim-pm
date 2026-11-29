@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { HTTPMethods } from 'fastify';
+import { createApp } from '../src/app.js';
+
+test('each review event links only its real submission, declared historical input and authorized project',async t => {
+  const app = await createApp({dbPath:':memory:',requireAuth:false,seedDemo:false});
+  t.after(() => app.close());
+  async function call(method:HTTPMethods,url:string,payload?:Record<string,unknown>,status=200) {
+    const res = await app.inject({method,url,payload});
+    assert.equal(res.statusCode,status,res.body);
+    return res.json();
+  }
+  const makeProject = async (slug:string) => (await call('POST','/api/projects',{name:slug,slug},201)).id;
+  const project = await makeProject('history-a');
+  const other = await makeProject('history-b');
+  const api = '/api/projects/' + project;
+  const orderId = (await call('POST',api + '/work-orders',{goal:'调查门店为什么漏单'},201)).workOrder.id;
+  const base = '/api/work-orders/' + orderId;
+  const stage = (payload:Record<string,unknown>) => call('POST',base + '/stage-action',payload);
+  const confirm = (acceptance:string[]) => stage({action:'confirm_scope',scope:{acceptance}});
+  const replay = api + '/method-replays';
+  const list = async () => (await call('GET',replay + '/receipts?workOrderId=' + orderId)).receipts;
+  const freeze = async (receiptId:string,status=201) => (await call('POST',replay,{workOrderId:orderId,receiptId},status)).id;
+  const sample = async (id:string) => (await call('GET',replay + '/' + id)).sample;
+  const submit = (content:string,briefVersionId?:string) => stage({action:'submit_review',briefVersionId,
+    deliveryReport:{content,evidence:'第一手访谈',counterEvidence:'样本有限',decision:'continue'}});
+  await confirm(['原验收条件']);
+  const first = await call('GET',base + '/brief');
+  await confirm(['已变更的验收条件']);
+  const second = await call('GET',base + '/brief');
+  const receipt = (await submit('首轮交付',first.version.id)).receipt;
+  assert.equal((await submit('首轮交付',first.version.id)).receipt.id,receipt.id);
+  await stage({action:'rework',note:'请补充抽样依据'});
+  const returned = (await list())[0];
+  assert.equal(returned.kind,'return');
+  await call('PATCH',base,{status:'in_progress'});
+  const next = (await submit('二轮交付',second.version.id)).receipt;
+  const scope = await call('GET',base + '/acceptance-scope');
+  await call('POST',api + '/work-orders/batch-accept',{workOrderIds:[orderId],revisions:{[orderId]:scope.revision}});
+  const rows = await list();
+  assert.deepEqual(rows.map((r:{kind:string})=>r.kind),['accept','submit','return','submit']);
+  const result = await freeze(returned.id);
+  assert.equal(await freeze(returned.id),result);
+  const old = await sample(result);
+  assert.deepEqual(old.criteria,['原验收条件']);
+  assert.equal(old.brief,first.fullBrief);
+  assert.deepEqual(old.receipt.decisionCriteria,['已变更的验收条件']);
+  assert.equal(old.receipt.note,'请补充抽样依据');
+  assert.match(old.runs[0].delivery,/首轮交付/);
+  assert.doesNotMatch(old.input,/首轮交付|请补充抽样依据|二轮交付/);
+  const last = await sample(await freeze(rows[0].id));
+  assert.equal(last.receipt.submissionId,next.id);
+  assert.equal(last.brief,second.fullBrief);
+  assert.match(last.runs[0].delivery,/二轮交付/);
+  const wrong = '/api/projects/' + other + '/method-replays';
+  await call('GET',wrong + '/receipts?workOrderId=' + orderId,undefined,404);
+  await call('POST',wrong,{workOrderId:orderId,receiptId:returned.id},404);
+  await call('POST',replay + '/' + result + '/refresh-rules',{},409);
+  app.db.prepare("UPDATE knowledge_rules SET content='复核新规则' WHERE id='task_discovery_problem'").run();
+  const revised = await sample((await call('POST',replay + '/' + result + '/refresh-rules',{},201)).id);
+  assert.deepEqual(revised.receipt,old.receipt);
+  assert.match(revised.brief,/复核新规则/);
+  assert.deepEqual(revised.criteria,old.criteria);
+  assert.deepEqual(revised.comparisons[0].runs,old.runs);
+  await call('POST',base + '/reopen',{reason:'补充材料'});
+  const missing = (await submit('没有声明版本')).receipt;
+  await freeze(missing.id,409);
+  const reqId = (await call('POST',api + '/requirements',{title:'原型需求'},201)).id;
+  const product = (await call('POST',api + '/work-orders',{goal:'修改产品页面原型',requirementId:reqId},201)).workOrder;
+  const productBase = '/api/work-orders/' + product.id;
+  await call('POST',productBase + '/stage-action',{action:'confirm_scope',scope:{acceptance:['显示原型变化']}});
+  const version = (await call('GET',productBase + '/brief')).version;
+  app.db.prepare("INSERT INTO working_drafts(id,project_id,entity_type,entity_id,slot,content,content_hash,updated_at) VALUES('body',?,'requirement_prd',?,'current','提交时正文','hash','now')").run(project,reqId);
+  await call('POST',productBase + '/stage-action',{action:'submit_review',briefVersionId:version.id,summary:'更新内容'});
+  app.db.prepare("UPDATE working_drafts SET content='退回时看到的正文' WHERE id='body'").run();
+  await call('POST',productBase + '/stage-action',{action:'rework',note:'依据不足'});
+  const productEvent = (await call('GET',replay + '/receipts?workOrderId=' + product.id)).receipts[0];
+  const productSample = await sample((await call('POST',replay,{workOrderId:product.id,receiptId:productEvent.id},201)).id);
+  assert.equal(productSample.runs.length,2);
+  for (const run of productSample.runs) {
+    assert.equal(JSON.parse(run.delivery).artifacts[0].content,run.model === '原工单提交' ? '提交时正文' : '退回时看到的正文');
+  }
+});

@@ -1,4 +1,5 @@
 import { ResearchDecision } from './ResearchDecision';
+import { WorkOrderReplayReceipts } from './WorkOrderReplayReceipts';
 import { plainTextPreview, WORK_ORDER_DELIVERY_LABELS } from '@persim/shared';
 import {
   ArrowLeft,
@@ -729,6 +730,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
                 </div>
               )}
 
+              <WorkOrderReplayReceipts key={selectedOrder.id} projectId={project.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt} />
               <WorkOrderAttachmentsCard
                 projectId={project.id}
                 workOrderId={selectedOrder.id}
