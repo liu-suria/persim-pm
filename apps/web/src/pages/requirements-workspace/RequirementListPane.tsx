@@ -196,6 +196,7 @@ export function RequirementListPane({
             <button
               key={req.id}
               type="button"
+              aria-current={active ? 'true' : undefined}
               onClick={() => onSelectRequirement(req.id)}
               title={
                 req.confirmedAt

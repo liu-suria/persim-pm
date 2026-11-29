@@ -145,7 +145,10 @@ test('浅色需求列表的选中编号和定稿按钮均可读', async ({ page 
   const confirm = page.getByRole('button', { name: '定稿', exact: true }).first();
   await expect(confirm).toBeVisible();
   expect((await paint(confirm)).contrast).toBeGreaterThanOrEqual(4.5);
-  const selected = page.locator('main').getByText(/^REQ-\d+$/).first();
+  const row = page.locator('main button').filter({ has: page.getByText(/^REQ-\d+$/) }).last();
+  await row.click();
+  await expect(row).toHaveAttribute('aria-current', 'true');
+  const selected = row.getByText(/^REQ-\d+$/);
   await expect(selected).toBeVisible();
   expect((await paint(selected)).contrast).toBeGreaterThanOrEqual(4.5);
 });
