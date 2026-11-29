@@ -44,6 +44,7 @@ test('compare two actual deliveries and rerun only current rules against frozen 
     await page.getByLabel('实际交付', { exact: true }).fill('从帮助中心进入。');
     await page.getByRole('button', { name: '保存外部交付' }).click();
     const external = page.locator('article').filter({ hasText: 'External A' });
+    await expect(external).toContainText('生成参数由外部设置');
     await external.getByRole('button', { name: '逐项评估' }).click();
     await external.getByLabel('判断').selectOption('revise');
     await external.getByLabel('原因').fill('没有说明客服订单入口');
@@ -58,6 +59,7 @@ test('compare two actual deliveries and rerun only current rules against frozen 
     await page.getByRole('button', { name: '运行一次' }).click();
     const local = page.locator('article').filter({ hasText: 'local-replay' });
     await expect(local).toContainText('客服可从订单详情查看版本号。');
+    await expect(local).toContainText('温度 0');
     const sampleId = await page.getByLabel('已冻结样例').inputValue();
     const source = (await (await request.get(path + '/method-replays/' + sampleId)).json()).sample;
     expect(inputs).toEqual([source.input]);

@@ -20,6 +20,7 @@ export interface ReplayAssessment {
 }
 
 export interface ReplayRun {
+  temperature: number | null;
   id: string;
   model: string;
   source: 'external' | 'configured';

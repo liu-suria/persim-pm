@@ -1,9 +1,10 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ReplayAssessment, ReplayAssessmentItem, ReplayRun, ReplaySample, ReplaySampleSummary } from '@persim/shared';
 import { renderBriefLayout, type BriefLayout } from '../prompts/brief-rule-sections.js';
 import { assembleWorkOrderBrief, selectContextKnowledgeRules } from '../prompts/work-order-brief.js';
 import { untrustedMaterial } from '../prompts/untrusted.js';
 import { callBuiltinLlmText, freezeBuiltinTextInput, listActiveLlmConfigs, type FrozenTextInput } from '../builtin-ai/core.js';
+import { assertOrderAccess, orderAccess, readOrder } from '../work-orders/work-order-commands.js';
 import { requestOrigin } from '../../utils/request-origin.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { createId, nowIso } from '../../utils/ids.js';
@@ -11,7 +12,9 @@ import { runTransaction } from '../../db/connection.js';
 
 const instructions = '根据冻结的工单资料完成一次离线交付。按验收条件输出实际成果。仅使用给出的信息，不访问实时工单、执行工具或更改项目。';
 const summaryFields = 'id,family_id AS familyId,version,work_order_id AS workOrderId,title,created_at AS createdAt,created_by AS createdBy';
-const runFields = 'id,model,source,status,created_at AS createdAt,created_by AS createdBy,delivery,error';
+const replayTimeoutMs = 90_000;
+const replayTemperature = 0;
+const runFields = 'id,model,source,status,created_at AS createdAt,created_by AS createdBy,delivery,error,temperature';
 
 function fail(statusCode: number, message: string): never {
   throw Object.assign(new Error(message), { statusCode });
@@ -40,23 +43,39 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
     id INTEGER PRIMARY KEY,run_id TEXT NOT NULL REFERENCES method_replay_runs(id) ON DELETE CASCADE,
     reviewer TEXT NOT NULL,reviewed_at TEXT NOT NULL,items TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_method_replay_assessments ON method_replay_assessments(run_id,id);`);
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('method_replay_runs') WHERE name='temperature'").get()) {
+    db.exec('ALTER TABLE method_replay_runs ADD COLUMN temperature REAL');
+  }
+  function expireStalledRuns() {
+    const cutoff = new Date(Date.now() - replayTimeoutMs).toISOString();
+    db.prepare(`UPDATE method_replay_runs SET status='failed',error='运行超时或服务中断，未收到完整交付'
+      WHERE status='pending' AND source='configured' AND created_at<=?`).run(cutoff);
+  }
+  expireStalledRuns();
   const insertSample = db.prepare(`INSERT INTO method_replay_samples
     (id,project_id,work_order_id,title,brief,criteria,instructions,user_input,created_by,created_at,family_id,version,layout,messages)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const base = '/api/projects/:id/method-replays';
 
-  function assertProject(id: string) {
+  function requireFullAccess(req: FastifyRequest<Route>) {
+    const id = req.params.id;
     if (!db.prepare('SELECT id FROM projects WHERE id=? AND deleted_at IS NULL').get(id)) fail(404, '项目不存在');
+    const access = orderAccess(db, req, id);
+    if (access.allowedRequirementIds !== null || access.canViewPrd === false) {
+      fail(403, '冻结的完整简报需要项目范围和文档读取权限');
+    }
+    return access;
   }
-  function sample(params: Params) {
-    assertProject(params.id);
+  function sample(req: FastifyRequest<Route>) {
+    requireFullAccess(req);
+    const params = req.params;
     return db.prepare(`SELECT ${summaryFields}, brief,criteria,instructions,user_input AS userInput,layout,messages
       FROM method_replay_samples WHERE project_id=? AND id=?`).get(params.id, params.sampleId) as unknown as
       (ReplaySampleSummary & { brief: string; criteria: string; instructions: string; userInput: string; layout: string; messages: string }) | undefined ?? fail(404, '项目中没有该样例');
   }
 
   app.get<Route>(base, req => {
-    assertProject(req.params.id);
+    requireFullAccess(req);
     return { canManage: !req.workbenchRole || req.workbenchRole === 'admin' || req.workbenchRole === 'pm', samples: db.prepare(`SELECT ${summaryFields} FROM method_replay_samples WHERE project_id=? ORDER BY created_at DESC,id`).all(req.params.id),
       models: listActiveLlmConfigs(app, req.params.id).map(({ integrationId, model }) => ({ integrationId, model })) };
   });
@@ -66,15 +85,16 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
     const checks = criteria.map(value => readText(value, 2000, '验收条件'));
     if (new Set(checks).size !== checks.length) fail(400, '验收条件重复');
     const orderId = readText(workOrderId, 200, '工单 ID');
-    assertProject(req.params.id);
+    const access = requireFullAccess(req);
     const id = runTransaction(db, () => {
       const order = db.prepare(`SELECT w.title FROM work_orders w WHERE w.project_id=? AND w.id=?
         AND (w.requirement_id IS NULL OR EXISTS (SELECT 1 FROM requirements r WHERE r.id=w.requirement_id AND r.project_id=w.project_id))
         AND (w.page_id IS NULL OR EXISTS (SELECT 1 FROM pages p WHERE p.id=w.page_id AND p.project_id=w.project_id))`)
         .get(req.params.id, orderId);
       if (!order) fail(404, '项目中没有该工单');
+      assertOrderAccess(db, readOrder(db, orderId), access);
       let layout: BriefLayout | undefined;
-      const brief = assembleWorkOrderBrief(db, orderId, { origin: requestOrigin(req), captureLayout: parts => { layout = parts; } })!.fullBrief;
+      const brief = assembleWorkOrderBrief(db, orderId, { origin: requestOrigin(req), access, captureLayout: parts => { layout = parts; } })!.fullBrief;
       if (!layout) fail(500, '未能记录工单规则区段');
       const userInput = brief + '\n\n## 负责人确认的验收条件\n' + checks.map((item, i) => (i + 1) + '. ' + item).join('\n');
       const id = createId('sample');
@@ -86,7 +106,7 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
   });
   app.post<Route>(base + '/:sampleId/refresh-rules', (req, reply) => {
     const id = runTransaction(db, () => {
-      const row = sample(req.params);
+      const row = sample(req);
       const layout: BriefLayout = JSON.parse(row.layout);
       const selected = selectContextKnowledgeRules(db, { projectId: req.params.id, scene: layout.stage });
       const brief = renderBriefLayout(db, req.params.id, layout, selected);
@@ -119,7 +139,8 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
     return runs.map(run => ({ ...run, assessments: grouped.get(run.id) ?? [] }));
   }
   app.get<Route>(base + '/:sampleId', req => {
-    const { criteria, instructions: _system, userInput: _input, layout: _layout, messages, ...row } = sample(req.params);
+    const { criteria, instructions: _system, userInput: _input, layout: _layout, messages, ...row } = sample(req);
+    expireStalledRuns();
     const siblings = db.prepare('SELECT id,version FROM method_replay_samples WHERE family_id=? AND project_id=? AND id<>? ORDER BY version DESC')
       .all(row.familyId,req.params.id,row.id);
     const frozen: FrozenTextInput = JSON.parse(messages);
@@ -128,7 +149,7 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
     return { sample: result };
   });
   app.post<Route>(base + '/:sampleId/runs', (req, reply) => {
-    const row = sample(req.params);
+    const row = sample(req);
     const model = readText(req.body?.model, 300, '外部模型标识');
     const delivery = req.body?.delivery;
     if (typeof delivery !== 'string' || !delivery.trim() || delivery.length > 500000) fail(400, '请填写有效的模型交付');
@@ -138,26 +159,27 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
     return reply.code(201).send({ id });
   });
   app.post<Route>(base + '/:sampleId/run', async (req, reply) => {
-    const row = sample(req.params);
+    const row = sample(req);
+    expireStalledRuns();
     const requestId = readText(req.body?.requestId, 150, '运行请求标识');
     const id = createId('run');
     const model = listActiveLlmConfigs(app, req.params.id).find(m => m.integrationId === req.body?.integrationId);
     if (!model) fail(400, '此项目没有所选的可用模型');
-    const inserted = db.prepare(`INSERT INTO method_replay_runs(id,sample_id,request_id,source,model,status,created_by,created_at)
-      VALUES(?,?,?,'configured',?,'pending',?,?) ON CONFLICT(sample_id,request_id) DO NOTHING`)
-      .run(id,row.id,requestId,model.model,workbenchActor(req),nowIso());
+    const inserted = db.prepare(`INSERT INTO method_replay_runs(id,sample_id,request_id,source,model,status,created_by,created_at,temperature)
+      VALUES(?,?,?,'configured',?,'pending',?,?,?) ON CONFLICT(sample_id,request_id) DO NOTHING`)
+      .run(id,row.id,requestId,model.model,workbenchActor(req),nowIso(),replayTemperature);
     if (!inserted.changes) return { id: db.prepare('SELECT id FROM method_replay_runs WHERE sample_id=? AND request_id=?').get(row.id,requestId)!.id };
     try {
-      const result = await callBuiltinLlmText(model, { frozen: JSON.parse(row.messages), rejectTruncated: true });
+      const result = await callBuiltinLlmText(model, { frozen: JSON.parse(row.messages), temperature: replayTemperature, timeoutMs: replayTimeoutMs, rejectTruncated: true });
       if (!result.ok) throw new Error(result.error);
-      db.prepare("UPDATE method_replay_runs SET status='complete',model=?,delivery=? WHERE id=?").run(result.reportedModel ?? result.model,result.text,id);
+      db.prepare("UPDATE method_replay_runs SET status='complete',model=?,delivery=? WHERE id=? AND status='pending'").run(result.reportedModel ?? result.model,result.text,id);
     } catch (err) {
-      db.prepare("UPDATE method_replay_runs SET status='failed',error=? WHERE id=?").run(err instanceof Error ? err.message : '模型运行失败',id);
+      db.prepare("UPDATE method_replay_runs SET status='failed',error=? WHERE id=? AND status='pending'").run(err instanceof Error ? err.message : '模型运行失败',id);
     }
     return reply.code(201).send({ id });
   });
   app.put<Route>(base + '/:sampleId/runs/:runId/assessment', req => {
-    const row = sample(req.params);
+    const row = sample(req);
     const run = db.prepare('SELECT status FROM method_replay_runs WHERE id=? AND sample_id=?').get(req.params.runId,row.id);
     if (!run) fail(404, '样例中没有该次交付');
     if (run.status !== 'complete') fail(409, '只有完成的交付可以评估');

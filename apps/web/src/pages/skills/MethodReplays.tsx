@@ -138,7 +138,7 @@ function SampleView({ path, models, onDerived, canManage }: { canManage: boolean
         {models.length ? <><label className="block">已配置模型<select className={field} value={integration} onChange={e => setIntegration(e.target.value)}>
           {models.map(m => <option key={m.integrationId} value={m.integrationId}>{m.model}</option>)}
         </select></label>
-          <p>运行一次会将冻结输入发送给所选模型并使用其额度。</p>
+          <p>运行一次会以温度 0 将冻结输入发送给所选模型并使用其额度。</p>
           <Button disabled={busy} onClick={() => void record(true)}>运行一次</Button></> : <p>此项目暂无可用模型，可复制输入并登记外部交付。</p>}
       </div>
     </div>}
@@ -177,7 +177,7 @@ function RunReview({ run, criteria, path, refresh, canManage }: { canManage: boo
   }
   return <article className={card}>
     <h3 className="font-semibold">{run.model} · {run.source === 'external' ? '外部录入' : '配置模型'}</h3>
-    <p>{date(run.createdAt)} · {run.createdBy}</p>
+    <p>{date(run.createdAt)} · {run.createdBy} · {run.source === 'external' ? '生成参数由外部设置' : run.temperature == null ? '历史运行未记录温度' : '温度 ' + run.temperature}</p>
     {run.status === 'complete' ? <>
       <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-canvas p-3">{run.delivery}</pre>
       {canManage && <Button onClick={() => setEditing(!editing)}>{editing ? '收起评估' : '逐项评估'}</Button>}

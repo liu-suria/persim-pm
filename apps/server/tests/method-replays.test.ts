@@ -49,6 +49,7 @@ test('project replays freeze one input, preserve independent assessments and iso
   const capture: string[] = [];
   t.mock.method(outbound,'fetch', async (_url:string, init:RequestInit) => {
     const body = JSON.parse(String(init.body));
+    assert.equal(body.temperature,0);
     capture.push(body.messages.map((m: {content:string}) => m.content).join('\n'));
     return Response.json({choices:[{finish_reason:'stop', message:{content:'配置模型实际交付'}}]});
   });
@@ -62,6 +63,16 @@ test('project replays freeze one input, preserve independent assessments and iso
   const configured = final.runs.find((r: {id:string}) => r.id === first.id);
   assert.equal(configured.delivery,'配置模型实际交付');
   assert.equal(configured.model,'local-model');
+  assert.equal(configured.temperature,0);
+  assert.equal(final.runs.find((r: {id:string}) => r.id === external).temperature,null);
+  const expiredAt = new Date(Date.now() - 91_000).toISOString();
+  app.db.prepare(`INSERT INTO method_replay_runs(id,sample_id,request_id,source,model,status,created_by,created_at,temperature)
+    VALUES('stalled',?,'timeout','configured','local-model','pending','pm',?,0)`).run(id,expiredAt);
+  assert.equal((await call('POST',base + '/run',{integrationId:'llm-a',requestId:'timeout'})).id,'stalled');
+  const stalled = (await get()).runs.find((r: {id:string}) => r.id === 'stalled');
+  assert.equal(stalled.status,'failed');
+  assert.match(stalled.error,/运行超时或服务中断/);
+  assert.deepEqual(capture,[frozen.input]);
 
   await call('POST',base + '/refresh-rules',{},409);
   app.db.prepare("UPDATE knowledge_rules SET content='新的阶段规则' WHERE id='task_release_evidence'").run();
@@ -71,7 +82,7 @@ test('project replays freeze one input, preserve independent assessments and iso
   assert.equal(derived.familyId,id);
   assert.ok(derived.brief.includes('新的阶段规则') && !derived.brief.includes('后续目标'));
   assert.deepEqual(derived.criteria,frozen.criteria);
-  assert.deepEqual(derived.comparisons[0].runs,final.runs);
+  assert.deepEqual(derived.comparisons[0].runs,(await get()).runs);
   assert.equal((await get()).input,frozen.input);
 
   const report = (await call('POST','/api/projects/' + a + '/work-orders',{goal:'查清门店为什么漏单'},201)).workOrder;
@@ -98,7 +109,7 @@ test('a workbench reader only sees samples inside current project grants', async
     assert.ok(res.statusCode < 300,res.body);
     return res.json();
   };
-  const a = (await post('/api/projects',{name:'一组',slug:'group-one'})).id;
+  const a = (await post('/api/projects',{name:'一组',slug:'group-one',publicDomain:'sample-review.example.test'})).id;
   const b = (await post('/api/projects',{name:'二组',slug:'group-two'})).id;
   await post('/api/workbench-users',{username:'reader',password,role:'reviewer',projectIds:[a]});
   const login = await app.inject({method:'POST',url:'/api/auth/login',payload:{username:'reader',password}});
@@ -110,4 +121,39 @@ test('a workbench reader only sees samples inside current project grants', async
   assert.equal(scoped.json().canManage,false);
   assert.equal((await app.inject({url:path(b),headers})).statusCode,403);
   assert.equal((await app.inject({method:'POST',url:path(a),headers,payload:{}})).statusCode,403);
+  const projectPath = '/api/projects/' + a;
+  const requirement = (await post(projectPath + '/requirements',{title:'订单权限'})).id;
+  const workOrderId = (await post(projectPath + '/work-orders',{title:'限定项目内资料',requirementId:requirement})).workOrder.id;
+  const body = {workOrderId,criteria:['负责人核对金额']};
+  const sampleId = (await post(path(a),body)).id;
+  const samplePath = path(a) + '/' + sampleId;
+  const run = await post(samplePath + '/runs',{model:'外部模型',delivery:'私有记录'});
+  const member = (await post(projectPath + '/members',{username:'site-reviewer',password,role:'frontend',scopeType:'project',canViewPrd:false})).member;
+  const memberLogin = await app.inject({method:'POST',url:projectPath + '/review-login',
+    payload:{username:'site-reviewer',password},headers:{host:'sample-review.example.test'}});
+  assert.equal(memberLogin.statusCode,200,memberLogin.body);
+  const cookie = [memberLogin.headers['set-cookie']].flat().find(c => c?.startsWith('suria_v2_member='))!.split(';')[0];
+  const dual = {cookie: owner.cookie + '; ' + cookie};
+  const modifyMember = async (payload: Record<string,unknown>) => {
+    const result = await app.inject({method:'PATCH',url:projectPath + '/members/' + member.id,headers:owner,payload});
+    assert.equal(result.statusCode,200,result.body);
+  };
+  const checkRestricted = async () => {
+    const calls: Array<[HTTPMethods,string,Record<string,unknown>?]> = [
+      ['GET',path(a)], ['GET',samplePath], ['POST',path(a),body], ['POST',samplePath + '/refresh-rules',{}],
+      ['POST',samplePath + '/run',{integrationId:'any',requestId:'forbidden'}],
+      ['POST',samplePath + '/runs',{model:'外部模型',delivery:'私有记录'}],
+      ['PUT',samplePath + '/runs/' + run.id + '/assessment',{items:[{verdict:'pass',reason:'观察到'}]}],
+    ];
+    for (const [method,url,payload] of calls) {
+      const response = await app.inject({method,url,headers:dual,payload});
+      assert.equal(response.statusCode,403,method + ' ' + url + ' ' + response.body);
+      assert.ok(!response.body.includes('私有记录'));
+    }
+  };
+  await checkRestricted();
+  await modifyMember({scopeType:'requirement',scopeIds:[requirement],canViewPrd:true});
+  await checkRestricted();
+  await modifyMember({scopeType:'project',canViewPrd:true});
+  assert.equal((await app.inject({url:samplePath,headers:dual})).statusCode,200);
 });
