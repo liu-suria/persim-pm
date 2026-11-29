@@ -29,6 +29,12 @@ test('the owner can review a report without freezing a reference page or PRD', a
   assert.equal(proposeWorkOrderDelivery('改进收银页面\n【已上传参考资料（共 2 份）】\n研究结论和发布说明'), 'product');
 
   const wo = await create('查清门店为什么漏单');
+  const flags = () => app.db.prepare('SELECT risk_flags_json FROM requirements WHERE id=?').get(req)?.risk_flags_json;
+  const previousFlags = flags();
+  const flagsResponse = await app.inject({ method: 'PATCH', url: '/api/ai-governance/work-orders/' + wo.id + '/state',
+    payload: { riskFlags: ['financial'] } });
+  assert.equal(flagsResponse.statusCode, 200);
+  assert.equal(flags(), previousFlags, 'a report may read the referenced requirement without modifying its risk flags');
   const url = '/api/work-orders/' + wo.id;
   const stage = (data: Record<string, unknown>, status?: number) => post(url + '/stage-action', data, status);
   const tool = (name: string, args: Record<string, unknown>) => {

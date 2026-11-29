@@ -1,3 +1,4 @@
+import { ensureWorkOrderPipeline } from '../work-orders/work-order-pipeline.js';
 import { upgradeBuiltinPrompt } from '../prompts/prompt-model.js';
 import { copyRevision, replacePageCopy } from './page-copy.js';
 import { lintPageHtmlDraft } from '../drafts/lint.js';
@@ -665,7 +666,7 @@ export async function registerAiGovernanceRoutes(
       const cleaned = sanitizeProjectRiskFlags(app.db, wo.project_id, body.riskFlags);
       updates.push('risk_flags_json = ?');
       params.push(JSON.stringify(cleaned));
-      if (wo.requirement_id) {
+      if (wo.requirement_id && ensureWorkOrderPipeline(app.db, wo).deliveryKind === 'product') {
         app.db
           .prepare('UPDATE requirements SET risk_flags_json = ?, updated_at = ? WHERE id = ?')
           .run(JSON.stringify(cleaned), now, wo.requirement_id);

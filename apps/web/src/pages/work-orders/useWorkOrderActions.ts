@@ -60,6 +60,8 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
         if (item.resourceWarning) lines.push(`    ⚠ ${item.resourceWarning}`);
       }
       if (scope.deliveryReport) {
+        if (scope.goal) lines.push('工单目标 · ' + scope.goal);
+        if (scope.scope?.acceptance?.length) lines.push('验收条件', ...scope.scope.acceptance);
         if (scope.deliveryKind) lines.push(WORK_ORDER_DELIVERY_LABELS[scope.deliveryKind]);
         if (scope.deliveryReport.decision) lines.push('建议决定 · ' + RESEARCH_DECISION_LABELS[scope.deliveryReport.decision]);
         lines.push(scope.deliveryReport.content, '证据来源 · ' + scope.deliveryReport.evidence);
@@ -112,7 +114,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       rescopeBase.current = { title: fresh.title, goal: goalOf(fresh) };
       setRescopeTitle(fresh.title);
       setRescopeGoal(goalOf(fresh));
-      const scopePages = fresh.scopePages ?? [];
+      const scopePages = fresh.pipeline?.deliveryKind && fresh.pipeline.deliveryKind !== 'product' ? [] : fresh.scopePages ?? [];
       setRescopePages(scopePages);
       setRescopeRevision(fresh.scopeRevision ?? null);
       setRescopeKeepPageIds(scopePages.map((p) => p.id));

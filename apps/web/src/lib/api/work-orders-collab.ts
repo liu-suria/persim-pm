@@ -397,6 +397,8 @@ export const workOrdersCollabApi = {
   async workOrderAcceptanceScope(id: string) {
     return requestJson<{
       revision: string;
+      goal?: string;
+      scope?: WorkOrderScope;
       deliveryKind?: WorkOrderDeliveryKind;
       deliveryReport?: WorkOrderDeliveryReport;
       targets: Array<import('@persim/shared').AcceptanceDecision & {

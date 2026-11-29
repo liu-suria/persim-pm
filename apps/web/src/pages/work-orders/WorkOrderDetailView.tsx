@@ -192,7 +192,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
   const canRescope =
     selectedOrder.status === 'open' ||
     selectedOrder.status === 'in_progress' ||
-    selectedOrder.status === 'awaiting_review';
+    (!standalone && selectedOrder.status === 'awaiting_review');
   const isFinal = FINAL_WORK_ORDER_STATUSES.includes(selectedOrder.status);
   const isReviewable = REVIEWABLE_WORK_ORDER_STATUSES.includes(selectedOrder.status);
 
@@ -419,7 +419,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
       </div>
 
       {/* Multi-Model Collaboration Governance Strip */}
-      <WorkOrderGovernanceStrip
+      {!standalone && <WorkOrderGovernanceStrip
         projectId={project.id}
         workOrderId={selectedOrder.id}
         orderStatus={selectedOrder.status}
@@ -433,7 +433,7 @@ export function WorkOrderDetailView({ ws }: { ws: WorkOrdersController }) {
           if (selectedPageId) void loadData();
         }}
         onNotify={onNotify}
-      />
+      />}
 
       {scopeEditorFor === selectedOrder.id && <WorkOrderScopeDialog kind={deliveryKind} fixed={['quick_fix', 'project_tidy'].includes(pipeline.lane)}
         scope={scope} busy={stageActionBusy !== null} onClose={() => setScopeEditorFor(null)}
