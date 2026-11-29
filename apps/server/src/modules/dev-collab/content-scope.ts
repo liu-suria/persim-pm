@@ -12,33 +12,58 @@ export function pageInScope(db: DatabaseSync, scope: AgentContentScope, pageId: 
   return !!page && scope.allowedRequirementIds.has(String(page.requirement_id));
 }
 
-export function workOrderInScope(db: DatabaseSync, scope: AgentContentScope, wo: {
+type WorkOrderScopeFields = {
   requirement_id: string | null; page_id: string | null;
   linked_requirement_ids_json?: string; linked_page_ids_json?: string; pipeline_json?: string | null;
-}) {
-  const allowed = scope.allowedRequirementIds;
-  if (!allowed) return true;
-  if (wo.requirement_id && !allowed.has(wo.requirement_id)) return false;
-  if (wo.page_id && !pageInScope(db, scope, wo.page_id)) return false;
+};
+
+// Resolve every referenced page to its requirement while the evidence is captured.
+// Null indicates that only a project-wide reader may see the indivisible text.
+export function workOrderRequirementIds(db: DatabaseSync, wo: WorkOrderScopeFields): string[] | null {
   try {
-    const reqs: unknown = JSON.parse(wo.linked_requirement_ids_json || '[]');
+    const requirements: unknown = JSON.parse(wo.linked_requirement_ids_json || '[]');
     const pages: unknown = JSON.parse(wo.linked_page_ids_json || '[]');
-    if (!Array.isArray(reqs) || !Array.isArray(pages)) return false;
-    if (!wo.requirement_id && !wo.page_id && reqs.length === 0 && pages.length === 0) return false;
+    if (!Array.isArray(requirements) || !Array.isArray(pages)) return null;
+    const ids = new Set<unknown>(requirements);
+    const pageIds = new Set<unknown>(pages);
+    if (wo.requirement_id) ids.add(wo.requirement_id);
+    if (wo.page_id) pageIds.add(wo.page_id);
+    if (!ids.size && !pageIds.size) return null;
     const pipeline = JSON.parse(wo.pipeline_json || '{}');
-    if (!pipeline || typeof pipeline !== 'object' || Array.isArray(pipeline)) return false;
-    const outputVisible = (kind: unknown, id: unknown) => typeof id === 'string' &&
-      (kind === 'page' || kind === 'page_html' ? pageInScope(db, scope, id) :
-        ['requirement', 'prd', 'requirement_prd'].includes(String(kind)) && allowed.has(id));
+    if (!pipeline || typeof pipeline !== 'object' || Array.isArray(pipeline)) return null;
     const outputs = pipeline.outputs ?? [];
     const receipt = pipeline.acceptanceReceipt ?? [];
-    return Array.isArray(outputs) && outputs.every(o => o && outputVisible(o.type, o.id)) &&
-      Array.isArray(receipt) && receipt.every(r => r && outputVisible(r.entityType, r.entityId)) &&
-      reqs.every(id => typeof id === 'string' && allowed.has(id)) &&
-      pages.every(id => typeof id === 'string' && pageInScope(db, scope, id));
+    if (!Array.isArray(outputs) || !Array.isArray(receipt)) return null;
+    function collect(kind: unknown, id: unknown) {
+      if (kind === 'page' || kind === 'page_html') pageIds.add(id);
+      else if (kind === 'requirement' || kind === 'prd' || kind === 'requirement_prd') ids.add(id);
+      else return false;
+      return true;
+    }
+    if (outputs.some(o => !o || !collect(o.type, o.id)) ||
+      receipt.some(r => !r || !collect(r.entityType, r.entityId))) return null;
+    for (const page of pageIds) {
+      if (typeof page !== 'string') return null;
+      const parent = db.prepare('SELECT requirement_id FROM pages WHERE id=? AND deleted_at IS NULL').get(page);
+      if (!parent?.requirement_id) return null;
+      ids.add(parent.requirement_id);
+    }
+    const resolved: string[] = [];
+    for (const id of ids) {
+      if (typeof id !== 'string' || !id) return null;
+      resolved.push(id);
+    }
+    return resolved;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function workOrderInScope(db: DatabaseSync, scope: AgentContentScope, wo: WorkOrderScopeFields) {
+  const allowed = scope.allowedRequirementIds;
+  if (!allowed) return true;
+  const ids = workOrderRequirementIds(db, wo);
+  return ids !== null && ids.every(id => allowed.has(id));
 }
 
 /**
