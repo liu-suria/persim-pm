@@ -206,17 +206,25 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
       if (m.version.number !== m.source.latest && status === 'confirmed') fail('请核对最新资料版本', 409);
       if (status === 'confirmed' && item.kind === 'strategy') {
         const classification = req.body.classification;
-        if (classification !== 'proposal' && classification !== 'decision') fail('请选择讨论提议或已拍板决定', 422);
-        const maker = classification === 'decision' ? field(req.body.decisionMaker, 120, '决策人') : null;
-        const day = classification === 'decision' ? field(req.body.effectiveOn, 10, '生效日期') : null;
-        if (
-          day &&
-          (!/^\d{4}-\d{2}-\d{2}$/.test(day) ||
-            !Number.isFinite(Date.parse(day)) ||
-            new Date(day).toISOString().slice(0, 10) !== day)
-        )
-          fail('生效日期无效');
-        db.prepare('INSERT INTO material_strategy_reviews VALUES (?,?,?,?)').run(item.id, classification, maker, day);
+        if (classification === 'action') {
+          db.prepare(
+            `INSERT INTO material_meeting_items(finding_id,is_action) VALUES (?,1)
+            ON CONFLICT(finding_id) DO UPDATE SET is_action=1`
+          ).run(item.id);
+        } else {
+          if (classification !== 'proposal' && classification !== 'decision')
+            fail('请选择讨论提议、已拍板决定或待办', 422);
+          const maker = classification === 'decision' ? field(req.body.decisionMaker, 120, '决策人') : null;
+          const day = classification === 'decision' ? field(req.body.effectiveOn, 10, '生效日期') : null;
+          if (
+            day &&
+            (!/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+              !Number.isFinite(Date.parse(day)) ||
+              new Date(day).toISOString().slice(0, 10) !== day)
+          )
+            fail('生效日期无效');
+          db.prepare('INSERT INTO material_strategy_reviews VALUES (?,?,?,?)').run(item.id, classification, maker, day);
+        }
       }
       if (req.body.supersedes) {
         if (status !== 'confirmed' || typeof req.body.supersedes !== 'string') fail('替代条目无效');

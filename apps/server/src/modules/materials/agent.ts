@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { MaterialFinding } from '@persim/shared';
+import { MEETING_ITEM_LABELS, type MaterialFinding } from '@persim/shared';
 import type { AgentContentScope } from '../dev-collab/content-scope.js';
 import { untrustedMaterial } from '../prompts/untrusted.js';
 import { findings, pinIds } from './library.js';
@@ -16,10 +16,10 @@ export function citedEvidence(items: MaterialFinding[]): string {
     items
       .map((item) => {
         const decision =
-          item.classification === 'proposal'
-            ? '（讨论提议）'
-            : item.classification === 'decision'
-              ? `（已拍板 · ${item.decisionMaker} · ${item.effectiveOn} 生效）`
+          item.classification === 'decision'
+            ? `（已拍板 · ${item.decisionMaker} · ${item.effectiveOn} 生效）`
+            : item.classification
+              ? '（' + MEETING_ITEM_LABELS[item.classification] + '）'
               : '';
         return untrustedMaterial(
           [

@@ -25,6 +25,13 @@ export function ensureMaterialsTables(db: DatabaseSync) {
       finding_id TEXT PRIMARY KEY REFERENCES material_findings(id) ON DELETE CASCADE,
       classification TEXT NOT NULL CHECK(classification IN ('proposal','decision')), decision_maker TEXT, effective_on TEXT
     );
+    CREATE TABLE IF NOT EXISTS material_meeting_items (
+      finding_id TEXT PRIMARY KEY REFERENCES material_findings(id) ON DELETE CASCADE,
+      suggestion TEXT CHECK(suggestion IN ('proposal','decision','action')),
+      is_action INTEGER NOT NULL DEFAULT 0 CHECK(is_action IN (0,1)),
+      order_id TEXT UNIQUE REFERENCES work_orders(id) ON DELETE SET NULL,
+      CHECK(order_id IS NULL OR is_action=1)
+    );
     CREATE TABLE IF NOT EXISTS material_pins (
       id INTEGER PRIMARY KEY, finding_id TEXT NOT NULL REFERENCES material_findings(id) ON DELETE CASCADE,
       requirement_id TEXT REFERENCES requirements(id) ON DELETE CASCADE,

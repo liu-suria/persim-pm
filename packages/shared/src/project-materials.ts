@@ -34,6 +34,13 @@ export interface MaterialVersion {
   analysis: 'idle' | 'running' | 'done' | 'failed';
   message: string;
 }
+export const MEETING_ITEM_LABELS = {
+  decision: '已拍板决定',
+  proposal: '讨论提议／待拍板',
+  action: '待办'
+} as const;
+export type MeetingItemKind = keyof typeof MEETING_ITEM_LABELS;
+
 export interface MaterialFinding {
   id: string;
   sourceId: string;
@@ -49,11 +56,21 @@ export interface MaterialFinding {
   period: string;
   status: 'draft' | 'confirmed' | 'rejected' | 'superseded';
   method: 'human' | 'ai' | 'calculation';
-  classification: 'proposal' | 'decision' | null;
+  classification: MeetingItemKind | null;
+  suggestedClassification?: MeetingItemKind | null;
   decisionMaker: string | null;
   effectiveOn: string | null;
   reviewedBy: string;
   reviewedAt: string | null;
+}
+export interface MaterialOrderLink {
+  type: 'work_order';
+  id: string;
+  title: string;
+  assignee: string;
+  memberBound: boolean;
+  statusLabel: string;
+  actionFindingId: string | null;
 }
 export interface MaterialDetail {
   source: MaterialSource;
@@ -62,7 +79,7 @@ export interface MaterialDetail {
   raw: string;
   fragments: MaterialFragment[];
   findings: MaterialFinding[];
-  usedBy: Array<MaterialReferenceTarget & { title: string }>;
+  usedBy: Array<{ type: 'requirement'; id: string; title: string } | MaterialOrderLink>;
   canConfirm: boolean;
 }
 export interface MaterialReferenceTarget {

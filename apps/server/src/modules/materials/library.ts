@@ -1,3 +1,5 @@
+import { MEETING_ITEM_LABELS } from '@persim/shared';
+import { workOrderStatusLabel } from '../work-orders/status-machine.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
   MaterialDetail,
@@ -29,9 +31,10 @@ const versionFields = `id,number,format,file_name AS fileName,digest,created_at 
   CASE WHEN ${staleAnalysis} THEN 'failed' ELSE analysis END AS analysis,
   CASE WHEN ${staleAnalysis} THEN '上次分析已中断，可以重试' ELSE message END AS message`;
 const findingFields = `f.id,s.id AS sourceId,s.title,s.kind,s.origin,s.period,v.id AS versionId,v.number AS version,
-  f.statement,f.locator,f.quote,f.scope,f.method,f.status,f.reviewed_by AS reviewedBy,f.reviewed_at AS reviewedAt,d.classification,d.decision_maker AS decisionMaker,d.effective_on AS effectiveOn`;
+  f.statement,f.locator,f.quote,f.scope,f.method,f.status,f.reviewed_by AS reviewedBy,f.reviewed_at AS reviewedAt,CASE WHEN m.is_action=1 THEN 'action' ELSE d.classification END AS classification,
+  CASE WHEN f.status='draft' THEN m.suggestion END AS suggestedClassification,d.decision_maker AS decisionMaker,d.effective_on AS effectiveOn`;
 const fromFindings =
-  ' FROM material_findings f JOIN material_versions v ON v.id=f.version_id JOIN material_sources s ON s.id=v.source_id LEFT JOIN material_strategy_reviews d ON d.finding_id=f.id ';
+  ' FROM material_findings f JOIN material_versions v ON v.id=f.version_id JOIN material_sources s ON s.id=v.source_id LEFT JOIN material_strategy_reviews d ON d.finding_id=f.id LEFT JOIN material_meeting_items m ON m.finding_id=f.id ';
 
 // The same predicate is used for discovery, exact-ID lookup and resolving a previously pinned brief.
 function access(reader: Reader) {
@@ -128,14 +131,29 @@ export function detail(db: DatabaseSync, reader: Reader, sourceId: string, versi
   }
   const orders = db
     .prepare(
-      `SELECT DISTINCT w.* FROM material_pins p JOIN work_orders w ON w.id=p.order_id
-    WHERE w.project_id=? AND p.finding_id IN (SELECT value FROM json_each(?)) ORDER BY w.title,w.id`
+      `WITH selected AS (SELECT value AS id FROM json_each($pins)),
+        related AS (SELECT order_id FROM material_pins WHERE finding_id IN selected
+          UNION SELECT order_id FROM material_meeting_items WHERE finding_id IN selected)
+       SELECT w.*, m.finding_id AS action_finding, EXISTS(SELECT 1 FROM project_members pm
+         WHERE pm.project_id=w.project_id AND pm.id=w.assignee_member_id AND pm.enabled=1) AS active_member FROM work_orders w
+       LEFT JOIN material_meeting_items m ON m.order_id=w.id AND m.finding_id IN selected
+       WHERE w.project_id=$project AND w.id IN related ORDER BY w.title,w.id`
     )
-    .all(reader.project, pins) as unknown as WorkOrderRow[];
+    .all({ $project: reader.project, $pins: pins }) as unknown as Array<
+    WorkOrderRow & { action_finding: string | null; active_member: number }
+  >;
   const foreign = foreignWorkOrderReferences(db, reader.project, orders);
   for (const order of orders) {
     if (!foreign.has(order.id) && workOrderInScope(db, reader, order))
-      usedBy.push({ type: 'work_order', id: order.id, title: order.title });
+      usedBy.push({
+        type: 'work_order',
+        id: order.id,
+        title: order.title,
+        assignee: order.assignee,
+        memberBound: Boolean(order.active_member),
+        statusLabel: workOrderStatusLabel(order.status),
+        actionFindingId: order.action_finding
+      });
   }
   return {
     source,
@@ -267,7 +285,8 @@ export function saveCandidate(
   versionId: string,
   input: Record<string, unknown>,
   method: MaterialFinding['method'],
-  fragments: MaterialDetail['fragments']
+  fragments: MaterialDetail['fragments'],
+  suggestion?: unknown
 ) {
   const statement = field(input.statement, 1000, '结论'),
     scope = field(input.scope, 600, '适用范围'),
@@ -275,10 +294,17 @@ export function saveCandidate(
   const quote = field(input.quote, 1500, '引文'),
     match = fragments.find((f) => f.locator === locator);
   if (!match || !match.text.includes(quote)) fail('引文必须逐字出自所选位置', 422);
-  db.prepare(
-    `INSERT INTO material_findings(id,version_id,statement,locator,quote,scope,method)
+  if (suggestion != null && (typeof suggestion !== 'string' || !Object.hasOwn(MEETING_ITEM_LABELS, suggestion)))
+    fail('模型返回未知的纪要分类，请重试', 422);
+  const id = createId('finding');
+  const saved = db
+    .prepare(
+      `INSERT INTO material_findings(id,version_id,statement,locator,quote,scope,method)
     VALUES (?,?,?,?,?,?,?) ON CONFLICT(version_id,statement,locator,quote,scope) DO NOTHING`
-  ).run(createId('finding'), versionId, statement, locator, quote, scope, method);
+    )
+    .run(id, versionId, statement, locator, quote, scope, method);
+  if (saved.changes && typeof suggestion === 'string')
+    db.prepare('INSERT INTO material_meeting_items(finding_id,suggestion) VALUES (?,?)').run(id, suggestion);
 }
 export function targetAccess(db: DatabaseSync, reader: Reader, type: unknown, id: unknown): MaterialReferenceTarget {
   if (typeof id !== 'string' || (type !== 'requirement' && type !== 'work_order')) fail('引用对象无效');
@@ -306,4 +332,23 @@ export function pinIds(db: DatabaseSync, target: MaterialReferenceTarget) {
     .prepare('SELECT finding_id FROM material_pins WHERE ' + column + '=? ORDER BY id')
     .all(target.id)
     .map((row) => String(row.finding_id));
+}
+
+// Follow-ups use the normal work-order transaction. Only the reviewed finding is pinned.
+export function meetingActionForOrder(db: DatabaseSync, reader: Reader, id: unknown) {
+  if (!reader.manager) fail('需要项目负责人委派待办', 403);
+  const [item] = findings(db, reader, { id: field(id, 120, '纪要待办编号') });
+  if (!item) fail('找不到可见的纪要待办', 404);
+  if (item.status !== 'confirmed' || item.classification !== 'action') fail('仅可委派已确认的待办', 409);
+  const source = requireSource(db, reader, item.sourceId);
+  const row = db.prepare('SELECT order_id FROM material_meeting_items WHERE finding_id=?').get(item.id)!;
+  return { id: item.id, requirementId: source.requirementId, orderId: row.order_id as string | null };
+}
+
+export function linkMeetingAction(db: DatabaseSync, findingId: string, orderId: string) {
+  db.prepare('UPDATE material_meeting_items SET order_id=? WHERE finding_id=? AND order_id IS NULL').run(
+    orderId,
+    findingId
+  );
+  db.prepare('INSERT INTO material_pins(finding_id,order_id) VALUES (?,?)').run(findingId, orderId);
 }

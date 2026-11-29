@@ -1,3 +1,4 @@
+import { linkMeetingAction, meetingActionForOrder, targetAccess } from '../materials/library.js';
 import { assertNoActiveProposal, confirmedScopePipeline } from './confirm-scope.js';
 import { recordDecisionProgress } from './decision-progress.js';
 import { registerProposalRoutes } from './proposal-routes.js';
@@ -136,6 +137,7 @@ export async function registerWorkOrderRoutes(
       requirementId?: string | null;
       delegation?: StepDelegation;
       intakeId?: string;
+      materialActionId?: string;
       recoveryRevision?:number;
       outcomeRevision?: number;
       requirementMode?: 'existing' | 'new' | 'revise' | 'none';
@@ -213,6 +215,24 @@ export async function registerWorkOrderRoutes(
       }
     }
     const access = orderAccess(app.db, request, project.id);
+    let meetingAction: ReturnType<typeof meetingActionForOrder> | undefined;
+    if (body.materialActionId !== undefined) {
+      const extraFields = Object.keys(body).some(key => !['materialActionId', 'goal', 'assignee'].includes(key));
+      if (extraFields || typeof body.goal !== 'string' || !goal || goal.length > 1000 ||
+          typeof body.assignee !== 'string' || !body.assignee.trim() || body.assignee.trim().length > 120) {
+        throw new CommandError('请填写工单目标及跟进人，关联需求继承自纪要', 400);
+      }
+      const ctx = intakeContext(app.db, request, project.id);
+      meetingAction = meetingActionForOrder(app.db, { ...ctx, manager: ctx.all }, body.materialActionId);
+      if (meetingAction.orderId) {
+        targetAccess(app.db, ctx, 'work_order', meetingAction.orderId);
+        const existing = readOrder(app.db, meetingAction.orderId);
+        assertOrderAccess(app.db, existing, access);
+        if (existing.goal !== goal || existing.assignee !== body.assignee.trim())
+          throw new CommandError('此待办已有跟进单，请刷新查看', 409);
+        return { workOrder: mapOrderForReader(existing, access) };
+      }
+    }
     const voiceContext=body.intakeId!==undefined ? intakeContext(app.db,request,project.id) : null;
     const intakeIntent=JSON.stringify([goal,body.requirementId ?? null]);
     if(voiceContext) {
@@ -256,7 +276,7 @@ export async function registerWorkOrderRoutes(
         return reply.code(409).send({ error: '附件不存在、已绑定或不属于当前上传人' });
     }
 
-    let resolvedRequirementId: string | null = body.requirementId ?? null;
+    let resolvedRequirementId: string | null = meetingAction?.requirementId ?? body.requirementId ?? null;
     let createdReqOutput: WorkOrderOutputItem | null = null;
 
     // 1.9-style inline requirement creation ("随单新建需求" / "基于原需求改版")
@@ -375,6 +395,7 @@ export async function registerWorkOrderRoutes(
         ts
       );
 
+    if (meetingAction) linkMeetingAction(app.db, meetingAction.id, id);
     if (voiceContext) {
       bindIntake(app.db,voiceContext,body.intakeId,'work_order',id,'investigate',body.recoveryRevision);
       app.db.prepare('UPDATE project_intake SET create_intent=? WHERE id=?').run(intakeIntent,body.intakeId!);

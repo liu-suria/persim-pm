@@ -7,7 +7,7 @@ import { untrustedPolicy } from '../prompts/untrusted.js';
 import { fail } from './fragments.js';
 import { ANALYSIS_LEASE_MS, requireSource, saveCandidate, type Reader } from './library.js';
 
-const prompt =
+const basePrompt =
   untrustedPolicy +
   ' 按所给资料类别，从原文片段提取最多六条可核对的候选知识。只返回 JSON {"items":[{"statement":"一条陈述","scope":"适用时间、人群、限制或待核实的问题","locator":"原片段编号","quote":"逐字引文"}]}。无依据时返回空数组。经营数据保留口径与分母。区分战略提议与已决定事项、客户原话与因果推断。';
 function batches(fragments: MaterialFragment[]) {
@@ -34,6 +34,12 @@ export function startAnalysis(
   const { source, version } = material;
   if (!source.allowAi) fail('提交者尚未授权将资料发送给配置的模型', 403);
   if (version.parseError) fail(version.parseError, 422);
+  const prompt =
+    source.kind === 'strategy'
+      ? basePrompt +
+        ' 对纪要按不同事项逐条提取。在每个候选中用 suggestion 标记 decision（明确拍板）、proposal（讨论或待拍板）、action（承诺的后续动作）。' +
+        '在陈述或适用范围中保留原话里的责任人、交付物与约定时间。负责人、日期或结果缺失时写明待确认，禁止推定。'
+      : basePrompt;
   const model = loadActiveLlmConfig(app, reader.project);
   if (!model) fail('尚未配置可用模型，资料已保存，可以手工整理或稍后重试', 503);
   const key = sha256(
@@ -117,7 +123,15 @@ export function startAnalysis(
             source.revision
           );
         if (!updated.changes) throw new Error('资料授权已改变，请重新分析');
-        for (const item of candidates) saveCandidate(app.db, version.id, item, 'ai', material.fragments);
+        for (const item of candidates)
+          saveCandidate(
+            app.db,
+            version.id,
+            item,
+            'ai',
+            material.fragments,
+            source.kind === 'strategy' ? item.suggestion : undefined
+          );
       });
     } catch (error) {
       app.db
