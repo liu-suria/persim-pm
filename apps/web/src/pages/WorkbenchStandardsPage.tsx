@@ -1,3 +1,4 @@
+import { ApiError } from '../lib/api-types';
 import { useConfigAccess } from '../components/workbench-access';
 import { confirmMessage, toast } from '../components/ui/feedback';
 import { useEffect, useState } from 'react';
@@ -86,11 +87,11 @@ export async function writeWorkbenchStandard(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...(reset ? {} : changes), expectedUpdatedAt: current.updatedAt }),
   });
-  if (res.status === 428) throw new Error('缺少规范更新时间，请刷新页面后再保存。');
-  if (res.status === 409) throw new Error('该规范已被他人修改，请刷新后重试。');
+  if (res.status === 428) throw new ApiError('缺少规范更新时间，请刷新页面后再保存。', res.status);
+  if (res.status === 409) throw new ApiError('该规范已被他人修改，请刷新后重试。', res.status);
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(err.error || `${reset ? '重置' : '保存'}失败 (${res.status})`);
+    throw new ApiError(err.error || `${reset ? '重置' : '保存'}失败 (${res.status})`, res.status);
   }
   return ((await res.json()) as { standard: WorkbenchStandardItem }).standard;
 }
@@ -206,7 +207,12 @@ export function WorkbenchStandardsPage({
               setStandards(prev => prev.map(x => (x.dimension === restored.dimension ? restored : x)));
               toast('已撤销恢复默认', { tone: 'success' });
             } catch (err) {
-              onNotify(err instanceof Error ? err.message : '撤销失败', 'error');
+              if (err instanceof ApiError && (err.status === 409 || err.status === 428)) {
+                const reason = err.status === 409 ? '该规范已有新版本' : '缺少原规范的版本信息';
+                toast(reason + '，此次撤销已过期。请刷新查看最新版本。', { tone: 'error' });
+                return;
+              }
+              throw err;
             }
           },
         },

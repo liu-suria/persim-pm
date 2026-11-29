@@ -411,15 +411,11 @@ export function useWorkspaceActions(ws: WorkspaceState) {
         action: {
           label: '撤销',
           onClick: async () => {
-            try {
-              await api.restoreTrashItem('requirement', deletedReq.id);
-              await loadList();
-              setSelectedReqId(deletedReq.id);
-              onProjectStatsChanged();
-              toast('已恢复', { tone: 'success' });
-            } catch (err) {
-              onNotify(err instanceof Error ? err.message : '恢复失败，可在「回收站」中恢复', 'error');
-            }
+            await api.restoreTrashItem('requirement', deletedReq.id);
+            await loadList();
+            setSelectedReqId(deletedReq.id);
+            onProjectStatsChanged();
+            toast('已恢复', { tone: 'success' });
           },
         },
       });
@@ -460,16 +456,12 @@ export function useWorkspaceActions(ws: WorkspaceState) {
         action: {
           label: '撤销',
           onClick: async () => {
-            try {
-              await api.restoreTrashItem('page', deletedPage.id);
-              await loadList();
-              await loadRequirementWorkspace(parentReqId);
-              setSelectedPageId(deletedPage.id);
-              onProjectStatsChanged();
-              toast('已恢复', { tone: 'success' });
-            } catch (err) {
-              onNotify(err instanceof Error ? err.message : '恢复失败，可在「回收站」中恢复', 'error');
-            }
+            await api.restoreTrashItem('page', deletedPage.id);
+            await loadList();
+            await loadRequirementWorkspace(parentReqId);
+            setSelectedPageId(deletedPage.id);
+            onProjectStatsChanged();
+            toast('已恢复', { tone: 'success' });
           },
         },
       });
