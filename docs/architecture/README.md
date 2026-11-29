@@ -21,6 +21,7 @@
 | 步骤委派、执行和偏好 | work-orders/step-executions 管理委派、逐次认领、交接、归因与项目偏好。REST、MCP 及受委派的草稿写入经过同一命令和授权检查，shared/work-order-executions 定义契约 | step-executions、work-order-step-executions |
 | 交付与决策证据 | work-orders/replay-receipts 保存提交和验收时点的历史依据，knowledge/method-replays 用回执生成案例。lifecycle/research-decisions 关联已验收研究与需求。dev-collab/content-scope 解析证据对应的需求 | work-order-receipt-replays、research-decisions |
 | 实际上线批次 | versions/rollouts 拥有时间、覆盖范围、需求快照和凭据。版本登记与工单验收分别写入各自的事实。requirements/outcome-routes 保存观察轮次，todos 读取到期事项 | version-rollouts、research-decision-release、outcome-rounds |
+| 项目资料与经确认的知识 | materials/library 管版本、出处、可见性与引用，materials/analysis 调用已授权的模型。搜索、MCP、工单签发及取件均按同一读取规则投影；shared/project-materials 定义前后端契约 | project-materials、materials-handoff、浏览器 project-materials.spec |
 | 原话与来源 | intake 维护原文、来源、显式办理意图及受众，简报读取相关证据。历史目标及签发后的附录由同一来源记录投影 | project-intake |
 | 澄清和执行指令 | work-orders/owner-decisions 拥有问题、提议、答复和跨工单引用。step-executions 根据实际委派、可见版本和步骤状态生成可执行指令。首页、工单、MCP 读取同一业务事实 | owner-decisions、live-step-instruction、collaboration-activity |
 | 逐项验收与量化观察 | work-orders/criterion-review 按回执和原简报记录逐项依据与判断。requirements/outcome-measurements 将真实发布批次和观察样本固定到对应修订 | criterion-review、需求观察与批次测试 |
