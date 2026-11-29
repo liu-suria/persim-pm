@@ -115,3 +115,20 @@ test('a scoped review session can only read and record rollout facts for allowed
     201
   );
 });
+
+test('portable export of release and observation records requires project-wide document access', async t => {
+  const app = await authenticatedApp({dbPath:':memory:',seedDemo:false,requireAuth:true});
+  t.after(()=>app.close());
+  const password='Permission-Test-2026';
+  const setup=await app.inject({method:'POST',url:'/api/auth/setup',payload:{username:'owner',password}});
+  const cookie=String(setup.headers['set-cookie']).split(';')[0]!;
+  const project=await app.inject({method:'POST',url:'/api/projects',headers:{cookie},payload:{name:'导出测试',slug:'export-access'}});
+  const base='/api/projects/'+project.json().id;
+  const create=await app.inject({method:'POST',url:base+'/members',headers:{cookie},payload:{
+    username:'limited',password,role:'frontend',scopeType:'project',canViewPrd:false}});
+  assert.equal(create.statusCode,201,create.body);
+  const login=await app.inject({method:'POST',url:base+'/review-login',payload:{username:'limited',password}});
+  const member=String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
+  assert.equal((await app.inject({url:base+'/export/portable',headers:{cookie:cookie+'; '+member}})).statusCode,403);
+  assert.equal((await app.inject({url:base+'/export/portable',headers:{cookie}})).statusCode,200);
+});

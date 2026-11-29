@@ -46,7 +46,10 @@ function sanitizeSlug(raw: string): string {
 export async function registerPortableProjectRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/projects/:id/export/portable', async (request, reply) => {
     const projectId = request.params.id;
-    if (resolveReviewActor(app.db, request, projectId).allowedRequirementIds) return reply.code(403).send({ error: '完整项目导出需要完整项目权限' });
+    const actor = resolveReviewActor(app.db, request, projectId);
+    if (actor.allowedRequirementIds || actor.memberPermissions?.canViewPrd === false) {
+      return reply.code(403).send({ error: '完整项目导出需要全项目需求和文档读取权限' });
+    }
     const project = app.db
       .prepare('SELECT id, slug, name, company, summary, brand_color, time_zone, status FROM projects WHERE id = ? AND deleted_at IS NULL')
       .get(projectId) as Record<string, unknown> | undefined;
