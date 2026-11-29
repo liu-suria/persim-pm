@@ -35,8 +35,8 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
-  --default-transition-duration: 160ms;
-  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  --default-transition-duration: var(--dur-fast);
+  --default-transition-timing-function: var(--ease-standard);
 }
 
 /*
@@ -140,6 +140,7 @@
 @keyframes ui-sheet-in { from { transform: translateY(100%); } }
 @keyframes ui-sheet-out { to { transform: translateY(100%); } }
 @keyframes ui-pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes ui-toast-out { to { opacity: 0; transform: translateY(4px); } }
 @keyframes ui-rise-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes ui-check-in { from { opacity: 0; transform: scale(0.6); } }
 
@@ -148,8 +149,6 @@
 .ui-overlay > :last-child { animation: ui-dialog-in var(--dur-base) var(--ease-standard) backwards; }
 .ui-overlay.ui-overlay-right > :last-child { animation: ui-drawer-in var(--dur-slow) var(--ease-spring) backwards; }
 .ui-overlay.ui-overlay-bottom > :last-child { animation: ui-sheet-in var(--dur-slow) var(--ease-spring) backwards; }
-/* The grabber row of a bottom sheet is a drag handle (motion.ts): keep the browser from scrolling it. */
-.ui-overlay.ui-overlay-bottom > :last-child > :first-child { touch-action: none; }
 .ui-overlay.ui-overlay-left > :last-child { animation: ui-drawer-left-in var(--dur-slow) var(--ease-spring) backwards; }
 /* Wrapper is its own scrim and holds a single panel. */
 .ui-overlay.ui-overlay-solo { animation: ui-fade-in var(--dur-base) var(--ease-standard) backwards; }
@@ -174,6 +173,7 @@
 .ui-pop { animation: ui-pop-in var(--dur-fast) var(--ease-standard) backwards; transform-origin: top; }
 /* Toasts and content that rises into view. */
 .ui-rise { animation: ui-rise-in var(--dur-base) var(--ease-standard) backwards; }
+.ui-toast-out { animation: ui-toast-out var(--dur-fast) var(--ease-exit) both; }
 /* Content swap (tab panels, loaded data replacing a skeleton). */
 .ui-fade { animation: ui-fade-in var(--dur-fast) var(--ease-standard) backwards; }
 /* A check / success icon that replaces another icon. */
@@ -203,8 +203,8 @@
 }
 /* Sidebar labels appear after the rail has widened (expand), so text never squeezes mid-animation. */
 .ui-fade-late { animation-delay: 80ms; }
-/* Progress / meter fills support both compositor scaleX and legacy width transitions. */
-.ui-meter { transform-origin: left center; transition: width var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard); }
+/* Single fills animate their fraction using scaleX. Stacked fills settle their widths together. */
+.ui-meter { transform-origin: left center; transition: transform var(--dur-base) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard); }
 
 /* Numbers that tick: keep width steady so the layout never jumps. */
 .ui-num { font-variant-numeric: tabular-nums; }
@@ -231,9 +231,9 @@
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease-standard);
 }
-.ui-press:not(:disabled):active { scale: 0.97; transition-duration: var(--dur-instant); }
+.ui-press:not(:disabled):active { scale: 0.985; transition-duration: var(--dur-instant); }
 /* Wide rows / full-width buttons press more lightly so the edge movement stays subtle. */
-.ui-press-soft:not(:disabled):active { scale: 0.985; }
+.ui-press-soft:not(:disabled):active { scale: 0.994; }
 
 /* Measured (v2.13.2, headless Chromium): the 1–2px backdrop blur on overlay scrims cost 12–22 dropped
  * frames per dialog open/close; without it 0. The tint carries the depth on its own, so scrims don't blur. */
@@ -246,11 +246,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
+    animation-delay: 0s !important;
+    transition-delay: 0s !important;
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
-  .ui-fade-late { animation-delay: 0ms !important; }
   .ui-press:not(:disabled):active, .ui-press-soft:not(:disabled):active { scale: none; }
 }

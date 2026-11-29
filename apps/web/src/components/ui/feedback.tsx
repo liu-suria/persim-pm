@@ -58,8 +58,6 @@ interface State {
 let state: State = { toasts: [], confirm: null };
 const listeners = new Set<() => void>();
 let seq = 0;
-const timers = new Map<number, number>();
-const EXIT_MS = 160;
 const MAX_TOASTS = 3;
 
 function emit(next: State) {
@@ -72,25 +70,14 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
-function dismissToast(id: number) {
-  const t = timers.get(id);
-  if (t) window.clearTimeout(t);
-  timers.delete(id);
-  if (!state.toasts.some((x) => x.id === id && !x.leaving)) return;
-  if (prefersReducedMotion()) {
-    emit({ ...state, toasts: state.toasts.filter((x) => x.id !== id) });
-    return;
-  }
-  emit({ ...state, toasts: state.toasts.map((x) => (x.id === id ? { ...x, leaving: true } : x)) });
-  window.setTimeout(() => {
-    emit({ ...state, toasts: state.toasts.filter((x) => x.id !== id) });
-  }, EXIT_MS);
+function removeToast(id: number) {
+  emit({ ...state, toasts: state.toasts.filter(item => item.id !== id) });
 }
 
-function scheduleToast(id: number, ms: number) {
-  const prev = timers.get(id);
-  if (prev) window.clearTimeout(prev);
-  timers.set(id, window.setTimeout(() => dismissToast(id), ms));
+function dismissToast(id: number) {
+  if (!state.toasts.some(item => item.id === id && !item.leaving)) return;
+  if (prefersReducedMotion()) removeToast(id);
+  else emit({ ...state, toasts: state.toasts.map(item => item.id === id ? { ...item, leaving: true } : item) });
 }
 
 export function toast(message: string, opts: ToastOptions = {}): number {
@@ -104,11 +91,10 @@ export function toast(message: string, opts: ToastOptions = {}): number {
     leaving: false,
   };
   // Same message again: replace instead of stacking duplicates.
-  const kept = state.toasts.filter((x) => x.message !== message || x.leaving);
+  const kept = state.toasts.filter(x => item.action || x.action || x.message !== message || x.leaving);
   const overflow = kept.filter((x) => !x.leaving).length - (MAX_TOASTS - 1);
   emit({ ...state, toasts: [...kept, item] });
   if (overflow > 0) kept.filter((x) => !x.leaving).slice(0, overflow).forEach((x) => dismissToast(x.id));
-  scheduleToast(id, item.duration);
   return id;
 }
 
@@ -175,30 +161,60 @@ const TONE: Record<ToastTone, { cls: string; Icon: typeof Info }> = {
 
 function ToastView({ item }: { item: ToastItem }) {
   const { cls, Icon } = TONE[item.tone];
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState('');
+  const locked = useRef(false);
+  useEffect(() => {
+    if (hovered || focused || running || item.leaving || error) return;
+    let timer: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(() => dismissToast(item.id), item.duration);
+    };
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', schedule);
+    };
+  }, [hovered, focused, running, item, error]);
   return (
     <div
-      role={item.tone === 'error' ? 'alert' : 'status'}
-      onMouseEnter={() => {
-        const t = timers.get(item.id);
-        if (t) window.clearTimeout(t);
-      }}
-      onMouseLeave={() => scheduleToast(item.id, 2000)}
-      className={`pointer-events-auto flex max-w-[min(420px,calc(100vw-32px))] items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] font-medium shadow-lg ring-1 ring-black/5 ${cls} ${
-        item.leaving ? 'opacity-0 translate-y-1 transition duration-[var(--dur-fast)] ease-[var(--ease-exit)]' : 'ui-rise'
-      }`}
+      role={error || item.tone === 'error' ? 'alert' : 'status'}
+      inert={item.leaving}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
+      onAnimationEnd={event => { if (item.leaving && event.target === event.currentTarget) removeToast(item.id); }}
+      className={`pointer-events-auto flex max-w-[min(420px,calc(100vw-32px))] items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] font-medium shadow-lg ring-1 ring-black/5 ${cls} ${item.leaving ? 'ui-toast-out' : 'ui-rise'}`}
     >
       <Icon className={`h-4 w-4 shrink-0 ${item.tone === 'success' ? 'text-emerald-400 ui-check' : 'opacity-80'}`} />
-      <span className="min-w-0 flex-1 leading-snug">{item.message}</span>
+      <span className="min-w-0 flex-1 leading-snug">{error || item.message}</span>
       {item.action && (
         <button
           type="button"
           className="ui-press -my-1 shrink-0 rounded-lg px-2 py-1 text-[13px] font-semibold text-amber-300 hover:bg-white/10"
+          disabled={running}
+          aria-busy={running}
           onClick={async () => {
-            dismissToast(item.id);
-            await item.action?.onClick();
+            if (locked.current) return;
+            locked.current = true;
+            setRunning(true);
+            try {
+              await item.action?.onClick();
+              dismissToast(item.id);
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : '操作失败，请重试');
+            } finally {
+              locked.current = false;
+              setRunning(false);
+            }
           }}
         >
-          {item.action.label}
+          {running ? '处理中…' : error ? '重试' : item.action.label}
         </button>
       )}
       <button

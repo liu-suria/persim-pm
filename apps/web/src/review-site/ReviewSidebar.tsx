@@ -1,5 +1,5 @@
 import { api } from '../lib/api';
-import { prefersReducedMotion } from '../motion';
+import { smoothScroll } from '../motion';
 import { Collapse } from '../components/ui/motion';
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ChevronRight, ChevronsDownUp, Download, FileCode2, Folder, FolderOpen, Layers, Search, X } from 'lucide-react';
@@ -16,8 +16,6 @@ import type {
   ViewMode,
 } from './types';
 import { computeVersionProgress, getEndpointLabel, type EndpointPageDirectoryGroup, type PageMenuTreeNode, type SidebarFilters, type VersionProgressSummary } from './page-directory';
-/** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
-const smoothScroll = (): ScrollBehavior => (prefersReducedMotion() ? 'auto' : 'smooth');
 
 interface ReviewSidebarProps {
   projectId?: string;

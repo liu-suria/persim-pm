@@ -1,3 +1,4 @@
+import { smoothScroll } from '../motion';
 import { TRACK_LABELS, CATEGORY_META } from './dev-collab/issue-labels';
 import { ReadError } from '../components/ui/ReadError';
 import { endpointKindLabel } from '../lib/labels';
@@ -272,7 +273,7 @@ export function DevCollabPage({
     if (!highlightedIssueId || activeTab !== 'issues' || loadingIssues) return;
     const el = document.getElementById(`dev-issue-${highlightedIssueId}`);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.scrollIntoView({ behavior: smoothScroll(), block: 'center' });
     }
   }, [highlightedIssueId, activeTab, loadingIssues, issues]);
 

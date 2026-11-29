@@ -741,12 +741,12 @@ export function RequirementFormModal({
               </div>
               <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-stone-200/80">
                 <div
-                  className={`h-full rounded-full transition-all duration-300 ${
+                  className={`h-full rounded-full ui-meter ${
                     allFilled
                       ? 'bg-gradient-to-r from-emerald-500 to-teal-500'
                       : 'bg-gradient-to-r from-[#d95d39] to-amber-500'
                   }`}
-                  style={{ width: `${pct}%` }}
+                  style={{ transform: `scaleX(${pct / 100})` }}
                 />
               </div>
             </div>

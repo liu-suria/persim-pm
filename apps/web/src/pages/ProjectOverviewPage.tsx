@@ -295,7 +295,7 @@ export function ProjectOverviewPage({
               <div className="flex-1 h-1.5 rounded-full bg-line overflow-hidden max-w-[76px]">
                 <div
                   className="ui-meter h-full rounded-full bg-emerald-600"
-                  style={{ width: `${loading ? 0 : confirmedRate}%` }}
+                  style={{ transform: `scaleX(${loading ? 0 : confirmedRate / 100})` }}
                 />
               </div>
               <span className="text-xs font-bold text-emerald-700 tabular-nums">

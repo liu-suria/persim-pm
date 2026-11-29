@@ -38,51 +38,47 @@ export function Collapse({
 export function useSlidingIndicator(
   containerRef: RefObject<HTMLElement | null>,
   activeKey: string | null | undefined,
-  mode: 'scale' | 'width' = 'scale'
+  pill = false
 ): CSSProperties {
   const [style, setStyle] = useState<CSSProperties>({ opacity: 0 });
-  const placedRef = useRef(false);
+  const basis = useRef(0);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+    const tabs = Array.from(container.querySelectorAll<HTMLElement>('[data-tab-key]'));
+    const selected = tabs.find(tab => tab.dataset.tabKey === activeKey);
+    let previous = '';
     const place = () => {
-      const el = activeKey
-        ? Array.from(container.querySelectorAll<HTMLElement>('[data-tab-key]')).find(t => t.dataset.tabKey === activeKey) ?? null
-        : null;
-      if (!el) {
-        setStyle((s) => ({ ...s, opacity: 0 }));
+      const width = selected?.offsetWidth ?? 0;
+      const left = selected?.offsetLeft ?? 0;
+      const position = left + '/' + width;
+      if (position === previous) return;
+      previous = position;
+      if (!width) {
+        basis.current = 0;
+        setStyle({ opacity: 0 });
         return;
       }
-      const animate = placedRef.current;
-      placedRef.current = true;
-      if (mode === 'width') {
-        setStyle({
-          opacity: 1,
-          width: el.offsetWidth,
-          transform: `translateX(${el.offsetLeft}px)`,
-          transition: animate
-            ? 'transform var(--dur-base) var(--ease-spring), width var(--dur-base) var(--ease-spring)'
-            : 'none',
-        });
-      } else {
-        setStyle({
-          opacity: 1,
-          width: 1,
-          transformOrigin: 'left center',
-          transform: `translateX(${el.offsetLeft}px) scaleX(${Math.max(1, el.offsetWidth)})`,
-          transition: animate
-            ? 'transform var(--dur-base) var(--ease-spring), opacity var(--dur-fast) var(--ease-standard)'
-            : 'none',
-        });
-      }
+      const animate = basis.current !== 0;
+      if (!animate) basis.current = width;
+      const ratio = width / basis.current;
+      setStyle({
+        width: basis.current,
+        opacity: 1,
+        transformOrigin: 'left center',
+        transform: `translateX(${left}px) scaleX(${ratio})`,
+        // Compensate for the horizontal scale so wide choices retain the same corner radius.
+        borderRadius: pill ? `calc(var(--radius-lg) / ${ratio}) / var(--radius-lg)` : undefined,
+        transition: animate ? 'transform var(--dur-base) var(--ease-spring)' : 'none',
+      });
     };
     place();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
-    ro?.observe(container);
-    Array.from(container.querySelectorAll<HTMLElement>('[data-tab-key]')).forEach((el) => ro?.observe(el));
-    return () => ro?.disconnect();
-  }, [containerRef, activeKey, mode]);
+    const observer = new ResizeObserver(place);
+    observer.observe(container);
+    tabs.forEach(tab => observer.observe(tab));
+    return () => observer.disconnect();
+  }, [containerRef, activeKey, pill]);
 
   return style;
 }

@@ -1,5 +1,5 @@
 import { copyText } from '../lib/clipboard';
-import { prefersReducedMotion } from '../motion';
+import { smoothScroll } from '../motion';
 import { formatMonthDayTime } from '../lib/format';
 import {
   useCallback,
@@ -41,7 +41,6 @@ import { WatermarkOverlay } from './WatermarkOverlay';
 import type { ReviewAnnotation, ReviewRequirement } from './types';
 import { type AnnotationCategory, ANNOTATION_CATEGORIES, getCategoryMeta, matchesRequirementAnnotation, type FontSizePreset, type PendingPin, FONT_SIZE_PRESETS, extractHeadingFromAnchor, getDisplayAnchorText, computeReadingStats } from './prd-reader-helpers';
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
-const smoothScroll = (): ScrollBehavior => (prefersReducedMotion() ? 'auto' : 'smooth');
 
 export { openPrdReader } from './prdLink';
 

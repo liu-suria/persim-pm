@@ -568,9 +568,16 @@ function WorkbenchApp({
     (projectId: string) => {
       setProjects((prev) => prev.filter((p) => p.id !== projectId));
       navigateCentral('projects');
-      notify('项目已移入回收站，可在「全部项目 → 回收站」恢复', 'info');
+      const name = projects.find(project => project.id === projectId)?.name;
+      toast(name ? `「${name}」已移入回收站` : '项目已移入回收站', {
+        action: { label: '撤销', onClick: async () => {
+          const restored = await api.restoreProject(projectId);
+          handleProjectRestored(restored);
+          notify(`已恢复项目「${restored.name}」`, 'success');
+        } },
+      });
     },
-    [navigateCentral, notify]
+    [projects, navigateCentral, notify, handleProjectRestored]
   );
 
   const openCreateWorkOrder = useCallback(

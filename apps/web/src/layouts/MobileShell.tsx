@@ -292,7 +292,7 @@ export function MobileShell({
           />
           <div className="relative rounded-t-2xl bg-white shadow-2xl max-h-[82vh] flex flex-col overflow-hidden safe-pb-sheet">
             {/* Drag Handle */}
-            <div className="flex justify-center pt-2.5 pb-1">
+            <div data-sheet-handle className="flex touch-none justify-center pt-3 pb-2">
               <div className="w-10 h-1 rounded-full bg-stone-200" />
             </div>
 
