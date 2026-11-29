@@ -12,6 +12,10 @@ type Entry = {
   target: string | null;
   action: string | null;
   createdAt: string;
+  recoveryRevision:number;
+  targetDeleted:boolean;
+  canRecover:boolean;
+  history:Array<{kind:Kind;target:string;restoredAt:string}>;
 };
 type Candidate = { id: string; kind: Kind | 'source'; title: string; category: string };
 const field = 'mt-1 block w-full rounded-lg border border-line px-2 py-1.5';
@@ -176,7 +180,12 @@ export function ProjectIntake({ projectId }: { projectId: string }) {
         <article className="space-y-2 border-t border-line pt-3">
           <strong>{chosen.source}</strong>
           <blockquote className="whitespace-pre-wrap">{chosen.quote}</blockquote>
-          {chosen.kind && chosen.target && (
+          {chosen.history?.map(h=><p key={h.restoredAt+h.target}>原目标 {h.target} 在删除后于 {new Date(h.restoredAt).toLocaleString()} 转回待处理。</p>)}
+          {chosen.targetDeleted && <div><p>原目标已删除，原话和办理记录已保留。</p>
+            {chosen.canRecover && <Button size="xs" disabled={busy} onClick={()=>void save(async()=>{
+              await send(url+'/'+chosen.id+'/recover',{kind:chosen.kind,target:chosen.target});
+            })}>将原话转回待处理</Button>}</div>}
+          {chosen.kind && chosen.target && !chosen.targetDeleted && (
             <a className="text-brand underline" href={targetUrl(projectId, chosen.kind, chosen.target)}>
               {chosen.action === 'investigate'
                 ? '查看调查工单'
@@ -212,7 +221,7 @@ export function ProjectIntake({ projectId }: { projectId: string }) {
                   disabled={busy}
                   onClick={() =>
                     void save(async () => {
-                      await send(url + '/' + chosen.id + '/attach', { kind: m.kind, target: m.id });
+                      await send(url + '/' + chosen.id + '/attach', { kind: m.kind, target: m.id, recoveryRevision:chosen.recoveryRevision });
                     })
                   }
                 >
@@ -228,7 +237,7 @@ export function ProjectIntake({ projectId }: { projectId: string }) {
                 e.preventDefault();
                 void save(async () => {
                   await send('/api/projects/' + projectId + '/work-orders', {
-                    intakeId: chosen.id,
+                    intakeId: chosen.id, recoveryRevision:chosen.recoveryRevision,
                     goal,
                     workflowType: 'research',
                     requirementId: bound || null,

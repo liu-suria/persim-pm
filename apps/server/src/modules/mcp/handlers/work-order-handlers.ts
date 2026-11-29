@@ -472,7 +472,7 @@ export function handleGetWorkOrderRelay(
     criterionReview: readCriterionReview(db,wo,ctx.auth),
     ownerDecisions: decisionsForOrder(db,wo.id,ctx.auth),
     stepExecutions: stepView,
-    ...(frozen ? { briefVersion: frozen.version, confirmedBrief: readBrief(db, wo.id, { access: ctx.auth })?.fullBrief } : {}),
+    ...(frozen ? { briefVersion: frozen.version, confirmedBrief: readBrief(db, wo.id, { access: ctx.auth }, frozen.version.id)?.fullBrief, currentSourceAddendum: (readBrief(db,wo.id,{access:ctx.auth}) as {sourceAddendum?:string})?.sourceAddendum || undefined } : {}),
     governance: {
       ruleStage: selectedRules.stage,
       askFirstPolicy,

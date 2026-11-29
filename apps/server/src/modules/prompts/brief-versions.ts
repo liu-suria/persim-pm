@@ -1,4 +1,5 @@
 import { decisionsForOrder, decisionText, signedAnswerIds } from '../work-orders/owner-decisions.js';
+import { untrustedMaterial } from './untrusted.js';
 import { agentSources } from '../intake/service.js';
 import type { BriefLayout } from './brief-rule-sections.js';
 import { workOrderReferenceText, type ReferencePart } from './work-order-references.js';
@@ -107,7 +108,16 @@ export function readBrief(db: DatabaseSync, orderId: string, options: { access: 
   const { replayLayout: _layout, ...publicBrief } = brief as AssembledWorkOrderBrief & { replayLayout?: BriefLayout };
   const ids=(JSON.parse(row.basis) as Contract)['负责人决定'] ?? [];
   const answers=decisionText(decisionsForOrder(db,orderId,options.access,ids));
-  return { ...publicBrief, fullBrief: [publicBrief.fullBrief, answers].filter(Boolean).join('\n\n'), version: { id: row.id, number: row.number }, versions: versions(db, orderId) };
+  // A pinned handoff always reproduces the signed text. Only the current handoff can carry later source material.
+  const frozenKeys=new Set((JSON.parse(row.basis) as Contract)['资料内容'].map(r=>r.key));
+  const project=db.prepare('SELECT project_id FROM work_orders WHERE id=?').get(orderId);
+  const late=id===undefined && project ? agentSources(db,{id:orderId,project_id:String(project.project_id)},options.access)
+    .filter(source=>!frozenKeys.has('voice/'+source.id)) : [];
+  const addendum=late.length ? '\n\n## 签发后补充的来源原话（实时附录）\n请负责人核对后重新确认范围，以签入下一版简报。\n'
+    +late.map(r=>r.id+' · '+untrustedMaterial(r.source)+' · '+untrustedMaterial(r.quote)).join('\n') : '';
+  return { ...publicBrief, fullBrief:[publicBrief.fullBrief,answers].filter(Boolean).join('\n\n') + addendum,
+    relayPrompt:[publicBrief.relayPrompt,answers].filter(Boolean).join('\n\n') + addendum, brief:[publicBrief.brief,answers].filter(Boolean).join('\n\n') + addendum,
+    sourceAddendum:addendum, version: { id: row.id, number: row.number }, versions: versions(db, orderId) };
 }
 export function briefCriteria(db: DatabaseSync, orderId: string, versionId: string, access: AgentContentScope): string[] {
   const row = lookup(db,orderId,versionId)!;

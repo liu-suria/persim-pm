@@ -1,6 +1,6 @@
 import { registerDecisionRoutes } from './decision-routes.js';
 import { assertNoPendingDecision } from './owner-decisions.js';
-import { bind as bindIntake, context as intakeContext, intake } from '../intake/service.js';
+import { bind as bindIntake, context as intakeContext, checkRecovery, intake } from '../intake/service.js';
 import { registerExecutionRoutes } from './execution-routes.js';
 import { checkExecutionWrite, ensureStepsClosed, initialDelegation } from './step-executions.js';
 import type { StepDelegation } from '@persim/shared';
@@ -132,6 +132,7 @@ export async function registerWorkOrderRoutes(
       requirementId?: string | null;
       delegation?: StepDelegation;
       intakeId?: string;
+      recoveryRevision?:number;
       outcomeRevision?: number;
       requirementMode?: 'existing' | 'new' | 'revise' | 'none';
       newRequirement?: {
@@ -209,15 +210,19 @@ export async function registerWorkOrderRoutes(
     }
     const access = orderAccess(app.db, request, project.id);
     const voiceContext=body.intakeId!==undefined ? intakeContext(app.db,request,project.id) : null;
+    const intakeIntent=JSON.stringify([goal,body.requirementId ?? null]);
     if(voiceContext) {
+      if (Object.keys(body).some(k=>!['intakeId','goal','workflowType','requirementId','recoveryRevision'].includes(k)))
+        throw new CommandError('从原话创建调查仅接受调查目标与关联需求；其他设置请在建单后调整',400);
       const voice=intake(app.db,body.intakeId,voiceContext);
+      checkRecovery(app.db,voice.id,body.recoveryRevision);
       if(!voiceContext.manage)throw new CommandError('创建调查需要项目管理权限',403);
       if(workflowType!=='research' || body.outcomeRevision!==undefined || body.newRequirement)throw new CommandError('请选择调查工单',400);
       if(voice.kind) {
         if(voice.action!=='investigate' || !voice.target)throw new CommandError('原话已补充到其他目标',409);
         const existing=readOrder(app.db,voice.target);
         assertOrderAccess(app.db,existing,access);
-        if(existing.goal!==goal || (existing.requirement_id ?? null)!==(body.requirementId ?? null))throw new CommandError('这条原话已创建调查，请刷新核对',409);
+        if(voice.create_intent ? voice.create_intent!==intakeIntent : existing.goal!==goal || (existing.requirement_id ?? null)!==(body.requirementId ?? null))throw new CommandError('这条原话已创建调查，请刷新核对',409);
         return {workOrder:mapOrderForReader(existing,access)};
       }
     }
@@ -366,7 +371,10 @@ export async function registerWorkOrderRoutes(
         ts
       );
 
-    if (voiceContext) bindIntake(app.db,voiceContext,body.intakeId,'work_order',id,'investigate');
+    if (voiceContext) {
+      bindIntake(app.db,voiceContext,body.intakeId,'work_order',id,'investigate',body.recoveryRevision);
+      app.db.prepare('UPDATE project_intake SET create_intent=? WHERE id=?').run(intakeIntent,body.intakeId!);
+    }
     if (fromOutcome) {
       app.db.prepare('INSERT INTO requirement_outcome_followups(requirement_id,outcome_revision,work_order_id,action) VALUES (?,?,?,?)')
         .run(resolvedRequirementId, body.outcomeRevision!, id, goal);

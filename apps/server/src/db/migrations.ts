@@ -1634,6 +1634,15 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
       );
       CREATE INDEX IF NOT EXISTS project_intake_target ON project_intake(project_id,kind,target);`);
     }
+  },
+  {
+    version: '202612_project_intake_history',
+    apply(db) {
+      db.exec(`ALTER TABLE project_intake ADD COLUMN create_intent TEXT;
+        CREATE TABLE project_intake_recoveries (
+          entry_id TEXT NOT NULL REFERENCES project_intake(id) ON DELETE CASCADE, kind TEXT NOT NULL, target TEXT NOT NULL,
+          audience TEXT NOT NULL, previous_action TEXT NOT NULL, restored_by TEXT NOT NULL, restored_at TEXT NOT NULL)`);
+    }
   }
 ];
 

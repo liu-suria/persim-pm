@@ -16,5 +16,14 @@ test('从项目总览收藏原话，稍后创建调查并从工单返回原始�
   const origin = page.getByRole('region', { name: '来源原话' });
   await expect(origin).toContainText(quote);
   await origin.getByRole('link', { name: /查看原始记录/ }).click();
-  await expect(region.getByRole('link', { name: '查看调查工单' })).toBeVisible();
+  const link=region.getByRole('link',{name:'查看调查工单'});
+  await expect(link).toBeVisible();
+  const orderId=new URL((await link.getAttribute('href'))!,page.url()).searchParams.get('wo');
+  const deleted=await page.request.delete('/api/work-orders/'+orderId);
+  expect(deleted.ok(),await deleted.text()).toBeTruthy();
+  await page.reload();
+  await expect(region).toContainText('原目标已删除');
+  await region.getByRole('button',{name:'将原话转回待处理'}).click();
+  await expect(region).toContainText('转回待处理。');
+  await expect(region.getByRole('button',{name:'创建调查工单'})).toBeVisible();
 });

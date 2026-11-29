@@ -16,6 +16,7 @@ export type IntakeRow = {
   id: string;
   project_id: string;
   owner: string;
+  create_intent:string|null;
   source: string;
   quote: string;
   created_at: string;
@@ -61,8 +62,19 @@ function order(db: DatabaseSync, p: string, id: string) {
 function canSeeOrder(db: DatabaseSync, p: string, wo: WorkOrderRow | undefined, access: AgentContentScope) {
   return wo && !foreignWorkOrderReferences(db, p, [wo]).size && workOrderInScope(db, access, wo);
 }
+function targetDeleted(db:DatabaseSync,row:IntakeRow) {
+  if (!row.kind || !row.target) return false;
+  const table=row.kind==='requirement' ? 'requirements' : 'work_orders';
+  return !db.prepare('SELECT 1 FROM '+table+' WHERE project_id=? AND id=?'+(row.kind==='requirement'?' AND deleted_at IS NULL':''))
+    .get(row.project_id,row.target);
+}
 export function visible(db: DatabaseSync, row: IntakeRow, ctx: Context) {
-  if (!row.kind || !row.target) return row.owner === ctx.owner || ctx.all;
+  if (!row.kind || !row.target) {
+    if (row.owner===ctx.owner || ctx.all) return true;
+    const last=db.prepare('SELECT audience FROM project_intake_recoveries WHERE entry_id=? ORDER BY rowid DESC LIMIT 1').get(row.id);
+    return !!last && ctx.manage && scopeMatches({...row,audience:String(last.audience)},ctx.allowedRequirementIds);
+  }
+  if (targetDeleted(db,row)) return row.owner===ctx.owner || (ctx.manage && scopeMatches(row,ctx.allowedRequirementIds));
   if (!scopeMatches(row, ctx.allowedRequirementIds)) return false;
   if (row.kind === 'requirement')
     return (
@@ -81,14 +93,25 @@ export function intake(db: DatabaseSync, id: unknown, ctx: Context) {
   if (!row || !visible(db, row, ctx)) throw new CommandError('找不到可见原话', 404);
   return row;
 }
-export function publicRow(row: IntakeRow) {
+function recoveryRevision(db:DatabaseSync,id:string) {
+  return Number(db.prepare('SELECT MAX(rowid) AS revision FROM project_intake_recoveries WHERE entry_id=?').get(id)?.revision ?? 0);
+}
+export function checkRecovery(db:DatabaseSync,id:string,revision:unknown) {
+  if ((revision ?? 0)!==recoveryRevision(db,id)) throw new CommandError('原话办理状态已变化，请重新打开后处理',409);
+}
+export function publicRow(db:DatabaseSync,ctx:Context,row: IntakeRow) {
+  const deleted=targetDeleted(db,row);
+  const history=db.prepare('SELECT kind,target,audience,previous_action AS action,restored_at AS restoredAt FROM project_intake_recoveries WHERE entry_id=? ORDER BY rowid DESC')
+    .all(row.id).filter(r=>scopeMatches({...row,audience:String(r.audience)},ctx.allowedRequirementIds))
+    .map(({audience:_,...rest})=>rest);
   return {
-    id: row.id,
+    id: row.id, recoveryRevision:recoveryRevision(db,row.id),
     source: row.source,
     quote: row.quote,
     createdAt: row.created_at,
     kind: row.kind,
-    target: row.target,
+    target: !deleted || scopeMatches(row,ctx.allowedRequirementIds) ? row.target : null,
+    targetDeleted:deleted, canRecover:deleted && ctx.manage && scopeMatches(row,ctx.allowedRequirementIds), history,
     action: row.action,
   };
 }
@@ -110,7 +133,7 @@ export function addSource(db: DatabaseSync, ctx: Context, source: unknown, quote
   const saved = db
     .prepare('SELECT id FROM project_intake WHERE project_id=? AND owner=? AND source=? AND quote=?')
     .get(ctx.project, ctx.owner, source.trim(), quote.trim())!;
-  return publicRow(intake(db, saved.id, ctx));
+  return publicRow(db,ctx,intake(db, saved.id, ctx));
 }
 export function bind(
   db: DatabaseSync,
@@ -119,11 +142,13 @@ export function bind(
   kind: TargetKind,
   target: string,
   action: 'attach' | 'investigate',
+  revision?:unknown,
 ) {
   const row = intake(db, id, ctx);
+  checkRecovery(db,row.id,revision);
   if (!ctx.manage) throw new CommandError('处理原话需要项目管理权限', 403);
   if (row.kind) {
-    if (row.kind === kind && row.target === target && row.action === action) return publicRow(row);
+    if (row.kind === kind && row.target === target && row.action === action) return publicRow(db,ctx,row);
     throw new CommandError('这条原话已处理，请刷新核对', 409);
   }
   let audience: string[] | null;
@@ -148,7 +173,17 @@ export function bind(
     action,
     row.id,
   );
-  return publicRow(intake(db, row.id, ctx));
+  return publicRow(db,ctx,intake(db, row.id, ctx));
+}
+export function recover(db:DatabaseSync,ctx:Context,id:string,kind:unknown,target:unknown) {
+  const row=intake(db,id,ctx);
+  if (!ctx.manage) throw new CommandError('需要项目管理权限',403);
+  if (!row.kind && db.prepare('SELECT 1 FROM project_intake_recoveries WHERE entry_id=? AND kind=? AND target=?').get(id,String(kind),String(target))) return publicRow(db,ctx,row);
+  if (!scopeMatches(row,ctx.allowedRequirementIds)) throw new CommandError('原目标不在授权范围内',403);
+  if (!targetDeleted(db,row) || row.kind!==kind || row.target!==target) throw new CommandError('原话目标已变化，请刷新核对',409);
+  db.prepare('INSERT INTO project_intake_recoveries VALUES(?,?,?,?,?,?,?)').run(row.id,row.kind,row.target,row.audience ?? '[]',row.action,ctx.owner,nowIso());
+  db.prepare('UPDATE project_intake SET kind=NULL,target=NULL,audience=NULL,action=NULL,create_intent=NULL WHERE id=?').run(id);
+  return publicRow(db,ctx,intake(db,id,ctx));
 }
 export function agentSources(
   db: DatabaseSync,

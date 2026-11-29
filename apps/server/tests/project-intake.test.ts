@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { executeProductTool } from '../src/modules/mcp/server.js';
 import { createApp } from './fixtures/authenticated-setup.js';
 
 test('intake preserves independent sources, matches offline and creates exactly one traceable research order', async (t) => {
@@ -113,4 +114,38 @@ test('intake preserves independent sources, matches offline and creates exactly 
     (await post(inbox + '/' + saved.json().id + '/attach', { kind: 'work_order', target: id }, user)).statusCode,
     403,
   );
+  const frozen=(await get(route+'/brief')).json();
+  const late=await create(inbox,{source:'签发后回访',quote:'晚班盘点缺少工号'});
+  await create(inbox+'/'+late.id+'/attach',{kind:'work_order',target:id});
+  const latest=(await get(route+'/brief')).json();
+  assert.match(latest.fullBrief,/签发后补充的来源原话/);
+  assert.match(latest.fullBrief,/晚班盘点缺少工号/);
+  assert.equal((await get(route+'/brief?briefVersionId='+frozen.version.id)).json().fullBrief,frozen.fullBrief);
+  const relay=executeProductTool(app.db,'get_work_order_relay',{workOrderId:id},{actor:'owner',source:'session',workbenchRole:'pm'},'');
+  assert.ok(!relay.isError);
+  const handoff=JSON.parse(relay.content[0].text);
+  assert.equal(handoff.confirmedBrief,frozen.fullBrief);
+  assert.match(handoff.currentSourceAddendum,/晚班盘点缺少工号/);
+  await create(route+'/stage-action',{action:'confirm_scope'});
+  const next=(await get(route+'/brief')).json();
+  assert.notEqual(next.version.id,frozen.version.id);
+  assert.match(next.fullBrief,/晚班盘点缺少工号/);
+  assert.equal(next.sourceAddendum,'');
+  assert.equal((await post(base+'/work-orders',{...createOrder,title:'不同意图'})).statusCode,400);
+  const changed=await app.inject({method:'PATCH',url:route,headers:{cookie},payload:{goal:'负责人的新调查目标'}});
+  assert.equal(changed.statusCode,200,changed.body);
+  assert.equal((await post(base+'/work-orders',createOrder)).statusCode,200);
+  assert.equal((await post(base+'/work-orders',{...createOrder,goal:'负责人的新调查目标'})).statusCode,409);
+  assert.equal((await app.inject({method:'DELETE',url:route,headers:{cookie}})).statusCode,200);
+  const removed=(await get(inbox)).json().items.find((r:{id:string})=>r.id===independent.id);
+  assert.equal(removed.targetDeleted,true);
+  assert.equal(removed.target,id);
+  assert.equal((await create(inbox,{source:'二店 反馈42',quote})).id,independent.id);
+  const recover=inbox+'/'+independent.id+'/recover';
+  assert.equal((await post(recover,{kind:'work_order',target:work})).statusCode,409);
+  const pending=await create(recover,{kind:'work_order',target:id});
+  assert.equal(pending.history[0].target,id);
+  assert.equal((await post(base+'/work-orders',createOrder)).statusCode,409);
+  assert.equal((await post(inbox+'/'+independent.id+'/attach',{kind:'requirement',target:a,recoveryRevision:pending.recoveryRevision})).statusCode,200);
+
 });

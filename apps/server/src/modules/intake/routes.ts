@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import {
-  addSource,
+  addSource, recover,
   bind,
   candidates,
   context,
@@ -18,7 +18,7 @@ export function registerIntake(app: FastifyInstance) {
   type Route = {
     Params: { id: string; entry: string };
     Querystring: { entry?: string; target?: string; kind?: string; q?: string };
-    Body: { source?: string; quote?: string; kind: TargetKind; target: string };
+    Body: { recoveryRevision?:number; source?: string; quote?: string; kind: TargetKind; target: string };
   };
   app.get<Route>(path, (request) => {
     const ctx = context(db, request, request.params.id);
@@ -41,7 +41,7 @@ export function registerIntake(app: FastifyInstance) {
           (r) =>
             (target || ctx.manage || ctx.owner === r.owner || request.query.entry === r.id) && visible(db, r, ctx),
         )
-        .map(publicRow),
+        .map(r=>publicRow(db,ctx,r)),
       canManage: ctx.manage,
       requirementChoices,
       needsRequirement: !!ctx.allowedRequirementIds,
@@ -66,6 +66,7 @@ export function registerIntake(app: FastifyInstance) {
       ),
     };
   });
+  app.post<Route>(path + '/:entry/recover',(req)=>runTransaction(db,()=>recover(db,context(db,req,req.params.id),req.params.entry,req.body?.kind,req.body?.target)));
   app.post<Route>(path + '/:entry/attach', (request) =>
     runTransaction(db, () =>
       bind(
@@ -74,7 +75,7 @@ export function registerIntake(app: FastifyInstance) {
         request.params.entry,
         request.body?.kind,
         request.body?.target,
-        'attach',
+        'attach',request.body?.recoveryRevision,
       ),
     ),
   );
