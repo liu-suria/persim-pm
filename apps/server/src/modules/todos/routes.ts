@@ -1,3 +1,4 @@
+import { annotationRequirementSql } from '../review/target-scope.js';
 import { hiddenTodoTargets } from './reader-scope.js';
 import { readTodoPage, issueWindow, finishTodoPage } from './paging.js';
 import { issuePriority } from '../dev-collab/issue-priority.js';
@@ -145,9 +146,8 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
          FROM annotations a
          JOIN projects p ON p.id = a.project_id
          LEFT JOIN pages pg ON pg.id = a.page_id AND pg.project_id=p.id
-         LEFT JOIN requirements r ON r.project_id=p.id AND r.deleted_at IS NULL AND r.id=COALESCE(pg.requirement_id,
-           a.requirement_id, CASE WHEN a.target_type='requirement' THEN
-             CASE WHEN a.anchor_text LIKE 'requirement:%' THEN substr(a.anchor_text,13) ELSE a.anchor_text END END)
+         LEFT JOIN requirements r ON r.project_id=p.id AND r.deleted_at IS NULL AND r.id=CASE WHEN a.target_type='requirement'
+           THEN ${annotationRequirementSql} ELSE COALESCE(pg.requirement_id, a.requirement_id) END
          WHERE p.deleted_at IS NULL AND (a.page_id IS NULL OR (pg.id IS NOT NULL AND pg.deleted_at IS NULL))
            AND ((a.page_id IS NULL AND a.requirement_id IS NULL AND a.target_type!='requirement') OR r.id IS NOT NULL)
            AND a.status = 'open'${projectFilterSql} AND a.id NOT IN (SELECT value FROM json_each(?))

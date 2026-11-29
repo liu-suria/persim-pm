@@ -62,21 +62,28 @@ export function canAccessIssue(db: DatabaseSync, projectId: string, scope: Revie
 
 type AnnotationTarget = Pick<AnnotationAnchorRow, 'page_id' | 'requirement_id' | 'target_type' | 'anchor_text' | 'work_order_id' | 'milestone_id'>;
 
+// The alias a can represent a stored annotation or the in-memory target of a new one.
+export const annotationRequirementSql = `COALESCE(
+  NULLIF(a.requirement_id,''),
+  (SELECT req.id FROM requirements req WHERE req.project_id=a.project_id AND
+    (req.id = CASE WHEN substr(a.anchor_text,1,12)='requirement:' THEN substr(a.anchor_text,13) ELSE a.anchor_text END OR
+     req.code = CASE WHEN substr(a.anchor_text,1,12)='requirement:' THEN substr(a.anchor_text,13) ELSE a.anchor_text END)
+    LIMIT 1),
+  (SELECT pg.requirement_id FROM pages pg WHERE pg.project_id=a.project_id AND pg.id=a.page_id),
+  (SELECT COALESCE(wo.requirement_id,pg.requirement_id) FROM work_orders wo
+    LEFT JOIN pages pg ON pg.id=wo.page_id AND pg.project_id=wo.project_id
+    WHERE wo.project_id=a.project_id AND wo.id=a.work_order_id),
+  (SELECT CASE ms.entity_type WHEN 'requirement_prd' THEN ms.entity_id WHEN 'page_html' THEN pg.requirement_id END
+    FROM milestones ms LEFT JOIN pages pg ON pg.id=ms.entity_id AND pg.project_id=ms.project_id
+    WHERE ms.project_id=a.project_id AND ms.id=a.milestone_id)
+)`;
+
 export function annotationRequirementId(db: DatabaseSync, projectId: string, row: AnnotationTarget): string | null {
   if (row.requirement_id) return row.requirement_id;
-  const anchor = row.anchor_text.replace(/^requirement:/, '');
-  const req = db.prepare('SELECT id FROM requirements WHERE project_id=? AND (id=? OR code=?)').get(projectId, anchor, anchor);
-  if (req) return String(req.id);
-  if (row.page_id) {
-    const page = db.prepare('SELECT requirement_id FROM pages WHERE project_id=? AND id=?').get(projectId, row.page_id);
-    if (page?.requirement_id) return String(page.requirement_id);
-  }
-  if (row.work_order_id) {
-    const wo = db.prepare(`SELECT COALESCE(w.requirement_id,p.requirement_id) AS req FROM work_orders w
-      LEFT JOIN pages p ON w.page_id=p.id AND w.project_id=p.project_id WHERE w.project_id=? AND w.id=?`).get(projectId, row.work_order_id);
-    if (wo?.req) return String(wo.req);
-  }
-  return null;
+  const result = db.prepare(`WITH a(project_id,requirement_id,anchor_text,page_id,work_order_id,milestone_id)
+    AS (VALUES(?,?,?,?,?,?)) SELECT ${annotationRequirementSql} AS id FROM a`)
+    .get(projectId, null, row.anchor_text, row.page_id, row.work_order_id, row.milestone_id);
+  return result?.id ? String(result.id) : null;
 }
 
 export function isAnnotationWithinActorScope(

@@ -127,6 +127,22 @@ it('keeps an old blocker ahead of later issues, preserves its priority on conver
   assert.equal((await convert()).workOrder.id,batch.workOrder.id);
 
 });
+it('finds legacy requirement annotations by work order, milestone or requirement code', async () => {
+  const wo = await order();
+  app.db.prepare(`INSERT INTO milestones(id,project_id,entity_type,entity_id,version,label,content,content_hash,confirmed_at)
+    VALUES('old-doc',?,'requirement_prd',?,1,'旧定稿','','','2025')`).run(project, req);
+  const insert = app.db.prepare(`INSERT INTO annotations(id,project_id,target_type,anchor_text,work_order_id,milestone_id,content,created_at,updated_at)
+    VALUES(?,?,'requirement',?,?,?,'请核对','2025','2025')`);
+  const code = String(app.db.prepare('SELECT code FROM requirements WHERE id=?').get(req)!.code);
+  insert.run('by-work',project,'早期文段',wo.id,null);
+  insert.run('by-milestone',project,'早期文段',null,'old-doc');
+  insert.run('by-code',project,'requirement:'+code,null,null);
+  const feed = await ok('GET','/api/todos?projectId='+project+'&kind=open_annotation');
+  assert.equal(feed.items.length,3);
+  assert.ok(feed.items.every((item: {requirementId:string}) => item.requirementId === req));
+  await ok('DELETE','/api/requirements/'+req);
+  assert.equal((await ok('GET','/api/todos?projectId='+project+'&kind=open_annotation')).summary.openAnnotations,0);
+});
 it('B21 B22 B24 reject inconsistent targets, unknown actions and archived edits', async () => {
   const pid = await page();
   const other = (await ok('POST', base + '/requirements', { title: 'Other' })).id;
