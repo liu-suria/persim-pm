@@ -1,4 +1,5 @@
 import { recordDecisionProgress } from './decision-progress.js';
+import { registerProposalRoutes } from './proposal-routes.js';
 import { registerDecisionRoutes } from './decision-routes.js';
 import { assertNoPendingDecision } from './owner-decisions.js';
 import { bind as bindIntake, context as intakeContext, checkRecovery, intake } from '../intake/service.js';
@@ -87,6 +88,7 @@ export async function registerWorkOrderRoutes(
 ): Promise<void> {
   const assetsRootDir = resolveAssetsRootDir(options?.dbPath ?? process.env.DB_PATH ?? 'data/suria-v2.db');
   registerDecisionRoutes(app);
+  registerProposalRoutes(app);
   registerExecutionRoutes(app);
   registerWorkOrderAttachmentsAndPolishRoutes(app, assetsRootDir);
   app.get<{

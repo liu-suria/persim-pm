@@ -33,4 +33,5 @@ export * from './collaboration-activity.js';
 
 export * from './collaboration-timings.js';
 
-export * from "./requirement-proposals.js";
+export * from './requirement-proposals.js';
+export * from './proposal-review.js';

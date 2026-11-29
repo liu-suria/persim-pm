@@ -2,7 +2,10 @@ import { TASK_RULE_SCENES } from '@persim/shared';
 import { ENDPOINT_THEME_TOOL } from './handlers/endpoint-theme-handler.js';
 import { UI_LIBRARY_TOOLS } from './handlers/ui-library-handlers.js';
 
+import { PROPOSAL_TOOLS } from './proposal-tools.js';
+
 export const PRODUCT_TOOLS = [
+  ...PROPOSAL_TOOLS,
   {
     name: 'get_work_order_relay',
     description: 'Call first. Read executionInstruction for the live next step, ownerDecisions for in-chat answers, and criterionReview for outstanding evidence. Includes PRD/pages, annotations, rules and design context.',
@@ -24,6 +27,7 @@ export const PRODUCT_TOOLS = [
       properties: {
         workOrderId: { type: 'string' },
         summary: { type: 'string' },
+        proposalRoundId:{type:'string'}, inviteToken:{type:'string'}, shareWithRound:{type:'boolean',description:'Explicitly share this factual question and its subsequent answer with the invited participants of this round.'},
         decisionQuestion:{type:'string'}, questionId:{type:'string'}, ownerReply:{type:'string'}, externalMessageId:{type:'string'},
         recommendation:{type:'string'},options:{type:'array',items:{type:'string'}},blocking:{type:'boolean'},scopeQuestion:{type:'boolean'},
         decisions: { type: 'array', items: { type: 'string' } },

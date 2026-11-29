@@ -94,7 +94,8 @@ export function formatProposalInvitation(invitation: ProposalInvitation, inviteT
     '请独立交稿，按业务问题列出适用条件、建议、可核对的依据和验收场景。缺少依据时标记 assumption=true，并说明如何验证。每次修改提交完整稿，保留仍适用的条目。',
     '向负责人提问时说明哪些澄清需要同步给本轮参与者。比较和范围签发由负责人办理。',
     inviteToken && '连接 MCP 时先读取 get_proposal_invitation' + JSON.stringify({workOrderId,roundId,inviteToken}) +
-      '。交稿调用 submit_proposal，传入同一邀请、expectedRevision、messageId 和 draft。重试使用原消息标识与原稿。',
+      '。交稿调用 submit_proposal，传入 workOrderId、roundId、inviteToken、expectedRevision、messageId 和 draft。重试使用原消息标识与原稿。' +
+      '如需把事实澄清共享给本轮所有参与者，调用 record_work_order_conversation，带上 workOrderId、proposalRoundId（本轮 roundId）、inviteToken、decisionQuestion 和 shareWithRound=true。负责人可在原会话答复，再次读取自己的邀请即可看到已共享的答复。',
     '普通聊天可将下面的回执填好后交给负责人粘贴。messageId 填本次实际消息标识，新一版使用新标识。decisionIds 可引用本轮已共享的决定。',
     header + '\n' + JSON.stringify(template, null, 2)
   ].filter(Boolean).join('\n\n');

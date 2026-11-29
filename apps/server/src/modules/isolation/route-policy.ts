@@ -124,6 +124,7 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'requirement-polish-definition', methods: ['POST'], pattern: proj('requirements/polish-definition'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'builtin-ai-project-tools', methods: ['POST'], pattern: proj('(?:polish-summary|endpoints/polish-profile|pages/[^/]+/polish-spec|release-logs/polish|specs/extract-candidates)'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'work-order-decision-read', methods:['GET'],pattern:/^\/api\/work-orders\/[^/]+\/decisions$/,review:false,auth:'workbench' },
+  { id: 'work-order-proposals', methods:['GET','POST'], pattern:/^\/api\/work-orders\/[^/]+\/proposals$/, review:false, auth:'workbench', workbenchRoles:CONFIG_ADMINS },
   { id: 'work-order-decision-write', methods:['POST'],pattern:/^\/api\/work-orders\/[^/]+\/decisions$/,review:false,auth:'workbench',workbenchRoles:CONFIG_ADMINS },
   { id: 'work-order-execution-read', methods: ['GET'], pattern: /^\/api\/work-orders\/[^/]+\/executions$/, review: false, auth:'workbench' },
   { id: 'work-order-execution-write', methods: ['POST'], pattern: /^\/api\/work-orders\/[^/]+\/executions$/, review: false, auth:'workbench', workbenchRoles:CONFIG_ADMINS },

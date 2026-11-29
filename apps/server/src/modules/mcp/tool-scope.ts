@@ -122,6 +122,8 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
   get_prototype_template: 'read',
   get_project_specs: 'read',
   get_ui_library: 'read',
+  get_proposal_invitation: 'product',
+  submit_proposal: 'product',
   record_work_order_conversation: 'product',
   confirm_work_order_scope: 'product',
   advance_work_order_task: 'product',

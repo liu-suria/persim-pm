@@ -1,3 +1,4 @@
+import { handleProposalTool } from './handlers/proposal-handlers.js';
 import { executionActor, executionViewer } from './handlers/shared.js';
 import { activeTargetRequiresAttempt, checkExecutionWrite, executions, recordStepWrite, stepCommand } from '../work-orders/step-executions.js';
 import { requestOrigin } from '../../utils/request-origin.js';
@@ -206,7 +207,11 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
       return handleGetWorkingDraft(ctx, args);
     case 'get_work_order_relay':
       return handleGetWorkOrderRelay(ctx, args);
+    case 'get_proposal_invitation':
+    case 'submit_proposal':
+      return handleProposalTool(ctx,name,args);
     case 'record_work_order_conversation':
+      if (args.proposalRoundId !== undefined || args.inviteToken !== undefined || args.shareWithRound !== undefined) return handleProposalTool(ctx,name,args);
       return handleRecordWorkOrderConversation(ctx, args);
     case 'confirm_work_order_scope':
       return handleConfirmWorkOrderScope(ctx, args);
@@ -399,6 +404,7 @@ export async function registerProductMcpServer(
         } else if (
           toolName === 'accept_work_order' || toolName === 'submit_work_order' ||
           toolName === 'resolve_work_order_annotation' ||
+          toolName === 'get_proposal_invitation' || toolName === 'submit_proposal' ||
           toolName === 'confirm_work_order_scope' ||
           toolName === 'advance_work_order_task' || toolName === 'execute_work_order_step' ||
           toolName === 'record_work_order_conversation' ||
