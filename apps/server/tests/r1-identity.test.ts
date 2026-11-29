@@ -170,14 +170,14 @@ it('A29 member management rejects weak new credentials', async () => {
   assert.equal((await call('PATCH', '/api/projects/a/members/m', admin, { password: 'abc' })).statusCode, 400);
   assert.equal((await call('POST', '/api/projects/a/review-password', cookie, { currentPassword: password, newPassword: 'abc' }, host)).statusCode, 400);
 });
-it('A37 discovery and invocation share the 34-tool permission matrix', async () => {
+it('A37 discovery and invocation share the product and developer tool permission matrices', async () => {
   const { PRODUCT_TOOLS, ACCEPT_WORK_ORDER_TOOL } = await import('../src/modules/mcp/tools.js');
   const { DEV_MCP_TOOLS } = await import('../src/modules/dev-collab/dev-gateway-service.js');
   const { productToolDenial, devToolAllowed, PRODUCT_TOOL_PERMISSIONS, DEV_TOOL_PERMISSIONS } = await import('../src/modules/mcp/tool-scope.js');
   const product = [...PRODUCT_TOOLS, ACCEPT_WORK_ORDER_TOOL].map(t => t.name).sort();
   assert.deepEqual(Object.keys(PRODUCT_TOOL_PERMISSIONS).sort(), product);
   assert.deepEqual(Object.keys(DEV_TOOL_PERMISSIONS).sort(), DEV_MCP_TOOLS.map(t => t.name).sort());
-  assert.equal(product.length + DEV_MCP_TOOLS.length, 34);
+  assert.equal(product.length + DEV_MCP_TOOLS.length, 35);
   for (const role of ['admin', 'pm', 'designer', 'dev', 'reviewer']) {
     const cookie = user('wb-' + role, role);
     const res = await call('POST', '/mcp', cookie, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
@@ -185,6 +185,7 @@ it('A37 discovery and invocation share the 34-tool permission matrix', async () 
     const auth = { actor: 'fixture', source: 'session' as const, workbenchRole: role };
     assert.deepEqual(names, product.filter(name => !productToolDenial(auth, name)));
     assert.equal(names.includes('accept_work_order'), role === 'admin' || role === 'pm');
+    assert.equal(names.includes('execute_work_order_step'), role === 'admin' || role === 'pm');
     assert.ok(!product.some(name => PRODUCT_TOOL_PERMISSIONS[name] !== 'read' &&
       !productToolDenial({ actor: 'fixture', source: 'dev_token', memberRole: role }, name)));
   }
