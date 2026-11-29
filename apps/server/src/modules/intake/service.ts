@@ -105,7 +105,7 @@ export function publicRow(db:DatabaseSync,ctx:Context,row: IntakeRow) {
     .all(row.id).filter(r=>scopeMatches({...row,audience:String(r.audience)},ctx.allowedRequirementIds))
     .map(({audience:_,...rest})=>rest);
   return {
-    id: row.id, recoveryRevision:recoveryRevision(db,row.id),
+    canArchive: row.owner===ctx.owner, id: row.id, recoveryRevision:recoveryRevision(db,row.id),
     source: row.source,
     quote: row.quote,
     createdAt: row.created_at,

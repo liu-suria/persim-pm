@@ -1,3 +1,4 @@
+import { ensureMaterialsTables } from './materials-schema.js';
 import { ensureWorkbenchStandardsTable } from '../modules/workbench-standards/standards.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { ensureProposalReviewTables } from './proposal-review-schema.js';
@@ -1062,6 +1063,7 @@ export function initSchema(db: DatabaseSync): void {
 
   runSchemaMigrations(db);
   ensureProposalReviewTables(db);
+  ensureMaterialsTables(db);
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_projects_deleted_updated ON projects(deleted_at, updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_pages_canonical ON pages(project_id, canonical_key);

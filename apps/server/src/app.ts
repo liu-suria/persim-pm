@@ -1,3 +1,4 @@
+import { registerMaterialsRoutes } from './modules/materials/routes.js';
 import { retireAuthOffCredentials } from './modules/project-config/dev-token-routes.js';
 import { workbenchVersion } from './version.js';
 import { resolveTrustProxySetting } from './utils/request-origin.js';
@@ -244,6 +245,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   await registerDomainProvisioningRoutes(app, { provisionDeps: domainProvisioningDeps });
   await registerProjectConfigRoutes(app);
   await registerKnowledgeRoutes(app);
+  registerMaterialsRoutes(app);
   await registerPromptRoutes(app);
   await registerPrototypeTemplateRoutes(app);
   await registerUiLibraryRoutes(app);

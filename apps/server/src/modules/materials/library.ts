@@ -1,0 +1,275 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type {
+  MaterialDetail,
+  MaterialFinding,
+  MaterialFormat,
+  MaterialPolicy,
+  MaterialReferenceTarget,
+  MaterialSource,
+  MaterialVersion
+} from '@persim/shared';
+import type { AgentContentScope } from '../dev-collab/content-scope.js';
+import { workOrderInScope } from '../dev-collab/content-scope.js';
+import { createId, nowIso, sha256 } from '../../utils/ids.js';
+import { fail, field, materialFragments } from './fragments.js';
+
+export interface Reader extends AgentContentScope {
+  project: string;
+  owner?: string;
+  manager?: boolean;
+  external?: boolean;
+}
+const sourceFields = `s.id,s.title,s.kind,s.origin,s.period,s.intake_id AS intakeId,s.visibility,
+  s.requirement_id AS requirementId,s.allow_ai AS allowAi,s.allow_agent AS allowAgent,s.revision`;
+const versionFields =
+  'id,number,format,file_name AS fileName,digest,created_at AS createdAt,parse_error AS parseError,analysis,message';
+const findingFields = `f.id,s.id AS sourceId,s.title,s.kind,s.origin,s.period,v.id AS versionId,v.number AS version,
+  f.statement,f.locator,f.quote,f.scope,f.method,f.status,f.reviewed_by AS reviewedBy,f.reviewed_at AS reviewedAt`;
+const fromFindings =
+  ' FROM material_findings f JOIN material_versions v ON v.id=f.version_id JOIN material_sources s ON s.id=v.source_id ';
+
+// The same predicate is used for discovery, exact-ID lookup and resolving a previously pinned brief.
+function access(reader: Reader) {
+  return {
+    sql: `s.project_id=$project AND $documents AND EXISTS(SELECT 1 FROM projects p WHERE p.id=s.project_id AND p.deleted_at IS NULL)
+      AND (s.requirement_id IS NULL OR EXISTS(SELECT 1 FROM requirements r WHERE r.project_id=s.project_id AND r.id=s.requirement_id AND r.deleted_at IS NULL))
+      AND (s.intake_id IS NULL OR EXISTS(SELECT 1 FROM project_intake i WHERE i.id=s.intake_id AND i.project_id=s.project_id AND
+        (s.visibility='private' OR (i.kind IS NULL AND NOT EXISTS(SELECT 1 FROM project_intake_recoveries h WHERE h.entry_id=i.id))
+        OR (i.kind='requirement' AND i.target=s.requirement_id AND s.visibility='requirement'))))
+      AND ($scope IS NULL OR s.requirement_id IN (SELECT value FROM json_each($scope)))
+      AND (s.visibility!='private' OR s.owner=$owner)
+      AND ($external=0 OR (s.allow_agent=1 AND s.visibility!='private'))`,
+    args: {
+      $project: reader.project,
+      $documents: Number(reader.canViewPrd !== false),
+      $scope: reader.allowedRequirementIds ? JSON.stringify([...reader.allowedRequirementIds]) : null,
+      $owner: reader.owner ?? null,
+      $external: Number(!!reader.external)
+    }
+  };
+}
+export function sources(db: DatabaseSync, reader: Reader, id?: string): MaterialSource[] {
+  const a = access(reader);
+  const rows = db
+    .prepare(
+      `SELECT ${sourceFields},s.owner=$owner AS canEdit,
+    (SELECT count(*) FROM material_findings f JOIN material_versions v ON v.id=f.version_id
+      WHERE v.source_id=s.id AND f.status='draft' AND (s.owner=$owner OR $manager)) AS pending,
+    (SELECT MAX(number) FROM material_versions WHERE source_id=s.id) AS latest
+    FROM material_sources s WHERE ${a.sql} AND ($id IS NULL OR s.id=$id) ORDER BY s.rowid DESC`
+    )
+    .all({ ...a.args, $manager: Number(reader.manager === true), $id: id ?? null });
+  return rows.map((row) => ({
+    ...row,
+    canEdit: Boolean(row.canEdit),
+    allowAi: Boolean(row.allowAi),
+    allowAgent: Boolean(row.allowAgent)
+  })) as unknown as MaterialSource[];
+}
+export function requireSource(db: DatabaseSync, reader: Reader, id: string, edit = false) {
+  const source = sources(db, reader, id)[0];
+  if (!source) fail('找不到可见资料', 404);
+  if (edit && !source.canEdit) fail('需要资料提交者操作', 403);
+  return source;
+}
+export function findings(
+  db: DatabaseSync,
+  reader: Reader,
+  filters: { id?: string; query?: string; source?: string; versionId?: string; pins?: string[]; offset?: number } = {}
+): MaterialFinding[] {
+  const a = access(reader);
+  return db
+    .prepare(
+      `SELECT ${findingFields} ${fromFindings} WHERE ${a.sql}
+    AND ($source IS NULL OR s.id=$source) AND ($id IS NULL OR f.id=$id) AND ($version IS NULL OR v.id=$version)
+    AND ($pins IS NULL OR f.id IN (SELECT value FROM json_each($pins)))
+    AND (f.status='confirmed' OR (f.status='superseded' AND ($pins IS NOT NULL OR $id IS NOT NULL)) OR ($version IS NOT NULL AND $external=0 AND (s.owner=$owner OR $manager)))
+    AND ($query='' OR instr(lower(s.title||char(10)||f.statement||char(10)||f.scope||char(10)||f.quote||char(10)||s.origin||char(10)||s.period),lower($query))>0)
+    ORDER BY f.rowid DESC LIMIT CASE WHEN $version IS NOT NULL OR $pins IS NOT NULL THEN -1 ELSE 50 END OFFSET $offset`
+    )
+    .all({
+      ...a.args,
+      $source: filters.source ?? null,
+      $manager: Number(reader.manager === true),
+      $id: filters.id ?? null,
+      $version: filters.versionId ?? null,
+      $pins: filters.pins ? JSON.stringify(filters.pins) : null,
+      $query: filters.query ?? '',
+      $offset: filters.offset ?? 0
+    }) as unknown as MaterialFinding[];
+}
+export function detail(db: DatabaseSync, reader: Reader, sourceId: string, versionId?: string): MaterialDetail {
+  const source = requireSource(db, reader, sourceId);
+  const versions = db
+    .prepare(`SELECT ${versionFields} FROM material_versions WHERE source_id=? ORDER BY number DESC`)
+    .all(sourceId) as unknown as MaterialVersion[];
+  const version = versionId ? versions.find((v) => v.id === versionId) : versions[0];
+  if (!version) fail('资料版本不存在', 404);
+  const raw = String(db.prepare('SELECT raw FROM material_versions WHERE id=?').get(version.id)!.raw);
+  return {
+    source,
+    versions,
+    version,
+    raw,
+    fragments: version.parseError ? [] : materialFragments(raw, version.format),
+    findings: findings(db, reader, { versionId: version.id }),
+    canConfirm: !!reader.manager
+  };
+}
+export function policy(db: DatabaseSync, reader: Reader, input: Record<string, unknown>): MaterialPolicy {
+  const visibility = input.visibility ?? 'private';
+  if (!['private', 'project', 'requirement'].includes(String(visibility))) fail('资料可见范围无效');
+  if (reader.canViewPrd === false) fail('无权读取项目资料', 403);
+  const requirementId = input.requirementId ? field(input.requirementId, 120, '需求') : null;
+  if (
+    requirementId &&
+    (!db
+      .prepare('SELECT 1 FROM requirements WHERE project_id=? AND id=? AND deleted_at IS NULL')
+      .get(reader.project, requirementId) ||
+      (reader.allowedRequirementIds && !reader.allowedRequirementIds.has(requirementId)))
+  )
+    fail('需求不在授权范围', 403);
+  if (visibility === 'requirement' && !requirementId) fail('请选择关联需求');
+  if (
+    (reader.allowedRequirementIds && !requirementId) ||
+    (visibility === 'project' && (reader.allowedRequirementIds || requirementId))
+  )
+    fail('当前授权范围不支持该可见范围', 403);
+  for (const v of [input.allowAi, input.allowAgent])
+    if (v !== undefined && typeof v !== 'boolean') fail('外发权限必须为布尔值');
+  if (input.allowAgent && visibility === 'private') fail('先指定允许 Agent 读取的项目或需求范围');
+  return {
+    visibility: visibility as MaterialPolicy['visibility'],
+    requirementId,
+    allowAi: input.allowAi === true,
+    allowAgent: input.allowAgent === true
+  };
+}
+export function addVersion(db: DatabaseSync, sourceId: string, input: Record<string, unknown>, base: unknown) {
+  const raw = input.raw;
+  if (typeof raw !== 'string' || !raw.trim() || Buffer.byteLength(raw) > 512 * 1024 || raw.includes('\0'))
+    fail('请输入最多 512 KiB 的 UTF-8 文本');
+  const format = input.format ?? 'text';
+  if (format !== 'text' && format !== 'markdown' && format !== 'csv') fail('支持纯文本、Markdown 或 CSV');
+  let parseError = '';
+  try {
+    materialFragments(raw, format);
+  } catch (error) {
+    parseError = (error as Error).message;
+  }
+  const digest = sha256(raw);
+  const previous = db
+    .prepare('SELECT id,number,digest,format FROM material_versions WHERE source_id=? ORDER BY number DESC LIMIT 1')
+    .get(sourceId);
+  if (previous?.digest === digest && previous.format === format) return String(previous.id);
+  if ((previous?.number ?? 0) !== base) fail('资料已更新，请核对最新版本', 409);
+  const id = createId('mv');
+  db.prepare(
+    'INSERT INTO material_versions(id,source_id,number,format,file_name,digest,raw,parse_error,created_at) VALUES (?,?,?,?,?,?,?,?,?)'
+  ).run(
+    id,
+    sourceId,
+    Number(base) + 1,
+    format,
+    field(input.fileName, 220, '文件名', false),
+    digest,
+    raw,
+    parseError,
+    nowIso()
+  );
+  return id;
+}
+export function createSource(db: DatabaseSync, reader: Reader, input: Record<string, unknown>) {
+  const rights = policy(db, reader, input);
+  const title = field(input.title, 200, '标题'),
+    origin = field(input.origin, 300, '来源', false),
+    period = field(input.period, 120, '资料时间', false);
+  const kind = input.kind;
+  if (!['operations', 'strategy', 'feedback', 'research'].includes(String(kind))) fail('资料类别无效');
+  const intakeId = input.intakeId ? field(input.intakeId, 120, '反馈编号') : null;
+  const existing = db
+    .prepare(
+      `SELECT s.id FROM material_sources s JOIN material_versions v ON s.id=v.source_id AND v.number=1
+    WHERE s.owner=? AND s.project_id=? AND s.title=? AND s.kind=? AND s.origin=? AND s.period=? AND s.intake_id IS ?
+    AND s.requirement_id IS ? AND s.visibility=? AND s.allow_ai=? AND s.allow_agent=? AND v.format=? AND v.digest=?`
+    )
+    .get(
+      reader.owner!,
+      reader.project,
+      title,
+      String(kind),
+      origin,
+      period,
+      intakeId,
+      rights.requirementId,
+      rights.visibility,
+      Number(rights.allowAi),
+      Number(rights.allowAgent),
+      String(input.format ?? 'text'),
+      sha256(typeof input.raw === 'string' ? input.raw : '')
+    );
+  if (existing) return String(existing.id);
+  const id = createId('material');
+  db.prepare(
+    `INSERT INTO material_sources(id,project_id,owner,title,kind,origin,period,intake_id,visibility,requirement_id,allow_ai,allow_agent)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+  ).run(
+    id,
+    reader.project,
+    reader.owner!,
+    title,
+    String(kind),
+    origin,
+    period,
+    intakeId,
+    rights.visibility,
+    rights.requirementId,
+    Number(rights.allowAi),
+    Number(rights.allowAgent)
+  );
+  addVersion(db, id, input, 0);
+  return id;
+}
+export function saveCandidate(
+  db: DatabaseSync,
+  versionId: string,
+  input: Record<string, unknown>,
+  method: MaterialFinding['method'],
+  fragments: MaterialDetail['fragments']
+) {
+  const statement = field(input.statement, 1000, '结论'),
+    scope = field(input.scope, 600, '适用范围'),
+    locator = field(input.locator, 120, '引用位置');
+  const quote = field(input.quote, 1500, '引文'),
+    match = fragments.find((f) => f.locator === locator);
+  if (!match || !match.text.includes(quote)) fail('引文必须逐字出自所选位置', 422);
+  db.prepare(
+    `INSERT INTO material_findings(id,version_id,statement,locator,quote,scope,method)
+    VALUES (?,?,?,?,?,?,?) ON CONFLICT(version_id,statement,locator,quote,scope) DO NOTHING`
+  ).run(createId('finding'), versionId, statement, locator, quote, scope, method);
+}
+export function targetAccess(db: DatabaseSync, reader: Reader, type: unknown, id: unknown): MaterialReferenceTarget {
+  if (typeof id !== 'string' || (type !== 'requirement' && type !== 'work_order')) fail('引用对象无效');
+  if (reader.canViewPrd === false) fail('无权读取引用对象', 403);
+  if (type === 'requirement') {
+    if (
+      (reader.allowedRequirementIds && !reader.allowedRequirementIds.has(id)) ||
+      !db
+        .prepare('SELECT 1 FROM requirements WHERE project_id=? AND id=? AND deleted_at IS NULL')
+        .get(reader.project, id)
+    )
+      fail('找不到可见需求', 404);
+  } else {
+    const order = db.prepare('SELECT * FROM work_orders WHERE project_id=? AND id=?').get(reader.project, id);
+    if (!order || !workOrderInScope(db, reader, order as unknown as Parameters<typeof workOrderInScope>[2]))
+      fail('找不到可见协作单', 404);
+  }
+  return { type, id };
+}
+export function pinIds(db: DatabaseSync, target: MaterialReferenceTarget) {
+  const column = target.type === 'requirement' ? 'requirement_id' : 'order_id';
+  return db
+    .prepare('SELECT finding_id FROM material_pins WHERE ' + column + '=? ORDER BY id')
+    .all(target.id)
+    .map((row) => String(row.finding_id));
+}

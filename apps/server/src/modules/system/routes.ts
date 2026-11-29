@@ -790,6 +790,10 @@ export async function registerSystemRoutes(
           DROP TABLE IF EXISTS suria_recovery_files;
           CREATE TABLE IF NOT EXISTS suria_redacted_export(format_version INTEGER);
           INSERT INTO suria_redacted_export VALUES(1);
+          DELETE FROM material_pins;
+          DELETE FROM material_findings;
+          DELETE FROM material_versions;
+          DELETE FROM material_sources;
           DELETE FROM device_pairing_reviews;
           DELETE FROM device_pairing_decisions;
           DELETE FROM device_pairing_requests;
