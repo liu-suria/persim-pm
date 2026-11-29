@@ -15,10 +15,11 @@ export function ResearchDecision({ projectId, orderId, title }: { projectId: str
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
+    setDecision(null); setError(''); setTarget(''); setName(title);
     requestJson<ResearchRequirementDecision>(path).then(result => { if (live) setDecision(result); })
       .catch(err => { if (live) setError(err.message); });
     return () => { live = false; };
-  }, [path]);
+  }, [path,title]);
   async function save(requirementId?: string) {
     if (!decision?.receiptId || busy) return;
     setBusy(true); setError('');
@@ -50,6 +51,7 @@ export function ResearchSources({projectId,requirementId}:{projectId:string;requ
   const [error,setError] = useState('');
   useEffect(() => {
     let live = true;
+    setRecords([]); setError('');
     requestJson<{sources:ResearchRequirementSource[]}>('/api/projects/' + encodeURIComponent(projectId) + '/requirements/' +
       encodeURIComponent(requirementId) + '/research-sources').then(data => { if (live) setRecords(data.sources); })
       .catch(err => { if (live) setError(err.message); });
@@ -61,6 +63,6 @@ export function ResearchSources({projectId,requirementId}:{projectId:string;requ
     <h3 className="font-semibold">研究来源</h3>{records.map(r => <details key={r.receiptId} className="mt-2"><summary>{r.title}</summary>
       <dl className="space-y-1 whitespace-pre-wrap"><dt>研究结论</dt><dd>{r.report.content}</dd><dt>证据来源</dt><dd>{r.report.evidence}</dd>
         <dt>反例或局限</dt><dd>{r.report.counterEvidence}</dd></dl>
-      <a className="text-brand underline" href={buildWorkbenchUrl({scope:'project',projectId,route:'work-orders',workOrderId:r.workOrderId},[])}>查看来源工单</a>
+      {r.workOrderAvailable && <a className="text-brand underline" href={buildWorkbenchUrl({scope:'project',projectId,route:'work-orders',workOrderId:r.workOrderId},[])}>查看来源工单</a>}
     </details>)}</section>;
 }

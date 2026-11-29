@@ -1564,6 +1564,12 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
     }
   },
   {
+    version: '202611_research_decision_intent',
+    apply(db) {
+      if (!hasColumn(db, 'research_requirement_decisions', 'intent')) db.exec('ALTER TABLE research_requirement_decisions ADD COLUMN intent TEXT');
+    }
+  },
+  {
     version: '202611_project_observation_time_zones',
     apply(db) {
       if (getTableSql(db, 'projects') && !hasColumn(db, 'projects', 'time_zone')) {

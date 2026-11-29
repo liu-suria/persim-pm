@@ -34,6 +34,7 @@ export function deliveryRuleScene(kind: WorkOrderDeliveryKind) {
 
 export interface ResearchRequirementSource {
   workOrderId: string;
+  workOrderAvailable: boolean;
   receiptId: string;
   title: string;
   report: WorkOrderDeliveryReport;
