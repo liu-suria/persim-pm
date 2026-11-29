@@ -549,7 +549,7 @@ export function CreateWorkOrderModal({
         <div className="h-1 bg-stone-100">
           <div
             className="h-full bg-brand ui-meter"
-            style={{ width: step === 1 ? '50%' : '100%' }}
+            style={{ transform: step === 1 ? 'scaleX(0.5)' : 'scaleX(1)' }}
           />
         </div>
 
