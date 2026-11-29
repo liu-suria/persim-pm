@@ -80,6 +80,15 @@ function context(app: FastifyInstance, row: DraftRow, proposal: RuleProposal) {
   return ruleProposalContext(app, proposal);
 }
 
+export function evidenceReviewState(app: FastifyInstance, draftId: string, analysisId: string, proposal: RuleProposal) {
+  const row = app.db.prepare('SELECT * FROM rule_review_drafts WHERE id=?').get(draftId) as unknown as DraftRow & {status: string};
+  if (row.analysis_id !== analysisId) return 'stale';
+  if (row.status === 'confirmed') return 'confirmed';
+  if (row.status !== 'pending' || !row.analysis_json || !row.context_hash) return 'stale';
+  if (sourceHash(app.db, row.rule_id, row.override_project_id) !== row.source_hash) return 'stale';
+  return ruleProposalContext(app, proposal) === row.context_hash ? 'current' : 'stale';
+}
+
 export async function analyzeDraft(app: FastifyInstance, ruleId: string, project: string | null, request: FastifyRequest, selection?: RuleCaseSelection, expectedDraft?: string) {
   const attempt = createId('analysis');
   const row = runTransaction(app.db, () => {

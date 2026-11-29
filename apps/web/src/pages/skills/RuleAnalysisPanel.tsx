@@ -24,11 +24,11 @@ export function RuleAnalysisPanel({ review, dirty, busy, overrideProject, onRevi
   const [orders, setOrders] = useState<WorkOrderItem[]>([]);
   const [order, setOrder] = useState('');
   const [proof, setProof] = useState<RuleCaseEvidence | null>(null);
-  const [stale, setStale] = useState(false);
+  const [proofState, setProofState] = useState<'current' | 'confirmed' | 'stale'>('current');
   const [sourceError, setSourceError] = useState('');
   useEffect(() => {
     let current = true;
-    setOrders([]); setOrder(''); setProof(null); setStale(false); setSourceError('');
+    setOrders([]); setOrder(''); setProof(null); setProofState('current'); setSourceError('');
     if (project) api.listWorkOrders(project).then(rows => {
       if (current) setOrders(rows.filter(w => !review.scene || review.scene === (w.ruleScene ?? deliveryRuleScene(w.pipeline.deliveryKind)
         ?? resolveTaskRuleScene(w.workflowType,w.pipeline.phase,w.progress.currentTask?.id,w.goal || w.title))));
@@ -37,11 +37,11 @@ export function RuleAnalysisPanel({ review, dirty, busy, overrideProject, onRevi
   }, [project, review.draftId, review.scene]);
   useEffect(() => {
     let current = true;
-    setProof(null); setStale(false);
+    setProof(null); setProofState('current');
     if (project && review.analysisId && review.analysis?.caseStatus && review.analysis.caseStatus !== 'missing') {
       api.ruleCaseEvidence(project,review.analysisId).then(result => {
         if (current && result.evidence) {
-          setProof(result.evidence); setOrder(result.evidence.workOrderId); setStale(!!result.stale);
+          setProof(result.evidence); setOrder(result.evidence.workOrderId); setProofState(result.state ?? (result.stale ? 'stale' : 'current'));
         }
       }).catch(err => { if (current) setSourceError(err.message); });
     }
@@ -91,12 +91,13 @@ export function RuleAnalysisPanel({ review, dirty, busy, overrideProject, onRevi
         href={'/?' + new URLSearchParams({ tab: 'work-orders', project: projects.find(p => p.id === project)?.slug ?? project, wo: proof.workOrderId })}>{proof.workOrderTitle}</a> · {proof.workOrderId}</p>
       <p>{({title:'标题',goal:'目标',brief:'简报',description:'描述'})[proof.sourceField]}原文：“{proof.quote}”</p>
       <p>现行做法推演：{proof.before}</p><p>应用后推演：{proof.after}</p><p>代价与取舍：{proof.cost}</p>
-      {stale && <p role="alert">来源已变化，请重新分析。</p>}
+      {proofState === 'confirmed' && <p>此举证记录已用于确认当时的规则版本。</p>}
+      {proofState === 'stale' && <p role="alert">工单、草稿或规则审查上下文已变化，请重新分析。</p>}
     </div>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
     <div className="flex flex-wrap gap-2">
       <Button disabled={busy || dirty} onClick={() => void run(false)}>AI 分析</Button>
-      {analysis?.canConfirm && proof?.applicable && !stale && order === proof.workOrderId && project === proof.projectId && review.analysisId && !dirty && <Button variant="primary" disabled={busy} onClick={() => void run(true)}>{confirmationLabel}</Button>}
+      {analysis?.canConfirm && proof?.applicable && proofState === 'current' && order === proof.workOrderId && project === proof.projectId && review.analysisId && !dirty && <Button variant="primary" disabled={busy} onClick={() => void run(true)}>{confirmationLabel}</Button>}
     </div>
   </section>;
 }

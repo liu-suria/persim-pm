@@ -38,7 +38,7 @@ import {
 
 import { caseSource, requireCaseProject } from './rule-case-evidence.js';
 import type { RuleProposal } from './rule-analysis.js';
-import { analyzeDraft, closeReview, confirmDraft, detachChangedRuleGuards, pendingReview, pendingReviews, proposalFor, proposeRule } from './rule-review.js';
+import { analyzeDraft, closeReview, confirmDraft, evidenceReviewState, detachChangedRuleGuards, pendingReview, pendingReviews, proposalFor, proposeRule } from './rule-review.js';
 import { previewTaskRules } from './task-rules.js';
 
 type ReviewReader = Pick<FastifyRequest, 'workbenchUser' | 'workbenchProjectScope'>;
@@ -286,8 +286,16 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       const proposal: RuleProposal = JSON.parse(String(saved.proposal_json));
       if (!canReadRuleDraft(request,proposal.projectId)) return { evidence: null };
       const selection = { draftId: String(saved.draft_id), projectId: id, workOrderId: String(saved.work_order_id) };
-      const current = caseSource(app,request,selection.draftId,proposal,selection);
-      return { evidence: JSON.parse(String(saved.evidence_json)), stale: current.sourceHash !== saved.source_hash };
+      let state = evidenceReviewState(app,selection.draftId,analysisId,proposal);
+      try {
+        const current = caseSource(app,request,selection.draftId,proposal,selection);
+        if (state === 'current' && current.sourceHash !== saved.source_hash) state = 'stale';
+      } catch (error) {
+        // Stage and override applicability may change after the order access checks.
+        if ((error as {statusCode?:number}).statusCode !== 422) throw error;
+        if (state === 'current') state = 'stale';
+      }
+      return { evidence: JSON.parse(String(saved.evidence_json)), state, stale: state !== 'current' };
     }));
 
   const handlePatchKnowledgeRule = async (
