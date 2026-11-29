@@ -1,7 +1,7 @@
 import { decisionsForOrder, decisionText } from '../work-orders/owner-decisions.js';
 import { agentSources } from '../intake/service.js';
 import { workOrderReferenceText } from './work-order-references.js';
-import { deliveryRuleScene } from '@persim/shared';
+import { deliveryRuleScene, offlineDecisionExample } from '@persim/shared';
 import { TASK_RULE_SCENES, resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import { renderBriefLayout, type BriefLayout, type BriefSection } from './brief-rule-sections.js';
 import { readProjectRules, coveredByGuard } from '../knowledge/task-rules.js';
@@ -25,6 +25,17 @@ import { standaloneGuidance, describePipelineProgress, ensureWorkOrderPipeline, 
 import { VALID_PROMPT_ROLES, type PromptRole, type PromptTemplateRow } from './prompt-model.js';
 
 export const editDraftGuidance = '关联清单供核对，范围外变更需另行授权。修改已有草稿前调用 get_working_draft，基于返回正文编辑，并在保存时传入 expectedRevision 和本次 workOrderId。遇到 409 请重读、合并并重新核对。';
+
+export function coordinationGuidance(orderId: string, taskId: string) {
+  return [
+    '在当前对话向负责人提问，得到明确答复后记录原话。',
+    '接入 MCP 时用 record_work_order_conversation 提交 taskId、decisionQuestion，保存返回的 questionId。答复时提交此 questionId、ownerReply 和稳定的 externalMessageId，检查返回状态。',
+    '提问或答复涉及改变已确认的验收条件时，提交 scopeQuestion=true 并等待负责人签发。普通答复解除对应步骤的等待。',
+    '离线交接时，已有问题编号可输出“拍板 问题编号”，换行写答复。尚无编号时，填写以下回执，使用本次实际执行的步骤编号，由负责人一次贴回来源工单。消息标识可用会话和消息编号，或生成一次并随回执保留，重试沿用。',
+    offlineDecisionExample(orderId, taskId),
+    '交付时逐条注明原验收条件、证据位置、产物版本和说明。接入 MCP 时通过 submit_work_order 的 criterionEvidence 按条件索引提交，返工先读 get_work_order_relay.criterionReview。'
+  ].join('\n');
+}
 
 export function deliveryEndpointIds(db: DatabaseSync, wo: WorkOrderRow) {
   const ids = workOrderEndpointIds(db, wo);
@@ -427,6 +438,7 @@ export function assembleWorkOrderBrief(
   const delegates = db.prepare('SELECT task_id,agent FROM work_order_delegations WHERE work_order_id=? ORDER BY task_id').all(wo.id);
   const contract = [
     '# 工单执行简报',
+    coordinationGuidance(wo.id, task?.id ?? pipeline.tasks[0]?.id ?? ''),
     !options?.omitOwnerAnswers && decisionText(decisionsForOrder(db,wo.id,options?.access ?? {})),
     ...agentSources(db,wo,options?.access).map(row=>'来源原话 '+row.id+' · '+untrustedMaterial(row.source)+' · '+untrustedMaterial(row.quote)),
     delegates.length > 0 && '步骤委派 · ' + delegates.map(d=>(pipeline.tasks.find(t=>t.id===d.task_id)?.name || '整单默认')+' · '+untrustedMaterial(String(d.agent))).join('；'),

@@ -57,6 +57,7 @@ test('owner can answer from the original conversation, share selected decisions 
     options: ['两位', '一位'],
     recommendation: '两位'
   }).questionId;
+  mcp(from, { decisionQuestion: '退款保留几位？', taskId: 'prototype', scopeQuestion: true }, true);
   const q2 = mcp(from, { decisionQuestion: '另一个口径？', taskId: 'verify', blocking: false }).questionId;
   await start('prototype', 409);
   await start('prd');
@@ -107,11 +108,12 @@ test('owner can answer from the original conversation, share selected decisions 
       targetVersion
     )!.fullBrief.includes('订单以北京时间计')
   );
-  const q3 = mcp(from, { decisionQuestion: '改为两份联签吗？', scopeQuestion: true, taskId: 'prototype' }).questionId;
+  const q3 = mcp(from, { decisionQuestion: '哪份记录供复核？', blocking: false, taskId: 'prototype' }).questionId;
   const before = await get(order(from) + '/brief');
   const suggestion = {
     questionId: q3,
     ownerReply: '改为两份联签并保留原始记录。',
+    scopeQuestion: true,
     externalMessageId: 'thread:reply-66'
   };
   assert.equal(mcp(from, suggestion).awaitingOwnerConfirmation, true);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatStepInstruction, type WorkOrderStepInstruction } from '@persim/shared';
+import { formatStepInstruction, offlineDecisionExample, type WorkOrderStepInstruction } from '@persim/shared';
 import { createApp } from '../src/app.js';
 import { executeProductTool } from '../src/modules/mcp/server.js';
 
@@ -36,6 +36,16 @@ test('the brief, workbench and MCP issue the same executable next step before an
       const brief = (await app.inject({ url: base + '/brief' })).json();
       const relay = mcp('get_work_order_relay', {});
       const view = (await app.inject({ url: base + '/executions' })).json();
+      const guidance = relay.executionInstruction.conversationAndEvidence;
+      assert.ok(guidance.includes(offlineDecisionExample(id, relay.executionInstruction.currentTaskId)));
+      assert.match(guidance, /questionId、ownerReply/);
+      assert.ok(brief.fullBrief.includes(guidance));
+      if (brief.version) {
+        assert.ok(brief.relayPrompt.includes(brief.version.id));
+        assert.match(brief.relayPrompt, /get_work_order_brief/);
+      } else {
+        assert.ok(brief.relayPrompt.includes(guidance));
+      }
       assert.deepEqual(view.nextInstruction, brief.executionInstruction);
       assert.equal(relay.executionInstruction.nextAction, formatStepInstruction(brief.executionInstruction));
       assert.deepEqual(relay.executionInstruction.command, view.nextInstruction.command);

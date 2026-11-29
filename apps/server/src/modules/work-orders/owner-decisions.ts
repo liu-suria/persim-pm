@@ -165,13 +165,26 @@ export function askDecision(
     recommendation = textValue(args.recommendation, 2400);
   const options = strings(args.options ?? [], 8, 500);
   if (args.blocking !== undefined && typeof args.blocking !== 'boolean') throw new CommandError('阻塞标记无效', 400);
-  const blocking = args.blocking !== false;
+  if (args.scopeQuestion !== undefined && typeof args.scopeQuestion !== 'boolean')
+    throw new CommandError('范围变更标记无效', 400);
+  const blocking = args.scopeQuestion === true || args.blocking !== false;
   const duplicate = db
     .prepare(
       "SELECT id FROM work_order_decisions WHERE source_order_id=? AND task_id=? AND question=? AND answered_at='' AND asked_by=?"
     )
     .get(wo.id, taskId, question, actor);
-  if (!offlineId && duplicate) return String(duplicate.id);
+  if (!offlineId && duplicate) {
+    const prior = requireDecision(db, String(duplicate.id), wo.project_id, access);
+    if (
+      !!prior.blocking !== blocking ||
+      !!prior.scope_question !== (args.scopeQuestion === true) ||
+      prior.recommendation !== recommendation ||
+      prior.options_json !== JSON.stringify(options)
+    ) {
+      throw new CommandError('同一待答问题的阻塞、范围或选项已不同，请核对原问题');
+    }
+    return prior.id;
+  }
   const id = offlineId ?? createId('decision');
   db.prepare(
     `INSERT INTO work_order_decisions(id,source_order_id,source_title,task_id,blocking,question,options_json,recommendation,asked_by,asked_at,visibility_json,scope_question)
@@ -209,7 +222,7 @@ export function answerDecision(
   answer: string,
   actor: string,
   access: AgentContentScope,
-  transcription?: { credential: string; messageId: string; offline?: boolean }
+  transcription?: { credential: string; messageId: string; offline?: boolean; scopeQuestion?: boolean }
 ) {
   if (wo.id !== row.sourceOrderId) throw new CommandError('请在问题来源工单作答', 400);
   const tag = transcription
@@ -222,12 +235,17 @@ export function answerDecision(
       )
       .get(tag, transcription.messageId);
     if (previous) {
-      if (previous.id === row.id && previous.answer === answer) return false;
+      if (previous.id === row.id && previous.answer === answer) {
+        if (transcription.scopeQuestion && !row.scope_question)
+          throw new CommandError('该原话已按普通答复归档，修改验收条件请另提问题');
+        return false;
+      }
       throw new CommandError('该外部会话消息已用于其他问题或答复');
     }
   }
   if (row.answeredAt) throw new CommandError('该问题已作答，请刷新查看');
   if (transcription) {
+    const scopeChange = !!row.scope_question || transcription.scopeQuestion === true;
     db.prepare('INSERT INTO work_order_decision_transcripts VALUES (?,?,?,?,?,?,?)').run(
       row.id,
       tag,
@@ -235,10 +253,10 @@ export function answerDecision(
       answer,
       actor,
       nowIso(),
-      row.scope_question
+      Number(scopeChange)
     );
-    if (row.scope_question) {
-      db.prepare('UPDATE work_order_decisions SET visibility_json=? WHERE id=?').run(
+    if (scopeChange) {
+      db.prepare('UPDATE work_order_decisions SET scope_question=1,blocking=1,visibility_json=? WHERE id=?').run(
         JSON.stringify(snapshot(db, wo, access, JSON.parse(row.visibility_json))),
         row.id
       );

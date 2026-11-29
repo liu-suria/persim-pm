@@ -26,7 +26,7 @@ import {
 import { loadWorkOrderRelatedAnnotations } from '../../annotations/routes.js';
 import { getWorkOrderPageGraphContext } from '../../page-graph/service.js';
 import {
-  deliveryEndpointIds, deliveryRiskFlags, editDraftGuidance,
+  coordinationGuidance, deliveryEndpointIds, deliveryRiskFlags, editDraftGuidance,
   resolveTargetPromptRoles,
   selectContextKnowledgeRules
 } from '../../prompts/work-order-brief.js';
@@ -493,6 +493,7 @@ export function handleGetWorkOrderRelay(
       currentTaskName: progress.currentTaskName,
       nextAction,
       command: stepView.nextInstruction.command,
+      conversationAndEvidence: coordinationGuidance(wo.id, progress.currentTask?.id ?? pipeline.tasks[0]?.id ?? ''),
       workflowRule
     },
     requirement: requirementInfo,
@@ -582,9 +583,15 @@ export function handleRecordWorkOrderConversation(
         if(!decision.answeredAt) activeOrder(wo);
         textValue(args.ownerReply,8000,true);
         const rawAnswer=args.ownerReply as string;
-        const applied=answerDecision(db,wo,decision,rawAnswer,auth.actor,auth,{credential:executionActor(auth).key,messageId:textValue(args.externalMessageId,240,true)});
+        if (args.scopeQuestion !== undefined && typeof args.scopeQuestion !== 'boolean')
+          throw new CommandError('范围变更标记无效', 400);
+        const applied = answerDecision(db, wo, decision, rawAnswer, auth.actor, auth, {
+          credential: executionActor(auth).key,
+          messageId: textValue(args.externalMessageId, 240, true),
+          scopeQuestion: args.scopeQuestion === true
+        });
         if(applied && ensureWorkOrderPipeline(db,wo).scopeConfirmed) freezeBrief(db,wo.id,ctx.origin);
-        return toolResult({ok:true,questionId:decision.id,transcribed:true,awaitingOwnerConfirmation:!!decision.scope_question && !decision.answeredAt});
+        return toolResult({ok:true,questionId:decision.id,transcribed:true,awaitingOwnerConfirmation:(!!decision.scope_question || args.scopeQuestion === true) && !decision.answeredAt});
       }
       return toolResult({ok:true,questionId:askDecision(db,wo,{...args,question:args.decisionQuestion},auth.actor,auth)});
     }

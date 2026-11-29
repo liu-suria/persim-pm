@@ -5,7 +5,7 @@ import { UI_LIBRARY_TOOLS } from './handlers/ui-library-handlers.js';
 export const PRODUCT_TOOLS = [
   {
     name: 'get_work_order_relay',
-    description: 'Get work order context (journey, PRD/pages, checklist, annotations, prompts, rules, UI kit, specs). Call FIRST.',
+    description: 'Call first. Read executionInstruction for the live next step, ownerDecisions for in-chat answers, and criterionReview for outstanding evidence. Includes PRD/pages, annotations, rules and design context.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -16,7 +16,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'record_work_order_conversation',
-    description: 'Record a round, ask decisionQuestion for taskId, or transcribe the owner’s exact ownerReply with questionId and a stable externalMessageId. Scope changes require workbench confirmation.',
+    description: 'Record a round, ask decisionQuestion for taskId, or transcribe the owner’s exact ownerReply with questionId and a stable externalMessageId. Mark scopeQuestion on either the question or the reply if acceptance changes. The owner confirms in the workbench.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -192,7 +192,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'get_work_order_brief',
-    description: 'Get work order execution brief (mode="full"|"relay").',
+    description: 'Get the work order brief (mode="full"|"relay"). Read get_work_order_relay for the current executable step and any later decisions.',
     inputSchema: {
       type: 'object',
       properties: {
