@@ -109,12 +109,12 @@ function visibleAnnotation(db: DatabaseSync, row: AnnotationAnchorRow, comments:
   return { ...annotation, targetId: requirement, anchorText: canViewPrd ? row.anchor_text : requirement ?? '' };
 }
 
-export function mapAnnotationRowsWithComments(db: DatabaseSync, rows: AnnotationAnchorRow[], canViewPrd = true) {
+export function mapAnnotationRowsWithComments(db: DatabaseSync, rows: AnnotationAnchorRow[], canViewPrd: boolean | ((projectId:string) => boolean) = true) {
   const commentsMap = loadAnnotationCommentsMap(
     db,
     rows.map(r => r.id)
   );
-  return rows.map(row => visibleAnnotation(db, row, commentsMap.get(row.id) ?? [], canViewPrd));
+  return rows.map(row => visibleAnnotation(db, row, commentsMap.get(row.id) ?? [], typeof canViewPrd === 'function' ? canViewPrd(row.project_id) : canViewPrd));
 }
 
 /**
@@ -268,7 +268,13 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       .prepare(`SELECT * FROM annotations ${where} ORDER BY created_at ASC, id ASC`)
       .all(...params) as unknown as AnnotationAnchorRow[];
 
-    return { annotations: mapAnnotationRowsWithComments(app.db, rows) } satisfies AnnotationsListResponse;
+    const actors = new Map([...new Set(rows.map(row=>row.project_id))].map(projectId=>
+      [projectId, resolveReviewTargetActor(app.db,request,projectId)] as const));
+    const visible = rows.filter(row=>{
+      const actor = actors.get(row.project_id)!;
+      return !actor.allowedRequirementIds || isAnnotationWithinActorScope(app.db,row.project_id,row,actor);
+    });
+    return { annotations: mapAnnotationRowsWithComments(app.db, visible, projectId=>actors.get(projectId)?.memberPermissions?.canViewPrd !== false) } satisfies AnnotationsListResponse;
   });
 
   app.post<{
