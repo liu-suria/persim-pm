@@ -1,3 +1,4 @@
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { runTransaction } from '../../db/connection.js';
 import { crossEndpoint } from './page-endpoint.js';
 import type { FastifyInstance } from 'fastify';
@@ -20,11 +21,6 @@ import { activeReviewSnapshot } from '../review/snapshot-content.js';
 
 const VALID_LINK_TYPES: PageLinkType[] = ['same_end', 'cross_end', 'modal_sub'];
 
-function resolveProject(app: FastifyInstance, idOrSlug: string): { id: string; slug: string } | undefined {
-  return app.db
-    .prepare('SELECT id, slug FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-    .get(idOrSlug, idOrSlug) as { id: string; slug: string } | undefined;
-}
 
 export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth: boolean, assetsRootDir: string): Promise<void> {
   // GET /api/projects/:id/page-graph
@@ -32,7 +28,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
     Params: { id: string };
     Querystring: { endpointId?: string; requirementId?: string };
   }>('/api/projects/:id/page-graph', async (request, reply) => {
-    const project = resolveProject(app, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -78,7 +74,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
       paramsNote?: string;
     };
   }>('/api/projects/:id/page-links', async (request, reply) => runTransaction(app.db, () => {
-    const project = resolveProject(app, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -265,7 +261,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
     Params: { id: string };
     Querystring: { format?: string; source?: string; versionId?: string; version?: string };
   }>('/api/projects/:id/menu-blueprint', async (request, reply) => {
-    const project = resolveProject(app, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -300,7 +296,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
 
   // GET /api/projects/:id/menu-paths
   app.get<{ Params: { id: string } }>('/api/projects/:id/menu-paths', async (request, reply) => {
-    const project = resolveProject(app, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }

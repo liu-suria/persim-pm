@@ -25,6 +25,10 @@ function record(from, spec, kind) {
   } else if (spec.startsWith('@persim/')) violations.push(`Private workspace import ${from} -> ${spec}`);
   if (!to) return;
   if (owner(from) !== owner(to) && spec !== '@persim/shared') violations.push(`Cross-workspace import ${from} -> ${to}`);
+  if (from === 'apps/server/src/app.ts' && kind !== 'type' &&
+      to.startsWith('apps/server/src/modules/') && /\/(?:routes|[^/]+-routes)\.ts$/.test(to)) {
+    violations.push(`Register domain routes in modules/registry.ts: ${from} -> ${to}`);
+  }
   if (kind !== 'type' && coreModules.has(from) && /\/(?:routes|[^/]+-routes)\.tsx?$/.test(to)) {
     violations.push(`Domain module depends on HTTP registration: ${from} -> ${to}`);
   }

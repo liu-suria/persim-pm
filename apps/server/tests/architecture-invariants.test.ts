@@ -30,16 +30,9 @@ const LEGACY_OVER_900_LOC = new Set([
   'apps/server/src/modules/dev-collab/routes.ts',
   'apps/server/src/modules/drafts/service.ts',
   'apps/server/src/modules/mcp/handlers/work-order-handlers.ts',
-  'apps/server/src/modules/prompts/work-order-brief.ts',
-  'apps/server/src/modules/skills/catalog-index.ts',
-  'apps/server/src/modules/skills/routes.ts',
-  'apps/server/src/modules/system/routes.ts',
-  'apps/server/src/modules/ui-library/service.ts',
   'apps/server/src/modules/work-orders/attachments-and-polish.ts',
-  'apps/server/src/modules/work-orders/routes.ts',
   'apps/web/src/App.tsx',
   'apps/web/src/lib/api-types.ts',
-  'apps/web/src/lib/api.ts',
   'apps/web/src/lib/api/work-orders-collab.ts',
   'apps/web/src/pages/DevCollabPage.tsx',
   'apps/web/src/pages/PageGraphPage.tsx',
@@ -49,7 +42,6 @@ const LEGACY_OVER_900_LOC = new Set([
   'apps/web/src/pages/project-settings/StatusConfigTab.tsx',
   'apps/web/src/pages/requirements-workspace/EditPageModal.tsx',
   'apps/web/src/pages/requirements-workspace/RequirementFormModal.tsx',
-  'apps/web/src/pages/requirements-workspace/WorkspaceModals.tsx',
   'apps/web/src/pages/work-orders/CreateWorkOrderModal.tsx',
   'apps/web/src/pages/work-orders/WorkOrderDetailView.tsx',
   'apps/web/src/review-site/AnnotationDrawer.tsx',
@@ -58,20 +50,6 @@ const LEGACY_OVER_900_LOC = new Set([
   'apps/web/src/review-site/PrdReader.tsx',
   'apps/web/src/review-site/ReviewSidebar.tsx',
   'packages/shared/src/api-envelopes.ts'
-]);
-
-/**
- * Shrinking legacy allowlist of files executing raw SQL against `system_settings`.
- * All new code MUST use `apps/server/src/utils/system-settings.ts`.
- */
-const LEGACY_RAW_SYSTEM_SETTINGS_SQL = new Set([
-  'apps/server/src/utils/system-settings.ts',
-  'apps/server/src/modules/isolation/host-guard.ts',
-  'apps/server/src/modules/notifications/push-channels.ts',
-  'apps/server/src/modules/prompts/work-order-brief.ts',
-  'apps/server/src/modules/system/offsite-backup.ts',
-  'apps/server/src/modules/system/routes.ts',
-  'apps/server/src/utils/outbound.ts'
 ]);
 
 test('architecture invariants: Agent docs, domain registry & shared primitives exist', () => {
@@ -105,6 +83,10 @@ test('architecture ratchet: no new source files exceed 900 LOC', () => {
       }
     }
   }
+  for (const rel of LEGACY_OVER_900_LOC) {
+    const file = join(REPO_ROOT, rel);
+    assert.ok(existsSync(file) && readFileSync(file, 'utf8').split('\n').length > 900, `Remove obsolete LOC exemption: ${rel}`);
+  }
   assert.deepEqual(
     violations,
     [],
@@ -117,9 +99,9 @@ test('architecture ratchet: no new direct system_settings SQL outside utils/syst
   const violations: string[] = [];
   for (const file of files) {
     const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
-    if (LEGACY_RAW_SYSTEM_SETTINGS_SQL.has(rel)) continue;
+    if (rel === 'apps/server/src/utils/system-settings.ts') continue;
     const src = readFileSync(file, 'utf8');
-    if (/(?:FROM|INTO)\s+system_settings\b/i.test(src)) {
+    if (/\b(?:FROM|INTO|UPDATE)\s+(?:(?:main|temp)\.)?["`\[]?system_settings\b/i.test(src)) {
       violations.push(rel);
     }
   }

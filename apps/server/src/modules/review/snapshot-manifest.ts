@@ -1,3 +1,4 @@
+import { resolveActiveProject } from '../../utils/primitives.js';
 /** Review snapshot manifests: build the current manifest, diff two manifests, list-item mapping. */
 import type { UnconfirmedReleaseItem } from '@persim/shared';
 import { parseJsonOr } from '../../utils/json.js';
@@ -136,9 +137,8 @@ export interface VerdictRow {
 export const safeParseJson = parseJsonOr;
 
 export function resolveProject(db: DatabaseSync, idOrSlug: string): { id: string; slug: string; name: string; review_rev: number } | undefined {
-  return db
-    .prepare('SELECT id, slug, name, review_rev FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-    .get(idOrSlug, idOrSlug) as { id: string; slug: string; name: string; review_rev: number } | undefined;
+  const project = resolveActiveProject(db, idOrSlug);
+  return project ? { id: project.id, slug: project.slug, name: project.name, review_rev: project.review_rev } : undefined;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { resolveAnyProject } from '../../utils/primitives.js';
 import { safeParseJson } from '../../utils/json.js';
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import { runTransaction } from '../../db/connection.js';
@@ -113,9 +114,8 @@ export function isSecureRequest(request: FastifyRequest): boolean {
 }
 
 export function resolveProject(db: DatabaseSync, idOrSlug: string): { id: string } | undefined {
-  return db
-    .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-    .get(idOrSlug, idOrSlug) as { id: string } | undefined;
+  const project = resolveAnyProject(db, idOrSlug);
+  return project ? { id: project.id } : undefined;
 }
 
 export function mapMemberRow(row: ProjectMemberRow) {

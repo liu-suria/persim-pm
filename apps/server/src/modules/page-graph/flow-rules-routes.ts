@@ -1,3 +1,4 @@
+import { resolveActiveProject } from '../../utils/primitives.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { CreateFlowRuleSchema, UpdateFlowRuleSchema } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
@@ -10,10 +11,6 @@ import { reviewReadContext, visibleReviewPages } from '../review/visible-pages.j
 import { CascadeConflict, checkRelatedPage, checkRequirement, deleteFlowRules, FlowError, mapFlowRuleRow, projectPage,
   readFlowRule, writeFlowRule } from './flow-rules.js';
 
-function resolveProject(app: FastifyInstance, idOrSlug: string) {
-  return app.db.prepare('SELECT id FROM projects WHERE (id=? OR slug=?) AND deleted_at IS NULL')
-    .get(idOrSlug, idOrSlug) as { id: string } | undefined;
-}
 
 export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolean): void {
   /** v2.13.4: a project-scoped workbench account must be scoped to the project the handler resolved. */
@@ -41,7 +38,7 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
 
   app.get<{ Params: { id: string }; Querystring: { pageId?: string; requirementId?: string } }>(
     '/api/projects/:id/flow-rules', async (request, reply) => {
-      const project = resolveProject(app, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
       const { visible, scope, snapshot } = readAccess(request, project.id);
       const pid = request.query.pageId?.trim();
@@ -62,7 +59,7 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
   );
 
   app.post<{ Params: { id: string } }>('/api/projects/:id/flow-rules', async (request, reply) => {
-    const project = resolveProject(app, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: 'Project not found' });
     const scope = writeScope(request, project.id);
     const parsed = CreateFlowRuleSchema.safeParse(request.body);
@@ -72,7 +69,7 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
   });
 
   app.patch<{ Params: { id: string; ruleId: string } }>('/api/projects/:id/flow-rules/:ruleId', async (request, reply) => {
-    const project = resolveProject(app, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: 'Project not found' });
     const parsed = UpdateFlowRuleSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0].message });
@@ -85,7 +82,7 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
   });
 
   app.delete<{ Params: { id: string; ruleId: string }; Body: { expectedDescendantIds?: string[]; expectedVersions?: Record<string, string> } }>('/api/projects/:id/flow-rules/:ruleId', async (request, reply) => {
-    const project = resolveProject(app, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: 'Project not found' });
     const id = request.params.ruleId;
     const expectedDescendantIds = request.body?.expectedDescendantIds;
@@ -113,7 +110,7 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
   app.get<{ Params: { id: string; pageId: string } }>(
     '/api/projects/:id/pages/:pageId/notifications',
     async (request, reply) => {
-      const project = resolveProject(app, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
       const { visible, snapshot } = readAccess(request, project.id);
       if (!visible.has(request.params.pageId)) return reply.code(404).send({ error: 'Page not visible' });
@@ -134,7 +131,7 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
       sortOrder?: number;
     };
   }>('/api/projects/:id/pages/:pageId/notifications', async (request, reply) => {
-    const project = resolveProject(app, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: 'Project not found' });
     const scope = writeScope(request, project.id);
     const result = runTransaction(app.db, () => {
@@ -190,7 +187,7 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
   app.delete<{ Params: { id: string; pageId: string; notifId: string } }>(
     '/api/projects/:id/pages/:pageId/notifications/:notifId',
     async (request, reply) => {
-      const project = resolveProject(app, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
       const scope = writeScope(request, project.id);
       const owner = projectPage(app.db, project.id, request.params.pageId);
