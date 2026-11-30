@@ -16,6 +16,8 @@ COPY apps/web ./apps/web
 RUN npm run build
 
 FROM node:24-slim AS runtime
+ARG SOURCE_REVISION
+LABEL org.opencontainers.image.revision=$SOURCE_REVISION
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PERSIM_HOST=0.0.0.0

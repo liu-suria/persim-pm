@@ -1,6 +1,6 @@
 {
   "name": "persim-pm",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -19,7 +19,10 @@
     "backup:drill": "npm --workspace=@persim/server run backup:drill --",
     "test:visual": "playwright test -c playwright.visual.config.ts",
     "test:e2e:auth": "playwright test -c playwright.auth.config.ts",
-    "architecture:check": "node tools/architecture/check.mjs"
+    "architecture:check": "node tools/architecture/check.mjs",
+    "release:check": "node tools/release-version.mjs check",
+    "release:version": "node tools/release-version.mjs set",
+    "release:image": "node tools/release-version.mjs image"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

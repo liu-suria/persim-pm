@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     types: [opened, synchronize, reopened]
 
@@ -20,11 +21,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - run: npm run release:check
       - run: npm ci
       - run: npm run architecture:check
       - run: npm run typecheck
       - run: npm test
-      - run: npm --workspace=@persim/web run build
+      - run: npm run build
 
   e2e:
     name: Browser smoke (Playwright)
