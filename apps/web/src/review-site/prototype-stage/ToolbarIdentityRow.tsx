@@ -111,30 +111,31 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
               <span>返回流程画板 ({activeRequirementFlow.projectFlowCode || activeRequirementFlow.title})</span>
             </button>
             {flowLinearScreens.length > 1 && activeFlowScreenIdx >= 0 && (
-              <div className="inline-flex h-[28px] items-center rounded-[4px] border border-[#d5dde3] bg-white text-[11px] font-semibold text-[#34444e]">
-                <button
-                  type="button"
-                  disabled={!prevFlowScreen}
-                  onClick={() => prevFlowScreen && openSingleScreen(prevFlowScreen.pageId)}
-                  title={prevFlowScreen ? `上一屏：${prevFlowScreen.code} ${prevFlowScreen.title}（快捷键 ←）` : '已是第一屏'}
-                  aria-label="上一屏"
-                  className="inline-flex h-full items-center px-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                </button>
-                <span className="border-x border-[#e2e8f0] px-2 font-mono text-[10.5px] text-slate-500">
-                  {activeFlowScreenIdx + 1}/{flowLinearScreens.length}
-                </span>
-                <button
-                  type="button"
-                  disabled={!nextFlowScreen}
-                  onClick={() => nextFlowScreen && openSingleScreen(nextFlowScreen.pageId)}
-                  title={nextFlowScreen ? `下一屏：${nextFlowScreen.code} ${nextFlowScreen.title}（快捷键 →）` : '已是最后一屏'}
-                  aria-label="下一屏"
-                  className="inline-flex h-full items-center px-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {prevFlowScreen && (
+                  <button
+                    type="button"
+                    onClick={() => openSingleScreen(prevFlowScreen.pageId)}
+                    title={`前一屏：${prevFlowScreen.code} ${prevFlowScreen.title}（快捷键 ←）`}
+                    className="inline-flex h-[28px] max-w-[200px] items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-white px-2 text-[11px] font-medium text-[#34444e] transition hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <span className="shrink-0 text-slate-400">前一屏：</span>
+                    <span className="truncate font-semibold text-slate-800">{prevFlowScreen.title}</span>
+                  </button>
+                )}
+                {nextFlowScreen && (
+                  <button
+                    type="button"
+                    onClick={() => openSingleScreen(nextFlowScreen.pageId)}
+                    title={`后一屏：${nextFlowScreen.code} ${nextFlowScreen.title}（快捷键 →）`}
+                    className="inline-flex h-[28px] max-w-[200px] items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-white px-2 text-[11px] font-medium text-[#34444e] transition hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+                  >
+                    <span className="shrink-0 text-slate-400">后一屏：</span>
+                    <span className="truncate font-semibold text-slate-800">{nextFlowScreen.title}</span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -327,8 +328,8 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
               <span>复制链接</span>
             </button>
           </div>
-        ) : (
-          /* 目录 */
+        ) : !isMobile ? (
+          /* 目录（仅 PC 后台端展示；移动端以主流程为主视角，不在单屏重复展示目录） */
           <div
             className="hidden min-w-0 max-w-[320px] items-center gap-1 overflow-hidden text-xs text-[#98a2aa] sm:flex"
             title={
@@ -362,7 +363,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
               <span className="truncate font-semibold text-[#34444e]">{page.title}</span>
             )}
           </div>
-        )}
+        ) : null}
 
         {/* 标点 */}
         {!readOnly && (

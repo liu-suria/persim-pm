@@ -566,6 +566,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       targetUsers?: string[];
       supportedFeatures?: string;
       navigationNotes?: string;
+      presetMenuPaths?: string[];
     };
   }>('/api/projects/:id/endpoints', async (request, reply) => {
     const project = app.db
@@ -617,6 +618,11 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     );
     const supportedFeatures = String(body.supportedFeatures ?? '').trim();
     const navigationNotes = String(body.navigationNotes ?? '').trim();
+    const menuPathsJson = JSON.stringify(
+      Array.isArray(body.presetMenuPaths)
+        ? Array.from(new Set(body.presetMenuPaths.map(v => String(v ?? '').trim()).filter(Boolean))).slice(0, 120)
+        : []
+    );
     const ts = nowIso();
 
     app.db
@@ -624,9 +630,9 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         `INSERT INTO endpoints (
            id, project_id, code, name, kind, code_prefix, viewport_width, viewport_height, device_frame,
            logo_url, brand_color, tech_stack, template_id,
-           description, target_users_json, supported_features, navigation_notes,
+           description, target_users_json, supported_features, navigation_notes, menu_paths_json,
            status, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`
       )
       .run(
         id,
@@ -648,6 +654,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         targetUsersJson,
         supportedFeatures,
         navigationNotes,
+        menuPathsJson,
         ts
       );
 

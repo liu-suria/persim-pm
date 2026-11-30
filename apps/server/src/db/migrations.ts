@@ -1751,6 +1751,14 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         db.exec("ALTER TABLE requirement_flows ADD COLUMN review_status TEXT NOT NULL DEFAULT 'ready'");
       }
     }
+  },
+  {
+    version: '202612_v1_2_7_endpoint_menu_paths',
+    apply(db) {
+      if (!hasColumn(db, 'endpoints', 'menu_paths_json')) {
+        db.exec("ALTER TABLE endpoints ADD COLUMN menu_paths_json TEXT NOT NULL DEFAULT '[]'");
+      }
+    }
   }
 ];
 

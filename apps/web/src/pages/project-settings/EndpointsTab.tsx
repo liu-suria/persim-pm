@@ -45,6 +45,7 @@ export function EndpointsTab({
   const [targetUsersText, setTargetUsersText] = useState('');
   const [supportedFeatures, setSupportedFeatures] = useState('');
   const [navigationNotes, setNavigationNotes] = useState('');
+  const [presetMenuPathsText, setPresetMenuPathsText] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [hasAiUndo, setHasAiUndo] = useState(false);
   const sessionRef = useRef(0);
@@ -105,6 +106,7 @@ export function EndpointsTab({
       setTargetUsersText('');
       setSupportedFeatures('');
       setNavigationNotes('');
+      setPresetMenuPathsText('');
     } else {
       setName(target.name);
       setCode(target.code);
@@ -120,6 +122,7 @@ export function EndpointsTab({
       setTargetUsersText((target.targetUsers ?? []).join('、'));
       setSupportedFeatures(target.supportedFeatures || '');
       setNavigationNotes(target.navigationNotes || '');
+      setPresetMenuPathsText((target.presetMenuPaths ?? []).join('\n'));
     }
   };
 
@@ -237,6 +240,10 @@ export function EndpointsTab({
           targetUsers: splitRoleTokens(targetUsersText),
           supportedFeatures: supportedFeatures.trim(),
           navigationNotes: navigationNotes.trim(),
+          presetMenuPaths: presetMenuPathsText
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean),
         });
         setEndpoints((prev) => [...prev, created]);
         onNotify(`已新增产品端「${created.name}」`, 'success');
@@ -256,6 +263,10 @@ export function EndpointsTab({
           targetUsers: splitRoleTokens(targetUsersText),
           supportedFeatures: supportedFeatures.trim(),
           navigationNotes: navigationNotes.trim(),
+          presetMenuPaths: presetMenuPathsText
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean),
         });
         setEndpoints((prev) => prev.map((ep) => (ep.id === updated.id ? updated : ep)));
         onNotify(`已更新端「${updated.name}」`, 'success');
@@ -818,6 +829,28 @@ export function EndpointsTab({
                   placeholder="例如：左侧固定导航（工作台 / 订单管理 / 财务对账 / 结算单 / 店铺设置），顶部含通知与账号菜单"
                   className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs text-stone-800 leading-relaxed focus:border-brand focus:outline-none"
                 />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-stone-700">
+                  预设标准目录清单（每行一条，新建/编辑页面与 AI 生成时自动下拉联想）
+                </label>
+                <textarea
+                  rows={4}
+                  value={presetMenuPathsText}
+                  onChange={(e) => setPresetMenuPathsText(e.target.value)}
+                  placeholder={
+                    kind === 'desktop'
+                      ? '维修服务 / 维修服务类目\n维修服务 / 区域与上门费规则\n订单中心 / 维修订单管理\n财务结算 / 师傅结算单'
+                      : '首页 / 家庭维修\n订单 / 维修履约\n我的 / 服务包\n我的 / 常用地址\n公共 / 通用组件页'
+                  }
+                  className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-mono text-stone-800 leading-relaxed focus:border-brand focus:outline-none"
+                />
+                <p className="text-[10.5px] text-stone-400">
+                  {kind === 'desktop'
+                    ? 'PC 后台建议按「一级菜单 / 二级菜单」维护；'
+                    : '小程序 / App 建议按「底部 Tab / 业务模块」两级维护（如 首页 / 家庭维修），避免按多层跳转路径嵌套。'}
+                </p>
               </div>
             </div>
 

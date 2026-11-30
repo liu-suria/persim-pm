@@ -29,6 +29,13 @@ import { detectHeroVariants, STYLE_PICK_CATEGORY } from '../hero-variants/heroVa
 import { useInnerPhoneShell } from './useInnerPhoneShell';
 import { usePageLineage } from './usePageLineage';
 
+/**
+ * Module-level handoff flag that survives `<PrototypeStage key={activePage.id}>` remounts
+ * when drilling down from FlowStoryboardCanvas into a different screen's single view
+ * or stepping Prev/Next inside single-screen mode.
+ */
+let modulePendingSinglePageId: string | null = null;
+
 export interface PrototypeStageProps {
   projectId: string;
   page: ReviewPage;
@@ -313,13 +320,15 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   const [highlightedAnnotationId, setHighlightedAnnotationId] = useState<string | null>(null);
 
   const displayScope = JSON.stringify([projectId,requirement?.id,page.endpointId ?? endpoint?.id]);
-  const [displayChoice,setDisplayChoice] = useState<{scope:string;mode:'single'|'storyboard'} | null>(null);
+  const [displayChoice,setDisplayChoice] = useState<{scope:string;mode:'single'|'storyboard'} | null>(() =>
+    modulePendingSinglePageId === page.id ? { scope: displayScope, mode: 'single' } : null
+  );
   const mobileDisplay = displayChoice?.scope === displayScope ? displayChoice.mode : matchingRequirementFlows.length ? 'storyboard' : 'single';
   const setMobileDisplay = useCallback((mode:'single'|'storyboard') => setDisplayChoice({scope:displayScope,mode}),[displayScope]);
 
   useEffect(() => {
     if (preferredFlowId && matchingRequirementFlows.length > 0) {
-      pendingSinglePageIdRef.current = null;
+      modulePendingSinglePageId = null;
       setMobileDisplay('storyboard');
     }
   }, [preferredFlowId, matchingRequirementFlows.length, setMobileDisplay]);
@@ -406,12 +415,9 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     }
   }, []);
 
-  // Track explicit drill-down from FlowStoryboardCanvas -> single screen so the page.id effect doesn't bounce back to storyboard
-  const pendingSinglePageIdRef = useRef<string | null>(null);
-
   const openSingleScreen = useCallback(
     (targetPageId: string) => {
-      pendingSinglePageIdRef.current = targetPageId;
+      modulePendingSinglePageId = targetPageId;
       setMobileDisplay('single');
       if (targetPageId !== page.id) {
         onSelectPage(targetPageId);
@@ -521,15 +527,15 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     const matchedUrlEntry = entryFromUrl();
 
     if (matchedUrlEntry) {
-      pendingSinglePageIdRef.current = null;
+      modulePendingSinglePageId = null;
       setActiveEntryFile(matchedUrlEntry.file);
       setMobileDisplay('single');
     } else {
       syncEntryParamInUrl(null);
       const firstFile = pageEntries[0]?.file ?? '';
       setActiveEntryFile(firstFile);
-      if (pendingSinglePageIdRef.current === page.id) {
-        pendingSinglePageIdRef.current = null;
+      if (modulePendingSinglePageId === page.id) {
+        modulePendingSinglePageId = null;
         setMobileDisplay('single');
       } else {
         setMobileDisplay(matchingRequirementFlows.length > 0 ? 'storyboard' : 'single');

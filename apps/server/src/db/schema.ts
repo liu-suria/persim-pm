@@ -114,6 +114,7 @@ export function initSchema(db: DatabaseSync): void {
       target_users_json TEXT NOT NULL DEFAULT '[]',
       supported_features TEXT NOT NULL DEFAULT '',
       navigation_notes TEXT NOT NULL DEFAULT '',
+      menu_paths_json TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL,
       UNIQUE(project_id, code)
     );

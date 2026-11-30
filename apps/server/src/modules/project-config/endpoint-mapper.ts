@@ -22,7 +22,19 @@ export interface EndpointRow {
   target_users_json?: string;
   supported_features?: string;
   navigation_notes?: string;
+  menu_paths_json?: string;
   status: 'active' | 'archived';
+}
+
+function parseMenuPathsJson(raw: unknown): string[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(new Set(parsed.map(v => String(v ?? '').trim()).filter(Boolean)));
+  } catch {
+    return [];
+  }
 }
 
 /** Single endpoint mapper (the projects/routes copy used to drop `templateId`). */
@@ -48,6 +60,7 @@ export function mapEndpointRow(row: EndpointRow): EndpointItem {
     targetUsers: parseEndpointTargetUsersJson(row.target_users_json),
     supportedFeatures: String(row.supported_features ?? ''),
     navigationNotes: String(row.navigation_notes ?? ''),
+    presetMenuPaths: parseMenuPathsJson(row.menu_paths_json),
     status: row.status
   };
 }

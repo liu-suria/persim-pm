@@ -106,6 +106,7 @@ export const projectCatalogApi = {
       targetUsers?: string[];
       supportedFeatures?: string;
       navigationNotes?: string;
+      presetMenuPaths?: string[];
     }
   ): Promise<EndpointItem> {
     return requestJson<EndpointCreateResponse>(
@@ -139,6 +140,7 @@ export const projectCatalogApi = {
           | 'targetUsers'
           | 'supportedFeatures'
           | 'navigationNotes'
+          | 'presetMenuPaths'
           | 'status'
         >,
         'kind'

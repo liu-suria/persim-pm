@@ -310,11 +310,39 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
       )
       .all(project.id) as Array<{ endpoint_key: string; menu_path: string }>;
 
+    const epRows = app.db
+      .prepare('SELECT id, menu_paths_json FROM endpoints WHERE project_id = ?')
+      .all(project.id) as Array<{ id: string; menu_paths_json?: string }>;
+
     const menuPathsByEndpoint: Record<string, string[]> = {};
+    const sets = new Map<string, Set<string>>();
+    const addPath = (key: string, p: string) => {
+      const cleaned = p.trim();
+      if (!cleaned) return;
+      let s = sets.get(key);
+      if (!s) {
+        s = new Set<string>();
+        sets.set(key, s);
+      }
+      s.add(cleaned);
+    };
+    for (const ep of epRows) {
+      if (typeof ep.menu_paths_json === 'string' && ep.menu_paths_json.trim()) {
+        try {
+          const parsed = JSON.parse(ep.menu_paths_json);
+          if (Array.isArray(parsed)) {
+            for (const item of parsed) addPath(ep.id, String(item ?? ''));
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
     for (const row of rows) {
-      const list = menuPathsByEndpoint[row.endpoint_key] ?? [];
-      list.push(row.menu_path);
-      menuPathsByEndpoint[row.endpoint_key] = list;
+      addPath(row.endpoint_key, row.menu_path);
+    }
+    for (const [k, s] of sets.entries()) {
+      menuPathsByEndpoint[k] = Array.from(s).sort((a, b) => a.localeCompare(b, 'zh-CN'));
     }
 
     return { menuPathsByEndpoint } satisfies MenuPathsListResponse;

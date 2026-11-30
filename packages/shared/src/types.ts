@@ -173,6 +173,8 @@ export interface EndpointItem {
   targetUsers?: string[];
   supportedFeatures?: string;
   navigationNotes?: string;
+  /** Preset standard menu/directory paths for this endpoint (e.g. "首页 / 家庭维修", "维修服务 / 类目管理") */
+  presetMenuPaths?: string[];
   status: 'active' | 'archived';
 }
 

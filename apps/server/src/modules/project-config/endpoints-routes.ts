@@ -80,6 +80,7 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
       targetUsers?: string[];
       supportedFeatures?: string;
       navigationNotes?: string;
+      presetMenuPaths?: string[];
       status?: 'active' | 'archived';
     };
   }>('/api/projects/:id/endpoints/:epId', async (request, reply) => {
@@ -189,6 +190,13 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
     if (typeof body.navigationNotes === 'string') {
       updates.push('navigation_notes = ?');
       params.push(body.navigationNotes.trim());
+    }
+    if (Array.isArray(body.presetMenuPaths)) {
+      const cleanedPaths = Array.from(
+        new Set(body.presetMenuPaths.map(v => String(v ?? '').trim()).filter(Boolean))
+      ).slice(0, 120);
+      updates.push('menu_paths_json = ?');
+      params.push(JSON.stringify(cleanedPaths));
     }
     if (body.status === 'active' || body.status === 'archived') {
       updates.push('status = ?');
