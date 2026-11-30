@@ -1638,8 +1638,10 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
   {
     version: '202612_project_intake_history',
     apply(db) {
-      db.exec(`ALTER TABLE project_intake ADD COLUMN create_intent TEXT;
-        CREATE TABLE project_intake_recoveries (
+      if (!hasColumn(db, 'project_intake', 'create_intent')) {
+        db.exec('ALTER TABLE project_intake ADD COLUMN create_intent TEXT');
+      }
+      db.exec(`CREATE TABLE IF NOT EXISTS project_intake_recoveries (
           entry_id TEXT NOT NULL REFERENCES project_intake(id) ON DELETE CASCADE, kind TEXT NOT NULL, target TEXT NOT NULL,
           audience TEXT NOT NULL, previous_action TEXT NOT NULL, restored_by TEXT NOT NULL, restored_at TEXT NOT NULL)`);
     }
@@ -1667,7 +1669,7 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
   {
     version: '202612_rollout_observation_links',
     apply(db) {
-      db.exec(`CREATE TABLE rollout_observation_links(
+      db.exec(`CREATE TABLE IF NOT EXISTS rollout_observation_links(
         rollout_id TEXT NOT NULL REFERENCES version_rollouts(id) ON DELETE CASCADE,
         requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
         round INTEGER CHECK(round > 0), recorded_at TEXT NOT NULL, recorded_by TEXT NOT NULL,

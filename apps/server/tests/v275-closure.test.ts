@@ -5,6 +5,7 @@ import { createApp } from './fixtures/authenticated-setup.js';
 import { createSessionCookieForUser, SESSION_COOKIE_NAME } from '../src/modules/auth/workbench-session.js';
 import { hashPassword } from '../src/utils/crypto.js';
 import { collectStartupWarnings } from '../src/utils/startup-checks.js';
+import { runSchemaMigrations } from '../src/db/migrations.js';
 
 const HOST = 'v275.example.test';
 
@@ -297,6 +298,31 @@ describe('v2.7.5 closure: status & dictionary loops', () => {
 });
 
 describe('v2.7.5 closure: ops', () => {
+  it('replays migration receipts across builds and completes a partial intake migration without losing history', async (t) => {
+    const app = await createApp({ dbPath: ':memory:', requireAuth: false });
+    t.after(() => app.close());
+    const { projectId, reqId } = await makeProject(app, 'replay');
+    const db = app.db;
+    db.prepare(`INSERT INTO project_intake (id,project_id,owner,source,quote,created_at,create_intent)
+      VALUES ('entry',?,'owner','interview','handover','2026-11-30','follow up')`).run(projectId);
+
+    // A startup interrupted between adding the column and creating the history table.
+    db.exec(`DROP TABLE project_intake_recoveries;
+      DELETE FROM schema_migrations WHERE version='202612_project_intake_history'`);
+    runSchemaMigrations(db);
+    db.prepare(`INSERT INTO project_intake_recoveries
+      (entry_id,kind,target,audience,previous_action,restored_by,restored_at)
+      VALUES ('entry','requirement',?,'team','attach','owner','2026-11-30')`).run(reqId);
+
+    // A different build can produce different function checksums for the same schema.
+    db.exec('UPDATE schema_migrations SET checksum=NULL');
+    runSchemaMigrations(db);
+    runSchemaMigrations(db);
+    assert.equal(db.prepare("SELECT create_intent FROM project_intake WHERE id='entry'").get()?.create_intent, 'follow up');
+    assert.deepEqual(db.prepare("SELECT target FROM project_intake_recoveries WHERE entry_id='entry'").all().map(r => r.target), [reqId]);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  });
+
   it('records migration checksums so unchanged steps are skipped on the next boot', async () => {
     const app = await createApp({ dbPath: ':memory:', requireAuth: false });
     try {
