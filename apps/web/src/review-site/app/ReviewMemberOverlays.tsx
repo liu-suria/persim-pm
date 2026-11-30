@@ -162,6 +162,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
           <AnnotationDrawer
             linkedId={m.linkedAnnotation}
             canViewPrd={m.canViewPrd}
+            targetUnavailable={m.commentTargetUnavailable}
             open={annotationsOpen}
             onClose={() => setAnnotationsOpen(false)}
             projectId={project.id}

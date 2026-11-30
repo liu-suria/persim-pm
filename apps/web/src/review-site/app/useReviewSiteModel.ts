@@ -62,10 +62,12 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   // Overlays & Drawers
   const [annotationsOpen, storeAnnotationsOpen] = useState(false);
   const [linkedAnnotation, setLinkedAnnotation] = useState('');
+  const [linkedCommentTarget, setLinkedCommentTarget] = useState<SelectionTarget | null>(null);
   const setAnnotationsOpen = (open:boolean) => {
     storeAnnotationsOpen(open);
     if (!open) {
       setLinkedAnnotation('');
+      setLinkedCommentTarget(null);
       const url = new URL(window.location.href);
       if (url.searchParams.has('annotation') || url.searchParams.has('comments')) {
         url.searchParams.delete('annotation');
@@ -79,6 +81,10 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     try {
       const url = new URL(window.location.href);
       if (url.searchParams.get('comments') === '1' || url.searchParams.has('annotation')) {
+        const page = url.searchParams.get('page')?.trim();
+        const requirement = (url.searchParams.get('req') ?? url.searchParams.get('requirement'))?.trim();
+        if (page) setLinkedCommentTarget({ type: 'page', id: page });
+        else if (requirement) setLinkedCommentTarget({ type: 'requirement', id: requirement });
         storeAnnotationsOpen(true);
         setLinkedAnnotation(url.searchParams.get('annotation') ?? '');
       }
@@ -308,7 +314,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     setSelection({type:'page',id:firstDirectoryPage.id});
   }, [effectiveViewMode, filteringCurrentPages, firstDirectoryPage, pageDirectory, selection]);
 
-  const { deepLinkNonce } = useReviewUrlState({
+  const { deepLinkNonce, urlRestored } = useReviewUrlState({
     authenticated,
     reviewData,
     isGuest,
@@ -700,7 +706,9 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     setFilters,
     mobileSidebarOpen,
     setMobileSidebarOpen,
-    annotationsOpen,
+    annotationsOpen: annotationsOpen && urlRestored,
+    commentTargetUnavailable: Boolean(linkedCommentTarget && (linkedCommentTarget.type !== drawerSelection?.type ||
+      ![drawerSelection?.id, drawerTargetCode].some(id => id?.toLowerCase() === linkedCommentTarget.id.toLowerCase()))),
     setAnnotationsOpen,
     notificationsOpen,
     setNotificationsOpen,

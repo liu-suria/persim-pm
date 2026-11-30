@@ -47,6 +47,7 @@ import { useLinkedItemFocus } from '../lib/focus-linked-item';
 interface AnnotationDrawerProps {
   linkedId?: string;
   canViewPrd: boolean;
+  targetUnavailable: boolean;
   open: boolean;
   onClose: () => void;
   projectId: string;
@@ -113,7 +114,7 @@ export function AnnotationDrawer({
   activeSnapshot,
   pendingPin,
   onClearPendingPin,
-  annotations, setAnnotations, fetchAnnotations, loading, error, linkedId, canViewPrd,
+  annotations, setAnnotations, fetchAnnotations, loading, error, linkedId, canViewPrd, targetUnavailable,
   onSelectTarget,
   onNotify,
 }: AnnotationDrawerProps) {
@@ -460,6 +461,13 @@ export function AnnotationDrawer({
         aria-label="全局评论"
         className="relative z-10 flex h-full w-full max-w-[480px] flex-col border-l border-[#d6dee6] bg-[#f8fafc] shadow-2xl"
       >
+        {targetUnavailable ? (
+          <div className="space-y-3 p-5">
+            <h2 className="font-semibold">无法打开评论位置</h2>
+            <p role="status" className="text-sm text-ink-secondary">所选页面或需求已失效，或不在当前账号的可见范围。</p>
+            <button type="button" className="rounded border border-line px-3 py-1.5 text-sm" onClick={onClose}>关闭评论</button>
+          </div>
+        ) : <>
         {/* Drawer Header */}
         <div className="border-b border-[#e2e8f0] bg-white px-5 py-3.5">
           <div className="flex items-center justify-between gap-2">
@@ -807,6 +815,7 @@ export function AnnotationDrawer({
           submitting={submitting}
           onSubmit={handleSubmit}
         />
+        </>}
       </aside>
     </div>
   );

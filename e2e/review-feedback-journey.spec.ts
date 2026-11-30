@@ -196,8 +196,20 @@ test('drawer comments and replies survive a close, failed save and subsequent st
     await gate.promise;
     return route.fulfill({ response: result });
   });
+  const listingStarted = Promise.withResolvers<void>(), releaseListing = Promise.withResolvers<void>();
+  await page.route('**/review-data?lite=1', async route => {
+    const res = await route.fetch();
+    listingStarted.resolve();
+    await releaseListing.promise;
+    return route.fulfill({ response: res });
+  });
   await page.goto(site + '&view=pages&page=' + pageId + '&comments=1');
   const drawer = page.getByRole('dialog', { name: '全局评论' });
+  try {
+    await listingStarted.promise;
+    await expect(drawer.locator('form textarea')).toHaveCount(0);
+  } finally { releaseListing.resolve(); }
+  await expect(drawer.getByText(/提交到：PG-/)).toBeVisible();
   const composer = drawer.locator('form textarea');
   try {
     await composer.fill(note);
@@ -283,4 +295,30 @@ test('a prototype annotation reopens the published secondary screen that owns it
   await page.reload();
   await expect(detail).toBeVisible();
   await expect(page.getByTitle(new RegExp(note))).toBeVisible();
+});
+
+test('missing and out-of-scope comment links explain the unavailable target and can be dismissed', async ({ page, request }) => {
+  await login(page);
+  await page.goto(site + '&view=pages&page=unavailable-page&comments=1');
+  const dialog = page.getByRole('dialog', { name: '全局评论' });
+  await expect(dialog.getByRole('status')).toContainText('不在当前账号的可见范围');
+  await expect(dialog.locator('form')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '关闭评论' }).click();
+  await page.getByTitle('评论', { exact: true }).click();
+  await expect(dialog.locator('form textarea')).toBeVisible();
+
+  const base = '/api/projects/' + projectId;
+  const catalog = await (await request.get(base + '/review-data?lite=1')).json();
+  const allowed = catalog.requirements.find((r: { id: string }) => r.id !== reqId);
+  const restrictedMember = 'scoped-' + stamp();
+  expect((await request.post(base + '/members', { data: {
+    username: restrictedMember, role: 'pm', password, scopeType: 'requirement', scopeIds: [allowed.id],
+  } })).ok()).toBeTruthy();
+  expect((await page.request.post(base + '/review-login', { data: { username: restrictedMember, password } })).ok()).toBeTruthy();
+  await page.goto(site + '&view=requirements&req=' + reqId + '&comments=1');
+  await expect(dialog.getByRole('status')).toContainText('不在当前账号的可见范围');
+  await expect(dialog.locator('form')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '关闭评论' }).click();
+  await page.getByTitle('评论', { exact: true }).click();
+  await expect(dialog.locator('form textarea')).toBeVisible();
 });

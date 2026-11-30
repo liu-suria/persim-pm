@@ -360,5 +360,5 @@ export function useReviewUrlState({
     versions,
   ]);
 
-  return { deepLinkNonce };
+  return { deepLinkNonce, urlRestored };
 }
