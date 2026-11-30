@@ -301,12 +301,7 @@ export const knowledgePromptsApi = {
       });
     } catch (err) {
       if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
-        const all = await knowledgePromptsApi.listPrompts();
-        const disabled = all.filter(p => !p.enabled);
-        for (const p of disabled) {
-          await knowledgePromptsApi.deletePrompt(p.id);
-        }
-        return { ok: true, deletedCount: disabled.length };
+        throw new Error('当前服务版本不支持安全批量清理，请升级后重试');
       }
       throw err;
     }

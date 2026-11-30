@@ -94,6 +94,9 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
     }
   ];
   const builtinIds = [...builtinPrompts.map(bp => bp.id), 'prm_ui_copy_humanizer'];
+  const presentPrompt = (row: PromptTemplateRow) => ({
+    ...mapPromptTemplateRow(row), isBuiltin: builtinIds.includes(row.id)
+  });
   for (const bp of builtinPrompts) {
     upgradeBuiltinPrompt(app.db, bp.id, bp.content, ts);
     seedPromptStmt.run(bp.id, bp.slug, bp.role, bp.title, bp.description, bp.content, ts);
@@ -131,7 +134,7 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
       )
       .all(...params) as unknown as PromptTemplateRow[];
 
-    return { prompts: rows.map(mapPromptTemplateRow) } satisfies PromptTemplatesListResponse;
+    return { prompts: rows.map(presentPrompt) } satisfies PromptTemplatesListResponse;
   });
 
   app.post<{
@@ -189,7 +192,7 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
     const row = app.db
       .prepare('SELECT * FROM prompt_templates WHERE id = ?')
       .get(id) as unknown as PromptTemplateRow;
-    return reply.code(201).send({ prompt: mapPromptTemplateRow(row) } satisfies PromptTemplateResponse);
+    return reply.code(201).send({ prompt: presentPrompt(row) } satisfies PromptTemplateResponse);
   });
 
   app.patch<{
@@ -213,7 +216,7 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
 
     const body = request.body ?? {};
     if (body.expectedVersion !== undefined && body.expectedVersion !== existing.version) {
-      return reply.code(409).send({ error: '模板版本已变化，请重新读取后合并', current: mapPromptTemplateRow(existing) });
+      return reply.code(409).send({ error: '模板版本已变化，请重新读取后合并', current: presentPrompt(existing) });
     }
     const updates: string[] = [];
     const params: Array<string | number> = [];
@@ -272,7 +275,7 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
     const row = app.db
       .prepare('SELECT * FROM prompt_templates WHERE id = ?')
       .get(existing.id) as unknown as PromptTemplateRow;
-    return { prompt: mapPromptTemplateRow(row) } satisfies PromptTemplateResponse;
+    return { prompt: presentPrompt(row) } satisfies PromptTemplateResponse;
   });
 
   app.delete<{ Params: { id: string } }>('/api/prompts/:id', async (request, reply) => {

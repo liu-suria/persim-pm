@@ -15,6 +15,7 @@ import {
   type KnowledgeRuleItem,
   type PromptTemplateItem,
 } from '../lib/api';
+import { usePromptPurge } from './skills/usePromptPurge';
 import { MethodReplays } from './skills/MethodReplays';
 import { RuleDraftEditor } from './skills/RuleDraftEditor';
 import { RuleVersionHistoryModal } from './skills/RuleVersionHistoryModal';
@@ -71,7 +72,6 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [purgingRules, setPurgingRules] = useState(false);
-  const [purgingPrompts, setPurgingPrompts] = useState(false);
 
   // Add Rule Modal
   const [addOpen, setAddOpen] = useState(false);
@@ -82,6 +82,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
 
   // Prompt Templates Library state
   const [prompts, setPrompts] = useState<PromptTemplateItem[]>([]);
+  const promptPurge = usePromptPurge(setPrompts);
   const [loadingPrompts, setLoadingPrompts] = useState(true);
   const [promptSearch, setPromptSearch] = useState('');
   const [selectedRole, setSelectedRole] = useState<string>('all');
@@ -157,7 +158,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
   const archivedRulesCount = rules.filter(r => !r.enabled && !r.review && !r.builtin && r.category === 'rule').length;
   const ruleNames = useMemo(() => new Map(rules.map(r => [r.id, r.title])), [rules]);
   const enabledPromptsCount = useMemo(() => prompts.filter((p) => p.enabled).length, [prompts]);
-  const archivedPromptsCount = prompts.length - enabledPromptsCount;
+  const archivedPromptsCount = prompts.filter(p => !p.enabled && !p.isBuiltin).length;
 
   const rulesPool = useMemo(
     () => (showArchivedRules ? rules : rules.filter((r) => r.enabled || r.review)),
@@ -252,6 +253,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
     );
   }, [selectedPrompt, editName, editRole, editCode, editDesc, editContent]);
   promptDirtyRef.current = isPromptDirty;
+  useUnsavedChangesGuard('skills-prompt-template', isPromptDirty, '提示词模板');
 
   // v2.14.1: switching to another prompt with unsaved edits asks first (the editor used to be overwritten).
   const openPrompt = async (id: string) => {
@@ -349,28 +351,6 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
       onNotify?.(err instanceof Error ? err.message : '清理已停用规则失败', 'error');
     } finally {
       setPurgingRules(false);
-    }
-  };
-
-  const handlePurgeDisabledPrompts = async () => {
-    if (archivedPromptsCount <= 0 || purgingPrompts) return;
-    if (
-      !(await confirmMessage(
-        `确定彻底清理当前全部 ${archivedPromptsCount} 条已停用的旧提示词模板吗？此操作不可撤销。`
-      ))
-    ) {
-      return;
-    }
-    setPurgingPrompts(true);
-    try {
-      const res = await api.purgeDisabledPrompts();
-      await loadPrompts();
-      setShowArchivedPrompts(false);
-      onNotify?.(`已清理 ${res.deletedCount} 条已停用旧提示词模板`, 'success');
-    } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '清理已停用提示词失败', 'error');
-    } finally {
-      setPurgingPrompts(false);
     }
   };
 
@@ -619,6 +599,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
         onSubmit={handleSavePrompt}
         className="rounded-2xl border border-line bg-white overflow-hidden shadow-2xs"
       >
+        <fieldset className="contents" disabled={!selectedPrompt.enabled && (promptPurge.pending || promptPurge.needsRefresh)}>
         {/* Editor Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-line/80 bg-canvas flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -791,6 +772,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
             </div>
           </div>
         </div>
+        </fieldset>
       </form>
     );
   };
@@ -1056,6 +1038,9 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
       {/* View 2: Prompt Templates Library (Master-Detail on Desktop / Drill-Down on Mobile) */}
       {activeView === 'prompts' && (
         <div className="space-y-4">
+          {promptPurge.result && <p role="status" className="text-xs text-stone-700">
+            {promptPurge.result.message}。{promptPurge.needsRefresh ? '列表尚未刷新，请重新读取。' : promptPurge.result.failed ? '请核对当前列表后重试。' : ''}
+          </p>}
           {/* Search + Role Filter Chips */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1099,17 +1084,17 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
                     全部 ({prompts.length})
                   </button>
                 </div>
-                {archivedPromptsCount > 0 && (
+                {canEditRules && !projectOnly && (archivedPromptsCount > 0 || promptPurge.needsRefresh) && (
                   <Button
                     variant="danger"
                     icon={Trash2}
-                    loading={purgingPrompts}
+                    loading={promptPurge.pending}
                     className="shrink-0"
-                    disabled={purgingPrompts}
-                    onClick={() => void handlePurgeDisabledPrompts()}
+                    disabled={promptPurge.pending || (!promptPurge.needsRefresh && isPromptDirty && !selectedPrompt?.enabled)}
+                    onClick={() => void promptPurge.run(archivedPromptsCount)}
                     title="一键永久删除所有已停用的旧提示词模板"
                   >
-                    <span>清理已停用旧项 ({archivedPromptsCount})</span>
+                    <span>{promptPurge.needsRefresh ? '重新读取提示词列表' : '清理已停用旧项'}</span>
                   </Button>
                 )}
               </div>

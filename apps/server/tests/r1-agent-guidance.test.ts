@@ -121,6 +121,11 @@ describe('R1 agent guidance', () => {
     const getPrompt = async () => (await app.inject({ url: '/api/prompts' })).json().prompts
       .find((prompt: { id: string }) => prompt.id === 'prm_ui_copy_humanizer');
     const initial = await getPrompt();
+    assert.equal(initial.isBuiltin, true);
+    const custom = (await app.inject({ method: 'POST', url: '/api/prompts', payload: {
+      title: 'Custom disabled prompt', content: 'custom content', enabled: false
+    } })).json().prompt;
+    assert.equal(custom.isBuiltin, false);
     const disable = await app.inject({ method: 'PATCH', url, payload: { enabled: false, expectedVersion: initial.version } });
     assert.equal(disable.statusCode, 200, disable.body);
     const stale = await app.inject({ method: 'PATCH', url, payload: { enabled: true, expectedVersion: initial.version } });
@@ -128,6 +133,7 @@ describe('R1 agent guidance', () => {
     assert.equal((await app.inject({ method: 'DELETE', url })).statusCode, 409);
     await app.inject({ method: 'POST', url: '/api/prompts/purge-disabled' });
     assert.equal((await getPrompt()).enabled, false);
+    assert.ok(!(await app.inject({ url: '/api/prompts' })).json().prompts.some((p: { id: string }) => p.id === custom.id));
   });
 
   it('the full library example passes production document validation', async () => {

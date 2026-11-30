@@ -117,6 +117,7 @@ export type PromptTemplateRecord = {
   description: string;
   content: string;
   version: number;
+  isBuiltin?: boolean;
   enabled: boolean;
   updatedAt: string;
 };
