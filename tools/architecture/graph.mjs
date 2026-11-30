@@ -1,0 +1,141 @@
+import { isBuiltin } from 'node:module';
+import { posix as path } from 'node:path';
+import { parseSync, transformSync } from 'rolldown/utils';
+
+export const roots = ['apps/server/src', 'apps/web/src', 'packages/shared/src'];
+// The API process and restore drill are launched by apps/server/package.json, the browser by
+// apps/web/index.html, and the shared package exposes its barrel in package.json#exports.
+export const entrypoints = [
+  'apps/server/src/index.ts', 'apps/server/src/cli/restore-drill.ts',
+  'apps/web/src/main.tsx', 'packages/shared/src/index.ts',
+];
+
+const coreModules = new Set([
+  'auth/workbench-session', 'notifications/delivery', 'review/guest-session', 'review/snapshot-rows',
+  'prompts/work-order-brief', 'mcp/handlers/work-order-relay',
+  'templates/endpoint-style-kits', 'versions/version-query', 'workbench-standards/standards',
+].map(name => 'apps/server/src/modules/' + name + '.ts'));
+
+const owner = file => roots.find(root => file.startsWith(root + '/'));
+
+function literal(node) {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
+  if (node?.type === 'TemplateLiteral' && !node.expressions.length) return node.quasis[0].value.cooked;
+}
+
+function literalTargets(node) {
+  if (node?.type === 'ConditionalExpression') return [...literalTargets(node.consequent), ...literalTargets(node.alternate)];
+  const spec = literal(node);
+  return spec ? [spec] : [];
+}
+
+function inspect(node, record) {
+  if (!node || typeof node !== 'object') return;
+  if (node.type === 'ImportExpression' || node.type === 'TSImportType') {
+    for (const spec of literalTargets(node.source)) record(spec, node.type === 'TSImportType' ? 'type' : 'lazy');
+  }
+  if (node.type === 'NewExpression' && node.callee.name === 'URL') {
+    const [arg, base] = node.arguments;
+    if (base?.object?.type === 'MetaProperty' && base.object.meta.name === 'import' &&
+        base.object.property.name === 'meta' && base.property.name === 'url') {
+      for (const spec of literalTargets(arg)) {
+        if (/\.[jt]sx?$/.test(spec)) record(spec, 'module-url');
+      }
+    }
+  }
+  for (const child of Object.values(node)) inspect(child, record);
+}
+
+function reachable(graph, entries) {
+  const seen = new Set(), pending = [...entries];
+  while (pending.length) {
+    const file = pending.pop();
+    if (seen.has(file) || !graph.has(file)) continue;
+    seen.add(file);
+    for (const next of graph.get(file)) pending.push(next);
+  }
+  return seen;
+}
+
+// Tarjan's strongly connected components over synchronous module initialization edges.
+function runtimeCycles(graph) {
+  const indices = new Map(), low = new Map(), stack = [], active = new Set();
+  const cycles = [], cyclicEdges = [];
+  function visit(file) {
+    indices.set(file, indices.size);
+    low.set(file, indices.get(file));
+    active.add(file);
+    stack.push(file);
+    for (const next of graph.get(file)) {
+      if (!indices.has(next)) {
+        visit(next);
+        low.set(file, Math.min(low.get(file), low.get(next)));
+      } else if (active.has(next)) low.set(file, Math.min(low.get(file), indices.get(next)));
+    }
+    if (indices.get(file) !== low.get(file)) return;
+    const members = new Set();
+    let top;
+    do {
+      top = stack.pop();
+      members.add(top);
+      active.delete(top);
+    } while (top !== file);
+    if (members.size === 1 && !graph.get(file).has(file)) return;
+    cycles.push([...members].sort());
+    for (const from of members) for (const to of graph.get(from)) if (members.has(to)) cyclicEdges.push(from + ' -> ' + to);
+  }
+  for (const file of graph.keys()) if (!indices.has(file)) visit(file);
+  return { cycles, cyclicEdges: cyclicEdges.sort() };
+}
+
+export function analyzeModules(sources, entries = entrypoints) {
+  const files = [...sources.keys()].sort();
+  const edges = [], violations = [], erased = new Set();
+  const adjacency = () => new Map(files.map(file => [file, new Set()]));
+  const sync = adjacency(), runtime = adjacency(), all = adjacency();
+  for (const file of files) {
+    function record(spec, kind) {
+      if (owner(file) === 'packages/shared/src' &&
+          (isBuiltin(spec) || /^(?:react|react-dom|fastify|@fastify\/[^/]+)(?:\/|$)/.test(spec))) {
+        violations.push(`Shared contract depends on a runtime-specific module: ${file} -> ${spec}`);
+      }
+      let to;
+      if (spec === '@persim/shared') to = 'packages/shared/src/index.ts';
+      else if (spec.startsWith('.')) {
+        const base = path.join(path.dirname(file), spec.replace(/\.jsx?$/, ''));
+        to = [base, base + '.ts', base + '.tsx', base + '/index.ts', base + '/index.tsx'].find(f => sources.has(f));
+        if (!to && !/\.(css|json|svg|png)$/.test(spec)) violations.push(`Unresolved ${file} -> ${spec}`);
+      } else if (spec.startsWith('@persim/')) violations.push(`Private workspace import ${file} -> ${spec}`);
+      if (!to || !sources.has(to)) return;
+      if (owner(file) !== owner(to) && spec !== '@persim/shared') violations.push(`Cross-workspace import ${file} -> ${to}`);
+      if (kind !== 'type' && /\/(?:routes|[^/]+-routes)\.tsx?$/.test(to)) {
+        if (file === 'apps/server/src/app.ts' && to.startsWith('apps/server/src/modules/'))
+          violations.push(`Register domain routes in modules/registry.ts: ${file} -> ${to}`);
+        if (coreModules.has(file)) violations.push(`Domain module depends on HTTP registration: ${file} -> ${to}`);
+      }
+      edges.push({ from: file, to, kind });
+      all.get(file).add(to);
+      if (kind !== 'type') runtime.get(file).add(to);
+      if (kind === 'runtime') sync.get(file).add(to);
+    }
+    const source = sources.get(file);
+    const { program, errors } = parseSync(file, source);
+    const emitted = transformSync(file, source);
+    const js = parseSync(file + '.js', emitted.code);
+    for (const error of [...errors, ...emitted.errors, ...js.errors]) violations.push(`${file}: ${error.message}`);
+    // The TypeScript transform also removes normal imports used only in annotations. Side-effect
+    // imports and value re-exports survive. Type declarations may emit only the ES module marker.
+    if (js.program.body.every(n => n.type === 'ExportNamedDeclaration' && !n.source &&
+        !n.declaration && !n.specifiers.length)) erased.add(file);
+    const valueSources = new Set(js.program.body.filter(n => n.source).map(n => n.source.value));
+    for (const node of program.body) {
+      if (node.source && ['ImportDeclaration','ExportAllDeclaration','ExportNamedDeclaration'].includes(node.type))
+        record(node.source.value, valueSources.has(node.source.value) ? 'runtime' : 'type');
+    }
+    inspect(program, record);
+  }
+  for (const entry of entries) if (!sources.has(entry)) violations.push('Missing production entry: ' + entry);
+  const live = reachable(runtime, entries), referenced = reachable(all, entries);
+  const orphans = files.filter(file => !(erased.has(file) ? referenced : live).has(file));
+  return { files, edges, ...runtimeCycles(sync), orphans, violations };
+}

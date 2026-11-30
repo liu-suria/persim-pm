@@ -1,7 +1,9 @@
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { analyzeModules } from '../../../tools/architecture/graph.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 
@@ -95,85 +97,6 @@ test('architecture ratchet: no new direct system_settings SQL outside utils/syst
   );
 });
 
-function findImportCycles(rootDir: string): string[][] {
-  const files = walkTsFiles(rootDir).filter(f => !f.endsWith('.d.ts'));
-  const fileSet = new Set(files);
-  const adj = new Map<string, string[]>();
-  const importRe = /(?:import|export)\s+[\s\S]*?\s+from\s+['"](\.[^'"]+)['"]/g;
-
-  for (const file of files) {
-    const src = readFileSync(file, 'utf8');
-    const edges = new Set<string>();
-    importRe.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = importRe.exec(src))) {
-      const base = resolve(dirname(file), m[1].replace(/\.js$/, ''));
-      const candidates = [
-        `${base}.ts`,
-        `${base}.tsx`,
-        join(base, 'index.ts'),
-        join(base, 'index.tsx'),
-        base
-      ];
-      const hit = candidates.find(c => fileSet.has(c));
-      if (hit && hit !== file) edges.add(hit);
-    }
-    adj.set(file, [...edges]);
-  }
-
-  let index = 0;
-  const indices = new Map<string, number>();
-  const lowlink = new Map<string, number>();
-  const onStack = new Set<string>();
-  const stack: string[] = [];
-  const sccs: string[][] = [];
-
-  function strongConnect(v: string) {
-    indices.set(v, index);
-    lowlink.set(v, index);
-    index++;
-    stack.push(v);
-    onStack.add(v);
-    for (const w of adj.get(v) ?? []) {
-      if (!indices.has(w)) {
-        strongConnect(w);
-        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
-      } else if (onStack.has(w)) {
-        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
-      }
-    }
-    if (lowlink.get(v) === indices.get(v)) {
-      const comp: string[] = [];
-      let w: string;
-      do {
-        w = stack.pop()!;
-        onStack.delete(w);
-        comp.push(relative(REPO_ROOT, w).replace(/\\/g, '/'));
-      } while (w !== v);
-      if (comp.length > 1) sccs.push(comp.sort());
-    }
-  }
-
-  for (const file of files) {
-    if (!indices.has(file)) strongConnect(file);
-  }
-  return sccs;
-}
-
-test('architecture ratchet: zero circular import dependencies across shared, web, and server', () => {
-  const roots = [
-    join(REPO_ROOT, 'packages/shared/src'),
-    join(REPO_ROOT, 'apps/web/src'),
-    join(REPO_ROOT, 'apps/server/src')
-  ];
-  const cycles = roots.flatMap(findImportCycles);
-  assert.deepEqual(
-    cycles,
-    [],
-    `Circular import dependencies detected:\n${cycles.map(c => `  - ${c.join(' <-> ')}`).join('\n')}`
-  );
-});
-
 test('architecture ratchet: notification channel labels have single source of truth in @persim/shared', () => {
   const webFiles = walkTsFiles(join(REPO_ROOT, 'apps/web/src'));
   const violations: string[] = [];
@@ -190,44 +113,54 @@ test('architecture ratchet: notification channel labels have single source of tr
   );
 });
 
-const KNOWN_ORPHAN_ALLOWLIST = new Set([
-  'apps/web/src/review-site/FlowRulesSection.tsx',
-  'apps/server/src/cli/restore-drill.ts'
-]);
+test('production imports obey runtime cycle, entry reachability and boundary rules', () => {
+  execFileSync(process.execPath, ['tools/architecture/check.mjs'], { cwd: REPO_ROOT, stdio: 'pipe' });
+});
 
-test('architecture ratchet: no unreferenced orphan source files in web or server', () => {
-  const checkRoot = (rootRel: string, entryRe: RegExp) => {
-    const absRoot = join(REPO_ROOT, rootRel);
-    const files = walkTsFiles(absRoot).filter(f => !f.endsWith('.d.ts'));
-    const fileSet = new Set(files);
-    const imported = new Set<string>();
-    const scanSources = [...files, ...walkTsFiles(join(REPO_ROOT, 'apps/server/tests'))];
-    const re = /(?:import|export)\s+[\s\S]*?\s+from\s+['"](\.[^'"]+)['"]|import\(\s*['"](\.[^'"]+)['"]\s*\)/g;
-    for (const f of scanSources) {
-      const src = readFileSync(f, 'utf8');
-      re.lastIndex = 0;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(src))) {
-        const spec = m[1] || m[2];
-        const base = resolve(dirname(f), spec.replace(/\.js$/, ''));
-        for (const cand of [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx'), base]) {
-          if (fileSet.has(cand)) imported.add(cand);
-        }
-      }
-    }
-    return files
-      .filter(f => !imported.has(f) && !entryRe.test(relative(absRoot, f).replace(/\\/g, '/')))
-      .map(f => relative(REPO_ROOT, f).replace(/\\/g, '/'))
-      .filter(rel => !KNOWN_ORPHAN_ALLOWLIST.has(rel));
-  };
+test('only eager value imports initialize synchronously, and disconnected components stay unreachable', () => {
+  const files = new Map(Object.entries({
+    'entry.ts': "export interface EntryOptions {} import './eager'; export type { T } from './types'; import type { Props } from './unused-view'; void import(Math.random() > 0.5 ? `./lazy` : './alternative'); new URL('./worker.js', import.meta.url);",
+    'eager.ts': "export type Extra = import('./types').T; import { EntryOptions } from './entry'; export type Input = EntryOptions;",
+    'types.ts': "export interface T {}",
+    'unused-view.ts': "export interface Props {} export const view = () => 1;",
+    'lazy.ts': "import './entry'; export const loaded = true;",
+    'alternative.ts': "export const flag = true;",
+    'worker.ts': "export const activated = true;",
+    'dead.ts': "import './partner'; export const value = 1;",
+    'partner.ts': "export * from './dead';",
+    'self.ts': "import './self';",
+  }));
+  const graph = analyzeModules(files, ['entry.ts']);
+  assert.deepEqual(graph.violations, []);
+  assert.deepEqual(graph.orphans, ['dead.ts', 'partner.ts', 'self.ts', 'unused-view.ts']);
+  assert.deepEqual(graph.cyclicEdges, ['dead.ts -> partner.ts', 'partner.ts -> dead.ts', 'self.ts -> self.ts']);
+  assert.ok(graph.edges.some((e: {from:string; to:string; kind:string}) => e.from === 'eager.ts' && e.to === 'types.ts' && e.kind === 'type'));
+});
 
-  const orphans = [
-    ...checkRoot('apps/web/src', /^(main|vite-env|App)\./),
-    ...checkRoot('apps/server/src', /^(index|cli|mcp-stdio)\./)
-  ];
-  assert.deepEqual(
-    orphans,
-    [],
-    `Unreferenced orphan source files detected — wire them up or delete dead code:\n${orphans.join('\n')}`
-  );
+test('briefs and MCP relay may use HTTP route types without depending on registration code', () => {
+  const modules = 'apps/server/src/modules/';
+  const brief = modules + 'prompts/work-order-brief.ts';
+  const relay = modules + 'mcp/handlers/work-order-relay.ts';
+  const registration = modules + 'annotations/routes.ts';
+  const result = analyzeModules(new Map([
+    [brief, "export type { Input } from '../annotations/routes.js'"],
+    [relay, "export { register } from '../../annotations/routes.js'"],
+    [registration, 'export interface Input {} export function register() {}'],
+  ]), [brief, relay]);
+  assert.deepEqual(result.violations, ['Domain module depends on HTTP registration: ' + relay + ' -> ' + registration]);
+});
+
+test('shared DTOs cannot depend on browser UI, the server framework or Node built-ins', () => {
+  const file = 'packages/shared/src/contract.ts';
+  const source = [
+    "import type { ReactNode } from 'react';",
+    "import type { FastifyRequest } from 'fastify';",
+    "export { readFileSync } from 'node:fs';",
+    "export { join } from 'path';",
+    "export type { ZodType } from 'zod';",
+    "export type BadContract = { body: ReactNode; request: FastifyRequest };",
+  ].join('\n');
+  const graph = analyzeModules(new Map([[file, source]]), [file]);
+  assert.deepEqual(graph.violations, ['react', 'fastify', 'node:fs', 'path'].map(
+    name => `Shared contract depends on a runtime-specific module: ${file} -> ${name}`));
 });
