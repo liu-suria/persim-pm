@@ -18,3 +18,25 @@ export function parseJsonOr<T>(raw: string | null | undefined, fallback: T): T {
     return fallback;
   }
 }
+
+/** Parses a JSON array string; returns `[]` for empty, invalid, or non-array inputs. */
+export function parseJsonArray<T = unknown>(raw: unknown): T[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Parses a JSON string array into deduplicated, trimmed non-empty strings. */
+export function parseJsonStringArray(raw: unknown): string[] {
+  return Array.from(
+    new Set(
+      parseJsonArray<unknown>(raw)
+        .map(x => String(x ?? '').trim())
+        .filter(Boolean)
+    )
+  );
+}

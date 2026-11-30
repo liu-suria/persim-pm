@@ -4,6 +4,7 @@ import { createId, nowIso } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
+import { parseJsonArray as safeParseArray } from '../../utils/json.js';
 import { activeReviewSnapshot } from '../review/snapshot-content.js';
 
 export type ManualAudience = 'end_user' | 'ops' | 'internal';
@@ -90,16 +91,6 @@ interface ChunkRow {
   annotations_json: string;
   screenshot_data_url: string | null;
   updated_at: string;
-}
-
-function safeParseArray<T>(raw: string | null | undefined): T[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as T[]) : [];
-  } catch {
-    return [];
-  }
 }
 
 function mapManualRow(row: ManualRow, chunks?: ChunkRow[]) {

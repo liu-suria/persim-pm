@@ -6,6 +6,7 @@ import { allocateNextRequirementCode, createId, nowIso } from '../../utils/ids.j
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
+import { parseJsonArray, resolveActiveProject } from '../../utils/primitives.js';
 
 const VALID_KPI_STATUSES = new Set(['on_track', 'at_risk', 'achieved', 'paused']);
 const VALID_AC_STATUSES = new Set(['pending', 'passed', 'failed', 'waived']);
@@ -19,23 +20,12 @@ function computeRice(reach: number, impact: number, confidence: number, effort: 
   return Math.round(((r * i * c) / e) * 100) / 100;
 }
 
-function safeParseJsonArray<T>(raw: string | null | undefined): T[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as T[]) : [];
-  } catch {
-    return [];
-  }
-}
+const safeParseJsonArray = parseJsonArray;
 
 export async function registerLifecycleRoutes(app: FastifyInstance): Promise<void> {
   registerResearchDecisionRoutes(app);
   registerCriterionRoutes(app);
-  const resolveProject = (idOrSlug: string) =>
-    app.db.prepare('SELECT id, name FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL').get(idOrSlug, idOrSlug) as
-      | { id: string; name: string }
-      | undefined;
+  const resolveProject = (idOrSlug: string) => resolveActiveProject(app.db, idOrSlug);
 
   // ── 1. Project Charter, KPIs & Competitors (strictly internal workbench-only) ──
   app.get<{ Params: { id: string } }>('/api/projects/:id/charter', async (request, reply) => {

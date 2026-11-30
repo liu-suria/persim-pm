@@ -6,6 +6,7 @@ import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { buildSiteFaviconSvg, type SiteMode } from '@persim/shared';
 import { resolveReviewSiteProject } from '../isolation/host-guard.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { requestHost } from '../../utils/request-origin.js';
 
 function parseSiteMode(raw?: string): SiteMode {
@@ -72,7 +73,7 @@ export async function registerFaviconRoutes(app: FastifyInstance): Promise<void>
     reply.header('Content-Security-Policy', "sandbox; default-src 'none'; img-src data:; frame-ancestors 'none'").header('X-Content-Type-Options', 'nosniff');
     if (app.authRequired && !hostMatched && projectId) {
       const session = resolveSessionUser(app.db, request.cookies[SESSION_COOKIE_NAME]);
-      const id = app.db.prepare('SELECT id FROM projects WHERE (id=? OR slug=?) AND deleted_at IS NULL').get(projectId, projectId)?.id;
+      const id = resolveActiveProject(app.db, projectId)?.id;
       const member = id && activeMemberSession(app.db, request.cookies[MEMBER_COOKIE_NAME], String(id));
       const guest = id && activeGuestSession(app.db, request.cookies[GUEST_COOKIE_NAME], String(id));
       if (!session && !member && !guest) return reply.code(401).send();

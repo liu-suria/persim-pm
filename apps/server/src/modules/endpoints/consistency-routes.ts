@@ -4,6 +4,7 @@ import { createId, nowIso } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 
 export type ShellVariant = 'sidebar_top' | 'tabbar_top' | 'minimal_top' | 'none';
 
@@ -137,10 +138,7 @@ function htmlContainsLandmark(html: string, region: string): boolean {
 }
 
 export async function registerEndpointConsistencyRoutes(app: FastifyInstance): Promise<void> {
-  const resolveProject = (idOrSlug: string) =>
-    app.db.prepare('SELECT id FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL').get(idOrSlug, idOrSlug) as
-      | { id: string }
-      | undefined;
+  const resolveProject = (idOrSlug: string) => resolveActiveProject(app.db, idOrSlug);
 
   app.get<{ Params: { id: string; epId: string } }>(
     '/api/projects/:id/endpoints/:epId/consistency',

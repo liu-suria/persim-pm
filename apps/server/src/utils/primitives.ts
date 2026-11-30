@@ -41,7 +41,7 @@ export function resolveAnyProject(db: DatabaseSync, idOrSlug: string): ResolvedP
   return row ?? null;
 }
 
-export { parseJsonOr as safeJsonParse } from './json.js';
+export { parseJsonArray, parseJsonOr as safeJsonParse, parseJsonStringArray } from './json.js';
 
 /** Clamps a numeric input into `[min, max]`, falling back when NaN/non-finite. */
 export function clampInt(value: unknown, min: number, max: number, fallback: number): number {

@@ -2,6 +2,7 @@ import { WORK_ORDER_DELIVERY_LABELS, type WorkOrderDeliveryKind, type WorkOrderD
 import { availableActions } from './status-machine.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { nowIso, sha256 } from '../../utils/ids.js';
+import { parseJsonStringArray } from '../../utils/json.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { previewMilestone } from '../drafts/service.js';
 import type { AcceptanceReceiptItem, HumanDeliveryCard, ModelPersonaDialect } from '@persim/shared';
@@ -611,17 +612,6 @@ export interface AnnotationAnchorRow {
   author_role: string;
   created_at: string;
   updated_at: string;
-}
-
-function parseJsonStringArray(raw: unknown): string[] {
-  if (typeof raw !== 'string' || !raw.trim()) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return Array.from(new Set(parsed.map(x => String(x ?? '').trim()).filter(Boolean)));
-  } catch {
-    return [];
-  }
 }
 
 /** Check a whole list at once. Keep historical receipts for purged entities, but never return a
