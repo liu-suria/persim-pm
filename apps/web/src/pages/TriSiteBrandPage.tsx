@@ -11,17 +11,11 @@ import {
   type ProjectSummary,
 } from '@persim/shared';
 import { api, type SystemSettings } from '../lib/api';
-import { BrandTab } from './system/BrandTab';
+import { BrandTab, type TriSiteBrandPageProps } from './system/BrandTab';
 import { IntegrationsTab } from './system/IntegrationsTab';
 import { AuditsTab } from './system/AuditsTab';
 
-export interface TriSiteBrandPageProps {
-  projects: ProjectSummary[];
-  activeProject: ProjectSummary | null;
-  systemSettings?: SystemSettings;
-  onSystemSettingsUpdated?: (settings: SystemSettings) => void;
-  onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
-}
+export type { TriSiteBrandPageProps };
 
 type CentralSettingsTab = 'brand' | 'integrations' | 'accounts' | 'metrics' | 'audits';
 export function TriSiteBrandPage({

@@ -1,7 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { TaskRuleScene } from '@persim/shared';
 import { projectGuardHints } from '../knowledge/task-rules.js';
-import type { SelectedContextKnowledgeRules } from './work-order-brief.js';
+
+export interface BriefRuleSelection {
+  totalEnabledCount: number;
+  guardNotes: string[];
+  offlineRules: Array<{ id: string; title: string; content: string }>;
+}
 
 export type BriefSection = string | { slot: 'guards' | 'rules' };
 export interface BriefLayout {
@@ -12,7 +17,7 @@ export interface BriefLayout {
 }
 
 // Slots originate from the assembler, so headings or markers in user prose remain literal.
-export function renderBriefLayout(db: DatabaseSync, project: string, layout: BriefLayout, selected: SelectedContextKnowledgeRules) {
+export function renderBriefLayout(db: DatabaseSync, project: string, layout: BriefLayout, selected: BriefRuleSelection) {
   const guards = projectGuardHints(db, project);
   const guardText = guards.length ? ['## 保存与验收检查', ...guards.map(g =>
     `- [${g.code}] ${g.title}（${g.targetType} / ${g.endpointKind} / ${g.severity}） ${g.fixHint}`)].join('\n') : '';

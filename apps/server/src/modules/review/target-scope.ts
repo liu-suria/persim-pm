@@ -1,11 +1,25 @@
 import { workOrderInScope } from '../dev-collab/content-scope.js';
-import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
-import type { DevIssueRow, ContractRow } from '../dev-collab/routes.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import { resolveReviewActor } from './auth.js';
 import { snapshotRows } from './snapshot-rows.js';
 import { activeReviewSnapshot } from './snapshot-content.js';
+
+export interface IssueScopeTarget {
+  requirement_id: string | null;
+  page_id: string | null;
+  contract_id: string | null;
+  work_order_id: string | null;
+}
+
+export interface AnnotationScopeTarget {
+  requirement_id?: string | null;
+  page_id: string | null;
+  work_order_id: string | null;
+  milestone_id: string | null;
+  target_type: string;
+  anchor_text: string;
+}
 
 export interface ReviewTargetScope {
   allowedRequirementIds: Set<string> | null;
@@ -44,11 +58,11 @@ export function canAccessReviewTarget(
   return true;
 }
 
-export function canAccessIssue(db: DatabaseSync, projectId: string, scope: ReviewTargetScope, issue: Pick<DevIssueRow, 'requirement_id' | 'page_id' | 'contract_id' | 'work_order_id'>) {
+export function canAccessIssue(db: DatabaseSync, projectId: string, scope: ReviewTargetScope, issue: IssueScopeTarget) {
   if (!canAccessReviewTarget(db, projectId, scope, issue.requirement_id, issue.page_id)) return false;
   if (issue.contract_id) {
     const contract = db.prepare('SELECT requirement_id FROM api_contracts WHERE id = ? AND project_id = ?')
-      .get(issue.contract_id, projectId) as Pick<ContractRow, 'requirement_id'> | undefined;
+      .get(issue.contract_id, projectId) as { requirement_id: string | null } | undefined;
     if (!contract || !canAccessReviewTarget(db, projectId, scope, contract.requirement_id)) return false;
   }
   if (issue.work_order_id) {
@@ -60,7 +74,7 @@ export function canAccessIssue(db: DatabaseSync, projectId: string, scope: Revie
 }
 
 
-type AnnotationTarget = Pick<AnnotationAnchorRow, 'page_id' | 'requirement_id' | 'target_type' | 'anchor_text' | 'work_order_id' | 'milestone_id'>;
+type AnnotationTarget = AnnotationScopeTarget;
 
 // The alias a can represent a stored annotation or the in-memory target of a new one.
 export const annotationRequirementSql = `COALESCE(

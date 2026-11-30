@@ -3,8 +3,7 @@ import { copyRevision, extractCopyTexts } from './page-copy.js';
 import { untrustedMaterial, untrustedPolicy } from '../prompts/untrusted.js';
 import { resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { CustomLintGuardItem } from '@persim/shared';
-import type { DraftLintIssue } from '../drafts/lint.js';
+import type { CustomLintGuardItem, DraftLintIssue } from '@persim/shared';
 import { readEditableDraft } from '../drafts/service.js';
 import { createId, nowIso } from '../../utils/ids.js';
 

@@ -1,4 +1,112 @@
-import type { Row, Snapshot, SnapshotItem } from './snapshot-content.js';
+import type { FlowCatalog } from '../flows/review-projection.js';
+import type { FlowRuleRow } from '../page-graph/flow-rules.js';
+import type { scanPageMarkupEdges } from '../page-graph/link-scan.js';
+import type { PageLinkDbRow } from '../page-graph/page-graph-types.js';
+import type { listProjectVersionsWithBindings } from '../versions/version-query.js';
+
+export type Row = Record<string, unknown>;
+export type SnapshotItem = {
+  id: string;
+  projectId?: string;
+  project_id?: string;
+  code: string;
+  title: string;
+  contentHash: string;
+  acceptanceHash?: string;
+  entryFile?: string;
+  entry_file?: string;
+  bundleHash?: string;
+  requirementId?: string;
+  requirement_id?: string;
+  endpointId?: string | null;
+  endpoint_id?: string | null;
+  status?: string;
+  priority?: string;
+  docMode?: 'prd' | 'quick_spec' | string;
+  doc_mode?: string;
+  summary?: string;
+  prdScore?: number | null;
+  prd_score?: number | null;
+  baseCode?: string;
+  base_code?: string;
+  versionNum?: number;
+  version_num?: number;
+  legacyCode?: string;
+  legacy_code?: string;
+  changeRole?: string;
+  change_role?: string;
+  changeNote?: string;
+  change_note?: string;
+  specMd?: string;
+  spec_md?: string;
+  isReusable?: boolean | number;
+  is_reusable?: boolean | number;
+  menuPath?: string;
+  menu_path?: string;
+  canonicalKey?: string;
+  canonical_key?: string;
+  sourcePageId?: string | null;
+  source_page_id?: string | null;
+  entries?: Array<{ code: string; title: string; file: string }>;
+  sortOrder?: number;
+  sort_order?: number;
+  confirmedVersion: number;
+  confirmed_version?: number;
+  confirmedAt?: string | null;
+  confirmed_at?: string | null;
+  reviewStatus: string;
+  review_status?: string;
+  updatedAt: string;
+  updated_at?: string;
+};
+
+export interface RequirementPageRefRow {
+  id: string;
+  project_id: string;
+  requirement_id: string;
+  page_id: string;
+  role: string;
+  note: string;
+  sort_order: number;
+  created_at: string;
+}
+
+export type FrozenCatalog = {
+  storyboard?: FlowCatalog;
+  requirementPageRefs?: RequirementPageRefRow[];
+  flowRules?: FlowRuleRow[];
+  pageNotifications?: Row[];
+  pageLinks?: PageLinkDbRow[];
+  fallbackLinks?: ReturnType<typeof scanPageMarkupEdges>;
+  pages: Row[];
+  requirements: Row[];
+  endpoints: Row[];
+  versions: ReturnType<typeof listProjectVersionsWithBindings>;
+  themes: Record<string, string>;
+  /** v2.15: project name frozen for identity slots (endpoint name / logo come from `endpoints`). */
+  projectName?: string;
+  /** v2.15: library runtime per endpoint, frozen with the release. */
+  runtimes?: Record<string, string>;
+};
+
+export interface Manifest {
+  capturedAt: string;
+  confirmedOnly?: boolean;
+  sharedAssetHash?: string;
+  /** Project-level files read from disk at publish time (listed once, not per page). */
+  sharedPaths?: string[];
+  pages: SnapshotItem[];
+  requirements: SnapshotItem[];
+  catalog?: FrozenCatalog;
+}
+
+export interface Snapshot {
+  id: string;
+  manifest: Manifest;
+  versionLabel: string;
+  activatedAt: string;
+  note: string;
+}
 
 function mapManifestItemToRow(item: SnapshotItem, kind: 'pages' | 'requirements'): Row {
   if (kind === 'requirements') {

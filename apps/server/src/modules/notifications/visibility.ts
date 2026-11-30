@@ -3,9 +3,13 @@ import type { DatabaseSync } from 'node:sqlite';
 import { normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
 import { snapshotRows } from '../review/snapshot-rows.js';
 import { activeReviewSnapshot } from '../review/snapshot-content.js';
-import type { DevIssueRow } from '../dev-collab/routes.js';
-import { canAccessIssue, canAccessReviewTarget, isAnnotationWithinActorScope } from '../review/target-scope.js';
-import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
+import {
+  canAccessIssue,
+  canAccessReviewTarget,
+  isAnnotationWithinActorScope,
+  type AnnotationScopeTarget,
+  type IssueScopeTarget
+} from '../review/target-scope.js';
 
 export interface NotificationAudience {
   type: string;
@@ -90,7 +94,7 @@ export function memberNotificationFilter(db: DatabaseSync, projectId: string, me
     const scope = { allowedRequirementIds: allowed, publishedPageIds };
     if (isIssue) {
       const issue = db.prepare('SELECT * FROM dev_issues WHERE project_id=? AND id=?')
-        .get(projectId, event.targetId ?? '') as unknown as DevIssueRow | undefined;
+        .get(projectId, event.targetId ?? '') as unknown as IssueScopeTarget | undefined;
       if (!issue || !canAccessIssue(db, projectId, scope, issue)) return false;
     }
     if (isOrder) {
@@ -100,7 +104,7 @@ export function memberNotificationFilter(db: DatabaseSync, projectId: string, me
     }
     const annotationId = event.annotationId || (event.entityType === 'annotation' ? event.entityId : null);
     if (annotationId) {
-      const row = db.prepare('SELECT * FROM annotations WHERE id=? AND project_id=?').get(annotationId, projectId) as unknown as AnnotationAnchorRow | undefined;
+      const row = db.prepare('SELECT * FROM annotations WHERE id=? AND project_id=?').get(annotationId, projectId) as unknown as AnnotationScopeTarget | undefined;
       if (!row || !isAnnotationWithinActorScope(db, projectId, row, { allowedRequirementIds: allowed, publishedPageIds })) return false;
     }
     if (event.entityType === 'version') return seesVersion(event.entityId || event.targetId);

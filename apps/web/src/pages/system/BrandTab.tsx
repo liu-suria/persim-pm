@@ -1,10 +1,17 @@
 import { browserSiteSettings } from '../../lib/review-links';
-import { DEFAULT_SITE_SETTINGS } from '@persim/shared';
+import { DEFAULT_SITE_SETTINGS, type ProjectSummary } from '@persim/shared';
 import { TwoFactorCard } from '../system/TwoFactorCard';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Globe, Link2, PlugZap, Save, XCircle } from 'lucide-react';
 import { api, type SystemSettings } from '../../lib/api';
-import type { TriSiteBrandPageProps } from '../TriSiteBrandPage';
+
+export interface TriSiteBrandPageProps {
+  projects: ProjectSummary[];
+  activeProject: ProjectSummary | null;
+  systemSettings?: SystemSettings;
+  onSystemSettingsUpdated?: (settings: SystemSettings) => void;
+  onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
+}
 import { DatabaseBackupWalCard } from './DatabaseBackupWalCard';
 import { SystemDiagnosticsCard } from './SystemDiagnosticsCard';
 import { ManualCleanupCard } from './ManualCleanupCard';
