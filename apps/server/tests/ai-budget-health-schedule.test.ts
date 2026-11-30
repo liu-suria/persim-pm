@@ -9,7 +9,7 @@ import { callBuiltinLlmText, callBuiltinLlmJson } from '../src/modules/builtin-a
 import { loadActiveLlmConfig } from '../src/modules/builtin-ai/model-config.js';
 import { readAiBudgetConfig } from '../src/modules/system/ai-budget.js';
 import { processPendingWebhookDeliveries } from '../src/modules/system/webhooks-and-updates.js';
-import { readDigestConfig, registerDigestRoutes, runHealthDigest, writeDigestConfig } from '../src/modules/system/digest-routes.js';
+import { buildProjectHealthDigest, readDigestConfig, registerDigestRoutes, runHealthDigest, writeDigestConfig } from '../src/modules/system/digest-routes.js';
 
 function fixture() {
   const app = Fastify();
@@ -99,4 +99,20 @@ test('digest startup, daily/weekly cadence, durable webhook and shutdown', async
   t.mock.timers.tick(7 * day);
   assert.equal(count(), 3);
   db.close();
+});
+
+
+test('digest removes confirmed requirements while their project is in the trash', async t => {
+  const { db, app } = fixture();
+  t.after(async () => { await app.close(); db.close(); });
+  const now = new Date().toISOString();
+  db.prepare("INSERT INTO projects(id, slug, name, created_at, updated_at) VALUES ('p','p','Project',?,?)").run(now, now);
+  db.prepare(`INSERT INTO requirements(id, project_id, code, title, confirmed_at, created_at, updated_at)
+              VALUES ('r','p','R1','Renewal',?,?,?)`).run(now, now, now);
+  const count = () => buildProjectHealthDigest(db, 7).metrics.recentConfirmedReqs;
+  assert.equal(count(), 1);
+  db.prepare("UPDATE projects SET deleted_at=? WHERE id='p'").run(now);
+  assert.equal(count(), 0);
+  db.exec("UPDATE projects SET deleted_at=NULL WHERE id='p'");
+  assert.equal(count(), 1);
 });

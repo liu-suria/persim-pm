@@ -44,7 +44,9 @@ export function buildProjectHealthDigest(db: DatabaseSync, staleDays: number) {
   ).n;
   const recentConfirmedReqs = (
     db
-      .prepare(`SELECT COUNT(*) AS n FROM requirements WHERE deleted_at IS NULL AND confirmed_at >= ?`)
+      .prepare(`SELECT COUNT(*) AS n FROM requirements r
+                JOIN projects p ON p.id = r.project_id
+                WHERE p.deleted_at IS NULL AND r.deleted_at IS NULL AND r.confirmed_at >= ?`)
       .get(sevenDaysAgo) as { n: number }
   ).n;
   const staleRows = db
