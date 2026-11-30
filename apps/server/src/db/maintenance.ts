@@ -1,5 +1,6 @@
+import { AUTO_BACKUP_FILE_RE, companionDirectory, rollingBackupFilename, rollingBackupsDirectory } from './rolling-backup-layout.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { AUTO_BACKUP_FILE_RE, privateDirectory, privateFile, protectBackupDirectory } from './private-storage.js';
+import { privateDirectory, privateFile, protectBackupDirectory } from './private-storage.js';
 import { captureRecoveryFiles, verifyRecoveryFiles, verifyCopiedInventory } from './recovery-files.js';
 import { closeSync, openSync, readSync, copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -11,6 +12,10 @@ export const databaseBackupInfo = {
   backupLabel: '数据库备份',
   backupScope: 'SQLite 主文件不含页面文件与附件；配套 .files 目录保存文件，签名密钥须独立保管'
 } as const;
+
+function backupRetention(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.trunc(value) : 14;
+}
 
 export interface SqliteBackupEntry {
   filename: string;
@@ -63,7 +68,7 @@ function deliveryReceipt(dir: string): DeliveryReceipt | undefined {
 }
 
 export function isOffsiteCopyDue(dbPath: string, copyDir: string) {
-  const dir = join(dirname(resolve(dbPath)), 'backups');
+  const dir = rollingBackupsDirectory(dbPath);
   const receipt = deliveryReceipt(dir);
   const latest = listRollingBackups(dir)[0];
   return !!latest && (!receipt || receipt.status === 'pending' || receipt.destination !== resolve(copyDir) ||
@@ -124,7 +129,7 @@ export function inspectSqliteHealth(db: DatabaseSync, dbPath?: string): SqliteHe
   const dbSizeBytes = isDisk ? safeFileSize(resolvedDb) : 0;
   const walSizeBytes = isDisk ? safeFileSize(`${resolvedDb}-wal`) : 0;
   const shmSizeBytes = isDisk ? safeFileSize(`${resolvedDb}-shm`) : 0;
-  const backups = isDisk ? listRollingBackups(join(dirname(resolvedDb), 'backups')) : [];
+  const backups = isDisk ? listRollingBackups(rollingBackupsDirectory(resolvedDb)) : [];
 
   return {
     ok: true,
@@ -134,7 +139,7 @@ export function inspectSqliteHealth(db: DatabaseSync, dbPath?: string): SqliteHe
     shmSizeBytes,
     backupCount: backups.length,
     backups,
-    ...(isDisk ? { offsite: deliveryReceipt(join(dirname(resolvedDb), 'backups')) } : {})
+    ...(isDisk ? { offsite: deliveryReceipt(rollingBackupsDirectory(resolvedDb)) } : {})
   };
 }
 
@@ -153,7 +158,7 @@ function sameFileDigest(a: string,b: string) {
 function rotate(dir: string, keep: number) {
   for (const old of listRollingBackups(dir).slice(keep)) {
     rmSync(join(dir,old.filename));
-    rmSync(join(dir,old.filename + '.files'),{recursive:true,force:true});
+    rmSync(companionDirectory(join(dir,old.filename)),{recursive:true,force:true});
   }
 }
 
@@ -165,9 +170,8 @@ function nextBackupName(dir: string) {
   const stamp = latest && latest[1] > now ? latest[1] : now;
   let sequence = latest && latest[1] === stamp ? Number(latest[2] ?? 0) + 1 : 0;
   for (;;) {
-    const suffix = sequence ? '-' + String(sequence).padStart(2,'0') : '';
-    const name = `suria-v2-auto-${stamp}${suffix}.sqlite`;
-    if (!existsSync(join(dir,name)) && !existsSync(join(dir,name + '.files'))) return name;
+    const name = rollingBackupFilename(stamp, sequence);
+    if (!existsSync(join(dir,name)) && !existsSync(companionDirectory(join(dir,name)))) return name;
     sequence++;
   }
 }
@@ -181,12 +185,15 @@ function deliverBackup(local: string, remote: string, filename: string, copyDir:
     copyFileSync(local,tmp);
     privateFile(tmp);
     if (!verifyBackupFile(tmp) || !sameFileDigest(local,tmp)) throw new Error('异地数据库副本校验失败');
-    if (existsSync(local+'.files')) {
-      cpSync(local+'.files',tmp+'.files',{recursive:true});
+    const localFiles = companionDirectory(local);
+    const stagedFiles = companionDirectory(tmp);
+    const remoteFiles = companionDirectory(remote);
+    if (existsSync(localFiles)) {
+      cpSync(localFiles, stagedFiles, { recursive: true });
       const check = new DatabaseSync(tmp,{readOnly:true});
-      try { verifyCopiedInventory(check,tmp+'.files'); } finally { check.close(); }
-      if (existsSync(remote+'.files')) rmSync(remote+'.files',{recursive:true});
-      renameSync(tmp+'.files',remote+'.files');
+      try { verifyCopiedInventory(check, stagedFiles); } finally { check.close(); }
+      if (existsSync(remoteFiles)) rmSync(remoteFiles, { recursive: true });
+      renameSync(stagedFiles, remoteFiles);
     }
     renameSync(tmp,remote);
   } finally { rmSync(stage,{recursive:true,force:true}); }
@@ -198,11 +205,7 @@ export function runSqliteMaintenance(
   options?: SqliteMaintenanceOptions
 ): SqliteMaintenanceResult {
   const createBackup = options?.createBackup === true;
-  const rawMax = options?.maxBackups;
-  const maxBackups =
-    typeof rawMax === 'number' && Number.isFinite(rawMax) && rawMax >= 1
-      ? Math.trunc(rawMax)
-      : 14;
+  const maxBackups = backupRetention(options?.maxBackups);
 
   let checkpointed = false;
   try {
@@ -226,7 +229,7 @@ export function runSqliteMaintenance(
   }
 
   const resolvedDb = resolve(dbPath);
-  const backupsDir = join(dirname(resolvedDb), 'backups');
+  const backupsDir = rollingBackupsDirectory(resolvedDb);
   let backupFile: string | undefined;
 
   let offsite: SqliteMaintenanceResult['offsite'];
@@ -241,16 +244,18 @@ export function runSqliteMaintenance(
       const tmp = join(stage,name);
       privateFile(tmp,true,true);
       db.exec(`VACUUM INTO '${tmp.replace(/'/g,"''")}'`);
+      const stagedFiles = companionDirectory(tmp);
+      const backupPath = join(backupsDir, name);
       const copy = new DatabaseSync(tmp);
       try {
         copy.exec('BEGIN');
-        captureRecoveryFiles(copy,dirname(resolvedDb),tmp + '.files');
-        verifyCopiedInventory(copy,tmp + '.files');
+        captureRecoveryFiles(copy, dirname(resolvedDb), stagedFiles);
+        verifyCopiedInventory(copy, stagedFiles);
         copy.exec('COMMIT');
       } finally { copy.close(); }
       if (!verifyBackupFile(tmp)) throw new Error('Backup verification failed: ' + name);
-      if (existsSync(tmp + '.files')) renameSync(tmp + '.files',join(backupsDir,name + '.files'));
-      renameSync(tmp,join(backupsDir,name));
+      if (existsSync(stagedFiles)) renameSync(stagedFiles, companionDirectory(backupPath));
+      renameSync(tmp, backupPath);
       backupFile = name;
     } finally { rmSync(stage,{recursive:true,force:true}); }
     rotate(backupsDir,maxBackups);
@@ -270,7 +275,7 @@ export function runSqliteMaintenance(
       for (const item of retained) {
         filename = item.filename;
         const local = join(backupsDir,filename), remote = join(copyDir,filename);
-        if (delivered.has(filename) && existsSync(remote) && (!existsSync(local+'.files') || existsSync(remote+'.files'))) continue;
+        if (delivered.has(filename) && existsSync(remote) && (!existsSync(companionDirectory(local)) || existsSync(companionDirectory(remote)))) continue;
         deliverBackup(local,remote,filename,copyDir);
         delivered.add(filename);
       }
@@ -329,11 +334,11 @@ export interface BackupSchedule {
  */
 export function resolveBackupSchedule(env: NodeJS.ProcessEnv = process.env): BackupSchedule {
   const hours = Number(env.SURIA_V2_BACKUP_INTERVAL_HOURS ?? 24);
-  const keep = Number(env.SURIA_V2_BACKUP_KEEP ?? 14);
+  const keep = Number(env.SURIA_V2_BACKUP_KEEP);
   const copyDir = String(env.SURIA_V2_BACKUP_COPY_DIR ?? '').trim();
   return {
     intervalHours: Number.isFinite(hours) && hours >= 0 ? hours : 24,
-    keep: Number.isFinite(keep) && keep >= 1 ? Math.trunc(keep) : 14,
+    keep: backupRetention(keep),
     copyDir: copyDir ? resolve(copyDir) : null
   };
 }
@@ -345,7 +350,7 @@ export function resolveBackupSchedule(env: NodeJS.ProcessEnv = process.env): Bac
  */
 export function isBackupDue(dbPath: string, intervalHours: number, now = Date.now()): boolean {
   if (!dbPath || dbPath === ':memory:' || intervalHours <= 0) return false;
-  const backups = listRollingBackups(join(dirname(resolve(dbPath)), 'backups'));
+  const backups = listRollingBackups(rollingBackupsDirectory(dbPath));
   const newest = backups[0];
   if (!newest) return true;
   const ts = Date.parse(newest.createdAt);
@@ -416,7 +421,7 @@ export function runRestoreDrill(backupFile: string): RestoreDrillReport {
       if (copy.prepare('PRAGMA foreign_key_check').get()) throw new Error('外键校验失败');
       if (report.tables.users && !copy.prepare("SELECT password_hash FROM users WHERE role='admin' AND disabled_at IS NULL").all()
         .some(u => /^scrypt\$[^$]+\$[a-f0-9]{128}$/i.test(String(u.password_hash)))) throw new Error('没有可接管的管理员登录凭据');
-      verifyRecoveryFiles(copy,backupFile + '.files');
+      verifyRecoveryFiles(copy,companionDirectory(backupFile));
     }
     if (report.missingTables.length) report.error = '必需表缺失或不可读：' + report.missingTables.join('、');
   } catch (err) {

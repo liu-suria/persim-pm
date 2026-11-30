@@ -1,3 +1,4 @@
+import { rollingBackupsDirectory } from '../../db/rolling-backup-layout.js';
 import { randomUUID } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -154,7 +155,7 @@ export function registerObservability(app: FastifyInstance, options: { dbPath?: 
     const dbPath = options.dbPath;
     const disk = dbPath && dbPath !== ':memory:';
     const health = inspectSqliteHealth(app.db, dbPath);
-    const newestBackup = disk ? listRollingBackups(join(dirname(resolve(dbPath!)), 'backups'))[0] : undefined;
+    const newestBackup = disk ? listRollingBackups(rollingBackupsDirectory(dbPath!))[0] : undefined;
     const body: MetricsResponse = {
       version: workbenchVersion,
       process: {
@@ -410,7 +411,7 @@ export function registerObservability(app: FastifyInstance, options: { dbPath?: 
     const assetsRoot = isDisk ? resolveAssetsRootDir(dbPath!) : '';
     const privateAssetsRoot = isDisk ? join(dirname(assetsRoot), 'assets-private') : '';
     const [backupsStats, publicAssetsStats, privateAssetsStats, orphans] = await Promise.all([
-      isDisk ? scanDirBytesAsync(join(dataDir, 'backups')) : Promise.resolve({ files: 0, bytes: 0 }),
+      isDisk ? scanDirBytesAsync(rollingBackupsDirectory(dbPath!)) : Promise.resolve({ files: 0, bytes: 0 }),
       isDisk ? scanDirBytesAsync(assetsRoot) : Promise.resolve({ files: 0, bytes: 0 }),
       isDisk ? scanDirBytesAsync(privateAssetsRoot) : Promise.resolve({ files: 0, bytes: 0 }),
       scanOrphanAttachmentsAsync(dbPath),

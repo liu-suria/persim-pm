@@ -32,3 +32,9 @@
   - `work-orders/attachments-and-polish.ts` (1,097 → 843 LOC) → extracted `work-orders/attachment-routes.ts` (285 LOC).
   - `LEGACY_OVER_900_LOC` 18 → 15 (-44% from baseline).
 - **Batch 10 (Current)** — Added Ratchet #6 (**zero unreferenced orphan source files** across `apps/web/src` and `apps/server/src`), refreshed governance docs, and verified full 729/729 test suite before merging to `main`.
+
+## Wave 4 · 最新 main 上的领域治理
+
+起点为 `a54a3fb`，2026-11-30 20:04:15（UTC+8），版本 1.2.9。独立基线工作树通过架构、类型、构建及工作区测试（shared 4、web 3、server 729）。原 CLI 报告 602 个源码模块、零环。以下按可独立回溯的提交列出。
+
+- 滚动备份。恢复点命名、目录和配套附件由 rolling-backup-layout 定义。启动、轮转、异地复制、恢复、演练、运维统计已迁移；验证同秒序号、保留数、异地失败重试及恢复后的文件。

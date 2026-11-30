@@ -1,3 +1,4 @@
+import { AUTO_BACKUP_FILE_RE } from './rolling-backup-layout.js';
 import { chmodSync, closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -31,8 +32,6 @@ export function privateFile(path: string, create = false, exclusive = false) {
     tighten(() => fchmodSync(fd, 0o600));
   } finally { closeSync(fd); }
 }
-
-export const AUTO_BACKUP_FILE_RE = /^suria-v2-auto-(\d{8}-\d{6})(?:-(\d+))?\.sqlite$/;
 
 export function protectBackupDirectory(dir: string) {
   // Backups are protected opportunistically; anything another account owns or locks is left as it is.

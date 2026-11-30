@@ -1,3 +1,4 @@
+import { rollingBackupsDirectory, AUTO_BACKUP_FILE_RE, companionDirectory } from '../../db/rolling-backup-layout.js';
 import { deleteSystemSetting, deleteSystemSettingsByPrefix } from '../../utils/system-settings.js';
 import { runTransaction } from '../../db/connection.js';
 import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -5,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
-import { AUTO_BACKUP_FILE_RE, privateFile } from '../../db/private-storage.js';
+import { privateFile } from '../../db/private-storage.js';
 import { buildFullRecoveryArchive, extractAndVerifyRecoveryArchive, isGzipBuffer } from '../../db/recovery-archive.js';
 import { formatBackupTimestamp, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
 import { initSchema } from '../../db/schema.js';
@@ -77,13 +78,13 @@ export function registerRecoveryRoutes(app: FastifyInstance, dbPath?: string) {
           if (!dbPath || dbPath === ':memory:') {
             return reply.code(400).send({ error: '内存数据库模式不支持从本地滚动备份文件恢复' });
           }
-          const sourcePath = join(dirname(resolve(dbPath)), 'backups', backupFilename);
+          const sourcePath = join(rollingBackupsDirectory(dbPath), backupFilename);
           if (!existsSync(sourcePath)) {
             return reply.code(404).send({ error: '未找到指定的本地备份快照' });
           }
           // Pin & stage both SQLite and its `.files` companion BEFORE pre-restore backup rotation runs
           copyFileSync(sourcePath, stagedPath);
-          const sourceFilesDir = `${sourcePath}.files`;
+          const sourceFilesDir = companionDirectory(sourcePath);
           if (existsSync(sourceFilesDir)) {
             includesResources = true;
             cpSync(sourceFilesDir, stagedFilesDir, { recursive: true });

@@ -1,14 +1,15 @@
+import { rollingBackupsDirectory } from './rolling-backup-layout.js';
 import { reconcileRestoreResources } from './restore-switch.js';
 import { existsSync } from 'node:fs';
 import { privateDirectory, privateFile, protectBackupDirectory } from './private-storage.js';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export function openDatabase(dbPath: string): DatabaseSync {
   if (dbPath !== ':memory:') {
     privateDirectory(dirname(dbPath));
     privateFile(dbPath, true);
-    protectBackupDirectory(join(dirname(dbPath), 'backups'));
+    protectBackupDirectory(rollingBackupsDirectory(dbPath));
     for (const ext of ['-wal','-shm','-journal']) if (existsSync(dbPath + ext)) privateFile(dbPath + ext);
   }
   const db = new DatabaseSync(dbPath);

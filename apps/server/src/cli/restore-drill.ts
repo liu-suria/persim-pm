@@ -1,8 +1,9 @@
+import { rollingBackupsDirectory } from '../db/rolling-backup-layout.js';
 /**
  * Production-ready Restore Drill CLI (runs directly with `node dist/cli/restore-drill.js` inside Docker).
  */
 import { statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { listRollingBackups, runRestoreDrill } from '../db/maintenance.js';
 import { resolveRuntimeConfig } from '../config/env.js';
 
@@ -19,7 +20,7 @@ if (arg) {
       })()
     : p;
 } else {
-  const dir = join(dirname(resolve(dbPath)), 'backups');
+  const dir = rollingBackupsDirectory(dbPath);
   const newest = listRollingBackups(dir)[0];
   target = newest ? join(dir, newest.filename) : undefined;
 }
