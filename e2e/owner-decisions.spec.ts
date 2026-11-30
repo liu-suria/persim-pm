@@ -41,9 +41,34 @@ test('the same decision can be answered on the home dashboard or in the order di
   await expect(page.getByText(q1, { exact: true })).toHaveCount(0);
   await page.goto('/?project=persim-demo&tab=work-orders&wo=' + id);
   await page.getByLabel('讨论或答复').selectOption(second);
-  await page.getByPlaceholder(/输入沟通补充说明/).fill('以每日盘点表为准');
-  await page.getByRole('button', { name: '提交此问题的答复' }).click();
-  await expect(page.getByPlaceholder(/输入沟通补充说明/)).toHaveValue('');
+  const composer = page.getByPlaceholder(/输入沟通补充说明/);
+  await composer.fill('以每日盘点表为准');
+  let resume!: () => void;
+  let started!: () => void;
+  const held = new Promise<void>(resolve => { resume = resolve; });
+  const sent = new Promise<void>(resolve => { started = resolve; });
+  let answerRequests = 0;
+  await page.route('**' + base + '/decisions', async route => {
+    if (route.request().method() === 'POST') {
+      answerRequests++;
+      started();
+      await held;
+    }
+    await route.continue();
+  });
+  try {
+    await page.getByRole('button', { name: '提交此问题的答复' }).click();
+    await sent;
+    await composer.press('Control+Enter');
+    await composer.fill('继续核对盘点表上的门店编号');
+  } finally { resume(); }
+  await expect(page.getByRole('button', { name: '提交沟通留档' })).toBeEnabled();
+  await expect(composer).toHaveValue('继续核对盘点表上的门店编号');
+  expect(answerRequests).toBe(1);
+  await composer.press('Control+Enter');
+  await expect(composer).toHaveValue('');
+  await expect(page.getByText('继续核对盘点表上的门店编号', {exact:true})).toBeVisible();
+  await page.unroute('**' + base + '/decisions');
   const answers = (await tool('get_work_order_relay', {})).ownerDecisions;
   expect(answers.find((q: { id: string }) => q.id === first).answer).toBe('按门店晚班');
   expect(answers.find((q: { id: string }) => q.id === second).answer).toBe('以每日盘点表为准');
@@ -95,4 +120,57 @@ test('the same decision can be answered on the home dashboard or in the order di
     '追踪原始订单',
     '必须有主管签名'
   ]);
+});
+
+test('ordinary discussion serializes same-turn submits and late replies stay with their order', async ({page}) => {
+  const {projects} = await (await page.request.get('/api/projects')).json();
+  const project = projects.find((p: {slug:string}) => p.slug === 'persim-demo');
+  async function create(title:string) {
+    const res = await page.request.post('/api/projects/'+project.id+'/work-orders',{data:{goal:title,title}});
+    expect(res.ok()).toBeTruthy();
+    return (await res.json()).workOrder;
+  }
+  const a=await create('第一份讨论 '+Date.now()), b=await create('第二份讨论 '+Date.now());
+  const requests = new Map<string, number>();
+  const releases = new Map<string, () => void>();
+  await page.route('**/work-orders/*/comments', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const id = route.request().url().split('/').at(-2)!;
+    requests.set(id, (requests.get(id) ?? 0) + 1);
+    await new Promise<void>(resolve => releases.set(id,resolve));
+    if (id === a.id) return route.fulfill({status:500,json:{error:'前一张工单的迟到错误'}});
+    return route.continue();
+  });
+  const composer=page.getByPlaceholder(/输入沟通补充说明/);
+  const submit = page.getByRole('button',{name:'提交沟通留档'});
+  try {
+    await page.goto('/?project=persim-demo&tab=work-orders&wo='+a.id);
+    await composer.fill('原讨论');
+    await composer.evaluate(node => {
+      const form = (node as HTMLTextAreaElement).form!;
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    await expect.poll(()=>requests.get(a.id)).toBe(1);
+    await page.getByRole('button',{name:'返回列表'}).click();
+    await page.getByText(b.title,{exact:true}).first().click();
+    await composer.fill('新讨论');
+    await submit.click();
+    await expect.poll(()=>requests.get(b.id)).toBe(1);
+    await composer.fill('正在编辑的后续讨论');
+    const oldResponse = page.waitForResponse(r => r.url().endsWith('/'+a.id+'/comments') && r.status() === 500);
+    releases.get(a.id)!();
+    await (await oldResponse).finished();
+    await expect(submit).toBeDisabled();
+    await expect(composer).toHaveValue('正在编辑的后续讨论');
+    await expect(page.getByText('前一张工单的迟到错误')).toHaveCount(0);
+    releases.get(b.id)!();
+    await expect(page.getByText('新讨论',{exact:true})).toBeVisible();
+    await expect(submit).toBeEnabled();
+    await expect(composer).toHaveValue('正在编辑的后续讨论');
+    expect(requests.get(a.id)).toBe(1);
+    expect(requests.get(b.id)).toBe(1);
+  } finally {
+    for (const release of releases.values()) release();
+  }
 });

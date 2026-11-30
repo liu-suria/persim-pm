@@ -8,7 +8,7 @@ import { STATUS_META } from './constants';
 import { type StageActionType } from './WorkOrderPipelineBar';
 import type { WorkOrdersState } from './useWorkOrdersState';
 
-/** Write actions of the work-order page: batch accept, rescope, lessons, status, comments, rework, AI brief, stage actions. */
+/** Write actions of the work-order page: batch accept, rescope, lessons, status, rework, AI brief, stage actions. */
 export function useWorkOrderActions(ws: WorkOrdersState) {
   // Title / goal as they were when the rescope dialog opened: only fields the user changed are sent,
   // and a change someone else made meanwhile is never silently written back.
@@ -17,8 +17,8 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
   const {
     project, onNotify, onProjectStatsChanged, workOrders, setWorkOrders, allPages, setActiveDetailId,
     autoConfirmOnAccept, selectedPageId, setConvertingAnnotations, setReworkModalOpen, reworkNote, setReworkNote,
-    setReworkBusy, setAcceptBusy, setStatusBusy, setDeletingOrder, setComments, commentText,
-    setCommentText, commentAuthor, setSubmittingComment, setBriefBusy, setBriefCopied, setBriefPreviewOpen,
+    setReworkBusy, setAcceptBusy, setStatusBusy, setDeletingOrder,
+    setBriefBusy, setBriefCopied, setBriefPreviewOpen,
     setBriefPreviewMode, setBriefData, setStageActionBusy, selectedBatchIds, setSelectedBatchIds,
     setBatchAccepting, setRescopeModalOpen, rescopeTitle, setRescopeTitle, rescopeGoal, setRescopeGoal,
     rescopeKeepPageIds, setRescopeKeepPageIds, rescopeReason, setRescopeReason, setRescopeBusy,
@@ -370,30 +370,6 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     }
   };
 
-  const handleAddComment = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!selectedOrder || !commentText.trim()) return;
-    const orderId = selectedOrder.id;
-    const sent = commentText.trim();
-    setSubmittingComment(true);
-    try {
-      const created = await api.createWorkOrderComment(orderId, {
-        content: sent,
-        authorName: commentAuthor.trim() || '产品经理',
-        authorRole: 'pm',
-      });
-      // Only touch the list / box if the same order is still open, and only clear what was sent.
-      if (ws.activeOrderIdRef.current !== orderId) return;
-      setComments((prev) => [...prev, created]);
-      setCommentText((prev) => (prev.trim() === sent ? '' : prev));
-      onNotify('已添加协作工单评论', 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : '发送评论失败', 'error');
-    } finally {
-      setSubmittingComment(false);
-    }
-  };
-
   const handleSubmitRework = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedOrder) return;
@@ -561,7 +537,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
   return {
     handleBatchAccept, openRescopeModal, handleSubmitRescope, openLessonModal, handleSubmitLesson,
     handleConvertAnnotationsToWorkOrder, handleChangeStatus, handleSubmitForReview, handleReopenWorkOrder,
-    handleDeleteWorkOrder, handleAddComment, handleSubmitRework, handleAcceptWorkOrder,
+    handleDeleteWorkOrder, handleSubmitRework, handleAcceptWorkOrder,
     declaredVersion, setDeclaredVersion, criterionEvidence, setCriterionEvidence, closeBrief, fetchWorkOrderBrief, markBriefCopied, handleCopyAiBrief, handleOpenBriefPreview,
     handleRunStageAction, previewAcceptance,
   };

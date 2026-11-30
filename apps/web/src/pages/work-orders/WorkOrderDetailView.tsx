@@ -4,8 +4,8 @@ import { ProposalWorkspaceDialog } from './ProposalWorkspaceDialog';
 import { useConfigAccess } from '../../components/workbench-access';
 import { CollaborationTimingsPanel } from './CollaborationTimingsPanel';
 import { CriterionReviewPanel } from './CriterionReviewPanel';
-import { OFFLINE_DECISION_HEADER } from '@persim/shared';
-import { OwnerDecisionPanel, parseOwnerReceipt } from './OwnerDecisionPanel';
+import { WorkOrderConversation } from './WorkOrderConversation';
+import { OwnerDecisionPanel } from './OwnerDecisionPanel';
 import type { OwnerDecision } from '@persim/shared';
 import { IntakeSources } from '../../components/ProjectIntake';
 import { StepExecutionPanel } from './StepDelegation';
@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 import type { PageItem, RequirementItem, WorkOrderAction } from '@persim/shared';
 import { useEffect, useRef, useState } from 'react';
-import { api, type WorkOrderStatus } from '../../lib/api';
+import type { WorkOrderStatus } from '../../lib/api';
 import { MarkdownRenderer } from '../../review-site/MarkdownRenderer';
 import {
   FINAL_WORK_ORDER_STATUSES,
@@ -55,18 +55,6 @@ import { WorkOrderReport, WorkOrderScopeDialog } from './WorkOrderDelivery';
 import type { WorkOrdersController } from './useWorkOrders';
 import { WorkOrderFlowOutputs } from '../flows/WorkOrderFlowOutputs';
 import { Button } from '../../components/ui/Button';
-
-const COMMENT_ROLE_LABELS: Record<string, string> = {
-  pm: '产品',
-  ai: 'AI Agent',
-  agent: 'AI Agent',
-  dev: '研发',
-  qa: '测试',
-  client: '客户',
-  customer: '客户',
-  admin: '管理员',
-  designer: '设计',
-};
 
 /**
  * Detail view of one AI work order (3A Deliverable-First Cockpit):
@@ -103,18 +91,11 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
     statusBusy,
     deletingOrder,
     comments,
-    loadingComments,
-    commentText,
-    setCommentText,
-    commentAuthor,
-    setCommentAuthor,
     signedInName,
-    submittingComment,
     briefBusy,
     briefCopied,
     stageActionBusy,
     loadData,
-    loadComments,
     loadAnnotations,
     selectedOrder,
     linkedRequirement,
@@ -126,7 +107,6 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
     handleSubmitForReview,
     handleReopenWorkOrder,
     handleDeleteWorkOrder,
-    handleAddComment,
     handleAcceptWorkOrder,
     handleCopyAiBrief,
     handleOpenBriefPreview,
@@ -134,11 +114,8 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
     handleConvertAnnotationsToWorkOrder,
   } = ws;
   const [pendingQuestions,setPendingQuestions]=useState<OwnerDecision[]>([]);
-  const [questionId,setQuestionId]=useState('');
   const [decisionTick,setDecisionTick]=useState(0);
-  const [scopeReply,setScopeReply]=useState<{id:string;answer:string}|null>(null);
-  const [sendingAnswer,setSendingAnswer]=useState(false);
-  useEffect(()=>{setScopeReply(null);setQuestionId('');setPendingQuestions([]);},[selectedOrder?.id]);
+  useEffect(() => { setPendingQuestions([]); }, [selectedOrder?.id]);
   const [moreOpen, setMoreOpen] = useState(false);
   const {config:canManageProposals}=useConfigAccess();
   const [proposalsFor,setProposalsFor]=useState<string|null>(null);
@@ -916,159 +893,17 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
               </div>
             )}
 
-            {lowerTab === 'comments' && (
-              <div className="p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-stone-600">
-                    每一轮追问、定义确认与 Agent 回执均留档在此
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void loadComments()}
-                    className="text-xs text-stone-500 hover:text-stone-800 inline-flex items-center gap-1"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loadingComments ? 'animate-spin' : ''}`} />
-                    <span>刷新</span>
-                  </button>
-                </div>
-
-                {loadingComments ? (
-                  <div className="py-8 text-center text-xs text-stone-400">加载沟通记录...</div>
-                ) : comments.length === 0 ? (
-                  <div className="py-8 rounded-xl border border-dashed border-stone-200 text-center space-y-1.5">
-                    <div className="text-xs font-semibold text-stone-600">暂无沟通留档</div>
-                    <p className="text-[11px] text-stone-400">
-                      复制顶部「接力指令」发给 Agent 后，每一轮追问、定义确认与交付回执都会自动留档在此；你也可以在下方直接补充说明。
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {comments.map((c) => {
-                      const isAi = ['ai', 'agent'].includes((c.authorRole || '').toLowerCase());
-                      return (
-                        <div
-                          key={c.id}
-                          className={`rounded-xl border px-4 py-3 space-y-1.5 ${
-                            isAi
-                              ? 'border-brand-border/80 bg-brand-soft/35'
-                              : 'border-stone-200/80 bg-canvas/60'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="font-semibold text-stone-800 truncate">
-                                {c.authorName || (isAi ? 'AI Agent' : '产品经理')}
-                              </span>
-                              {c.authorRole && (
-                                <span
-                                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium shrink-0 ${
-                                    isAi
-                                      ? 'bg-brand/10 text-brand-ink'
-                                      : 'bg-stone-200/70 text-stone-600'
-                                  }`}
-                                >
-                                  {COMMENT_ROLE_LABELS[c.authorRole.toLowerCase()] ?? c.authorRole}
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[10px] text-stone-400 shrink-0">
-                              {formatDateTime(c.createdAt)}
-                            </span>
-                          </div>
-                          <p className="text-xs text-stone-700 leading-relaxed whitespace-pre-wrap">
-                            {c.content}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {scopeReply && <div role="dialog" aria-label="确认验收条件答复" className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4">
-                  <div className="max-h-full overflow-auto rounded-xl bg-white p-5">
-                    <Button onClick={()=>setScopeReply(null)}>返回讨论</Button>
-                    <OwnerDecisionPanel orderId={selectedOrder.id} questionId={scopeReply.id} initialAnswer={scopeReply.answer}
-                      onChange={()=>{setScopeReply(null);setCommentText('');setQuestionId('');setDecisionTick(n=>n+1);void loadData();}}/>
-                  </div></div>}
-                <form
-                  onSubmit={async event=>{
-                    if(commentText.trim().split(/\s/u,1)[0]===OFFLINE_DECISION_HEADER) {
-                      event.preventDefault();
-                      if(questionId){onNotify('离线回执自带问题，请先切回普通讨论','error');return;}
-                      setSendingAnswer(true);
-                      try {
-                        const receipt=JSON.parse(commentText.trim().slice(OFFLINE_DECISION_HEADER.length));
-                        const result=await api.decide(selectedOrder.id,{...receipt,action:'offline_receipt'});
-                        setCommentText('');setDecisionTick(n=>n+1);void loadData();
-                        if(result.needsSignature)setScopeReply({id:result.id,answer:receipt.ownerReply});
-                        onNotify(result.needsSignature?'已登记离线提议，请核对验收条件':'已归档离线问答','success');
-                      } catch(error){onNotify((error as Error).message,'error');} finally{setSendingAnswer(false);}
-                      return;
-                    }
-                    const pasted=parseOwnerReceipt(commentText);
-                    if(!questionId && !pasted && !/^拍板\s/u.test(commentText.trim())) return handleAddComment(event);
-                    event.preventDefault();
-                    const id=pasted?.decisionId || questionId;
-                    if(!id || (pasted && questionId && pasted.decisionId!==questionId)) {onNotify('回执的问题 ID 与所选问题不一致','error');return;}
-                    const answer=pasted?.answer ?? commentText.trim();
-                    if(!answer || answer==='（填写负责人原话）') {onNotify('请填写实际答复','error');return;}
-                    if(pendingQuestions.some(q=>q.id===id && q.scopeQuestion)){setScopeReply({id,answer});return;}
-                    setSendingAnswer(true);
-                    try {
-                      await api.decide(selectedOrder.id,{action:'answer',decisionId:id,answer});
-                      setCommentText('');setQuestionId('');setDecisionTick(n=>n+1);void loadData();onNotify('答复已记录','success');
-                    } catch(error){onNotify((error as Error).message,'error');} finally{setSendingAnswer(false);}
-                  }}
-                  className="pt-3 border-t border-stone-100 space-y-2.5"
-                >
-                  <div className="flex items-center gap-2">
-                    {signedInName ? (
-                      <span className="text-xs font-semibold text-stone-700">以「{signedInName}」发表</span>
-                    ) : (
-                      <input
-                        type="text"
-                        value={commentAuthor}
-                        onChange={(e) => setCommentAuthor(e.target.value)}
-                        placeholder="署名"
-                        className="w-36 rounded-xl border border-stone-200 bg-canvas/60 px-3 py-1.5 text-xs text-stone-800 focus:bg-white focus:border-brand focus:outline-none"
-                      />
-                    )}
-                    <span className="text-[11px] text-stone-400">
-                      记录需求细节答复、修改补充或验收结论
-                    </span>
-                  </div>
-                  {pendingQuestions.length>0 && <label className="text-xs">讨论或答复
-                    <select className="ml-2 rounded border border-line px-2 py-1" value={questionId} onChange={e=>setQuestionId(e.target.value)}>
-                      <option value="">普通讨论／粘贴带问题 ID 的回执</option>
-                      {pendingQuestions.map(q=><option value={q.id} key={q.id}>{q.question}</option>)}
-                    </select></label>}
-                  <textarea
-                    rows={3}
-                    value={commentText}
-                    onChange={(e) => setCommentText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && commentText.trim() && !submittingComment) {
-                        e.preventDefault();
-                        e.currentTarget.form?.requestSubmit();
-                      }
-                    }}
-                    placeholder="输入沟通补充说明、需求答复或修改意见...（⌘+Enter / Ctrl+Enter 快捷提交）"
-                    className="w-full rounded-xl border border-stone-200 bg-canvas/60 px-3.5 py-2.5 text-xs text-stone-800 focus:bg-white focus:border-brand focus:outline-none"
-                  />
-                  <div className="flex justify-end">
-                    <Button
-                      variant="primary"
-                      type="submit"
-                      icon={Send}
-                      loading={submittingComment || sendingAnswer}
-                      disabled={submittingComment || sendingAnswer || !commentText.trim()}
-                    >
-                      <span>{questionId || parseOwnerReceipt(commentText)?'提交此问题的答复':'提交沟通留档'}</span>
-                    </Button>
-                  </div>
-                </form>
-              </div>
-            )}
+            <WorkOrderConversation
+              key={selectedOrder.id}
+              orderId={selectedOrder.id}
+              active={lowerTab === 'comments'}
+              conversation={ws}
+              pendingQuestions={pendingQuestions}
+              onDecisionChange={() => {
+                setDecisionTick(n => n + 1);
+                void loadData();
+              }}
+            />
 
             {!standalone && lowerTab === 'prd' && (
               <div>

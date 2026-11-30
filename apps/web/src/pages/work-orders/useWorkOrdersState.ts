@@ -98,7 +98,6 @@ export function useWorkOrdersState({
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [commentAuthor, setCommentAuthor] = useState(currentUserName || '产品经理');
-  const [submittingComment, setSubmittingComment] = useState(false);
 
   // Dynamic AI Handoff Brief (copy + preview modal)
   const [briefBusy, setBriefBusy] = useState(false);
@@ -426,7 +425,7 @@ export function useWorkOrdersState({
     setLoadingPrd, convertingAnnotations, setConvertingAnnotations, reworkModalOpen, setReworkModalOpen, reworkNote, setReworkNote,
     reworkBusy, setReworkBusy, acceptBusy, setAcceptBusy, statusBusy, setStatusBusy, deletingOrder,
     setDeletingOrder, comments, setComments, loadingComments, setLoadingComments, commentText,
-    setCommentText, commentAuthor, setCommentAuthor, submittingComment, setSubmittingComment,
+    setCommentText, commentAuthor, setCommentAuthor,
     signedInName: currentUserName ?? null,
     briefBusy, setBriefBusy, briefCopied, setBriefCopied, briefPreviewOpen, setBriefPreviewOpen,
     briefPreviewMode, setBriefPreviewMode, briefData, setBriefData, stageActionBusy,
