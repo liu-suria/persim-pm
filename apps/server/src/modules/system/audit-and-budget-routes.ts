@@ -4,6 +4,8 @@ import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { routedPath } from '../isolation/route-policy.js';
+import { getJsonSystemSetting, setJsonSystemSetting } from '../../utils/system-settings.js';
+import { buildCsvDocument, clampInt, resolveActiveProject } from '../../utils/primitives.js';
 
 export interface AiModelPricing {
   inputUsdPer1M: number;
@@ -29,24 +31,16 @@ const DEFAULT_BUDGET_CONFIG: AiBudgetConfig = {
 };
 
 export function readAiBudgetConfig(db: DatabaseSync): AiBudgetConfig {
-  const row = db.prepare('SELECT value FROM system_settings WHERE key = ?').get(BUDGET_SETTING_KEY) as
-    | { value: string }
-    | undefined;
-  if (!row) return { ...DEFAULT_BUDGET_CONFIG };
-  try {
-    const parsed = JSON.parse(row.value) as Partial<AiBudgetConfig>;
-    return {
-      monthlyBudgetUsd: Math.max(0, Number(parsed.monthlyBudgetUsd ?? 50)),
-      warnThresholdPct: Math.max(10, Math.min(100, Number(parsed.warnThresholdPct ?? 80))),
-      autoDegradeModelId: typeof parsed.autoDegradeModelId === 'string' ? parsed.autoDegradeModelId.trim() : '',
-      pricingPer1MTokens:
-        parsed.pricingPer1MTokens && typeof parsed.pricingPer1MTokens === 'object'
-          ? parsed.pricingPer1MTokens
-          : DEFAULT_BUDGET_CONFIG.pricingPer1MTokens
-    };
-  } catch {
-    return { ...DEFAULT_BUDGET_CONFIG };
-  }
+  const parsed = getJsonSystemSetting<Partial<AiBudgetConfig>>(db, BUDGET_SETTING_KEY, {});
+  return {
+    monthlyBudgetUsd: Math.max(0, Number(parsed.monthlyBudgetUsd ?? 50)),
+    warnThresholdPct: clampInt(parsed.warnThresholdPct, 10, 100, 80),
+    autoDegradeModelId: typeof parsed.autoDegradeModelId === 'string' ? parsed.autoDegradeModelId.trim() : '',
+    pricingPer1MTokens:
+      parsed.pricingPer1MTokens && typeof parsed.pricingPer1MTokens === 'object'
+        ? parsed.pricingPer1MTokens
+        : DEFAULT_BUDGET_CONFIG.pricingPer1MTokens
+  };
 }
 
 export function computeMonthlyAiSpend(db: DatabaseSync, config: AiBudgetConfig) {
@@ -101,12 +95,6 @@ export function computeMonthlyAiSpend(db: DatabaseSync, config: AiBudgetConfig) 
     shouldDegrade: status === 'exceeded' && Boolean(config.autoDegradeModelId),
     byModel
   };
-}
-
-function csvCell(val: unknown): string {
-  const s = String(val ?? '');
-  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -167,9 +155,7 @@ export async function registerAuditArchiveAndBudgetRoutes(app: FastifyInstance):
   app.post<{ Params: { id: string }; Body: { archived?: boolean } }>(
     '/api/projects/:id/archive-readonly',
     async (request, reply) => {
-      const project = app.db
-        .prepare('SELECT id, name, status FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-        .get(request.params.id, request.params.id) as { id: string; name: string; status: string } | undefined;
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
 
       const nextStatus = request.body?.archived === false ? 'active' : 'archived';
@@ -244,13 +230,12 @@ export async function registerAuditArchiveAndBudgetRoutes(app: FastifyInstance):
     }>;
 
     if (q.format === 'csv') {
-      const header = ['created_at', 'actor', 'project_id', 'action', 'entity_type', 'entity_id', 'payload_json'].join(',');
-      const body = rows.map(r =>
-        [r.created_at, r.actor, r.project_id ?? '', r.action, r.entity_type, r.entity_id, r.payload_json].map(csvCell).join(',')
-      );
       reply.header('Content-Type', 'text/csv; charset=utf-8');
       reply.header('Content-Disposition', 'attachment; filename="persim-audit-logs.csv"');
-      return `${header}\n${body.join('\n')}`;
+      return buildCsvDocument(
+        ['created_at', 'actor', 'project_id', 'action', 'entity_type', 'entity_id', 'payload_json'],
+        rows.map(r => [r.created_at, r.actor, r.project_id ?? '', r.action, r.entity_type, r.entity_id, r.payload_json])
+      );
     }
 
     return { items: rows, count: rows.length };
@@ -282,12 +267,7 @@ export async function registerAuditArchiveAndBudgetRoutes(app: FastifyInstance):
           ? request.body.pricingPer1MTokens
           : cur.pricingPer1MTokens
     };
-    app.db
-      .prepare(
-        `INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-      )
-      .run(BUDGET_SETTING_KEY, JSON.stringify(next), nowIso());
+    setJsonSystemSetting(app.db, BUDGET_SETTING_KEY, next);
     logAudit(app.db, {
       projectId: null,
       actor: workbenchActor(request),

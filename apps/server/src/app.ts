@@ -1,13 +1,7 @@
-import { retireAuthOffCredentials } from './modules/project-config/dev-token-routes.js';
 import { workbenchVersion } from './version.js';
 import { resolveTrustProxySetting } from './utils/request-origin.js';
 import { registerObservability, resolveRequestId } from './modules/observability/index.js';
 import { registerRateLimiting } from './utils/rate-limiter.js';
-import { registerSessionManagementRoutes } from './modules/auth/sessions-routes.js';
-import { registerPortableProjectRoutes } from './modules/projects/portable-bundle.js';
-import { registerWebhooksAndUpdateRoutes } from './modules/system/webhooks-and-updates.js';
-import { registerWorkbenchUserRoutes } from './modules/auth/users-routes.js';
-import { registerWorkbenchStandardsRoutes } from './modules/workbench-standards/routes.js';
 import { resolveRequireAuthDefault } from './utils/startup-checks.js';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -25,42 +19,12 @@ import {
 import { verifyPersimDatabaseBeforeWrite } from './db/v1-extensions.js';
 import { initSchema } from './db/schema.js';
 import { seedDemoIfEmpty } from './db/seed.js';
-import { registerAnnotationRoutes } from './modules/annotations/routes.js';
-import { registerAnnotationClusterRoutes } from './modules/annotations/cluster-routes.js';
-import { registerDocImportRoutes } from './modules/requirements/doc-import-routes.js';
-import { registerDigestRoutes } from './modules/system/digest-routes.js';
-import { registerAuditArchiveAndBudgetRoutes } from './modules/system/audit-and-budget-routes.js';
-import { registerAiGovernanceRoutes } from './modules/ai-governance/routes.js';
-import { registerBuiltinAiRoutes } from './modules/builtin-ai/routes.js';
-import { registerAuthRoutes } from './modules/auth/routes.js';
-import { registerDevGatewayRoutes } from './modules/dev-collab/dev-gateway.js';
-import { registerDevCollabRoutes } from './modules/dev-collab/routes.js';
-import {
-  type DomainProvisioningDeps,
-  registerDomainProvisioningRoutes
-} from './modules/domain-provisioning/routes.js';
+import type { DomainProvisioningDeps } from './modules/domain-provisioning/routes.js';
 import { legacyContentPath, verifiedLegacyContent } from './utils/legacy-content.js';
 import { recoverPageFileWrites } from './modules/drafts/page-files.js';
-import { registerDraftRoutes } from './modules/drafts/routes.js';
-import { registerFaviconRoutes } from './modules/favicon/routes.js';
 import { registerPrototypeRuntime, tokenOnlyApi } from './modules/isolation/prototype-runtime.js';
 import { routedPath } from './modules/isolation/route-policy.js';
 import { registerHostIsolationGuard } from './modules/isolation/host-guard.js';
-import { registerKnowledgeRoutes } from './modules/knowledge/routes.js';
-import { registerMcpRoutes } from './modules/mcp/routes.js';
-import { registerProductMcpServer } from './modules/mcp/server.js';
-import { registerDevicePairingRoutes } from './modules/mcp/device-pairing.js';
-import { registerNotificationRoutes } from './modules/notifications/routes.js';
-import { registerOpsRoutes } from './modules/ops/routes.js';
-import { registerPageGraphRoutes } from './modules/page-graph/routes.js';
-import { registerProjectConfigRoutes } from './modules/project-config/routes.js';
-import { registerProjectRoutes } from './modules/projects/routes.js';
-import { registerPromptRoutes } from './modules/prompts/routes.js';
-import { registerPrototypeTemplateRoutes } from './modules/templates/routes.js';
-import { registerUiLibraryRoutes } from './modules/ui-library/routes.js';
-import { registerRequirementRoutes } from './modules/requirements/routes.js';
-import { registerQaCasesRoutes } from './modules/requirements/qa-cases-routes.js';
-import { registerCommandSearchRoutes } from './modules/search/command-search.js';
 import {
   activeReviewSnapshot,
   snapshotFile,
@@ -68,18 +32,7 @@ import {
   snapshotRows
 } from './modules/review/snapshot-content.js';
 import { isPageFolderPath, mayReadLivePageFile, resolveReviewActor } from './modules/review/auth.js';
-import { registerReviewRoutes } from './modules/review/routes.js';
-import { registerVersionRoutes } from './modules/versions/routes.js';
-import { registerAsyncJobRoutes } from './modules/jobs/service.js';
-import { registerEndpointConsistencyRoutes } from './modules/endpoints/consistency-routes.js';
-import { registerSkillsCatalogRoutes } from './modules/skills/routes.js';
-import { registerAutopilotRoutes } from './modules/skills/autopilot.js';
-import { registerManualRoutes } from './modules/manuals/routes.js';
-import { registerLifecycleRoutes } from './modules/lifecycle/routes.js';
-import { registerSearchRoutes } from './modules/search/routes.js';
-import { registerSystemRoutes } from './modules/system/routes.js';
-import { registerTodoRoutes } from './modules/todos/routes.js';
-import { registerWorkOrderRoutes } from './modules/work-orders/routes.js';
+import { registerCoreDomainModules, registerIntegrationDomainModules } from './modules/registry.js';
 import { isReviewAssetPath, resolveAssetsRootDir } from './utils/assets-root.js';
 
 declare module 'fastify' {
@@ -240,44 +193,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
     };
   });
 
-  await registerAuthRoutes(app, { requireAuth });
-  if (requireAuth) retireAuthOffCredentials(app.db);
-  await registerWorkbenchUserRoutes(app);
-  await registerWorkbenchStandardsRoutes(app);
-  await registerSystemRoutes(app, { dbPath });
-  await registerSessionManagementRoutes(app);
-  await registerPortableProjectRoutes(app);
-  await registerWebhooksAndUpdateRoutes(app);
-  await registerDigestRoutes(app);
-  await registerAuditArchiveAndBudgetRoutes(app);
-  await registerNotificationRoutes(app);
-  await registerOpsRoutes(app, { dbPath });
-  await registerFaviconRoutes(app);
-  await registerProjectRoutes(app);
-  await registerDomainProvisioningRoutes(app, { provisionDeps: domainProvisioningDeps });
-  await registerProjectConfigRoutes(app);
-  await registerKnowledgeRoutes(app);
-  await registerPromptRoutes(app);
-  await registerPrototypeTemplateRoutes(app);
-  await registerUiLibraryRoutes(app);
-  await registerRequirementRoutes(app, { dbPath });
-  await registerDocImportRoutes(app);
-  await registerPageGraphRoutes(app, requireAuth, assetsRootDir);
-  await registerDraftRoutes(app, { dbPath });
-  await registerSearchRoutes(app);
-  await registerTodoRoutes(app);
-  await registerWorkOrderRoutes(app, { dbPath });
-  await registerAiGovernanceRoutes(app, { dbPath });
-  await registerAnnotationRoutes(app);
-  await registerAnnotationClusterRoutes(app);
-  await registerReviewRoutes(app, { dbPath, requireAuth });
-  await registerVersionRoutes(app);
-  registerAsyncJobRoutes(app);
-  await registerEndpointConsistencyRoutes(app);
-  await registerSkillsCatalogRoutes(app);
-  await registerAutopilotRoutes(app);
-  await registerManualRoutes(app);
-  await registerLifecycleRoutes(app);
+  const registryDeps = { dbPath, requireAuth, assetsRootDir, domainProvisioningDeps };
+  await registerCoreDomainModules(app, registryDeps);
 
   // Serve deduplicated static project assets (CSS/JS/images referenced by prototypes)
   const ASSET_MIME: Record<string, string> = {
@@ -397,14 +314,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
         .send(bytes);
     }
   );
-  await registerDevCollabRoutes(app);
-  await registerDevGatewayRoutes(app);
-  await registerBuiltinAiRoutes(app, { assetsRootDir });
-  await registerQaCasesRoutes(app);
-  await registerCommandSearchRoutes(app);
-  await registerMcpRoutes(app);
-  await registerProductMcpServer(app, { dbPath });
-  await registerDevicePairingRoutes(app);
+  await registerIntegrationDomainModules(app, registryDeps);
 
   if (staticDir && existsSync(staticDir)) {
     const resolvedStatic = resolve(staticDir);

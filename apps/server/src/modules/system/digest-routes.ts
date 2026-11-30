@@ -4,6 +4,8 @@ import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { dispatchOutboundWebhookEvent } from './webhooks-and-updates.js';
+import { getJsonSystemSetting, setJsonSystemSetting } from '../../utils/system-settings.js';
+import { clampInt } from '../../utils/primitives.js';
 
 export interface ProjectHealthDigestConfig {
   enabled: boolean;
@@ -24,29 +26,18 @@ const DEFAULT_CONFIG: ProjectHealthDigestConfig = {
 };
 
 export function readDigestConfig(db: DatabaseSync): ProjectHealthDigestConfig {
-  const row = db.prepare('SELECT value FROM system_settings WHERE key = ?').get(SETTING_KEY) as
-    | { value: string }
-    | undefined;
-  if (!row) return { ...DEFAULT_CONFIG };
-  try {
-    const parsed = JSON.parse(row.value) as Partial<ProjectHealthDigestConfig>;
-    return {
-      enabled: Boolean(parsed.enabled),
-      frequency: parsed.frequency === 'weekly' ? 'weekly' : 'daily',
-      staleDays: Math.max(1, Math.min(90, Number(parsed.staleDays) || 7)),
-      dispatchWebhooks: parsed.dispatchWebhooks !== false,
-      lastRunAt: typeof parsed.lastRunAt === 'string' ? parsed.lastRunAt : null
-    };
-  } catch {
-    return { ...DEFAULT_CONFIG };
-  }
+  const parsed = getJsonSystemSetting<Partial<ProjectHealthDigestConfig>>(db, SETTING_KEY, {});
+  return {
+    enabled: Boolean(parsed.enabled),
+    frequency: parsed.frequency === 'weekly' ? 'weekly' : 'daily',
+    staleDays: clampInt(parsed.staleDays, 1, 90, 7),
+    dispatchWebhooks: parsed.dispatchWebhooks !== false,
+    lastRunAt: typeof parsed.lastRunAt === 'string' ? parsed.lastRunAt : null
+  };
 }
 
 export function writeDigestConfig(db: DatabaseSync, config: ProjectHealthDigestConfig): void {
-  db.prepare(
-    `INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-  ).run(SETTING_KEY, JSON.stringify(config), nowIso());
+  setJsonSystemSetting(db, SETTING_KEY, config);
 }
 
 export function buildProjectHealthDigest(db: DatabaseSync, staleDays: number) {
