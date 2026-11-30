@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -126,6 +126,50 @@ describe('v2.15 UI template library', () => {
     assert.deepEqual(v3.components, v1.components);
     const detail = await ok('GET', lib);
     assert.deepEqual(detail.versions.map((v: { version: number }) => v.version), [3, 2, 1]);
+  });
+
+  it('exports the persisted snapshot across database branches, rollback and an in-place restore', async () => {
+    await importDoc(lib + '/import', { document: sampleDoc(), applyTokens: true });
+    const forkPath = join(dir, 'fork.sqlite');
+    app.db.prepare('VACUUM INTO ?').run(forkPath);
+    const fork = await createApp({ dbPath: forkPath, requireAuth: false, seedDemo: false });
+    try {
+      const forkCall = async (method: HTTPMethods, path: string, payload?: Body) => {
+        const res = await fork.inject({ method, url: lib + path, payload });
+        assert.ok(res.statusCode < 300, res.body);
+        return res.json();
+      };
+      // Both branches publish v1 of the same library. Only its exported colours differ,
+      // so the publication content_hash also matches.
+      const document = sampleDoc({ tokens: { primary: '#001122' } });
+      const dry = await forkCall('POST', '/import', { document, applyTokens: true, dryRun: true });
+      await forkCall('POST', '/import', { document, applyTokens: true, dryRun: false, draftToken: dry.report.draftToken });
+      await forkCall('POST', '/publish', { expectedDraftToken: (await forkCall('GET', '')).draftToken });
+      await ok('POST', lib + '/publish', { expectedDraftToken: (await ok('GET', lib)).draftToken });
+      const row = 'SELECT library_id, content_hash FROM ui_library_versions WHERE version=1';
+      assert.deepEqual(app.db.prepare(row).get(), fork.db.prepare(row).get());
+      const exportUrl = lib + '/export?version=1';
+      assert.equal((await ok('GET', exportUrl)).tokens.primary, '#e60012');
+      assert.equal((await forkCall('GET', '/export?version=1')).tokens.primary, '#001122');
+
+      app.db.exec('BEGIN');
+      try {
+        app.db.exec("UPDATE ui_library_versions SET snapshot_json=json_set(snapshot_json,'$.tokens.primary','#334455') WHERE version=1");
+        assert.equal((await ok('GET', exportUrl)).tokens.primary, '#334455');
+      } finally {
+        app.db.exec('ROLLBACK');
+      }
+      assert.equal((await ok('GET', exportUrl)).tokens.primary, '#e60012');
+
+      writeFileSync(join(dir, '.persim-secret'), 'isolated-ui-library-test-signing-key', { mode: 0o600 });
+      const backup = await fork.inject({ url: '/api/system/full-backup-download' });
+      assert.equal(backup.statusCode, 200);
+      await ok('POST', '/api/system/database-restore', { sqliteBase64: backup.rawPayload.toString('base64') });
+      admin = await login('/api/auth/login', 'admin');
+      assert.equal((await ok('GET', exportUrl)).tokens.primary, '#001122');
+    } finally {
+      await fork.close();
+    }
   });
 
   it('imports with dry-run, merge and replace; export → import round-trips', async () => {

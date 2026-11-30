@@ -330,7 +330,10 @@ export function contentHash(doc: UiLibraryDocument): string {
 
 // ── Published snapshot cache (read on every prototype render / lint) ─────────
 
-const snapshotCache = new Map<string, { version: number; doc: UiLibraryDocument }>();
+// Restores replay rows on the existing SQLite connection and may reuse every version identifier.
+// Compare the stored JSON, including published tokens omitted from the publication content hash.
+// Keep only the last parsed document per live connection to bound retained large documents.
+const snapshotCache = new WeakMap<DatabaseSync, { json: string; doc: UiLibraryDocument }>();
 
 export interface PublishedLibrary {
   library: UiLibraryRecord;
@@ -347,17 +350,15 @@ export function getPublishedSnapshot(db: DatabaseSync, endpointId: string, versi
   }
   if (!library || library.publishedVersion < 1) return null;
   const wanted = version ?? library.publishedVersion;
-  const key = `${library.id}:${wanted}`;
-  const cached = snapshotCache.get(key);
-  if (cached) return { library, version: wanted, doc: cached.doc };
   const row = db
     .prepare('SELECT snapshot_json FROM ui_library_versions WHERE library_id = ? AND version = ?')
     .get(library.id, wanted) as { snapshot_json: string } | undefined;
   if (!row) return null;
-  const doc = parseJson<UiLibraryDocument | null>(row.snapshot_json, null as unknown as UiLibraryDocument);
+  const cached = snapshotCache.get(db);
+  if (cached?.json === row.snapshot_json) return { library, version: wanted, doc: cached.doc };
+  const doc = parseJson<UiLibraryDocument | null>(row.snapshot_json, null);
   if (!doc) return null;
-  if (snapshotCache.size > 200) snapshotCache.clear();
-  snapshotCache.set(key, { version: wanted, doc });
+  snapshotCache.set(db, { json: row.snapshot_json, doc });
   return { library, version: wanted, doc };
 }
 
