@@ -1,5 +1,4 @@
 import type {
-  PageFlowRule,
   RequirementItem,
   RequirementStatus,
   ProjectTrashResponse,
@@ -134,9 +133,9 @@ export const requirementsPagesApi = {
     return pages;
   },
 
-  async listPages(requirementId: string): Promise<PageItemWithMeta[]> {
+  async listPages(requirementId: string, signal?: AbortSignal): Promise<PageItemWithMeta[]> {
     const data = await requestJson<PagesListResponse>(
-      `/api/requirements/${encodeURIComponent(requirementId)}/pages`
+      `/api/requirements/${encodeURIComponent(requirementId)}/pages`, { signal }
     );
     return data.pages;
   },
@@ -216,29 +215,6 @@ export const requirementsPagesApi = {
     if (opts?.requirementId) qs.set('requirementId', opts.requirementId);
     return requestJson<PageGraphResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/page-graph?${qs}`
-    );
-  },
-
-  async deletePageFlowRule(projectId: string, ruleId: string, displayed: ReadonlyArray<Pick<PageFlowRule, 'id' | 'parentRuleId' | 'updatedAt'>>) {
-    const children = new Map<string, string[]>();
-    for (const rule of displayed) {
-      if (!rule.parentRuleId) continue;
-      const siblings = children.get(rule.parentRuleId);
-      if (siblings) siblings.push(rule.id);
-      else children.set(rule.parentRuleId, [rule.id]);
-    }
-    const visited = new Set([ruleId]);
-    for (const id of visited) {
-      for (const child of children.get(id) ?? []) visited.add(child);
-    }
-    // Versions of every rule the reader saw (root + branches); the server refuses if any changed.
-    const expectedVersions = Object.fromEntries(
-      [...visited].map(id => [id, displayed.find(r => r.id === id)?.updatedAt ?? ''])
-    );
-    visited.delete(ruleId);
-    return requestJson<{ affectedRuleIds: string[] }>(
-      `/api/projects/${encodeURIComponent(projectId)}/flow-rules/${encodeURIComponent(ruleId)}`,
-      { method: 'DELETE', body: JSON.stringify({ expectedDescendantIds: [...visited], expectedVersions }) }
     );
   },
 

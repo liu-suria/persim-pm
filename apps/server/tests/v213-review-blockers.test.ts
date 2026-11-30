@@ -308,32 +308,24 @@ describe('v2.13 authenticated review and handoff', () => {
     assert.deepEqual(app.db.prepare('SELECT id FROM page_links').all().map(l => l.id), [manual]);
   });
 
-  it('S4 drops all cascade IDs from the review client and reloads the surviving graph', async t => {
-    const { deleteReviewFlowRule } = await import('../../web/src/review-site/FlowRulesSection.js');
+  it('S4 deletes the exact confirmed subtree and exposes the surviving review graph', async () => {
     const parent = await createRule({ targetPageId: target });
-    await createRule({ parentRuleId: parent.id, targetPageId: target });
+    const child = await createRule({ parentRuleId: parent.id, targetPageId: target });
+    const grandchild = await createRule({ parentRuleId: child.id, targetPageId: target });
     const keep = await createRule({ targetPageId: page });
-    const before = await ok('GET', root+'/review-data');
     const pm = await member('pm', false);
-    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-      assert.equal(init.method, 'DELETE');
-      assert.equal(init.credentials, 'include');
-      const res = await request('DELETE', url, JSON.parse(String(init.body)), pm, host);
-      return new Response(res.body, { status: res.statusCode });
-    });
-    const next = await deleteReviewFlowRule(project, parent.id, before.flowRules);
-    assert.deepEqual(next.map(r => r.id), [keep.id]);
-    const { refreshReviewFlowRules } = await import('../../web/src/review-site/app/ReviewStageContent.js');
-    let after = before;
-    await refreshReviewFlowRules({
-      project: before.project, member: null, guest: null, isInternalPreview: false,
-      setReviewData: (update) => { after = typeof update === 'function' ? update(after) : update; },
-      fetchReviewData: async () => {
-        assert.deepEqual(after.flowRules, next);
-        after = await ok('GET', root+'/review-data');
-      }
-    }, next);
-    assert.deepEqual(after.flowRules, next);
+    const read = await request('GET', rules, undefined, pm, host);
+    assert.equal(read.statusCode, 200, read.body);
+    const displayed: Array<{ id: string; updatedAt: string }> = read.json().rules;
+    const subtree = [parent.id, child.id, grandchild.id];
+    const removed = await request('DELETE', rules+'/'+parent.id, {
+      expectedDescendantIds: [child.id, grandchild.id],
+      expectedVersions: Object.fromEntries(displayed.filter(r => subtree.includes(r.id)).map(r => [r.id, r.updatedAt])),
+    }, pm, host);
+    assert.equal(removed.statusCode, 200, removed.body);
+    assert.deepEqual(removed.json().affectedRuleIds.sort(), subtree.sort());
+    const after = await ok('GET', root+'/review-data');
+    assert.deepEqual(after.flowRules.map((r: { id: string }) => r.id), [keep.id]);
     assert.deepEqual(after.pageLinks.map((l: { targetPageId: string }) => l.targetPageId), [page]);
   });
 

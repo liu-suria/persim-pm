@@ -6,9 +6,6 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
   const {
     projectId,
     page,
-    requirement,
-    endpoint,
-    viewMode,
     allPages,
     flowRules,
     pageNotifications,
@@ -27,10 +24,6 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
     mobileFitZoom,
     mobileRailsVisible,
     skipOuterPhoneBezel,
-    matchingRequirementFlows,
-    activeFlowId,
-    setActiveFlowId,
-    setMobileDisplay,
     pinnedAnnotations,
     highlightedAnnotationId,
     setHighlightedAnnotationId,
@@ -99,20 +92,11 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
             projectId={projectId}
             pageId={page.id}
             page={page}
-            endpointId={endpoint?.id}
-            currentRequirementId={viewMode === 'pages' ? null : requirement?.id}
-            currentRequirementCode={viewMode === 'pages' ? null : requirement?.code}
             activeEntryCode={displayCode}
             allPages={allPages}
             flowRules={flowRules}
             initialNotifications={pageNotifications?.filter(n => n.pageId === page.id)}
             onNotificationsChanged={onPageNotificationsChanged}
-            matchingFlows={matchingRequirementFlows}
-            activeFlowId={activeFlowId}
-            onOpenFlowStoryboard={flowId => {
-              setActiveFlowId(flowId);
-              setMobileDisplay('storyboard');
-            }}
             pinnedAnnotations={pinnedAnnotations}
             highlightedAnnotationId={highlightedAnnotationId}
             onHoverAnnotation={setHighlightedAnnotationId}

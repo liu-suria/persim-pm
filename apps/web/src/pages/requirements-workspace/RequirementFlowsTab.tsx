@@ -71,35 +71,24 @@ export function RequirementFlowsTab({
   const [blueprint, setBlueprint] = useState('');
   const [source, setSource] = useState('');
   const [specTarget, setSpecTarget] = useState<PageSpecTarget | null>(null);
+  const specRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => specRequest.current?.abort(), []);
+
   const openPageSpec = async (pageId: string) => {
-    const opt = data?.pages.find((p) => p.id === pageId);
-    const reqId = opt?.requirementId || requirementId;
+    specRequest.current?.abort();
+    const controller = new AbortController();
+    specRequest.current = controller;
+    setActionError('');
     try {
-      const list = await api.listPages(reqId);
-      const full = list.find((p) => p.id === pageId);
-      if (full) {
-        setSpecTarget({
-          id: full.id,
-          code: full.code,
-          title: full.title,
-          endpointId: full.endpointId,
-          changeRole: full.changeRole,
-          changeNote: full.changeNote,
-          changeItems: full.changeItems,
-          specMd: full.specMd,
-        });
-        return;
+      const owner = data?.pages.find(p => p.id === pageId)?.requirementId ?? requirementId;
+      const pages = await api.listPages(owner, controller.signal);
+      const page = pages.find(p => p.id === pageId);
+      if (!page) throw new Error('页面已移除或当前无权读取。');
+      if (!controller.signal.aborted) setSpecTarget(page);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setActionError(error instanceof Error ? error.message : '页面规格读取失败，请重试');
       }
-    } catch {
-      // fallback to basic metadata
-    }
-    if (opt) {
-      setSpecTarget({
-        id: opt.id,
-        code: opt.code,
-        title: opt.title,
-        endpointId: opt.endpointId,
-      });
     }
   };
   const [editorDirty, setEditorDirty] = useState(false);

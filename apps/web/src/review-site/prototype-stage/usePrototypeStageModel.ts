@@ -10,7 +10,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { normalizePageEntries } from '../page-entry-alignment';
-import { parseSpecSections } from '../MobilePageSpecPanel';
+import { parseSpecSections } from '../../lib/page-spec-sections';
 import type { StoryboardItem } from '../MobileStoryboardView';
 import { isMobileEndpointKind, useReviewStatusConfig } from '../statusConfig';
 import type {
@@ -27,7 +27,6 @@ import type {
 } from '../types';
 import { detectHeroVariants, STYLE_PICK_CATEGORY } from '../hero-variants/heroVariants';
 import { useInnerPhoneShell } from './useInnerPhoneShell';
-import { usePageLineage } from './usePageLineage';
 import { useFlowStageState } from './useFlowStageState';
 
 /**
@@ -50,7 +49,6 @@ export interface PrototypeStageProps {
   flowRules?: PageFlowRule[];
   requirementFlows?: ReviewRequirementFlow[];
   preferredFlowId?: string;
-  onFlowRulesChanged?: (next: PageFlowRule[]) => void;
   pageNotifications?: PageNotificationRule[];
   onPageNotificationsChanged?: (pageId: string, next: PageNotificationRule[]) => void;
   viewMode?: 'requirements' | 'pages' | 'version' | 'home';
@@ -95,7 +93,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   flowRules = [],
   requirementFlows = [],
   preferredFlowId,
-  onFlowRulesChanged,
   pageNotifications,
   onPageNotificationsChanged,
   viewMode = 'requirements',
@@ -182,7 +179,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
       // ignore URL update errors
     }
   }, []);
-  const lineage = usePageLineage(page.id, isMobile);
 
   const breadcrumbSegments = useMemo(() => {
     const raw = (page.menuPath ?? '')
@@ -302,25 +298,11 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   const [mobileFitZoom, setMobileFitZoom] = useState<number>(0.82);
   const mobileRailsVisible = true;
   const [desktopSpecDrawerOpen, setDesktopSpecDrawerOpen] = useState<boolean>(false);
-  const [flowScopeMode, setFlowScopeMode] = useState<'requirement' | 'global'>(
-    viewMode === 'pages' ? 'global' : 'requirement'
-  );
-
   useEffect(() => {
-    setFlowScopeMode(viewMode === 'pages' ? 'global' : 'requirement');
     if (viewMode === 'pages' && matchingRequirementFlows.length === 0) {
       setMobileDisplay('single');
     }
   }, [viewMode, matchingRequirementFlows.length]);
-
-  const contextRefPageIds = useMemo(() => {
-    const s = new Set<string>();
-    if (!requirement) return s;
-    for (const r of requirementPageRefs) {
-      if (r.requirementId === requirement.id) s.add(r.pageId);
-    }
-    return s;
-  }, [requirement, requirementPageRefs]);
 
   const specCopyCount = useMemo(
     () => parseSpecSections(page.specMd ?? '').copyItems.length,
@@ -778,7 +760,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     allPages,
     pageLinks,
     flowRules,
-    onFlowRulesChanged,
     pageNotifications,
     onPageNotificationsChanged,
     viewMode,
@@ -811,7 +792,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     innerPhoneShellCount,
     versionModalOpen,
     setVersionModalOpen,
-    lineage,
     breadcrumbSegments,
     activeEntryFile,
     setActiveEntryFile,
@@ -846,9 +826,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     mobileRailsVisible,
     desktopSpecDrawerOpen,
     setDesktopSpecDrawerOpen,
-    flowScopeMode,
-    setFlowScopeMode,
-    contextRefPageIds,
     specCopyCount,
     syncEntryParamInUrl,
     navStripRef,

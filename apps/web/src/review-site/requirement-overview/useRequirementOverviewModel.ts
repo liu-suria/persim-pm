@@ -1,7 +1,7 @@
 import { copyText } from '../../lib/clipboard';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { parseSpecSections } from '../MobilePageSpecPanel';
+import { parseSpecSections } from '../../lib/page-spec-sections';
 import { useReviewStatusConfig } from '../statusConfig';
 import type {
   MainSelection,

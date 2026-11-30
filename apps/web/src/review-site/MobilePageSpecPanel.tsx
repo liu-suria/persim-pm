@@ -27,58 +27,15 @@ import {
   stripDuplicateLogicHeading,
   type DiffNoteItem,
 } from '../lib/page-spec-sections';
-import type { ReviewAnnotation, ReviewPage, ReviewRequirementFlow } from './types';
-
-export { parseSpecSections };
-
-export interface UpstreamJumpItem {
-  linkId?: string;
-  sourcePageId?: string;
-  sourceCode?: string;
-  sourceTitle?: string;
-  sourceEndpointId?: string | null;
-  sourceEndpointName?: string | null;
-  sourceRequirementId?: string;
-  sourceRequirementCode?: string;
-  triggerLabel?: string;
-  linkType?: string;
-  requirementId?: string | null;
-}
-
-export interface DownstreamJumpItem {
-  linkId?: string;
-  targetPageId?: string | null;
-  targetCode?: string;
-  targetTitle?: string;
-  targetEndpointId?: string | null;
-  targetEndpointName?: string | null;
-  targetRequirementId?: string;
-  targetRequirementCode?: string;
-  triggerLabel?: string;
-  linkType?: string;
-  requirementId?: string | null;
-  broken?: boolean;
-}
+import type { ReviewAnnotation, ReviewPage } from './types';
 
 export const MobilePageSpecPanel: React.FC<{
   projectId: string;
   pageId: string;
   page?: ReviewPage;
-  endpointId?: string | null;
-  currentRequirementId?: string | null;
-  currentRequirementCode?: string | null;
   activeEntryCode?: string;
   allPages?: ReviewPage[];
   flowRules?: PageFlowRule[];
-  onFlowRulesChanged?: (next: PageFlowRule[]) => void;
-  flowScopeMode?: 'requirement' | 'global';
-  onChangeFlowScopeMode?: (mode: 'requirement' | 'global') => void;
-  contextRefPageIds?: Set<string>;
-  upstream?: UpstreamJumpItem[];
-  downstream?: DownstreamJumpItem[];
-  matchingFlows?: ReviewRequirementFlow[];
-  activeFlowId?: string | null;
-  onOpenFlowStoryboard?: (flowId: string) => void;
   pinnedAnnotations?: ReviewAnnotation[];
   highlightedAnnotationId?: string | null;
   onHoverAnnotation?: (id: string | null) => void;

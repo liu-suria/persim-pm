@@ -1,6 +1,5 @@
 import { DEFAULT_FILTERS } from './useReviewSiteModel';
 import { ReadError } from '../../components/ui/ReadError';
-import { reviewCacheKey, removeReviewCache } from '../reviewCache';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { openPrdReader } from '../prdLink';
@@ -22,16 +21,6 @@ function StageLoading({ text = '正在加载正式评审内容…' }: { text?: s
       <p className="text-sm font-medium">{text}</p>
     </div>
   );
-}
-
-export function refreshReviewFlowRules(
-  model: Pick<ReviewSiteModel, 'project' | 'member' | 'guest' | 'isInternalPreview' | 'setReviewData' | 'fetchReviewData'>,
-  nextRules: NonNullable<ReviewDataResponse['flowRules']>
-) {
-  model.setReviewData(prev => prev ? { ...prev, flowRules: nextRules } : prev);
-  const principal = model.member?.id || model.guest?.linkId || 'anon';
-  removeReviewCache(reviewCacheKey(model.project.id, `${principal}:${model.isInternalPreview ? 'live' : 'formal'}`));
-  return model.fetchReviewData();
 }
 
 export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
@@ -216,7 +205,6 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
             flowRules={reviewData?.flowRules ?? []}
             requirementFlows={reviewData?.requirementFlows ?? []}
             preferredFlowId={selection.type === 'page' ? selection.flowId : undefined}
-            onFlowRulesChanged={nextRules => void refreshReviewFlowRules(m, nextRules)}
             pageNotifications={reviewData?.pageNotifications}
             onPageNotificationsChanged={(pid, next) =>
               m.setReviewData(prev =>

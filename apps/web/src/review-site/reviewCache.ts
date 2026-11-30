@@ -79,7 +79,3 @@ export function writeReviewCache<T>(key: string, etag: string | null | undefined
     // ignore quota errors
   }
 }
-
-export function removeReviewCache(key: string): void {
-  removeKey(key);
-}

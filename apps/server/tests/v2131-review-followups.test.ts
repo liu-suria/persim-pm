@@ -395,7 +395,7 @@ describe('v2.13 review follow-ups (authenticated, in-memory)', () => {
     await ok('POST', root+'/snapshots/'+snapshot.id+'/activate');
   }
 
-  it('复审 1：删除前核对确认时的完整后代集合', async t => {
+  it('复审 1：删除前核对确认时的完整后代集合', async () => {
     const pm = await member('pm');
     const parent = await createRule({ targetPageId: target });
     const child = await createRule({ parentRuleId: parent.id, targetPageId: target });
@@ -405,20 +405,13 @@ describe('v2.13 review follow-ups (authenticated, in-memory)', () => {
     const added = await createRule({ parentRuleId: child.id, targetPageId: target });
     const displayed = (await request('GET', rules, undefined, pm, host)).json().rules;
     assert.deepEqual(displayed.map((r: { id: string }) => r.id).sort(), [parent.id, child.id, removed.id].sort());
-    const { api } = await import('../../web/src/lib/api.js');
-    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-      const payload = JSON.parse(String(init.body));
-      assert.deepEqual(payload.expectedDescendantIds.sort(), [child.id, removed.id].sort());
-      const res = await request('DELETE', url, payload, pm, host);
-      return new Response(res.body, { status: res.statusCode });
-    });
-    await assert.rejects(api.deletePageFlowRule(project, parent.id, displayed), /删除范围已变化/);
     const shown = Object.fromEntries(displayed.map((r: { id: string; updatedAt: string }) => [r.id, r.updatedAt]));
     const del = (expectedDescendantIds: unknown, versions: Record<string, string> = shown) =>
       request('DELETE', rules+'/'+parent.id, { expectedDescendantIds, expectedVersions: versions }, pm, host);
     const before = () => ['page_flow_rules', 'page_links'].map(table => app.db.prepare('SELECT * FROM '+table+' ORDER BY id').all());
     const original = before();
-    for (const expected of [[], [child.id, removed.id]]) {
+    const displayedDescendants = displayed.filter((r: { id: string }) => r.id !== parent.id).map((r: { id: string }) => r.id);
+    for (const expected of [[], displayedDescendants]) {
       const mismatch = await del(expected);
       assert.equal(mismatch.statusCode, 409, mismatch.body);
       assert.deepEqual(mismatch.json().actualDescendantIds, [child.id, added.id].sort());

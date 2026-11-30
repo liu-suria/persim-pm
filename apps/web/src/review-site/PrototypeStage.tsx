@@ -14,7 +14,7 @@ const HeroVariantCompareView = lazy(() =>
   import('./hero-variants/HeroVariantCompareView').then(mod => ({ default: mod.HeroVariantCompareView }))
 );
 
-// v2.7.13: the prototype stage is split into a model hook (entries, URL sync, zoom, lineage,
+// v2.7.13: the prototype stage is split into a model hook (entries, URL sync, zoom,
 // inner phone-frame probe) and section components for the toolbar rows and each canvas mode.
 export function PrototypeStage(props: PrototypeStageProps) {
   const m = usePrototypeStageModel(props);
