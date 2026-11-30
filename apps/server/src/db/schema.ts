@@ -282,6 +282,15 @@ export function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_assets_sha256 ON assets(sha256);
 
     -- 11. work_orders (AI collaboration work orders)
+    CREATE TABLE IF NOT EXISTS work_order_create_requests (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      actor_id TEXT NOT NULL,
+      request_id TEXT NOT NULL,
+      intent_hash TEXT NOT NULL,
+      work_order_id TEXT NOT NULL,
+      PRIMARY KEY(project_id, actor_id, request_id)
+    );
+
     CREATE TABLE IF NOT EXISTS work_orders (
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

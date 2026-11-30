@@ -1,10 +1,11 @@
 import { ObjectAudit } from '../system/ObjectAudit';
 import { MaterialReferences } from '../materials/MaterialReferences';
 import { ProposalWorkspaceDialog } from './ProposalWorkspaceDialog';
-import { useConfigAccess } from '../../components/workbench-access';
+import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
 import { CollaborationTimingsPanel } from './CollaborationTimingsPanel';
 import { WorkOrderAcceptanceScope } from './WorkOrderAcceptanceScope';
 import { CriterionReviewPanel } from './CriterionReviewPanel';
+import { CaptureLessonModal } from './WorkOrderModals';
 import { WorkOrderConversation } from './WorkOrderConversation';
 import { OwnerDecisionPanel } from './OwnerDecisionPanel';
 import type { OwnerDecision } from '@persim/shared';
@@ -102,7 +103,6 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
     openAnnotations,
     selectedOrderReqPages,
     openRescopeModal,
-    openLessonModal,
     handleChangeStatus,
     handleSubmitForReview,
     handleReopenWorkOrder,
@@ -116,8 +116,12 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
   const [pendingQuestions,setPendingQuestions]=useState<OwnerDecision[]>([]);
   const [decisionTick,setDecisionTick]=useState(0);
   useEffect(() => { setPendingQuestions([]); }, [selectedOrder?.id]);
+  const [lessonFor, setLessonFor] = useState<string | null>(null);
+  useEffect(() => { setLessonFor(null); }, [selectedOrder?.id]);
   const [moreOpen, setMoreOpen] = useState(false);
   const {config:canManageProposals}=useConfigAccess();
+  const readonly = useProjectReadonly();
+  const canChangeOrder = canManageProposals && !readonly;
   const [proposalsFor,setProposalsFor]=useState<string|null>(null);
   const [scopeEditorFor, setScopeEditorFor] = useState<string | null>(null);
   const [lowerTab, setLowerTab] = useState<'annotations' | 'comments' | 'prd'>('comments');
@@ -311,7 +315,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
               </Button>
             )}
 
-            <div ref={moreRef} className="relative">
+            {(canChangeOrder || selectedOrder.requirementId) && <div ref={moreRef} className="relative">
               <Button aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)} title="更多操作">
                 <MoreHorizontal className="w-3.5 h-3.5 text-stone-600" />
                 <span className="hidden md:inline">更多</span>
@@ -331,7 +335,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                       实时预览本需求
                     </a>
                   )}
-                  {canRescope && (
+                  {canChangeOrder && canRescope && (
                     <button
                       type="button"
                       onClick={() => {
@@ -344,18 +348,18 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                       范围调整
                     </button>
                   )}
-                  <button
+                  {canChangeOrder && <button
                     type="button"
                     onClick={() => {
                       setMoreOpen(false);
-                      openLessonModal();
+                      setLessonFor(selectedOrder.id);
                     }}
                     className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs text-stone-700 hover:bg-stone-50"
                   >
                     <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                     沉淀经验到方法库
-                  </button>
-                  {!isFinal && (
+                  </button>}
+                  {canChangeOrder && !isFinal && (
                     <label className="flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-stone-700">
                       <span>手动改状态</span>
                       <select
@@ -379,7 +383,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                       </select>
                     </label>
                   )}
-                  <div className="my-1 border-t border-stone-100" />
+                  {canChangeOrder && <><div className="my-1 border-t border-stone-100" />
                   <button
                     type="button"
                     disabled={deletingOrder}
@@ -391,10 +395,10 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                   >
                     <Trash2 className="w-3.5 h-3.5 shrink-0" />
                     删除此协作工单
-                  </button>
+                  </button></>}
                 </div>
               )}
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -436,6 +440,8 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
       {selectedOrder.status === 'accepted' && deliveryKind === 'research' && pipeline.deliveryReport?.decision === 'continue' &&
         <ResearchDecision key={selectedOrder.id + selectedOrder.updatedAt} projectId={project.id} orderId={selectedOrder.id} title={selectedOrder.title} />}
       {canManageProposals && <div className="px-4"><Button size="xs" onClick={()=>setProposalsFor(selectedOrder.id)}>需求确认竞稿记录</Button></div>}
+      {canChangeOrder && lessonFor === selectedOrder.id && <CaptureLessonModal key={selectedOrder.id} projectId={project.id}
+        orderId={selectedOrder.id} orderTitle={selectedOrder.title} onClose={() => setLessonFor(null)} />}
       {canManageProposals && proposalsFor===selectedOrder.id && <ProposalWorkspaceDialog key={'proposals-' + selectedOrder.id} orderId={selectedOrder.id}
         goal={selectedOrder.goal} returnToRequirement={Boolean(selectedOrder.requirementId && onOpenRequirementWorkspace)} editable={['open', 'in_progress', 'rework'].includes(selectedOrder.status)} onClose={()=>setProposalsFor(null)}
         onEnded={() => {

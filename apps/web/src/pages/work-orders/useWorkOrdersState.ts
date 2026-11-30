@@ -15,6 +15,7 @@ import type { DetailWorkspaceTab, WorkOrdersPageProps } from './types';
 export function useWorkOrdersState({
   project,
   initialWorkOrderId,
+  onSelectWorkOrder: setActiveDetailId,
   openCreateOnMount,
   createForRequirementId,
   createForPageId,
@@ -32,7 +33,7 @@ export function useWorkOrdersState({
   // List vs Detail View routing state
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<ListStatusFilter>('all');
-  const [activeDetailId, setActiveDetailId] = useState<string | null>(initialWorkOrderId ?? null);
+  const activeDetailId = initialWorkOrderId ?? null;
 
   // Detail workspace layout state
   const [detailTab, setDetailTab] = useState<DetailWorkspaceTab>('discussion');
@@ -42,27 +43,6 @@ export function useWorkOrdersState({
     Boolean(openCreateOnMount || createForRequirementId)
   );
   const [autoConfirmOnAccept, setAutoConfirmOnAccept] = useState(true);
-
-  useEffect(() => {
-    if (initialWorkOrderId) {
-      setActiveDetailId(initialWorkOrderId);
-    }
-  }, [initialWorkOrderId]);
-
-  // v2.7.14: keep the open detail in the URL (?wo=) so refresh / shared links reopen it.
-  useEffect(() => {
-    try {
-      const url = new URL(window.location.href);
-      if (activeDetailId) url.searchParams.set('wo', activeDetailId);
-      else url.searchParams.delete('wo');
-      const next = `${url.pathname}${url.search}${url.hash}`;
-      if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
-        window.history.replaceState(window.history.state, '', next);
-      }
-    } catch {
-      /* non-browser environment */
-    }
-  }, [activeDetailId]);
 
   useEffect(() => {
     if (openCreateOnMount || createForRequirementId) {
@@ -121,13 +101,6 @@ export function useWorkOrdersState({
   const [rescopeRevision, setRescopeRevision] = useState<string | null>(null);
   const [rescopePages, setRescopePages] = useState<Array<{ id: string; code: string; title: string }>>([]);
   const [rescopeBusy, setRescopeBusy] = useState(false);
-
-  // Capture Lesson modal
-  const [lessonModalOpen, setLessonModalOpen] = useState(false);
-  const [lessonTitle, setLessonTitle] = useState('');
-  const [lessonCategory, setLessonCategory] = useState('workflow');
-  const [lessonSummary, setLessonSummary] = useState('');
-  const [lessonBusy, setLessonBusy] = useState(false);
 
   const [loadStatus, setLoadStatus] = useState<'unloaded' | 'ready' | 'failed'>('unloaded');
   const requestId = useRef(0);
@@ -191,9 +164,7 @@ export function useWorkOrdersState({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (lessonModalOpen && !lessonBusy) {
-        setLessonModalOpen(false);
-      } else if (rescopeModalOpen && !rescopeBusy) {
+      if (rescopeModalOpen && !rescopeBusy) {
         setRescopeModalOpen(false);
       } else if (reworkModalOpen && !reworkBusy) {
         setReworkModalOpen(false);
@@ -206,8 +177,6 @@ export function useWorkOrdersState({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    lessonModalOpen,
-    lessonBusy,
     rescopeModalOpen,
     rescopeBusy,
     reworkModalOpen,
@@ -433,8 +402,7 @@ export function useWorkOrdersState({
     rescopeModalOpen, setRescopeModalOpen, rescopeTitle, setRescopeTitle, rescopeGoal, setRescopeGoal,
     rescopeKeepPageIds, setRescopeKeepPageIds, rescopeReason, setRescopeReason, rescopeBusy,
     rescopeRevision, setRescopeRevision, rescopePages, setRescopePages,
-    setRescopeBusy, lessonModalOpen, setLessonModalOpen, lessonTitle, setLessonTitle, lessonCategory,
-    setLessonCategory, lessonSummary, setLessonSummary, lessonBusy, setLessonBusy, loadData,
+    setRescopeBusy, loadData,
     selectedOrder, linkedRequirement, loadAnnotations, loadComments, filteredOrders, openAnnotations,
     awaitingReviewOrders, selectedOrderReqPages, toggleBatchSelect,
   };

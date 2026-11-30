@@ -1,8 +1,8 @@
+import { useConfigAccess, useProjectReadonly } from '../components/workbench-access';
 import { CreateWorkOrderModal } from './work-orders/CreateWorkOrderModal';
 import { WorkOrderBriefModal } from './work-orders/WorkOrderBriefModal';
 import { WorkOrderListView } from './work-orders/WorkOrderListView';
 import {
-  CaptureLessonModal,
   RescopeWorkOrderModal,
   ReworkWorkOrderModal,
 } from './work-orders/WorkOrderModals';
@@ -16,6 +16,8 @@ import { useWorkOrders } from './work-orders/useWorkOrders';
  */
 export function WorkOrdersPage(props: WorkOrdersPageProps) {
   const ws = useWorkOrders(props);
+  const {config: canManage} = useConfigAccess();
+  const readonly = useProjectReadonly();
   const {
     project, createForRequirementId, createForPageId, onNotify, onProjectStatsChanged, workOrders,
     requirements, endpoints, allPages, loading, searchQuery, setSearchQuery, statusFilter, setStatusFilter,
@@ -25,11 +27,10 @@ export function WorkOrdersPage(props: WorkOrdersPageProps) {
     closeBrief, briefPreviewMode, setBriefPreviewMode, briefData, selectedBatchIds,
     setSelectedBatchIds, batchAccepting, rescopeModalOpen, setRescopeModalOpen, rescopeTitle,
     setRescopeTitle, rescopeGoal, setRescopeGoal, rescopeKeepPageIds, setRescopeKeepPageIds, rescopeReason,
-    setRescopeReason, rescopeBusy, lessonModalOpen, setLessonModalOpen, lessonTitle, setLessonTitle,
-    lessonCategory, setLessonCategory, lessonSummary, setLessonSummary, lessonBusy, loadData,
+    setRescopeReason, rescopeBusy, loadData,
     selectedOrder, filteredOrders, openAnnotations,
     awaitingReviewOrders, selectedOrderReqPages, rescopePages, toggleBatchSelect, handleBatchAccept, handleSubmitRescope,
-    handleSubmitLesson, handleSubmitRework, fetchWorkOrderBrief, markBriefCopied,
+    handleSubmitRework, fetchWorkOrderBrief, markBriefCopied,
   } = ws;
 
   return (
@@ -61,17 +62,18 @@ export function WorkOrdersPage(props: WorkOrdersPageProps) {
       )}
 
       <CreateWorkOrderModal
-        open={createModalOpen}
+        open={createModalOpen && canManage && !readonly}
         projectId={project.id}
         requirements={requirements}
         endpoints={endpoints}
         pages={allPages}
         defaultRequirementId={createForRequirementId}
         defaultPageId={createForPageId}
-        onClose={() => setCreateModalOpen(false)}
+        onClose={() => { setCreateModalOpen(false); props.onCloseCreate(); }}
         onCreated={(created) => {
-          void loadData();
+          ws.setWorkOrders(orders => [created, ...orders.filter(order => order.id !== created.id)]);
           setActiveDetailId(created.id);
+          void loadData();
           onProjectStatsChanged();
           onNotify(
             `已创建工单「${created.title}」`,
@@ -128,20 +130,7 @@ export function WorkOrdersPage(props: WorkOrdersPageProps) {
         />
       )}
 
-      {selectedOrder && (
-        <CaptureLessonModal
-          open={lessonModalOpen}
-          title={lessonTitle}
-          category={lessonCategory}
-          summary={lessonSummary}
-          busy={lessonBusy}
-          onChangeTitle={setLessonTitle}
-          onChangeCategory={setLessonCategory}
-          onChangeSummary={setLessonSummary}
-          onSubmit={handleSubmitLesson}
-          onClose={() => setLessonModalOpen(false)}
-        />
-      )}
+
     </div>
   );
 }

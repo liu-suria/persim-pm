@@ -88,6 +88,8 @@ function WorkOrderDraft({
   onCreated,
 }: CreateWorkOrderModalProps) {
   const submitting = useRef(false);
+  const [requestId] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''));
+  const [previouslyCreated, setPreviouslyCreated] = useState<string | null>(null);
   const polishRequest = useRef(0);
   const polishedGoal = useRef('');
   const startingTarget = useRef('');
@@ -157,11 +159,19 @@ function WorkOrderDraft({
   const [delegation,setDelegation]=useState<StepDelegation>({});
   const [goal, setGoal] = useState('');
   const [title, setTitle] = useState('');
-  const [priority, setPriority] = useState<'p0' | 'p1' | 'p2'>('p1');
+  const [priority, setPriority] = useState('');
+  const [priorityOptions, setPriorityOptions] = useState<Array<{ key: string; label: string }>>([]);
+  useEffect(() => {
+    let current = true;
+    void api.getProjectDictionaries(projectId).then(({ dictionaries }) => {
+      if (current) setPriorityOptions(dictionaries.priorities.filter(item => item.enabled !== false));
+    }).catch(() => { /* The server applies the project default when no override is selected. */ });
+    return () => { current = false; };
+  }, [projectId]);
 
   const workflowType = scene === 'new' ? 'product' : scene === 'existing'
     ? (existingMode === 'quick_fix' ? 'quick_fix' : 'iteration') : 'project_tidy';
-  const deliveryKind = proposeWorkOrderDelivery(goal.trim() || title.trim() || newReqTitle.trim(), workflowType);
+  const deliveryKind = proposeWorkOrderDelivery(goal.trim() || title.trim(), workflowType);
   useEffect(()=>{setDelegation(previous=>({defaultAgent:previous.defaultAgent}));},[workflowType,deliveryKind]);
   const createRequirement = scene === 'new' && deliveryKind === 'product';
 
@@ -170,6 +180,22 @@ function WorkOrderDraft({
   const [relayPrompt, setRelayPrompt] = useState('');
   const [copied, setCopied] = useState(false);
 
+  const [loadingBrief, setLoadingBrief] = useState(false);
+  const [briefAttempt, setBriefAttempt] = useState(0);
+  useEffect(() => {
+    if (!createdOrder) return;
+    let current = true;
+    setLoadingBrief(true);
+    setError(null);
+    void api.getWorkOrderBrief(createdOrder.id).then(result => {
+      if (current) setRelayPrompt(result.fullBrief || result.relayPrompt || result.brief);
+    }).catch(() => {
+      if (current) setError('工单已创建，简报暂时无法读取。可重试或进入工单详情。');
+    }).finally(() => {
+      if (current) setLoadingBrief(false);
+    });
+    return () => { current = false; };
+  }, [createdOrder, briefAttempt]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -208,7 +234,7 @@ function WorkOrderDraft({
       setNewReqTitle('');
       setGoal('');
       setTitle('');
-      setPriority('p1');
+      setPriority('');
       setRefSectionOpen(false);
       setRefSearch('');
     }
@@ -229,7 +255,7 @@ function WorkOrderDraft({
   }, [requirements, refSearch, scene, targetReqId]);
 
   const dirty = open && step === 1 && Boolean(goal || title || newReqTitle || filesBusy || attachments.length ||
-    selectedEndpointIds.length || linkedRequirementIds.length || priority !== 'p1' || delegation.defaultAgent ||
+    selectedEndpointIds.length || linkedRequirementIds.length || priority !== '' || delegation.defaultAgent ||
     Object.values(delegation.steps ?? {}).some(Boolean) || scene !== (defaultRequirementId ? 'existing' : 'new') ||
     existingMode !== 'refactor' || targetReqId !== startingTarget.current ||
     linkedPageIds.join(',') !== (defaultRequirementId ? defaultPageId ?? '' : '') ||
@@ -444,7 +470,7 @@ function WorkOrderDraft({
     if (submitting.current || pendingFiles.current || polishing) return;
     const attachments = attachmentList.current;
     const rawGoal = goal.trim();
-    if (!rawGoal && !(scene === 'project_tidy' && tidyScopes.length > 0) && !title.trim() && !newReqTitle.trim()) {
+    if (!rawGoal && !(scene === 'project_tidy' && tidyScopes.length > 0) && !title.trim() && !(createRequirement && newReqTitle.trim())) {
       setError('请先用一句话描述你的想法或要修改的内容');
       return;
     }
@@ -455,7 +481,7 @@ function WorkOrderDraft({
 
     const selectedReq = requirements.find((r) => r.id === targetReqId);
     const derivedReqTitle =
-      newReqTitle.trim() ||
+      (createRequirement && newReqTitle.trim()) ||
       (rawGoal.split(/[。；;！!？?\n]/)[0]?.trim().slice(0, 48) || title.trim().slice(0, 48));
 
     const tidyScopeLabels = TIDY_SCOPE_OPTIONS.filter((o) => tidyScopes.includes(o.id)).map((o) => o.label);
@@ -502,13 +528,14 @@ function WorkOrderDraft({
     setError(null);
     try {
       const created = await api.createWorkOrder(projectId, {
+        requestId,
         title: computedTitle,
         goal: assembledGoal,
         delegation,
         brief: assembledGoal,
         description: assembledGoal,
         workflowType,
-        priority,
+        priority: priority || undefined,
         requirementMode,
         requirementId: scene === 'existing' ? targetReqId : null,
         pageId: targetOwnSelectedPages.length === 1 ? targetOwnSelectedPages[0] : null,
@@ -521,21 +548,21 @@ function WorkOrderDraft({
                 title: derivedReqTitle,
                 endpointId: selectedEndpointIds[0] ?? null,
                 endpointIds: selectedEndpointIds,
-                priority,
+                priority: priority || undefined,
                 summary: rawGoal || derivedReqTitle,
               }
             : null,
       });
 
       if (!mounted.current) return;
-      const briefRes = await api.getWorkOrderBrief(created.id).catch(() => null);
-      if (!mounted.current) return;
-      if (!briefRes) setError('工单已创建，简报暂时无法读取。请进入工单详情重新打开简报。');
       setCreatedOrder(created);
-      setRelayPrompt(briefRes?.fullBrief || briefRes?.relayPrompt || briefRes?.brief || '');
+      setLoadingBrief(true);
       setStep(2);
       onCreated(created);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && typeof err.data?.createdOrderId === 'string') {
+        setPreviouslyCreated(err.data.createdOrderId);
+      }
       setError(err instanceof Error ? err.message : '创建协作工单失败');
     } finally {
       submitting.current = false;
@@ -546,17 +573,23 @@ function WorkOrderDraft({
   const handleCopyRelay = async () => {
     if (!createdOrder) return;
     setBusy(true);
+    setCopied(false);
     setError('');
     try {
       const fresh = await api.getWorkOrderBrief(createdOrder.id);
       const text = fresh.fullBrief || fresh.relayPrompt || fresh.brief;
+      if (!mounted.current) return;
       setRelayPrompt(text);
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2200);
+      try {
+        await navigator.clipboard.writeText(text);
+        if (mounted.current) setCopied(true);
+      } catch {
+        if (mounted.current) setError('浏览器未允许复制。请选中下方简报手动复制。');
+      }
     } catch (error) {
-      setRelayPrompt('');
-      setError(error instanceof Error ? error.message : '暂时无法复制，请重试');
+      if (!mounted.current) return;
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) setRelayPrompt('');
+      setError(error instanceof Error ? error.message : '暂时无法读取最新简报，请重试');
     } finally {
       setBusy(false);
     }
@@ -602,12 +635,14 @@ function WorkOrderDraft({
 
         {step === 1 ? (
           <form onSubmit={handleSubmit} aria-busy={busy} className="flex-1 flex flex-col min-h-0">
-            <div className="min-h-0 flex-1 overflow-y-auto"><fieldset disabled={busy} className="min-w-0 p-5 space-y-4">
-              {error && (
-                <div role="alert" className="ui-rise rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+            {error && (
+                <div role="alert" className="ui-rise mx-5 mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
                   {error}
+                  {previouslyCreated && <a className="ml-2 underline" target="_blank" rel="noreferrer"
+                    href={'/?' + new URLSearchParams({project:projectId, tab:'work-orders', wo:previouslyCreated})}>查看已创建的工单</a>}
                 </div>
               )}
+            <div className="min-h-0 flex-1 overflow-y-auto"><fieldset disabled={busy} className="min-w-0 p-5 space-y-4">
 
               <label className="flex items-center gap-2 text-xs font-semibold text-stone-800">
                 工单归属
@@ -1164,12 +1199,12 @@ function WorkOrderDraft({
                   <label className="block text-xs font-semibold text-stone-700 mb-1">优先级</label>
                   <select
                     value={priority}
-                    onChange={(e) => setPriority(e.target.value as 'p0' | 'p1' | 'p2')}
+                    aria-label="优先级"
+                    onChange={(e) => setPriority(e.target.value)}
                     className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs focus:border-brand focus:outline-none"
                   >
-                    <option value="p0">P0 · 阻塞/紧急</option>
-                    <option value="p1">P1 · 核心迭代</option>
-                    <option value="p2">P2 · 优化体验</option>
+                    <option value="">使用项目默认优先级</option>
+                    {priorityOptions.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
                   </select>
                 </div>
               </div>
@@ -1225,7 +1260,7 @@ function WorkOrderDraft({
                   </span>
                   <button
                     type="button"
-                    disabled={!createdOrder || busy}
+                    disabled={!createdOrder || busy || loadingBrief || !relayPrompt}
                     onClick={() => void handleCopyRelay()}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-brand-soft hover:bg-brand-soft-hover text-brand-ink px-3 py-1.5 text-xs font-semibold transition"
                   >
@@ -1234,7 +1269,11 @@ function WorkOrderDraft({
                   </button>
                 </div>
                 {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
+                {loadingBrief && <p role="status" className="text-xs text-stone-600">正在读取工单简报…</p>}
+                {!loadingBrief && !relayPrompt && <button type="button" onClick={() => setBriefAttempt(n => n + 1)}
+                  className="text-xs font-semibold text-brand">重新读取简报</button>}
                 <textarea
+                  aria-label="工单简报正文"
                   readOnly
                   rows={10}
                   value={relayPrompt}

@@ -23,7 +23,7 @@ import type {
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { workbenchActor } from '../../utils/actor.js';
-import { allocateNextRequirementCode, createId, nowIso } from '../../utils/ids.js';
+import { allocateNextRequirementCode, createId, nowIso, sha256 } from '../../utils/ids.js';
 import { saveWorkingDraft } from '../drafts/service.js';
 import { runTransaction } from '../../db/connection.js';
 import type { ModelPersonaDialect, RiskFlagKey } from '@persim/shared';
@@ -139,6 +139,7 @@ export async function registerWorkOrderRoutes(
   app.post<{
     Params: { id: string };
     Body: {
+      requestId?: string;
       title?: string;
       goal?: string;
       requirementId?: string | null;
@@ -179,6 +180,32 @@ export async function registerWorkOrderRoutes(
     }
 
     const body = request.body ?? {};
+    const access = orderAccess(app.db, request, project.id);
+    const owner = attachmentOwner(request);
+    let intentHash: string | undefined;
+    if (body.requestId !== undefined) {
+      if (typeof body.requestId !== 'string' || !/^[a-f0-9]{32}$/i.test(body.requestId) ||
+          body.outcomeRevision !== undefined || body.materialActionId !== undefined || body.intakeId !== undefined) {
+        return reply.code(400).send({error: '创建请求标识无效'});
+      }
+      // Key order is not part of the JSON payload's meaning. Array order, including
+      // the order of selected endpoints, is part of the request.
+      intentHash = sha256(JSON.stringify(body, (_key, value) =>
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+          : value));
+      const prior = app.db.prepare(`SELECT intent_hash, work_order_id FROM work_order_create_requests
+        WHERE project_id=? AND actor_id=? AND request_id=?`).get(project.id, owner, body.requestId);
+      if (prior) {
+        const existing = readOrder(app.db, String(prior.work_order_id));
+        if (existing.project_id !== project.id) throw new CommandError('项目中没有该工单', 404);
+        assertOrderAccess(app.db, existing, access);
+        if (prior.intent_hash !== intentHash) return reply.code(409).send({
+          error: '这次创建已成功，修改后的内容尚未保存。', createdOrderId: existing.id
+        });
+        return {workOrder: mapOrderForReader(existing, access)};
+      }
+    }
     const goal = String(body.goal ?? '').trim();
     const rawTitle = String(body.title ?? '').trim();
     const title = rawTitle || (goal ? goal.split(/[。；;！!？?\n]/)[0].slice(0, 60) : '');
@@ -221,7 +248,6 @@ export async function registerWorkOrderRoutes(
         return reply.code(400).send({ error: '关联的需求 / 页面 / 端不属于当前项目' });
       }
     }
-    const access = orderAccess(app.db, request, project.id);
     let meetingAction: ReturnType<typeof meetingActionForOrder> | undefined;
     if (body.materialActionId !== undefined) {
       const extraFields = Object.keys(body).some(key => !['materialActionId', 'goal', 'assignee'].includes(key));
@@ -271,7 +297,6 @@ export async function registerWorkOrderRoutes(
     const assignee = String(body.assignee ?? 'ai-agent').trim() || 'ai-agent';
     const createdBy = workbenchActor(request, body.createdBy);
 
-    const owner = attachmentOwner(request);
     if (body.attachmentIds !== undefined && !Array.isArray(body.attachmentIds))
       return reply.code(400).send({ error: 'attachmentIds 必须为数组' });
     const attachmentIds = [...new Set(body.attachmentIds ?? [])];
@@ -446,6 +471,9 @@ export async function registerWorkOrderRoutes(
     assertOrderAccess(app.db, row, access);
     initialDelegation(app.db,id,project.id,pipeline,body.delegation);
     if (pipeline.scopeConfirmed) freezeBrief(app.db, id, requestOrigin(request));
+    if (intentHash) app.db.prepare(`INSERT INTO work_order_create_requests
+      (project_id, actor_id, request_id, intent_hash, work_order_id) VALUES (?,?,?,?,?)`)
+      .run(project.id, owner, body.requestId!, intentHash, id);
     reply.code(201);
     return { workOrder: mapOrderForReader(row, access) } satisfies WorkOrderResponse;
   }));

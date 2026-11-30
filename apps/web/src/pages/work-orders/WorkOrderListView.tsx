@@ -19,7 +19,7 @@ import type { PageItem, RequirementItem } from '@persim/shared';
 import type { WorkOrderItem } from '../../lib/api';
 import { LANE_META, STATUS_META, formatDateTime, getOrderPipeline } from './constants';
 import { Button } from '../../components/ui/Button';
-import { useProjectReadonly } from '../../components/workbench-access';
+import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
 
 export type ListStatusFilter = 'all' | 'in_progress' | 'awaiting_review' | 'rework' | 'accepted';
 
@@ -160,6 +160,7 @@ export function WorkOrderListView({
   onSelectOrder,
 }: WorkOrderListViewProps) {
   const readonly = useProjectReadonly();
+  const {config: canManage} = useConfigAccess();
   const page = usePagedList(filteredOrders, JSON.stringify([searchQuery, statusFilter]));
   const reqById = useMemo(() => new Map(requirements.map(r => [r.id, r])), [requirements]);
   const pageCounts = useMemo(() => {
@@ -180,7 +181,7 @@ export function WorkOrderListView({
             title="协作工单"
             badge={<CountBadge>{workOrders.length}</CountBadge>}
             description="按目标派发工单，跟踪交付物、返工和验收。"
-            actions={
+            actions={canManage &&
             <Button
               variant="primary"
               icon={Plus}
@@ -248,7 +249,7 @@ export function WorkOrderListView({
 
           {/* Batch Accept Toolbar when awaiting_review orders exist.
               v2.14.1: it follows the current search / filter and only acts on what is explicitly ticked. */}
-          {visibleAwaiting.length > 0 && (
+          {canManage && visibleAwaiting.length > 0 && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-4">
                 <label className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-900 cursor-pointer select-none">
@@ -311,9 +312,9 @@ export function WorkOrderListView({
                 <MessageSquareCode className="w-6 h-6" />
               </div>
               <div className="text-sm font-semibold text-stone-800">暂无匹配的协作工单</div>
-              <p className="text-xs text-stone-500 max-w-md mx-auto">
+              {canManage && <p className="text-xs text-stone-500 max-w-md mx-auto">
                 点击右上角「新建协作工单」向 AI 派发新需求孵化、旧需求迭代或原型评论修订任务
-              </p>
+              </p>}
               <div className="flex items-center justify-center gap-2.5">
                 {(searchQuery.trim() !== '' || statusFilter !== 'all') && (
                   <Button
@@ -325,7 +326,7 @@ export function WorkOrderListView({
                     <span>重置筛选</span>
                   </Button>
                 )}
-                <Button
+                {canManage && <Button
                   variant="primary"
                   icon={Plus}
                   disabled={readonly}
@@ -333,7 +334,7 @@ export function WorkOrderListView({
                   onClick={onOpenCreate}
                 >
                   <span>新建协作工单</span>
-                </Button>
+                </Button>}
               </div>
             </div>
           ) : (

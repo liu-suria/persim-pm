@@ -22,8 +22,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     setBriefPreviewMode, setBriefData, setStageActionBusy, selectedBatchIds, setSelectedBatchIds,
     setBatchAccepting, setRescopeModalOpen, rescopeTitle, setRescopeTitle, rescopeGoal, setRescopeGoal,
     rescopeKeepPageIds, setRescopeKeepPageIds, rescopeReason, setRescopeReason, setRescopeBusy,
-    setLessonModalOpen, lessonTitle, setLessonTitle, lessonCategory, setLessonCategory, lessonSummary,
-    setLessonSummary, setLessonBusy, loadData, selectedOrder, loadComments,
+    loadData, selectedOrder, loadComments,
     openAnnotations, awaitingReviewOrders, selectedOrderReqPages,
     setRescopeRevision, rescopeRevision, setRescopePages, rescopePages,
   } = ws;
@@ -208,37 +207,6 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       onNotify(err instanceof Error ? err.message : '范围调整失败', 'error');
     } finally {
       setRescopeBusy(false);
-    }
-  };
-
-  const openLessonModal = () => {
-    if (!selectedOrder) return;
-    setLessonTitle(`${selectedOrder.title} · 复盘经验`);
-    setLessonCategory('workflow');
-    setLessonSummary('');
-    setLessonModalOpen(true);
-  };
-
-  const handleSubmitLesson = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!selectedOrder || !lessonTitle.trim() || !lessonSummary.trim()) return;
-    setLessonBusy(true);
-    try {
-      await api.createLesson({
-        projectId: project.id,
-        workOrderId: selectedOrder.id,
-        title: lessonTitle.trim(),
-        summary: lessonSummary.trim(),
-        category: lessonCategory,
-      });
-      setLessonModalOpen(false);
-      setLessonTitle('');
-      setLessonSummary('');
-      onNotify('已沉淀复盘经验至「产品方法库 → 复盘与采纳」', 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : '沉淀复盘经验失败', 'error');
-    } finally {
-      setLessonBusy(false);
     }
   };
 
@@ -535,7 +503,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
   };
 
   return {
-    handleBatchAccept, openRescopeModal, handleSubmitRescope, openLessonModal, handleSubmitLesson,
+    handleBatchAccept, openRescopeModal, handleSubmitRescope,
     handleConvertAnnotationsToWorkOrder, handleChangeStatus, handleSubmitForReview, handleReopenWorkOrder,
     handleDeleteWorkOrder, handleSubmitRework, handleAcceptWorkOrder,
     declaredVersion, setDeclaredVersion, criterionEvidence, setCriterionEvidence, closeBrief, fetchWorkOrderBrief, markBriefCopied, handleCopyAiBrief, handleOpenBriefPreview,

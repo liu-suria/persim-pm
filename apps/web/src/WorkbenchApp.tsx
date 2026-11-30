@@ -673,6 +673,17 @@ export function WorkbenchApp({
           <WorkOrdersPage
             project={activeProject}
             initialWorkOrderId={location.workOrderId}
+            onSelectWorkOrder={selection => setLocation(prev => {
+              if (prev.scope !== 'project' || prev.route !== 'work-orders' || prev.projectId !== activeProject.id) return prev;
+              const id = typeof selection === 'function' ? selection(prev.workOrderId ?? null) : selection;
+              if (id === (prev.workOrderId ?? null)) return prev;
+              return { ...prev, workOrderId: id ?? undefined, annotationId: undefined };
+            })}
+            onCloseCreate={() => setLocation(prev => {
+              if (prev.scope !== 'project' || prev.route !== 'work-orders' || prev.projectId !== activeProject.id) return prev;
+              if (!prev.openCreateWorkOrder && !prev.createWorkOrderReqId && !prev.createWorkOrderPageId) return prev;
+              return { ...prev, openCreateWorkOrder: undefined, createWorkOrderReqId: undefined, createWorkOrderPageId: undefined };
+            })}
             annotationId={location.annotationId}
             openCreateOnMount={location.openCreateWorkOrder}
             createForRequirementId={location.createWorkOrderReqId}

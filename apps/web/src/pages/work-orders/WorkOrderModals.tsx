@@ -1,4 +1,7 @@
-import type { FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { api, type WorkOrderLessonItem } from '../../lib/api';
+import { confirmMessage } from '../../components/ui/feedback';
+import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { Lightbulb, RefreshCw, Scissors, X } from 'lucide-react';
 import type { PageItem } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
@@ -221,39 +224,49 @@ export function RescopeWorkOrderModal({
   );
 }
 
-export interface CaptureLessonModalProps {
-  open: boolean;
-  title: string;
-  category: string;
-  summary: string;
-  busy: boolean;
-  onChangeTitle: (val: string) => void;
-  onChangeCategory: (val: string) => void;
-  onChangeSummary: (val: string) => void;
-  onSubmit: (e: FormEvent) => void;
+export function CaptureLessonModal({projectId, orderId, orderTitle, onClose}: {
+  projectId: string;
+  orderId: string;
+  orderTitle: string;
   onClose: () => void;
-}
-
-export function CaptureLessonModal({
-  open,
-  title,
-  category,
-  summary,
-  busy,
-  onChangeTitle,
-  onChangeCategory,
-  onChangeSummary,
-  onSubmit,
-  onClose,
-}: CaptureLessonModalProps) {
-  if (!open) return null;
+}) {
+  const initialTitle = orderTitle + ' · 复盘经验';
+  const [title, onChangeTitle] = useState(initialTitle);
+  const [category, onChangeCategory] = useState('workflow');
+  const [summary, onChangeSummary] = useState('');
+  const [saved, setSaved] = useState<WorkOrderLessonItem | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const dirty = !saved && (title !== initialTitle || category !== 'workflow' || Boolean(summary));
+  useUnsavedChangesGuard('work-order-lesson', dirty, '工单复盘经验');
+  const close = async () => {
+    if (pending.current) return;
+    if (!dirty || await confirmMessage('放弃这份尚未保存的复盘经验？', {confirmLabel:'放弃修改', cancelLabel:'继续填写'})) onClose();
+  };
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (pending.current || saved || !title.trim() || !summary.trim()) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      setSaved(await api.createLesson({projectId,workOrderId:orderId,title:title.trim(),category,summary:summary.trim()}));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '复盘保存失败，请重试');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div data-no-dirty-guard className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
         className="absolute inset-0 bg-stone-900/45"
-        onClick={() => !busy && onClose()}
+        onClick={() => void close()}
       />
       <form
+        role="dialog" aria-modal="true" aria-label="沉淀复盘经验"
         onSubmit={onSubmit}
         className="relative w-full max-w-lg rounded-2xl border border-line bg-white shadow-2xl overflow-hidden"
       >
@@ -262,9 +275,14 @@ export function CaptureLessonModal({
             <Lightbulb className="w-4 h-4 text-brand" />
             <span>沉淀复盘经验</span>
           </h3>
-          <Button variant="ghost" size="xs" icon={X} iconOnly aria-label="关闭" disabled={busy} onClick={onClose} />
+          <Button variant="ghost" size="xs" icon={X} iconOnly aria-label="关闭" disabled={busy} onClick={() => void close()} />
         </div>
-        <div className="p-5 space-y-4">
+        {saved ? <div role="status" className="space-y-2 p-5">
+          <p className="font-semibold">复盘经验已保存</p>
+          <p>{saved.title}</p><p className="whitespace-pre-wrap">{saved.summary}</p>
+          <p className="text-xs text-stone-600">可在产品方法库的「复盘与采纳」查看。</p>
+        </div> : <fieldset disabled={busy} className="p-5 space-y-4">
+          {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2 space-y-1">
               <label className="block text-xs font-semibold text-stone-700">经验标题 *</label>
@@ -306,19 +324,19 @@ export function CaptureLessonModal({
               className="w-full rounded-xl border border-line px-3 py-2 text-xs text-stone-800 leading-relaxed focus:border-brand focus:outline-none"
             />
           </div>
-        </div>
+        </fieldset>}
         <div className="px-5 py-3.5 border-t border-line/80 bg-canvas/70 flex justify-end gap-2">
-          <Button disabled={busy} onClick={onClose}>
-            取消
+          <Button disabled={busy} onClick={() => void close()}>
+            {saved ? '返回工单' : '取消'}
           </Button>
-          <Button
+          {!saved && <Button
             variant="primary"
             loading={busy}
             type="submit"
             disabled={busy || !title.trim() || !summary.trim()}
           >
             <span>保存到经验库</span>
-          </Button>
+          </Button>}
         </div>
       </form>
     </div>

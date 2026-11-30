@@ -353,7 +353,7 @@ describe('v2.14.5 performance and merge regressions', () => {
 });
 
 it('P2 keeps the open work-order detail on failed refresh and clears it only after a successful empty list', async t => {
-  const { act, createElement } = await import('react');
+  const { act, createElement, useState } = await import('react');
   const { createRoot } = await import('react-dom/client');
   const { useWorkOrdersState } = await import('../../web/src/pages/work-orders/useWorkOrdersState.js');
 
@@ -387,9 +387,11 @@ it('P2 keeps the open work-order detail on failed refresh and clears it only aft
   });
   let state!: ReturnType<typeof useWorkOrdersState>;
   function Probe() {
+    const [selected, setSelected] = useState<string | null>('order');
     state = useWorkOrdersState({
       project: { id: 'project' } as Parameters<typeof useWorkOrdersState>[0]['project'],
-      initialWorkOrderId: 'order', onNotify: message => errors.push(message), onProjectStatsChanged() {}
+      initialWorkOrderId: selected ?? undefined, onSelectWorkOrder: setSelected, onCloseCreate() {},
+      onNotify: message => errors.push(message), onProjectStatsChanged() {}
     });
     states.push(state.loadStatus);
     return null;

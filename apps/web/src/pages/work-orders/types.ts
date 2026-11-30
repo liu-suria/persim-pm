@@ -5,6 +5,8 @@ export type DetailWorkspaceTab = 'discussion' | 'deliverables';
 export interface WorkOrdersPageProps {
   project: ProjectSummary;
   initialWorkOrderId?: string;
+  onSelectWorkOrder: (selection: string | null | ((current: string | null) => string | null)) => void;
+  onCloseCreate: () => void;
   annotationId?: string;
   openCreateOnMount?: boolean;
   createForRequirementId?: string;
