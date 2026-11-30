@@ -554,6 +554,7 @@ export function WorkbenchApp({
         case 'skills':
           return (
             <SkillsLibraryPage
+              projectOnly={Boolean(user && user.role !== 'admin' && user.projectScopeMode !== 'all')}
               projects={projects}
               target={location.target}
               onOpenIdeaWizard={startCreateWorkOrder}

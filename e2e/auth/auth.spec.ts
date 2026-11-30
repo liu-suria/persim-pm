@@ -93,6 +93,30 @@ test('a project-scoped account only sees its projects', async ({ page, browser }
   expect(projects.map(p => p.id)).toEqual([allowed]);
   expect((await pm.request.get(`/api/projects/${hidden}/requirements`)).status()).toBe(403);
   expect((await pm.request.get('/api/workbench-users')).status()).toBe(403);
+  await pm.goto('/?tab=skills');
+  await pm.getByRole('button',{name:'新增规则',exact:true}).click();
+  const draft = pm.getByRole('dialog');
+  await draft.getByLabel('草稿正文').fill('核对本项目验收需求');
+  await expect(draft.getByRole('button',{name:'保存草稿'})).toBeDisabled();
+  await draft.getByLabel('适用项目').selectOption(allowed);
+  await draft.getByRole('button',{name:'保存草稿'}).click();
+  await expect(draft.getByText('草稿已保存',{exact:true})).toBeVisible();
+  const reader = { username: 'rule-reader',password:'Desk-Reader-2032' };
+  const readerCreated = await page.request.post('/api/workbench-users',{data:{...reader,role:'designer',projectIds:[allowed]}});
+  expect(readerCreated.ok(),await readerCreated.text()).toBeTruthy();
+  const readerCtx = await browser.newContext();
+  try {
+    const view = await readerCtx.newPage();
+    await signIn(view, reader.username, reader.password);
+    await expect(view.locator('main')).toBeVisible();
+    await view.goto('/?tab=skills');
+    const builtin = view.getByText('核对发布范围',{exact:true});
+    await builtin.click();
+    await view.getByLabel('适用项目').selectOption(allowed);
+    await expect(view.getByText('项目当前状态：继承全局规则')).toBeVisible();
+    await expect(view.getByRole('button',{name:'新增规则',exact:true})).toHaveCount(0);
+    await expect(view.getByLabel('项目专用草稿')).toHaveCount(0);
+  } finally { await readerCtx.close(); }
   await ctx.close();
 });
 

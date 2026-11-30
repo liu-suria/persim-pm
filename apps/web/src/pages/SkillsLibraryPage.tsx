@@ -1,3 +1,4 @@
+import { useConfigAccess } from '../components/workbench-access';
 import { formatShortTimestamp } from "../lib/format";
 import { getPrdScoreMeta } from '../lib/prd-score';
 import { takeSkillsPromptHint } from './skills-hint';
@@ -24,13 +25,18 @@ import { Button } from '../components/ui/Button';
 import { SAMPLE_PRD, PROMPT_ROLES, resolvePromptRole, categoryBadge } from './skills-library/constants';
 interface SkillsLibraryPageProps {
   projects?: ProjectSummary[];
+  projectOnly: boolean;
   target?: import('../types/nav').SearchTarget;
   onOpenIdeaWizard: () => void;
   onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, target }: SkillsLibraryPageProps) {
+export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard, onNotify, target }: SkillsLibraryPageProps) {
   const { isMobile } = useViewport();
+  const { config: canEditRules } = useConfigAccess();
+  const writableProjects = projects.filter(project => project.status !== 'archived');
+  const canWriteRule = (rule: KnowledgeRuleItem) => canEditRules && (rule.projectId
+    ? writableProjects.some(p => p.id === rule.projectId) : !projectOnly);
   // v2.14.1: a search hit / deep link can ask for a specific prompt (consumed once).
   const [promptHint] = useState(() => takeSkillsPromptHint());
   const [activeView, setActiveView] = useState<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox' | 'replays'>(
@@ -836,7 +842,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
               <Plus className="w-4 h-4 text-brand" />
               <span>新建提示词</span>
             </Button>
-          ) : (
+          ) : canEditRules && (!projectOnly || writableProjects.length > 0) && (
             <Button onClick={() => setAddOpen(true)}>
               <Plus className="w-4 h-4 text-brand" />
               <span>新增规则</span>
@@ -897,7 +903,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                   全部 ({rules.length})
                 </button>
               </div>
-              {archivedRulesCount > 0 && (
+              {canEditRules && !projectOnly && archivedRulesCount > 0 && (
                 <Button
                   variant="danger"
                   icon={Trash2}
@@ -979,15 +985,15 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                         <p className="text-xs text-stone-600 leading-relaxed whitespace-pre-wrap break-words">
                           {previewText}
                         </p>
-                        {expanded && rule.builtin && <div onClick={e => e.stopPropagation()}>
-                          <RuleProjectOverrideEditor rule={rule} projects={projects} ruleNames={ruleNames} />
+                        {expanded && rule.builtin && projects.length > 0 && <div onClick={e => e.stopPropagation()}>
+                          <RuleProjectOverrideEditor rule={rule} canEdit={canEditRules} projects={projects} ruleNames={ruleNames} />
                         </div>}
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0 self-end sm:self-start">
                         <button
                           type="button"
-                          disabled={togglingId === rule.id}
+                          disabled={!canWriteRule(rule) || togglingId === rule.id}
                           onClick={() => void handleToggleEnabled(rule)}
                           className={`rounded-full px-3 py-1 text-[11px] font-semibold border transition ${
                             rule.enabled
@@ -1005,7 +1011,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                         >
                           <span className="hidden sm:inline">版本历史</span>
                         </Button>
-                        <Button icon={Edit3} iconOnly onClick={() => setEditingRule(rule)} title={rule.review ? "编辑草稿" : "编辑规则"} />
+                        {canWriteRule(rule) && <Button icon={Edit3} iconOnly onClick={() => setEditingRule(rule)} title={rule.review ? "编辑草稿" : "编辑规则"} />}
                         <Button aria-label={expanded ? '收起正文' : '展开全文'} onClick={() => toggleExpand(rule.id)} title={expanded ? '收起正文' : '展开全文'}>
                           <ChevronDown data-open={expanded} className="ui-chevron ui-chevron-down w-3.5 h-3.5" />
                         </Button>
@@ -1013,6 +1019,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                           variant="danger"
                           icon={Trash2}
                           iconOnly
+                          disabled={!canWriteRule(rule)}
                           onClick={() => void handleDeleteRule(rule)}
                           title="删除规则"
                         />
@@ -1210,11 +1217,12 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
         </div>
       </div>
 
-      {(addOpen || editingRule) && <RuleDraftEditor initial={editingRule} projects={projects} ruleNames={ruleNames}
+      {canEditRules && (addOpen || (editingRule && canWriteRule(editingRule))) && <RuleDraftEditor projectOnly={projectOnly} initial={editingRule} projects={writableProjects} ruleNames={ruleNames}
         onSaved={next => setRules(prev => [next, ...prev.filter(r => r.id !== next.id)])}
         onClose={() => { setEditingRule(null); setAddOpen(false); }}
-        onConfirmed={async () => {
-          await loadRules();
+        onConfirmed={async next => {
+          if (next) setRules(prev => prev.map(rule => rule.id === next.id ? next : rule));
+          else await loadRules();
           setAddOpen(false);
           setEditingRule(null);
           onNotify?.('规则已确认生效', 'success');
@@ -1223,6 +1231,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
       {/* Rule Version History Modal */}
       <RuleVersionHistoryModal
         rule={historyRule}
+        canWrite={Boolean(historyRule && canWriteRule(historyRule))}
         onClose={() => setHistoryRule(null)}
         onRuleUpdated={(updated) => {
           setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));

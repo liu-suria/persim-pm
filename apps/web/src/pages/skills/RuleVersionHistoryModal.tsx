@@ -6,6 +6,7 @@ import { confirmMessage } from '../../components/ui/feedback';
 
 interface RuleVersionHistoryModalProps {
   rule: KnowledgeRuleItem | null;
+  canWrite: boolean;
   onClose: () => void;
   onRuleUpdated: (updated: KnowledgeRuleItem) => void;
   onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -20,6 +21,7 @@ function formatShortTime(iso: string): string {
 
 export function RuleVersionHistoryModal({
   rule,
+  canWrite,
   onClose,
   onRuleUpdated,
   onNotify,
@@ -132,7 +134,7 @@ export function RuleVersionHistoryModal({
                     )}
                     <span className="text-xs font-semibold text-stone-900">{ver.title}</span>
                   </div>
-                  <Button
+                  {canWrite && <Button
                     variant="soft"
                     size="xs"
                     icon={RotateCcw}
@@ -141,7 +143,7 @@ export function RuleVersionHistoryModal({
                     onClick={() => void handleRollback(rule.id, rule.title, ver.version)}
                   >
                     <span>用此版本创建草稿</span>
-                  </Button>
+                  </Button>}
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-500">
                   <span>操作人：{ver.changedBy || 'pm'}</span>

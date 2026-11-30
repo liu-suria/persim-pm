@@ -79,8 +79,22 @@ test('a project rule is reviewed before it can match the work order objective', 
   const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: true });
   try {
     const origin = await app.listen({ port: 0, host: '127.0.0.1' });
+    let waitForWrite: Promise<void> | undefined;
+    let waitForProof: Promise<void> | undefined;
+    let proofRequested = false;
+    let failNextOverrideRead = false;
+    let failRuleList = false;
     await page.route(url => url.pathname.startsWith('/api/'), async route => {
       const url = new URL(route.request().url());
+      if (failRuleList && route.request().method() === 'GET' && url.pathname === '/api/knowledge/rules') {
+        return route.fulfill({status:503,json:{error:'列表暂不可读'}});
+      }
+      if (waitForWrite && route.request().method() === 'PUT' && url.pathname.includes('/rule-overrides/')) await waitForWrite;
+      if (waitForProof && url.pathname.includes('/rule-case-evidence/')) { proofRequested = true; await waitForProof; }
+      if (failNextOverrideRead && url.pathname.endsWith('/rule-overrides') && route.request().method() === 'GET') {
+        failNextOverrideRead = false;
+        return route.fulfill({status:503,json:{error:'刷新失败'}});
+      }
       await route.fulfill({ response: await route.fetch({ url: origin + url.pathname + url.search, headers: { ...route.request().headers(), origin, referer: origin + '/' } }) });
     });
     const { projects } = await (await request.get(origin + '/api/projects')).json();
@@ -105,6 +119,9 @@ test('a project rule is reviewed before it can match the work order objective', 
     } });
     expect(createdOrder.ok()).toBeTruthy();
     const sourceId = (await createdOrder.json()).workOrder.id;
+    const otherOrder = await request.post(origin + '/api/projects/' + project.id + '/work-orders', {data:{
+      title:'客服验收依据备选', goal:'复查确认范围', ruleScene:'release'}});
+    const otherId = (await otherOrder.json()).workOrder.id;
     await page.reload();
     await page.getByRole('button', { name: '编辑草稿' }).first().click();
     await form.getByLabel('举证工单').selectOption(sourceId);
@@ -125,8 +142,11 @@ test('a project rule is reviewed before it can match the work order objective', 
     await expect(form.getByText('可补充')).toBeVisible();
     await expect(form.getByText('代价与取舍：增加一次客服核对')).toBeVisible();
     expect(await effective()).not.toContainEqual(expect.objectContaining({ content: requirement }));
+    failRuleList = true;
     await form.getByRole('button', { name: '确认原文生效' }).click();
     await expect(form).toHaveCount(0);
+    await expect(page.locator('[id^="method-rule-"]').filter({hasText:requirement}).getByText('已启用',{exact:true})).toBeVisible();
+    failRuleList = false;
     expect(await effective()).toContainEqual(expect.objectContaining({ content: requirement }));
     const builtin = page.getByText('核对发布范围', { exact: true });
     await builtin.click();
@@ -135,13 +155,36 @@ test('a project rule is reviewed before it can match the work order objective', 
     const overrideGroup = page.getByRole('group', { name: '项目规则覆盖' });
     const override = overrideGroup.getByLabel('项目专用草稿');
     await override.fill('客服发布前核对上线批次和记录入口');
-    await overrideGroup.getByRole('button', { name: '保存项目草稿' }).click();
+    let releaseWrite!: () => void;
+    waitForWrite = new Promise<void>(resolve => { releaseWrite = resolve; });
+    try {
+      await overrideGroup.getByRole('button', { name: '保存项目草稿' }).click();
+      await expect(select).toBeDisabled();
+      await builtin.click();
+      await builtin.click();
+      await page.getByLabel('适用项目').selectOption(project.id);
+      await expect(override).toHaveCount(0);
+    } finally { releaseWrite(); }
+    await expect(select).toBeEnabled();
     await overrideGroup.getByLabel('举证工单').selectOption(sourceId);
-    await overrideGroup.getByRole('button', { name: 'AI 分析' }).click();
+    let releaseProof!: () => void;
+    waitForProof = new Promise<void>(resolve => {releaseProof=resolve;});
+    try {
+      await overrideGroup.getByRole('button', { name: 'AI 分析' }).click();
+      await expect.poll(() => proofRequested).toBe(true);
+      await overrideGroup.getByLabel('举证工单').selectOption(otherId);
+    } finally { releaseProof(); }
+    await expect(overrideGroup.getByLabel('举证工单')).toHaveValue(otherId);
+    await expect(overrideGroup.getByRole('button',{name:'确认原文生效'})).toHaveCount(0);
+    await overrideGroup.getByLabel('举证工单').selectOption(sourceId);
     await expect(overrideGroup.getByText('可补充', { exact: true })).toBeVisible();
     expect(await effective()).not.toContainEqual(expect.objectContaining({ content: await override.inputValue() }));
+    failNextOverrideRead = true;
     await overrideGroup.getByRole('button', { name: '确认原文生效' }).click();
-    await expect(overrideGroup.getByText('项目正文已确认生效')).toBeVisible();
+    await expect(overrideGroup.getByText('项目设置已确认，但未能刷新当前状态。')).toBeVisible();
+    await expect(overrideGroup.getByRole('button',{name:'确认原文生效'})).toHaveCount(0);
+    await overrideGroup.getByRole('button',{name:'重新读取项目设置'}).click();
+    await expect(overrideGroup.getByText('项目当前状态：使用项目正文')).toBeVisible();
     expect(await effective()).toContainEqual(expect.objectContaining({ content: await override.inputValue() }));
     await overrideGroup.getByRole('button', { name: '恢复继承' }).click();
     await expect(overrideGroup.getByText('已恢复继承', { exact: true })).toBeVisible();

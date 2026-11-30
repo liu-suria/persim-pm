@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { deliveryRuleScene, resolveTaskRuleScene, type RuleCaseEvidence, type RuleReviewDraft } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
-import { api, type WorkOrderItem } from '../../lib/api';
+import { api, type KnowledgeRuleItem, type WorkOrderItem } from '../../lib/api';
 
 const verdictLabels = { supplement: '可补充', duplicate: '内容重复', conflict: '规则冲突', revise: '需要修改' };
 
@@ -14,7 +14,7 @@ export function RuleAnalysisPanel({ review, dirty, busy, overrideProject, onRevi
   projects?: Array<{ id: string; name: string; slug?: string }>;
   onBusy: (busy: boolean) => void;
   onReview: (next: RuleReviewDraft) => void;
-  onConfirm: () => Promise<void>;
+  onConfirm: (rule?: KnowledgeRuleItem) => Promise<void>;
   onSuggestion: (content: string) => void;
   ruleNames: Map<string, string>;
 }) {
@@ -26,6 +26,8 @@ export function RuleAnalysisPanel({ review, dirty, busy, overrideProject, onRevi
   const [proof, setProof] = useState<RuleCaseEvidence | null>(null);
   const [proofState, setProofState] = useState<'current' | 'confirmed' | 'stale'>('current');
   const [sourceError, setSourceError] = useState('');
+  const orderSelection = useRef(0);
+  const inFlight = useRef(false);
   useEffect(() => {
     let current = true;
     setOrders([]); setOrder(''); setProof(null); setProofState('current'); setSourceError('');
@@ -38,10 +40,13 @@ export function RuleAnalysisPanel({ review, dirty, busy, overrideProject, onRevi
   useEffect(() => {
     let current = true;
     setProof(null); setProofState('current');
+    const selection = orderSelection.current;
     if (project && review.analysisId && review.analysis?.caseStatus && review.analysis.caseStatus !== 'missing') {
       api.ruleCaseEvidence(project,review.analysisId).then(result => {
         if (current && result.evidence) {
-          setProof(result.evidence); setOrder(result.evidence.workOrderId); setProofState(result.state ?? (result.stale ? 'stale' : 'current'));
+          setProof(result.evidence);
+          if (selection === orderSelection.current) setOrder(result.evidence.workOrderId);
+          setProofState(result.state ?? (result.stale ? 'stale' : 'current'));
         }
       }).catch(err => { if (current) setSourceError(err.message); });
     }
@@ -49,12 +54,14 @@ export function RuleAnalysisPanel({ review, dirty, busy, overrideProject, onRevi
   }, [project, review.analysisId, review.draftId, review.analysis?.caseStatus]);
   const analysis = review.analysis;
   async function run(confirm: boolean) {
+    if (busy || inFlight.current) return;
+    inFlight.current = true;
     onBusy(true);
     setError('');
     try {
       if (confirm && review.analysisId) {
-        await api.confirmRule(review.ruleId, review.analysisId, overrideProject);
-        await onConfirm();
+        const result = await api.confirmRule(review.ruleId, review.analysisId, overrideProject);
+        await onConfirm(result.rule);
       } else {
         onReview({ ...review, analysis: null, analysisId: null });
         const result = await api.analyzeRule(review.ruleId, review.draftId, overrideProject,
@@ -64,7 +71,7 @@ export function RuleAnalysisPanel({ review, dirty, busy, overrideProject, onRevi
       }
     } catch (err) {
       setError((err instanceof Error ? err.message : '操作失败') + '。草稿已保留，可继续编辑。');
-    } finally { onBusy(false); }
+    } finally { inFlight.current = false; onBusy(false); }
   }
   return <section className="space-y-2 rounded-xl border border-line bg-canvas p-3 text-xs">
     <strong>草稿审核</strong>
@@ -73,7 +80,7 @@ export function RuleAnalysisPanel({ review, dirty, busy, overrideProject, onRevi
         onChange={e => { setSelectedProject(e.target.value); setOrder(''); setProof(null); }}>
         <option value="">选择项目</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
       {project && <label className="block">举证工单<select disabled={busy} className="ml-2 max-w-full rounded border p-1" value={order}
-        onChange={e => setOrder(e.target.value)}><option value="">选择适用工单</option>
+        onChange={e => { orderSelection.current++; setOrder(e.target.value); }}><option value="">选择适用工单</option>
         {orders.map(w => <option value={w.id} key={w.id}>{w.title} · {w.id}</option>)}</select></label>}
       {!order && <p>可先保存草稿或分析规则。确认生效前请选择有权查看的同阶段真实工单。</p>}
       {sourceError && <p role="status">{sourceError}</p>}

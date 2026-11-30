@@ -115,10 +115,11 @@ export const knowledgePromptsApi = {
   ruleCaseEvidence(projectId: string, analysisId: string) {
     return requestJson<{ evidence: RuleCaseEvidence | null; stale?: boolean; state?: 'current' | 'confirmed' | 'stale' }>(`/api/projects/${encodeURIComponent(projectId)}/rule-case-evidence/${encodeURIComponent(analysisId)}`);
   },
-  confirmRule(ruleId: string, analysisId: string, overrideProject?: string) {
-    return requestJson<OkResponse>(ruleReviewPath(ruleId, overrideProject) + '/confirm', {
+  async confirmRule(ruleId: string, analysisId: string, overrideProject?: string) {
+    const result = await requestJson<OkResponse & {rule?: Record<string,unknown>; effective?: boolean}>(ruleReviewPath(ruleId, overrideProject) + '/confirm', {
       method: 'POST', body: JSON.stringify({ analysisId }),
     });
+    return { ...result, rule: result.rule ? normalizeRuleItem(result.rule) : undefined };
   },
   // Knowledge Rules
   async listKnowledgeRules(params?: {
