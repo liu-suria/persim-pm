@@ -659,7 +659,7 @@ export function WorkbenchApp({
         );
       case 'page-graph':
         return (
-          <PageGraphPage
+          <PageGraphPage key={activeProject.id}
             project={activeProject}
             onNotify={notify}
             onNavigateRequirement={(reqId, pageId) =>

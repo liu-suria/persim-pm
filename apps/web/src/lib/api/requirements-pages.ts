@@ -207,14 +207,14 @@ export const requirementsPagesApi = {
   // Page Graph, Page Links, Lineage & Menu Blueprint
   async getPageGraph(
     projectId: string,
-    opts?: { endpointId?: string; requirementId?: string; published?: boolean }
+    opts?: { endpointId?: string; requirementId?: string; published?: boolean; signal?: AbortSignal }
   ): Promise<PageGraphResponse> {
     // v2.15: `published` reads the active review snapshot; default is the working drafts.
     const qs = new URLSearchParams({ source: opts?.published ? 'published' : 'live' });
     if (opts?.endpointId) qs.set('endpointId', opts.endpointId);
     if (opts?.requirementId) qs.set('requirementId', opts.requirementId);
     return requestJson<PageGraphResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/page-graph?${qs}`
+      `/api/projects/${encodeURIComponent(projectId)}/page-graph?${qs}`, { signal: opts?.signal }
     );
   },
 
@@ -254,8 +254,8 @@ export const requirementsPagesApi = {
   },
 
   /** v2.17: reads the export first; a refused export (e.g. 409 when the published version changed) throws ApiError. */
-  async fetchMenuBlueprint(projectId: string, format: 'json' | 'markdown', publishedVersionId: string | null): Promise<string> {
-    const res = await fetch(this.menuBlueprintUrl(projectId, format, publishedVersionId), { credentials: 'include' });
+  async fetchMenuBlueprint(projectId: string, format: 'json' | 'markdown', publishedVersionId: string | null, signal?: AbortSignal): Promise<string> {
+    const res = await fetch(this.menuBlueprintUrl(projectId, format, publishedVersionId), { credentials: 'include', signal });
     const text = await res.text();
     if (!res.ok) {
       let message = `导出失败 (${res.status})`;

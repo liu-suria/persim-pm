@@ -28,6 +28,7 @@ flowchart LR
 | DB 和文件 | db/connection 拥有事务与提交后操作。schema、migrations 和 v1-extensions 处理历史结构，备份包含库及配套文件 | 历史数据库升级、恢复演练 |
 | API 与错误 | Fastify 注册 HTTP 端点，shared 中沉淀共用契约。web/lib/api/client 拥有普通 JSON 请求及错误映射。文件、流和条件请求有独立响应语义 | HTTP 注入、错误与 ETag 测试 |
 | 浏览器状态 | workbench-router 和评审 URL 状态拥有导航，编辑器拥有未保存输入。评审缓存依赖项目、身份、版本与 ETag；localStorage 另存视图偏好 | 前进后退、草稿保护、权限变化、304 |
+| 页面关系网与菜单导出 | page-graph 生成项目草稿与发布快照的图及菜单。工作台的 usePageGraphView 管理当前请求、筛选条件和已显示版本。整项目导出使用该视图的快照 ID；手动连线编辑器持有当前节点的输入 | page-graph-view、graph-health、发布版本导出契约 |
 | UI 与设计 | 通用控件、反馈和布局由 web/components 管理，shared 的令牌供生成的原型等复用。页面拥有局部交互状态与展示策略 | 浏览器工作流及 PR 视觉报告 |
 | 配置 | config/env 解析进程变量和根 .env。CLI、服务启动及嵌入式工厂有不同默认值。PERSIM 与旧变量名受已有部署契约约束 | 配置优先级和启动检查 |
 | 工单执行规则 | knowledge/product-methods 拥有内置方法正文，shared/task-rules 解析阶段，knowledge/task-rules 按项目和阶段读取启用规则及覆盖项，prompts/work-order-brief 与 MCP 共用它。团队边界归项目先问清单，系统验收由 work-orders 和 drafts 执行 | task-rules 服务端测试、flows 浏览器测试 |

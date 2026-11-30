@@ -1,7 +1,7 @@
 import { brandBadgeStyle } from '../lib/brand';
 import { confirmMessage } from '../components/ui/feedback';
 import { CountBadge, PageContainer, PageHeader } from '../components/ui/PageLayout';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -20,7 +20,6 @@ import {
   Loader2,
   Monitor,
   Network,
-  Plus,
   RefreshCw,
   Search,
   Smartphone,
@@ -32,16 +31,17 @@ import {
 import type { EndpointItem, ProjectSummary, RequirementItem } from '@persim/shared';
 import {
   api,
-  ApiError,
   type PageGraphEdge,
   type PageGraphNode,
-  type PageGraphResponse,
   type PageLinkType,
 } from '../lib/api';
 import { Button } from '../components/ui/Button';
+import { useConfigAccess, useProjectReadonly } from '../components/workbench-access';
 import { SegmentedToggle } from '../components/ui/SegmentedToggle';
 import { copyText } from '../lib/clipboard';
-import { saveTextFile } from '../lib/download';
+import { ReadError } from '../components/ui/ReadError';
+import { usePageGraphView, type GraphSource } from './page-graph/usePageGraphView';
+import { ManualPageLinkEditor } from './page-graph/ManualPageLinkEditor';
 import { PageFlowDiagram } from './page-graph/PageFlowDiagram';
 
 interface PageGraphPageProps {
@@ -53,7 +53,6 @@ interface PageGraphPageProps {
 type HealthFilter = 'all' | 'orphan' | 'dead_end' | 'unfiled' | 'broken';
 /** v2.15: the 「跨端流转与检查」 tab became the diagram view of this page. */
 type GraphLayout = 'directory' | 'diagram';
-type GraphSource = 'live' | 'published';
 
 const LAYOUT_STORAGE_KEY = 'suria.pageGraph.layout';
 
@@ -89,14 +88,13 @@ export function PageGraphPage({
   onNotify,
   onNavigateRequirement,
 }: PageGraphPageProps) {
-  const [graph, setGraph] = useState<PageGraphResponse | null>(null);
+  const { graph, query, loading, failure, select, canEdit, refresh, refreshAfterDraftWrite, retry, exporting, exportBlocked, exportMenu } =
+    usePageGraphView(project.id, project.slug, onNotify);
+  const { source, endpointId: endpointFilter, requirementId: requirementFilter } = query;
   const [endpoints, setEndpoints] = useState<EndpointItem[]>([]);
   const [requirements, setRequirements] = useState<RequirementItem[]>([]);
-  const [loading, setLoading] = useState(true);
 
   // Filters
-  const [endpointFilter, setEndpointFilter] = useState<string>('');
-  const [requirementFilter, setRequirementFilter] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [healthFilter, setHealthFilter] = useState<HealthFilter>('all');
   const [brokenBannerOpen, setBrokenBannerOpen] = useState(false);
@@ -106,7 +104,6 @@ export function PageGraphPage({
 
   // View: directory cards or link diagram; working drafts or the published version.
   const [layout, setLayout] = useState<GraphLayout>(readStoredLayout);
-  const [source, setSource] = useState<GraphSource>('live');
   const changeLayout = (next: GraphLayout) => {
     setLayout(next);
     try {
@@ -116,14 +113,6 @@ export function PageGraphPage({
     }
   };
 
-  // Manual link form state
-  const [addingLink, setAddingLink] = useState(false);
-  const [linkTargetPageId, setLinkTargetPageId] = useState('');
-  const [linkTargetCode, setLinkTargetCode] = useState('');
-  const [linkTriggerLabel, setLinkTriggerLabel] = useState('');
-  const [linkType, setLinkType] = useState<PageLinkType>('same_end');
-  const [linkParamsNote, setLinkParamsNote] = useState('');
-  const [submittingLink, setSubmittingLink] = useState(false);
   const [deletingLinkId, setDeletingLinkId] = useState<string | null>(null);
 
   // Clone / revision modal state
@@ -133,60 +122,22 @@ export function PageGraphPage({
   const [cloneMenuPath, setCloneMenuPath] = useState('');
   const [cloning, setCloning] = useState(false);
 
-  const loadMeta = useCallback(async () => {
-    try {
-      const [eps, reqs] = await Promise.all([
-        api.listEndpoints(project.id).catch(() => []),
-        api.listRequirements(project.id).catch(() => []),
-      ]);
-      setEndpoints(eps);
-      setRequirements(reqs);
-    } catch {
-      // non-fatal
-    }
+  const pageActive = useRef(false);
+  useEffect(() => {
+    pageActive.current = true;
+    void Promise.all([api.listEndpoints(project.id).catch(() => []), api.listRequirements(project.id).catch(() => [])])
+      .then(([eps, reqs]) => {
+        if (pageActive.current) {
+          setEndpoints(eps);
+          setRequirements(reqs);
+        }
+      });
+    return () => { pageActive.current = false; };
   }, [project.id]);
 
-  // Only the newest request may update the page: a slow draft reply must not land on top of the published view.
-  const graphRequestRef = useRef(0);
-  const shownViewRef = useRef<'live' | 'published'>('live');
-  const loadGraph = useCallback(async () => {
-    const requestId = ++graphRequestRef.current;
-    setLoading(true);
-    try {
-      const res = await api.getPageGraph(project.id, {
-        endpointId: endpointFilter || undefined,
-        requirementId: requirementFilter || undefined,
-        published: source === 'published',
-      });
-      if (requestId !== graphRequestRef.current) return;
-      shownViewRef.current = res.view ?? 'live';
-      setGraph(res);
-      // The published version was withdrawn meanwhile: fall back to drafts instead of showing them under the wrong label.
-      if (source === 'published' && res.view !== 'published') setSource('live');
-      setSelectedNodeId((prev) =>
-        prev && res.nodes.some((n) => n.id === prev) ? prev : null
-      );
-    } catch (err) {
-      if (requestId !== graphRequestRef.current) return;
-      // A failed switch goes back to the version still on screen, so the switch, the data and the exports agree.
-      if (source !== shownViewRef.current) setSource(shownViewRef.current);
-      onNotify(err instanceof Error ? err.message : '加载页面关系网失败', 'error');
-    } finally {
-      if (requestId === graphRequestRef.current) setLoading(false);
-    }
-  }, [project.id, endpointFilter, requirementFilter, source, onNotify]);
-
   useEffect(() => {
-    void loadMeta();
-  }, [loadMeta]);
-
-  useEffect(() => {
-    void loadGraph();
-  }, [loadGraph]);
-  // A write that finishes after the user switched version or filters must refresh what is on screen now,
-  // not the version it started from.
-  const loadGraphRef = useRef(loadGraph);
-  loadGraphRef.current = loadGraph;
+    if (graph) setSelectedNodeId(id => id && graph.nodes.some(node => node.id === id) ? id : null);
+  }, [graph]);
 
   const nodes = graph?.nodes ?? [];
   const edges = graph?.edges ?? [];
@@ -207,19 +158,9 @@ export function PageGraphPage({
   // v2.17: the endpoint / requirement filters and the endpoint columns follow the version on screen
   // (the published one lists its frozen endpoints and requirements). The draft lists stay for writes.
   const shownEndpoints: Array<{ id: string; name: string; kind?: string; brandColor?: string }> =
-    graph?.versionEndpoints ?? endpoints;
+    graph ? graph.versionEndpoints ?? endpoints : [];
   const shownRequirements: Array<{ id: string; code: string; title: string }> =
-    graph?.versionRequirements ?? requirements;
-  // A filter picked in one version that does not exist in the other is dropped instead of silently matching nothing.
-  useEffect(() => {
-    if (!graph?.versionEndpoints || !endpointFilter) return;
-    if (!graph.versionEndpoints.some((ep) => ep.id === endpointFilter)) setEndpointFilter('');
-  }, [graph, endpointFilter]);
-  useEffect(() => {
-    if (!graph?.versionRequirements || !requirementFilter) return;
-    if (!graph.versionRequirements.some((req) => req.id === requirementFilter)) setRequirementFilter('');
-  }, [graph, requirementFilter]);
-
+    graph ? graph.versionRequirements ?? requirements : [];
   const brokenSourceIds = useMemo(
     () => new Set(health.brokenLinks.map((b) => b.sourcePageId)),
     [health.brokenLinks]
@@ -244,11 +185,11 @@ export function PageGraphPage({
     });
   }, [nodes, searchQuery, healthFilter, brokenSourceIds]);
 
-  // Editing is allowed only while drafts are both requested and on screen: the moment 「已发布」 is picked
-  // (before its data arrives), and until drafts are back after switching away, every write entry is locked.
-  const readOnly = source === 'published' || graph?.view !== 'live';
+  // Writes need a confirmed live graph, including after a filter change.
+  const { config } = useConfigAccess();
+  const archived = useProjectReadonly();
+  const readOnly = !canEdit || !config || archived;
   const publishedLabel = graph?.publishedVersionLabel ?? null;
-  // Drafts can only be offered when the server actually serves them (it does not without workbench sign-in).
   const canSwitchSource = Boolean(publishedLabel);
 
   const selectedNode: PageGraphNode | null = selectedNodeId
@@ -349,7 +290,6 @@ export function PageGraphPage({
 
   const handleSelectNode = (node: PageGraphNode) => {
     setSelectedNodeId((prev) => (prev === node.id ? null : node.id));
-    setAddingLink(false);
   };
 
   const handleCopyAnchor = async (code: string) => {
@@ -359,57 +299,18 @@ export function PageGraphPage({
     else onNotify(`复制失败，跳转标识是 ${anchor}，可手动输入`, 'error');
   };
 
-  const handleTargetPageChange = (targetId: string) => {
-    setLinkTargetPageId(targetId);
-  };
-
-  const handleCreateLink = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!selectedNode || submittingLink || readOnly) return;
-    if (!linkTargetPageId && !linkTargetCode.trim()) {
-      onNotify('请选择目标页面或填写目标页面编号', 'error');
-      return;
-    }
-    if (!linkTriggerLabel.trim()) {
-      onNotify('请填写触发操作说明（如：点击查看详情）', 'error');
-      return;
-    }
-    setSubmittingLink(true);
-    try {
-      await api.createPageLink(project.id, {
-        sourcePageId: selectedNode.id,
-        ...(linkTargetPageId ? { targetPageId: linkTargetPageId } : {}),
-        ...(!linkTargetPageId && linkTargetCode.trim()
-          ? { targetCode: linkTargetCode.trim() }
-          : {}),
-        triggerLabel: linkTriggerLabel.trim(),
-        linkType,
-        paramsNote: linkParamsNote.trim() || undefined,
-      });
-      setLinkTargetPageId('');
-      setLinkTargetCode('');
-      setLinkTriggerLabel('');
-      setLinkParamsNote('');
-      setAddingLink(false);
-      onNotify('已添加页面跳转关系', 'success');
-      await loadGraphRef.current();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : '添加连线失败', 'error');
-    } finally {
-      setSubmittingLink(false);
-    }
-  };
-
   const handleDeleteLink = async (linkId: string) => {
     if (deletingLinkId || readOnly) return;
     if (!(await confirmMessage('删除这条手动连线？页面将不再通过此连线关联。', { confirmLabel: '删除', danger: true }))) return;
+    if (!pageActive.current) return;
     setDeletingLinkId(linkId);
     try {
       await api.deletePageLink(linkId);
+      if (!pageActive.current) return;
       onNotify('已删除手动连线', 'info');
-      await loadGraphRef.current();
+      await refreshAfterDraftWrite();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除连线失败', 'error');
+      if (pageActive.current) onNotify(err instanceof Error ? err.message : '删除连线失败', 'error');
     } finally {
       setDeletingLinkId(null);
     }
@@ -438,55 +339,14 @@ export function PageGraphPage({
         menuPath: cloneMenuPath.trim(),
         endpointId: selectedNode.endpointId ?? undefined,
       });
+      if (!pageActive.current) return;
       setCloneModalOpen(false);
       onNotify(`已创建改版页 ${cloned.code}（基于「${selectedNode.title}」）`, 'success');
       onNavigateRequirement(cloneTargetReqId, cloned.id);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '创建改版页失败', 'error');
+      if (pageActive.current) onNotify(err instanceof Error ? err.message : '创建改版页失败', 'error');
     } finally {
       setCloning(false);
-    }
-  };
-
-  const showingPublished = graph?.view === 'published';
-  // Exports describe exactly the version on screen: blocked while loading, and when the version asked for
-  // is not the one shown (e.g. switching to 「已发布」 failed). A published export also names its version,
-  // so a newer publish in the meantime is refused instead of silently exported.
-  const shownSnapshotId = showingPublished ? graph.publishedVersionId ?? null : null;
-  const exportBlocked = loading || !graph || (source === 'published' && !showingPublished) ||
-    (showingPublished && !shownSnapshotId);
-  const shownVersion = showingPublished ? publishedLabel : null;
-  // v2.17: the export is fetched first and saved only when it succeeds. A refused export (the published
-  // version was withdrawn or replaced meanwhile) shows its reason here and reloads the graph, instead of
-  // the browser downloading the error text as a file.
-  const [exporting, setExporting] = useState<'markdown' | 'json' | null>(null);
-  const exportMenu = async (format: 'markdown' | 'json') => {
-    if (exportBlocked || exporting) return;
-    setExporting(format);
-    try {
-      const text = await api.fetchMenuBlueprint(project.id, format, shownSnapshotId);
-      const base = `${project.slug || project.id}-menu-blueprint`;
-      saveTextFile(
-        text,
-        format === 'markdown' ? `${base}.md` : `${base}.json`,
-        format === 'markdown' ? 'text/markdown;charset=utf-8' : 'application/json;charset=utf-8'
-      );
-      onNotify(shownVersion ? `已导出 ${shownVersion} 发布版菜单路由` : '已导出草稿版菜单路由', 'success');
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        // The page reloads the graph itself, so the server's "please refresh" advice is replaced.
-        onNotify(
-          /撤回/.test(err.message)
-            ? '已发布版本已撤回，这次没有导出。正在重新载入页面关系网，请确认后再导出'
-            : '已发布版本有更新，这次没有导出。正在载入新版本，请确认后再导出',
-          'error'
-        );
-        void loadGraphRef.current();
-      } else {
-        onNotify(err instanceof Error ? err.message : '导出菜单路由失败', 'error');
-      }
-    } finally {
-      setExporting(null);
     }
   };
 
@@ -505,9 +365,9 @@ export function PageGraphPage({
             )}
           </>
         }
-        description="按产品端看所有页面和它们之间的跳转，检查孤岛页、死胡同和断链；可切换目录或连线图，点页面看上下游、手动补线或发起改版。"
+        description="按产品端查看页面和跳转关系。点选页面可查看上下游，或用筛选定位孤岛页、死胡同和断链。"
         actions={<>
-            <Button onClick={() => void loadGraph()} disabled={loading}>
+            <Button onClick={() => void refresh()} disabled={loading}>
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>刷新</span>
             </Button>
@@ -554,8 +414,7 @@ export function PageGraphPage({
                 ariaLabel="查看草稿或已发布版本"
                 value={source}
                 onChange={(next) => {
-                  setSource(next);
-                  setAddingLink(false);
+                  void select({ source: next });
                   if (!cloning) setCloneModalOpen(false);
                 }}
                 options={[
@@ -567,7 +426,7 @@ export function PageGraphPage({
             <select
                 aria-label="按产品端筛选"
               value={endpointFilter}
-              onChange={(e) => setEndpointFilter(e.target.value)}
+              onChange={(e) => void select({ endpointId: e.target.value })}
               className="rounded-xl border border-line bg-canvas/60 px-2.5 py-1.5 text-xs text-stone-700 focus:border-brand focus:bg-white focus:outline-none"
             >
               <option value="">全部产品端</option>
@@ -581,7 +440,7 @@ export function PageGraphPage({
             <select
                 aria-label="按需求筛选"
               value={requirementFilter}
-              onChange={(e) => setRequirementFilter(e.target.value)}
+              onChange={(e) => void select({ requirementId: e.target.value })}
               className="rounded-xl border border-line bg-canvas/60 px-2.5 py-1.5 text-xs text-stone-700 max-w-[220px] focus:border-brand focus:bg-white focus:outline-none"
             >
               <option value="">全部需求</option>
@@ -724,6 +583,8 @@ export function PageGraphPage({
         </div>
       )}
 
+      {failure && <ReadError message={failure} retry={() => void retry()} />}
+
       {/* Main Layout (Plan A): Full-Width Canvas when idle, 8:4 Inspector Drawer when a node is selected */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         {/* Left: Multi-Endpoint Visual Topology */}
@@ -733,7 +594,7 @@ export function PageGraphPage({
               <Loader2 className="w-5 h-5 animate-spin text-brand" />
               <span>正在整理页面关系…</span>
             </div>
-          ) : endpointColumns.length === 0 ? (
+          ) : !graph ? null : endpointColumns.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line bg-white py-16 text-center space-y-2">
               <Network className="w-8 h-8 text-stone-300 mx-auto" />
               <div className="text-xs font-semibold text-stone-700">
@@ -1065,122 +926,23 @@ export function PageGraphPage({
 
                 {/* Downstream Section */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-stone-800">
-                      <ArrowUpRight className="w-3.5 h-3.5 text-amber-600" />
-                      <span>下游去向 ({selectedDownstreamEdges.length})</span>
-                    </div>
-                    {!readOnly && (
-                      <Button variant="soft" size="xs" icon={Plus} onClick={() => setAddingLink((v) => !v)}>
-                        <span>手动补线</span>
-                      </Button>
-                    )}
-                  </div>
-
-                  {/* Inline Manual Link Form */}
-                  {addingLink && !readOnly && (
-                    <form
-                      onSubmit={handleCreateLink}
-                      className="rounded-xl border border-brand-border bg-canvas p-3 space-y-2.5"
-                    >
-                      <div className="text-[11px] font-bold text-[#9A3412]">
-                        从「{selectedNode.title}」新增下游跳转连线
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-stone-700">
-                          目标页面
-                        </label>
-                        <select
-                          value={linkTargetPageId}
-                          onChange={(e) => handleTargetPageChange(e.target.value)}
-                          className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs text-stone-800 focus:border-brand focus:outline-none"
-                        >
-                          <option value="">-- 选择已有页面（或下方填编号）--</option>
-                          {/* Jumps stay within one endpoint: only pages of the same endpoint are offered. */}
-                          {nodes
-                            .filter((n) => n.id !== selectedNode.id && n.endpointId === selectedNode.endpointId)
-                            .map((n) => (
-                              <option key={n.id} value={n.id}>
-                                {n.code} · {n.title}
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-
-                      {!linkTargetPageId && (
-                        <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-stone-700">
-                            或目标页面编号（占位）
-                          </label>
-                          <input
-                            type="text"
-                            value={linkTargetCode}
-                            onChange={(e) => setLinkTargetCode(e.target.value)}
-                            placeholder="例如：PG-09"
-                            className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-mono focus:border-brand focus:outline-none"
-                          />
-                        </div>
-                      )}
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-stone-700">
-                            触发操作 *
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={linkTriggerLabel}
-                            onChange={(e) => setLinkTriggerLabel(e.target.value)}
-                            placeholder="例如：点击「立即预约」"
-                            className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs focus:border-brand focus:outline-none"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-stone-700">
-                            跳转类型
-                          </label>
-                          <select
-                            value={linkType}
-                            onChange={(e) => setLinkType(e.target.value as PageLinkType)}
-                            className="w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs focus:border-brand focus:outline-none"
-                          >
-                            <option value="same_end">页面跳转</option>
-                            <option value="modal_sub">弹窗/子页</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-stone-700">
-                          参数/业务说明（可选）
-                        </label>
-                        <input
-                          type="text"
-                          value={linkParamsNote}
-                          onChange={(e) => setLinkParamsNote(e.target.value)}
-                          placeholder="例如：带上订单号、服务类型"
-                          className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs focus:border-brand focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="flex justify-end gap-2 pt-1">
-                        <Button size="xs" onClick={() => setAddingLink(false)}>
-                          取消
-                        </Button>
-                        <Button
-                          variant="primary"
-                          size="xs"
-                          loading={submittingLink}
-                          type="submit"
-                          disabled={submittingLink}
-                        >
-                          <span>保存连线</span>
-                        </Button>
-                      </div>
-                    </form>
-                  )}
+                  <ManualPageLinkEditor
+                    key={source + ':' + selectedNode.id}
+                    projectId={project.id}
+                    node={selectedNode}
+                    nodes={nodes}
+                    edgeCount={selectedDownstreamEdges.length}
+                    readOnly={readOnly}
+                    onError={(message) => {
+                      if (pageActive.current) onNotify(message, 'error');
+                    }}
+                    onSaved={() => {
+                      if (pageActive.current) {
+                        onNotify('已添加页面跳转关系', 'success');
+                        void refreshAfterDraftWrite();
+                      }
+                    }}
+                  />
 
                   {selectedDownstreamEdges.length === 0 ? (
                     <div className="rounded-xl bg-canvas border border-line/70 px-3 py-2.5 text-[11px] text-stone-400">
@@ -1261,7 +1023,7 @@ export function PageGraphPage({
       </div>
 
       {/* Clone / Start Revision Modal */}
-      {cloneModalOpen && selectedNode && (
+      {cloneModalOpen && !readOnly && selectedNode && (
         <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="absolute inset-0 bg-stone-900/45"
