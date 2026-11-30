@@ -104,17 +104,20 @@ test('创建响应中断后用同一请求恢复原工单与需求，沿用项�
 });
 
 test('只读审阅人可阅读工单和讨论，不会进入需要负责人权限的新建、范围和复盘表单', async ({page,request}) => {
-  const project = (await (await request.get('/api/projects')).json()).projects.find((p:{slug:string})=>p.slug==='persim-demo');
-  const title = '审阅工单 '+Date.now();
+  const created = await request.post('/api/projects', { data: { name: '工单审阅权限', slug: 'reviewer-' + Date.now() } });
+  expect(created.status()).toBe(201);
+  const project = await created.json();
+  const title = '协作工单权限核对 '+Date.now();
   const wo = (await (await request.post('/api/projects/'+project.id+'/work-orders',{data:{goal:title}})).json()).workOrder;
   await page.route('**/api/auth/me',route=>route.fulfill({json:{
     authRequired:true,authenticated:true,needsSetup:false,
     user:{id:'reader',username:'reader',displayName:'审阅人',role:'reviewer'}
   }}));
-  await page.goto('/?project=persim-demo&tab=work-orders');
-  await expect(page.getByRole('heading',{name:'协作工单'})).toBeVisible();
+  await page.goto('/?project=' + project.slug + '&tab=work-orders');
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '协作工单', exact: true })).toBeVisible();
   await expect(page.getByRole('button',{name:'新建协作工单'})).toHaveCount(0);
-  await page.goto('/?project=persim-demo&tab=work-orders&wo='+wo.id);
+  await page.goto('/?project=' + project.slug + '&tab=work-orders&wo=' + wo.id);
   await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();
   await expect(page.getByTitle('更多操作')).toHaveCount(0);
   await expect(page.getByRole('button',{name:/沉淀经验到方法库|范围调整|删除此协作工单/})).toHaveCount(0);
