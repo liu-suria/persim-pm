@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openDatabase } from '../src/db/connection.js';
+import { initSchema } from '../src/db/schema.js';
+import { createApp } from '../src/app.js';
+
+test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模板与旧包保持兼容', async (t) => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => app.close());
+  const at = new Date().toISOString();
+  app.db
+    .prepare("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','portable','Portable',?,?)")
+    .run(at, at);
+  app.db
+    .prepare(
+      "INSERT INTO endpoints(id,project_id,code,name,kind,created_at) VALUES('ep','p','WEB','Web','web_admin',?)",
+    )
+    .run(at);
+  for (const id of ['a', 'b']) {
+    app.db
+      .prepare(
+        "INSERT INTO requirements(id,project_id,code,title,created_at,updated_at) VALUES(?,'p',?,?,?,?)",
+      )
+      .run(id, id, id, at, at);
+    app.db
+      .prepare(
+        "INSERT INTO pages(id,project_id,requirement_id,endpoint_id,code,title,canonical_key,created_at,updated_at) VALUES(?,'p',?,'ep',?,?,?,?,?)",
+      )
+      .run('pg' + id, id, id, id, 'ep::' + id, at, at);
+  }
+  const request = async (method: 'POST' | 'PUT' | 'GET', url: string, payload?: object, status = 200) => {
+    const res = await app.inject({ method, url, payload });
+    assert.equal(res.statusCode, status, res.body);
+    return res.json();
+  };
+  const base = '/api/projects/p';
+  const { projectFlow } = await request(
+    'POST',
+    base + '/project-flows',
+    { title: '结账', endpointId: 'ep' },
+    201,
+  );
+  const { flow } = await request(
+    'POST',
+    base + '/requirements/a/flows/bind',
+    { projectFlowId: projectFlow.id },
+    201,
+  );
+  await request('PUT', base + '/requirements/a/flows/' + flow.id, {
+    expectedUpdatedAt: flow.updatedAt,
+    nodes: [
+      {
+        pageId: 'pga',
+        nodeRole: 'new',
+        branches: [{ pageId: 'pgb', nodeRole: 'modified', triggerLabel: '支付失败' }],
+      },
+    ],
+  });
+  await request('POST', base + '/project-flows', { title: '未绑定蓝图' }, 201);
+  await request('POST', base + '/requirements/b/flows', { title: '独立画板' }, 201);
+  const bundle = await request('GET', base + '/export/portable');
+  const importUrl = '/api/projects/import-portable';
+  bundle.flowNodes.reverse();
+  const copy = await request('POST', importUrl, { bundle }, 201);
+  const imported = '/api/projects/' + copy.projectId;
+  const { projectFlows } = await request('GET', imported + '/project-flows');
+  const { flows } = await request('GET', imported + '/flows');
+  const bp = projectFlows.find((r: { title: string }) => r.title === '结账');
+  const board = flows.find((r: { projectFlowId: string }) => r.projectFlowId === bp.id);
+  assert.deepEqual(projectFlows.find((r: { title: string }) => r.title === '未绑定蓝图').bindings, []);
+  assert.equal(flows.find((r: { title: string }) => r.title === '独立画板').projectFlowId, null);
+  assert.notEqual(bp.id, projectFlow.id);
+  assert.notEqual(board.id, flow.id);
+  assert.equal(bp.bindings[0].requirementFlowId, board.id);
+  assert.equal(board.projectFlowId, bp.id);
+  assert.equal(board.nodes[0].page.canonicalKey, bp.endpointId + '::a');
+  const branch = board.nodes[0].branches[0];
+  assert.equal(branch.parentNodeId, board.nodes[0].id);
+  assert.notEqual(branch.pageId, 'pgb');
+  assert.equal(branch.page.requirementCode, 'b');
+  assert.equal(branch.nodeRole, 'modified');
+  assert.equal(branch.triggerLabel, '支付失败');
+  assert.equal(copy.counts.flowBindings, 1);
+  assert.equal(copy.counts.flowBranches, 1);
+  assert.equal(
+    bundle.manifest.included.find((r: { label: string }) => r.label === '画板与蓝图绑定').count,
+    1,
+  );
+  const reqB = branch.page.requirementId;
+  const inherited = await request(
+    'POST',
+    imported + '/requirements/' + reqB + '/flows/bind',
+    { projectFlowId: bp.id },
+    201,
+  );
+  assert.equal(inherited.inheritedFromFlowId, board.id);
+  assert.equal(inherited.flow.nodes[0].nodeRole, 'reused');
+  assert.equal(inherited.flow.nodes[0].branches[0].pageId, branch.pageId);
+  assert.equal(inherited.flow.nodes[0].branches[0].nodeRole, 'reused');
+  const cloned = await request(
+    'POST',
+    imported + '/requirements/' + reqB + '/flows/clone',
+    { sourceFlowId: board.id },
+    201,
+  );
+  assert.equal(cloned.flow.projectFlowId, null);
+  assert.equal(cloned.flow.nodes[0].branches[0].pageId, branch.pageId);
+  const damaged = structuredClone(bundle);
+  damaged.flowNodes[0].page_id = branch.pageId;
+  const before = app.db.prepare('SELECT COUNT(*) n FROM projects').get()!.n;
+  await request('POST', importUrl, { bundle: damaged }, 400);
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM projects').get()!.n, before);
+  const invalidParent = structuredClone(bundle);
+  const child = invalidParent.flowNodes.find(
+    (r: { parent_node_id: string | null }) => r.parent_node_id !== null,
+  );
+  child.parent_node_id = child.id;
+  await request('POST', importUrl, { bundle: invalidParent }, 400);
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM projects').get()!.n, before);
+  const template = await request('GET', base + '/export/portable?mode=template');
+  assert.deepEqual(template.projectFlows, []);
+  assert.deepEqual(template.requirementFlows, []);
+  assert.deepEqual(template.flowNodes, []);
+  assert.equal(
+    template.manifest.excluded.find((r: { label: string }) => r.label === '流程节点（含分支）').count,
+    2,
+  );
+  for (const key of ['projectFlows', 'requirementFlows', 'flowNodes']) delete bundle[key];
+  const old = await request('POST', importUrl, { bundle }, 201);
+  assert.deepEqual((await request('GET', '/api/projects/' + old.projectId + '/flows')).flows, []);
+});
+
+for (const version of ['1.2.2', '1.2.3']) {
+  test(version + ' 画板库连续启动两次，原节点和蓝图绑定保持不变', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'portable-upgrade-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const file = join(dir, 'db.sqlite');
+    const initial = openDatabase(file);
+    try {
+      initSchema(initial);
+      if (version === '1.2.2') {
+        // v1.2.2 introduced this table without the project_flow_id FK or the blueprint table.
+        initial.exec(`DROP INDEX idx_req_flows_pf;
+          ALTER TABLE requirement_flows DROP COLUMN project_flow_id;
+          DROP TABLE project_flows;
+          DELETE FROM schema_migrations WHERE version='202612_v1_2_3_project_flows';`);
+      }
+      initial.exec(`INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','src','Source','t','t');
+        INSERT INTO requirements(id,project_id,code,title,created_at,updated_at) VALUES('r','p','R','Req','t','t');
+        INSERT INTO pages(id,project_id,requirement_id,code,title,created_at,updated_at) VALUES('pg','p','r','PG','Page','t','t');
+        INSERT INTO requirement_flows(id,project_id,requirement_id,title,created_at,updated_at) VALUES('f','p','r','Board','t','t');
+        INSERT INTO requirement_flow_nodes(id,flow_id,page_id,created_at,updated_at) VALUES('n','f','pg','t','t');`);
+      if (version === '1.2.3')
+        initial.exec(`INSERT INTO project_flows(id,project_id,title,created_at,updated_at) VALUES('b','p','Blueprint','t','t');
+        UPDATE requirement_flows SET project_flow_id='b' WHERE id='f';`);
+    } finally {
+      initial.close();
+    }
+    for (let i = 0; i < 2; i++) {
+      const migrated = openDatabase(file);
+      try {
+        initSchema(migrated);
+        assert.equal(
+          migrated.prepare("SELECT project_flow_id FROM requirement_flows WHERE id='f'").get()!
+            .project_flow_id,
+          version === '1.2.3' ? 'b' : null,
+        );
+        assert.equal(
+          migrated.prepare("SELECT page_id FROM requirement_flow_nodes WHERE flow_id='f'").get()!.page_id,
+          'pg',
+        );
+        assert.ok(migrated.prepare("SELECT 1 FROM sqlite_schema WHERE name='idx_req_flows_pf'").get());
+        assert.deepEqual(migrated.prepare('PRAGMA foreign_key_check').all(), []);
+      } finally {
+        migrated.close();
+      }
+    }
+  });
+}

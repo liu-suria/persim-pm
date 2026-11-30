@@ -1,3 +1,4 @@
+import { exportFlows, importFlows, type PortableFlows } from './portable-flows.js';
 import { countSharedMaterialSources } from '../materials/library.js';
 import { exportRounds, importRounds, validRoundMetadata, type RoundMetadata } from '../requirements/outcome-portable.js';
 import { resolveReviewActor } from '../review/auth.js';
@@ -16,7 +17,7 @@ import type { ProjectStatusConfigs, RequirementOutcome } from '@persim/shared';
 
 export const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
 
-interface PortableProjectBundle {
+interface PortableProjectBundle extends PortableFlows {
   format: typeof PORTABLE_BUNDLE_FORMAT;
   bundleMode?: 'full' | 'template';
   exportedAt: string;
@@ -73,7 +74,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
     const liveReqIds = new Set(requirements.map((r) => String(r.id)));
 
     const pages = app.db
-      .prepare('SELECT id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, source_page_id FROM pages WHERE project_id = ? AND deleted_at IS NULL')
+      .prepare('SELECT id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, canonical_key, source_page_id FROM pages WHERE project_id = ? AND deleted_at IS NULL')
       .all(projectId) as Array<Record<string, unknown>>;
     const livePageIds = new Set(pages.filter((p) => liveReqIds.has(String(p.requirement_id))).map((p) => String(p.id)));
     const livePages = pages.filter((p) => livePageIds.has(String(p.id)));
@@ -120,7 +121,11 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
 
     const statusConfigs = loadProjectStatusConfigs(app.db, projectId);
 
+    const flows = exportFlows(app.db, projectId, liveReqIds, livePageIds);
+    const bindingCount = flows.requirementFlows.filter(f => f.project_flow_id != null).length;
+    const branchCount = flows.flowNodes.filter(n => n.parent_node_id != null).length;
     const bundle: PortableProjectBundle = {
+      ...(isTemplateMode ? { projectFlows: [], requirementFlows: [], flowNodes: [] } : flows),
       format: PORTABLE_BUNDLE_FORMAT,
       bundleMode: isTemplateMode ? 'template' : 'full',
       exportedAt: nowIso(),
@@ -146,6 +151,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
     const included = [
       ['项目档案', 1], ['产品端', endpoints.length], ['需求', bundle.requirements.length], ['原型页面元数据', bundle.pages.length],
       ['工作正文草稿', bundle.workingDrafts.length], ['上线版本', bundle.versions.length], ['版本与需求关联', bundle.versionRequirements.length],
+      ['项目流程蓝图', bundle.projectFlows!.length], ['需求画板', bundle.requirementFlows!.length], ['流程节点（含分支）', bundle.flowNodes!.length],
+      ['其中分支节点', isTemplateMode ? 0 : branchCount], ['画板与蓝图绑定', isTemplateMode ? 0 : bindingCount],
       ['需求回看', bundle.outcomes?.length ?? 0],
       ['历史回看轮次', (bundle.outcomes ?? []).reduce((n,o)=>n+(o.history?.length ?? 0),0)],
       ['回看量化记录', (bundle.outcomes ?? []).reduce((n,o)=>n+(o.measurements?.length ?? 0),0)],
@@ -156,6 +163,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
     const excluded = [
       ...(isTemplateMode ? [
         {label:'需求', count:requirements.length}, {label:'页面', count:livePages.length},
+        {label:'项目流程蓝图',count:flows.projectFlows.length}, {label:'需求画板',count:flows.requirementFlows.length}, {label:'流程节点（含分支）',count:flows.flowNodes.length},
+        {label:'其中分支节点',count:branchCount}, {label:'画板与蓝图绑定',count:bindingCount},
         {label:'工作草稿', count:workingDrafts.length}, {label:'上线版本', count:versions.length},
         {label:'项目指标', count:kpis.length}, {label:'竞品记录', count:competitors.length},
         {label:'需求回看',count:Number(app.db.prepare('SELECT count(*) n FROM requirement_outcomes o JOIN requirements r ON r.id=o.requirement_id WHERE r.project_id=? AND r.deleted_at IS NULL').get(projectId)!.n)},
@@ -199,6 +208,15 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
         return validRoundMetadata(o, now, o.requirementId, Boolean(o.decision)) && validImportedOutcome(o, today);
       }) || new Set(outcomes.map(o => o.requirementId)).size !== outcomes.length) {
         return reply.code(400).send({ error: '迁移包中的需求回看记录无效' });
+      }
+      // Old IDs must identify exactly one local object before flow references can be remapped.
+      if (bundle.projectFlows?.length || bundle.requirementFlows?.length || bundle.flowNodes?.length) {
+        for (const entries of [bundle.requirements, bundle.pages, bundle.endpoints]) {
+          if (!Array.isArray(entries) || entries.some(r => !r || typeof r.id !== 'string' || !r.id.trim())
+              || new Set(entries.map(r => r.id)).size !== entries.length) {
+            return reply.code(400).send({error:'迁移包的流程关联对象标识缺失或重复'});
+          }
+        }
       }
       const actor = workbenchActor(request);
       const baseSlug = sanitizeSlug(request.body?.newSlug || String(bundle.project.slug || 'imported-project'));
@@ -362,14 +380,18 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           const versionNum = Number.isInteger(Number(p.version_num)) && Number(p.version_num) >= 1 ? Number(p.version_num) : 1;
           const sortOrder = Number.isFinite(Number(p.sort_order)) ? Number(p.sort_order) : 0;
           const isReusable = p.is_reusable ? 1 : 0;
+          const canonicalKey = typeof p.canonical_key === 'string' ? p.canonical_key : '';
+          const oldPrefix = typeof p.endpoint_id === 'string' ? p.endpoint_id.toLowerCase() + '::' : '';
+          const mappedKey = oldPrefix && mappedEpId && canonicalKey.startsWith(oldPrefix)
+            ? mappedEpId.toLowerCase() + '::' + canonicalKey.slice(oldPrefix.length) : canonicalKey;
           const baseCode = typeof p.base_code === 'string' ? p.base_code : '';
           if (typeof p.source_page_id === 'string' && p.source_page_id.trim()) {
             pendingSourceLinks.push({ newPageId, oldSourceId: p.source_page_id.trim() });
           }
           app.db
             .prepare(
-              `INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              `INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, canonical_key, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               newPageId,
@@ -386,6 +408,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               sortOrder,
               isReusable,
               baseCode,
+              mappedKey,
               now,
               now
             );
@@ -397,6 +420,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
             app.db.prepare('UPDATE pages SET source_page_id = ? WHERE id = ?').run(mappedSourceId, link.newPageId);
           }
         }
+
+        const flowCounts = importFlows(app.db, bundle, newProjectId, epMap, reqMap, pageMap);
 
         let draftsCount = 0;
         for (const d of Array.isArray(bundle.workingDrafts) ? bundle.workingDrafts : []) {
@@ -539,6 +564,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           slug: finalSlug,
           name: baseName,
           counts: {
+            ...flowCounts,
             endpoints: epMap.size,
             requirements: reqMap.size,
             pages: pageMap.size,
