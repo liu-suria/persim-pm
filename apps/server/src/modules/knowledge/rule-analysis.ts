@@ -18,9 +18,9 @@ function canonicalText(text: string) {
 function comparison(app: FastifyInstance, proposal: RuleProposal) {
   const options = proposal.scene ? { scene: proposal.scene } : { allScenes: true };
   const active = readProjectRules(app.db, proposal.projectId, options);
-  const activeIds = new Set(active.map(row => row.id));
+  const liveRules = new Map(active.map(row => [row.id, row]));
   const baseline = BUILTIN_KNOWLEDGE_RULES.map(({ id, title, content, scene }) =>
-    ({ id, title, content, scene, activeInScope: activeIds.has(id) }));
+    ({ id, title, content, scene, activeInScope: liveRules.get(id)?.content === content && liveRules.get(id)?.task_stage === scene }));
   const effective = active.filter(row => !baseline.some(seed => seed.id === row.id && seed.content === row.content && seed.title === row.title && seed.scene === row.task_stage))
     .map(row => ({ id: row.id, title: row.title, content: row.content, scene: row.task_stage }))
     .sort((a, b) => a.id.localeCompare(b.id));
@@ -40,7 +40,7 @@ function comparison(app: FastifyInstance, proposal: RuleProposal) {
     const rules = rows.filter(row => row.scope === 'project' || row.overridden)
       .map(row => ({ id: row.id, title: row.title, content: row.content, scene: row.task_stage }))
       .sort((a, b) => a.id.localeCompare(b.id));
-    const mutedRuleIds = [...activeIds].filter(id => !localIds.has(id)).sort();
+    const mutedRuleIds = [...liveRules.keys()].filter(id => !localIds.has(id)).sort();
     // A saved override can take effect for the first time when its global rule is re-enabled.
     const candidateOverride = project.enabled === null ? null : { enabled: Boolean(project.enabled), content: project.content };
     const appliedText = canonicalText(project.content ?? content);
@@ -93,7 +93,7 @@ export async function analyzeRuleProposal(app: FastifyInstance, proposal: RulePr
   }
   const matches = (r: typeof references[number]) => r.id !== proposal.id && (!proposal.scene || !r.scene || r.scene === proposal.scene)
     && canonicalText(r.content) === canonicalText(proposal.content);
-  const sameText = references.find(matches);
+  const sameText = context.effective.find(matches) ?? context.baseline.find(rule => rule.activeInScope && matches(rule));
   if (sameText) return { verdict: 'duplicate', canConfirm: false, reason: '同一适用范围已有相同正文。',
     relatedRuleIds: [sameText.id], suggestedContent: '', acceptance: '' };
   const overlap = context.projectImpacts.find(project => project.duplicateRuleId)?.duplicateRuleId;

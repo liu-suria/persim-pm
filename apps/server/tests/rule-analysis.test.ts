@@ -64,6 +64,12 @@ test('rule analysis compares complete in-scope evidence and validates the model 
   assert.deepEqual(restoredOverlap.relatedRuleIds, ['sibling']);
   app.db.prepare('UPDATE knowledge_rules SET enabled=1 WHERE id=?').run(base.id);
   assert.equal((await analyzeRuleProposal(app, { ...proposal, content: '  ' + base.content })).verdict, 'duplicate');
+  app.db.prepare('INSERT INTO project_rule_overrides(project_id,rule_id,enabled,content) VALUES(?,?,1,?)')
+    .run(store, base.id, '项目另有复核口径。');
+  assert.equal((await analyzeRuleProposal(app, { ...proposal, content: base.content })).verdict, 'supplement');
+  assert.equal((await analyzeRuleProposal(app, { ...proposal, content: '项目另有复核口径。' })).verdict, 'duplicate');
+  app.db.prepare('UPDATE project_rule_overrides SET enabled=0 WHERE project_id=? AND rule_id=?').run(store, base.id);
+  assert.equal((await analyzeRuleProposal(app, { ...proposal, content: base.content })).verdict, 'supplement');
   assert.equal((await analyzeRuleProposal(app, { ...proposal, content: '长'.repeat(801) })).canConfirm, false);
   assert.equal((await analyzeRuleProposal(app, { ...proposal, title: '题'.repeat(121) })).canConfirm, false);
   result = { ...accepted, suggestedContent: '需采纳的新正文' };
