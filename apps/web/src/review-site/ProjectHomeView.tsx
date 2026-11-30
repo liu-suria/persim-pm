@@ -276,6 +276,11 @@ export function ProjectHomeView({
       });
   }, [getStatusDef, normalizeStatusKey, pagesByReqId, requirements, timelineFilter, timelineSearch]);
 
+  const hasReviewContent = Boolean(activeVersion || requirements.length || pages.length);
+  const browseMode = activeVersion ? 'version' : requirements.length ? 'requirements' : 'pages';
+  const browseLabel = { version: '按版本浏览', requirements: '按需求浏览', pages: '按页面浏览' }[browseMode];
+  const BrowseIcon = { version: GitBranch, requirements: FileText, pages: FileCode2 }[browseMode];
+
   const totalLatest = Math.max(versionStats.latestReqs.length, 1);
 
   return (
@@ -320,7 +325,7 @@ export function ProjectHomeView({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <button
+            {hasReviewContent && <button
               type="button"
               onClick={() =>
                 activeVersion
@@ -328,13 +333,13 @@ export function ProjectHomeView({
                       type: 'version',
                       versionId: activeVersion.id,
                     })
-                  : onNavigateMode('version')
+                  : onNavigateMode(browseMode)
               }
               className="inline-flex h-8 items-center gap-1.5 border border-[var(--review-brand)] bg-review-600 px-3 text-xs font-semibold text-white transition hover:bg-review-700"
             >
-              <GitBranch className="h-3.5 w-3.5" />
-              <span>按版本浏览</span>
-            </button>
+              <BrowseIcon className="h-3.5 w-3.5" />
+              <span>{browseLabel}</span>
+            </button>}
             {canViewContracts && (
               <button
                 type="button"
@@ -358,6 +363,12 @@ export function ProjectHomeView({
           </div>
         </section>
 
+        {!hasReviewContent ? (
+          <section className="border border-[#e4e8eb] bg-white p-6 text-center">
+            <h2 className="text-sm font-semibold text-[#26323b]">暂无可浏览的评审内容</h2>
+            <p className="mt-1 text-xs text-[#68737e]">请联系项目负责人确认已发布的内容和当前账号的可见范围。</p>
+          </section>
+        ) : <>
         {/* Section 1: 1.9 .home-health-strip 4-column Data & Health Summary Strip */}
         <section
           aria-label="项目数据概览条"
@@ -365,6 +376,7 @@ export function ProjectHomeView({
         >
           <button
             type="button"
+            disabled={!activeVersion}
             onClick={() =>
               activeVersion
                 ? onNavigateMode('version', {
@@ -388,6 +400,7 @@ export function ProjectHomeView({
 
           <button
             type="button"
+            disabled={!requirements.length}
             onClick={() => onNavigateMode('requirements')}
             className="group flex flex-col gap-0.5 border-b border-[#e8ebee] px-3.5 py-2.5 text-left transition hover:bg-[#fffaf4] lg:border-b-0 lg:border-r"
           >
@@ -404,6 +417,7 @@ export function ProjectHomeView({
 
           <button
             type="button"
+            disabled={!pages.length}
             onClick={() => onNavigateMode('pages')}
             className="group flex flex-col gap-0.5 border-r border-[#e8ebee] px-3.5 py-2.5 text-left transition hover:bg-[#fffaf4]"
           >
@@ -455,7 +469,7 @@ export function ProjectHomeView({
           <section className="flex flex-wrap items-center justify-between gap-2 border border-[#e4e8eb] bg-white px-4 py-3 text-[12px] text-[#68737e]">
             <span>
               <b className="mr-1.5 text-[13px] text-[#46535d]">上线版本</b>
-              项目还没有规划上线版本，下方按需求更新记录浏览全部内容。
+              {requirements.length ? '项目还没有规划上线版本，下方可按需求浏览更新记录。' : '项目还没有规划上线版本，可按页面浏览已发布的原型。'}
             </span>
           </section>
         ) : (
@@ -876,6 +890,7 @@ export function ProjectHomeView({
             )}
           </div>
         </section>
+        </>}
       </div>
     </div>
   );

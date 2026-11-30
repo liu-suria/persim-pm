@@ -98,6 +98,13 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
               重试加载
             </button>
           </div>
+        ) : isGuest && reviewData && !scopedRequirements.length && !scopedPages.length ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-[#68768a]">
+            <h1 className="text-sm font-semibold text-[#202d3d]">暂无可浏览的评审内容</h1>
+            <p className="text-xs">
+              当前分享范围内没有可预览的内容，请联系分享人。
+            </p>
+          </div>
         ) : effectiveViewMode === 'pages' && filteringCurrentPages && !pageDirectory.length ? (
           <div className="grid flex-1 place-items-center text-sm text-[#68768a]"><div>暂无符合当前筛选的页面。<button className="underline" onClick={() => m.setFilters(DEFAULT_FILTERS)}>清空筛选</button></div></div>
         ) : !isGuest && (effectiveViewMode === 'home' || selection.type === 'home') ? (
