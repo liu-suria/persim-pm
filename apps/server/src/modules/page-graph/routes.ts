@@ -2,25 +2,18 @@ import { resolveActiveProject } from '../../utils/primitives.js';
 import { runTransaction } from '../../db/connection.js';
 import { crossEndpoint } from './page-endpoint.js';
 import type { FastifyInstance } from 'fastify';
-import type { MenuPathsListResponse, OkIdResponse, PageLinkCreateResponse } from '@persim/shared';
+import { PAGE_LINK_KINDS, type MenuPathsListResponse, type OkIdResponse, type PageGraphResponse, type PageLinkCreateResponse, type PageLinkKind } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { reviewReadContext } from '../review/visible-pages.js';
 import { canViewUnconfirmedDrafts } from '../review/auth.js';
-import {
-  buildMenuBlueprint,
-  buildProjectPageGraph,
-  getPageLineageAndImpact,
-  normalizeCanonicalKey,
-  type PageLinkType
-} from './service.js';
+import { buildMenuBlueprint } from './menu-tree.js';
+import { buildProjectPageGraph, getPageLineageAndImpact } from './graph-queries.js';
+import { normalizeCanonicalKey } from './link-scan.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { registerFlowRuleRoutes } from './flow-rules-routes.js';
 import { pageSourceReader } from './page-scripts.js';
 import { activeReviewSnapshot } from '../review/snapshot-content.js';
-
-const VALID_LINK_TYPES: PageLinkType[] = ['same_end', 'cross_end', 'modal_sub'];
-
 
 export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth: boolean, assetsRootDir: string): Promise<void> {
   // GET /api/projects/:id/page-graph
@@ -59,7 +52,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
       view: snapshot ? ('published' as const) : ('live' as const),
       publishedVersionId: published?.id ?? null,
       publishedVersionLabel: published?.versionLabel ?? null
-    };
+    } satisfies PageGraphResponse;
   });
 
   // POST /api/projects/:id/page-links
@@ -70,7 +63,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
       targetPageId?: string | null;
       targetCode?: string;
       triggerLabel?: string;
-      linkType?: PageLinkType;
+      linkType?: PageLinkKind;
       paramsNote?: string;
     };
   }>('/api/projects/:id/page-links', async (request, reply) => runTransaction(app.db, () => {
@@ -135,8 +128,8 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
     // v2.7.13: only the three known link types are accepted (an arbitrary string used to be
     // stored verbatim and then broke the typed graph on the client).
     const requestedLinkType = typeof body.linkType === 'string' ? body.linkType.trim() : '';
-    if (requestedLinkType && !VALID_LINK_TYPES.includes(requestedLinkType as PageLinkType)) {
-      return reply.code(400).send({ error: `linkType must be one of ${VALID_LINK_TYPES.join(', ')}` });
+    if (requestedLinkType && !PAGE_LINK_KINDS.includes(requestedLinkType as PageLinkKind)) {
+      return reply.code(400).send({ error: `linkType must be one of ${PAGE_LINK_KINDS.join(', ')}` });
     }
     const isCrossEnd =
       requestedLinkType === 'cross_end' ||
@@ -144,8 +137,8 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
     if (isCrossEnd) {
       return reply.code(400).send({ error: '页面跳转与关联关系仅支持同端页面，不允许跨端连线' });
     }
-    const inferredLinkType: PageLinkType =
-      requestedLinkType ? (requestedLinkType as PageLinkType) : 'same_end';
+    const inferredLinkType: PageLinkKind =
+      requestedLinkType ? (requestedLinkType as PageLinkKind) : 'same_end';
 
     const id = createId('plk');
     const ts = nowIso();

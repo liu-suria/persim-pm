@@ -9,7 +9,7 @@
 | `RequirementFormModal.tsx`、`CreateWorkOrderModal.tsx` | 两个表单分别管理需求与工单的本地输入。涉及默认值或持久化调整时分别验证新建、既有数据、取消及切换项目。 |
 | `ReviewSidebar.tsx`、`PrdReader.tsx` | 选中内容、定位及批注受访客授权和发布版本约束；拆分前先固定桌面/移动端导航、选区与批注回跳。 |
 | `WorkOrderDetailView.tsx` | 讨论、答复和离线回执已各由一个会话组件承接；后续从验收或证据的具体变更切入，保留普通评论与命令表单的提交语义。 |
-| `apps/web/src/lib/api-types.ts` | 逐项对照实际响应生产者和 shared DTO。只有线协议、可选性及空值语义一致的声明才迁移。 |
+| `apps/web/src/lib/api-types.ts` | 图谱响应已由同一份 shared DTO 约束生产者与工作台。继续逐项对照其他响应生产者。只有线协议、可选性及空值语义一致的声明才迁移。 |
 | `apps/server/src/db/schema.ts`、`migrations.ts` | 新建库与已发布数据库升级各有独立契约。历史迁移校验和、旧数据集及恢复演练是变更前置证据。本轮保留原历史。 |
 | 环境配置和日志 | 启动别名和优先级归 `config/env.ts`；动态读取的维护参数及其解析由维护流程持有。新增同义配置时先核对读取时机。Webhook 投递、模型用量与审计分别保留原生命周期。 |
 

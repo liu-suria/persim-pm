@@ -24,7 +24,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { withPageFileTransaction } from '../drafts/page-files.js';
 import { saveWorkingDraft } from '../drafts/service.js';
-import { syncAutoPageLinksForPage } from '../page-graph/service.js';
+import { syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
 import {
   dryRunLintGuard,
   extractPageCopyBundle, readPageCopyHtml,

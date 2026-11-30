@@ -42,3 +42,4 @@ export * from './project-materials.js';
 export { csvEscapeCell } from './csv.js';
 
 export type * from './requirement-flows.js';
+export type * from './page-graph.js';

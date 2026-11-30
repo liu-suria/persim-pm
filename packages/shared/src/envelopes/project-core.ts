@@ -191,7 +191,8 @@ export interface RequirementPageRefCreateResponse {
   ref: Omit<RequirementPageRefItem, 'page'>;
 }
 
-export type PageLinkKind = 'same_end' | 'cross_end' | 'modal_sub';
+export const PAGE_LINK_KINDS = ['same_end', 'cross_end', 'modal_sub'] as const;
+export type PageLinkKind = (typeof PAGE_LINK_KINDS)[number];
 export type PageLinkSource = 'auto_scan' | 'manual' | 'ai_declared' | 'flow_rule';
 
 export interface PageLinkRecord {

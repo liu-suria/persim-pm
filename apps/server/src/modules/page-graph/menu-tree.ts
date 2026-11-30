@@ -1,11 +1,10 @@
 /** Menu tree from page menu paths, and the Markdown / JSON menu blueprint. */
 import type { DatabaseSync } from 'node:sqlite';
+import type { MenuTreeNode, EndpointMenuTree } from '@persim/shared';
 import {
   type PageDbRow,
   type EndpointDbRow,
-  type RequirementDbRow,
-  type MenuTreeNode,
-  type EndpointMenuTree
+  type RequirementDbRow
 } from './page-graph-types.js';
 import { normalizeCanonicalKey } from './link-scan.js';
 import { snapshotRows } from '../review/snapshot-rows.js';

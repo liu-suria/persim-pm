@@ -1,8 +1,4 @@
-/** Page graph types: DB rows and the graph / menu-tree shapes returned to clients. */
-
-
-export type PageLinkType = 'same_end' | 'cross_end' | 'modal_sub';
-export type PageLinkOrigin = 'auto_scan' | 'manual' | 'ai_declared' | 'flow_rule';
+import type { PageLinkKind, PageLinkSource } from '@persim/shared';
 
 export interface PageDbRow {
   id: string;
@@ -47,8 +43,8 @@ export interface PageLinkDbRow {
   target_canonical_key: string;
   target_code: string;
   trigger_label: string;
-  link_type: PageLinkType;
-  origin: PageLinkOrigin;
+  link_type: PageLinkKind;
+  origin: PageLinkSource;
   params_note: string;
   requirement_id?: string | null;
   created_at: string;
@@ -58,75 +54,6 @@ export interface PageLinkDbRow {
 export interface ExtractedLink {
   targetCode: string;
   triggerLabel: string;
-  linkTypeHint?: PageLinkType;
+  linkTypeHint?: PageLinkKind;
   paramsNote: string;
-}
-
-export interface PageGraphNode {
-  id: string;
-  projectId: string;
-  requirementId: string;
-  requirementCode: string;
-  requirementTitle: string;
-  endpointId: string | null;
-  endpointCode: string;
-  endpointName: string;
-  endpointKind: string;
-  code: string;
-  title: string;
-  entryFile: string;
-  menuPath: string;
-  canonicalKey: string;
-  sourcePageId: string | null;
-  confirmedVersion: number;
-  reviewStatus: string;
-  updatedAt: string;
-  inDegree: number;
-  outDegree: number;
-  /** 'menu'：桌面后台按菜单归档巡检；'links'：移动/小程序/H5 按跳转关系巡检（v2.7.14） */
-  healthMode?: 'menu' | 'links';
-  isOrphan: boolean;
-  isDeadEnd: boolean;
-  /** 桌面端页面未填写 menuPath（v2.7.14） */
-  isUnfiled?: boolean;
-}
-
-export interface PageGraphEdge {
-  id: string;
-  sourcePageId: string;
-  targetPageId: string | null;
-  targetCanonicalKey: string;
-  targetCode: string;
-  triggerLabel: string;
-  linkType: PageLinkType;
-  origin: PageLinkOrigin;
-  paramsNote: string;
-  broken: boolean;
-  externalTarget?: boolean;
-}
-
-export interface MenuTreeNode {
-  name: string;
-  fullPath: string;
-  children: MenuTreeNode[];
-  pages: Array<{
-    id: string;
-    code: string;
-    title: string;
-    entryFile: string;
-    menuPath: string;
-    canonicalKey: string;
-    requirementId: string;
-    requirementCode: string;
-    versionCount?: number;
-  }>;
-}
-
-export interface EndpointMenuTree {
-  endpointId: string | null;
-  endpointCode: string;
-  endpointName: string;
-  endpointKind: string;
-  tree: MenuTreeNode[];
-  unassignedPages: MenuTreeNode['pages'];
 }

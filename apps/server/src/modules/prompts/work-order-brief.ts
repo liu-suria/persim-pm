@@ -17,7 +17,7 @@ import { buildWorkOrderExecutionHeader, loadAskFirstPolicy } from '../ai-governa
 import { activeProjectRiskFlags, projectRiskFlagMeta } from '../ai-governance/risk-flags.js';
 import { computeWorkOrderSiblingChecklist, formatSiblingChecklistMarkdown } from '../ai-governance/sibling-impact.js';
 import { loadWorkOrderRelatedAnnotations } from '../annotations/service.js';
-import { getWorkOrderPageGraphContext } from '../page-graph/service.js';
+import { getWorkOrderPageGraphContext } from '../page-graph/graph-queries.js';
 import { listProjectFlowBlueprints, listProjectFlows } from '../flows/service.js';
 import { loadProjectDictionaries } from '../project-config/dictionaries.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../templates/design-system.js';

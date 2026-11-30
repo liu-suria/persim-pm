@@ -2,8 +2,8 @@ import { crossEndpoint } from './page-endpoint.js';
 /** Extract page links from prototype HTML and keep `page_links` (auto_scan) in sync. */
 import type { DatabaseSync } from 'node:sqlite';
 import { createId, nowIso } from '../../utils/ids.js';
+import type { PageLinkKind } from '@persim/shared';
 import {
-  type PageLinkType,
   type PageDbRow,
   type PageLinkDbRow,
   type ExtractedLink
@@ -119,7 +119,7 @@ export function extractHtmlPageLinks(html: string): ExtractedLink[] {
     targetCode: string,
     triggerLabel: string,
     paramsNote: string,
-    linkTypeHint?: PageLinkType
+    linkTypeHint?: PageLinkKind
   ) => {
     const cleanCode = targetCode.trim();
     if (!cleanCode || cleanCode.length > 120) return;
@@ -153,7 +153,7 @@ export function extractHtmlPageLinks(html: string): ExtractedLink[] {
     const explicitLinkType = extractAttr(attrs, 'data-link-type');
     const hasModalAttr = /\bdata-(?:modal|drawer|dialog)\b/i.test(attrs);
 
-    let linkTypeHint: PageLinkType | undefined;
+    let linkTypeHint: PageLinkKind | undefined;
     if (
       explicitLinkType === 'same_end' ||
       explicitLinkType === 'cross_end' ||

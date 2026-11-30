@@ -7,7 +7,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nextSequentialCode, nowIso } from '../../utils/ids.js';
 import { externalDraftPrecondition, readEditableDraft, saveWorkingDraft } from '../drafts/service.js';
 import { pageEndpointChangeError } from '../page-graph/page-endpoint.js';
-import { normalizeCanonicalKey, syncAutoPageLinksForPage } from '../page-graph/service.js';
+import { normalizeCanonicalKey, syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
 import { isValidPageChangeRole } from '../project-config/dictionaries.js';
 import { getDefaultProjectStatus, isValidProjectStatus } from '../project-config/status-config.js';
 import { allocateNextBaseCode, formatVersionedCode, parseBaseCodeAndVersion } from '../../utils/page-code.js';

@@ -11,7 +11,7 @@ import type { PageChangeRole } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nextSequentialCode, nowIso } from '../../utils/ids.js';
 import { saveWorkingDraft } from '../drafts/service.js';
-import { normalizeCanonicalKey, syncAutoPageLinksForPage } from '../page-graph/service.js';
+import { normalizeCanonicalKey, syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
 import { getDefaultProjectStatus } from '../project-config/status-config.js';
 import {
   allocateNextVersionNum,

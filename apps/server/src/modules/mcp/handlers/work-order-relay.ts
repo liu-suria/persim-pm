@@ -20,7 +20,7 @@ import { workbenchStandardsForAgents } from '../../workbench-standards/standards
 import { loadAskFirstPolicy, WORK_ORDER_INSTRUCTIONS } from '../../ai-governance/model-dialects.js';
 import { computeWorkOrderSiblingChecklist } from '../../ai-governance/sibling-impact.js';
 import { loadWorkOrderRelatedAnnotations } from '../../annotations/service.js';
-import { getWorkOrderPageGraphContext } from '../../page-graph/service.js';
+import { getWorkOrderPageGraphContext } from '../../page-graph/graph-queries.js';
 import {
   coordinationGuidance,
   deliveryEndpointIds,

@@ -11,7 +11,7 @@ import {
   resolveEntityProjectId,
   saveWorkingDraft
 } from '../../drafts/service.js';
-import { syncAutoPageLinksForPage } from '../../page-graph/service.js';
+import { syncAutoPageLinksForPage } from '../../page-graph/link-scan.js';
 import { recordWorkOrderOutput, type WorkOrderRow } from '../../work-orders/work-order-pipeline.js';
 import { workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 

@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
-import { syncAutoPageLinksForPage } from '../page-graph/service.js';
+import { syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
 import { lintPageHtmlDraft, lintPrdMarkdownDraft } from './lint.js';
 import { DraftError } from './draft-error.js';
 import { batchConfirmRequirementMilestones, requirementChecklist, ChecklistConflict, type BatchConfirmRequirementResult } from './requirement-finalization.js';

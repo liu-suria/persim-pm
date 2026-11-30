@@ -1,15 +1,7 @@
 /** Project page graph, page lineage / impact, and work-order page context. */
 import type { DatabaseSync } from 'node:sqlite';
-import {
-  type PageLinkType,
-  type PageLinkOrigin,
-  type PageDbRow,
-  type EndpointDbRow,
-  type RequirementDbRow,
-  type PageLinkDbRow,
-  type PageGraphNode,
-  type PageGraphEdge
-} from './page-graph-types.js';
+import type { PageGraphBrokenLink, PageGraphEdge, PageGraphNode, PageLinkKind, PageLinkSource } from '@persim/shared';
+import type { PageDbRow, EndpointDbRow, RequirementDbRow, PageLinkDbRow } from './page-graph-types.js';
 import { normalizeCanonicalKey, loadUnsyncedHtmlEdges, resolveTargetPage, scanExtractedEdges } from './link-scan.js';
 import type { PageSourceReader } from './page-scripts.js';
 import { crossEndpoint } from './page-endpoint.js';
@@ -146,13 +138,7 @@ export function buildProjectPageGraph(
   }
 
   const edges: PageGraphEdge[] = [];
-  const brokenLinks: Array<{
-    edgeId: string;
-    sourcePageId: string;
-    sourceCode: string;
-    targetCode: string;
-    triggerLabel: string;
-  }> = [];
+  const brokenLinks: PageGraphBrokenLink[] = [];
 
   for (const link of combinedLinks) {
     if (!visiblePageIds.has(link.source_page_id)) continue;
@@ -393,8 +379,8 @@ export function getPageLineageAndImpact(
     sourceRequirementId: string;
     sourceRequirementCode: string;
     triggerLabel: string;
-    linkType: PageLinkType;
-    origin: PageLinkOrigin;
+    linkType: PageLinkKind;
+    origin: PageLinkSource;
     paramsNote: string;
     requirementId: string | null;
   }> = [];
@@ -460,8 +446,8 @@ export function getPageLineageAndImpact(
     targetRequirementId: string;
     targetRequirementCode: string;
     triggerLabel: string;
-    linkType: PageLinkType;
-    origin: PageLinkOrigin;
+    linkType: PageLinkKind;
+    origin: PageLinkSource;
     paramsNote: string;
     requirementId: string | null;
     broken: boolean;

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { nextBoardRevision } from './service.js';
 import { createId, sha256 } from '../../utils/ids.js';
 import { logAudit } from '../../utils/crypto.js';
-import { normalizeCanonicalKey } from '../page-graph/service.js';
+import { normalizeCanonicalKey } from '../page-graph/link-scan.js';
 import { allocateNextVersionNum, formatVersionedCode, parseBaseCodeAndVersion } from '../../utils/page-code.js';
 import { withPageFileTransaction } from '../drafts/page-files.js';
 import { saveWorkingDraft } from '../drafts/service.js';
