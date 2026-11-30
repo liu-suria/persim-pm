@@ -1,5 +1,5 @@
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
-import type { DevTokenCreateResponse, DevTokenRevokeResponse, DevTokensListResponse } from '@persim/shared';
+import type { DevTokenCreateResponse, DevTokenRevokeResponse, DevTokensListResponse, DevTokenViewer } from '@persim/shared';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { assertWorkbenchProjectAccess, getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { CONFIG_ADMINS } from '../isolation/route-policy.js';
@@ -79,6 +79,11 @@ export function retireAuthOffCredentials(db: import('node:sqlite').DatabaseSync)
   return { devTokens: Number(devTokens.changes ?? 0), devices: Number(devices.changes ?? 0) };
 }
 
+function devTokenViewer(app: FastifyInstance, user: { id: string; role: string } | undefined): DevTokenViewer {
+  if (user) return CONFIG_ADMINS.some(role => role === user.role) ? { userId: user.id } : null;
+  return !app.authRequired && !app.db.prepare('SELECT 1 FROM users LIMIT 1').get() ? 'local' : null;
+}
+
 export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void> {
   // ── 4. Dev Access Tokens ────────────────────────────────────────────────────
 
@@ -96,7 +101,8 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
          ORDER BY created_at DESC, id DESC`
       )
       .all(project.id) as unknown as DevTokenRow[];
-    return { tokens: rows.map(mapDevTokenRow) } satisfies DevTokensListResponse;
+    const user = request.workbenchUser ?? resolveSessionUser(app.db, request.cookies?.[SESSION_COOKIE_NAME])?.user;
+    return { tokens: rows.map(mapDevTokenRow), viewer: devTokenViewer(app, user) } satisfies DevTokensListResponse;
   });
 
   app.post<{
@@ -126,13 +132,9 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
 
     const issued = runTransaction(app.db, () => {
       const signer = resolveSessionUser(app.db, request.cookies?.[SESSION_COOKIE_NAME])?.user;
-      if ((request.workbenchUser && !signer) || (signer && !CONFIG_ADMINS.includes(signer.role))) return false;
-      // Without a signed-in admin/pm a token may only be minted on an instance that has no workbench
-      // accounts at all (pure local development); it is revoked automatically once auth is turned on.
-      if (!signer) {
-        const users = app.db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number };
-        if (Number(users.c) > 0) return false;
-      }
+      if (request.workbenchUser && !signer) return null;
+      const viewer = devTokenViewer(app, signer);
+      if (!viewer) return null;
       if (signer) assertWorkbenchProjectAccess(getWorkbenchProjectScope(app.db, signer) ?? undefined, project.id);
       // Auth-disabled local instances can still issue developer credentials without granting UI write access.
       app.db.prepare(
@@ -147,7 +149,7 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
         entityId: id,
         payload: { label, track, tokenPrefix }
       });
-      return true;
+      return viewer;
     });
     if (!issued) return reply.code(403).send({ error: '请用管理员或产品经理账号登录后再签发项目令牌' });
 
@@ -156,6 +158,7 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
       .get(id) as unknown as DevTokenRow;
     return reply.code(201).send({
       token: rawToken,
+      viewer: issued,
       item: mapDevTokenRow(row)
     } satisfies DevTokenCreateResponse);
   });

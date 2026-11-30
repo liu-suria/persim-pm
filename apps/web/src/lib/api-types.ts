@@ -718,21 +718,8 @@ export interface UpdateProjectSpecPatch {
   acknowledgeScopeNarrowing?: boolean;
 }
 
-export type DevTokenTrack = 'frontend' | 'backend' | 'fullstack' | 'product';
-
-export interface DevTokenItem {
-  id: string;
-  projectId: string;
-  label: string;
-  track: DevTokenTrack;
-  tokenPrefix: string;
-  rawToken?: string;
-  lastUsedAt?: string | null;
-  revokedAt?: string | null;
-  createdAt: string;
-  /** Issued before v2.18 recorded who signed a token: worth checking and re-issuing. */
-  issuerUnknown?: boolean;
-}
+export type DevTokenItem = import('@persim/shared').DevTokenRecord;
+export type DevTokenTrack = DevTokenItem['track'];
 
 export interface CreateDevTokenInput {
   label: string;

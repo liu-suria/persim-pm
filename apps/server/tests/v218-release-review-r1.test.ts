@@ -100,6 +100,9 @@ describe('v2.18 release review round 1 · credentials outside auth', () => {
       const project = (await open.inject({ method: 'POST', url: '/api/projects', payload: { name: 'Anon', slug: 'anon' } })).json();
       const res = await open.inject({ method: 'POST', url: `/api/projects/${project.id}/dev-tokens`, payload: { label: '本地', track: 'product' } });
       assert.equal(res.statusCode, 201, res.body);
+      assert.equal(res.json().viewer, 'local');
+      const listing = await open.inject({ url: `/api/projects/${project.id}/dev-tokens` });
+      assert.equal(listing.json().viewer, 'local');
       const tokenId = res.json().item.id as string;
       await open.close();
       const closed = await createApp({ dbPath, seedDemo: false, requireAuth: true, logger: false });

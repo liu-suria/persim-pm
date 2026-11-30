@@ -530,33 +530,24 @@ export const reviewCollabApi = {
     return data.workOrder;
   },
 
-  async listDevTokens(projectId: string): Promise<DevTokenItem[]> {
-    const data = await requestJson<DevTokensListResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/dev-tokens`
+  listDevTokens(projectId: string, signal?: AbortSignal): Promise<DevTokensListResponse> {
+    return requestJson<DevTokensListResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/dev-tokens`, { signal }
     );
-    return data.tokens;
   },
 
-  async createDevToken(projectId: string, input: CreateDevTokenInput): Promise<DevTokenItem> {
-    const data = await requestJson<DevTokenCreateResponse>(
+  createDevToken(projectId: string, input: CreateDevTokenInput): Promise<DevTokenCreateResponse> {
+    return requestJson<DevTokenCreateResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/dev-tokens`,
-      {
-        method: 'POST',
-        body: JSON.stringify(input),
-      }
+      { method: 'POST', body: JSON.stringify(input) }
     );
-    return { ...data.item, rawToken: data.token };
   },
 
-  async revokeDevToken(projectId: string, tokenId: string): Promise<{ ok: boolean }> {
-    // (The old 404/405 fallback to DELETE …/dev-tokens/:tokenId called a route that never existed.)
-    await requestJson<DevTokenRevokeResponse>(
+  async revokeDevToken(projectId: string, tokenId: string): Promise<DevTokenItem> {
+    const data = await requestJson<DevTokenRevokeResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/dev-tokens/${encodeURIComponent(tokenId)}/revoke`,
-      {
-        method: 'POST',
-        body: JSON.stringify({}),
-      }
+      { method: 'POST', body: JSON.stringify({}) }
     );
-    return { ok: true };
+    return data.item;
   },
 };

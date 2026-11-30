@@ -537,20 +537,27 @@ export interface DevTokenRecord {
   label: string;
   track: 'frontend' | 'backend' | 'fullstack' | 'product';
   tokenPrefix: string;
+  issuerUnknown?: boolean;
   revokedAt: string | null;
   lastUsedAt: string | null;
   createdAt: string;
 }
 
+/** The current account that may receive a project credential, or an account-free local instance. */
+export type DevTokenViewer = { userId: string } | 'local' | null;
+
 /** GET /api/projects/:id/dev-tokens */
 export interface DevTokensListResponse {
   tokens: DevTokenRecord[];
+  /** Older servers omit the viewer. Null explicitly indicates a non-signing viewer. */
+  viewer?: DevTokenViewer;
 }
 
 /** POST /api/projects/:id/dev-tokens (201): the raw token is only returned once. */
 export interface DevTokenCreateResponse {
   token: string;
   item: DevTokenRecord;
+  viewer?: DevTokenViewer;
 }
 
 /** POST /api/projects/:id/dev-tokens/:tokenId/revoke */

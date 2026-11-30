@@ -1,4 +1,8 @@
 import { formatShortTimestamp } from "../../lib/format";
+import { ReadError } from '../../components/ui/ReadError';
+import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
+import { copyText as writeClipboard } from '../../lib/clipboard';
+import { useProjectDevTokens } from './useProjectDevTokens';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -52,8 +56,14 @@ export function DevAccessTab({
   onNavigateToProfile: () => void;
 }) {
   const [repos, setRepos] = useState<ProjectSpecItem[]>([]);
-  const [tokens, setTokens] = useState<DevTokenItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { config } = useConfigAccess();
+  const archived = useProjectReadonly();
+  const canConfigure = config && !archived;
+  // Revoking a credential is allowed even after the project is archived.
+  const tokenAccess = useProjectDevTokens(project.id, config, canConfigure, onNotify);
+  const { tokens, revealed: revealedToken } = tokenAccess;
+  const [repoLoading, setRepoLoading] = useState(true);
+  const [repoError, setRepoError] = useState('');
 
   // Add / Edit Repo modal
   const [repoModalOpen, setRepoModalOpen] = useState(false);
@@ -67,39 +77,31 @@ export function DevAccessTab({
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
   const [tokenLabel, setTokenLabel] = useState('');
   const [tokenTrack, setTokenTrack] = useState<DevTokenTrack>('fullstack');
-  const [revealedToken, setRevealedToken] = useState<{ label: string; track: DevTokenTrack; rawToken: string } | null>(
-    null
-  );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadRepos = useCallback(async () => {
+    setRepoLoading(true);
     try {
-      const [repoList, tokenList] = await Promise.all([
-        api.listProjectSpecs(project.id, 'repository'),
-        api.listDevTokens(project.id),
-      ]);
-      setRepos(repoList);
-      setTokens(tokenList);
+      setRepos(await api.listProjectSpecs(project.id, 'repository'));
+      setRepoError('');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '加载仓库与开发令牌失败', 'error');
+      setRepoError(err instanceof Error ? err.message : '读取代码仓库失败');
     } finally {
-      setLoading(false);
+      setRepoLoading(false);
     }
-  }, [project.id, onNotify]);
+  }, [project.id]);
 
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+  useEffect(() => { void loadRepos(); }, [loadRepos]);
+  useEffect(() => { setCopiedKey(null); }, [revealedToken?.id]);
 
-  const copyText = async (text: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+  const copyText = async (text: string, key: string, receiptId?: string) => {
+    if (receiptId && !(await tokenAccess.verifyForCopy(receiptId))) return;
+    if (await writeClipboard(text)) {
       setCopiedKey(key);
       onNotify('已复制到剪贴板', 'success');
       window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
-    } catch {
+    } else {
       onNotify('复制失败，请手动选中复制', 'error');
     }
   };
@@ -175,41 +177,17 @@ export function DevAccessTab({
   const handleCreateToken = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tokenLabel.trim()) return;
-    setSubmitting(true);
-    try {
-      const created = await api.createDevToken(project.id, {
-        label: tokenLabel.trim(),
-        track: tokenTrack,
-      });
-      setTokens((prev) => [created, ...prev]);
+    if (await tokenAccess.issue({ label: tokenLabel.trim(), track: tokenTrack })) {
       setTokenModalOpen(false);
       setTokenLabel('');
-      if (created.rawToken) {
-        setRevealedToken({
-          label: created.label,
-          track: created.track,
-          rawToken: created.rawToken,
-        });
-      }
-      onNotify(`已生成开发接入令牌「${created.label}」`, 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : '生成令牌失败', 'error');
-    } finally {
-      setSubmitting(false);
     }
   };
 
   const handleRevokeToken = async (token: DevTokenItem) => {
-    if (!(await confirmMessage(`确定撤销令牌「${token.label}」吗？撤销后使用该令牌的 Agent / CLI 将立即失效。`))) return;
-    try {
-      await api.revokeDevToken(project.id, token.id);
-      setTokens((prev) =>
-        prev.map((t) => (t.id === token.id ? { ...t, revokedAt: new Date().toISOString() } : t))
-      );
-      onNotify(`已撤销令牌「${token.label}」`, 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : '撤销失败', 'error');
-    }
+    const confirmed = await confirmMessage(`撤销令牌「${token.label}」？使用该令牌的 Agent 和 CLI 将立即失去访问权限。`, {
+      confirmLabel: '撤销令牌', danger: true,
+    });
+    if (confirmed) await tokenAccess.revoke(token);
   };
 
   const workbenchOrigin = (
@@ -324,7 +302,7 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
                 </p>
               </div>
             </div>
-            <Button variant="soft" icon={X} iconOnly aria-label="关闭" onClick={() => setRevealedToken(null)} />
+            <Button variant="soft" icon={X} iconOnly aria-label="关闭" onClick={tokenAccess.dismiss} />
           </div>
 
           <div className="flex items-center gap-2 rounded-xl bg-white border border-brand-border px-3 py-2">
@@ -334,7 +312,7 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
             <Button
               variant="primary"
               className="shrink-0"
-              onClick={() => void copyText(revealedToken.rawToken, 'raw-token')}
+              onClick={() => void copyText(revealedToken.rawToken, 'raw-token', revealedToken?.id)}
             >
               {copiedKey === 'raw-token' ? <Check className="ui-check w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedKey === 'raw-token' ? '已复制' : '复制令牌'}</span>
@@ -349,7 +327,7 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
               </span>
               <button
                 type="button"
-                onClick={() => void copyText(curlSnippet, 'curl-snippet')}
+                onClick={() => void copyText(curlSnippet, 'curl-snippet', revealedToken?.id)}
                 className="text-[11px] font-semibold text-brand-ink hover:underline"
               >
                 {copiedKey === 'curl-snippet' ? '已复制命令' : '复制 cURL'}
@@ -430,7 +408,7 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
               </span>
               <button
                 type="button"
-                onClick={() => void copyText(devMcpConfigSnippet, 'dev-mcp-json')}
+                onClick={() => void copyText(devMcpConfigSnippet, 'dev-mcp-json', revealedToken?.id)}
                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-ink hover:underline"
               >
                 {copiedKey === 'dev-mcp-json' ? <Check className="ui-check w-3 h-3" /> : <Copy className="w-3 h-3" />}
@@ -449,7 +427,7 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
               </span>
               <button
                 type="button"
-                onClick={() => void copyText(devCurlQuickstart, 'dev-curl-all')}
+                onClick={() => void copyText(devCurlQuickstart, 'dev-curl-all', revealedToken?.id)}
                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-ink hover:underline"
               >
                 {copiedKey === 'dev-curl-all' ? <Check className="ui-check w-3 h-3" /> : <Copy className="w-3 h-3" />}
@@ -482,7 +460,7 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
                 <Download className="w-3.5 h-3.5" />
                 <span>下载 proto-sync.mjs</span>
               </a>
-              <Button onClick={() => void copyText(protoSyncSnippet, 'proto-sync-cli')}>
+              <Button onClick={() => void copyText(protoSyncSnippet, 'proto-sync-cli', revealedToken?.id)}>
                 {copiedKey === 'proto-sync-cli' ? (
                   <Check className="ui-check w-3.5 h-3.5 text-emerald-600" />
                 ) : (
@@ -561,19 +539,19 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
               绑定项目对应的前端、后端、小程序或移动端 Git 仓库，供研发协同与 AI Agent 自动定位代码库。
             </p>
           </div>
-          <Button onClick={openAddRepo}>
+          {canConfigure && <Button onClick={openAddRepo}>
             <Plus className="w-3.5 h-3.5 text-brand" />
             <span>添加代码仓库</span>
-          </Button>
+          </Button>}
         </div>
 
-        {loading ? (
+        {repoError ? <ReadError message={repoError} retry={() => void loadRepos()} /> : repoLoading ? (
           <div className="rounded-2xl border border-line bg-white p-8 text-center text-xs text-stone-400">
             正在加载代码仓库...
           </div>
         ) : repos.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-xs text-stone-400">
-            暂未关联代码仓库，点击右上角「添加代码仓库」绑定 Git 地址。
+            暂未关联代码仓库。{canConfigure && '点击「添加代码仓库」绑定 Git 地址。'}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -608,7 +586,7 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
                       </a>
                     )}
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  {canConfigure && <div className="flex items-center gap-1 shrink-0">
                     <Button
                       variant="ghost"
                       size="xs"
@@ -624,7 +602,7 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
                       onClick={() => void handleDeleteRepo(r)}
                       title="移除代码仓库"
                     />
-                  </div>
+                  </div>}
                 </div>
               );
             })}
@@ -644,18 +622,21 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
               为 Cursor / Claude Code / MCP / CI 流水线颁发按研发赛道隔离的访问令牌，支持随时撤销。
             </p>
           </div>
-          <Button variant="primary" icon={Plus} onClick={() => setTokenModalOpen(true)}>
-            <span>生成开发令牌</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button size="xs" icon={RefreshCw} onClick={() => void tokenAccess.refresh()}>刷新令牌</Button>
+            {canConfigure && tokenAccess.canSign && <Button variant="primary" icon={Plus} disabled={tokenAccess.loading || Boolean(tokenAccess.error || tokenAccess.busy)} onClick={() => setTokenModalOpen(true)}>
+              <span>生成开发令牌</span>
+            </Button>}
+          </div>
         </div>
 
-        {loading ? (
+        {tokenAccess.error ? <ReadError message={tokenAccess.error} retry={() => void tokenAccess.refresh()} /> : tokenAccess.loading ? (
           <div className="rounded-2xl border border-line bg-white p-8 text-center text-xs text-stone-400">
             正在加载开发令牌...
           </div>
         ) : tokens.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-xs text-stone-400">
-            暂无开发接入令牌，点击右上角「生成开发令牌」创建。
+            暂无开发接入令牌。{canConfigure && tokenAccess.canSign && '点击「生成开发令牌」创建。'}
           </div>
         ) : (
           <div className="rounded-2xl border border-line bg-white overflow-hidden divide-y divide-line/70">
@@ -697,11 +678,13 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
                     </div>
                   </div>
 
-                  {!isRevoked && (
+                  {config && tokenAccess.canSign && !isRevoked && (
                     <Button
                       variant="danger"
                       size="xs"
                       className="shrink-0"
+                      disabled={Boolean(tokenAccess.busy)}
+                      loading={tokenAccess.busy === t.id}
                       onClick={() => void handleRevokeToken(t)}
                     >
                       撤销
@@ -715,7 +698,7 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
       </div>
 
       {/* Add / Edit Repo Modal */}
-      {repoModalOpen && (
+      {canConfigure && repoModalOpen && (
         <ModalFrame
           title={editingRepo ? '编辑关联代码仓库' : '添加关联代码仓库'}
           onClose={() => {
@@ -783,7 +766,7 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
       )}
 
       {/* Create Dev Token Modal */}
-      {tokenModalOpen && (
+      {canConfigure && tokenAccess.canSign && tokenModalOpen && (
         <ModalFrame title="生成开发接入令牌" onClose={() => setTokenModalOpen(false)}>
           <form onSubmit={handleCreateToken} className="space-y-4">
             <div className="space-y-1">
@@ -824,9 +807,9 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
               <Button
                 variant="primary"
                 icon={RefreshCw}
-                loading={submitting}
+                loading={tokenAccess.busy === 'issue'}
                 type="submit"
-                disabled={submitting}
+                disabled={Boolean(tokenAccess.busy) || tokenAccess.loading || Boolean(tokenAccess.error)}
               >
                 <span>立即生成</span>
               </Button>
