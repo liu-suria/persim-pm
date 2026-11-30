@@ -227,7 +227,7 @@ export function QaChecklistPanel({
           {cases.map((c) => {
             const st = STATUS_BADGE[c.status] ?? STATUS_BADGE.pending;
             return (
-              <div key={c.id} className="rounded-xl border border-line/80 bg-canvas/40 p-3 space-y-1.5">
+              <div key={c.id} role="group" aria-label={c.title} className="rounded-xl border border-line/80 bg-canvas/40 p-3 space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                     <span className="font-mono text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-white border border-line text-stone-700">
@@ -266,8 +266,9 @@ export function QaChecklistPanel({
                     </button></>}
                   </div>
                 </div>
-                {(c.steps || c.expectedResult) && (
+                {(c.precondition || c.steps || c.expectedResult) && (
                   <div className="text-[11px] text-stone-600 space-y-0.5 pl-1">
+                    {c.precondition && <div>前置条件：{c.precondition}</div>}
                     {c.steps && <div>步骤：{c.steps}</div>}
                     {c.expectedResult && <div className="text-stone-500">预期：{c.expectedResult}</div>}
                   </div>
