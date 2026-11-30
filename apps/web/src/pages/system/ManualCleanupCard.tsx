@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, FolderX, RefreshCw, ShieldAlert } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
@@ -13,6 +13,12 @@ const KIND_LABELS: Record<string, string> = {
   project_dir: '项目资产目录',
   attachment: '工单附件',
   orphan_asset: '孤儿资源',
+  previous_package: '历史页面包',
+  purge: '已删除对象目录',
+  legacy_attachment: '历史附件',
+  queued_attachment: '待核实附件',
+  attachment_path: '附件路径',
+  review_asset: '评审资源',
 };
 
 export function ManualCleanupCard({
@@ -20,7 +26,13 @@ export function ManualCleanupCard({
 }: {
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }) {
-  const [status, setStatus] = useState<CleanupStatusFilter>('pending');
+  const [query, setQuery] = useState<{ status: CleanupStatusFilter; cursors: number[] }>({
+    status: 'pending', cursors: [0],
+  });
+  const { status, cursors } = query;
+  const after = cursors[cursors.length - 1];
+  const [nextAfter, setNextAfter] = useState<number | null>(null);
+  const [refresh, setRefresh] = useState(0);
   const [items, setItems] = useState<CleanupItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -28,28 +40,27 @@ export function ManualCleanupCard({
   const [dispositions, setDispositions] = useState<Record<number, 'cleaned' | 'retained'>>({});
   const [resolvingId, setResolvingId] = useState<number | null>(null);
 
-  const loadItems = useCallback(
-    async (filter: CleanupStatusFilter, manual = false) => {
-      setLoading(true);
-      setErrorMsg(null);
-      try {
-        const res = await api.listManualCleanup({ status: filter, limit: 100 });
-        setItems(res.items);
-        if (manual) onNotify(`已刷新人工清理队列（${res.items.length} 条）`, 'info');
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : '读取人工清理队列失败';
-        setErrorMsg(msg);
-        if (manual) onNotify(msg, 'error');
-      } finally {
-        setLoading(false);
-      }
-    },
-    [onNotify]
-  );
-
   useEffect(() => {
-    void loadItems(status, false);
-  }, [status, loadItems]);
+    let current = true;
+    setLoading(true);
+    setErrorMsg(null);
+    setItems([]);
+    setNextAfter(null);
+    api.listManualCleanup({ status, after, limit: 100 }).then(res => {
+      if (!current) return;
+      if (!res.items.length && after > 0) {
+        setQuery(prev => ({ ...prev, cursors: prev.cursors.slice(0, -1) }));
+        return;
+      }
+      setItems(res.items);
+      setNextAfter(res.nextAfter);
+    }).catch((err: Error) => {
+      if (current) setErrorMsg(err.message || '读取人工清理队列失败');
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [status, after, refresh]);
 
   const handleResolve = async (item: CleanupItem) => {
     const note = (notes[item.id] ?? '').trim();
@@ -70,7 +81,7 @@ export function ManualCleanupCard({
         delete next[item.id];
         return next;
       });
-      await loadItems(status, false);
+      setRefresh(value => value + 1);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '提交人工清理处置失败', 'error');
     } finally {
@@ -90,7 +101,7 @@ export function ManualCleanupCard({
             {status !== 'resolved' && pendingCount > 0 && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
                 <ShieldAlert className="h-3 w-3" />
-                {pendingCount} 条待处置
+                本页 {pendingCount} 条待处置
               </span>
             )}
           </div>
@@ -111,7 +122,7 @@ export function ManualCleanupCard({
               <button
                 key={val}
                 type="button"
-                onClick={() => setStatus(val)}
+                onClick={() => setQuery({ status: val, cursors: [0] })}
                 className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
                   status === val ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
                 }`}
@@ -125,7 +136,7 @@ export function ManualCleanupCard({
             size="sm"
             icon={RefreshCw}
             loading={loading}
-            onClick={() => void loadItems(status, true)}
+            onClick={() => setRefresh(value => value + 1)}
           >
             刷新
           </Button>
@@ -218,6 +229,15 @@ export function ManualCleanupCard({
             );
           })}
         </div>
+      )}
+      {(cursors.length > 1 || nextAfter !== null) && (
+        <nav className="flex items-center justify-end gap-2 text-xs" aria-label="清理记录分页">
+          <Button size="xs" disabled={loading || cursors.length === 1}
+            onClick={() => setQuery(prev => ({ ...prev, cursors: prev.cursors.slice(0, -1) }))}>上一页</Button>
+          <span aria-live="polite">第 {cursors.length} 页</span>
+          <Button size="xs" disabled={loading || nextAfter === null}
+            onClick={() => { if (nextAfter !== null) setQuery(prev => ({ ...prev, cursors: [...prev.cursors, nextAfter] })); }}>下一页</Button>
+        </nav>
       )}
     </section>
   );
