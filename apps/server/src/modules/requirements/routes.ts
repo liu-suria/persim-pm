@@ -4,7 +4,8 @@ import { createRequirement, updateRequirement, type RequirementPatchTarget } fro
 import { commandReply } from './command-reply.js';
 import type { RequirementStatus } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
-import { getDraftPair, listMilestones } from '../drafts/service.js';
+import { getDraftPair } from '../drafts/service.js';
+import { listMilestones } from '../drafts/milestone-history.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import {
   PAGE_SELECT,

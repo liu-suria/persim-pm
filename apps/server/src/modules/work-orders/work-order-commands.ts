@@ -24,7 +24,8 @@ import {
   CommandError, foreignWorkOrderReferences, acceptanceScope, buildDefaultPipeline, ensureWorkOrderPipeline, formatAnnotationsChecklist, mapOrderForReader,
   openAnnotationsBlockingAccept, WORK_ORDER_SELECT, type AnnotationAnchorRow, type WorkOrderRow
 } from './work-order-pipeline.js';
-import { confirmMilestoneInTx, readEditableDraft } from '../drafts/service.js';
+import { confirmMilestoneInTx } from '../drafts/milestones.js';
+import { readEditableDraft } from '../drafts/service.js';
 
 export { CommandError } from './work-order-pipeline.js';
 

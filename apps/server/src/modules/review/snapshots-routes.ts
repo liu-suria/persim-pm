@@ -1,6 +1,7 @@
 import { ARCHIVED_MESSAGE, projectArchived } from '../projects/archive-status.js';
 import { createHash } from 'node:crypto';
-import { initializeMilestonePackages, upsertProjectReleaseLog } from '../drafts/service.js';
+import { initializeMilestonePackages } from '../drafts/milestone-packages.js';
+import { upsertProjectReleaseLog } from '../drafts/milestones.js';
 import { createNotification } from '../notifications/delivery.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { selectConfirmedRelease } from './confirmed-release.js';

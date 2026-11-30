@@ -1,3 +1,4 @@
+import { sha256 } from '../../utils/ids.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { UnconfirmedReleaseItem } from '@persim/shared';
 import { pagePackageFingerprint, type SharedPackageFiles } from '../drafts/package-fingerprint.js';
@@ -39,9 +40,10 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
       if (!ms) {
         reason = item.confirmedVersion ? 'milestone_missing' : 'never_confirmed';
       } else {
+        ms.content_hash ||= sha256(String(readMilestone.get(ms.id)!.content));
         milestones.set(item.id, ms);
         const current = draft.get(type, item.id);
-        if (current && current.content_hash !== ms.content_hash) reason = 'draft_changed';
+        if (current && (current.content_hash || sha256(String(current.content))) !== ms.content_hash) reason = 'draft_changed';
         if (page) {
           if (!ms.entry_file) reason = 'package_unavailable';
           else if (!reason) {

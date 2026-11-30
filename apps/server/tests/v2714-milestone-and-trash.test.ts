@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
@@ -86,6 +87,75 @@ describe('v2.7.14 P1-5 milestone de-duplication', () => {
     const again = await confirm(req, 'requirement_prd');
     assert.equal(again.id, first.id);
     assert.equal(milestoneCount(req), 1);
+  });
+
+  it('confirms legacy drafts with empty hashes without rolling back versions or rewriting the draft', async () => {
+    const clearDigest = () => app.db.prepare(
+      "UPDATE working_drafts SET content_hash='' WHERE entity_id=? AND slot='current'"
+    ).run(a);
+    const slot = () => app.db.prepare(
+      "SELECT * FROM working_drafts WHERE entity_id=? AND slot='current'"
+    ).get(a);
+    await draft(a, '<main>one</main>');
+    clearDigest();
+    const firstSlot = slot();
+    const first = await confirm(a);
+    assert.equal(first.version, 1);
+    assert.deepEqual(slot(), firstSlot);
+    const logs = releaseLogs();
+    app.db.prepare("UPDATE milestones SET content_hash='' WHERE id=?").run(first.id);
+    const reused = await confirm(a);
+    assert.equal(reused.id, first.id);
+    assert.equal(reused.contentHash, first.contentHash);
+    const history = await call('GET', '/api/milestones?entityId=' + a);
+    assert.equal(history.milestones[0].contentHash, first.contentHash);
+    assert.equal(releaseLogs(), logs);
+    await draft(a, '<main>two</main>');
+    clearDigest();
+    const secondSlot = slot();
+    const second = await confirm(a);
+    assert.equal(second.version, 2);
+    assert.equal(app.db.prepare('SELECT confirmed_version FROM pages WHERE id=?').get(a)?.confirmed_version, 2);
+    assert.equal(milestoneCount(a), 2);
+    assert.equal(releaseLogs(), logs + 1);
+    assert.equal((await confirm(a)).id, second.id);
+    assert.equal(releaseLogs(), logs + 1);
+    assert.deepEqual(slot(), secondSlot);
+  });
+
+  it('reads both legacy slots, keeps the true previous on an unchanged save and restores its verified package', async () => {
+    const url = '/api/drafts/page_html/' + a;
+    const digest = (html: string) => createHash('sha256').update(html).digest('hex');
+    const one = '<main>first</main>', two = '<main>second</main>';
+    await draft(a, one);
+    await draft(a, two);
+    app.db.prepare("UPDATE working_drafts SET content_hash='' WHERE entity_id=?").run(a);
+    app.db.prepare("UPDATE page_previous_packages SET content_hash='' WHERE page_id=?").run(a);
+    const before = await call('GET', url);
+    assert.equal(before.current.contentHash, digest(two));
+    assert.equal(before.previous.contentHash, digest(one));
+    await call('PUT', url, { content: two, expectedRevision: before.revision });
+    const saved = await call('GET', url);
+    assert.deepEqual(saved.previous, before.previous);
+    assert.equal((await raw('POST', url + '/restore-previous', {expectedRevision: before.revision})).statusCode, 409);
+    await call('POST', url + '/restore-previous', {expectedRevision: saved.revision});
+    const restored = await call('GET', url);
+    assert.equal(restored.current.contentHash, digest(one));
+    assert.equal(restored.previous.contentHash, digest(two));
+    assert.equal(restored.current.content, one);
+    assert.equal(restored.previous.content, two);
+  });
+
+  it('compares legacy draft and milestone bodies during release preflight', async () => {
+    await draft(req, 'published text', 'requirement_prd');
+    const published = await confirm(req, 'requirement_prd');
+    app.db.prepare("UPDATE milestones SET content_hash='' WHERE id=?").run(published.id);
+    const preflight = async () => (await call('GET', '/api/projects/' + project + '/snapshots/preflight'))
+      .unconfirmed.find((row: { id: string }) => row.id === req);
+    assert.equal(await preflight(), undefined);
+    await draft(req, 'different text', 'requirement_prd');
+    app.db.prepare("UPDATE working_drafts SET content_hash='' WHERE entity_id=? AND slot='current'").run(req);
+    assert.equal((await preflight()).reason, 'draft_changed');
   });
 
   it('confirm-all twice does not mint new versions or release logs', async () => {

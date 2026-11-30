@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { nowIso, sha256 } from '../../utils/ids.js';
 import { parseJsonStringArray } from '../../utils/json.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
-import { previewMilestone } from '../drafts/service.js';
+import { previewMilestone } from '../drafts/milestone-preview.js';
 import type { AcceptanceReceiptItem, HumanDeliveryCard, ModelPersonaDialect } from '@persim/shared';
 import { parseRiskFlagsJson } from '../ai-governance/model-dialects.js';
 

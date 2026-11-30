@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { createId, nowIso } from '../utils/ids.js';
-import { confirmMilestone, saveWorkingDraft } from '../modules/drafts/service.js';
+import { confirmMilestone } from '../modules/drafts/milestones.js';
+import { saveWorkingDraft } from '../modules/drafts/service.js';
 
 const DEMO_PRD_1_V1 = `# 家电清洗预约下单（极速版）
 

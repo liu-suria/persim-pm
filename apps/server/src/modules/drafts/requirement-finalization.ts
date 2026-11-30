@@ -1,0 +1,110 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { FinalizationItem } from '@persim/shared';
+import { runTransaction } from '../../db/connection.js';
+import { DraftError } from './draft-error.js';
+import type { SharedPackageFiles } from './package-fingerprint.js';
+import { previewMilestone } from './milestone-preview.js';
+import type { MilestoneWithContent } from './milestone-history.js';
+import { confirmMilestoneInTx, upsertProjectReleaseLog } from './milestones.js';
+
+export interface BatchConfirmRequirementResult {
+  requirementId: string;
+  requirementCode: string;
+  requirementTitle: string;
+  projectId: string;
+  projectName: string;
+  publicDomain: string | null;
+  confirmedCount: number;
+  skippedCount: number;
+  milestones: MilestoneWithContent[];
+}
+
+export function requirementChecklist(db: DatabaseSync, requirementId: string, assetsRoot: string, sharedFiles: SharedPackageFiles = new Map()): FinalizationItem[] {
+  const req = db.prepare('SELECT id, code, title, confirmed_version FROM requirements WHERE id=? AND deleted_at IS NULL').get(requirementId);
+  if (!req) throw new DraftError(404, 'Requirement not found');
+  const pages = db.prepare(`SELECT id, code, title, confirmed_version FROM pages
+    WHERE requirement_id=? AND deleted_at IS NULL ORDER BY sort_order, created_at, id`).all(requirementId);
+  return [req, ...pages].map((row, i) => {
+    const entityType = i === 0 ? 'requirement_prd' : 'page_html';
+    const entityId = String(row.id);
+    const decision = previewMilestone(db, entityType, entityId, Number(row.confirmed_version), assetsRoot, sharedFiles);
+    return { entityType, entityId, code: String(row.code), title: String(row.title), revision: decision.draftRevision,
+      ...(decision.resourceWarning ? { resourceWarning: decision.resourceWarning } : {}),
+      version: decision.resultVersion, action: decision.action === 'new' || decision.action === 'reuse' ? decision.action : 'skip',
+      reason: [decision.action === 'new' ? '草稿尚未定稿' : decision.action === 'reuse' ? '与最新定稿内容相同' : '无当前草稿', decision.resourceWarning].filter(Boolean).join('；') };
+  });
+}
+
+export class ChecklistConflict extends DraftError {
+  constructor(readonly changes: Array<{ change: 'added' | 'removed' | 'changed'; item: FinalizationItem }>) {
+    super(409, '定稿清单已变化，请重新核对');
+  }
+}
+
+function verifyChecklist(expected: FinalizationItem[] | undefined, current: FinalizationItem[]) {
+  if (!Array.isArray(expected) || expected.some(item => !item || typeof item.entityId !== 'string'))
+    throw new DraftError(400, '请提交预览返回的 checklist');
+  const key = (i: FinalizationItem) => i.entityType + ':' + i.entityId;
+  const before = new Map(expected.map(i => [key(i), i]));
+  if (before.size !== expected.length) throw new DraftError(400, '定稿清单含有重复对象');
+  const changes: ChecklistConflict['changes'] = [];
+  for (const item of current) {
+    const old = before.get(key(item));
+    if (!old) changes.push({ change: 'added', item });
+    else if ((Object.keys(item) as (keyof FinalizationItem)[]).some(k => old[k] !== item[k])) changes.push({ change: 'changed', item });
+    before.delete(key(item));
+  }
+  for (const item of before.values()) changes.push({ change: 'removed', item });
+  if (changes.length) throw new ChecklistConflict(changes);
+}
+
+export function batchConfirmRequirementMilestones(db: DatabaseSync, input: {
+  requirementId: string; summaryNote?: string; confirmedBy?: string; checklist?: FinalizationItem[]; assetsRootDir: string;
+}): BatchConfirmRequirementResult {
+  const { requirementId, summaryNote = '', confirmedBy = 'pm' } = input;
+  return runTransaction(db, () => {
+    const sharedFiles: SharedPackageFiles = new Map();
+    const checklist = requirementChecklist(db, requirementId, input.assetsRootDir, sharedFiles);
+    verifyChecklist(input.checklist, checklist);
+    const reqRow = checklist[0];
+    const projectRow = db.prepare(`SELECT p.id, p.name, p.public_domain FROM projects p
+      JOIN requirements r ON r.project_id=p.id WHERE r.id=?`).get(requirementId) as {id: string; name: string; public_domain: string | null};
+    const milestones: MilestoneWithContent[] = [];
+    const confirmedPageIds: string[] = [];
+    for (const item of checklist) {
+      if (item.action === 'skip') continue;
+      const milestone = confirmMilestoneInTx(db, { projectId: projectRow.id, entityType: item.entityType,
+        entityId: item.entityId, expectedFinalizationRevision: item.revision, assetsRootDir: input.assetsRootDir, note: summaryNote, confirmedBy },
+        { skipAutoReleaseLog: true, sharedFiles });
+      milestones.push(milestone);
+      if (!milestone.reused && item.entityType === 'page_html') confirmedPageIds.push(item.entityId);
+    }
+    // v2.7.14: reused (unchanged) milestones are not a new release.
+    if (milestones.some(m => !m.reused)) {
+      const prdMs = milestones.find(m => m.entityType === 'requirement_prd' && !m.reused);
+      const defaultSummary = prdMs
+        ? `批量定稿发布：PRD v${prdMs.version}${confirmedPageIds.length > 0 ? ` 及 ${confirmedPageIds.length} 个原型页面` : ''}`
+        : `批量定稿发布：${confirmedPageIds.length} 个原型页面`;
+      upsertProjectReleaseLog(db, {
+        projectId: projectRow.id,
+        title: `发布需求 ${reqRow.code} ${reqRow.title}`,
+        content: summaryNote.trim() || defaultSummary,
+        requirementIds: [requirementId],
+        pageIds: confirmedPageIds
+      });
+    }
+
+    const confirmedCount = milestones.filter(m => !m.reused).length;
+    return {
+      requirementId,
+      requirementCode: reqRow.code,
+      requirementTitle: reqRow.title,
+      projectId: projectRow.id,
+      projectName: projectRow.name,
+      publicDomain: projectRow.public_domain || null,
+      confirmedCount,
+      skippedCount: checklist.length - confirmedCount,
+      milestones
+    };
+  });
+}

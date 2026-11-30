@@ -400,7 +400,7 @@ it('rotates the package when only an auxiliary file changes', async () => {
 it('reads shared project data once per batch and detects edits at commit', async t => {
   const {syncBuiltinESMExports}=await import('node:module');
   const fs=(await import('node:fs')).default;
-  const {requirementChecklist,batchConfirmRequirementMilestones}=await import('../src/modules/drafts/service.js');
+  const {requirementChecklist,batchConfirmRequirementMilestones}=await import('../src/modules/drafts/requirement-finalization.js');
   await obj('create_or_update_page',{requirementId:req,code:'B',title:'Another',...packageContent('B')});
   const assetsRoot=join(root,'assets'), shared=join(assetsRoot,'bundle','data');
   mkdirSync(shared,{recursive:true});

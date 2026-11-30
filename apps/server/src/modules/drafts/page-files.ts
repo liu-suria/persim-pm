@@ -382,10 +382,15 @@ export function withPageFileTransaction<T>(
       let entryFile = input.entryFile ?? String(row.entry_file);
       let base = hadPrevious ? live : undefined;
       if (input.restorePrevious && prior) {
-        if (input.html === undefined || sha256(input.html) !== prior.content_hash) {
+        base = join(history, prior.generation);
+        let priorHash = prior.content_hash;
+        if (!priorHash) {
+          const archived = readRootFile(base, checkedName(prior.entry_file));
+          if (archived) priorHash = sha256(archived.toString('utf8'));
+        }
+        if (input.html === undefined || sha256(input.html) !== priorHash) {
           throw new DraftError(409, '上一稿的文件包与草稿版本不一致，请检查历史记录');
         }
-        base = join(history, prior.generation);
         if (!lstatSync(base, {throwIfNoEntry:false})?.isDirectory()) throw new DraftError(409, '上一稿的文件包缺失，未执行恢复');
         entryFile = prior.entry_file;
         db.prepare('UPDATE pages SET entry_file=? WHERE id=? AND project_id=?').run(
@@ -425,10 +430,10 @@ export function withPageFileTransaction<T>(
             SELECT ?,p.project_id,'page_html',p.id,'previous',?,?,
               COALESCE(d.note,'从页面文件加载'),COALESCE(d.updated_by,'system'),COALESCE(d.updated_at,p.updated_at)
             FROM pages p LEFT JOIN working_drafts d ON d.entity_type='page_html' AND d.entity_id=p.id AND d.slot='current'
-            WHERE p.id=? AND (d.id IS NULL OR d.content_hash=?)
+            WHERE p.id=? AND (d.id IS NULL OR d.content_hash=? OR (d.content_hash='' AND d.content=?))
             ON CONFLICT(entity_type,entity_id,slot) DO UPDATE SET content=excluded.content,content_hash=excluded.content_hash,
               note=excluded.note,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
-            .run(randomUUID(), html, sha256(html), pageId, sha256(html));
+            .run(randomUUID(), html, sha256(html), pageId, sha256(html), html);
         }
       }
       packageChanges.push({ pageId, previousEntry, rotate, obsolete: rotate ? prior?.generation : undefined });
@@ -452,8 +457,9 @@ export function withPageFileTransaction<T>(
         mkdirSync(dir, { recursive: true, mode: 0o700 });
         newGenerations.push(dir);
         if (swaps[i].hadPrevious) cloneFiles(join(assetsRoot, swaps[i].relativePath), dir, true);
+        const previousHash = prev.content_hash || sha256(prev.content);
         const priorMain = join(dir, change.previousEntry);
-        if (!existsSync(priorMain) || sha256(readFileSync(priorMain, 'utf8')) !== prev.content_hash) {
+        if (!existsSync(priorMain) || sha256(readFileSync(priorMain, 'utf8')) !== previousHash) {
           mkdirSync(dirname(priorMain), { recursive: true, mode: 0o700 });
           if (existsSync(priorMain)) rmSync(priorMain);
           writeFileSync(priorMain, prev.content, { flag: 'wx', mode: 0o600 });
@@ -461,7 +467,7 @@ export function withPageFileTransaction<T>(
         db.prepare(
           `INSERT INTO page_previous_packages(page_id,generation,entry_file,content_hash) VALUES(?,?,?,?)
           ON CONFLICT(page_id) DO UPDATE SET generation=excluded.generation,entry_file=excluded.entry_file,content_hash=excluded.content_hash`
-        ).run(change.pageId, generation, change.previousEntry, prev.content_hash);
+        ).run(change.pageId, generation, change.previousEntry, previousHash);
       }
       writeFileSync(join(journal, 'swaps.tmp'), JSON.stringify(swaps), { mode: 0o600 });
       renameSync(join(journal, 'swaps.tmp'), join(journal, 'swaps.json'));

@@ -8,7 +8,8 @@ import { createApp } from './fixtures/authenticated-setup.js';
 import { openDatabase } from '../src/db/connection.js';
 import { resolveAssetsRootDir } from '../src/utils/assets-root.js';
 import { runTransaction } from '../src/db/connection.js';
-import { confirmMilestoneInTx, saveWorkingDraft } from '../src/modules/drafts/service.js';
+import { confirmMilestoneInTx } from '../src/modules/drafts/milestones.js';
+import { saveWorkingDraft } from '../src/modules/drafts/service.js';
 import { resolveMemberAllowedRequirementIds } from '../src/modules/project-config/permissions.js';
 import { activeReviewSnapshot } from '../src/modules/review/snapshot-content.js';
 

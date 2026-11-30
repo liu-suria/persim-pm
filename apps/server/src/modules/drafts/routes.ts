@@ -12,7 +12,10 @@ import { logAudit } from '../../utils/crypto.js';
 import { syncAutoPageLinksForPage } from '../page-graph/service.js';
 import { lintPageHtmlDraft, lintPrdMarkdownDraft } from './lint.js';
 import { DraftError } from './draft-error.js';
-import { batchConfirmRequirementMilestones, requirementChecklist, ChecklistConflict, confirmMilestone, readEditableDraft, externalDraftPrecondition, isDraftEntityType, listMilestones, resolveEntityProjectId, restorePreviousDraft, saveWorkingDraft, type BatchConfirmRequirementResult } from './service.js';
+import { batchConfirmRequirementMilestones, requirementChecklist, ChecklistConflict, type BatchConfirmRequirementResult } from './requirement-finalization.js';
+import { confirmMilestone } from './milestones.js';
+import { readEditableDraft, externalDraftPrecondition, isDraftEntityType, resolveEntityProjectId, restorePreviousDraft, saveWorkingDraft } from './service.js';
+import { listMilestones } from './milestone-history.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
 

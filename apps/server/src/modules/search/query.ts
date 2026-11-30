@@ -17,7 +17,7 @@ import type {
   SearchWorkOrderRow,
 } from '@persim/shared';
 import { projectScopeSql } from '../auth/project-scope.js';
-import { liveMilestoneOwnerSql } from '../drafts/service.js';
+import { liveMilestoneOwnerSql } from '../drafts/milestone-history.js';
 
 type SearchKind =
   | 'all'

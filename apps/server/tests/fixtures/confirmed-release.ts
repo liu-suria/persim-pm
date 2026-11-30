@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { runTransaction } from '../../src/db/connection.js';
-import { confirmMilestoneInTx, readEditableDraft, saveWorkingDraft } from '../../src/modules/drafts/service.js';
+import { confirmMilestoneInTx } from '../../src/modules/drafts/milestones.js';
+import { readEditableDraft, saveWorkingDraft } from '../../src/modules/drafts/service.js';
 import { resolveAssetsRootDir } from '../../src/utils/assets-root.js';
 
 /** Give catalog/permissions fixtures a real release baseline, including file-backed pages. */
