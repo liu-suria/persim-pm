@@ -3,16 +3,30 @@ import { useConfigAccess } from '../../components/workbench-access';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Edit3, Loader2, Trash2, UserPlus, Users } from 'lucide-react';
-import { type MemberRoleDictItem, type ProjectSummary, type RequirementItem } from '@persim/shared';
+import { type MemberRoleDictItem, type ProjectSummary } from '@persim/shared';
 import {
   api,
   type MemberScopeType,
   type ProjectMemberItem,
   type ProjectMemberRole,
-  type ProjectVersionItem,
 } from '../../lib/api';
 import { ROLE_LABELS, ROLE_SELECT_OPTIONS, ModalFrame } from "./shared";
 import { Button } from '../../components/ui/Button';
+
+function useScopeOptions<T>(projectId: string, read: (id: string) => Promise<T[]>) {
+  const [items, setItems] = useState<T[] | null>(null);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setItems(null);
+    setError('');
+    read(projectId).then(rows => { if (current) setItems(rows); })
+      .catch(err => { if (current) setError(err instanceof Error ? err.message : '读取失败'); });
+    return () => { current = false; };
+  }, [projectId, read, attempt]);
+  return { items, error, retry: () => setAttempt(n => n + 1) };
+}
 
 export function MembersTab({
   project, onCountChange,
@@ -42,8 +56,16 @@ export function MembersTab({
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Scope options (versions & requirements)
-  const [versions, setVersions] = useState<ProjectVersionItem[]>([]);
-  const [requirements, setRequirements] = useState<RequirementItem[]>([]);
+  const versions = useScopeOptions(project.id, api.listProjectVersions);
+  const requirements = useScopeOptions(project.id, api.listRequirements);
+  const scopeReady = (scope: MemberScopeType) => scope === 'project' ||
+    (scope === 'version' ? versions : requirements).items !== null;
+  function optionsStatus(kind: '版本' | '需求', options: typeof versions | typeof requirements) {
+    return options.error ? <div role="alert">
+      {kind}列表读取失败：{options.error}
+      <Button size="xs" type="button" onClick={options.retry}>重新读取{kind}列表</Button>
+    </div> : <span role="status">正在读取{kind}列表…</span>;
+  }
 
   // Create form state
   const [username, setUsername] = useState('');
@@ -58,15 +80,9 @@ export function MembersTab({
   const loadMembers = useCallback(async () => {
     setLoading(true);
     try {
-      const [list, vers, reqs] = await Promise.all([
-        api.listProjectMembers(project.id),
-        api.listProjectVersions(project.id).catch(() => []),
-        api.listRequirements(project.id).catch(() => []),
-      ]);
+      const list = await api.listProjectMembers(project.id);
       setMembers(list);
       setLoaded(true);
-      setVersions(vers);
-      setRequirements(reqs);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '加载成员列表失败', 'error');
     } finally {
@@ -112,6 +128,7 @@ export function MembersTab({
       onNotify('请填写账号名与初始密码', 'error');
       return;
     }
+    if (!scopeReady(scopeType)) return;
     if (scopeType !== 'project' && scopeIds.length === 0) {
       onNotify(scopeType === 'version' ? '请至少选择 1 个授权版本' : '请至少选择 1 个授权需求', 'error');
       return;
@@ -207,6 +224,7 @@ export function MembersTab({
       onNotify('显示姓名不能为空', 'error');
       return;
     }
+    if (!scopeReady(editScopeType)) return;
     if (editScopeType !== 'project' && editScopeIds.length === 0) {
       onNotify(
         editScopeType === 'version' ? '请至少选择 1 个授权版本' : '请至少选择 1 个授权需求',
@@ -330,7 +348,7 @@ export function MembersTab({
                               size="xs"
                               icon={Check}
                               loading={savingEdit}
-                              disabled={savingEdit}
+                              disabled={savingEdit || !scopeReady(editScopeType)}
                               onClick={() => void handleSaveEditMember(m)}
                             >
                               <span>保存</span>
@@ -342,11 +360,11 @@ export function MembersTab({
                           {editScopeType === 'version' && (
                             <div className="rounded-xl border border-line bg-canvas p-2.5 space-y-1.5 max-h-36 overflow-y-auto">
                               <div className="text-[11px] font-semibold text-stone-600">勾选可见版本：</div>
-                              {versions.length === 0 ? (
+                              {versions.items === null ? optionsStatus('版本', versions) : versions.items.length === 0 ? (
                                 <div className="text-[11px] text-stone-400">暂无上线版本</div>
                               ) : (
                                 <div className="flex flex-wrap gap-2">
-                                  {versions.map((v) => {
+                                  {versions.items.map((v) => {
                                     const checked = editScopeIds.includes(v.id);
                                     return (
                                       <label
@@ -375,11 +393,11 @@ export function MembersTab({
                           {editScopeType === 'requirement' && (
                             <div className="rounded-xl border border-line bg-canvas p-2.5 space-y-1.5 max-h-40 overflow-y-auto">
                               <div className="text-[11px] font-semibold text-stone-600">勾选可见需求：</div>
-                              {requirements.length === 0 ? (
+                              {requirements.items === null ? optionsStatus('需求', requirements) : requirements.items.length === 0 ? (
                                 <div className="text-[11px] text-stone-400">暂无需求</div>
                               ) : (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                  {requirements.map((r) => {
+                                  {requirements.items.map((r) => {
                                     const checked = editScopeIds.includes(r.id);
                                     return (
                                       <label
@@ -594,10 +612,10 @@ export function MembersTab({
 
               {scopeType === 'version' && (
                 <div className="max-h-36 overflow-y-auto space-y-1 pt-1">
-                  {versions.length === 0 ? (
+                  {versions.items === null ? optionsStatus('版本', versions) : versions.items.length === 0 ? (
                     <div className="text-[11px] text-stone-400">当前项目暂无上线版本，请先在「版本与日志」创建版本</div>
                   ) : (
-                    versions.map((v) => {
+                    versions.items.map((v) => {
                       const checked = scopeIds.includes(v.id);
                       return (
                         <label
@@ -625,10 +643,10 @@ export function MembersTab({
 
               {scopeType === 'requirement' && (
                 <div className="max-h-40 overflow-y-auto space-y-1 pt-1">
-                  {requirements.length === 0 ? (
+                  {requirements.items === null ? optionsStatus('需求', requirements) : requirements.items.length === 0 ? (
                     <div className="text-[11px] text-stone-400">当前项目暂无需求</div>
                   ) : (
-                    requirements.map((r) => {
+                    requirements.items.map((r) => {
                       const checked = scopeIds.includes(r.id);
                       return (
                         <label
@@ -685,7 +703,7 @@ export function MembersTab({
               <Button onClick={() => setCreateOpen(false)}>
                 取消
               </Button>
-              <Button variant="primary" loading={submitting} type="submit" disabled={submitting}>
+              <Button variant="primary" loading={submitting} type="submit" disabled={submitting || !scopeReady(scopeType)}>
                 <span>确认创建</span>
               </Button>
             </div>

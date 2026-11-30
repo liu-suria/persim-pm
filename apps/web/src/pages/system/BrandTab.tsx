@@ -59,15 +59,11 @@ export function BrandTab({
     setWorkbenchUrlInput(systemSettings.workbenchUrl);
     setPreviewTemplateInput(systemSettings.previewUrlTemplate);
     setSiteNameInput(systemSettings.siteName);
+  }, [systemSettings.workbenchUrl, systemSettings.previewUrlTemplate, systemSettings.siteName]);
+  useEffect(() => {
     setProxyUrlInput(systemSettings.proxyUrl ?? '');
     setProxyForGithubInput(Boolean(systemSettings.proxyForGithub));
-  }, [
-    systemSettings.workbenchUrl,
-    systemSettings.previewUrlTemplate,
-    systemSettings.siteName,
-    systemSettings.proxyUrl,
-    systemSettings.proxyForGithub,
-  ]);
+  }, [systemSettings.proxyUrl, systemSettings.proxyForGithub]);
 
   // Example URL only: uses the open project (or the first one) to fill the {slug} placeholder.
   const exampleProject = activeProject ?? projects[0];
@@ -83,6 +79,7 @@ export function BrandTab({
 
   const handleSaveSystemSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!settingsLoaded) return;
     setSavingSystem(true);
     try {
       const updated = await api.updateSystemSettings({
@@ -154,7 +151,7 @@ export function BrandTab({
             <label htmlFor="system-workbench-url" className="block text-xs font-semibold text-stone-700">
               工作台网址
             </label>
-            <input
+            <input disabled={!settingsLoaded || savingSystem || savingProxy}
               id="system-workbench-url"
               type="url"
               value={workbenchUrlInput}
@@ -168,7 +165,7 @@ export function BrandTab({
             <label htmlFor="system-site-name" className="block text-xs font-semibold text-stone-700">
               工作台名称
             </label>
-            <input
+            <input disabled={!settingsLoaded || savingSystem || savingProxy}
               id="system-site-name"
               type="text"
               value={siteNameInput}
@@ -182,7 +179,7 @@ export function BrandTab({
             <label htmlFor="system-preview-template" className="block text-xs font-semibold text-stone-700">
               实时预览地址规则
             </label>
-            <input
+            <input disabled={!settingsLoaded || savingSystem || savingProxy}
               id="system-preview-template"
               type="text"
               value={previewTemplateInput}
@@ -200,7 +197,7 @@ export function BrandTab({
         </div>
 
         <div className="flex justify-end pt-2 border-t border-line/70">
-          <Button variant="primary" icon={Save} loading={savingSystem} type="submit" disabled={savingSystem}>
+          <Button variant="primary" icon={Save} loading={savingSystem} type="submit" disabled={!settingsLoaded || savingSystem || savingProxy}>
             <span>保存设置</span>
           </Button>
         </div>
@@ -232,7 +229,7 @@ export function BrandTab({
             <label htmlFor="system-proxy-url" className="block text-xs font-semibold text-stone-700">
               代理地址（留空并保存即关闭）
             </label>
-            <input
+            <input disabled={!settingsLoaded || savingSystem || savingProxy}
               id="system-proxy-url"
               type="text"
               value={proxyUrlInput}
@@ -249,7 +246,7 @@ export function BrandTab({
           </div>
 
           <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
-            <input
+            <input disabled={!settingsLoaded || savingSystem || savingProxy}
               type="checkbox"
               checked={proxyForGithubInput}
               onChange={(e) => setProxyForGithubInput(e.target.checked)}
@@ -290,7 +287,7 @@ export function BrandTab({
           >
             <span>测试代理连通性</span>
           </Button>
-          <Button variant="primary" icon={Save} loading={savingProxy} type="submit" disabled={!settingsLoaded || savingProxy || testingProxy}>
+          <Button variant="primary" icon={Save} loading={savingProxy} type="submit" disabled={!settingsLoaded || savingProxy || savingSystem || testingProxy}>
             <span>保存代理配置</span>
           </Button>
         </div>

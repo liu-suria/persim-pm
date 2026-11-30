@@ -1,9 +1,9 @@
 import { workbenchScopeEditor } from '../../lib/api-normalizers';
 import { confirmMessage, promptAction } from '../../components/ui/feedback';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { FolderLock, KeyRound, Plus, RefreshCw, ShieldOff, Trash2, UserCheck, UserX } from 'lucide-react';
 import type { ProjectSummary } from '@persim/shared';
-import { api, type WorkbenchUser, type WorkbenchUserRole } from '../../lib/api';
+import { ApiError, api, type WorkbenchUser, type WorkbenchUserRole } from '../../lib/api';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -44,6 +44,8 @@ export function WorkbenchAccountsTab({
   const projectName = (id: string) => projects.find(p => p.id === id)?.name ?? id;
   const [users, setUsers] = useState<WorkbenchUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const generation = useRef(0);
+  const [readError, setReadError] = useState('');
   const [forbidden, setForbidden] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [form, setForm] = useState({ username: '', displayName: '', role: 'pm' as WorkbenchUserRole, password: '' });
@@ -52,32 +54,53 @@ export function WorkbenchAccountsTab({
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
+    const attempt = ++generation.current;
     setLoading(true);
     try {
       const res = await api.listWorkbenchUsers();
+      if (attempt !== generation.current) return;
+      setReadError('');
       setUsers(res.users);
       setForbidden(false);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (/403|无权/.test(msg)) setForbidden(true);
-      else onNotify(msg || '加载工作台账号失败', 'error');
+      if (attempt !== generation.current) return;
+      if (err instanceof ApiError && [401, 403].includes(err.status)) {
+        setForbidden(true);
+        setUsers([]);
+      }
+      setReadError(err instanceof Error ? err.message : '加载工作台账号失败');
     } finally {
-      setLoading(false);
+      if (attempt === generation.current) setLoading(false);
     }
-  }, [onNotify]);
+  }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const run = async (id: string, action: () => Promise<unknown>, okMsg: string) => {
+  function writeFailed(err: unknown) {
+    const message = err instanceof Error ? err.message : '请求失败';
+    if (err instanceof ApiError && [401, 403].includes(err.status)) {
+      setForbidden(true);
+      setUsers([]);
+    }
+    if (!(err instanceof ApiError) || err.status >= 500 || [401, 403, 404].includes(err.status)) {
+      setReadError('请重新读取账号列表，核对操作结果。' + message);
+      return;
+    }
+    onNotify(message, 'error');
+  }
+
+  const run = async (id: string, action: () => Promise<{user: WorkbenchUser} | {ok: boolean}>, okMsg: string) => {
     setBusyId(id);
     try {
-      await action();
+      const result = await action();
+      setUsers(rows => 'user' in result
+        ? rows.map(row => row.id === id ? result.user : row)
+        : rows.filter(row => row.id !== id));
       onNotify(okMsg, 'success');
-      await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '操作失败', 'error');
+      writeFailed(err);
     } finally {
       setBusyId(null);
     }
@@ -85,10 +108,10 @@ export function WorkbenchAccountsTab({
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    if (creating) return;
+    if (locked) return;
     setCreating(true);
     try {
-      await api.createWorkbenchUser({
+      const { user } = await api.createWorkbenchUser({
         username: form.username.trim(),
         displayName: form.displayName.trim() || undefined,
         role: form.role,
@@ -100,18 +123,21 @@ export function WorkbenchAccountsTab({
       setCreateMode('all');
       setCreateIds([]);
       setForm({ username: '', displayName: '', role: 'pm', password: '' });
-      await load();
+      setUsers(rows => [...rows.filter(row => row.id !== user.id), user]);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '创建失败', 'error');
+      writeFailed(err);
     } finally {
       setCreating(false);
     }
   };
 
+  const locked = loading || Boolean(readError) || creating || busyId !== null;
+
   if (forbidden) {
     return (
       <Card title="工作台账号">
-        <p className="text-[13px] text-stone-500">仅管理员可以管理工作台账号。</p>
+        <p className="text-[13px] text-stone-500">请以管理员身份登录后读取工作台账号。</p>
+        <Button onClick={() => void load()} loading={loading}>重新读取账号列表</Button>
       </Card>
     );
   }
@@ -122,71 +148,73 @@ export function WorkbenchAccountsTab({
         title="新增工作台账号"
         description="工作台账号用于登录本工作台（与评审站成员账号相互独立）。非管理员 / 产品经理角色无法修改项目配置、字典与成员。"
       >
-        <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 md:grid-cols-5 md:items-end">
-          <label className="space-y-1 md:col-span-1">
-            <span className="text-xs font-medium text-stone-600">用户名</span>
-            <input
-              className={inputCls}
-              value={form.username}
-              onChange={e => setForm(f => ({ ...f, username: e.target.value }))}
-              placeholder="字母 / 数字，2-40 位"
-              autoComplete="off"
-              required
-            />
-          </label>
-          <label className="space-y-1 md:col-span-1">
-            <span className="text-xs font-medium text-stone-600">显示名称</span>
-            <input
-              className={inputCls}
-              value={form.displayName}
-              onChange={e => setForm(f => ({ ...f, displayName: e.target.value }))}
-              placeholder="可选"
-            />
-          </label>
-          <label className="space-y-1 md:col-span-1">
-            <span className="text-xs font-medium text-stone-600">角色</span>
-            <select
-              className={inputCls}
-              value={form.role}
-              onChange={e => setForm(f => ({ ...f, role: e.target.value as WorkbenchUserRole }))}
-            >
-              {(Object.keys(ROLE_LABELS) as WorkbenchUserRole[]).map(r => (
-                <option key={r} value={r}>
-                  {ROLE_LABELS[r]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1 md:col-span-1">
-            <span className="text-xs font-medium text-stone-600">初始密码</span>
-            <input
-              className={inputCls}
-              type="password"
-              value={form.password}
-              onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-              placeholder="至少 8 位，避免常见密码"
-              autoComplete="new-password"
-              required
-              minLength={8}
-            />
-          </label>
-          {form.role !== 'admin' && (
-            <fieldset className="md:col-span-4 flex flex-wrap items-center gap-3 text-xs">
-              <legend className="mb-1 font-medium text-stone-600">可访问的项目</legend>
-              {(['all', 'selected'] as const).map(mode => (
-                <label key={mode}><input type="radio" name="new-account-scope" checked={mode === createMode}
-                  onChange={() => setCreateMode(mode)} /> {mode === 'all' ? '全部项目（自动包含以后新建的项目）' : '仅指定项目'}</label>
-              ))}
-              {createMode === 'selected' && projects.map(p => (
-                <label key={p.id}><input type="checkbox" checked={createIds.includes(p.id)}
-                  onChange={e => setCreateIds(e.target.checked ? [...createIds, p.id] : createIds.filter(id => id !== p.id))} /> {p.name}</label>
-              ))}
-              {createMode === 'selected' && !createIds.length && <span>该账号将看不到任何项目。</span>}
-            </fieldset>
-          )}
-          <Button type="submit" variant="primary" icon={Plus} loading={creating} className="md:col-span-1">
-            创建账号
-          </Button>
+        <form onSubmit={handleCreate}>
+          <fieldset disabled={creating} aria-label="新增工作台账号" className="grid grid-cols-1 gap-3 md:grid-cols-5 md:items-end">
+            <label className="space-y-1 md:col-span-1">
+              <span className="text-xs font-medium text-stone-600">用户名</span>
+              <input
+                className={inputCls}
+                value={form.username}
+                onChange={e => setForm(f => ({ ...f, username: e.target.value }))}
+                placeholder="字母 / 数字，2-40 位"
+                autoComplete="off"
+                required
+              />
+            </label>
+            <label className="space-y-1 md:col-span-1">
+              <span className="text-xs font-medium text-stone-600">显示名称</span>
+              <input
+                className={inputCls}
+                value={form.displayName}
+                onChange={e => setForm(f => ({ ...f, displayName: e.target.value }))}
+                placeholder="可选"
+              />
+            </label>
+            <label className="space-y-1 md:col-span-1">
+              <span className="text-xs font-medium text-stone-600">角色</span>
+              <select
+                className={inputCls}
+                value={form.role}
+                onChange={e => setForm(f => ({ ...f, role: e.target.value as WorkbenchUserRole }))}
+              >
+                {(Object.keys(ROLE_LABELS) as WorkbenchUserRole[]).map(r => (
+                  <option key={r} value={r}>
+                    {ROLE_LABELS[r]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 md:col-span-1">
+              <span className="text-xs font-medium text-stone-600">初始密码</span>
+              <input
+                className={inputCls}
+                type="password"
+                value={form.password}
+                onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
+                placeholder="至少 8 位，避免常见密码"
+                autoComplete="new-password"
+                required
+                minLength={8}
+              />
+            </label>
+            {form.role !== 'admin' && (
+              <fieldset className="md:col-span-4 flex flex-wrap items-center gap-3 text-xs">
+                <legend className="mb-1 font-medium text-stone-600">可访问的项目</legend>
+                {(['all', 'selected'] as const).map(mode => (
+                  <label key={mode}><input type="radio" name="new-account-scope" checked={mode === createMode}
+                    onChange={() => setCreateMode(mode)} /> {mode === 'all' ? '全部项目（自动包含以后新建的项目）' : '仅指定项目'}</label>
+                ))}
+                {createMode === 'selected' && projects.map(p => (
+                  <label key={p.id}><input type="checkbox" checked={createIds.includes(p.id)}
+                    onChange={e => setCreateIds(e.target.checked ? [...createIds, p.id] : createIds.filter(id => id !== p.id))} /> {p.name}</label>
+                ))}
+                {createMode === 'selected' && !createIds.length && <span>该账号将看不到任何项目。</span>}
+              </fieldset>
+            )}
+            <Button type="submit" variant="primary" icon={Plus} loading={creating} disabled={locked} className="md:col-span-1">
+              创建账号
+            </Button>
+          </fieldset>
         </form>
         <p className="mt-3 text-[11px] text-stone-400">{ROLE_HINTS[form.role]}</p>
       </Card>
@@ -194,15 +222,16 @@ export function WorkbenchAccountsTab({
       <Card
         title={`工作台账号（${users.length}）`}
         actions={
-          <Button variant="ghost" icon={RefreshCw} loading={loading} onClick={() => void load()}>
-            刷新
+          <Button variant="ghost" icon={RefreshCw} loading={loading} disabled={busyId !== null || creating} onClick={() => void load()}>
+            {readError ? '重新读取账号列表' : '刷新'}
           </Button>
         }
         padded={false}
       >
+        {readError && <p role="alert" className="px-5 py-3 text-sm text-red-700">{readError}</p>}
         <ul className="divide-y divide-line/70">
           {users.map(u => {
-            const busy = busyId === u.id;
+            const busy = locked;
             const editor = workbenchScopeEditor(u);
             const scopePatch = editor.patch(scopeModeDraft, scopeDraft);
             const selectingNone = scopeModeDraft === 'selected' && scopeDraft.length === 0;
@@ -287,17 +316,14 @@ export function WorkbenchAccountsTab({
                         <Button
                           variant={selectingNone && editor.explicit ? 'dangerSolid' : 'primary'}
                           disabled={busy || scopePatch === null}
-                          onClick={() =>
-                            void run(
-                              u.id,
-                              async () => {
-                                if (!scopePatch) return;
-                                await api.updateWorkbenchUser(u.id, scopePatch);
-                                setScopeEditId(null);
-                              },
-                              '项目访问范围已更新'
-                            )
-                          }
+                          onClick={() => {
+                            if (!scopePatch) return;
+                            void run(u.id, async () => {
+                              const result = await api.updateWorkbenchUser(u.id, scopePatch);
+                              setScopeEditId(null);
+                              return result;
+                            }, '项目访问范围已更新');
+                          }}
                         >
                           {selectingNone && editor.explicit ? '确认清空权限' : '保存'}
                         </Button>
@@ -400,7 +426,7 @@ export function WorkbenchAccountsTab({
               </li>
             );
           })}
-          {!loading && users.length === 0 && (
+          {!loading && !readError && users.length === 0 && (
             <li className="px-5 py-8 text-center text-[13px] text-stone-400">暂无工作台账号</li>
           )}
         </ul>

@@ -31,12 +31,13 @@ export function TriSiteBrandPage({
   );
 
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [settingsError, setSettingsError] = useState('');
+  const [settingsAttempt, setSettingsAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    if (systemSettings) {
-      setLocalSettings((prev) => ({ ...prev, ...systemSettings }));
-    }
+    setSettingsError('');
+    setSettingsLoaded(false);
     // Always fetch authenticated /api/system/settings (public site-context omits admin proxy fields)
     api
       .getSystemSettings()
@@ -45,13 +46,13 @@ export function TriSiteBrandPage({
         setLocalSettings(s);
         setSettingsLoaded(true);
       })
-      .catch(() => {
-        if (active) setSettingsLoaded(true);
+      .catch(error => {
+        if (active) setSettingsError(error instanceof Error ? error.message : '读取站点设置失败');
       });
     return () => {
       active = false;
     };
-  }, [systemSettings]);
+  }, [settingsAttempt]);
 
   const handleSettingsSaved = (next: SystemSettings) => {
     setLocalSettings(next);
@@ -125,6 +126,10 @@ export function TriSiteBrandPage({
       <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start">
         <SectionNav groups={groups} active={activeTab} onChange={setActiveTab} />
         <div key={activeTab} className="ui-fade flex-1 min-w-0 w-full">
+          {activeTab === 'brand' && settingsError && <div role="alert" className="mb-3 flex items-center gap-3">
+            <span>未能读取站点设置：{settingsError}</span>
+            <button type="button" className="font-medium text-brand" onClick={() => setSettingsAttempt(n => n + 1)}>重新读取站点设置</button>
+          </div>}
           {activeTab === 'brand' && (
             <BrandTab
               projects={projects}
