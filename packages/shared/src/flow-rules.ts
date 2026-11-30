@@ -62,6 +62,18 @@ export interface PageNotificationRule {
   updatedAt?: string;
 }
 
+export const NOTIFICATION_CHANNEL_LABELS: Record<PageNotificationChannel, string> = {
+  in_app: '站内消息',
+  wechat_subscribe: '微信订阅',
+  push: '应用推送',
+  sms: '短信',
+};
+
+export function getNotificationChannelLabel(channel?: string | null): string {
+  if (!channel) return '站内消息';
+  return NOTIFICATION_CHANNEL_LABELS[channel as PageNotificationChannel] ?? '站内消息';
+}
+
 export interface PageChangeItem {
   tag: string;
   text: string;

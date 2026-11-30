@@ -13,7 +13,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { PageChangeItem, PageNotificationChannel, PageNotificationRule } from '@persim/shared';
+import {
+  getNotificationChannelLabel,
+  type PageChangeItem,
+  type PageNotificationChannel,
+  type PageNotificationRule,
+} from '@persim/shared';
 import {
   composeSpecMarkdown,
   parseSpecSections,
@@ -654,14 +659,7 @@ export const PageSpecEditorDrawer: React.FC<{
             ) : notifs.length > 0 ? (
               <div className="space-y-1.5">
                 {notifs.map(nf => {
-                  const chLabel =
-                    nf.channel === 'wechat_subscribe'
-                      ? '微信订阅'
-                      : nf.channel === 'push'
-                        ? '应用推送'
-                        : nf.channel === 'sms'
-                          ? '短信'
-                          : '站内消息';
+                  const chLabel = getNotificationChannelLabel(nf.channel);
                   return (
                     <div key={nf.id} className="flex items-start justify-between gap-2 rounded-xl bg-slate-50 p-2.5 text-xs">
                       <div className="min-w-0 flex-1">
