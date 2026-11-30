@@ -295,6 +295,17 @@ export async function sendPushMessage(
     if (!res.ok) {
       return { ok: false, status: res.status, error: `推送失败 (HTTP ${res.status})` };
     }
+    if (config.channelType !== 'webhook') {
+      const receipt = await res.json().catch(() => null);
+      const code = config.channelType === 'feishu' ? receipt?.code ?? receipt?.StatusCode
+        : config.channelType === 'wecom' || config.channelType === 'dingtalk' ? receipt?.errcode
+        : receipt?.code;
+      const successCode = config.channelType === 'bark' || config.channelType === 'pushplus' ? 200 : 0;
+      if (code !== successCode) {
+        const detail = typeof code === 'number' ? `业务码 ${code}` : '缺少有效回执';
+        return { ok: false, status: res.status, error: `推送服务未确认接收（${detail}）` };
+      }
+    }
     return { ok: true, status: res.status };
   } catch (err) {
     const isAbort = err instanceof Error && err.name === 'AbortError';
