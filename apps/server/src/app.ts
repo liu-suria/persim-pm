@@ -21,7 +21,7 @@ import { verifyPersimDatabaseBeforeWrite } from './db/v1-extensions.js';
 import { initSchema } from './db/schema.js';
 import { seedDemoIfEmpty } from './db/seed.js';
 import type { DomainProvisioningDeps } from './modules/domain-provisioning/routes.js';
-import { legacyContentPath, verifiedLegacyContent } from './utils/legacy-content.js';
+import { legacyContentPath, projectAssetCacheControl, verifiedLegacyContent } from './utils/legacy-content.js';
 import { recoverPageFileWrites } from './modules/drafts/page-files.js';
 import { registerPrototypeRuntime, tokenOnlyApi } from './modules/isolation/prototype-runtime.js';
 import { routedPath } from './modules/isolation/route-policy.js';
@@ -276,10 +276,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
       const projectRoot = resolve(assetsRootDir, slug);
       const target = resolve(projectRoot, rel);
       let bytes: Buffer | undefined;
-      let mtimeMs = 0;
       if (target.startsWith(projectRoot + '/') && existsSync(target) && realpathSync(target) === resolve(realpathSync(projectRoot), rel)) {
         const st = statSync(target);
-        if (st.isFile()) { bytes = readFileSync(target); mtimeMs = st.mtimeMs; }
+        if (st.isFile()) bytes = readFileSync(target);
       }
       if (!bytes) {
         const canonical = legacyContentPath(rel);
@@ -287,27 +286,27 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
           const shared = resolve(projectRoot,canonical);
           if (existsSync(shared) && realpathSync(shared) === resolve(realpathSync(projectRoot), canonical)) {
             const st = statSync(shared);
-            if (st.isFile()) { bytes = verifiedLegacyContent(canonical,readFileSync(shared)); mtimeMs = st.mtimeMs; }
+            if (st.isFile()) bytes = verifiedLegacyContent(canonical,readFileSync(shared));
           }
         }
       }
       if (!bytes) return reply.code(404).send({error:'Asset not found'});
       const mime = ASSET_MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
-      const isHashedAsset =
-        /(?:^|[/-])[a-f0-9]{16,64}\.(?:js|mjs|css|svg|png|jpe?g|gif|webp|woff2?|ttf)$/i.test(rel);
-      // Size + mtime + path: an in-place rewrite with identical length must not yield a stale 304.
-      const etag = `W/"${bytes.length.toString(16)}-${Math.floor(mtimeMs).toString(16)}-${createHash('sha1').update(rel).digest('base64url').slice(0, 12)}"`;
+      const hash = createHash('sha256').update(bytes).digest('hex');
+      const cacheControl = projectAssetCacheControl(rel,hash);
+      if (!cacheControl) return reply.code(404).send({error:'资源内容与地址不符'});
+      const etag = '"' + hash + '"';
       if (request.headers['if-none-match'] === etag) {
         return reply
           .code(304)
           .header('ETag', etag)
-          .header('Cache-Control', isHashedAsset ? 'private, max-age=31536000, immutable' : 'private, max-age=60, must-revalidate')
+          .header('Cache-Control', cacheControl)
           .send();
       }
       return reply
         .header('Content-Type', mime)
         .header('ETag', etag)
-        .header('Cache-Control', isHashedAsset ? 'private, max-age=31536000, immutable' : 'private, max-age=60, must-revalidate')
+        .header('Cache-Control', cacheControl)
         .send(bytes);
     }
   );

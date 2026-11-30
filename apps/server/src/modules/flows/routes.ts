@@ -707,10 +707,11 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     const project = resolveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: 'Project not found' });
     const assetsRoot = resolveAssetsRootDir(app.db.location());
+    if (!/^[a-zA-Z0-9_-]+$/.test(project.slug)) return reply.code(409).send({error:'项目资源目录名无效'});
     const projectRoot = join(assetsRoot, project.slug);
-    const result = gcUnreferencedProjectBlobs(projectRoot, {
+    const result = runTransaction(app.db, () => gcUnreferencedProjectBlobs(projectRoot, {
       dryRun: request.body?.dryRun !== false
-    });
-    return { ok: true, dryRun: request.body?.dryRun !== false, ...result };
+    }));
+    return { ok: !result.blockedReason, dryRun: request.body?.dryRun !== false, ...result };
   });
 }

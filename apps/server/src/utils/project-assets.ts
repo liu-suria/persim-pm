@@ -1,250 +1,188 @@
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, extname, join } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { constants, copyFileSync, lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, extname, join } from 'node:path';
+import { hashRootFile, readRootFile } from './safe-file.js';
 
 export const PROJECT_ISOLATED_SUBDIRS = ['pages', 'blobs', 'materials', 'shared'] as const;
-
-const HOISTABLE_EXTENSIONS = new Set([
-  '.css',
-  '.js',
-  '.mjs',
-  '.svg',
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.gif',
-  '.webp',
-  '.woff',
-  '.woff2',
-  '.ttf'
+const POOL = '.cas';
+const FORMAT = 'persim-page-content-cache-v1\n';
+const staticExtensions = new Set([
+  '.css', '.js', '.cjs', '.mjs', '.svg', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif',
+  '.ico', '.woff', '.woff2', '.ttf', '.otf',
 ]);
 
-export function sanitizeProjectSlug(slug: string): string {
-  const safe = slug.replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!safe) throw new Error('Invalid project slug');
-  return safe;
+export function isPageStaticAsset(path: string): boolean {
+  return staticExtensions.has(extname(path).toLowerCase());
 }
 
-/**
- * Eagerly initializes the isolated per-project directory skeleton on disk:
- *   <assetsRootDir>/<slug>/
- *     ├── pages/      # per-page-version isolated HTML folders
- *     ├── blobs/      # immutable content-addressed shared static assets
- *     ├── materials/  # project-specific reference materials
- *     └── shared/     # project-specific shared scripts/themes/data
- */
+function directory(path: string, create = false) {
+  if (create && !lstatSync(path, {throwIfNoEntry:false})) mkdirSync(path, {mode:0o700});
+  if (!lstatSync(path).isDirectory()) throw new Error('资源目录不能重定向：' + path);
+}
+
 export function ensureProjectDirectories(assetsRootDir: string, projectSlug: string): string {
-  const slug = sanitizeProjectSlug(projectSlug);
-  const projectRoot = join(assetsRootDir, slug);
-  mkdirSync(projectRoot, { recursive: true, mode: 0o755 });
-  for (const sub of PROJECT_ISOLATED_SUBDIRS) {
-    mkdirSync(join(projectRoot, sub), { recursive: true, mode: 0o755 });
-  }
+  if (!/^[a-zA-Z0-9_-]+$/.test(projectSlug)) throw new Error('Invalid project slug');
+  mkdirSync(assetsRootDir, {recursive:true, mode:0o700});
+  directory(assetsRootDir);
+  const projectRoot = join(assetsRootDir, projectSlug);
+  directory(projectRoot, true);
+  for (const sub of PROJECT_ISOLATED_SUBDIRS) directory(join(projectRoot, sub), true);
   return projectRoot;
 }
 
-export interface BlobWriteResult {
-  fileName: string;
-  relativePath: string;
-  publicUrl: string;
-  hash: string;
-  created: boolean;
+/** Reserve a fresh workspace exclusively. A failed database commit may remove only the empty
+ * directories this call created. A directory retained by an operator is never adopted. */
+export function reserveProjectDirectories(assetsRoot: string, slug: string): (() => void) | undefined {
+  if (!/^[a-zA-Z0-9_-]+$/.test(slug)) throw new Error('Invalid project slug');
+  mkdirSync(assetsRoot, { recursive: true, mode: 0o700 });
+  directory(assetsRoot);
+  const root = join(assetsRoot, slug);
+  try {
+    mkdirSync(root, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return undefined;
+    throw error;
+  }
+  const identity = (path: string) => {
+    const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+    return stat?.isDirectory() ? stat.dev + ':' + stat.ino : null;
+  };
+  const rootIdentity = identity(root);
+  const created = [{ path:root, id:rootIdentity }];
+  const cleanup = () => {
+    for (const {path,id} of [...created].reverse()) {
+      if (!rootIdentity || identity(root) !== rootIdentity || identity(path) !== id) continue;
+      try { rmdirSync(path); }
+      catch (error) {
+        // Preserve anything written externally after reservation, including a replaced directory.
+        if (!['ENOENT', 'ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      }
+    }
+  };
+  try {
+    for (const sub of PROJECT_ISOLATED_SUBDIRS) {
+      const path = join(root, sub);
+      mkdirSync(path, { mode: 0o700 });
+      created.push({ path, id: identity(path) });
+    }
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+  return cleanup;
 }
 
-/**
- * Stores a static asset in `<projectRoot>/blobs/<stem>-<sha256_24>.<ext>`.
- * Immutable by design: if a blob with the same content hash already exists,
- * it is reused without overwriting, guaranteeing historical version isolation.
- */
-export function writeContentAddressedBlob(
-  projectRoot: string,
-  projectSlug: string,
-  originalFileName: string,
-  content: Buffer | string
-): BlobWriteResult {
-  const slug = sanitizeProjectSlug(projectSlug);
-  const buf = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
-  const hash = createHash('sha256').update(buf).digest('hex').slice(0, 24);
-  const ext = extname(originalFileName).toLowerCase() || '.bin';
-  const rawStem = basename(originalFileName, extname(originalFileName))
-    .replace(/[^a-zA-Z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 32);
-  const stem = rawStem || 'asset';
-  const fileName = `${stem}-${hash}${ext}`;
-  const blobsDir = join(projectRoot, 'blobs');
-  mkdirSync(blobsDir, { recursive: true, mode: 0o755 });
-  const targetPath = join(blobsDir, fileName);
-  let created = false;
-  if (!existsSync(targetPath)) {
+function openPool(pool: string, create: boolean) {
+  if (create && !lstatSync(pool, {throwIfNoEntry:false})) {
+    mkdirSync(pool, {mode:0o700});
+    writeFileSync(join(pool, 'format'), FORMAT, {flag:'wx', mode:0o600});
+  }
+  directory(pool);
+  if (readRootFile(pool,'format')?.toString() !== FORMAT) throw new Error('私有资源池缺少可核实的格式标记');
+}
+
+function digest(bytes: Buffer) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+/** The SQLite page writer serializes publication and GC. The browser always uses its page-scoped alias. */
+export function writePageStaticAsset(projectRoot: string, stagedPath: string, content: string | Buffer, existingAlias = false) {
+  const bytes = Buffer.isBuffer(content) ? content : Buffer.from(content);
+  const hash = digest(bytes);
+  const blobs = join(projectRoot, 'blobs');
+  const pool = join(blobs, POOL);
+  directory(projectRoot);
+  directory(blobs, true);
+  openPool(pool, true);
+  const path = join(pool, hash);
+  const existing = readRootFile(pool, hash);
+  if (existing) {
+    if (!existing.equals(bytes)) throw new Error('资源池内容校验失败：' + hash);
+  } else {
+    const temporary = join(pool, '.write-' + randomUUID());
     try {
-      writeFileSync(targetPath, buf, { flag: 'wx', mode: 0o644 });
-      created = true;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      writeFileSync(temporary, bytes, {flag:'wx', mode:0o600});
+      renameSync(temporary, path);
+    } finally {
+      rmSync(temporary, {force:true});
     }
   }
-  return {
-    fileName,
-    relativePath: `blobs/${fileName}`,
-    publicUrl: `/project-assets/${encodeURIComponent(slug)}/blobs/${fileName}`,
-    hash,
-    created
+  // Live page files may be edited in place by external integrations. Never share a writable inode
+  // between pages, the pool or a retained version. FICLONE falls back to a byte copy when needed.
+  if (!existingAlias) copyFileSync(path, stagedPath, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+}
+
+export function gcUnreferencedProjectBlobs(projectRoot: string, options: {dryRun?:boolean} = {}) {
+  const dryRun = options.dryRun !== false;
+  const result = {
+    totalBlobs:0, referencedCount:0, retainedPublicCount:0, orphanFiles:[] as string[],
+    candidateBytes:0, reclaimedBytes:0, blockedReason:'',
+    retentionNote:'公开 blobs 可能被动态脚本、草稿或历史版本按 URL 引用，全部保留。仅清理私有池内已核实的中断写入临时文件、与当前页面文件内容均不匹配的对象。页面、历史包与快照各自保存完整内容。',
   };
-}
+  const blobs = join(projectRoot, 'blobs');
+  const pool = join(blobs, POOL);
+  const candidates: Array<{name:string; size:number}> = [];
+  try {
+    if (!lstatSync(projectRoot,{throwIfNoEntry:false})) return result;
+    directory(dirname(projectRoot));
+    directory(projectRoot);
+    if (!lstatSync(blobs,{throwIfNoEntry:false})) return result;
+    directory(blobs);
+    result.retainedPublicCount = readdirSync(blobs).filter(name => name !== POOL).length;
+    result.totalBlobs = result.retainedPublicCount;
+    if (!lstatSync(pool,{throwIfNoEntry:false})) return result;
+    openPool(pool,false);
+    const objects: Array<{hash:string; size:number}> = [];
+    for (const name of readdirSync(pool)) {
+      if (name === 'format') continue;
+      // GC holds the same SQLite writer lock as all page package writes. Only this exact
+      // randomUUID format is produced by the staging writer; never unlink redirected entries.
+      if (/^\.write-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(name)) {
+        const stat = lstatSync(join(pool,name));
+        if (!stat.isFile() || stat.nlink !== 1) throw new Error('私有池临时文件无法核实');
+        result.totalBlobs++;
+        candidates.push({name,size:stat.size});
+        continue;
+      }
+      if (!/^[a-f0-9]{64}$/.test(name)) throw new Error('私有池包含未知文件');
+      const file = hashRootFile(pool,name);
+      if (!file || name !== file.hash) throw new Error('私有池对象校验失败');
+      objects.push(file);
+    }
+    result.totalBlobs += objects.length;
 
-export function isHoistableStaticAsset(filePath: string): boolean {
-  const ext = extname(filePath).toLowerCase();
-  return HOISTABLE_EXTENSIONS.has(ext);
-}
-
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/**
- * Rewrites local relative references to hoisted files inside HTML/CSS content
- * into their immutable `/project-assets/<slug>/blobs/<file>` URLs.
- */
-export function rewriteAssetReferencesToBlobs(
-  content: string,
-  replacements: Map<string, string>
-): string {
-  if (replacements.size === 0) return content;
-  let result = content;
-  for (const [localName, publicUrl] of replacements) {
-    const clean = localName.replace(/^\.\//, '');
-    const pattern = new RegExp(
-      `((?:href|src)=["']|url\\(\\s*["']?|@import\\s+["'])(?:\\.\\/)?${escapeRegExp(clean)}(?:[?#][^"'\\)\\s]*)?(["'\\)])`,
-      'gi'
-    );
-    result = result.replace(pattern, `$1${publicUrl}$2`);
+    const sizes = new Set(objects.map(file => file.size));
+    const retained = new Set<string>();
+    const pages = join(projectRoot,'pages');
+    function scan(relative: string) {
+      directory(join(pages,relative));
+      for (const entry of readdirSync(join(pages,relative),{withFileTypes:true})) {
+        const file = relative ? relative + '/' + entry.name : entry.name;
+        if (entry.isDirectory()) scan(file);
+        else if (!entry.isFile()) throw new Error('页面目录包含无法核实的文件');
+        else if (isPageStaticAsset(file) && sizes.has(lstatSync(join(pages,file)).size)) {
+          const data = hashRootFile(pages,file);
+          if (!data) throw new Error('盘点期间页面文件发生变化');
+          retained.add(data.hash);
+        }
+      }
+    }
+    if (objects.length) scan('');
+    for (const object of objects) {
+      if (retained.has(object.hash)) result.referencedCount++;
+      else candidates.push({name:object.hash,size:object.size});
+    }
+  } catch (error) {
+    result.blockedReason = error instanceof Error ? error.message : '无法完整核对资源';
+    return result;
+  }
+  for (const {name,size} of candidates) {
+    result.orphanFiles.push(POOL + '/' + name);
+    result.candidateBytes += size;
+    if (!dryRun) {
+      unlinkSync(join(pool,name));
+      result.reclaimedBytes += size;
+    }
   }
   return result;
-}
-
-/**
- * Hoists hoistable static assets from a page package file map into the project's
- * immutable `blobs/` pool and rewrites references in HTML/CSS files.
- * Returns the remaining page-local files (typically only HTML + manifests) and stats.
- */
-export function hoistPackageStaticAssets(
-  projectRoot: string,
-  projectSlug: string,
-  files: Map<string, Buffer | string>
-): {
-  pageLocalFiles: Map<string, Buffer | string>;
-  hoisted: Array<{ originalPath: string; publicUrl: string; created: boolean }>;
-} {
-  const hoisted: Array<{ originalPath: string; publicUrl: string; created: boolean }> = [];
-  const replacements = new Map<string, string>();
-  const cssPending = new Map<string, string>();
-  const pageLocalFiles = new Map<string, Buffer | string>();
-
-  // First pass: hoist non-CSS binary/JS assets so CSS url() references can also be rewritten.
-  for (const [filePath, data] of files) {
-    const ext = extname(filePath).toLowerCase();
-    if (!isHoistableStaticAsset(filePath)) {
-      pageLocalFiles.set(filePath, data);
-      continue;
-    }
-    if (ext === '.css') {
-      cssPending.set(filePath, typeof data === 'string' ? data : data.toString('utf8'));
-      continue;
-    }
-    const res = writeContentAddressedBlob(projectRoot, projectSlug, filePath, data);
-    replacements.set(filePath.replace(/^\.\//, ''), res.publicUrl);
-    hoisted.push({ originalPath: filePath, publicUrl: res.publicUrl, created: res.created });
-  }
-
-  // Second pass: rewrite CSS url()/@import and hoist CSS files themselves.
-  for (const [cssPath, cssText] of cssPending) {
-    const rewrittenCss = rewriteAssetReferencesToBlobs(cssText, replacements);
-    const res = writeContentAddressedBlob(projectRoot, projectSlug, cssPath, rewrittenCss);
-    replacements.set(cssPath.replace(/^\.\//, ''), res.publicUrl);
-    hoisted.push({ originalPath: cssPath, publicUrl: res.publicUrl, created: res.created });
-  }
-
-  // Third pass: rewrite HTML files remaining in pageLocalFiles.
-  for (const [filePath, data] of pageLocalFiles) {
-    if (/\.html?$/i.test(filePath)) {
-      const htmlText = typeof data === 'string' ? data : data.toString('utf8');
-      pageLocalFiles.set(filePath, rewriteAssetReferencesToBlobs(htmlText, replacements));
-    }
-  }
-
-  return { pageLocalFiles, hoisted };
-}
-
-function walkTextFiles(dir: string, out: string[]): void {
-  if (!existsSync(dir)) return;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.')) continue;
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      walkTextFiles(full, out);
-    } else if (entry.isFile() && /\.(?:html?|css|m?js|json)$/i.test(entry.name)) {
-      out.push(full);
-    }
-  }
-}
-
-/**
- * Scans `pages/`, `shared/`, and `blobs/*.css` under a project root to find
- * unreferenced orphan blobs. When `dryRun` is false, deletes the orphan files.
- */
-export function gcUnreferencedProjectBlobs(
-  projectRoot: string,
-  options: { dryRun?: boolean } = {}
-): { totalBlobs: number; referencedCount: number; orphanFiles: string[]; reclaimedBytes: number } {
-  const blobsDir = join(projectRoot, 'blobs');
-  if (!existsSync(blobsDir)) {
-    return { totalBlobs: 0, referencedCount: 0, orphanFiles: [], reclaimedBytes: 0 };
-  }
-  const blobNames = readdirSync(blobsDir).filter(name => !name.startsWith('.'));
-  const textFiles: string[] = [];
-  walkTextFiles(join(projectRoot, 'pages'), textFiles);
-  walkTextFiles(join(projectRoot, 'shared'), textFiles);
-  for (const name of blobNames) {
-    if (/\.css$/i.test(name)) textFiles.push(join(blobsDir, name));
-  }
-
-  const referenced = new Set<string>();
-  const blobRefRegex = /\/blobs\/([a-zA-Z0-9._-]+)/g;
-  for (const file of textFiles) {
-    let text = '';
-    try {
-      text = readFileSync(file, 'utf8');
-    } catch {
-      continue;
-    }
-    for (const match of text.matchAll(blobRefRegex)) {
-      if (match[1]) referenced.add(match[1]);
-    }
-  }
-
-  const orphanFiles: string[] = [];
-  let reclaimedBytes = 0;
-  for (const name of blobNames) {
-    if (referenced.has(name)) continue;
-    const full = join(blobsDir, name);
-    try {
-      const st = statSync(full);
-      if (!st.isFile()) continue;
-      orphanFiles.push(name);
-      reclaimedBytes += st.size;
-      if (!options.dryRun) {
-        rmSync(full, { force: true });
-      }
-    } catch {
-      // ignore race
-    }
-  }
-
-  return {
-    totalBlobs: blobNames.length,
-    referencedCount: blobNames.length - orphanFiles.length,
-    orphanFiles,
-    reclaimedBytes
-  };
 }

@@ -18,6 +18,7 @@ export function resolveAssetsRootDir(dbPath: string | undefined | null): string 
 export function isReviewAssetPath(relative: string): boolean {
   const parts = posix.normalize(relative).split('/');
   return !relative.includes('\\') && !parts.includes('..') &&
+    !(parts[0]?.toLowerCase() === 'blobs' && parts[1]?.toLowerCase() === '.cas') &&
     !parts.some(part => part.toLowerCase() === 'work-order-attachments');
 }
 

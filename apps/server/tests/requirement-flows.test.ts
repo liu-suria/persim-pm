@@ -7,7 +7,7 @@ import { createApp } from '../src/app.js';
 import {
   ensureProjectDirectories,
   gcUnreferencedProjectBlobs,
-  hoistPackageStaticAssets
+  writePageStaticAsset
 } from '../src/utils/project-assets.js';
 
 describe('v1.2.2 project isolation, blob CAS deduplication & requirement flows', () => {
@@ -20,56 +20,26 @@ describe('v1.2.2 project isolation, blob CAS deduplication & requirement flows',
     }
   });
 
-  it('hoists duplicate CSS/JS/images to immutable blobs/ and garbage-collects orphans', () => {
+  it('keeps public blob URLs and collects only unused private cache entries', () => {
     const root = mkdtempSync(join(tmpdir(), 'persim-blobs-test-'));
     tempDirs.push(root);
-    const projectRoot = ensureProjectDirectories(root, 'demo-proj');
-    for (const sub of ['pages', 'blobs', 'materials', 'shared']) {
-      assert.equal(existsSync(join(projectRoot, sub)), true);
-    }
-
-    const sharedCss = 'body { color: #111; background: url("./logo.png"); }';
-    const sharedImg = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
-    const page1Files = new Map<string, Buffer | string>([
-      ['index.html', '<link rel="stylesheet" href="./base.css"><img src="./logo.png">'],
-      ['base.css', sharedCss],
-      ['logo.png', sharedImg]
-    ]);
-    const page2Files = new Map<string, Buffer | string>([
-      ['index.html', '<link rel="stylesheet" href="./base.css"><img src="./logo.png">'],
-      ['base.css', sharedCss],
-      ['logo.png', sharedImg]
-    ]);
-
-    const r1 = hoistPackageStaticAssets(projectRoot, 'demo-proj', page1Files);
-    const r2 = hoistPackageStaticAssets(projectRoot, 'demo-proj', page2Files);
-
-    // First hoist creates 2 blobs; second hoist reuses both (created === false)
-    assert.equal(r1.hoisted.length, 2);
-    assert.equal(r1.hoisted.every(h => h.created), true);
-    assert.equal(r2.hoisted.length, 2);
-    assert.equal(r2.hoisted.every(h => !h.created), true);
-
-    const html1 = String(r1.pageLocalFiles.get('index.html'));
-    assert.match(html1, /\/project-assets\/demo-proj\/blobs\/base-[a-f0-9]{24}\.css/);
-    assert.match(html1, /\/project-assets\/demo-proj\/blobs\/logo-[a-f0-9]{24}\.png/);
-
-    // Write page1 HTML under pages/pg_1 so GC sees its references
-    const pg1Dir = join(projectRoot, 'pages', 'pg_1');
-    mkdirSync(pg1Dir, { recursive: true });
-    writeFileSync(join(pg1Dir, 'index.html'), html1, 'utf8');
-
-    // Add an unreferenced orphan blob
-    writeFileSync(join(projectRoot, 'blobs', 'orphan-aaaaaaaaaaaaaaaaaaaaaaaa.css'), 'a{}', 'utf8');
-
-    const dry = gcUnreferencedProjectBlobs(projectRoot, { dryRun: true });
-    assert.equal(dry.totalBlobs, 3);
-    assert.equal(dry.orphanFiles.length, 1);
-    assert.equal(dry.orphanFiles[0], 'orphan-aaaaaaaaaaaaaaaaaaaaaaaa.css');
-
-    const clean = gcUnreferencedProjectBlobs(projectRoot, { dryRun: false });
-    assert.equal(clean.orphanFiles.length, 1);
-    assert.equal(existsSync(join(projectRoot, 'blobs', 'orphan-aaaaaaaaaaaaaaaaaaaaaaaa.css')), false);
+    const project = ensureProjectDirectories(root,'demo-proj');
+    const page = join(project,'pages','first');
+    mkdirSync(page);
+    writePageStaticAsset(project,join(page,'current.css'),'body{color:blue}');
+    writePageStaticAsset(project,join(page,'old.css'),'body{color:red}');
+    rmSync(join(page,'old.css'));
+    writeFileSync(join(project,'blobs','legacy.css'),'p{color:green}');
+    const dry = gcUnreferencedProjectBlobs(project);
+    assert.equal(dry.retainedPublicCount,1);
+    assert.equal(dry.referencedCount,1);
+    assert.equal(dry.orphanFiles.length,1);
+    assert.equal(dry.reclaimedBytes,0);
+    assert.ok(existsSync(join(project,'blobs',dry.orphanFiles[0])));
+    const cleared = gcUnreferencedProjectBlobs(project,{dryRun:false});
+    assert.equal(cleared.reclaimedBytes,dry.candidateBytes);
+    assert.ok(existsSync(join(project,'blobs','legacy.css')));
+    assert.ok(!existsSync(join(project,'blobs',dry.orphanFiles[0])));
   });
 
   it('supports isolated versioned flows, clone inheritance, same-req v2->v3 upgrade, and delete guard', async () => {

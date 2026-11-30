@@ -1,10 +1,10 @@
 import { registerIntake } from '../intake/routes.js';
 import { canonicalTimeZone, DEFAULT_PROJECT_TIME_ZONE } from './time-zone.js';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { lstatSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { runTransaction } from '../../db/connection.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
-import { ensureProjectDirectories } from '../../utils/project-assets.js';
+import { reserveProjectDirectories } from '../../utils/project-assets.js';
 import { recordPreviousPackages } from '../drafts/page-files.js';
 import { collectUnreferencedData, recordPurgedDirectory } from '../requirements/purge-assets.js';
 import { mapEndpointRow, type EndpointRow } from '../project-config/endpoint-mapper.js';
@@ -135,6 +135,7 @@ function purgeProject(
       .run(existing.id);
 
     const projectTables = [
+      'requirement_flows', // Cascades board nodes before their referenced pages.
       'notifications',
       'dev_tokens',
       'project_members',
@@ -275,42 +276,50 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       .replace(/[^A-Z0-9_]/g, '')
       .slice(0, 16);
 
-    let createdSlug = baseSlug;
-    runTransaction(app.db, () => {
-      const reserved = app.db.prepare(`SELECT 1 FROM projects WHERE slug=?
-        UNION ALL SELECT 1 FROM manual_cleanup_items
-        WHERE kind='purge' AND disposition IS NULL AND relative_path=? LIMIT 1`);
-      // A purged project's directory may still be on disk (manual cleanup, or retained on purpose).
-      // Never hand its slug to a new project: the old files would become part of the new project.
-      const assetsRoot = resolveAssetsRootDir(app.db.location());
-      const taken = (candidate: string) =>
-        Boolean(reserved.get(candidate, candidate)) || existsSync(join(assetsRoot, candidate.replace(/[^a-zA-Z0-9_-]/g, '')));
-      let slug = baseSlug;
-      while (taken(slug)) slug = baseSlug + '-' + createId('slug').slice(-4);
-      createdSlug = slug;
+    let rollbackDirectories: (() => void) | undefined;
+    try {
+      runTransaction(app.db, () => {
+        if (body.publicDomain && reviewDomainOwner(app.db, body.publicDomain, null)) {
+          throw Object.assign(new Error('该评审站域名已被另一个项目使用'), { statusCode: 409 });
+        }
+        const reserved = app.db.prepare(`SELECT 1 FROM projects WHERE slug=?
+          UNION ALL SELECT 1 FROM manual_cleanup_items
+          WHERE disposition IS NULL AND (relative_path=? OR relative_path LIKE ?) LIMIT 1`);
+        const assetsRoot = resolveAssetsRootDir(app.db.location());
+        const privateRoot = join(dirname(assetsRoot), 'assets-private');
+        let slug = baseSlug;
+        while (true) {
+          if (!reserved.get(slug, slug, slug + '/%') && !lstatSync(join(privateRoot, slug), { throwIfNoEntry: false })) {
+            rollbackDirectories = reserveProjectDirectories(assetsRoot, slug);
+            if (rollbackDirectories) break;
+          }
+          slug = baseSlug + '-' + createId('slug').slice(-4);
+        }
 
-      app.db
-        .prepare(
-          `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, requirement_code_prefix, time_zone, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`
-        )
-        .run(
-          id,
-          slug,
-          name,
-          String(body.company ?? '').trim(),
-          String(body.summary ?? '').trim(),
-          body.brandColor && /^#[0-9a-fA-F]{6}$/.test(body.brandColor) ? body.brandColor : '#4F46E5',
-          body.logoUrl ?? null,
-          body.publicDomain ?? null,
-          reqCodePrefix,
-          timeZone,
-          ts,
-          ts
-        );
-    });
-    // Eagerly initialize isolated project workspace folders (pages/, blobs/, materials/, shared/).
-    ensureProjectDirectories(resolveAssetsRootDir(app.db.location()), createdSlug);
+        app.db
+          .prepare(
+            `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, requirement_code_prefix, time_zone, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`
+          )
+          .run(
+            id,
+            slug,
+            name,
+            String(body.company ?? '').trim(),
+            String(body.summary ?? '').trim(),
+            body.brandColor && /^#[0-9a-fA-F]{6}$/.test(body.brandColor) ? body.brandColor : '#4F46E5',
+            body.logoUrl ?? null,
+            body.publicDomain ?? null,
+            reqCodePrefix,
+            timeZone,
+            ts,
+            ts
+          );
+      });
+    } catch (error) {
+      rollbackDirectories?.();
+      throw error;
+    }
 
     const row = app.db
       .prepare(`${PROJECT_SUMMARY_SELECT} WHERE p.id = ?`)

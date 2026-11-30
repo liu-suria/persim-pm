@@ -22,7 +22,7 @@ import {
   parseScopeIdsJson,
   resolveMemberAllowedRequirementIds
 } from '../project-config/permissions.js';
-import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-content.js';
+import { legacyContentPath, projectAssetCacheControl, verifiedLegacyContent } from '../../utils/legacy-content.js';
 import { PAGE_ASSET_MIME } from '../review/helpers.js';
 import { activeReviewSnapshot, snapshotFile } from '../review/snapshot-content.js';
 import { isReviewAssetPath, resolveAssetsRootDir } from '../../utils/assets-root.js';
@@ -344,16 +344,9 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
         projectSlug: g.slug,
         snapshotId: g.snapshotId
       };
-      const isHtmlDoc = /^text\/html/i.test(mime);
-      const isHashedStatic =
-        !isHtmlDoc &&
-        (/(?:^|\/)(?:review-shared-)?[a-f0-9]{16,}\.[a-z0-9]+$/i.test(path) ||
-          /(?:^|\/)[a-z0-9_-]+-[a-f0-9]{16,}\.[a-z0-9]+$/i.test(path));
-      const cacheControl = isHtmlDoc
-        ? 'private, no-cache'
-        : isHashedStatic
-          ? 'private, max-age=31536000, immutable'
-          : 'private, max-age=600, stale-while-revalidate=3600';
+      const hash = createHash('sha256').update(bytes).digest('hex');
+      const cacheControl = projectAssetCacheControl(bundlePath,hash);
+      if (!cacheControl) return reply.code(404).send({error:'资源内容与地址不符'});
       reply
         .type(mime)
         .header('Referrer-Policy', 'no-referrer')
@@ -362,7 +355,7 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
         .header('Access-Control-Allow-Origin', '*')
         .removeHeader('Access-Control-Allow-Credentials');
       if (ACTIVE_DOCUMENT.test(mime)) protect(reply, bootstrap.assetRoot, bytes.toString(), true);
-      const etag = '"' + createHash('sha256').update(g.id).update(bytes).digest('base64url') + '"';
+      const etag = '"' + g.id + '-' + hash + '"';
       reply.header('ETag', etag);
       if (request.headers['if-none-match'] === etag) return reply.code(304).send();
       if (/^text\/html/i.test(mime)) {

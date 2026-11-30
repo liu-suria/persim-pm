@@ -1,8 +1,9 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 /** The caller supplies a trusted storage root and an untrusted relative file name. */
-export function readRootFile(root: string, relative: string): Buffer | undefined {
+function withRootFile<T>(root: string, relative: string, read: (fd: number) => T): T | undefined {
   const parts = relative.split('/');
   if (/[\\\0]/.test(relative) || parts.some(p => !p || p === '.' || p === '..')) throw new Error('无效文件路径');
   try {
@@ -21,12 +22,29 @@ export function readRootFile(root: string, relative: string): Buffer | undefined
       const opened = fstatSync(fd);
       if (!opened.isFile() || opened.dev !== stat.dev || opened.ino !== stat.ino || realpathSync(path) !== path)
         throw new Error('读取期间文件发生变化');
-      return readFileSync(fd);
+      return read(fd);
     } finally { closeSync(fd); }
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw err;
   }
+}
+
+export function readRootFile(root: string, relative: string): Buffer | undefined {
+  return withRootFile(root, relative, fd => readFileSync(fd));
+}
+
+export function hashRootFile(root: string, relative: string) {
+  return withRootFile(root, relative, fd => {
+    const hash = createHash('sha256');
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    let size = 0;
+    for (let count; (count = readSync(fd, buffer)) > 0; ) {
+      hash.update(buffer.subarray(0, count));
+      size += count;
+    }
+    return {hash:hash.digest('hex'), size};
+  });
 }
 
 export function readPageFile(root: string, slug: string, page: string, file: string) {

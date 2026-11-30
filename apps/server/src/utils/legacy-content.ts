@@ -15,3 +15,10 @@ export function verifiedLegacyContent(path: string, bytes: Buffer | undefined): 
     return undefined;
   return bytes;
 }
+
+/** Only the reserved, byte-verified content address can promise the same response on a later read. */
+export function projectAssetCacheControl(relative: string, contentHash: string) {
+  const canonical = /^project-assets\/content\/([a-f0-9]{64})\.[a-z0-9]+$/i.exec(relative);
+  if (!canonical) return 'private, no-cache';
+  return canonical[1].toLowerCase() === contentHash ? 'private, max-age=31536000, immutable' : undefined;
+}

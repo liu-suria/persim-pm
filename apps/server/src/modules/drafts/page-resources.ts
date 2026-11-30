@@ -1,3 +1,4 @@
+import { isReviewAssetPath } from '../../utils/assets-root.js';
 import { inspectScriptRequests } from './script-requests.js';
 import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-content.js';
 import { DraftError } from './draft-error.js';
@@ -42,7 +43,7 @@ export function pageResourceValidator(
     }
     if (!url.href.startsWith(root) || checked.has(url.href)) return;
     const path = decodeURIComponent(url.href.slice(root.length));
-    if (!path || path.split('/').some((p) => p === '..' || p === '.') || path.includes('\\')) {
+    if (!path || !isReviewAssetPath(path) || path.split('/').some((p) => p === '..' || p === '.') || path.includes('\\')) {
       throw new DraftError(400, '无效静态资源路径：' + raw);
     }
     let bytes = read(path);

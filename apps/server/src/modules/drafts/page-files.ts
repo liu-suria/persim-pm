@@ -1,3 +1,5 @@
+import { relocatePageCopy } from './relocate-page.js';
+import { isPageStaticAsset, writePageStaticAsset } from '../../utils/project-assets.js';
 import { readRootFile } from '../../utils/safe-file.js';
 import { registerManualCleanup } from '../../db/manual-cleanup.js';
 import { randomUUID } from 'node:crypto';
@@ -31,6 +33,7 @@ interface PackageInput {
   mirrorIndex?: boolean;
   restorePrevious?: boolean;
   previousEntryFile?: string;
+  cloneFromPageId?: string;
 }
 
 export type StagePageFiles = (input: PackageInput) => string;
@@ -100,6 +103,7 @@ function populate(stage: string, input: PackageInput, projectRoot: string, slug:
   const entry = checkedName(input.entryFile || 'index.html');
   if (entry === 'entries.json') throw new DraftError(400, '主入口不能覆盖分屏清单');
   const writes = new Map<string, string>();
+  const binaryAssets = new Map<string, Buffer>();
   const put = (file: string, text: unknown) => {
     if (typeof text !== 'string') throw new DraftError(400, '页面包文件内容必须是字符串：' + file);
     if (writes.has(file) && writes.get(file) !== text)
@@ -122,10 +126,24 @@ function populate(stage: string, input: PackageInput, projectRoot: string, slug:
   if (input.assets !== undefined) {
     if (!input.assets || typeof input.assets !== 'object' || Array.isArray(input.assets))
       throw new DraftError(400, 'assets 应为文件名到内容的映射');
+    const assetNames = new Set<string>();
     for (const [key, value] of Object.entries(input.assets)) {
       const file = checkedName(key);
+      if (assetNames.has(file)) throw new DraftError(400, '重复的页面资源路径：' + file);
+      assetNames.add(file);
       if (file === 'entries.json') throw new DraftError(400, '请通过 entries 字段保存分屏清单');
-      put(file, value);
+      if (typeof value === 'string') {
+        put(file, value);
+      } else {
+        if (!isPageStaticAsset(file) || file === entry || entries.some(item => item.file === file) ||
+            !value || typeof value !== 'object' || !('encoding' in value) || value.encoding !== 'base64' ||
+            !('data' in value) || typeof value.data !== 'string') {
+          throw new DraftError(400, '静态资源必须为文本或显式的 base64 文件：' + file);
+        }
+        const bytes = Buffer.from(value.data, 'base64');
+        if (bytes.toString('base64') !== value.data) throw new DraftError(400, '静态资源 base64 编码无效：' + file);
+        binaryAssets.set(file, bytes);
+      }
     }
   }
   // A newly listed index without its own bytes still represents the main document.
@@ -179,16 +197,21 @@ function populate(stage: string, input: PackageInput, projectRoot: string, slug:
       )
     );
   }
-  for (const [file, content] of writes) {
+  for (const [file, content] of [...writes, ...binaryAssets]) {
     const path = join(stage, file);
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     if (existsSync(path)) {
       if (!lstatSync(path).isFile()) throw new DraftError(400, '文件名与目录冲突：' + file);
-      if (readFileSync(path).equals(Buffer.from(content))) continue;
+      if (readFileSync(path).equals(Buffer.from(content))) {
+        // Unchanged aliases can predate the cache or come from a restored page package.
+        if (isPageStaticAsset(file)) writePageStaticAsset(projectRoot, path, content, true);
+        continue;
+      }
       rmSync(path);
     }
     changed = true;
-    writeFileSync(path, content, { flag: 'wx', mode: 0o600 });
+    if (isPageStaticAsset(file)) writePageStaticAsset(projectRoot, path, content);
+    else writeFileSync(path, content, { flag: 'wx', mode: 0o600 });
   }
   // The stage shares files with the live folder through hard links: replace the marker (unlink, then
   // create) like every other file, never write into it in place, so a failed save leaves the live
@@ -207,8 +230,12 @@ function populate(stage: string, input: PackageInput, projectRoot: string, slug:
   }
   const prefix = 'pages/' + input.pageId + '/';
   const check = pageResourceValidator(slug, input.pageId, (path) => {
+    if(input.cloneFromPageId && path.startsWith('pages/'+input.cloneFromPageId+'/'))
+      throw new DraftError(409,'页面仍引用来源版本，请改用可迁移的页面资源地址：'+path);
     return path.startsWith(prefix) ? readRootFile(stage, path.slice(prefix.length)) : readRootFile(projectRoot, path);
-  });
+  }, input.cloneFromPageId ? {onDynamic:()=>{
+    throw new DraftError(409,'页面含有无法核对的动态资源地址，请改用明确的资源路径后升级');
+  }} : undefined);
   for (const file of new Set([entry, ...entries.map((e) => e.file)])) {
     const target = join(stage, file);
     if (!existsSync(target) || !lstatSync(target).isFile())
@@ -371,6 +398,19 @@ export function withPageFileTransaction<T>(
         const currentEntries = checkedManifest(JSON.parse(readFileSync(join(base, 'entries.json'), 'utf8')));
         if (currentEntries.some((e) => e.file !== entryFile))
           throw new DraftError(409, '此旧草稿未保存上一版分屏包，无法完整恢复');
+      }
+      if (input.cloneFromPageId) {
+        const sourceId = input.cloneFromPageId;
+        if (hadPrevious || !/^[\w-]+$/.test(sourceId) ||
+            !db.prepare('SELECT 1 FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL').get(sourceId,input.projectId))
+          throw new DraftError(409,'只可将本项目的有效页面包复制到新页面');
+        const source = join(assetsRoot,slug,'pages',sourceId);
+        const sourceStat = lstatSync(source,{throwIfNoEntry:false});
+        if (sourceStat) {
+          if (!sourceStat.isDirectory()) throw new DraftError(409,'源页面包目录无效');
+          cloneFiles(source,next,true);
+        }
+        input = {...input,html:relocatePageCopy(next,slug,sourceId,pageId,input.html)};
       }
       if (base) cloneFiles(base, next);
       const { html, changed } = populate(next, { ...input, entryFile }, join(assetsRoot, slug), slug);
