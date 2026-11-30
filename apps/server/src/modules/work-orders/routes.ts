@@ -44,6 +44,7 @@ import {
 } from './attachments-and-polish.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import {
+  CommandError,
   type AnnotationAnchorRow,
   VALID_WORK_ORDER_STATUSES,
   WORK_ORDER_SELECT,
@@ -61,17 +62,8 @@ import {
   mapOrderForReader,
   syncPipelinePhase,
 } from './work-order-pipeline.js';
-import {
-  commandTransaction,
-  CommandError,
-  orderAccess,
-  assertAcceptanceAccess,
-  assertOrderAccess,
-  acceptOrder,
-  readOrder,
-  returnOrder,
-  submitOrder,
-} from './work-order-commands.js';
+import { commandTransaction, assertAcceptanceAccess, acceptOrder, returnOrder, submitOrder } from './work-order-commands.js';
+import { orderAccess, assertOrderAccess, readOrder } from './order-access.js';
 import { prepareOutcomeFollowUp } from '../requirements/outcome-follow-ups.js';
 import { removeDeletedAttachmentFiles } from './attachment-files.js';
 import { registerWorkflowActions } from './workflow-action-routes.js';

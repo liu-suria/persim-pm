@@ -190,6 +190,16 @@ export function analyzeModules(sources, entries = entrypoints) {
     inspect(program, record);
   }
   for (const entry of entries) if (!sources.has(entry)) violations.push('Missing production entry: ' + entry);
+  const commands = 'apps/server/src/modules/work-orders/work-order-commands.ts';
+  const orderReaders = [
+    'work-orders/order-access', 'knowledge/method-replays',
+    'knowledge/rule-case-evidence', 'requirements/outcome-follow-ups',
+  ].map(name => 'apps/server/src/modules/' + name + '.ts');
+  for (const reader of orderReaders) {
+    if (reachable(runtime, [reader]).has(commands)) {
+      violations.push(`Work-order reader loads mutation commands: ${reader} -> ${commands}`);
+    }
+  }
   const live = reachable(runtime, entries), referenced = reachable(all, entries);
   const orphans = files.filter(file => !(erased.has(file) ? referenced : live).has(file));
   return { files, edges, ...runtimeCycles(sync), domainGraph: projectDomains(files, runtime), orphans, violations };

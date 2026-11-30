@@ -6,7 +6,8 @@ import { requestOrigin } from '../../utils/request-origin.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { workOrderInScope } from '../dev-collab/content-scope.js';
 import { freezeBrief } from '../prompts/brief-versions.js';
-import { assertOrderAccess, commandTransaction, orderAccess } from './work-order-commands.js';
+import { assertOrderAccess, orderAccess } from './order-access.js';
+import { commandTransaction } from './work-order-commands.js';
 import {
   CommandError,
   ensureWorkOrderPipeline,

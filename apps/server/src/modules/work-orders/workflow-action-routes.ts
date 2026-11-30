@@ -11,6 +11,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { REVIEWABLE_WORK_ORDER_STATUSES, transitionError } from './status-machine.js';
 import {
+  CommandError,
   WORK_ORDER_SELECT,
   type WorkOrderRow,
   type WorkOrderScope,
@@ -22,17 +23,14 @@ import {
 import {
   acceptancePreview,
   commandTransaction,
-  CommandError,
-  orderAccess,
   assertAcceptanceAccess,
-  assertOrderAccess,
   acceptOrder,
   prepareAcceptance,
-  readOrder,
   reopenOrder,
   returnOrder,
-  submitOrder,
+  submitOrder
 } from './work-order-commands.js';
+import { orderAccess, assertOrderAccess, readOrder } from './order-access.js';
 
 export function registerWorkflowActions(app: FastifyInstance) {
   // 1.9-style Stage & Baseline Task Action Endpoint

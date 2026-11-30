@@ -14,7 +14,7 @@ import { workOrderRequirementIds } from '../dev-collab/content-scope.js';
 import { workOrderReferenceText } from '../prompts/work-order-references.js';
 import { untrustedMaterial } from '../prompts/untrusted.js';
 import { activeOrder, decisionsForOrder, textValue } from './owner-decisions.js';
-import { assertOrderAccess, readOrder, type OrderAccess } from './work-order-commands.js';
+import { assertOrderAccess, readOrder, type OrderAccess } from './order-access.js';
 import { CommandError, ensureWorkOrderPipeline, type WorkOrderRow } from './work-order-pipeline.js';
 
 export interface ProposalContext {

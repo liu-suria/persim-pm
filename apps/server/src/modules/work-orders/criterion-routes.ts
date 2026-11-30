@@ -1,23 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { workbenchActor } from '../../utils/actor.js';
 import { briefCriteria } from '../prompts/brief-versions.js';
-import {
-  acceptanceWithBrief,
-  assertAcceptanceAccess,
-  assertOrderAccess,
-  commandTransaction,
-  orderAccess,
-  readOrder,
-  returnOrder
-} from './work-order-commands.js';
+import { acceptanceWithBrief, assertAcceptanceAccess, commandTransaction, returnOrder } from './work-order-commands.js';
+import { orderAccess, readOrder, readRequestedOrder } from './order-access.js';
 import { criterionSources, readCriterionReview, reviewCriteria } from './criterion-review.js';
 
 export function registerCriterionRoutes(app: FastifyInstance) {
   const path = '/api/work-orders/:id/criterion-review';
   app.get<{ Params: { id: string }; Querystring: { briefVersionId?: string; receiptId?: string } }>(path, (req) => {
-    const wo = readOrder(app.db, req.params.id);
-    const access = orderAccess(app.db, req, wo.project_id);
-    assertOrderAccess(app.db, wo, access);
+    const { order: wo, access } = readRequestedOrder(app.db, req, req.params.id);
     const review = readCriterionReview(app.db, wo, access, req.query.receiptId);
     return {
       review,

@@ -4,30 +4,27 @@ import { checkCriterionAcceptance, recordCriterionSubmission } from './criterion
 import { ensureReadyForSubmission } from './step-executions.js';
 import { recordReplayDecision, recordReplaySubmission } from './replay-receipts.js';
 import { briefAlignment, declaredBrief } from '../prompts/brief-versions.js';
-import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
-import { resolveReviewActor } from '../review/auth.js';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review/target-scope.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
 import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
-import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyReply } from 'fastify';
 import { RESEARCH_DECISION_LABELS } from '@persim/shared';
 import type { WorkOrderDeliveryKind, WorkOrderDeliveryReport, AcceptanceReceiptItem, HumanDeliveryCard, SubmissionReceipt, WorkOrderAction } from '@persim/shared';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { logAudit } from '../../utils/crypto.js';
 import { notifyWorkOrder } from './assignee-notification.js';
-import { workOrderInScope, pageInScope, type AgentContentScope } from '../dev-collab/content-scope.js';
+import { pageInScope } from '../dev-collab/content-scope.js';
 import { computeWorkOrderSiblingChecklist, updateWorkOrderSiblingChecks } from '../ai-governance/sibling-impact.js';
+import { assertOrderAccess, readOrder, type OrderAccess } from './order-access.js';
 import { actionBlock } from './status-machine.js';
 import {
-  CommandError, foreignWorkOrderReferences, acceptanceScope, buildDefaultPipeline, ensureWorkOrderPipeline, formatAnnotationsChecklist, mapOrderForReader,
-  openAnnotationsBlockingAccept, WORK_ORDER_SELECT, type AnnotationAnchorRow, type WorkOrderRow
+  CommandError, acceptanceScope, buildDefaultPipeline, ensureWorkOrderPipeline, formatAnnotationsChecklist, mapOrderForReader,
+  openAnnotationsBlockingAccept, type AnnotationAnchorRow, type WorkOrderRow
 } from './work-order-pipeline.js';
 import { confirmMilestoneInTx } from '../drafts/milestones.js';
 import { readEditableDraft } from '../drafts/service.js';
-
-export { CommandError } from './work-order-pipeline.js';
 
 export function commandTransaction<T>(db: DatabaseSync, reply: FastifyReply, fn: () => T) {
   try {
@@ -38,35 +35,11 @@ export function commandTransaction<T>(db: DatabaseSync, reply: FastifyReply, fn:
   }
 }
 
-export function readOrder(db: DatabaseSync, id: string) {
-  const row = db.prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`).get(id) as unknown as WorkOrderRow | undefined;
-  if (!row) throw new CommandError('工单不存在', 404);
-  return row;
-}
-
 function assertAction(db: DatabaseSync, wo: WorkOrderRow, action: WorkOrderAction) {
   const pipeline = ensureWorkOrderPipeline(db, wo);
   const error = actionBlock(wo.status, action, pipeline);
   if (error) throw new CommandError(error);
   return pipeline;
-}
-
-export interface OrderAccess extends AgentContentScope {
-  projectScope?: ReadonlySet<string> | null;
-}
-
-export function orderAccess(db: DatabaseSync, request: FastifyRequest, projectId: string) {
-  assertWorkbenchProjectAccess(request.workbenchProjectScope, projectId);
-  const actor = resolveReviewActor(db, request, projectId);
-  return { projectScope: request.workbenchProjectScope, allowedRequirementIds: actor.allowedRequirementIds,
-    canViewPrd: actor.memberPermissions?.canViewPrd };
-}
-
-export function assertOrderAccess(db: DatabaseSync, wo: WorkOrderRow, access: OrderAccess) {
-  if ((access.projectScope && !access.projectScope.has(wo.project_id)) || !workOrderInScope(db, access, wo) ||
-      foreignWorkOrderReferences(db, wo.project_id, [wo]).size) {
-    throw new CommandError('工单或交付物不在授权范围内', 403);
-  }
 }
 
 export function assertAcceptanceAccess(db: DatabaseSync, wo: WorkOrderRow, access: OrderAccess) {

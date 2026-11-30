@@ -26,7 +26,7 @@ import {
   visibleOrDeny,
   type ProposalContext,
 } from './proposal-rounds.js';
-import { readOrder } from './work-order-commands.js';
+import { readOrder } from './order-access.js';
 import { CommandError, ensureWorkOrderPipeline } from './work-order-pipeline.js';
 
 interface Stored {

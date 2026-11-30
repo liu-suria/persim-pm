@@ -4,7 +4,8 @@ import type { FastifyInstance } from 'fastify';
 import { proposeWorkOrderDelivery } from '@persim/shared';
 import { workbenchActor } from '../../utils/actor.js';
 import { buildDefaultPipeline, selectDeliveryKind } from './work-order-pipeline.js';
-import { assertOrderAccess, orderAccess, readOrder, commandTransaction } from './work-order-commands.js';
+import { orderAccess, readOrder, readRequestedOrder } from './order-access.js';
+import { commandTransaction } from './work-order-commands.js';
 import { delegationChoices, executions, stepCommand } from './step-executions.js';
 
 export function registerExecutionRoutes(app: FastifyInstance) {
@@ -22,9 +23,7 @@ export function registerExecutionRoutes(app: FastifyInstance) {
     },
   );
   app.get<{ Params: { id: string }; Querystring:{view?:string} }>('/api/work-orders/:id/executions', async (request) => {
-    const wo = readOrder(app.db, request.params.id);
-    const access = orderAccess(app.db, request, wo.project_id);
-    assertOrderAccess(app.db, wo, access);
+    const { order: wo, access } = readRequestedOrder(app.db, request, request.params.id);
     if(request.query.view==='timing') return collaborationTimings(app.db,wo,access,!request.workbenchRole || ['pm','admin'].includes(request.workbenchRole));
     return executions(app.db, wo, access);
   });
@@ -32,9 +31,7 @@ export function registerExecutionRoutes(app: FastifyInstance) {
     '/api/work-orders/:id/executions',
     async (request, reply) =>
       commandTransaction(app.db, reply, () => {
-        const wo = readOrder(app.db, request.params.id);
-        const access = orderAccess(app.db, request, wo.project_id);
-        assertOrderAccess(app.db, wo, access);
+        const { order: wo, access } = readRequestedOrder(app.db, request, request.params.id);
         const actor = workbenchActor(request);
         stepCommand(
           app.db,

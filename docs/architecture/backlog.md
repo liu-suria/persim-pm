@@ -21,7 +21,6 @@
 
 | 优先检查的交互 | 业务约束与完成条件 |
 | --- | --- |
-| `knowledge/method-replays`、`knowledge/rule-case-evidence` 读取工单，工单又需 `knowledge/task-rules` | 后续规则变更时核对只读工单投影是否必须依赖命令模块，保留范围过滤、历史回放与冻结版本。 |
 | `requirements` 写草稿，`drafts/milestones` 使用 `requirements/page-code` | 页面编码随再确认变化。只有历史编码、复用和批量回滚有同一份契约时才移动该所有权。 |
 | `auth` 使用隔离站路由策略，`isolation` 使用会话与项目范围 | 身份解析与主机分流随请求运行，不同身份的 Cookie、代理路径、令牌撤销与冻结版本须先由既有测试覆盖。 |
 

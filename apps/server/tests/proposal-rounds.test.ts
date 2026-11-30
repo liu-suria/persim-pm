@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
-import { readOrder } from '../src/modules/work-orders/work-order-commands.js';
+import { readOrder } from '../src/modules/work-orders/order-access.js';
 import { askDecision, answerDecision, requireDecision } from '../src/modules/work-orders/owner-decisions.js';
 import {
   openProposalRound,

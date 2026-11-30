@@ -5,7 +5,7 @@ import { createApp as createSecureApp } from './fixtures/authenticated-setup.js'
 import { executeProductTool } from '../src/modules/mcp/server.js';
 
 import { handoffEvidenceGaps } from '../src/modules/work-orders/criterion-review.js';
-import { readOrder } from '../src/modules/work-orders/work-order-commands.js';
+import { readOrder } from '../src/modules/work-orders/order-access.js';
 
 test('partial receipt reviews keep untouched passes, invalidate changed evidence and bind retries to the original receipt', async (t) => {
   const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });

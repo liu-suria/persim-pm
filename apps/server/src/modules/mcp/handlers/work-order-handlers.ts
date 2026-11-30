@@ -23,7 +23,8 @@ import { ensureStepsClosed } from '../../work-orders/step-executions.js';
 import { freezeBrief, readBrief } from '../../prompts/brief-versions.js';
 import { logAudit } from '../../../utils/crypto.js';
 import { workOrderInScope } from '../../dev-collab/content-scope.js';
-import { acceptOrder, prepareAcceptance, readOrder, submitOrder } from '../../work-orders/work-order-commands.js';
+import { acceptOrder, prepareAcceptance, submitOrder } from '../../work-orders/work-order-commands.js';
+import { readOrder } from '../../work-orders/order-access.js';
 import { createId, nowIso, sha256 } from '../../../utils/ids.js';
 import { transitionError } from '../../work-orders/status-machine.js';
 

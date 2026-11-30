@@ -5,7 +5,7 @@ import { workOrderInScope } from '../dev-collab/content-scope.js';
 import { decisionsForOrder, pendingDecisionTaskIds } from './owner-decisions.js';
 import { firstDecisionProgress } from './decision-progress.js';
 import { currentStepActivity } from './step-executions.js';
-import { orderAccess, type OrderAccess } from './work-order-commands.js';
+import { orderAccess, type OrderAccess } from './order-access.js';
 import { foreignWorkOrderReferences, type WorkOrderRow } from './work-order-pipeline.js';
 
 export function registerCollaborationActivity(app: FastifyInstance) {

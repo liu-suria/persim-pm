@@ -9,12 +9,13 @@ import { runTransaction } from '../../db/connection.js';
 import { isValidProjectStatus } from '../project-config/status-config.js';
 import { REVIEWABLE_WORK_ORDER_STATUSES, transitionError } from './status-machine.js';
 import {
+  CommandError,
   WORK_ORDER_SELECT,
   type WorkOrderRow,
   ensureWorkOrderPipeline,
   mapOrderForReader,
 } from './work-order-pipeline.js';
-import { CommandError, orderAccess, assertOrderAccess } from './work-order-commands.js';
+import { orderAccess, assertOrderAccess } from './order-access.js';
 import { pageScope } from './page-scope.js';
 
 export function registerOrderRescope(app: FastifyInstance) {

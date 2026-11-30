@@ -1,8 +1,9 @@
-import { ensureWorkOrderPipeline } from '../work-orders/work-order-pipeline.js';
+import { CommandError, ensureWorkOrderPipeline } from '../work-orders/work-order-pipeline.js';
 import { upgradeBuiltinPrompt } from '../prompts/prompt-model.js';
 import { copyRevision, replacePageCopy } from './page-copy.js';
 import { lintPageHtmlDraft } from '../drafts/lint.js';
-import { commandTransaction, CommandError, readOrder, submitOrder, orderAccess, assertOrderAccess, assertSiblingCheckAccess } from '../work-orders/work-order-commands.js';
+import { commandTransaction, submitOrder, assertSiblingCheckAccess } from '../work-orders/work-order-commands.js';
+import { readOrder, readRequestedOrder } from '../work-orders/order-access.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { dirname, join, resolve } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -640,9 +641,7 @@ export async function registerAiGovernanceRoutes(
       }>;
     };
   }>('/api/ai-governance/work-orders/:id/state', async (request, reply) => commandTransaction(app.db, reply, () => {
-    const wo = readOrder(app.db, request.params.id);
-    const access = orderAccess(app.db, request, wo.project_id);
-    assertOrderAccess(app.db, wo, access);
+    const { order: wo, access } = readRequestedOrder(app.db, request, request.params.id);
     assertSiblingCheckAccess(app.db, wo.id, access, request.body?.siblingUpdates);
     const body = request.body ?? {};
     if (body.circuitBreakerAction === 'force_pass_with_todo' && wo.status === 'awaiting_review') {

@@ -59,7 +59,7 @@ flowchart LR
 | `projects`, `project-config`, `endpoints`, `lifecycle` | 项目及其归档状态、成员、状态字典、端与调研决策。便携包通过项目边界导入导出。被归档项目的写保护同时覆盖扁平与嵌套路由。 |
 | `intake`, `materials`, `knowledge`, `skills`, `prompts` | 原始诉求 → 有版本和来源的资料 → 经确认的知识与规则 → 按项目和阶段签发的简报。skills 提供来源导入和就绪度，规则生效权在 knowledge。 |
 | `requirements`, `drafts`, `flows`, `page-graph`, `versions`, `manuals` | 需求、验收用例、工作稿、流程、导航关系、版本/上线批次、使用手册。drafts 区分可编辑槽、确认决策、冻结附件、历史投影；work-orders 与 review 消费已确认事实。 |
-| `work-orders`, `annotations`, `todos`, `search` | 协作单拥有阶段、委派、答复、交件、签收；批注拥有选择和转换；待办和搜索聚合已有领域状态并应用可见性。HTTP 与 MCP 通过相同工单行投影和领域命令读写。 |
+| `work-orders`, `annotations`, `todos`, `search` | 协作单拥有阶段、委派、答复、交件、签收；批注拥有选择和转换；待办和搜索聚合已有领域状态并应用可见性。HTTP 与 MCP 共用工单行投影。work-orders/order-access 拥有按 ID 读取、请求身份与可见交付物检查；work-order-commands 拥有写入和验收。项目范围和 MCP 入口各自保留检查顺序。 |
 | `review`, `dev-collab`, `mcp` | 正式评审持有发布和访客授权；研发交接从发布版本按令牌可见性生成，REST、MCP 和同步脚本消费同一投影。HTML 规格包下载另有历史快照与下载授权契约。 |
 | `templates`, `ui-library`, `workbench-standards`, `ai-governance`, `builtin-ai` | 模板和组件库拥有草稿/发布版本；工作台规范与 AI 检查拥有实际规则；模型配置、预算选择、出站尝试及用量记录由服务端运行。用户资料随调用上下文传入。 |
 | `system`, `notifications`, `jobs`, `observability` | 运维配置、审计、备份恢复与外部 webhook；业务通知分发、异步任务进度、请求和运行日志。持久待投递记录与租约位于 SQLite，环形运行日志仅用于诊断。 |
