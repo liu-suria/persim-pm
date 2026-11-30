@@ -24,7 +24,7 @@ export function CanvasViewControls({ m }: { m: PrototypeStageModel }) {
         <button
           type="button"
           onClick={() =>
-            setMobileDisplay(prev => (prev === 'storyboard' ? 'single' : 'storyboard'))
+            setMobileDisplay(mobileDisplay === 'storyboard' ? 'single' : 'storyboard')
           }
           title="横向并排查看本需求/当前产品端多台手机原型与跳转链路（支持过滤仅串联旧页）"
           className={[

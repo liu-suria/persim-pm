@@ -4,7 +4,9 @@ import type { PageItemWithMeta } from '../../lib/api';
 
 export interface RequirementsWorkspacePageProps {
   project: ProjectSummary;
-  onSelect?: (reqId: string, pageId?: string) => void;
+  onSelect?: (reqId: string, pageId?: string, section?: 'flows',flowId?:string) => void;
+  initialFlowsTab?:boolean;
+  initialFlowId?:string;
   initialRequirementId?: string;
   initialPageId?: string;
   onOpenIdeaWizard: () => void;

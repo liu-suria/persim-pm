@@ -52,7 +52,8 @@ export interface WorkOrderScopeRecord {
 }
 
 export interface WorkOrderOutputRecord {
-  type: 'requirement' | 'prd' | 'page';
+  type: 'requirement' | 'prd' | 'page' | 'requirement_flow';
+  requirementId?: string;
   id: string;
   code?: string;
   title?: string;

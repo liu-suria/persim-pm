@@ -3,7 +3,7 @@ import { reviewFlowRows, reviewLinkRows, reviewNotificationRows, visibleFlowRule
 import type { FastifyInstance } from 'fastify';
 import { type ContractRow, mapContractRow } from '../dev-collab/routes.js';
 import { mapFlowRuleRow } from '../page-graph/flow-rules.js';
-import { listProjectFlowBlueprints, listProjectFlows } from '../flows/service.js';
+import { readReviewStoryboard } from './storyboard.js';
 import { visibleReviewPages } from './visible-pages.js';
 import { listWorkbenchStandards } from '../workbench-standards/standards.js';
 import { loadProjectDictionaries } from '../project-config/dictionaries.js';
@@ -687,12 +687,7 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
     requirementPageRefs,
     pageLinks,
     flowRules,
-    requirementFlows: listProjectFlows(app.db, projectId, {
-      allowedRequirementIds: scopedRequirementIds
-    }),
-    projectFlows: listProjectFlowBlueprints(app.db, projectId, {
-      allowedRequirementIds: scopedRequirementIds
-    }),
+    ...readReviewStoryboard(app.db, projectId, snapshot, scopedRequirementIds, visiblePageIds),
     pageNotifications,
     specialSpecs,
     menuPathsByEndpoint,

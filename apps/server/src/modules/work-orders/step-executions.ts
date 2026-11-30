@@ -624,7 +624,8 @@ export function recordStepWrite(
   const result = JSON.parse(resultText);
   const run = JSON.parse(row.record) as StepAttempt;
   const artifact = String(
-    result.page?.id ||
+    result.flow?.id ||
+      result.page?.id ||
       result.requirement?.id ||
       result.requirementId ||
       result.pageId ||

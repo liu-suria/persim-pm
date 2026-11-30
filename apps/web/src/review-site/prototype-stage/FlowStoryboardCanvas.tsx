@@ -9,9 +9,10 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReviewFlowNode, ReviewFlowVersionRef, ReviewRequirementFlow } from '../types';
-import { CHANGE_ROLE_META, type PageChangeRole } from './AppInteractiveFlowBar';
+import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
 
 export interface FlowStoryboardCanvasProps {
   flows: ReviewRequirementFlow[];
@@ -209,11 +210,10 @@ export function FlowStoryboardCanvas({
             className="relative overflow-hidden bg-white"
             style={{ width: frameW, height: frameH }}
           >
-            <iframe
+            <IsolatedPrototypeFrame
               key={displaySrc}
               src={displaySrc}
               title={`${node.page.code} ${node.page.title}`}
-              sandbox="allow-same-origin allow-scripts"
               className="pointer-events-auto border-0 bg-white"
               style={{
                 width: NATIVE_W,
@@ -251,6 +251,7 @@ export function FlowStoryboardCanvas({
                 type="button"
                 onClick={() => {
                   setSelectedFlowId(f.id);
+                  setCompareNode(null);
                   setActiveBranchIdx({});
                 }}
                 className={`shrink-0 rounded-md px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
@@ -560,10 +561,9 @@ export function FlowStoryboardCanvas({
                     </div>
                     <div className="overflow-hidden rounded-[24px] border-[4px] border-slate-300 bg-white shadow-md">
                       <div style={{ width: 292, height: 633 }} className="relative overflow-hidden">
-                        <iframe
+                        <IsolatedPrototypeFrame
                           src={buildRenderUrl(compareNode.pageId, compareNode.page.entryFile)}
                           title="current-version"
-                          sandbox="allow-same-origin allow-scripts"
                           className="border-0 bg-white"
                           style={{
                             width: NATIVE_W,
@@ -585,10 +585,9 @@ export function FlowStoryboardCanvas({
                     </div>
                     <div className="overflow-hidden rounded-[24px] border-[4px] border-sky-500 bg-white shadow-lg">
                       <div style={{ width: 292, height: 633 }} className="relative overflow-hidden">
-                        <iframe
+                        <IsolatedPrototypeFrame
                           src={buildRenderUrl(compareTarget.pageId)}
                           title="target-version"
-                          sandbox="allow-same-origin allow-scripts"
                           className="border-0 bg-white"
                           style={{
                             width: NATIVE_W,
@@ -617,10 +616,9 @@ export function FlowStoryboardCanvas({
                   </div>
                   <div className="relative overflow-hidden rounded-[26px] border-[4px] border-slate-700 bg-white shadow-xl">
                     <div style={{ width: 312, height: 675 }} className="relative overflow-hidden">
-                      <iframe
+                      <IsolatedPrototypeFrame
                         src={buildRenderUrl(compareTarget.pageId)}
                         title="slider-target"
-                        sandbox="allow-same-origin allow-scripts"
                         className="pointer-events-none absolute inset-0 border-0 bg-white"
                         style={{
                           width: NATIVE_W,
@@ -633,10 +631,9 @@ export function FlowStoryboardCanvas({
                         className="absolute inset-y-0 left-0 overflow-hidden"
                         style={{ width: `${sliderPct}%` }}
                       >
-                        <iframe
+                        <IsolatedPrototypeFrame
                           src={buildRenderUrl(compareNode.pageId, compareNode.page.entryFile)}
                           title="slider-current"
-                          sandbox="allow-same-origin allow-scripts"
                           className="pointer-events-none border-0 bg-white"
                           style={{
                             width: NATIVE_W,

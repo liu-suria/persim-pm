@@ -339,11 +339,14 @@ export const PRODUCT_TOOLS = [
     description: 'Create/update a requirement main flow storyboard.',
     inputSchema: {
       type: 'object',
-      required: ['requirementId', 'nodes'],
+      required: ['requirementId'],
       properties: {
         projectId: { type: 'string' },
         requirementId: { type: 'string' },
         flowId: { type: 'string' },
+        workOrderId: { type: 'string' },
+        attemptId: { type: 'string' },
+        expectedUpdatedAt: { type: 'string', description: 'Required to replace nodes on an existing board. Read updatedAt from list_requirement_flows.' },
         endpointId: { type: ['string', 'null'] },
         title: { type: 'string' },
         description: { type: 'string' },

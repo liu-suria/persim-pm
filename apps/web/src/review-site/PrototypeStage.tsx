@@ -72,7 +72,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
         {isMobile ? (
           mobileDisplay === 'storyboard' ? (
             matchingRequirementFlows.length > 0 ? (
-              <FlowStoryboardCanvas
+              <FlowStoryboardCanvas key={JSON.stringify([projectId,m.requirement?.id,m.page.endpointId])}
                 flows={matchingRequirementFlows}
                 activePageId={page.id}
                 buildRenderUrl={(targetPageId, entryFile) => {

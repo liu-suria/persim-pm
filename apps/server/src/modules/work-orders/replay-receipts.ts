@@ -11,10 +11,16 @@ function deliveryArtifacts(db: DatabaseSync, wo: WorkOrderRow) {
     const pages = new Set(wo.page_id ? [wo.page_id] : []);
     const reqs = new Set<string>();
     for (const output of pipeline.outputs) {
-      if (output.type === 'page') pages.add(output.id);
+      if (output.type === 'requirement_flow') {
+        const board = db.prepare(`SELECT f.id, f.requirement_id AS requirementId, f.updated_at AS revision
+          FROM requirement_flows f JOIN requirements r ON r.id=f.requirement_id AND r.project_id=f.project_id
+          WHERE f.id=? AND f.project_id=? AND r.deleted_at IS NULL`).get(output.id, wo.project_id);
+        if (board) artifacts.push({type:output.type, ...board});
+      }
+      else if (output.type === 'page') pages.add(output.id);
       else if (output.type === 'prd' || output.type === 'requirement') reqs.add(output.id);
     }
-    if (!pages.size && !reqs.size && wo.requirement_id) reqs.add(wo.requirement_id);
+    if (!pages.size && !reqs.size && !artifacts.length && wo.requirement_id) reqs.add(wo.requirement_id);
     for (const [type,ids] of [['page_html',pages],['requirement_prd',reqs]] as const) {
       for (const id of ids) {
         const target = type === 'page_html' ? 'pages' : 'requirements';

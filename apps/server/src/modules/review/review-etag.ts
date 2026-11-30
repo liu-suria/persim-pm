@@ -15,7 +15,8 @@ export interface ReviewDataEtagOptions {
   hideDrafts?: boolean;
 }
 
-const FINGERPRINT_SQL = `SELECT review_rev, review_drafts_rev, review_links_rev, review_flows_rev, review_notices_rev
+const FINGERPRINT_SQL = `SELECT review_rev, review_drafts_rev, review_links_rev, review_flows_rev, review_notices_rev,
+  (SELECT rev FROM runtime_revisions WHERE key='review_storyboard:' || projects.id) AS storyboard_rev
   FROM projects WHERE id=?`;
 
 const cachedStmtByDb = new WeakMap<DatabaseSync, StatementSync>();
@@ -39,12 +40,13 @@ export function computeReviewDataEtag(
   const row = getFingerprintStmt(db).get(projectId);
   let revision = Number(row?.review_rev ?? 0);
   if (snapshotId || options.hideDrafts) revision -= Number(row?.review_drafts_rev ?? 0);
+  if (snapshotId) revision -= Number(row?.storyboard_rev ?? 0);
   if (catalog?.pageLinks) revision -= Number(row?.review_links_rev ?? 0);
   if (catalog?.flowRules) revision -= Number(row?.review_flows_rev ?? 0);
   if (catalog?.pageNotifications) revision -= Number(row?.review_notices_rev ?? 0);
 
   const rawParts = [
-    'review_rev_scoped_release_logs',
+    'review_rev_frozen_storyboard_v1',
     projectId,
     options.lite ? 'lite:1' : 'lite:0',
     options.hidePrd ? 'hidePrd:1' : 'hidePrd:0',

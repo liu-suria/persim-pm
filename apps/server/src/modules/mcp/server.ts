@@ -179,11 +179,11 @@ export function executeProductTool(
     return toolResult({error:ARCHIVED_MESSAGE},true);
 
   if (typeof args.workOrderId === 'string' && ['create_or_update_requirement', 'create_or_update_page', 'save_prd_draft',
-    'save_page_draft', 'link_requirement_context_pages', 'upsert_page_flow_rules'].includes(name)) {
+    'save_page_draft', 'link_requirement_context_pages', 'upsert_page_flow_rules', 'save_requirement_flow'].includes(name)) {
     const order = db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow | undefined;
     if (order && ensureWorkOrderPipeline(db, order).deliveryKind !== 'product') return toolResult({ error: '此工单交付独立报告，关联页面与需求仅供查阅' }, true);
   }
-  const executionTools = ['advance_work_order_task','create_or_update_requirement','create_or_update_page','save_prd_draft','save_page_draft','link_requirement_context_pages','upsert_page_flow_rules'];
+  const executionTools = ['advance_work_order_task','create_or_update_requirement','create_or_update_page','save_prd_draft','save_page_draft','link_requirement_context_pages','upsert_page_flow_rules','save_requirement_flow'];
   if (typeof args.workOrderId === 'string' && (executionTools.includes(name) || name === 'execute_work_order_step')) {
     const wo = db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow | undefined;
     if (!wo) return toolResult({error:'找不到工单'},true);
@@ -203,7 +203,7 @@ export function executeProductTool(
     return toolResult({error:'此交付对象已有执行，请携带 workOrderId 和当前 attemptId'},true);
   }
   const result = dispatchProductTool(ctx,name,args);
-  if (!result.isError && executionTools.includes(name) && typeof args.attemptId==='string' && typeof args.workOrderId==='string') {
+  if (!result.isError && name !== 'save_requirement_flow' && executionTools.includes(name) && typeof args.attemptId==='string' && typeof args.workOrderId==='string') {
     const wo=db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow;
     recordStepWrite(db,wo,args.attemptId,name,result.content[0].text,args,auth);
   }

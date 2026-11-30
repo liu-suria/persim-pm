@@ -15,7 +15,7 @@ import { DEFAULT_PAGE_HTML, type MilestoneWithContent, type PageWithOrder, type 
 /** State, derived selections and loaders of the requirements workspace. */
 export function useWorkspaceState({
   project,
-  initialRequirementId, onSelect,
+  initialRequirementId, initialFlowId, initialFlowsTab, onSelect,
   initialPageId,
   onOpenIdeaWizard,
   onCreateWorkOrderForRequirement,
@@ -38,7 +38,7 @@ export function useWorkspaceState({
   const [mobileDetailOpen, setMobileDetailOpen] = useState<boolean>(
     Boolean(initialRequirementId || initialPageId)
   );
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialPageId ? 'pages' : 'overview');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialPageId ? 'pages' : initialFlowsTab ? 'flows' : 'overview');
 
   // Quick create requirement inline
   const [creatingReq, setCreatingReq] = useState(false);
@@ -185,6 +185,12 @@ export function useWorkspaceState({
     void loadList();
   }, [loadList]);
 
+  const lastFlowsRoute=useRef(initialFlowsTab);
+  useEffect(() => {
+    if (initialFlowsTab && !initialPageId) setActiveTab('flows');
+    else if (lastFlowsRoute.current && !initialPageId) setActiveTab(tab=>tab==='flows'?'overview':tab);
+    lastFlowsRoute.current=initialFlowsTab;
+  }, [initialFlowsTab,initialPageId,initialFlowId]);
   const previousRoute = useRef({ initialRequirementId, initialPageId });
   useEffect(() => {
     if (initialRequirementId) {
@@ -214,16 +220,17 @@ export function useWorkspaceState({
   );
 
   const selectRequirement = async (id: string | null) => {
-    if (activeTab === 'overview' && id !== selectedReqId && !await confirmLeaveIfDirty('切换需求')) return;
+    if ((activeTab === 'overview' || activeTab === 'flows') && id !== selectedReqId && !await confirmLeaveIfDirty('切换需求')) return;
     setSelectedReqId(id);
     if (id) onSelect?.(id);
   };
   const selectTab = async (tab: WorkspaceTab) => {
-    if (activeTab === 'overview' && tab !== activeTab && !await confirmLeaveIfDirty('切换标签')) return;
+    if ((activeTab === 'overview' || activeTab === 'flows') && tab !== activeTab && !await confirmLeaveIfDirty('切换标签')) return;
     setActiveTab(tab);
     if (!selectedReqId) return;
     if (tab === 'pages' && selectedPageId) onSelect?.(selectedReqId, selectedPageId);
-    else if (initialPageId) {
+    else if (tab==='flows') onSelect?.(selectedReqId,undefined,'flows');
+    else if (initialPageId || initialFlowsTab) {
       previousRoute.current.initialPageId = undefined;
       onSelect?.(selectedReqId);
     }
@@ -411,7 +418,7 @@ export function useWorkspaceState({
   );
 
   return {
-    project, initialRequirementId, initialPageId, onOpenIdeaWizard, onCreateWorkOrderForRequirement, onOpenPublish,
+    project, initialRequirementId, initialPageId, initialFlowId, onSelect, onOpenIdeaWizard, onCreateWorkOrderForRequirement, onOpenPublish,
     onNotify, onProjectStatsChanged, endpoints, setEndpoints, requirements, setRequirements,
     loadingList, setLoadingList, endpointFilter, setEndpointFilter, statusFilter, setStatusFilter,
     searchQuery, setSearchQuery, selectedReqId, setSelectedReqId: selectRequirement, mobileDetailOpen,

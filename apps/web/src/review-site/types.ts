@@ -1,3 +1,6 @@
+import type { RequirementFlowView as ReviewRequirementFlow } from '@persim/shared';
+export type { FlowNodeView as ReviewFlowNode, FlowVersionRef as ReviewFlowVersionRef, RequirementFlowView as ReviewRequirementFlow } from '@persim/shared';
+
 export interface SiteContextReview {
   mode: 'formal-review';
   project: {
@@ -346,62 +349,6 @@ export interface ReviewProjectStatusConfigs {
   version: ReviewStatusItemConfig[];
   requirement: ReviewStatusItemConfig[];
   page: ReviewStatusItemConfig[];
-}
-
-export interface ReviewFlowVersionRef {
-  pageId: string;
-  code: string;
-  versionNum: number;
-  title: string;
-  requirementId: string;
-  requirementCode: string;
-  requirementTitle: string;
-  updatedAt: string;
-}
-
-export interface ReviewFlowNode {
-  id: string;
-  flowId: string;
-  pageId: string;
-  parentNodeId: string | null;
-  nodeRole: 'new' | 'modified' | 'reused';
-  triggerLabel: string;
-  sortOrder: number;
-  page: {
-    id: string;
-    code: string;
-    baseCode: string;
-    versionNum: number;
-    title: string;
-    requirementId: string;
-    requirementCode: string;
-    requirementTitle: string;
-    endpointId: string | null;
-    canonicalKey: string;
-    entryFile: string;
-  };
-  versionChain: ReviewFlowVersionRef[];
-  latestVersion: ReviewFlowVersionRef | null;
-  previousVersion: ReviewFlowVersionRef | null;
-  branches: ReviewFlowNode[];
-}
-
-export interface ReviewRequirementFlow {
-  id: string;
-  projectId: string;
-  requirementId: string;
-  requirementCode: string;
-  requirementTitle: string;
-  projectFlowId?: string | null;
-  projectFlowCode?: string;
-  endpointId: string | null;
-  endpointName: string;
-  title: string;
-  description: string;
-  sortOrder: number;
-  createdAt: string;
-  updatedAt: string;
-  nodes: ReviewFlowNode[];
 }
 
 export interface ReviewDataResponse {

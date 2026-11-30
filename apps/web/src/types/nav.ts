@@ -25,6 +25,7 @@ export type AppLocation =
       materialId?: string; materialVersion?: string; findingId?: string; annotationId?: string;
       endpointId?: string;
       target?: SearchTarget;
+      flowId?: string;
       requirementId?: string;
       pageId?: string;
       workOrderId?: string;

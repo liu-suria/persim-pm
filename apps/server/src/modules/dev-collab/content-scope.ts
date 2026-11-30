@@ -36,6 +36,12 @@ export function workOrderRequirementIds(db: DatabaseSync, wo: WorkOrderScopeFiel
     if (!Array.isArray(outputs) || !Array.isArray(receipt)) return null;
     function collect(kind: unknown, id: unknown) {
       if (kind === 'page' || kind === 'page_html') pageIds.add(id);
+      else if (kind === 'requirement_flow' && typeof id === 'string') {
+        const flow = db.prepare('SELECT requirement_id FROM requirement_flows WHERE id=?').get(id);
+        if (!flow) return false;
+        ids.add(flow.requirement_id);
+        for (const n of db.prepare('SELECT page_id FROM requirement_flow_nodes WHERE flow_id=?').all(id)) pageIds.add(n.page_id);
+      }
       else if (kind === 'requirement' || kind === 'prd' || kind === 'requirement_prd') ids.add(id);
       else return false;
       return true;

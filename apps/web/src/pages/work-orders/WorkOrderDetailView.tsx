@@ -53,6 +53,7 @@ import { WorkOrderAttachmentsCard } from './WorkOrderAttachmentsCard';
 import { WorkOrderPipelineBar, type StageActionType } from './WorkOrderPipelineBar';
 import { WorkOrderReport, WorkOrderScopeDialog } from './WorkOrderDelivery';
 import type { WorkOrdersController } from './useWorkOrders';
+import { WorkOrderFlowOutputs } from '../flows/WorkOrderFlowOutputs';
 import { Button } from '../../components/ui/Button';
 
 const COMMENT_ROLE_LABELS: Record<string, string> = {
@@ -206,6 +207,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
     cls: 'bg-stone-100 text-stone-700',
   };
   const pipeline = getOrderPipeline(selectedOrder);
+  const flowOutputs = (selectedOrder.pipeline?.outputs ?? []).filter(output=>output.type==='requirement_flow');
   const deliveryKind = pipeline.deliveryKind ?? 'product';
   const standalone = deliveryKind !== 'product';
   const runStage = (action: StageActionType, taskId?: string) => {
@@ -497,10 +499,10 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-bold text-stone-900 flex items-center gap-1.5">
                     <Layers className="w-4 h-4 text-brand" />
-                    <span>原型页面产物</span>
+                    <span>{flowOutputs.length ? '原型与画板产物' : '原型页面产物'}</span>
                   </h3>
                   <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
-                    {selectedOrderReqPages.length} 页
+                    {selectedOrderReqPages.length} 页{flowOutputs.length ? ' · '+flowOutputs.length+' 个画板' : ''}
                   </span>
                   {openAnnotations.length > 0 && (
                     <button
@@ -527,7 +529,8 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                 )}
               </div>
 
-              {selectedOrderReqPages.length === 0 ? (
+              <WorkOrderFlowOutputs key={selectedOrder.id} projectId={project.id} outputs={flowOutputs} onOpen={onOpenRequirementWorkspace}/>
+              {selectedOrderReqPages.length === 0 && flowOutputs.length ? null : selectedOrderReqPages.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-stone-200 bg-canvas/60 py-10 px-4 text-center space-y-2">
                   <Layers className="w-7 h-7 text-stone-300 mx-auto" />
                   <div className="text-xs font-semibold text-stone-700">当前尚未生成原型页面</div>

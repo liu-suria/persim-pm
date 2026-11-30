@@ -148,7 +148,7 @@ describe('v1.2.2 project isolation, blob CAS deduplication & requirement flows',
       const upgV2Res = await app.inject({
         method: 'POST',
         url: `/api/projects/${proj.id}/requirements/${req2.id}/flows/${flow2.id}/nodes/${flow2.nodes[0].id}/upgrade`,
-        payload: { changeNote: '品牌换色 v2' }
+        payload: { expectedSourcePageId:pHomeV1.id,requestId:'first-upgrade',changeNote: '品牌换色 v2' }
       });
       assert.equal(upgV2Res.statusCode, 201);
       const upgV2 = upgV2Res.json();
@@ -158,7 +158,7 @@ describe('v1.2.2 project isolation, blob CAS deduplication & requirement flows',
       const upgV3Res = await app.inject({
         method: 'POST',
         url: `/api/projects/${proj.id}/requirements/${req2.id}/flows/${flow2.id}/nodes/${flow2.nodes[0].id}/upgrade`,
-        payload: { changeNote: '二次评审改版 v3' }
+        payload: { expectedSourcePageId:upgV2.pageId,requestId:'second-upgrade',changeNote: '二次评审改版 v3' }
       });
       assert.equal(upgV3Res.statusCode, 201);
       const upgV3 = upgV3Res.json();
@@ -196,11 +196,13 @@ describe('v1.2.2 project isolation, blob CAS deduplication & requirement flows',
       });
       assert.equal(bind1Res.statusCode, 201);
       const boundFlow1 = bind1Res.json().flow;
-      await app.inject({
+      const boardSaved = await app.inject({
         method: 'PUT',
         url: `/api/projects/${proj.id}/requirements/${req1.id}/flows/${boundFlow1.id}`,
-        payload: { nodes: [{ pageId: pHomeV1.id, nodeRole: 'new' }] }
+        payload: { expectedUpdatedAt: boundFlow1.updatedAt, nodes: [{ pageId: pHomeV1.id, nodeRole: 'new' }] }
       });
+
+      assert.equal(boardSaved.statusCode, 200, boardSaved.body);
 
       // Bind SAME project flow to REQ-002 -> auto-inherits REQ-001's node as 'reused'
       const bind2Res = await app.inject({

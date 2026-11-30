@@ -1,3 +1,5 @@
+import { listProjectFlowBlueprints, listProjectFlows } from '../flows/service.js';
+import { projectReviewFlows, type FlowCatalog } from '../flows/review-projection.js';
 import { readAcceptanceItems } from '../requirements/acceptance-items.js';
 import { isReviewAssetPath } from '../../utils/assets-root.js';
 import { reviewFlowRows, reviewLinkRows, reviewNotificationRows } from '../page-graph/review-relations.js';
@@ -92,6 +94,7 @@ export function liveRequirementPageRefs(db: DatabaseSync, projectId: string) {
 }
 
 export type FrozenCatalog = {
+  storyboard?: FlowCatalog;
   requirementPageRefs?: ReturnType<typeof liveRequirementPageRefs>;
   flowRules?: ReturnType<typeof reviewFlowRows>;
   pageNotifications?: Row[];
@@ -383,6 +386,10 @@ export function prepareReviewContent(
     activePageIds.has(link.source_page_id) && (!link.target_page_id || activePageIds.has(link.target_page_id)));
   const graphPages = pages as unknown as PageDbRow[];
   const catalog: FrozenCatalog = {
+    storyboard: projectReviewFlows({
+      requirementFlows: listProjectFlows(db, project.id),
+      projectFlows: listProjectFlowBlueprints(db, project.id)
+    }, new Set([...reqIds, ...pages.map(p => String(p.requirement_id))]), activePageIds),
     requirementPageRefs: liveRequirementPageRefs(db, project.id).filter(ref => reqIds.has(ref.requirement_id) && activePageIds.has(ref.page_id)),
     flowRules: reviewFlowRows(db, project.id).filter(rule =>
       (!rule.requirement_id || reqIds.has(rule.requirement_id)) &&

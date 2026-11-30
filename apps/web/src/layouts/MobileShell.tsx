@@ -104,6 +104,7 @@ export function MobileShell({
     (location.scope === 'project' &&
       (location.route === 'versions' ||
         location.route === 'endpoints' ||
+        location.route === 'flows' ||
         location.route === 'page-graph' ||
         location.route === 'delivery' ||
         location.route === 'engineering' ||
@@ -428,6 +429,8 @@ export function MobileShell({
                             onNavigateProject(location.projectId, 'endpoints');
                           }}
                         />
+                        <SheetRow icon={<GitBranch className="w-4 h-4 text-brand"/>} label={PROJECT_ROUTE_LABELS.flows}
+                          active={location.route==='flows'} onClick={()=>{setSheetMode('none');onNavigateProject(location.projectId,'flows')}}/>
                         <SheetRow
                           icon={<Network className="w-4 h-4 text-brand" />}
                           label={PROJECT_ROUTE_LABELS['page-graph']}

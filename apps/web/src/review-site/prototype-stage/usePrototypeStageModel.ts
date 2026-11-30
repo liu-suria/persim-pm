@@ -221,20 +221,20 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   const matchingRequirementFlows = useMemo(() => {
     if (!requirement) return [];
     const reqFlows = requirementFlows.filter(f => f.requirementId === requirement.id);
-    if (!endpoint) return reqFlows;
-    const epFlows = reqFlows.filter(f => !f.endpointId || f.endpointId === endpoint.id);
-    return epFlows.length > 0 ? epFlows : reqFlows;
-  }, [requirementFlows, requirement, endpoint]);
+    const endpointId = page.endpointId ?? endpoint?.id;
+    return reqFlows.filter(f => !f.endpointId || f.endpointId === endpointId);
+  }, [requirementFlows, requirement, endpoint, page.endpointId]);
 
-  const [mobileDisplay, setMobileDisplay] = useState<'single' | 'storyboard'>(() =>
-    matchingRequirementFlows.length > 0 ? 'storyboard' : 'single'
-  );
+  const displayScope = JSON.stringify([projectId,requirement?.id,page.endpointId ?? endpoint?.id]);
+  const [displayChoice,setDisplayChoice] = useState<{scope:string;mode:'single'|'storyboard'} | null>(null);
+  const mobileDisplay = displayChoice?.scope === displayScope ? displayChoice.mode : matchingRequirementFlows.length ? 'storyboard' : 'single';
+  const setMobileDisplay = useCallback((mode:'single'|'storyboard') => setDisplayChoice({scope:displayScope,mode}),[displayScope]);
 
   const storyboardItems = useMemo<StoryboardItem[]>(() => {
     if (!isMobile) return [];
     const baseList = siblingPages.length > 0 ? siblingPages : [page];
     const items: StoryboardItem[] = baseList
-      .filter(p => !endpoint || p.endpointId === endpoint.id || !p.endpointId)
+      .filter(p => !p.endpointId || p.endpointId === (page.endpointId ?? endpoint?.id))
       .map(p => ({
         page: p,
         effectiveRole: p.changeRole ?? 'new',
@@ -248,7 +248,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
       for (const r of refs) {
         if (seenIds.has(r.pageId)) continue;
         const target = pagesById.get(r.pageId);
-        if (!target) continue;
+        if (!target || (target.endpointId && target.endpointId !== (page.endpointId ?? endpoint?.id))) continue;
         seenIds.add(target.id);
         items.push({
           page: target,
@@ -400,7 +400,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
       syncEntryParamInUrl(null);
       const firstFile = pageEntries[0]?.file ?? '';
       setActiveEntryFile(firstFile);
-      setMobileDisplay('single');
     }
   }, [page.id, queryParams, pageEntries, entryFromUrl, syncEntryParamInUrl]);
 

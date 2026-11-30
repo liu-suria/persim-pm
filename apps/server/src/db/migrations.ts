@@ -1732,6 +1732,17 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
       }
       db.exec('CREATE INDEX IF NOT EXISTS idx_req_flows_pf ON requirement_flows(project_flow_id)');
     }
+  },
+  {
+    version: '202612_v1_2_4_flow_upgrade_requests',
+    apply(db) {
+      db.exec(`CREATE TABLE IF NOT EXISTS flow_node_upgrade_requests (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        request_id TEXT NOT NULL, input_hash TEXT NOT NULL, source_requirement_id TEXT NOT NULL,
+        page_id TEXT NOT NULL, code TEXT NOT NULL, version_num INTEGER NOT NULL,
+        PRIMARY KEY(project_id,request_id)
+      )`);
+    }
   }
 ];
 

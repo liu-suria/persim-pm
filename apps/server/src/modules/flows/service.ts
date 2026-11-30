@@ -1,86 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { createId, nowIso } from '../../utils/ids.js';
 
-export type FlowNodeRole = 'new' | 'modified' | 'reused';
-
-export interface FlowVersionRef {
-  pageId: string;
-  code: string;
-  versionNum: number;
-  title: string;
-  requirementId: string;
-  requirementCode: string;
-  requirementTitle: string;
-  updatedAt: string;
-}
-
-export interface FlowNodeView {
-  id: string;
-  flowId: string;
-  pageId: string;
-  parentNodeId: string | null;
-  nodeRole: FlowNodeRole;
-  triggerLabel: string;
-  sortOrder: number;
-  page: {
-    id: string;
-    code: string;
-    baseCode: string;
-    versionNum: number;
-    title: string;
-    requirementId: string;
-    requirementCode: string;
-    requirementTitle: string;
-    endpointId: string | null;
-    canonicalKey: string;
-    entryFile: string;
-  };
-  versionChain: FlowVersionRef[];
-  latestVersion: FlowVersionRef | null;
-  previousVersion: FlowVersionRef | null;
-  branches: FlowNodeView[];
-}
-
-export interface ProjectFlowBindingSummary {
-  requirementFlowId: string;
-  requirementId: string;
-  requirementCode: string;
-  requirementTitle: string;
-  nodeCount: number;
-  updatedAt: string;
-}
-
-export interface ProjectFlowView {
-  id: string;
-  projectId: string;
-  endpointId: string | null;
-  endpointName: string;
-  code: string;
-  title: string;
-  description: string;
-  sortOrder: number;
-  createdAt: string;
-  updatedAt: string;
-  bindings: ProjectFlowBindingSummary[];
-}
-
-export interface RequirementFlowView {
-  id: string;
-  projectId: string;
-  requirementId: string;
-  requirementCode: string;
-  requirementTitle: string;
-  projectFlowId: string | null;
-  projectFlowCode: string;
-  endpointId: string | null;
-  endpointName: string;
-  title: string;
-  description: string;
-  sortOrder: number;
-  createdAt: string;
-  updatedAt: string;
-  nodes: FlowNodeView[];
-}
+import type { FlowNodeRole, FlowVersionRef, FlowNodeView, ProjectFlowBindingSummary, ProjectFlowView, RequirementFlowView } from '@persim/shared';
 
 export interface FlowNodeInput {
   id?: string;
@@ -130,9 +51,9 @@ export function listProjectFlows(
               COALESCE(pf.code, '') AS project_flow_code,
               COALESCE(e.name, '') AS endpoint_name
        FROM requirement_flows f
-       JOIN requirements r ON r.id = f.requirement_id
-       LEFT JOIN project_flows pf ON pf.id = f.project_flow_id
-       LEFT JOIN endpoints e ON e.id = f.endpoint_id
+       JOIN requirements r ON r.id = f.requirement_id AND r.project_id = f.project_id
+       LEFT JOIN project_flows pf ON pf.id = f.project_flow_id AND pf.project_id = f.project_id
+       LEFT JOIN endpoints e ON e.id = f.endpoint_id AND e.project_id = f.project_id
        WHERE ${where.join(' AND ')}
        ORDER BY f.sort_order ASC, f.created_at ASC`
     )
@@ -171,11 +92,11 @@ export function listProjectFlows(
               pr.code AS page_req_code, pr.title AS page_req_title
        FROM requirement_flow_nodes n
        JOIN pages p ON p.id = n.page_id AND p.deleted_at IS NULL
-       JOIN requirements pr ON pr.id = p.requirement_id
-       WHERE n.flow_id IN (${placeholders})
+       JOIN requirements pr ON pr.id = p.requirement_id AND pr.deleted_at IS NULL AND pr.project_id = p.project_id
+       WHERE p.project_id = ? AND n.flow_id IN (${placeholders})
        ORDER BY n.sort_order ASC, n.created_at ASC`
     )
-    .all(...flowIds) as Array<{
+    .all(projectId, ...flowIds) as Array<{
     id: string;
     flow_id: string;
     page_id: string;
@@ -211,7 +132,7 @@ export function listProjectFlows(
                 p.title, p.requirement_id, COALESCE(p.canonical_key, '') AS canonical_key, p.updated_at,
                 r.code AS req_code, r.title AS req_title
          FROM pages p
-         JOIN requirements r ON r.id = p.requirement_id AND r.deleted_at IS NULL
+         JOIN requirements r ON r.id = p.requirement_id AND r.project_id = p.project_id AND r.deleted_at IS NULL
          WHERE p.project_id = ? AND p.deleted_at IS NULL
          ORDER BY COALESCE(p.version_num, 1) ASC, p.created_at ASC`
       )
@@ -229,6 +150,7 @@ export function listProjectFlows(
     }>;
 
     for (const p of allProjectPages) {
+      if (options?.allowedRequirementIds && !options.allowedRequirementIds.has(p.requirement_id)) continue;
       const key = p.canonical_key
         ? `ck:${p.canonical_key}`
         : p.base_code
@@ -256,6 +178,7 @@ export function listProjectFlows(
   const branchesByParent = new Map<string, FlowNodeView[]>();
 
   for (const row of nodeRows) {
+    if (options?.allowedRequirementIds && !options.allowedRequirementIds.has(row.page_req_id)) continue;
     const key = row.canonical_key
       ? `ck:${row.canonical_key}`
       : row.base_code
@@ -364,7 +287,7 @@ export function listProjectFlowBlueprints(
               pf.sort_order, pf.created_at, pf.updated_at,
               COALESCE(e.name, '') AS endpoint_name
        FROM project_flows pf
-       LEFT JOIN endpoints e ON e.id = pf.endpoint_id
+       LEFT JOIN endpoints e ON e.id = pf.endpoint_id AND e.project_id = pf.project_id
        WHERE ${where.join(' AND ')}
        ORDER BY pf.sort_order ASC, pf.created_at ASC`
     )
@@ -389,7 +312,7 @@ export function listProjectFlowBlueprints(
               r.code AS req_code, r.title AS req_title,
               (SELECT COUNT(*) FROM requirement_flow_nodes n WHERE n.flow_id = rf.id) AS node_count
        FROM requirement_flows rf
-       JOIN requirements r ON r.id = rf.requirement_id AND r.deleted_at IS NULL
+       JOIN requirements r ON r.id = rf.requirement_id AND r.project_id = rf.project_id AND r.deleted_at IS NULL
        WHERE rf.project_id = ? AND rf.project_flow_id IS NOT NULL
        ORDER BY r.code ASC, rf.created_at ASC`
     )
@@ -403,6 +326,10 @@ export function listProjectFlowBlueprints(
     node_count: number;
   }>;
 
+  const scopedCounts = options?.allowedRequirementIds
+    ? new Map(listProjectFlows(db, projectId, options).map(f =>
+        [f.id, f.nodes.reduce((count, node) => count + 1 + node.branches.length, 0)]))
+    : null;
   const bindingsByPf = new Map<string, ProjectFlowBindingSummary[]>();
   for (const b of bindingRows) {
     if (options?.allowedRequirementIds && !options.allowedRequirementIds.has(b.requirement_id)) {
@@ -414,13 +341,13 @@ export function listProjectFlowBlueprints(
       requirementId: b.requirement_id,
       requirementCode: b.req_code,
       requirementTitle: b.req_title,
-      nodeCount: Number(b.node_count || 0),
+      nodeCount: scopedCounts?.get(b.req_flow_id) ?? Number(b.node_count || 0),
       updatedAt: b.updated_at
     });
     bindingsByPf.set(b.project_flow_id, list);
   }
 
-  return rows.map(r => ({
+  return rows.filter(r => !options?.allowedRequirementIds || bindingsByPf.has(r.id)).map(r => ({
     id: r.id,
     projectId: r.project_id,
     endpointId: r.endpoint_id,
@@ -435,15 +362,81 @@ export function listProjectFlowBlueprints(
   }));
 }
 
+function invalidBoardInput(message: string): never {
+  throw Object.assign(new Error(message), { statusCode: 400 });
+}
+
+export function boardSortOrder(value: unknown, fallback: number): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) invalidBoardInput('sortOrder 必须是安全整数');
+  return value;
+}
+
+export function blueprintCode(value: unknown, fallback: string): string {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || !value.trim()) invalidBoardInput('蓝图编号 code 必须是非空文本');
+  return value.trim().toUpperCase();
+}
+
+export function validateBoardNodes(value: unknown): asserts value is FlowNodeInput[] {
+  if (!Array.isArray(value)) invalidBoardInput('nodes 必须是数组');
+  function node(value: unknown): FlowNodeInput {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) invalidBoardInput('画板节点必须是对象');
+    const item = value as FlowNodeInput;
+    if (typeof item.pageId !== 'string' || !item.pageId.trim()) invalidBoardInput('节点缺少有效的 pageId');
+    if (item.id !== undefined && typeof item.id !== 'string') invalidBoardInput('节点 id 必须是文本');
+    if (item.nodeRole !== undefined && !['new','modified','reused'].includes(item.nodeRole)) invalidBoardInput('节点角色 nodeRole 无效');
+    if (item.triggerLabel !== undefined && typeof item.triggerLabel !== 'string') invalidBoardInput('triggerLabel 必须是文本');
+    boardSortOrder(item.sortOrder, 0);
+    if (item.branches !== undefined && !Array.isArray(item.branches)) invalidBoardInput('branches 必须是数组');
+    return item;
+  }
+  for (const entry of value) {
+    for (const branch of node(entry).branches ?? []) {
+      if (node(branch).branches?.length) invalidBoardInput('分支节点不能再包含子分支');
+    }
+  }
+}
+
+export function checkBoardEndpoint(db: DatabaseSync, projectId: string, endpoint: unknown) {
+  if (endpoint == null) return;
+  if (typeof endpoint !== 'string' || !db.prepare('SELECT 1 FROM endpoints WHERE project_id=? AND id=?').get(projectId, endpoint))
+    throw Object.assign(new Error('端不存在或不属于本项目'), { statusCode: 400 });
+}
+
+export function nextBoardRevision(current: string, expected: unknown, required = false) {
+  if (required && expected === undefined)
+    throw Object.assign(new Error('请先读取画板，再携带 expectedUpdatedAt 提交结构变更'), { statusCode: 428 });
+  if (expected !== undefined && expected !== current)
+    throw Object.assign(new Error('画板已更新，请重新读取后再保存'), { statusCode: 409 });
+  return new Date(Math.max(Date.now(), (Date.parse(current) || 0) + 1)).toISOString();
+}
+
 export function replaceFlowNodes(
   db: DatabaseSync,
   projectId: string,
   flowId: string,
   nodes: FlowNodeInput[]
 ): void {
+  validateBoardNodes(nodes);
+  const seen = new Set<string>();
+  const existingNode = db.prepare('SELECT flow_id FROM requirement_flow_nodes WHERE id=?');
+  const validateId = (node: FlowNodeInput) => {
+    const id = node.id?.trim();
+    if (!id) return;
+    const owner = existingNode.get(id);
+    if (seen.has(id) || (owner && owner.flow_id !== flowId))
+      throw Object.assign(new Error('节点标识重复或已被其他画板占用'), {statusCode:400});
+    seen.add(id);
+  };
+  for (const node of nodes) {
+    validateId(node);
+    for (const branch of node.branches ?? []) validateId(branch);
+  }
   const ts = nowIso();
   const pageExistsStmt = db.prepare(
-    'SELECT id FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL'
+    `SELECT p.id FROM pages p JOIN requirements r ON r.id=p.requirement_id AND r.project_id=p.project_id
+     WHERE p.id=? AND p.project_id=? AND p.deleted_at IS NULL AND r.deleted_at IS NULL`
   );
   const insertStmt = db.prepare(
     `INSERT INTO requirement_flow_nodes

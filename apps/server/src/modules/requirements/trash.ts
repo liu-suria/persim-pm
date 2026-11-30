@@ -15,7 +15,7 @@ import { syncRestoredPageLinks } from '../page-graph/flow-links.js';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { findExternalFlowReferences } from '../flows/service.js';
+import { resolveReviewActor } from '../review/auth.js';
 import { workbenchActor } from '../../utils/actor.js';
 
 /**
@@ -98,6 +98,7 @@ function purgePageRows(db: DatabaseSync, pageId: string): void {
 }
 
 function purgeRequirementRows(db: DatabaseSync, requirementId: string): void {
+  db.prepare('DELETE FROM requirement_flows WHERE requirement_id=?').run(requirementId);
   const pages = db.prepare('SELECT id FROM pages WHERE requirement_id = ?').all(requirementId) as Array<{ id: string }>;
   for (const pg of pages) purgePageRows(db, pg.id);
   db.prepare(`DELETE FROM working_drafts WHERE entity_type = 'requirement_prd' AND entity_id = ?`).run(requirementId);
@@ -135,6 +136,23 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
   const touchProject = (projectId: string, ts: string) =>
     app.db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, projectId);
 
+  function assertBoardReferences(request: Parameters<typeof resolveReviewActor>[1], projectId:string,
+    requirementId:string,pageId:string|null,permanent:boolean) {
+    // A single page's own board can be recovered after trashing; permanent deletion needs every node unbound.
+    const references=app.db.prepare(`SELECT DISTINCT f.id AS flowId,f.title AS flowTitle,r.id AS requirementId,r.code AS requirementCode
+      FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id=n.flow_id
+      JOIN requirements r ON r.id=f.requirement_id JOIN pages p ON p.id=n.page_id
+      WHERE p.project_id=$project AND p.requirement_id=$req AND ($page IS NULL OR p.id=$page)
+        AND ($permanent=1 OR (p.deleted_at IS NULL AND r.deleted_at IS NULL))
+        AND (f.requirement_id!=$req OR ($permanent=1 AND $page IS NOT NULL))`)
+      .all({$project:projectId,$req:requirementId,$page:pageId,$permanent:Number(permanent)});
+    if (!references.length) return;
+    const allowed=resolveReviewActor(app.db,request,projectId).allowedRequirementIds;
+    const readable=references.filter(r=>!allowed || allowed.has(String(r.requirementId)));
+    const codes=[...new Set(readable.map(r=>r.requirementCode))].join('、');
+    return {error:'页面仍被流程画板引用'+(codes ? '（'+codes+'）' : '')+'，请先在对应流程中解绑；回收站中的画板可先恢复后处理',references:readable};
+  }
+
   // ── Delete impact (for the web confirmation dialog) ─────────────────────────
   app.get<{ Params: { id: string } }>('/api/requirements/:id/delete-impact', async (request, reply) => {
     const req = getReq(request.params.id);
@@ -155,7 +173,9 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
     const ts = nowIso();
     const batch = randomUUID();
     const impact = requirementDeleteImpact(app.db, req.id);
-    runTransaction(app.db, () => {
+    return runTransaction(app.db, () => {
+      const blocked=assertBoardReferences(request,req.project_id,req.id,null,false);
+      if(blocked) return reply.code(409).send(blocked);
       app.db.prepare('UPDATE requirements SET deleted_at = ?, deletion_batch = ? WHERE id = ?').run(ts, batch, req.id);
       app.db.prepare('UPDATE pages SET deleted_at = ?, deletion_batch = ? WHERE requirement_id = ? AND deleted_at IS NULL').run(ts, batch, req.id);
       touchProject(req.project_id, ts);
@@ -167,24 +187,18 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
         entityId: req.id,
         payload: { code: req.code, title: req.title, deletedAt: ts, ...impact }
       });
+      return { ok: true, id: req.id } satisfies OkIdResponse;
     });
-    return { ok: true, id: req.id } satisfies OkIdResponse;
   });
 
   app.delete<{ Params: { id: string } }>('/api/pages/:id', async (request, reply) => {
     const page = getPage(request.params.id);
     if (!page || page.deleted_at) return reply.code(404).send({ error: 'Page not found' });
-    const extRefs = findExternalFlowReferences(app.db, page.id, page.requirement_id);
-    if (extRefs.length > 0) {
-      const reqList = [...new Set(extRefs.map(r => r.requirementCode))].join('、');
-      return reply.code(409).send({
-        error: `该页面版本仍被其他需求的流程画板引用（${reqList}），请先在对应流程中解绑后再删除`,
-        references: extRefs
-      });
-    }
     const ts = nowIso();
     const impact = pageDeleteImpact(app.db, page.id);
-    runTransaction(app.db, () => {
+    return runTransaction(app.db, () => {
+      const blocked=assertBoardReferences(request,page.project_id,page.requirement_id,page.id,false);
+      if(blocked) return reply.code(409).send(blocked);
       app.db.prepare('UPDATE pages SET deleted_at = ?, deletion_batch = ? WHERE id = ?').run(ts, randomUUID(), page.id);
       touchProject(page.project_id, ts);
       logAudit(app.db, {
@@ -195,8 +209,8 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
         entityId: page.id,
         payload: { code: page.code, title: page.title, requirementId: page.requirement_id, deletedAt: ts, ...impact }
       });
+      return { ok: true, id: page.id } satisfies OkIdResponse;
     });
-    return { ok: true, id: page.id } satisfies OkIdResponse;
   });
 
   // ── Trash list ──────────────────────────────────────────────────────────────
@@ -263,6 +277,10 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
       if (!req) return reply.code(404).send({ error: 'Requirement not found' });
       if (!req.deleted_at) return reply.code(409).send({ error: '该需求不在回收站中' });
       const ts = nowIso();
+      const unavailable=app.db.prepare(`SELECT 1 FROM requirement_flows f JOIN requirement_flow_nodes n ON n.flow_id=f.id
+        JOIN pages p ON p.id=n.page_id JOIN requirements owner ON owner.id=p.requirement_id
+        WHERE f.requirement_id=? AND owner.id!=? AND (p.deleted_at IS NOT NULL OR owner.deleted_at IS NOT NULL) LIMIT 1`).get(req.id,req.id);
+      if(unavailable) return reply.code(409).send({error:'流程画板引用的外部页面仍在回收站，请先恢复来源需求和页面'});
       const pages = app.db.prepare(`UPDATE pages SET deleted_at = NULL, deletion_batch = NULL, updated_at = ?
         WHERE requirement_id = ? AND deletion_batch = ? RETURNING id, code, endpoint_id`)
         .all(ts, req.id, req.deletion_batch) as Array<{ id: string; code: string; endpoint_id: string | null }>;
@@ -314,7 +332,9 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
     if (!req) return reply.code(404).send({ error: 'Requirement not found' });
     if (!req.deleted_at) return reply.code(409).send({ error: '请先将需求移入回收站' });
     const ts = nowIso();
-    runTransaction(app.db, () => {
+    return runTransaction(app.db, () => {
+      const blocked=assertBoardReferences(request,req.project_id,req.id,null,true);
+      if(blocked) return reply.code(409).send(blocked);
       purgeRequirementRows(app.db, req.id);
       collectUnreferencedData(app.db);
       touchProject(req.project_id, ts);
@@ -326,8 +346,8 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
         entityId: req.id,
         payload: { code: req.code, title: req.title }
       });
+      return { ok: true, id: req.id } satisfies OkIdResponse;
     });
-    return { ok: true, id: req.id } satisfies OkIdResponse;
   });
 
   app.delete<{ Params: { id: string } }>('/api/pages/:id/purge', async (request, reply) => {
@@ -335,7 +355,9 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
     if (!page) return reply.code(404).send({ error: 'Page not found' });
     if (!page.deleted_at) return reply.code(409).send({ error: '请先将页面移入回收站' });
     const ts = nowIso();
-    runTransaction(app.db, () => {
+    return runTransaction(app.db, () => {
+      const blocked=assertBoardReferences(request,page.project_id,page.requirement_id,page.id,true);
+      if(blocked) return reply.code(409).send(blocked);
       purgePageRows(app.db, page.id);
       collectUnreferencedData(app.db);
       touchProject(page.project_id, ts);
@@ -347,7 +369,7 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
         entityId: page.id,
         payload: { code: page.code, title: page.title, requirementId: page.requirement_id }
       });
+      return { ok: true, id: page.id } satisfies OkIdResponse;
     });
-    return { ok: true, id: page.id } satisfies OkIdResponse;
   });
 }

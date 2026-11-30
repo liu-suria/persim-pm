@@ -1,11 +1,20 @@
+import { resolveActiveProject } from '../../../utils/primitives.js';
 import { runTransaction } from '../../../db/connection.js';
 import { createId, nowIso } from '../../../utils/ids.js';
 import {
+  checkBoardEndpoint,
+  boardSortOrder,
+  validateBoardNodes,
+  nextBoardRevision,
   type FlowNodeInput,
   listProjectFlows,
   replaceFlowNodes
 } from '../../flows/service.js';
-import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
+import { pageInScope } from '../../dev-collab/content-scope.js';
+import { logAudit } from '../../../utils/crypto.js';
+import { recordWorkOrderOutput, type WorkOrderRow } from '../../work-orders/work-order-pipeline.js';
+import { checkExecutionWrite, activeTargetRequiresAttempt, recordStepWrite } from '../../work-orders/step-executions.js';
+import { executionActor, workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 
 export function handleListRequirementFlows(
   ctx: ProductToolContext,
@@ -20,9 +29,7 @@ export function handleListRequirementFlows(
     if (reqRow) projectId = reqRow.project_id;
   }
   if (!projectId) return toolResult({ error: '缺少 projectId' }, true);
-  const project = ctx.db
-    .prepare('SELECT id FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-    .get(projectId, projectId) as { id: string } | undefined;
+  const project = resolveActiveProject(ctx.db, projectId);
   if (!project) return toolResult({ error: '项目不存在' }, true);
 
   const endpointId = typeof args.endpointId === 'string' ? args.endpointId.trim() : undefined;
@@ -56,9 +63,7 @@ export function handleSaveRequirementFlow(
   if (!projectId || !requirementId) {
     return toolResult({ error: '缺少 projectId 或 requirementId' }, true);
   }
-  const project = ctx.db
-    .prepare('SELECT id FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-    .get(projectId, projectId) as { id: string } | undefined;
+  const project = resolveActiveProject(ctx.db, projectId);
   if (!project) return toolResult({ error: '项目不存在' }, true);
   const req = ctx.db
     .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
@@ -68,17 +73,41 @@ export function handleSaveRequirementFlow(
     return toolResult({ error: '新建流程必须提供 title' }, true);
   }
 
-  const ts = nowIso();
+  const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId : '';
+  const denial = workOrderEditError(ctx.db, workOrderId, { projectId: project.id, requirementId });
+  if (denial) return toolResult({error: denial}, true);
+  let ts = nowIso();
   let targetFlowId = flowIdArg;
   try {
     runTransaction(ctx.db, () => {
+      if (workOrderId) {
+        const wo = ctx.db.prepare('SELECT * FROM work_orders WHERE id=?').get(workOrderId) as unknown as WorkOrderRow;
+        const editError = workOrderEditError(ctx.db, workOrderId, {projectId:project.id,requirementId});
+        if (editError) throw new Error(editError);
+        checkExecutionWrite(ctx.db, wo, 'save_requirement_flow', args, executionActor(ctx.auth));
+      }
+      if (!args.attemptId && activeTargetRequiresAttempt(ctx.db,'save_requirement_flow',args))
+        throw new Error('此交付对象已有执行，请携带 workOrderId 和当前 attemptId');
+      checkBoardEndpoint(ctx.db, project.id, args.endpointId);
+      if (args.nodes !== undefined) validateBoardNodes(args.nodes);
+      for (const node of nodes) {
+        for (const item of [node, ...(node?.branches ?? [])]) {
+          if (!item || typeof item.pageId !== 'string' || !pageInScope(ctx.db, ctx.auth, item.pageId))
+            throw new Error('画板引用的页面超出可编辑范围');
+        }
+      }
       if (targetFlowId) {
         const existing = ctx.db
-          .prepare('SELECT id, title, description, endpoint_id, sort_order FROM requirement_flows WHERE id = ? AND project_id = ? AND requirement_id = ?')
+          .prepare('SELECT id, title, description, endpoint_id, sort_order, updated_at FROM requirement_flows WHERE id = ? AND project_id = ? AND requirement_id = ?')
           .get(targetFlowId, project.id, req.id) as
-          | { id: string; title: string; description: string; endpoint_id: string | null; sort_order: number }
+          | { id: string; title: string; description: string; endpoint_id: string | null; sort_order: number; updated_at: string }
           | undefined;
         if (!existing) throw new Error('指定的 flowId 不存在');
+        if (Array.isArray(args.nodes) && ctx.auth.allowedRequirementIds) {
+          const pages = ctx.db.prepare('SELECT page_id FROM requirement_flow_nodes WHERE flow_id=?').all(targetFlowId);
+          if (pages.some(p => !pageInScope(ctx.db, ctx.auth, String(p.page_id)))) throw new Error('画板含有授权范围外的页面，无法替换');
+        }
+        ts = nextBoardRevision(existing.updated_at, args.expectedUpdatedAt, args.nodes !== undefined);
         ctx.db
           .prepare(
             `UPDATE requirement_flows
@@ -89,7 +118,7 @@ export function handleSaveRequirementFlow(
             title || existing.title,
             args.description !== undefined ? description : existing.description,
             args.endpointId !== undefined ? endpointId : existing.endpoint_id,
-            typeof args.sortOrder === 'number' ? args.sortOrder : existing.sort_order,
+            boardSortOrder(args.sortOrder, existing.sort_order),
             ts,
             existing.id
           );
@@ -111,7 +140,7 @@ export function handleSaveRequirementFlow(
             endpointId,
             title,
             description,
-            typeof args.sortOrder === 'number' ? args.sortOrder : Number(maxSort.m) + 1,
+            boardSortOrder(args.sortOrder, Number(maxSort.m) + 1),
             ts,
             ts
           );
@@ -120,12 +149,22 @@ export function handleSaveRequirementFlow(
       if (Array.isArray(args.nodes)) {
         replaceFlowNodes(ctx.db, project.id, targetFlowId, nodes);
       }
+      const boardTitle = String(ctx.db.prepare('SELECT title FROM requirement_flows WHERE id=?').get(targetFlowId)!.title);
+      if (workOrderId) {
+        recordWorkOrderOutput(ctx.db, workOrderId, { type: 'requirement_flow', requirementId, id: targetFlowId, title: boardTitle, updatedAt: ts });
+        if (typeof args.attemptId === 'string') {
+          const wo = ctx.db.prepare('SELECT * FROM work_orders WHERE id=?').get(workOrderId) as unknown as WorkOrderRow;
+          recordStepWrite(ctx.db, wo, args.attemptId, 'save_requirement_flow', JSON.stringify({flow:{id:targetFlowId}, revision:ts}), args, ctx.auth);
+        }
+      }
+      logAudit(ctx.db, {projectId:project.id, actor:ctx.auth.actor, action:'mcp.save_requirement_flow',
+        entityType:'requirement_flow',entityId:targetFlowId, payload:{requirementId,workOrderId,updatedAt:ts}});
     });
   } catch (err) {
-    return toolResult({ error: (err as Error).message }, true);
+    return toolResult({ error: (err as Error).message, status:(err as {statusCode?:number}).statusCode ?? 400 }, true);
   }
 
-  const [saved] = listProjectFlows(ctx.db, project.id, { requirementId: req.id }).filter(
+  const [saved] = listProjectFlows(ctx.db, project.id, { requirementId: req.id, allowedRequirementIds: ctx.auth.allowedRequirementIds }).filter(
     f => f.id === targetFlowId
   );
   return toolResult({ ok: true, flow: saved });

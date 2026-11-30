@@ -479,6 +479,9 @@ export function RequirementDetailPane({
         {/* TAB 3: Requirement Main Flow Storyboard Editor (v1.2.2) */}
         {!loadingWorkspace && reqReady && activeTab === 'flows' && (
           <RequirementFlowsTab
+            key={selectedReq.id + ':' + (ws.initialFlowId ?? '')}
+            initialFlowId={ws.initialFlowId}
+            onSelectFlow={id=>ws.onSelect?.(selectedReq.id,undefined,'flows',id || undefined)}
             project={project}
             requirementId={selectedReq.id}
             endpoints={endpoints}

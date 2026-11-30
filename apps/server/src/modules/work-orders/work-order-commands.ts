@@ -256,7 +256,7 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
   const submittedTasks = new Set<string>();
   if (report) submittedTasks.add('report');
   else for (const output of currentPipeline.outputs) {
-    const task = currentPipeline.lane==='quick_fix' ? 'apply_fix' : currentPipeline.lane==='project_tidy' ? 'tidy_calibrate' : output.type==='page' ? 'prototype' : 'prd';
+    const task = currentPipeline.lane==='quick_fix' ? 'apply_fix' : currentPipeline.lane==='project_tidy' ? 'tidy_calibrate' : ['page','requirement_flow'].includes(output.type) ? 'prototype' : 'prd';
     submittedTasks.add(task);
   }
   for (const taskId of submittedTasks) recordDecisionProgress(db,existing,access,{at:ts,taskId,kind:'delivery',actor,source:role==='pm'?'manual':'mcp',

@@ -214,7 +214,7 @@ interface WorkbenchAppProps {
 
 function editorIdentityKey(loc: AppLocation): string {
   if (loc.scope === 'central') return `central:${loc.route}`;
-  return JSON.stringify([loc.projectId, loc.route, loc.subTab, loc.requirementId, loc.pageId, loc.devIssueId,
+  return JSON.stringify([loc.projectId, loc.route, loc.subTab, loc.flowId, loc.requirementId, loc.pageId, loc.devIssueId,
     loc.materialId, loc.materialVersion, loc.findingId, loc.workOrderId, loc.annotationId]);
 }
 
@@ -472,8 +472,8 @@ function WorkbenchApp({
   );
 
   const navigateProject = useCallback(
-    (projectId: string, route: ProjectRoute, requirementId?: string, pageId?: string, subTab?: string) => {
-      void safeSetLocation({ scope: 'project', projectId, route, requirementId, pageId, subTab });
+    (projectId: string, route: ProjectRoute, requirementId?: string, pageId?: string, subTab?: string, flowId?:string) => {
+      void safeSetLocation({ scope: 'project', projectId, route, requirementId, pageId, subTab, flowId });
     },
     [safeSetLocation]
   );
@@ -760,7 +760,9 @@ function WorkbenchApp({
         return (
           <RequirementsWorkspacePage
             project={activeProject}
-            onSelect={(reqId, pageId) => navigateProject(activeProject.id, 'requirements', reqId, pageId)}
+            onSelect={(reqId, pageId, section, flowId) => navigateProject(activeProject.id, 'requirements', reqId, pageId, section,flowId)}
+            initialFlowId={location.flowId}
+            initialFlowsTab={location.subTab==='flows' || Boolean(location.flowId)}
             initialRequirementId={location.requirementId}
             initialPageId={location.pageId}
             onOpenIdeaWizard={() => openCreateWorkOrder(activeProject.id)}
@@ -774,10 +776,10 @@ function WorkbenchApp({
         );
       case 'flows':
         return (
-          <ProjectFlowsPage
+          <ProjectFlowsPage key={activeProject.id}
             project={activeProject}
             onNotify={notify}
-            onOpenRequirement={(reqId) => navigateProject(activeProject.id, 'requirements', reqId)}
+            onOpenRequirement={(reqId, flowId) => navigateProject(activeProject.id, 'requirements', reqId, undefined, 'flows',flowId)}
           />
         );
       case 'page-graph':
@@ -799,8 +801,8 @@ function WorkbenchApp({
             openCreateOnMount={location.openCreateWorkOrder}
             createForRequirementId={location.createWorkOrderReqId}
             createForPageId={location.createWorkOrderPageId}
-            onOpenRequirementWorkspace={(reqId, pageId) =>
-              navigateProject(activeProject.id, 'requirements', reqId, pageId)
+            onOpenRequirementWorkspace={(reqId, pageId, flowId) =>
+              navigateProject(activeProject.id, 'requirements', reqId, pageId, flowId ? 'flows' : undefined, flowId)
             }
             onNotify={notify}
             onProjectStatsChanged={() => void refreshProjects()}

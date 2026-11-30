@@ -9,7 +9,7 @@ export interface WorkOrdersPageProps {
   openCreateOnMount?: boolean;
   createForRequirementId?: string;
   createForPageId?: string;
-  onOpenRequirementWorkspace?: (reqId: string, pageId?: string) => void;
+  onOpenRequirementWorkspace?: (reqId: string, pageId?: string, flowId?:string) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
   onProjectStatsChanged: () => void;
   /** v2.13.4: signed-in workbench user; the server records comments under this name anyway. */

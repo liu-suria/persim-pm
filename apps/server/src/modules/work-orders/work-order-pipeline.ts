@@ -77,7 +77,8 @@ export interface WorkOrderScope {
 }
 
 export interface WorkOrderOutputItem {
-  type: 'requirement' | 'prd' | 'page';
+  type: 'requirement' | 'prd' | 'page' | 'requirement_flow';
+  requirementId?: string;
   id: string;
   code?: string;
   title?: string;
@@ -549,6 +550,11 @@ export function ensureWorkOrderPipeline(
 }
 
 export function assertOutputProject(db: DatabaseSync, projectId: string, output: WorkOrderOutputItem) {
+  if (output?.type === 'requirement_flow') {
+    if (db.prepare(`SELECT 1 FROM requirement_flows f JOIN requirements r ON r.id=f.requirement_id AND r.project_id=f.project_id
+      WHERE f.project_id=? AND f.id=? AND r.deleted_at IS NULL`).get(projectId, output.id)) return;
+    throw new CommandError('画板不存在或不属于本项目', 400);
+  }
   const table = output?.type === 'page' ? 'pages' : ['prd', 'requirement'].includes(output?.type) ? 'requirements' : null;
   if (!table || typeof output.id !== 'string' ||
       !db.prepare(`SELECT 1 FROM ${table} WHERE project_id=? AND id=? AND deleted_at IS NULL`).get(projectId, output.id)) {

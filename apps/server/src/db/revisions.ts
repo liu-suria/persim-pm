@@ -65,7 +65,8 @@ function ensureReviewRevisions(db: DatabaseSync) {
     working_drafts: 'review_drafts_rev', page_links: 'review_links_rev',
     page_flow_rules: 'review_flows_rev', page_notifications: 'review_notices_rev'
   };
-  const tables = ['endpoints', 'requirements', 'pages', 'milestones', 'requirement_page_refs',
+  const storyboardTables = ['project_flows', 'requirement_flows', 'requirement_flow_nodes'];
+  const tables = [...storyboardTables, 'endpoints', 'requirements', 'pages', 'milestones', 'requirement_page_refs',
     'project_standard_overrides', 'project_release_logs', 'project_api_docs', 'project_versions',
     'project_version_requirements', 'requirement_acceptance_items', 'api_contracts', 'review_snapshots', 'project_members',
     'audit_logs', 'ui_libraries', ...Object.keys(components)];
@@ -75,14 +76,21 @@ function ensureReviewRevisions(db: DatabaseSync) {
     for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
       const rows = event === 'UPDATE' ? ['OLD', 'NEW'] : [event === 'DELETE' ? 'OLD' : 'NEW'];
       const affected = rows.map(row => {
-        const project = table === 'project_version_requirements'
+        const project = table === 'requirement_flow_nodes'
+          ? `(SELECT project_id FROM requirement_flows WHERE id=${row}.flow_id)`
+          : table === 'project_version_requirements'
           ? `(SELECT project_id FROM project_versions WHERE id=${row}.version_id)` : row + '.project_id';
         const filter = table === 'audit_logs'
           ? ` WHERE ${row}.action IN ('review.status_changed','dev_gateway.status_updated')` : '';
         return 'SELECT ' + project + filter;
       });
+      const affectedProjects = affected.join(' UNION ');
+      const storyboardCounter = storyboardTables.includes(table) ? `
+        INSERT INTO runtime_revisions(key, rev)
+          SELECT 'review_storyboard:' || id, 1 FROM projects WHERE id IN (${affectedProjects})
+          ON CONFLICT(key) DO UPDATE SET rev=rev+1;` : '';
       db.exec(`CREATE TRIGGER IF NOT EXISTS review_revision_${table}_${event} AFTER ${event} ON ${table}
-        BEGIN UPDATE projects SET ${increment} WHERE id IN (${affected.join(' UNION ')}); END`);
+        BEGIN UPDATE projects SET ${increment} WHERE id IN (${affectedProjects}); ${storyboardCounter} END`);
     }
   }
   // Frozen document bytes also feed full review-data responses. Initial reference
