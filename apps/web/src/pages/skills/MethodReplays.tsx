@@ -1,3 +1,4 @@
+import { createRequestId } from '../../lib/request-id';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectSummary, ReplayAssessmentItem, ReplayIndex, ReplayRun, ReplaySample } from '@persim/shared';
 import { api, type WorkOrderItem } from '../../lib/api';
@@ -103,7 +104,7 @@ function SampleView({ path, models, onDerived, canManage }: { canManage: boolean
     setBusy(true); setMessage('');
     try {
       if (configured && requestKey.current?.integration !== integration) {
-        const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+        const id = createRequestId();
         requestKey.current = { integration, id };
       }
       const body = configured ? { integrationId: integration, requestId: requestKey.current!.id } : { model, delivery };

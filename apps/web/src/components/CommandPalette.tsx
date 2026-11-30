@@ -21,6 +21,7 @@ import {
 import type { ProjectSummary, RequirementItem } from '@persim/shared';
 import {
   api,
+  ApiError,
   type SearchContractHit,
   type SearchDevIssueHit,
   type SearchFieldHit,
@@ -29,6 +30,8 @@ import {
   type SearchPromptHit,
   type SearchWorkOrderHit,
 } from '../lib/api';
+import type { GlobalSearchResult } from '../lib/api-types';
+import { ReadError } from './ui/ReadError';
 import { Button } from './ui/Button';
 import { STATUS_META as WORK_ORDER_STATUS_META } from '../pages/work-orders/constants';
 
@@ -40,7 +43,6 @@ interface CommandPaletteProps {
   actions?: PaletteAction[];
   onSelectRule?: (id: string) => void;
   open: boolean;
-  projects: ProjectSummary[];
   onClose: () => void;
   onSelectProject: (projectId: string) => void;
   onSelectRequirement: (projectId: string, requirementId: string) => void;
@@ -99,7 +101,6 @@ export function CommandPalette({
   open,
   actions,
   onSelectRule,
-  projects,
   onClose,
   onSelectProject,
   onSelectKnowledge,
@@ -117,18 +118,11 @@ export function CommandPalette({
   const [resultKey, setResultKey] = useState('');
   const queryKey = JSON.stringify([kindFilter, query.trim()]);
   const [loading, setLoading] = useState(false);
-  const [remoteProjects, setRemoteProjects] = useState<ProjectSummary[]>([]);
-  const [remoteRequirements, setRemoteRequirements] = useState<(RequirementItem & { projectName?: string })[]>([]);
-  const [remotePages, setRemotePages] = useState<SearchPageHit[]>([]);
-  const [remoteFields, setRemoteFields] = useState<SearchFieldHit[]>([]);
-  const [remoteContracts, setRemoteContracts] = useState<SearchContractHit[]>([]);
-  const [remoteMilestones, setRemoteMilestones] = useState<SearchMilestoneHit[]>([]);
-  const [remoteWorkOrders, setRemoteWorkOrders] = useState<SearchWorkOrderHit[]>([]);
-  const [remoteDevIssues, setRemoteDevIssues] = useState<SearchDevIssueHit[]>([]);
-  const [rules, setRules] = useState<SearchRuleRow[]>([]);
-  const [knowledge,setKnowledge]=useState<SearchKnowledgeRow[]>([]);
-  const [remotePrompts, setRemotePrompts] = useState<SearchPromptHit[]>([]);
+  const [results, setResults] = useState<GlobalSearchResult | null>(null);
+  const [searchError, setSearchError] = useState('');
+  const [retry, setRetry] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Keyboard selection stays in view (mouse hover never scrolls, since the row is already visible).
   useEffect(() => {
@@ -151,69 +145,21 @@ export function CommandPalette({
 
     let cancelled = false;
     setLoading(true);
+    setSearchError('');
     const delay = trimmed ? 160 : 0;
     const timer = window.setTimeout(async () => {
       try {
         const res = await api.search(trimmed, {
           kind: kindFilter === 'all' ? undefined : kindFilter,
         });
-        if (!cancelled) {
-          const totalHits =
-            res.projects.length +
-            res.requirements.length +
-            res.pages.length +
-            (res.fields?.length ?? 0) +
-            (res.contracts?.length ?? 0) +
-            res.milestones.length +
-            res.workOrders.length +
-            res.devIssues.length +
-            res.prompts.length + (res.knowledge?.length ?? 0) + (res.rules?.length ?? 0);
-
-          if (!trimmed && totalHits === 0 && (kindFilter === 'all' || kindFilter === 'project')) {
-            setRemoteProjects(projects);
-          } else {
-            setRemoteProjects(res.projects);
-          }
-          setRemoteRequirements(res.requirements);
-          setRemotePages(res.pages);
-          setRemoteFields(res.fields ?? []);
-          setRemoteContracts(res.contracts ?? []);
-          setRemoteMilestones(res.milestones);
-          setRemoteWorkOrders(res.workOrders);
-          setRemoteDevIssues(res.devIssues);
-          setRemotePrompts(res.prompts);
-          setRules(res.rules ?? []);
-          setKnowledge(res.knowledge ?? []);
-        }
-      } catch {
-        // Fallback to local project filter if backend is offline
-        if (!cancelled) {
-          const q = trimmed.toLowerCase();
-          if (kindFilter === 'all' || kindFilter === 'project') {
-            setRemoteProjects(
-              q
-                ? projects.filter(
-                    (p) =>
-                      p.name.toLowerCase().includes(q) ||
-                      (p.company || '').toLowerCase().includes(q) ||
-                      (p.summary || '').toLowerCase().includes(q)
-                  )
-                : projects
-            );
-          } else {
-            setRemoteProjects([]);
-          }
-          setRemoteRequirements([]);
-          setRemotePages([]);
-          setRemoteFields([]);
-          setRemoteContracts([]);
-          setRemoteMilestones([]);
-          setRemoteWorkOrders([]);
-          setRemoteDevIssues([]);
-          setRemotePrompts([]);
-          setRules([]);
-          setKnowledge([]);
-        }
+        if (cancelled) return;
+        setResults(res);
+      } catch (error) {
+        if (cancelled) return;
+        setResults(null);
+        setSearchError(error instanceof ApiError && (error.status === 401 || error.status === 403)
+          ? '当前账号无法读取搜索结果。'
+          : '全局搜索暂时不可用。');
       } finally {
         if (!cancelled) { setResultKey(queryKey); setLoading(false); }
       }
@@ -223,10 +169,21 @@ export function CommandPalette({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [open, query, kindFilter, projects, queryKey]);
+  }, [open, query, kindFilter, queryKey, retry]);
 
   const flatResults = useMemo<ResultItem[]>(() => {
     const items: ResultItem[] = [];
+    if (loading || resultKey !== queryKey) return items;
+    const matchingActions = kindFilter === 'all' ? (actions ?? [])
+      .filter(action => action.title.toLowerCase().includes(query.trim().toLowerCase()))
+      .map(action => ({ kind: 'action' as const, action })) : [];
+    if (!results) return matchingActions;
+    const {
+      projects: remoteProjects, requirements: remoteRequirements, pages: remotePages,
+      fields: remoteFields = [], contracts: remoteContracts = [], milestones: remoteMilestones,
+      workOrders: remoteWorkOrders, devIssues: remoteDevIssues, prompts: remotePrompts,
+      rules = [], knowledge = [],
+    } = results;
     if (kindFilter === 'all' || kindFilter === 'project') {
       items.push(...remoteProjects.map((project) => ({ kind: 'project' as const, project })));
     }
@@ -256,23 +213,8 @@ export function CommandPalette({
     }
     if (kindFilter==='all' || kindFilter==='knowledge') items.push(...knowledge.map(hit=>({kind:'knowledge' as const,hit})));
     if (kindFilter === 'all' || kindFilter === 'rule') items.push(...rules.map(rule => ({kind:'rule' as const,rule})));
-    if (kindFilter === 'all') {
-      const term = query.trim().toLowerCase();
-      for (const action of actions ?? []) if (action.title.toLowerCase().includes(term)) items.push({kind:'action',action});
-    }
-    return items;
-  }, [actions, rules, query,
-    kindFilter,
-    remoteProjects,
-    remoteRequirements,
-    remotePages,
-    remoteFields,
-    remoteContracts,
-    remoteWorkOrders,
-    remoteDevIssues,
-    remoteMilestones,
-    remotePrompts, knowledge,
-  ]);
+    return [...items, ...matchingActions];
+  }, [actions, query, kindFilter, results, loading, resultKey, queryKey]);
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -360,6 +302,9 @@ export function CommandPalette({
       if (event.key === 'Escape') {
         event.preventDefault();
         onClose();
+      } else if (!(event.target instanceof HTMLInputElement)) {
+        // Buttons, including retry and result rows, keep their native keyboard behavior.
+        return;
       } else if (event.key === 'ArrowDown') {
         event.preventDefault();
         setSelectedIndex((idx) => (flatResults.length === 0 ? 0 : (idx + 1) % flatResults.length));
@@ -392,6 +337,8 @@ export function CommandPalette({
           <input
             type="text"
             autoFocus
+            ref={inputRef}
+            aria-label="搜索工作台"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索项目、需求、原型页、字段规则、接口契约、协作工单、联调问题或提示词..."
@@ -408,6 +355,7 @@ export function CommandPalette({
               <button
                 key={chip.value}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setKindFilter(chip.value)}
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
                   active
@@ -422,7 +370,8 @@ export function CommandPalette({
         </div>
 
         <div className="max-h-[54vh] overflow-y-auto p-2">
-          {flatResults.length === 0 ? (
+          {searchError && <ReadError message={searchError} retry={() => { inputRef.current?.focus(); setRetry(value => value + 1); }} />}
+          {flatResults.length === 0 && !searchError && (
             <div className="py-12 text-center text-xs text-stone-400">
               {loading
                 ? '正在检索...'
@@ -430,9 +379,10 @@ export function CommandPalette({
                   ? `未找到与「${query}」匹配的记录`
                   : '暂无最近更新的记录'}
             </div>
-          ) : (
+          )}
+          {flatResults.length > 0 && (
             <div className="space-y-1" ref={listRef}>
-              {!query.trim() && (
+              {!query.trim() && !searchError && (
                 <div className="px-3 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-stone-400">
                   最近活跃
                 </div>

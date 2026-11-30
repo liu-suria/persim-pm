@@ -1,3 +1,4 @@
+import { createRequestId } from '../../lib/request-id';
 import { CreateDelegation } from './StepDelegation';
 import type { StepDelegation } from '@persim/shared';
 import { formatAttachmentSize } from '../../lib/format';
@@ -88,7 +89,7 @@ function WorkOrderDraft({
   onCreated,
 }: CreateWorkOrderModalProps) {
   const submitting = useRef(false);
-  const [requestId] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''));
+  const [requestId] = useState(createRequestId);
   const [previouslyCreated, setPreviouslyCreated] = useState<string | null>(null);
   const polishRequest = useRef(0);
   const polishedGoal = useRef('');

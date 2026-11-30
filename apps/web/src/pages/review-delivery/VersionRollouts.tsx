@@ -1,3 +1,4 @@
+import { createRequestId } from '../../lib/request-id';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { VersionRollout } from '@persim/shared';
 import type { ProjectVersionItem } from '../../lib/api';
@@ -72,10 +73,9 @@ export function VersionRollouts({
     };
     const signature = JSON.stringify(body);
     if (signature !== attempt.current.payload) {
-      const words = crypto.getRandomValues(new Uint32Array(4));
       attempt.current = {
         payload: signature,
-        id: Array.from(words, (word) => word.toString(16).padStart(8, '0')).join('')
+        id: createRequestId()
       };
     }
     setBusy(true);

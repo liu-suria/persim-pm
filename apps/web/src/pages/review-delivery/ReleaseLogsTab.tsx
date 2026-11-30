@@ -1,3 +1,4 @@
+import { createRequestId } from '../../lib/request-id';
 import { ROLE_LABELS } from '../project-settings/shared';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -169,7 +170,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
         const noticeMemberIds = notifyMode === 'all' ? [] : notifyMode === 'selected' && notifyMemberIds.length ? notifyMemberIds : undefined;
         const signature = JSON.stringify([projectId, value.title, value.content, [...logReqIds].sort(), noticeMemberIds?.slice().sort()]);
         if (publication.current?.signature !== signature) {
-          const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+          const id = createRequestId();
           publication.current = { id, signature, publishedAt };
         }
         const attempt = publication.current;

@@ -1,3 +1,4 @@
+import { createRequestId } from '../../lib/request-id';
 import { useEffect, useRef, useState } from 'react';
 import type {
   EndpointItem,
@@ -83,9 +84,7 @@ export function RequirementDocumentImport({
         setSections(result.sections);
         setSelected(result.sections.map((section) => section.index));
       } else {
-        requestId.current ??= Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
-          n.toString(16).padStart(8, '0'),
-        ).join('');
+        requestId.current ??= createRequestId();
         const result = await requestJson<RequirementDocumentResult>(url, {
           method: 'POST',
           body: JSON.stringify({ ...body, selectedSections: selected, requestId: requestId.current }),

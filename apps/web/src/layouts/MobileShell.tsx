@@ -29,42 +29,22 @@ import {
   Tag,
   X,
 } from 'lucide-react';
-import type { ProjectSummary } from '@persim/shared';
+import { WorkbenchNotificationList } from './WorkbenchNotificationList';
 import { PersonalPushModal } from '../components/PersonalPushModal';
-import type { AuthUser, NotificationItem } from '../lib/api';
+import type { WorkbenchShellProps } from './workbench-shell-props';
 import {
   CENTRAL_ROUTE_LABELS,
   PROJECT_ROUTE_LABELS,
-  type AppLocation,
-  type CentralRoute,
-  type ProjectRoute, pageMotionKey } from '../types/nav';
-
-interface MobileShellProps {
-  location: AppLocation;
-  projects: ProjectSummary[];
-  activeProject: ProjectSummary | null;
-  user: AuthUser | null;
-  notifications?: NotificationItem[];
-  unreadCount?: number;
-  onRefreshNotifications?: () => void;
-  onMarkAllNotificationsRead?: () => void;
-  onSelectNotification?: (item: NotificationItem) => void;
-  onLogout: () => Promise<void>;
-  onNavigateCentral: (route: CentralRoute) => void;
-  onNavigateProject: (projectId: string, route: ProjectRoute) => void;
-  onOpenSearch: () => void;
-  onOpenConnectAgent?: () => void;
-  onOpenNewProject: () => void;
-  onNotify?: (msg: string, tone?: 'ok' | 'err') => void;
-  children: ReactNode;
-}
+  pageMotionKey } from '../types/nav';
 
 export function MobileShell({
   location,
   projects,
   activeProject,
   user,
-  notifications = [],
+  notifications,
+  notificationStatus,
+  markingAllRead,
   unreadCount = 0,
   onRefreshNotifications,
   onMarkAllNotificationsRead,
@@ -77,7 +57,7 @@ export function MobileShell({
   onOpenNewProject,
   children,
   onNotify,
-}: MobileShellProps) {
+}: WorkbenchShellProps) {
   const [sheetMode, setSheetMode] = useState<'none' | 'switcher' | 'menu' | 'notifications'>('none');
   const [pushModalOpen, setPushModalOpen] = useState(false);
   const [switcherQuery, setSwitcherQuery] = useState('');
@@ -90,17 +70,11 @@ export function MobileShell({
       ? CENTRAL_ROUTE_LABELS[location.route]
       : PROJECT_ROUTE_LABELS[location.route];
 
-  const isMenuActive =
-    sheetMode === 'menu' ||
-    (location.scope === 'central' && (location.route === 'system' || location.route === 'standards')) ||
-    (location.scope === 'project' &&
-      (location.route === 'versions' ||
-        location.route === 'endpoints' ||
-        location.route === 'flows' ||
-        location.route === 'page-graph' ||
-        location.route === 'delivery' ||
-        location.route === 'engineering' ||
-        location.route === 'settings'));
+  // Every route without its own bottom tab belongs to the menu.
+  const hasDedicatedTab = location.scope === 'central'
+    ? ['home', 'projects', 'skills'].includes(location.route)
+    : ['overview', 'requirements', 'work-orders'].includes(location.route);
+  const isMenuActive = sheetMode === 'menu' || (sheetMode === 'none' && !hasDedicatedTab);
 
   const handleLogoutClick = async () => {
     if (loggingOut) return;
@@ -296,14 +270,20 @@ export function MobileShell({
                     : '更多功能与导航'}
               </div>
               <div className="flex items-center gap-2">
+                {sheetMode === 'notifications' && (
+                  <button type="button" className="text-xs text-brand" onClick={() => { setSheetMode('none'); setPushModalOpen(true); }}>
+                    消息推送设置
+                  </button>
+                )}
                 {sheetMode === 'notifications' && unreadCount > 0 && onMarkAllNotificationsRead && (
                   <button
                     type="button"
-                    onClick={() => onMarkAllNotificationsRead()}
+                    disabled={markingAllRead}
+                      onClick={() => onMarkAllNotificationsRead()}
                     className="inline-flex items-center gap-1 text-xs font-medium text-brand"
                   >
                     <CheckCheck className="w-3.5 h-3.5" />
-                    <span>全部已读</span>
+                    <span>{markingAllRead ? '正在标记…' : '全部已读'}</span>
                   </button>
                 )}
                 <button aria-label="关闭" title="关闭"
@@ -319,57 +299,19 @@ export function MobileShell({
             <div className="overflow-y-auto px-4 py-3 space-y-4">
               {sheetMode === 'notifications' && (
                 <div className="space-y-2">
-                  {notifications.length === 0 ? (
-                    <div className="py-10 text-center text-xs text-stone-400">
-                      暂无站内通知。项目动态会显示在这里。
-                      <button type="button" className="ml-2 text-brand-ink underline" onClick={() => { setSheetMode('none'); setPushModalOpen(true); }}>消息推送设置</button>
-                    </div>
-                  ) : (
-                    notifications.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setSheetMode('none');
-                          onSelectNotification?.(item);
-                        }}
-                        className={`w-full text-left rounded-xl border p-3 transition flex items-start gap-2.5 ${
-                          item.isRead
-                            ? 'border-line/70 bg-white opacity-75'
-                            : 'border-brand-border bg-brand-soft/50'
-                        }`}
-                      >
-                        <span
-                          className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
-                            item.isRead ? 'bg-stone-300' : 'bg-brand'
-                          }`}
-                        />
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="text-xs font-semibold text-stone-900">{item.isRead ? '已读' : '未读'} · {item.title}</div>
-                          {item.body && (
-                            <div className="text-[11px] text-stone-500 line-clamp-2 leading-relaxed">
-                              {item.body}
-                            </div>
-                          )}
-                          <div className="text-[10px] text-stone-400">
-                            {new Date(item.createdAt).toLocaleString('zh-CN', {
-                              month: '2-digit',
-                              day: '2-digit',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </div>
-                        </div>
-                      </button>
-                    ))
-                  )}
+                  <WorkbenchNotificationList
+                    items={notifications}
+                    status={notificationStatus}
+                    onRefresh={onRefreshNotifications}
+                    onSelect={item => { setSheetMode('none'); onSelectNotification?.(item); }}
+                  />
                 </div>
               )}
 
               {sheetMode === 'menu' && (
                 <>
                   {/* Quick Primary Actions (creating a project is a central action, not a project one) */}
-                  {location.scope === 'central' && (
+                  {location.scope === 'central' && onOpenNewProject && (
                   <div className="grid grid-cols-1 gap-2.5">
                     <button
                       type="button"
@@ -563,8 +505,8 @@ export function MobileShell({
                     {location.scope === 'central' && <Check className="w-4 h-4 text-brand" />}
                   </button>
 
-                  <SheetRow icon={<Plus className="w-4 h-4" />} label="新建项目" active={false}
-                    onClick={() => { setSheetMode('none'); onOpenNewProject(); }} />
+                  {onOpenNewProject && <SheetRow icon={<Plus className="w-4 h-4" />} label="新建项目" active={false}
+                    onClick={() => { setSheetMode('none'); onOpenNewProject(); }} />}
                   <div className="space-y-1.5 pt-1">
                     {filteredProjects.length === 0 ? (
                       <div className="py-4 text-center text-xs text-stone-400">未找到匹配项目</div>

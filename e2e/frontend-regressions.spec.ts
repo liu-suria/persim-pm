@@ -11,7 +11,7 @@ import type { ComponentProps } from 'react';
 const project = '/?project=persim-demo&tab=';
 const noop = () => {};
 
-test('C03 account creation sends the selected scope in the first write', async ({ page }) => {
+test('C03 account creation sends the selected scope once and reconciles an incomplete receipt', async ({ page }) => {
   await page.route('**/api/workbench-users', route => route.fulfill({ json: { users: [] } }));
   await page.goto('/?tab=system');
   await page.getByRole('button', { name: '工作台账号' }).click();
@@ -27,6 +27,10 @@ test('C03 account creation sends the selected scope in the first write', async (
   const body = (await request).postDataJSON();
   expect(body.projectScopeMode).toBe('selected');
   expect(body.projectIds).toHaveLength(1);
+  await expect(page.getByText(/服务端未返回本次操作的账号信息/)).toBeVisible();
+  await expect(form.getByLabel('用户名')).toHaveValue('scope_test');
+  await page.getByRole('button', { name: '重新读取账号列表' }).click();
+  await expect(form.getByRole('button', { name: '创建账号' })).toBeEnabled();
 });
 
 test('C04 a failed authorization refresh never opens the cached PRD', async ({ page }) => {

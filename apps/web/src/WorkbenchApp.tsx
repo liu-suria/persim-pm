@@ -1,5 +1,5 @@
 import { browserSiteSettings } from './lib/review-links';
-import { markInboxRead, type Inbox } from './lib/inbox';
+import { useWorkbenchInbox } from './hooks/useWorkbenchInbox';
 import { ProjectReadonly, WorkbenchAccess } from './components/workbench-access';
 import { toast } from './components/ui/feedback';
 import { createPortal } from 'react-dom';
@@ -10,6 +10,7 @@ import type { ProjectSummary, SiteMode } from '@persim/shared';
 import { ProjectPickerDialog } from './components/ProjectPickerDialog';
 import {
   api,
+  ApiError,
   type AuthUser,
   type NotificationItem,
   type SearchMilestoneHit,
@@ -115,15 +116,14 @@ export function WorkbenchApp({
   const suppressNextPopStateRef = useRef(false);
   const navSeqRef = useRef(0);
 
-  const [inbox, setInbox] = useState<Inbox<NotificationItem>>({ items: [], unreadCount: 0 });
-  const { items: notifications, unreadCount } = inbox;
-
   const [searchOpen, setSearchOpen] = useState(false);
   const [connectAgentOpen, setConnectAgentOpen] = useState(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('connect') === 'device';
   });
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const mayCreateProject = !user || user.role === 'admin' || (user.role === 'pm' && user.projectScopeMode === 'all');
+  const openNewProject = mayCreateProject ? () => setNewProjectOpen(true) : undefined;
   const [pickProjectForWorkOrder, setPickProjectForWorkOrder] = useState(false);
 
   const closeConnectAgent = useCallback(() => {
@@ -147,44 +147,27 @@ export function WorkbenchApp({
   }, []);
 
   const [projectsError, setProjectsError] = useState('');
+  const projectGeneration = useRef(0);
   const refreshProjects = useCallback(async () => {
+    const generation = ++projectGeneration.current;
     setLoadingProjects(true);
     try {
       const list = await api.listProjects();
+      if (generation !== projectGeneration.current) return;
       setProjects(list);
       setProjectsError('');
     } catch (err) {
+      if (generation !== projectGeneration.current) return;
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) setProjects([]);
       setProjectsError(err instanceof Error ? err.message : '项目读取失败');
     } finally {
-      setLoadingProjects(false);
+      if (generation === projectGeneration.current) setLoadingProjects(false);
     }
   }, []);
 
-  const notificationGeneration = useRef(0);
-  const refreshNotifications = useCallback(async () => {
-    try {
-      const request = ++notificationGeneration.current;
-      const res = await api.listNotifications({ limit: 30 });
-      if (request !== notificationGeneration.current) return;
-      setInbox(res);
-    } catch {
-      // ignore if offline
-    }
-  }, []);
-
-  // Mounted ONLY after AuthGate confirms authentication (or authRequired === false)
-  useEffect(() => {
-    void refreshProjects();
-    void refreshNotifications();
-  }, [refreshProjects, refreshNotifications]);
-
-  // Periodic light refresh of unread notifications
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      void refreshNotifications();
-    }, 45000);
-    return () => window.clearInterval(timer);
-  }, [refreshNotifications]);
+  const { items: notifications, unreadCount, notificationStatus, markingAllRead,
+    refreshNotifications, markRead, markAllRead } = useWorkbenchInbox(notify);
+  useEffect(() => { void refreshProjects(); }, [refreshProjects]);
 
   // Global Cmd+K / Ctrl+K shortcut
   useEffect(() => {
@@ -294,20 +277,6 @@ export function WorkbenchApp({
   } | null>(null);
 
   const readOnArrival = useRef<{ location: AppLocation; id: string } | null>(null);
-  const reading = useRef(new Set<string>());
-  const markRead = useCallback(async (id: string) => {
-    if (reading.current.has(id)) return;
-    reading.current.add(id);
-    try {
-      await api.markNotificationRead(id);
-      notificationGeneration.current++;
-      setInbox(prev => markInboxRead(prev, id));
-    } catch (err) {
-      notify(err instanceof Error ? err.message : '标记已读失败，请重试', 'error');
-    } finally {
-      reading.current.delete(id);
-    }
-  }, [notify]);
   useEffect(() => {
     const pending = readOnArrival.current;
     if (!pending) return;
@@ -352,16 +321,6 @@ export function WorkbenchApp({
     [safeSetLocation]
   );
 
-  const handleMarkAllNotificationsRead = useCallback(async () => {
-    try {
-      await api.markAllNotificationsRead();
-      notificationGeneration.current++;
-      setInbox(prev => ({ items: prev.items.map(n => ({ ...n, isRead: true })), unreadCount: 0 }));
-    } catch (err) {
-      notify(err instanceof Error ? err.message : '标记已读失败', 'error');
-    }
-  }, [notify]);
-
   const handleSelectNotification = useCallback(
     async (item: NotificationItem) => {
       if (item.projectId) {
@@ -396,11 +355,12 @@ export function WorkbenchApp({
 
   const handleProjectCreated = useCallback(
     (project: ProjectSummary) => {
-      setProjects((prev) => [project, ...prev]);
+      setProjects(prev => [project, ...prev.filter(p => p.id !== project.id)]);
+      void refreshProjects();
       navigateProject(project.id, 'overview');
       notify(`已创建项目「${project.name}」`, 'success');
     },
-    [navigateProject, notify]
+    [navigateProject, notify, refreshProjects]
   );
 
   const handleProjectUpdated = useCallback((updated: ProjectSummary) => {
@@ -533,7 +493,7 @@ export function WorkbenchApp({
               onOpenProjectRequirements={(projectId) => navigateProject(projectId, 'requirements')}
               onOpenProjectRoute={(projectId, route) => navigateProject(projectId, route)}
               onNavigateTodo={handleNavigateTodo}
-              onOpenNewProject={() => setNewProjectOpen(true)}
+              onOpenNewProject={openNewProject}
               onViewAllProjects={() => navigateCentral('projects')}
             />
           );
@@ -543,7 +503,7 @@ export function WorkbenchApp({
               loading={loadingProjects}
               projects={projects}
               onOpenProject={(projectId) => navigateProject(projectId, 'overview')}
-              onOpenNewProject={() => setNewProjectOpen(true)}
+              onOpenNewProject={openNewProject}
               onProjectUpdated={handleProjectUpdated}
               onProjectRestored={handleProjectRestored}
               onNotify={notify}
@@ -774,16 +734,18 @@ export function WorkbenchApp({
         activeProject={activeProject}
         user={user}
         notifications={notifications}
+        notificationStatus={notificationStatus}
+        markingAllRead={markingAllRead}
         unreadCount={unreadCount}
-        onRefreshNotifications={() => void refreshNotifications()}
-        onMarkAllNotificationsRead={() => void handleMarkAllNotificationsRead()}
+        onRefreshNotifications={refreshNotifications}
+        onMarkAllNotificationsRead={markAllRead}
         onSelectNotification={(item) => void handleSelectNotification(item)}
         onLogout={safeLogout}
         onNavigateCentral={navigateCentral}
         onNavigateProject={(pid, route) => navigateProject(pid, route)}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenConnectAgent={() => setConnectAgentOpen(true)}
-        onOpenNewProject={() => setNewProjectOpen(true)}
+        onOpenNewProject={openNewProject}
         onNotify={(text, tone) => notify(text, tone === 'err' ? 'error' : 'success')}
       >
         <div className="contents" ref={attachPage} />
@@ -805,14 +767,12 @@ export function WorkbenchApp({
       <CommandPalette
         open={searchOpen}
         actions={[
-          ...(!user || user.role === 'admin' || (user.role === 'pm' && user.projectScopeMode === 'all')
-            ? [{title:'新建项目',run:() => setNewProjectOpen(true)}] : []),
+          ...(openNewProject ? [{title:'新建项目',run:openNewProject}] : []),
           {title:'打开产品方法库',run:() => navigateCentral('skills')},
           {title:'打开系统与站点设置',run:() => navigateCentral('system')},
           {title:'连接 Agent（MCP）',run:() => setConnectAgentOpen(true)}
         ]}
         onSelectRule={id => void safeSetLocation({scope:'central',route:'skills',target:{kind:'rule',id}})}
-        projects={projects}
         onClose={() => setSearchOpen(false)}
         onSelectProject={(projectId) => navigateProject(projectId, 'overview')}
         onSelectRequirement={(projectId, requirementId) =>

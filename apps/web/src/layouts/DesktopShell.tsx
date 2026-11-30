@@ -1,7 +1,7 @@
 import { filterSwitcherProjects } from './project-switcher';
 import { brandBadgeStyle } from '../lib/brand';
 import { livePreviewHref, reviewSiteHref } from '../lib/review-links';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/app-version';
 import { PersonalPushModal } from '../components/PersonalPushModal';
 import {
@@ -32,35 +32,14 @@ import {
   Sparkles,
   Tag,
 } from 'lucide-react';
-import type { ProjectSummary } from '@persim/shared';
-import type { AuthUser, NotificationItem } from '../lib/api';
+import { WorkbenchNotificationList } from './WorkbenchNotificationList';
+import type { WorkbenchShellProps } from './workbench-shell-props';
 import {
   CENTRAL_ROUTE_LABELS,
   PROJECT_ROUTE_LABELS,
-  type AppLocation,
   type CentralRoute,
   type ProjectRoute, pageMotionKey } from '../types/nav';
 
-
-interface DesktopShellProps {
-  location: AppLocation;
-  projects: ProjectSummary[];
-  activeProject: ProjectSummary | null;
-  user: AuthUser | null;
-  notifications?: NotificationItem[];
-  unreadCount?: number;
-  onRefreshNotifications?: () => void;
-  onMarkAllNotificationsRead?: () => void;
-  onSelectNotification?: (item: NotificationItem) => void;
-  onLogout: () => Promise<void>;
-  onNavigateCentral: (route: CentralRoute) => void;
-  onNavigateProject: (projectId: string, route: ProjectRoute) => void;
-  onOpenSearch: () => void;
-  onOpenConnectAgent?: () => void;
-  onOpenNewProject: () => void;
-  onNotify?: (msg: string, tone?: 'ok' | 'err') => void;
-  children: ReactNode;
-}
 
 const SIDEBAR_STORAGE_KEY = 'suria_pm_v2_sidebar_collapsed';
 
@@ -69,7 +48,9 @@ export function DesktopShell({
   projects,
   activeProject,
   user,
-  notifications = [],
+  notifications,
+  notificationStatus,
+  markingAllRead,
   unreadCount = 0,
   onRefreshNotifications,
   onMarkAllNotificationsRead,
@@ -82,7 +63,7 @@ export function DesktopShell({
   onOpenNewProject,
   onNotify,
   children,
-}: DesktopShellProps) {
+}: WorkbenchShellProps) {
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
@@ -330,7 +311,7 @@ export function DesktopShell({
                 )}
               </div>
 
-              <div className="mt-2 pt-2 border-t border-line/70">
+              {onOpenNewProject && <div className="mt-2 pt-2 border-t border-line/70">
                 <button
                   type="button"
                   onClick={() => {
@@ -342,7 +323,7 @@ export function DesktopShell({
                   <Plus className="w-3.5 h-3.5" />
                   <span>新建项目</span>
                 </button>
-              </div>
+              </div>}
             </div>
           )}
         </div>
@@ -619,61 +600,24 @@ export function DesktopShell({
                       {unreadCount > 0 && onMarkAllNotificationsRead && (
                         <button
                           type="button"
-                          onClick={() => onMarkAllNotificationsRead()}
+                          disabled={markingAllRead}
+                      onClick={() => onMarkAllNotificationsRead()}
                           className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:text-brand-ink transition"
                         >
                           <CheckCheck className="w-3.5 h-3.5" />
-                          <span>全部已读</span>
+                          <span>{markingAllRead ? '正在标记…' : '全部已读'}</span>
                         </button>
                       )}
                     </div>
                   </div>
 
                   <div className="max-h-[360px] overflow-y-auto divide-y divide-line/60">
-                    {notifications.length === 0 ? (
-                      <div className="py-10 text-center text-xs text-stone-400">
-                        暂无通知记录。项目动态会显示在这里。
-                      <button type="button" className="ml-2 text-brand-ink underline" onClick={() => { setNotifOpen(false); setPushModalOpen(true); }}>消息推送设置</button>
-                      </div>
-                    ) : (
-                      notifications.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            setNotifOpen(false);
-                            onSelectNotification?.(item);
-                          }}
-                          className={`w-full text-left px-3.5 py-2.5 hover:bg-canvas transition flex items-start gap-2.5 ${
-                            item.isRead ? 'opacity-70' : 'bg-brand-soft/30'
-                          }`}
-                        >
-                          <span
-                            className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
-                              item.isRead ? 'bg-stone-300' : 'bg-brand'
-                            }`}
-                          />
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="text-xs font-semibold text-stone-900 line-clamp-1">
-                              {item.isRead ? '已读' : '未读'} · {item.title}
-                            </div>
-                            {item.body && (
-                              <div className="text-[11px] text-stone-500 line-clamp-2 leading-relaxed">
-                                {item.body}
-                              </div>
-                            )}
-                            <div className="text-[10px] text-stone-400">
-                              {new Date(item.createdAt).toLocaleString('zh-CN', {
-                                month: '2-digit',
-                                day: '2-digit',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </div>
-                          </div>
-                        </button>
-                      ))
-                    )}
+                    <WorkbenchNotificationList
+                      items={notifications}
+                      status={notificationStatus}
+                      onRefresh={onRefreshNotifications}
+                      onSelect={item => { setNotifOpen(false); onSelectNotification?.(item); }}
+                    />
                   </div>
                 </div>
               )}

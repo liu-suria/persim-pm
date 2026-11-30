@@ -94,6 +94,12 @@ export function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status);
     CREATE INDEX IF NOT EXISTS idx_projects_updated_at ON projects(updated_at DESC);
 
+    -- An old request must never recreate a permanently deleted project.
+    CREATE TABLE IF NOT EXISTS project_create_requests (
+      actor_id TEXT NOT NULL, request_id TEXT NOT NULL, intent_hash TEXT NOT NULL,
+      project_id TEXT UNIQUE REFERENCES projects(id) ON DELETE SET NULL,
+      PRIMARY KEY (actor_id,request_id));
+
     -- 4. endpoints
     CREATE TABLE IF NOT EXISTS endpoints (
       id TEXT PRIMARY KEY,

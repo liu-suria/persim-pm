@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { createRequestId } from '../lib/request-id';
+import { useRef, useState } from 'react';
 import { FolderPlus, X } from 'lucide-react';
 import type { ProjectSummary } from '@persim/shared';
-import { api } from '../lib/api';
+import { confirmMessage } from './ui/feedback';
+import { api, ApiError } from '../lib/api';
 import { Button } from './ui/Button';
 
 interface NewProjectModalProps {
@@ -20,18 +22,32 @@ export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalPro
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const sending = useRef(false);
+  const [uncertain, setUncertain] = useState(false);
+  const [requestId] = useState(createRequestId);
+  const hasInput = Boolean(name || company || summary || brandColor !== PRESET_COLORS[0]);
+  const dismiss = async () => {
+    if (sending.current) return;
+    if (hasInput && !await confirmMessage(uncertain
+      ? '关闭后可以在项目列表核对创建结果。现在关闭吗？'
+      : '放弃刚才填写的项目资料？', { confirmLabel: '关闭', cancelLabel: '继续填写' })) return;
+    if (!sending.current) onClose();
+  };
   if (!open) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (sending.current) return;
     if (!name.trim()) {
       setError('请输入项目名称');
       return;
     }
+    sending.current = true;
     setBusy(true);
     setError(null);
     try {
       const project = await api.createProject({
+        requestId,
         name: name.trim(),
         company: company.trim() || '自有产品',
         summary: summary.trim(),
@@ -43,15 +59,18 @@ export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalPro
       onCreated(project);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '创建项目失败');
+      const unknown = !(err instanceof ApiError) || err.status >= 500;
+      setUncertain(unknown);
+      setError(unknown ? '还未收到创建结果。可以核对本次提交，系统会找回已创建的项目。' : err.message);
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/45" onClick={onClose} />
+    <div data-no-dirty-guard className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-stone-900/45" onClick={() => void dismiss()} />
       <form
         onSubmit={handleSubmit}
         className="relative w-full max-w-md rounded-2xl border border-stone-200 bg-white shadow-2xl overflow-hidden"
@@ -61,10 +80,10 @@ export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalPro
             <FolderPlus className="w-4 h-4 text-brand" />
             <h2 className="text-sm font-semibold text-stone-900">新建产品项目</h2>
           </div>
-          <Button variant="ghost" size="xs" icon={X} iconOnly aria-label="关闭" onClick={onClose} />
+          <Button variant="ghost" size="xs" icon={X} iconOnly disabled={busy} aria-label="关闭" onClick={() => void dismiss()} />
         </div>
 
-        <div className="p-5 space-y-4">
+        <fieldset disabled={busy || uncertain} className="p-5 space-y-4">
           {error && (
             <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
               {error}
@@ -128,14 +147,14 @@ export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalPro
               </div>
             </div>
           </div>
-        </div>
+        </fieldset>
 
         <div className="px-5 py-3.5 border-t border-slate-100 bg-canvas/70 flex items-center justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={() => void dismiss()}>
             取消
           </Button>
           <Button variant="primary" loading={busy} type="submit" disabled={busy}>
-            <span>创建项目</span>
+            <span>{uncertain ? '核对此次创建' : '创建项目'}</span>
           </Button>
         </div>
       </form>

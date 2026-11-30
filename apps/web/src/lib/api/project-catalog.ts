@@ -20,6 +20,7 @@ export const projectCatalogApi = {
   },
 
   async createProject(input: {
+    requestId?: string;
     name: string;
     company?: string;
     summary?: string;

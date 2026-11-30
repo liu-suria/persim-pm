@@ -1,3 +1,4 @@
+import { createRequestId } from '../../lib/request-id';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, BookOpen, ExternalLink, GitBranch, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
 import { ApiError } from '../../lib/api-types';
@@ -124,9 +125,7 @@ export function RequirementFlowEditor({
     if (!attempt || attempt.source !== source) {
       attempt = {
         source,
-        id: Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join(
-          '',
-        ),
+        id: createRequestId(),
       };
       attempts.current.set(nodeId, attempt);
     }

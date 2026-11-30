@@ -118,3 +118,24 @@ test('独立服务进程同时创建同名项目时分别获得自己的目录',
       'shared',
     ]);
 });
+
+test('项目创建回执跨重启可找回原项目，永久删除后不能重建', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'persim-project-receipt-'));
+  const options = { dbPath: join(dir, 'db.sqlite'), seedDemo: false, requireAuth: false };
+  let app = await createApp(options);
+  t.after(async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); });
+  const input = { name: '运营回访', requestId: 'ab'.repeat(16) };
+  const post = (payload: typeof input) => app.inject({ method: 'POST', url: '/api/projects', payload });
+  const created = await post(input);
+  assert.equal(created.statusCode, 201);
+  const id = created.json().id;
+  await app.close();
+  app = await createApp(options);
+  const receipt = await post(input);
+  assert.equal(receipt.statusCode, 200);
+  assert.equal(receipt.json().id, id);
+  assert.equal((await post({ ...input, name: '另一项目' })).statusCode, 409);
+  app.db.prepare('DELETE FROM projects WHERE id=?').run(id);
+  assert.equal((await post(input)).statusCode, 410);
+  assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM projects').get()?.n, 0);
+});

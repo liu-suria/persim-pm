@@ -513,6 +513,10 @@ export function PrdReader({
     setReplyDrafts(prev => prev[ann.id]?.trim() === text ? { ...prev, [ann.id]: '' } : prev);
   };
 
+  const documentBody = useMemo(
+    () => markdown ? <MarkdownRenderer content={markdown} brandColor={brandColor} fontSize={fontSize} /> : null,
+    [markdown, brandColor, fontSize],
+  );
   const readingStats = useMemo(() => computeReadingStats(markdown ?? ''), [markdown]);
 
   const minChapterLevel = useMemo(
@@ -971,7 +975,7 @@ export function PrdReader({
                         : '',
                     ].join(' ')}
                   >
-                    <MarkdownRenderer content={markdown} brandColor={brandColor} fontSize={fontSize} />
+                    {documentBody}
                   </article>
 
                   {/* Right-Gutter Positioned Pin Markers */}

@@ -58,6 +58,14 @@ import { projectCatalogApi } from './api/project-catalog';
 import { requirementsPagesApi } from './api/requirements-pages';
 import { draftsMilestonesApi } from './api/drafts-milestones';
 
+function accountWriteReceipt(result: WorkbenchUserResponse, expectedId?: string): WorkbenchUserResponse {
+  const user = result?.user;
+  if (!user?.id || !Array.isArray(user.projectIds) || (expectedId && user.id !== expectedId)) {
+    throw new Error('服务端未返回本次操作的账号信息。');
+  }
+  return result;
+}
+
 export { ApiError } from './api-types';
 export type { DbBackupEntry, DbHealthInfo, DbMaintenanceResult, ProjectStatusConfigs, StatusItemConfig };
 export type {
@@ -538,7 +546,7 @@ export const api = {
     projectScopeMode?: WorkbenchUser['projectScopeMode'];
     projectIds?: string[];
   }): Promise<WorkbenchUserResponse> {
-    return requestJson('/api/workbench-users', { method: 'POST', body: JSON.stringify(input) });
+    return accountWriteReceipt(await requestJson('/api/workbench-users', { method: 'POST', body: JSON.stringify(input) }));
   },
 
   async updateWorkbenchUser(
@@ -553,10 +561,10 @@ export const api = {
       resetTwoFactor?: boolean;
     }
   ): Promise<WorkbenchUserResponse> {
-    return requestJson(`/api/workbench-users/${encodeURIComponent(id)}`, {
+    return accountWriteReceipt(await requestJson(`/api/workbench-users/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
-    });
+    }), id);
   },
 
   // Two-step verification for the signed-in workbench user (v2.7.10)
@@ -581,7 +589,9 @@ export const api = {
   },
 
   async deleteWorkbenchUser(id: string): Promise<{ ok: boolean }> {
-    return requestJson(`/api/workbench-users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const result = await requestJson<{ ok: boolean }>(`/api/workbench-users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (result?.ok !== true) throw new Error('服务端未返回账号删除回执。');
+    return result;
   },
 
   async getProjectStatusUsage(projectId: string): Promise<StatusUsageResponse> {

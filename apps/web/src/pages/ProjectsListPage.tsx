@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { ProjectSummary } from '@persim/shared';
 import { api, type TrashedProjectSummary } from '../lib/api';
+import { useConfigAccess } from '../components/workbench-access';
 import { Button } from '../components/ui/Button';
 import { SegmentedToggle } from '../components/ui/SegmentedToggle';
 
@@ -41,7 +42,7 @@ interface ProjectsListPageProps {
   loading: boolean;
   projects: ProjectSummary[];
   onOpenProject: (projectId: string) => void;
-  onOpenNewProject: () => void;
+  onOpenNewProject?: () => void;
   onProjectUpdated?: (project: ProjectSummary) => void;
   onProjectRestored?: (project: ProjectSummary) => void;
   onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -64,6 +65,7 @@ export function ProjectsListPage({
   onProjectRestored,
   onNotify,
 }: ProjectsListPageProps) {
+  const { config: mayManage } = useConfigAccess();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'archived' | 'trash'>('all');
   const [viewMode, setViewMode] = useState<ProjectsViewMode>(readStoredViewMode);
@@ -212,7 +214,7 @@ export function ProjectsListPage({
         title="全部项目"
         badge={<CountBadge>{projects.length}</CountBadge>}
         description={`每个项目都是独立的产品工作区${trashedProjects.length > 0 ? ` · 回收站 ${trashedProjects.length} 个` : ''}`}
-        actions={
+        actions={onOpenNewProject &&
           <Button variant="primary" icon={FolderPlus} onClick={onOpenNewProject}>
             <span>新建项目</span>
           </Button>
@@ -289,7 +291,7 @@ export function ProjectsListPage({
         <div className="space-y-3">
           <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-2.5 flex items-center gap-2 text-xs text-amber-800">
             <Trash2 className="w-3.5 h-3.5 shrink-0 text-amber-600" />
-            <span>回收站中的项目已停止对外评审访问，你可以随时恢复项目或彻底删除释放数据。</span>
+            <span>回收站中的项目已停止对外评审访问。{mayManage && '可以恢复项目，或彻底删除以释放数据。'}</span>
           </div>
 
           {trashError && <ReadError message={trashError} retry={loadTrash} />}
@@ -343,7 +345,7 @@ export function ProjectsListPage({
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-end gap-2 pt-1">
+                    {mayManage && <div className="flex items-center justify-end gap-2 pt-1">
                       <Button
                         variant="success"
                         icon={RotateCcw}
@@ -365,7 +367,7 @@ export function ProjectsListPage({
                       >
                         <span>彻底删除</span>
                       </Button>
-                    </div>
+                    </div>}
                   </div>
                 );
               })}
@@ -486,7 +488,7 @@ export function ProjectsListPage({
                               <span>打开项目</span>
                               <ArrowRight className="w-3 h-3" />
                             </Button>
-                            <div className="relative">
+                            {mayManage && <div className="relative">
                               <Button
                                 size="xs"
                                 icon={p.status === 'archived' ? ArchiveRestore : Archive}
@@ -495,7 +497,7 @@ export function ProjectsListPage({
                                 disabled={togglingId === p.id}
                                 onClick={() => void handleToggleArchive(p)}
                               />
-                            </div>
+                            </div>}
                           </div>
                         </td>
                       </tr>
@@ -537,7 +539,7 @@ export function ProjectsListPage({
                       <div className="text-xs text-stone-500 truncate">{p.company || '独立项目'}</div>
                     </div>
                   </div>
-                  <div
+                  {mayManage && <div
                     className="relative shrink-0"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -549,7 +551,7 @@ export function ProjectsListPage({
                       disabled={togglingId === p.id}
                       onClick={() => void handleToggleArchive(p)}
                     />
-                  </div>
+                  </div>}
                 </div>
 
                 <p className="text-xs text-stone-600 line-clamp-2 min-h-[32px] leading-relaxed">

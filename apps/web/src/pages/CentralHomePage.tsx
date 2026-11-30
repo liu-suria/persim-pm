@@ -25,7 +25,7 @@ interface CentralHomePageProps {
   onOpenProjectRequirements: (projectId: string) => void;
   onOpenProjectRoute?: (projectId: string, route: ProjectRoute) => void;
   onNavigateTodo?: (item: TodoInboxItem) => void;
-  onOpenNewProject: () => void;
+  onOpenNewProject?: () => void;
   onViewAllProjects: () => void;
 }
 
@@ -77,12 +77,12 @@ export function CentralHomePage({
               {projects.length} 个项目 · {totalRequirements} 条需求 · {totalPages} 个原型页
             </p>
           </div>
-          <div className="grid grid-cols-1 gap-2.5">
+          {onOpenNewProject && <div className="grid grid-cols-1 gap-2.5">
             <Button variant="primary" size="md" onClick={onOpenNewProject}>
               <FolderPlus className="w-4 h-4" />
               <span>新建项目</span>
             </Button>
-          </div>
+          </div>}
         </section>
 
         {/* Horizontal Snap-Scroll Project Card Rail */}
@@ -106,14 +106,14 @@ export function CentralHomePage({
             <div className="h-32 rounded-2xl bg-white border border-line animate-pulse" />
           ) : projects.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line bg-white p-6 text-center space-y-2">
-              <div className="text-xs font-medium text-stone-600">还没有创建任何产品项目</div>
-              <button
+              <div className="text-xs font-medium text-stone-600">{onOpenNewProject ? '还没有创建任何产品项目' : '暂无可访问的项目，请联系工作台管理员分配项目。'}</div>
+              {onOpenNewProject && <button
                 type="button"
                 onClick={onOpenNewProject}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-brand"
               >
                 <FolderPlus className="w-3.5 h-3.5" /> 立即新建第一个项目
-              </button>
+              </button>}
             </div>
           ) : (
             <div className="ui-fade flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 pb-1">
@@ -168,9 +168,9 @@ export function CentralHomePage({
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <Button onClick={onViewAllProjects}>查看全部项目</Button>
-            <Button variant="primary" icon={FolderPlus} onClick={onOpenNewProject}>
+            {onOpenNewProject && <Button variant="primary" icon={FolderPlus} onClick={onOpenNewProject}>
               <span>新建项目</span>
-            </Button>
+            </Button>}
           </div>
         </div>
 
@@ -249,10 +249,10 @@ export function CentralHomePage({
           ) : projects.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center space-y-3">
               <div className="text-sm font-semibold text-stone-700">暂无项目空间</div>
-              <p className="text-xs text-stone-500">创建一个项目，开始用需求完整度体检和草稿自动留档</p>
-              <Button icon={FolderPlus} onClick={onOpenNewProject}>
+              <p className="text-xs text-stone-500">{onOpenNewProject ? '创建一个项目，开始用需求完整度体检和草稿自动留档' : '请联系工作台管理员分配项目。'}</p>
+              {onOpenNewProject && <Button icon={FolderPlus} onClick={onOpenNewProject}>
                 <span>新建第一个项目</span>
-              </Button>
+              </Button>}
             </div>
           ) : (
             <div className="ui-fade grid grid-cols-1 md:grid-cols-2 gap-4">

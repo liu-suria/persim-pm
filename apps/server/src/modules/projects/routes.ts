@@ -14,7 +14,7 @@ import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-sessi
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { EndpointDeviceFrame, EndpointItem, ProjectSummary } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
-import { createId, nowIso, slugify } from '../../utils/ids.js';
+import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { isWorkbenchHost, normalizeHostname } from '../isolation/host-guard.js';
 
@@ -240,6 +240,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   app.post<{
     Body: {
       name?: string;
+      requestId?: string;
       slug?: string;
       company?: string;
       summary?: string;
@@ -258,14 +259,15 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
 
     const timeZone = body.timeZone === undefined ? DEFAULT_PROJECT_TIME_ZONE : canonicalTimeZone(body.timeZone);
     if (!timeZone) return reply.code(400).send({ error: '请输入有效的 IANA 时区名称' });
-    const id = createId('prj');
-    if (typeof body.publicDomain === 'string' && body.publicDomain.trim()) {
-      if (isWorkbenchHost(app.db, body.publicDomain.trim())) {
-        return reply.code(400).send({ error: '评审站域名不能使用工作台自己的域名' });
-      }
-      const owner = reviewDomainOwner(app.db, body.publicDomain.trim(), null);
-      if (owner) return reply.code(409).send({ error: `域名已被项目「${owner.name}」使用，请换一个域名` });
+    const key = body.requestId;
+    if (key !== undefined && (typeof key !== 'string' || !/^[a-f0-9]{32}$/.test(key))) {
+      return reply.code(400).send({ error: '项目创建标识无效' });
     }
+    const actor = request.workbenchUser?.id ?? 'local';
+    const fingerprint = key && sha256(JSON.stringify([name, body.slug, body.company, body.summary, body.brandColor,
+      body.logoUrl, body.publicDomain, timeZone, body.requirementCodePrefix]));
+    let id = createId('prj');
+    let replayed = false;
     const baseSlug = body.slug ? slugify(body.slug) : slugify(name);
     const ts = nowIso();
     const reqCodePrefix = String(body.requirementCodePrefix ?? '')
@@ -277,8 +279,22 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     let rollbackDirectories: (() => void) | undefined;
     try {
       runTransaction(app.db, () => {
-        if (body.publicDomain && reviewDomainOwner(app.db, body.publicDomain, null)) {
-          throw Object.assign(new Error('该评审站域名已被另一个项目使用'), { statusCode: 409 });
+        if (key) {
+          const prior = app.db.prepare(`SELECT r.intent_hash, r.project_id, p.deleted_at FROM project_create_requests r
+            LEFT JOIN projects p ON p.id=r.project_id WHERE r.actor_id=? AND r.request_id=?`).get(actor, key);
+          if (prior) {
+            if (!prior.project_id || prior.deleted_at) throw Object.assign(new Error('此次创建的项目已经移除，请查看项目列表'), { statusCode: 410 });
+            if (prior.intent_hash !== fingerprint) throw Object.assign(new Error('此次提交已创建项目，请在项目列表中查看'), { statusCode: 409 });
+            id = String(prior.project_id);
+            replayed = true;
+            return;
+          }
+        }
+        if (typeof body.publicDomain === 'string' && body.publicDomain.trim()) {
+          const host = body.publicDomain.trim();
+          if (isWorkbenchHost(app.db, host)) throw Object.assign(new Error('评审站域名不能使用工作台自己的域名'), { statusCode: 400 });
+          const domainOwner = reviewDomainOwner(app.db, host, null);
+          if (domainOwner) throw Object.assign(new Error(`域名已被项目「${domainOwner.name}」使用，请换一个域名`), { statusCode: 409 });
         }
         const reserved = app.db.prepare(`SELECT 1 FROM projects WHERE slug=?
           UNION ALL SELECT 1 FROM manual_cleanup_items
@@ -313,6 +329,10 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
             ts,
             ts
           );
+        if (key && fingerprint) {
+          app.db.prepare('INSERT INTO project_create_requests (actor_id,request_id,intent_hash,project_id) VALUES (?,?,?,?)')
+            .run(actor, key, fingerprint, id);
+        }
       });
     } catch (error) {
       rollbackDirectories?.();
@@ -322,7 +342,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     const row = app.db
       .prepare(`${PROJECT_SUMMARY_SELECT} WHERE p.id = ?`)
       .get(id) as unknown as ProjectRow;
-    return reply.code(201).send(mapRow(row) satisfies ProjectResponse);
+    return reply.code(replayed ? 200 : 201).send(mapRow(row) satisfies ProjectResponse);
   });
 
   app.get<{ Params: { id: string } }>('/api/projects/:id', async (request, reply) => {

@@ -1,3 +1,4 @@
+import { createRequestId } from '../../lib/request-id';
 import type { api } from '../../lib/api';
 
 export type PublishInput = Parameters<typeof api.createReviewSnapshotAsync>[1];
@@ -91,9 +92,7 @@ export async function findPublication(
             return;
           }
           if (!options.input) return;
-          const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
-            n.toString(16).padStart(2, '0'),
-          ).join('');
+          const requestId = createRequestId();
           const input = { ...options.input, requestId };
           store.add({ scope, openScope: scope, requestId, input, createdAt: Date.now() });
           result = { receipt: { input }, created: true };

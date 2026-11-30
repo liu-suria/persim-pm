@@ -1,3 +1,5 @@
+export type NotificationReadStatus = 'loading' | 'ready' | 'failed';
+
 export interface Inbox<T> {
   items: T[];
   unreadCount: number;
