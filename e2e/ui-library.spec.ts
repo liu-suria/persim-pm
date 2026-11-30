@@ -82,3 +82,22 @@ test('previews an industry template and preserves HTML when its source drawer cl
   await page.getByRole('button', { name: '展开骨架源码 HTML/CSS' }).click();
   await expect(source).toHaveValue(/行业样式校验/);
 });
+
+test('a deep-linked library tab stays in view when the header narrows without scrolling the page', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?project=persim-demo&tab=settings&section=ui-library');
+  const tab = page.getByRole('tab', { name: '界面模板库', exact: true });
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  const inStrip = () => tab.evaluate(el => {
+    const item = el.getBoundingClientRect();
+    const strip = el.parentElement!.getBoundingClientRect();
+    return item.left >= strip.left - 1 && item.right <= strip.right + 1;
+  });
+  expect(await inStrip()).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(inStrip).toBe(true);
+  await page.reload();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(inStrip).toBe(true);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});

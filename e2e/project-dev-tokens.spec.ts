@@ -314,3 +314,14 @@ test('an account-free legacy workbench still delivers a locally issued receipt',
   await issue(page, '本地交接');
   await expect(page.getByRole('button', { name: '复制令牌', exact: true })).toBeVisible();
 });
+
+test('mobile settings deep links reveal the current section without scrolling the page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [section, label] of [['dev', '仓库与开发接入'], ['notifications', '通知规则']]) {
+    await page.goto('/?project=persim-demo&tab=settings&section=' + section);
+    const active = page.getByRole('button', { name: label, exact: true });
+    await expect(active).toHaveAttribute('aria-current', 'page');
+    await expect(active).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  }
+});

@@ -1,5 +1,5 @@
 import { navigateChoices } from './choice-navigation';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useSlidingIndicator } from './motion';
 import { isValidElement, type ComponentType, type ReactNode } from 'react';
 
@@ -102,6 +102,28 @@ export interface PageTabItem<T extends string> {
   count?: number | string;
 }
 
+function useActiveStrip<T extends HTMLElement>(active: string) {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    const strip = ref.current;
+    const selected = strip?.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="page"]');
+    if (!strip || !selected) return;
+    const revealSelection = () => {
+      if (!strip.clientWidth || strip.scrollWidth <= strip.clientWidth) return;
+      const bounds = strip.getBoundingClientRect();
+      const item = selected.getBoundingClientRect();
+      if (item.left < bounds.left) strip.scrollLeft += Math.floor(item.left - bounds.left);
+      else if (item.right > bounds.right) strip.scrollLeft += Math.ceil(item.right - bounds.right);
+    };
+    revealSelection();
+    const resize = new ResizeObserver(revealSelection);
+    resize.observe(strip);
+    strip.querySelectorAll('button').forEach(button => resize.observe(button));
+    return () => resize.disconnect();
+  }, [active]);
+  return ref;
+}
+
 export function PageTabs<T extends string>({
   tabs,
   active,
@@ -112,7 +134,7 @@ export function PageTabs<T extends string>({
   onChange: (id: T) => void;
 }) {
   // v2.13.2: one underline glides to the active tab instead of each tab swapping its own border.
-  const listRef = useRef<HTMLDivElement>(null);
+  const listRef = useActiveStrip<HTMLDivElement>(active);
   const indicator = useSlidingIndicator(listRef, active);
   return (
     <div className="border-b border-line">
@@ -177,9 +199,10 @@ export function SectionNav<T extends string>({
   active: T;
   onChange: (id: T) => void;
 }) {
+  const mobileNav = useActiveStrip<HTMLElement>(active);
   return (
     <>
-      <nav className="lg:hidden w-full min-w-0 max-w-full overflow-x-auto no-scrollbar">
+      <nav ref={mobileNav} className="lg:hidden w-full min-w-0 max-w-full overflow-x-auto no-scrollbar">
         <div className="flex gap-1 px-1 min-w-max">
           {groups.flatMap(g => g.items).map(item => {
             const isActive = item.id === active;
