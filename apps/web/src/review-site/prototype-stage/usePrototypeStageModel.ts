@@ -9,7 +9,7 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
-import { normalizePageEntries } from '../HistoryVersionCompareModal';
+import { normalizePageEntries } from '../page-entry-alignment';
 import { parseSpecSections } from '../MobilePageSpecPanel';
 import type { StoryboardItem } from '../MobileStoryboardView';
 import { isMobileEndpointKind, useReviewStatusConfig } from '../statusConfig';

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { resolvePageEntryCodes } from '@persim/shared';
 import { CornerDownLeft, FileText, GitBranch, Layers, Search, Tag, X } from 'lucide-react';
-import { normalizePageEntries } from './HistoryVersionCompareModal';
+import { normalizePageEntries } from './page-entry-alignment';
 import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementFlow, ReviewVersion } from './types';
 
 interface QuickJumpItem {

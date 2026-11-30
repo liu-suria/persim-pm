@@ -24,7 +24,9 @@ export {
   RequirementFormModal,
   STATUS_META,
 } from './RequirementFormModal';
-export { CreatePageModal, EditPageModal, PageLineageModal } from './EditPageModal';
+export { CreatePageModal } from './CreatePageModal';
+export { EditPageModal } from './EditPageModal';
+export { PageLineageModal } from './PageLineageModal';
 
 type MilestoneWithContent = MilestoneItem & { content?: string };
 

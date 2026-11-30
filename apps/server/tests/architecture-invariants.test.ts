@@ -38,14 +38,11 @@ const LEGACY_OVER_900_LOC = new Set([
   'apps/web/src/pages/PageGraphPage.tsx',
   'apps/web/src/pages/SkillsLibraryPage.tsx',
   'apps/web/src/pages/project-settings/DictionariesTab.tsx',
-  'apps/web/src/pages/project-settings/SpecsTab.tsx',
   'apps/web/src/pages/project-settings/StatusConfigTab.tsx',
-  'apps/web/src/pages/requirements-workspace/EditPageModal.tsx',
   'apps/web/src/pages/requirements-workspace/RequirementFormModal.tsx',
   'apps/web/src/pages/work-orders/CreateWorkOrderModal.tsx',
   'apps/web/src/pages/work-orders/WorkOrderDetailView.tsx',
   'apps/web/src/review-site/AnnotationDrawer.tsx',
-  'apps/web/src/review-site/HistoryVersionCompareModal.tsx',
   'apps/web/src/review-site/PrdReader.tsx',
   'apps/web/src/review-site/ReviewSidebar.tsx'
 ]);

@@ -13,7 +13,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { IsolatedPrototypeFrame } from '../components/IsolatedPrototypeFrame';
-import { normalizePageEntries } from './HistoryVersionCompareModal';
+import { normalizePageEntries } from './page-entry-alignment';
 import { useReviewStatusConfig } from './statusConfig';
 import type { ReviewPage, ReviewPageLink } from './types';
 
