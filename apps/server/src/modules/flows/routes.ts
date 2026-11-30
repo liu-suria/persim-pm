@@ -16,6 +16,7 @@ import { normalizeCanonicalKey } from '../page-graph/service.js';
 import { resolveReviewActor } from '../review/auth.js';
 import {
   type FlowNodeInput,
+  listProjectFlowBlueprints,
   listProjectFlows,
   replaceFlowNodes
 } from './service.js';
@@ -33,6 +34,257 @@ function resolveRequirement(db: FastifyInstance['db'], projectId: string, reqId:
 }
 
 export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
+  // ── Project-level Main Flow Blueprints (v1.2.3) ────────────────────────────
+  app.get<{
+    Params: { id: string };
+    Querystring: { endpointId?: string };
+  }>('/api/projects/:id/project-flows', async (request, reply) => {
+    const project = resolveProject(app.db, request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const actor = resolveReviewActor(app.db, request, project.id);
+    const projectFlows = listProjectFlowBlueprints(app.db, project.id, {
+      endpointId: request.query.endpointId,
+      allowedRequirementIds: actor.allowedRequirementIds
+    });
+    return { projectFlows };
+  });
+
+  app.post<{
+    Params: { id: string };
+    Body: {
+      title?: string;
+      code?: string;
+      description?: string;
+      endpointId?: string | null;
+      sortOrder?: number;
+    };
+  }>('/api/projects/:id/project-flows', async (request, reply) => {
+    const project = resolveProject(app.db, request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const body = request.body ?? {};
+    const title = String(body.title ?? '').trim();
+    if (!title) return reply.code(400).send({ error: '主流程标题不能为空' });
+
+    const ts = nowIso();
+    const pfId = createId('pfl');
+    const endpointId = body.endpointId ?? null;
+    const maxSort = app.db
+      .prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM project_flows WHERE project_id = ?')
+      .get(project.id) as { m: number };
+    const sortOrder = Number.isFinite(body.sortOrder) ? Number(body.sortOrder) : Number(maxSort.m) + 1;
+
+    let code = String(body.code ?? '').trim().toUpperCase();
+    if (!code) {
+      const ep = endpointId
+        ? (app.db.prepare('SELECT code_prefix FROM endpoints WHERE id = ? AND project_id = ?').get(endpointId, project.id) as
+            | { code_prefix: string | null }
+            | undefined)
+        : undefined;
+      const prefix = ep?.code_prefix ? `F-${ep.code_prefix.toUpperCase()}` : 'F';
+      const cnt = app.db
+        .prepare("SELECT COUNT(*) AS c FROM project_flows WHERE project_id = ? AND COALESCE(endpoint_id, '') = ?")
+        .get(project.id, endpointId ?? '') as { c: number };
+      code = `${prefix}-${String(Number(cnt.c) + 1).padStart(2, '0')}`;
+    }
+
+    runTransaction(app.db, () => {
+      app.db
+        .prepare(
+          `INSERT INTO project_flows
+             (id, project_id, endpoint_id, code, title, description, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(pfId, project.id, endpointId, code, title, String(body.description ?? '').trim(), sortOrder, ts, ts);
+
+      logAudit(app.db, {
+        projectId: project.id,
+        actor: workbenchActor(request),
+        action: 'project_flow.created',
+        entityType: 'project_flow',
+        entityId: pfId,
+        payload: { code, title, endpointId }
+      });
+    });
+
+    const [created] = listProjectFlowBlueprints(app.db, project.id).filter(f => f.id === pfId);
+    return reply.code(201).send({ projectFlow: created });
+  });
+
+  app.put<{
+    Params: { id: string; pfId: string };
+    Body: {
+      title?: string;
+      code?: string;
+      description?: string;
+      endpointId?: string | null;
+      sortOrder?: number;
+    };
+  }>('/api/projects/:id/project-flows/:pfId', async (request, reply) => {
+    const project = resolveProject(app.db, request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const existing = app.db
+      .prepare('SELECT id, code, title, description, endpoint_id, sort_order FROM project_flows WHERE id = ? AND project_id = ?')
+      .get(request.params.pfId, project.id) as
+      | { id: string; code: string; title: string; description: string; endpoint_id: string | null; sort_order: number }
+      | undefined;
+    if (!existing) return reply.code(404).send({ error: 'Project flow not found' });
+
+    const body = request.body ?? {};
+    const title = body.title !== undefined ? String(body.title).trim() : existing.title;
+    if (!title) return reply.code(400).send({ error: '主流程标题不能为空' });
+    const code = body.code !== undefined ? String(body.code).trim().toUpperCase() : existing.code;
+    const description = body.description !== undefined ? String(body.description).trim() : existing.description;
+    const endpointId = body.endpointId !== undefined ? body.endpointId : existing.endpoint_id;
+    const sortOrder = body.sortOrder !== undefined ? Number(body.sortOrder) : existing.sort_order;
+    const ts = nowIso();
+
+    runTransaction(app.db, () => {
+      app.db
+        .prepare(
+          `UPDATE project_flows
+           SET code = ?, title = ?, description = ?, endpoint_id = ?, sort_order = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .run(code, title, description, endpointId, sortOrder, ts, existing.id);
+
+      logAudit(app.db, {
+        projectId: project.id,
+        actor: workbenchActor(request),
+        action: 'project_flow.updated',
+        entityType: 'project_flow',
+        entityId: existing.id,
+        payload: { code, title }
+      });
+    });
+
+    const [updated] = listProjectFlowBlueprints(app.db, project.id).filter(f => f.id === existing.id);
+    return { projectFlow: updated };
+  });
+
+  app.delete<{
+    Params: { id: string; pfId: string };
+  }>('/api/projects/:id/project-flows/:pfId', async (request, reply) => {
+    const project = resolveProject(app.db, request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const existing = app.db
+      .prepare('SELECT id, code, title FROM project_flows WHERE id = ? AND project_id = ?')
+      .get(request.params.pfId, project.id) as { id: string; code: string; title: string } | undefined;
+    if (!existing) return reply.code(404).send({ error: 'Project flow not found' });
+
+    runTransaction(app.db, () => {
+      app.db.prepare('DELETE FROM project_flows WHERE id = ?').run(existing.id);
+      logAudit(app.db, {
+        projectId: project.id,
+        actor: workbenchActor(request),
+        action: 'project_flow.deleted',
+        entityType: 'project_flow',
+        entityId: existing.id,
+        payload: { code: existing.code, title: existing.title }
+      });
+    });
+    return { ok: true, id: existing.id };
+  });
+
+  // Bind a project-level main flow to a requirement (auto-inherits latest bound requirement's nodes as 'reused')
+  app.post<{
+    Params: { id: string; reqId: string };
+    Body: { projectFlowId?: string; inheritLatest?: boolean };
+  }>('/api/projects/:id/requirements/:reqId/flows/bind', async (request, reply) => {
+    const project = resolveProject(app.db, request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const req = resolveRequirement(app.db, project.id, request.params.reqId);
+    if (!req) return reply.code(404).send({ error: 'Requirement not found' });
+
+    const pfId = String(request.body?.projectFlowId ?? '').trim();
+    if (!pfId) return reply.code(400).send({ error: '请选择要绑定的项目主流程' });
+    const pf = app.db
+      .prepare('SELECT id, code, title, description, endpoint_id FROM project_flows WHERE id = ? AND project_id = ?')
+      .get(pfId, project.id) as
+      | { id: string; code: string; title: string; description: string; endpoint_id: string | null }
+      | undefined;
+    if (!pf) return reply.code(404).send({ error: '项目主流程不存在' });
+
+    const dup = app.db
+      .prepare('SELECT id FROM requirement_flows WHERE requirement_id = ? AND project_flow_id = ?')
+      .get(req.id, pf.id) as { id: string } | undefined;
+    if (dup) {
+      return reply.code(409).send({ error: `当前需求已绑定主流程「${pf.title}」` });
+    }
+
+    const inheritLatest = request.body?.inheritLatest !== false;
+    let inheritedNodes: FlowNodeInput[] = [];
+    if (inheritLatest) {
+      const latestBound = app.db
+        .prepare(
+          `SELECT rf.id FROM requirement_flows rf
+           JOIN requirements r ON r.id = rf.requirement_id AND r.deleted_at IS NULL
+           WHERE rf.project_id = ? AND rf.project_flow_id = ? AND rf.requirement_id != ?
+           ORDER BY rf.updated_at DESC, rf.created_at DESC LIMIT 1`
+        )
+        .get(project.id, pf.id, req.id) as { id: string } | undefined;
+      if (latestBound) {
+        const [source] = listProjectFlows(app.db, project.id).filter(f => f.id === latestBound.id);
+        if (source) {
+          inheritedNodes = source.nodes.map((n, idx) => ({
+            pageId: n.pageId,
+            nodeRole: 'reused',
+            triggerLabel: n.triggerLabel,
+            sortOrder: idx,
+            branches: n.branches.map((b, bIdx) => ({
+              pageId: b.pageId,
+              nodeRole: 'reused',
+              triggerLabel: b.triggerLabel,
+              sortOrder: bIdx
+            }))
+          }));
+        }
+      }
+    }
+
+    const ts = nowIso();
+    const flowId = createId('flw');
+    const maxSort = app.db
+      .prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM requirement_flows WHERE requirement_id = ?')
+      .get(req.id) as { m: number };
+
+    runTransaction(app.db, () => {
+      app.db
+        .prepare(
+          `INSERT INTO requirement_flows
+             (id, project_id, requirement_id, project_flow_id, endpoint_id, title, description, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          flowId,
+          project.id,
+          req.id,
+          pf.id,
+          pf.endpoint_id,
+          pf.title,
+          pf.description,
+          Number(maxSort.m) + 1,
+          ts,
+          ts
+        );
+      if (inheritedNodes.length > 0) {
+        replaceFlowNodes(app.db, project.id, flowId, inheritedNodes);
+      }
+      logAudit(app.db, {
+        projectId: project.id,
+        actor: workbenchActor(request),
+        action: 'requirement_flow.bound',
+        entityType: 'requirement_flow',
+        entityId: flowId,
+        payload: { requirementId: req.id, projectFlowId: pf.id, inheritedCount: inheritedNodes.length }
+      });
+    });
+
+    const [created] = listProjectFlows(app.db, project.id, { requirementId: req.id }).filter(
+      f => f.id === flowId
+    );
+    return reply.code(201).send({ flow: created, inheritedCount: inheritedNodes.length });
+  });
+
   // List all flows in a project (supports review-site guest/member visibility scope)
   app.get<{
     Params: { id: string };

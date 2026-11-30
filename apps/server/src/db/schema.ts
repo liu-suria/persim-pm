@@ -1060,11 +1060,25 @@ export function initSchema(db: DatabaseSync): void {
       expires_at TEXT NOT NULL
     );
 
-    -- 38. Requirement-level mobile/miniprogram main flow storyboards (v1.2.2)
+    -- 38. Project-level main flow blueprints & requirement bindings (v1.2.2 / v1.2.3)
+    CREATE TABLE IF NOT EXISTS project_flows (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      endpoint_id TEXT REFERENCES endpoints(id) ON DELETE SET NULL,
+      code TEXT NOT NULL DEFAULT '',
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_project_flows_proj ON project_flows(project_id, endpoint_id, sort_order);
+
     CREATE TABLE IF NOT EXISTS requirement_flows (
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
+      project_flow_id TEXT REFERENCES project_flows(id) ON DELETE SET NULL,
       endpoint_id TEXT REFERENCES endpoints(id) ON DELETE SET NULL,
       title TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
@@ -1073,6 +1087,7 @@ export function initSchema(db: DatabaseSync): void {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_req_flows_req ON requirement_flows(project_id, requirement_id, endpoint_id, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_req_flows_pf ON requirement_flows(project_flow_id);
 
     CREATE TABLE IF NOT EXISTS requirement_flow_nodes (
       id TEXT PRIMARY KEY,

@@ -184,6 +184,7 @@ export function DesktopShell({
     { route: 'versions', label: PROJECT_ROUTE_LABELS.versions, group: '规划与创作', icon: Tag },
     { route: 'endpoints', label: PROJECT_ROUTE_LABELS.endpoints, group: '规划与创作', icon: Layers },
     { route: 'requirements', label: PROJECT_ROUTE_LABELS.requirements, group: '规划与创作', icon: FileText },
+    { route: 'flows', label: PROJECT_ROUTE_LABELS.flows, group: '规划与创作', icon: GitBranch },
     { route: 'page-graph', label: PROJECT_ROUTE_LABELS['page-graph'], group: '规划与创作', icon: Network },
     {
       route: 'work-orders',

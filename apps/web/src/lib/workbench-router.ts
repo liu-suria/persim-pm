@@ -9,6 +9,7 @@ export const VALID_PROJECT_ROUTES: ProjectRoute[] = [
   'versions',
   'endpoints',
   'requirements',
+  'flows',
   'page-graph',
   'work-orders',
   'engineering',
@@ -46,6 +47,8 @@ export function normalizeProjectRoute(
       return { route: 'endpoints', subTab: ENDPOINT_SECTIONS.has(section) ? section : undefined };
     case 'requirements':
       return { route: 'requirements' };
+    case 'flows':
+      return { route: 'flows' };
     case 'page-graph':
       return { route: 'page-graph' };
     case 'work-orders':

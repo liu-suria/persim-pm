@@ -55,6 +55,9 @@ const RequirementsWorkspacePage = lazy(() =>
 const PageGraphPage = lazy(() =>
   import('./pages/PageGraphPage').then((m) => ({ default: m.PageGraphPage }))
 );
+const ProjectFlowsPage = lazy(() =>
+  import('./pages/ProjectFlowsPage').then((m) => ({ default: m.ProjectFlowsPage }))
+);
 const SkillsLibraryPage = lazy(() =>
   import('./pages/SkillsLibraryPage').then((m) => ({ default: m.SkillsLibraryPage }))
 );
@@ -767,6 +770,14 @@ function WorkbenchApp({
             onOpenPublish={() => navigateProject(activeProject.id, 'delivery', undefined, undefined, 'snapshots')}
             onNotify={notify}
             onProjectStatsChanged={() => void refreshProjects()}
+          />
+        );
+      case 'flows':
+        return (
+          <ProjectFlowsPage
+            project={activeProject}
+            onNotify={notify}
+            onOpenRequirement={(reqId) => navigateProject(activeProject.id, 'requirements', reqId)}
           />
         );
       case 'page-graph':

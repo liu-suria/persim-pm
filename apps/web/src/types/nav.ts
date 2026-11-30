@@ -6,6 +6,7 @@ export type ProjectRoute =
   | 'versions'
   | 'endpoints'
   | 'requirements'
+  | 'flows'
   | 'page-graph'
   | 'work-orders'
   | 'engineering'
@@ -47,6 +48,7 @@ export const PROJECT_ROUTE_LABELS: Record<ProjectRoute, string> = {
   versions: '版本与规划',
   endpoints: '产品端与视觉',
   requirements: '需求与原型',
+  flows: '主流程库',
   'page-graph': '页面关系网',
   'work-orders': '协作工单',
   engineering: '研发协同',

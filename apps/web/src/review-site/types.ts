@@ -392,6 +392,8 @@ export interface ReviewRequirementFlow {
   requirementId: string;
   requirementCode: string;
   requirementTitle: string;
+  projectFlowId?: string | null;
+  projectFlowCode?: string;
   endpointId: string | null;
   endpointName: string;
   title: string;

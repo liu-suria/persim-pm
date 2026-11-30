@@ -41,12 +41,37 @@ export interface FlowNodeView {
   branches: FlowNodeView[];
 }
 
+export interface ProjectFlowBindingSummary {
+  requirementFlowId: string;
+  requirementId: string;
+  requirementCode: string;
+  requirementTitle: string;
+  nodeCount: number;
+  updatedAt: string;
+}
+
+export interface ProjectFlowView {
+  id: string;
+  projectId: string;
+  endpointId: string | null;
+  endpointName: string;
+  code: string;
+  title: string;
+  description: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  bindings: ProjectFlowBindingSummary[];
+}
+
 export interface RequirementFlowView {
   id: string;
   projectId: string;
   requirementId: string;
   requirementCode: string;
   requirementTitle: string;
+  projectFlowId: string | null;
+  projectFlowCode: string;
   endpointId: string | null;
   endpointName: string;
   title: string;
@@ -99,12 +124,14 @@ export function listProjectFlows(
 
   const flowRows = db
     .prepare(
-      `SELECT f.id, f.project_id, f.requirement_id, f.endpoint_id, f.title, f.description,
+      `SELECT f.id, f.project_id, f.requirement_id, f.project_flow_id, f.endpoint_id, f.title, f.description,
               f.sort_order, f.created_at, f.updated_at,
               r.code AS req_code, r.title AS req_title,
+              COALESCE(pf.code, '') AS project_flow_code,
               COALESCE(e.name, '') AS endpoint_name
        FROM requirement_flows f
        JOIN requirements r ON r.id = f.requirement_id
+       LEFT JOIN project_flows pf ON pf.id = f.project_flow_id
        LEFT JOIN endpoints e ON e.id = f.endpoint_id
        WHERE ${where.join(' AND ')}
        ORDER BY f.sort_order ASC, f.created_at ASC`
@@ -113,6 +140,7 @@ export function listProjectFlows(
     id: string;
     project_id: string;
     requirement_id: string;
+    project_flow_id: string | null;
     endpoint_id: string | null;
     title: string;
     description: string;
@@ -121,6 +149,7 @@ export function listProjectFlows(
     updated_at: string;
     req_code: string;
     req_title: string;
+    project_flow_code: string;
     endpoint_name: string;
   }>;
 
@@ -302,6 +331,8 @@ export function listProjectFlows(
     requirementId: f.requirement_id,
     requirementCode: f.req_code,
     requirementTitle: f.req_title,
+    projectFlowId: f.project_flow_id ?? null,
+    projectFlowCode: f.project_flow_code ?? '',
     endpointId: f.endpoint_id,
     endpointName: f.endpoint_name,
     title: f.title,
@@ -310,6 +341,97 @@ export function listProjectFlows(
     createdAt: f.created_at,
     updatedAt: f.updated_at,
     nodes: nodesByFlow.get(f.id) ?? []
+  }));
+}
+
+export function listProjectFlowBlueprints(
+  db: DatabaseSync,
+  projectId: string,
+  options?: {
+    endpointId?: string;
+    allowedRequirementIds?: ReadonlySet<string> | null;
+  }
+): ProjectFlowView[] {
+  const where: string[] = ['pf.project_id = ?'];
+  const params: string[] = [projectId];
+  if (options?.endpointId) {
+    where.push('pf.endpoint_id = ?');
+    params.push(options.endpointId);
+  }
+  const rows = db
+    .prepare(
+      `SELECT pf.id, pf.project_id, pf.endpoint_id, pf.code, pf.title, pf.description,
+              pf.sort_order, pf.created_at, pf.updated_at,
+              COALESCE(e.name, '') AS endpoint_name
+       FROM project_flows pf
+       LEFT JOIN endpoints e ON e.id = pf.endpoint_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY pf.sort_order ASC, pf.created_at ASC`
+    )
+    .all(...params) as Array<{
+    id: string;
+    project_id: string;
+    endpoint_id: string | null;
+    code: string;
+    title: string;
+    description: string;
+    sort_order: number;
+    created_at: string;
+    updated_at: string;
+    endpoint_name: string;
+  }>;
+
+  if (rows.length === 0) return [];
+
+  const bindingRows = db
+    .prepare(
+      `SELECT rf.id AS req_flow_id, rf.project_flow_id, rf.requirement_id, rf.updated_at,
+              r.code AS req_code, r.title AS req_title,
+              (SELECT COUNT(*) FROM requirement_flow_nodes n WHERE n.flow_id = rf.id) AS node_count
+       FROM requirement_flows rf
+       JOIN requirements r ON r.id = rf.requirement_id AND r.deleted_at IS NULL
+       WHERE rf.project_id = ? AND rf.project_flow_id IS NOT NULL
+       ORDER BY r.code ASC, rf.created_at ASC`
+    )
+    .all(projectId) as Array<{
+    req_flow_id: string;
+    project_flow_id: string;
+    requirement_id: string;
+    updated_at: string;
+    req_code: string;
+    req_title: string;
+    node_count: number;
+  }>;
+
+  const bindingsByPf = new Map<string, ProjectFlowBindingSummary[]>();
+  for (const b of bindingRows) {
+    if (options?.allowedRequirementIds && !options.allowedRequirementIds.has(b.requirement_id)) {
+      continue;
+    }
+    const list = bindingsByPf.get(b.project_flow_id) ?? [];
+    list.push({
+      requirementFlowId: b.req_flow_id,
+      requirementId: b.requirement_id,
+      requirementCode: b.req_code,
+      requirementTitle: b.req_title,
+      nodeCount: Number(b.node_count || 0),
+      updatedAt: b.updated_at
+    });
+    bindingsByPf.set(b.project_flow_id, list);
+  }
+
+  return rows.map(r => ({
+    id: r.id,
+    projectId: r.project_id,
+    endpointId: r.endpoint_id,
+    endpointName: r.endpoint_name,
+    code: r.code,
+    title: r.title,
+    description: r.description,
+    sortOrder: Number(r.sort_order || 0),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    bindings: bindingsByPf.get(r.id) ?? []
   }));
 }
 

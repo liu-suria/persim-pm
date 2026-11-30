@@ -259,7 +259,8 @@ export function FlowStoryboardCanvas({
                     : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
                 }`}
               >
-                流程 {i + 1} · {f.title}
+                {f.projectFlowCode ? `${f.projectFlowCode} · ` : `流程 ${i + 1} · `}
+                {f.title}
                 <span className={`ml-1 text-[10px] ${active ? 'text-slate-300' : 'text-slate-400'}`}>
                   ({f.nodes.length})
                 </span>
@@ -277,6 +278,11 @@ export function FlowStoryboardCanvas({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
+              {activeFlow.projectFlowCode && (
+                <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                  {activeFlow.projectFlowCode}
+                </span>
+              )}
               <h2 className="truncate text-[13.5px] font-bold text-slate-900">{activeFlow.title}</h2>
               <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                 {activeFlow.nodes.length} 主步骤 · {counts.total} 屏

@@ -1707,6 +1707,31 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         CREATE INDEX IF NOT EXISTS idx_req_flow_nodes_page ON requirement_flow_nodes(page_id);
       `);
     }
+  },
+  {
+    version: '202612_v1_2_3_project_flows',
+    apply(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS project_flows (
+          id TEXT PRIMARY KEY,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          endpoint_id TEXT REFERENCES endpoints(id) ON DELETE SET NULL,
+          code TEXT NOT NULL DEFAULT '',
+          title TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_project_flows_proj ON project_flows(project_id, endpoint_id, sort_order);
+      `);
+      if (!hasColumn(db, 'requirement_flows', 'project_flow_id')) {
+        db.exec(
+          'ALTER TABLE requirement_flows ADD COLUMN project_flow_id TEXT REFERENCES project_flows(id) ON DELETE SET NULL'
+        );
+      }
+      db.exec('CREATE INDEX IF NOT EXISTS idx_req_flows_pf ON requirement_flows(project_flow_id)');
+    }
   }
 ];
 

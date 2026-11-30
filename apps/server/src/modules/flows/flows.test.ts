@@ -207,6 +207,47 @@ describe('v1.2.2 project isolation, blob CAS deduplication & requirement flows',
       assert.equal(req1Flows[0].nodes[0].page.versionNum, 1);
       assert.equal(req1Flows[0].nodes[0].latestVersion.versionNum, 3);
       assert.equal(req1Flows[0].nodes[0].latestVersion.requirementCode, 'REQ-002');
+
+      // 10. v1.2.3: Project-level main flow blueprint + multi-requirement bind & auto-inheritance
+      const pfRes = await app.inject({
+        method: 'POST',
+        url: `/api/projects/${proj.id}/project-flows`,
+        payload: { endpointId: ep.id, title: '家庭维修 · 评价服务' }
+      });
+      assert.equal(pfRes.statusCode, 201);
+      const pf = pfRes.json().projectFlow;
+      assert.equal(pf.code, 'F-C-01');
+
+      // Bind to REQ-001 and populate 1 node
+      const bind1Res = await app.inject({
+        method: 'POST',
+        url: `/api/projects/${proj.id}/requirements/${req1.id}/flows/bind`,
+        payload: { projectFlowId: pf.id }
+      });
+      assert.equal(bind1Res.statusCode, 201);
+      const boundFlow1 = bind1Res.json().flow;
+      await app.inject({
+        method: 'PUT',
+        url: `/api/projects/${proj.id}/requirements/${req1.id}/flows/${boundFlow1.id}`,
+        payload: { nodes: [{ pageId: pHomeV1.id, nodeRole: 'new' }] }
+      });
+
+      // Bind SAME project flow to REQ-002 -> auto-inherits REQ-001's node as 'reused'
+      const bind2Res = await app.inject({
+        method: 'POST',
+        url: `/api/projects/${proj.id}/requirements/${req2.id}/flows/bind`,
+        payload: { projectFlowId: pf.id, inheritLatest: true }
+      });
+      assert.equal(bind2Res.statusCode, 201);
+      assert.equal(bind2Res.json().inheritedCount, 1);
+      assert.equal(bind2Res.json().flow.nodes[0].nodeRole, 'reused');
+      assert.equal(bind2Res.json().flow.projectFlowCode, 'F-C-01');
+
+      // Project flow blueprint now lists both REQ-001 and REQ-002 in its bindings timeline
+      const pfList = (
+        await app.inject({ method: 'GET', url: `/api/projects/${proj.id}/project-flows` })
+      ).json().projectFlows;
+      assert.equal(pfList[0].bindings.length, 2);
     } finally {
       await app.close();
     }

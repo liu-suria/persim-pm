@@ -81,6 +81,9 @@ export function RequirementFlowsTab({
   onRefreshPages,
 }: RequirementFlowsTabProps) {
   const [flows, setFlows] = useState<ReviewRequirementFlow[]>([]);
+  const [projectBlueprints, setProjectBlueprints] = useState<
+    Array<{ id: string; code: string; title: string; endpointName: string }>
+  >([]);
   const [allProjectFlows, setAllProjectFlows] = useState<ReviewRequirementFlow[]>([]);
   const [projectPages, setProjectPages] = useState<ProjectPageOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -92,26 +95,31 @@ export function RequirementFlowsTab({
   const [saving, setSaving] = useState(false);
   const [upgradingNodeId, setUpgradingNodeId] = useState<string | null>(null);
 
-  // Create / Clone quick state
+  // Create / Bind / Clone quick state
   const [newFlowTitle, setNewFlowTitle] = useState('');
   const [newFlowEndpointId, setNewFlowEndpointId] = useState<string>(endpoints[0]?.id ?? '');
+  const [bindProjectFlowId, setBindProjectFlowId] = useState<string>('');
   const [cloneSourceFlowId, setCloneSourceFlowId] = useState<string>('');
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [reqFlowsRes, projFlowsRes, pagesRes] = await Promise.all([
+      const [reqFlowsRes, projFlowsRes, blueprintsRes, pagesRes] = await Promise.all([
         jsonReq<{ flows: ReviewRequirementFlow[] }>(
           `/api/projects/${encodeURIComponent(project.id)}/requirements/${encodeURIComponent(requirementId)}/flows`
         ),
         jsonReq<{ flows: ReviewRequirementFlow[] }>(
           `/api/projects/${encodeURIComponent(project.id)}/flows`
         ),
+        jsonReq<{ projectFlows: Array<{ id: string; code: string; title: string; endpointName: string }> }>(
+          `/api/projects/${encodeURIComponent(project.id)}/project-flows`
+        ).catch(() => ({ projectFlows: [] })),
         jsonReq<{ pages?: ProjectPageOption[] } | ProjectPageOption[]>(
           `/api/projects/${encodeURIComponent(project.id)}/pages`
         ).catch(() => []),
       ]);
       setFlows(reqFlowsRes.flows ?? []);
+      setProjectBlueprints(blueprintsRes.projectFlows ?? []);
       setAllProjectFlows(
         (projFlowsRes.flows ?? []).filter(f => f.requirementId !== requirementId)
       );
@@ -170,6 +178,33 @@ export function RequirementFlowsTab({
       );
       setNewFlowTitle('');
       onNotify(`已新建主流程「${title}」`, 'success');
+      await loadAll();
+      if (res.flow?.id) setSelectedFlowId(res.flow.id);
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleBindBlueprint = async () => {
+    if (!bindProjectFlowId) return;
+    setSaving(true);
+    try {
+      const res = await jsonReq<{ flow: ReviewRequirementFlow; inheritedCount?: number }>(
+        `/api/projects/${encodeURIComponent(project.id)}/requirements/${encodeURIComponent(requirementId)}/flows/bind`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ projectFlowId: bindProjectFlowId, inheritLatest: true }),
+        }
+      );
+      setBindProjectFlowId('');
+      onNotify(
+        res.inheritedCount && res.inheritedCount > 0
+          ? `已绑定项目主流程，并自动继承最新 ${res.inheritedCount} 个复用步骤`
+          : '已绑定项目主流程，请在下方添加或编排页面步骤',
+        'success'
+      );
       await loadAll();
       if (res.flow?.id) setSelectedFlowId(res.flow.id);
     } catch (err) {
@@ -319,31 +354,61 @@ export function RequirementFlowsTab({
           </button>
         </div>
 
-        {allProjectFlows.length > 0 && (
-          <div className="flex items-center gap-2">
-            <select
-              value={cloneSourceFlowId}
-              onChange={e => setCloneSourceFlowId(e.target.value)}
-              className="max-w-[220px] rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs text-stone-700"
-            >
-              <option value="">从历史需求继承主流程...</option>
-              {allProjectFlows.map(f => (
-                <option key={f.id} value={f.id}>
-                  [{f.requirementCode}] {f.title} ({f.nodes.length}步)
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={!cloneSourceFlowId || saving}
-              onClick={() => void handleCloneFlow()}
-              className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-40"
-            >
-              <Copy className="h-3.5 w-3.5" />
-              继承复用
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {projectBlueprints.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <select
+                value={bindProjectFlowId}
+                onChange={e => setBindProjectFlowId(e.target.value)}
+                className="max-w-[230px] rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-medium text-indigo-900"
+              >
+                <option value="">绑定项目主流程库...</option>
+                {projectBlueprints
+                  .filter(bp => !flows.some(f => f.projectFlowId === bp.id))
+                  .map(bp => (
+                    <option key={bp.id} value={bp.id}>
+                      {bp.code ? `[${bp.code}] ` : ''}{bp.title}
+                      {bp.endpointName ? ` (${bp.endpointName})` : ''}
+                    </option>
+                  ))}
+              </select>
+              <button
+                type="button"
+                disabled={!bindProjectFlowId || saving}
+                onClick={() => void handleBindBlueprint()}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+              >
+                绑定主流程
+              </button>
+            </div>
+          )}
+
+          {allProjectFlows.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <select
+                value={cloneSourceFlowId}
+                onChange={e => setCloneSourceFlowId(e.target.value)}
+                className="max-w-[200px] rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs text-stone-700"
+              >
+                <option value="">克隆历史需求流程...</option>
+                {allProjectFlows.map(f => (
+                  <option key={f.id} value={f.id}>
+                    [{f.requirementCode}] {f.title} ({f.nodes.length}步)
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={!cloneSourceFlowId || saving}
+                onClick={() => void handleCloneFlow()}
+                className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                克隆
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {flows.length === 0 ? (
