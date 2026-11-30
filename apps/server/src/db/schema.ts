@@ -1087,7 +1087,6 @@ export function initSchema(db: DatabaseSync): void {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_req_flows_req ON requirement_flows(project_id, requirement_id, endpoint_id, sort_order);
-    CREATE INDEX IF NOT EXISTS idx_req_flows_pf ON requirement_flows(project_flow_id);
 
     CREATE TABLE IF NOT EXISTS requirement_flow_nodes (
       id TEXT PRIMARY KEY,
@@ -1112,6 +1111,7 @@ export function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_pages_canonical ON pages(project_id, canonical_key);
     CREATE INDEX IF NOT EXISTS idx_pages_base_code ON pages(endpoint_id, base_code);
     CREATE INDEX IF NOT EXISTS idx_page_links_req ON page_links(project_id, requirement_id);
+    CREATE INDEX IF NOT EXISTS idx_req_flows_pf ON requirement_flows(project_flow_id);
   `);
   // After migrations: table rebuilds drop triggers, so (re)create them last.
   ensurePersimV1Baseline(db);
