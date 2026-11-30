@@ -30,24 +30,29 @@ function targetUrl(projectId: string, kind: Kind, id: string) {
 }
 export function IntakeSources({ projectId, kind, target }: { projectId: string; kind: Kind; target: string }) {
   const [rows, setRows] = useState<Entry[]>([]);
+  const [error, setError] = useState('');
+  const [revision, retry] = useState(0);
   useEffect(() => {
     let live = true;
     setRows([]);
+    setError('');
     requestJson<{ items: Entry[] }>(
       '/api/projects/' + projectId + '/intake?' + new URLSearchParams({ kind, target }),
     )
       .then((r) => {
         if (live) setRows(r.items);
       })
-      .catch(() => {});
+      .catch(e => { if (live) setError(e.message); });
     return () => {
       live = false;
     };
-  }, [projectId, kind, target]);
+  }, [projectId, kind, target, revision]);
   return (
-    rows.length > 0 && (
+    (rows.length > 0 || Boolean(error)) && (
       <section aria-label="来源原话" className="space-y-2 rounded-xl border border-line bg-white p-4 text-sm">
         <h3 className="font-bold">来源原话</h3>
+        {error && <div><p role="alert">{error}</p>
+          <Button size="xs" onClick={() => retry(n => n + 1)}>重新读取来源原话</Button></div>}
         {rows.map((r) => (
           <article key={r.id}>
             <blockquote className="whitespace-pre-wrap">{r.quote}</blockquote>

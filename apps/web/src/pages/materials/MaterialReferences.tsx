@@ -9,12 +9,16 @@ export function MaterialReferences({ projectId, type, id }: { projectId: string 
   const [query, setQuery] = useState(''),
     [search, setSearch] = useState(false),
     [tick, setTick] = useState(0),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [ready, setReady] = useState(false),
+    [searchError, setSearchError] = useState(''),
+    [searchTick, retrySearch] = useState(0);
   const action = useAction();
   const [canManage, setManage] = useState(false);
   useEffect(() => {
     const c = new AbortController();
     setItems([]);
+    setReady(false);
     setManage(false);
     setError('');
     requestJson<{ items: MaterialFinding[]; canManage: boolean }>(
@@ -26,6 +30,7 @@ export function MaterialReferences({ projectId, type, id }: { projectId: string 
       .then((r) => {
         if (!c.signal.aborted) {
           setItems(r.items);
+          setReady(true);
           setManage(r.canManage);
         }
       })
@@ -35,7 +40,8 @@ export function MaterialReferences({ projectId, type, id }: { projectId: string 
     return () => c.abort();
   }, [base, type, id, tick]);
   useEffect(() => {
-    if (!search) return;
+    setSearchError('');
+    if (!search || !canManage) return;
     const c = new AbortController();
     setMatches([]);
     requestJson<{ items: MaterialFinding[] }>(base + '/knowledge?q=' + encodeURIComponent(query), { signal: c.signal })
@@ -43,10 +49,10 @@ export function MaterialReferences({ projectId, type, id }: { projectId: string 
         if (!c.signal.aborted) setMatches(r.items);
       })
       .catch((e) => {
-        if (!c.signal.aborted) setError(e.message);
+        if (!c.signal.aborted) setSearchError(e.message);
       });
     return () => c.abort();
-  }, [base, query, search]);
+  }, [base, query, search, searchTick, canManage]);
   const change = (findingId: string, remove: boolean) =>
     action.run(async () => {
       await write(base + '/references', { target: id, type, findingId, remove });
@@ -74,7 +80,9 @@ export function MaterialReferences({ projectId, type, id }: { projectId: string 
           )}
         </div>
       ))}
-      {!items.length && <p>尚无可见引用。</p>}
+      {ready && !items.length && <p>尚无可见引用。</p>}
+      {!ready && !error && <p role="status">正在读取引用…</p>}
+      {error && <div><p role="alert">{error}</p><button className={buttonClass} onClick={() => setTick(n => n + 1)}>重新读取引用</button></div>}
       {canManage && (
         <button className={buttonClass} onClick={() => setSearch(!search)}>
           {search ? '关闭知识选择' : '引用项目资料'}
@@ -86,6 +94,7 @@ export function MaterialReferences({ projectId, type, id }: { projectId: string 
             查找知识
             <input type="search" className={fieldClass} value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
+          {searchError && <div><p role="alert">{searchError}</p><button className={buttonClass} onClick={() => retrySearch(n => n + 1)}>重新查找知识</button></div>}
           {matches
             .filter((m) => !items.some((i) => i.id === m.id))
             .map((m) => (
@@ -100,7 +109,7 @@ export function MaterialReferences({ projectId, type, id }: { projectId: string 
             ))}
         </div>
       )}
-      {(action.message || error) && <p role="alert">{action.message || error}</p>}
+      {action.message && <p role="alert">{action.message}</p>}
     </section>
   );
 }
