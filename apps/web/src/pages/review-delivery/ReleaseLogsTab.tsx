@@ -5,6 +5,8 @@ import { History, Loader2, Pencil, Plus, RefreshCw, Sparkles, Trash2 } from 'luc
 import type { RequirementItem } from '@persim/shared';
 import { api, type ProjectMemberItem, type ProjectSpecItem } from '../../lib/api';
 import { formatDate, type NotifyFn } from './types';
+import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
+import { ReadError } from '../../components/ui/ReadError';
 import { Button } from '../../components/ui/Button';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 
@@ -15,6 +17,9 @@ interface ReleaseLogsTabProps {
 }
 
 export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLogsTabProps) {
+  const { config } = useConfigAccess();
+  const readonly = useProjectReadonly();
+  const canEdit = config && !readonly;
   const [releaseLogs, setReleaseLogs] = useState<ProjectSpecItem[]>([]);
   const [projectMembers, setProjectMembers] = useState<ProjectMemberItem[]>([]);
   const [notifyMode, setNotifyMode] = useState<'all' | 'selected' | 'none'>('all');
@@ -25,6 +30,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
   const [logTitle, setLogTitle] = useState('');
   const [logContent, setLogContent] = useState('');
   const [logReqIds, setLogReqIds] = useState<string[]>([]);
+  const publication = useRef<{ signature: string; id: string; publishedAt: string } | null>(null);
   const [savingLog, setSavingLog] = useState(false);
   const [aiDrafting, setAiDrafting] = useState(false);
   const [aiAudience, setAiAudience] = useState<'team' | 'business'>('team');
@@ -51,38 +57,53 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
     setAiDrafting(false);
   }, [projectId, editingLogId]);
 
-  type Notice = Parameters<typeof api.sendReleaseNotify>[1];
-  const [failedNotices, setFailedNotices] = useState<Record<string, Notice>>({});
+  const logReadSeq = useRef(0);
   const [retrying, setRetrying] = useState<string | null>(null);
-
-  const sendNotice = async (logId: string, notice: Notice) => {
+  const formSignature = JSON.stringify([editingLogId, logTitle, logContent, logReqIds, notifyMode, notifyMemberIds]);
+  const currentForm = useRef(formSignature);
+  currentForm.current = formSignature;
+  const [membersError, setMembersError] = useState('');
+  const [loadingMembers, setLoadingMembers] = useState(false);
+  const loadMembers = useCallback(async () => {
+    setLoadingMembers(true);
     try {
-      const { notifiedCount } = await api.sendReleaseNotify(projectId, notice);
-      setFailedNotices(prev => {
-        const next = { ...prev };
-        delete next[logId];
-        return next;
-      });
+      const members = await api.listProjectMembers(projectId);
+      const enabled = members.filter(m => m.enabled !== false);
+      setProjectMembers(enabled);
+      setNotifyMemberIds(ids => ids.filter(id => enabled.some(m => m.id === id)));
+      setMembersError('');
+    } catch (err) {
+      setMembersError(err instanceof Error ? err.message : '读取项目成员失败');
+    } finally {
+      setLoadingMembers(false);
+    }
+  }, [projectId]);
+  useEffect(() => {
+    if (canEdit && notifyMode === 'selected') void loadMembers();
+  }, [canEdit, notifyMode, loadMembers]);
+  const [readError, setReadError] = useState('');
+  const sendNotice = async (logId: string, title: string) => {
+    try {
+      const { notifiedCount } = await api.sendReleaseNotify(projectId, { releaseLogId: logId, title, useSavedAudience: true });
+      logReadSeq.current++;
+      setLoadingReleaseLogs(false);
+      setReleaseLogs(prev => prev.map(log => log.id === logId ? { ...log, noticePending: false } : log));
       onNotify(`更新日志已发布，站内通知覆盖 ${notifiedCount} 位成员`, 'success');
     } catch {
-      setFailedNotices(prev => ({ ...prev, [logId]: notice }));
       onNotify('更新日志已发布，站内通知发送失败。可在这条日志上重试通知。', 'error');
     }
   };
 
   const loadReleaseLogs = useCallback(async () => {
+    const seq = ++logReadSeq.current;
     setLoadingReleaseLogs(true);
     try {
-      const [list, members] = await Promise.all([
-        api.listProjectSpecs(projectId, 'release_log'),
-        api.listProjectMembers(projectId).catch(() => []),
-      ]);
-      setReleaseLogs(list);
-      setProjectMembers(members.filter((m) => m.enabled !== false));
-    } catch {
-      setReleaseLogs([]);
+      const list = await api.listProjectSpecs(projectId, 'release_log');
+      if (seq === logReadSeq.current) { setReadError(''); setReleaseLogs(list); }
+    } catch (err) {
+      if (seq === logReadSeq.current) setReadError(err instanceof Error ? err.message : '读取更新日志失败');
     } finally {
-      setLoadingReleaseLogs(false);
+      if (seq === logReadSeq.current) setLoadingReleaseLogs(false);
     }
   }, [projectId]);
 
@@ -104,6 +125,10 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
     const sameSet = (a: string[], b: string[]) => [...a].sort().join('\n') === [...b].sort().join('\n');
     if (draft && !sameSet(draft.reqIds, logReqIds)) {
       onNotify('这条日志由 AI 按之前勾选的需求起草，关联需求已变动，请重新起草，或清空标题和正文后手写', 'error');
+      return;
+    }
+    if (!editingLogId && notifyMode === 'selected' && (membersError || loadingMembers || !notifyMemberIds.length)) {
+      onNotify('请先选择通知成员，或明确选择「不通知」', 'error');
       return;
     }
     setSavingLog(true);
@@ -141,32 +166,36 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
         });
         onNotify('已更新发布日志', 'success');
       } else {
+        const noticeMemberIds = notifyMode === 'all' ? [] : notifyMode === 'selected' && notifyMemberIds.length ? notifyMemberIds : undefined;
+        const signature = JSON.stringify([projectId, value.title, value.content, [...logReqIds].sort(), noticeMemberIds?.slice().sort()]);
+        if (publication.current?.signature !== signature) {
+          const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+          publication.current = { id, signature, publishedAt };
+        }
+        const attempt = publication.current;
         const createdLog = await api.createProjectSpec(projectId, {
           kind: 'release_log',
-          key: `rel_${Date.now()}`,
+          noticeMemberIds,
+          publicationRequestId: attempt.id,
+          key: `rel_${attempt.id}`,
           label: logTitle.trim(),
-          value,
+          value: { ...value, publishedAt: attempt.publishedAt, requirementIds: [...logReqIds].sort() },
         });
-        if (notifyMode === 'none' || (notifyMode === 'selected' && !notifyMemberIds.length)) {
+        if (notifyMode === 'none') {
           onNotify('更新日志已发布，未发送成员通知', 'success');
         } else {
-          await sendNotice(createdLog.id, {
-            title: `发版更新：${value.title}`,
-            body: value.content,
-            type: 'release_published',
-            entityType: 'release_log',
-            entityId: createdLog.id,
-            releaseLogId: createdLog.id,
-            memberIds: notifyMode === 'selected' ? notifyMemberIds : [],
-          });
+          await sendNotice(createdLog.id, value.title);
         }
       }
-      setEditingLogId(null);
-      setLogTitle('');
-      setLogContent('');
-      setLogReqIds([]);
-      aiDraftRef.current = null;
-      bodyReqIdsRef.current = null;
+      publication.current = null;
+      if (currentForm.current === formSignature) {
+        setEditingLogId(null);
+        setLogTitle('');
+        setLogContent('');
+        setLogReqIds([]);
+        aiDraftRef.current = null;
+        bodyReqIdsRef.current = null;
+      }
       await loadReleaseLogs();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '保存更新日志失败', 'error');
@@ -189,7 +218,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Publish / Edit Release Log Form */}
-      <form
+      {canEdit && <form
         onSubmit={handleSaveReleaseLog}
         className="lg:col-span-5 rounded-2xl border border-stone-200 bg-white p-5 space-y-4"
       >
@@ -396,7 +425,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
 
             {notifyMode === 'selected' && (
               <div className="space-y-2">
-                {projectMembers.length === 0 ? (
+                {membersError ? <ReadError message={membersError} retry={loadMembers} /> : loadingMembers ? <p role="status">正在加载成员…</p> : projectMembers.length === 0 ? (
                   <div className="text-[11px] text-stone-400">
                     当前项目暂无成员账号，请先在「项目配置 → 评审站与成员」中添加。
                   </div>
@@ -483,14 +512,14 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
           loading={savingLog}
           className="w-full"
           type="submit"
-          disabled={savingLog}
+          disabled={savingLog || (!editingLogId && notifyMode === 'selected' && (Boolean(membersError) || loadingMembers || !notifyMemberIds.length))}
         >
           <span>{editingLogId ? '保存修改' : '发布更新日志'}</span>
         </Button>
-      </form>
+      </form>}
 
       {/* Release Logs List */}
-      <div className="lg:col-span-7 rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
+      <div className={`${canEdit ? 'lg:col-span-7' : 'lg:col-span-12'} rounded-2xl border border-stone-200 bg-white p-5 space-y-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-stone-900">历史更新日志</h2>
@@ -513,7 +542,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
           </div>
         </div>
 
-        {loadingReleaseLogs && releaseLogs.length === 0 ? (
+        {readError ? <ReadError message={readError} retry={loadReleaseLogs} /> : loadingReleaseLogs && releaseLogs.length === 0 ? (
           <div className="py-12 text-center text-xs text-stone-400">正在加载更新日志...</div>
         ) : releaseLogs.length === 0 ? (
           <div className="py-12 text-center text-xs text-stone-400">
@@ -556,7 +585,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
                           {formatDate(publishedAt)}
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
+                      {canEdit && <div className="flex items-center gap-1 shrink-0">
                         <Button
                           variant="ghost"
                           size="xs"
@@ -582,12 +611,12 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
                           onClick={() => void handleDeleteReleaseLog(item.id)}
                           title="删除"
                         />
-                      </div>
+                      </div>}
                     </div>
-                    {failedNotices[item.id] && (
+                    {canEdit && item.noticePending && (
                       <Button disabled={retrying !== null} onClick={async () => {
                         setRetrying(item.id);
-                        try { await sendNotice(item.id, failedNotices[item.id]); }
+                        try { await sendNotice(item.id, title); }
                         finally { setRetrying(null); }
                       }}>重试通知</Button>
                     )}

@@ -519,7 +519,7 @@ export const reviewCollabApi = {
     return data.issue;
   },
 
-  async convertDevIssueToWorkOrder(id: string): Promise<WorkOrderItem> {
+  async convertDevIssueToWorkOrder(id: string): Promise<DevIssueToWorkOrderResponse> {
     const data = await requestJson<DevIssueToWorkOrderResponse>(
       `/api/dev-issues/${encodeURIComponent(id)}/to-work-order`,
       {
@@ -527,7 +527,7 @@ export const reviewCollabApi = {
         body: JSON.stringify({}),
       }
     );
-    return data.workOrder;
+    return data;
   },
 
   listDevTokens(projectId: string, signal?: AbortSignal): Promise<DevTokensListResponse> {

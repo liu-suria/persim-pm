@@ -3,7 +3,7 @@ import type { VersionRollout } from '@persim/shared';
 import type { ProjectVersionItem } from '../../lib/api';
 import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
-import { useConfigAccess } from '../../components/workbench-access';
+import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
 
 import { RolloutObservation } from './RolloutObservation';
 
@@ -29,7 +29,9 @@ export function VersionRollouts({
 }) {
   const path =
     '/api/projects/' + encodeURIComponent(projectId) + '/versions/' + encodeURIComponent(version.id) + '/rollouts';
-  const { config: canEdit } = useConfigAccess();
+  const { config } = useConfigAccess();
+  const archived = useProjectReadonly();
+  const canEdit = config && !archived;
   const [open, setOpen] = useState(false);
   const [observing, setObserving] = useState('');
   const [data, setData] = useState<RolloutIndex | null>(null);

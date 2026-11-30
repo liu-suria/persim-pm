@@ -189,6 +189,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       entityId?: string | null;
       memberIds?: string[];
       releaseLogId?: string;
+      useSavedAudience?: boolean;
     };
   }>('/api/projects/:id/release-notify', async (request, reply) => {
     const project = app.db
@@ -225,34 +226,48 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     }
     if (!title) return reply.code(400).send({ error: 'Notification title is required' });
 
-    const memberIds = Array.isArray(body.memberIds)
-      ? Array.from(new Set(body.memberIds.map(String).filter(Boolean)))
-      : [];
+    const result = runTransaction(app.db, () => {
+      const intent = body.useSavedAudience === true && entityType === 'release_log' && entityId
+        ? app.db.prepare('SELECT * FROM release_log_publications WHERE log_id=? AND member_ids_json IS NOT NULL').get(entityId) : undefined;
+      if (body.useSavedAudience === true && !intent) {
+        return { status: 409, payload: { error: '这条日志没有保存通知安排' } };
+      }
+      if (intent?.notification_id) {
+        const row = app.db.prepare('SELECT * FROM notifications WHERE id=?').get(intent.notification_id);
+        return { status: 200, payload: { ok: true, notifiedCount: Number(intent.notified_count), ...(row ? { notification: mapNotificationRow(row as unknown as NotificationRow) } : {}) } };
+      }
+      const memberIds: string[] = intent ? JSON.parse(String(intent.member_ids_json)) : Array.isArray(body.memberIds)
+        ? Array.from(new Set(body.memberIds.map(String).filter(Boolean)))
+        : [];
 
-    let recipients = memberIds;
-    if (entityType === 'release_log') {
-      const candidates = app.db.prepare('SELECT id FROM project_members WHERE project_id=? AND enabled=1').all(project.id);
-      recipients = candidates.map(row => String(row.id)).filter(id => memberNotificationFilter(app.db, project.id, id)({
-        type: 'release_published', title, body: content, entityId, entityType, targetMemberIds: memberIds
-      }));
-    }
+      let recipients = memberIds;
+      if (entityType === 'release_log') {
+        const candidates = app.db.prepare('SELECT id FROM project_members WHERE project_id=? AND enabled=1').all(project.id);
+        recipients = candidates.map(row => String(row.id)).filter(id => memberNotificationFilter(app.db, project.id, id)({
+          type: 'release_published', title, body: content, entityId, entityType, targetMemberIds: memberIds
+        }));
+      }
 
-    const created = createNotification(app.db, {
-      projectId: project.id,
-      type: String(body.type ?? 'release_published').trim() || 'release_published',
-      title,
-      body: content,
-      targetTab: 'review',
-      targetId: entityId,
-      entityType, entityId,
-      targetMemberIds: entityType === 'release_log' && !recipients.length ? ['__none__'] : recipients
+      const created = createNotification(app.db, {
+        projectId: project.id,
+        type: String(body.type ?? 'release_published').trim() || 'release_published',
+        title,
+        body: content,
+        targetTab: 'review',
+        targetId: entityId,
+        entityType, entityId,
+        targetMemberIds: entityType === 'release_log' && !recipients.length ? ['__none__'] : recipients
+      });
+
+      if (intent) app.db.prepare('UPDATE release_log_publications SET notification_id=?, notified_count=? WHERE log_id=?')
+        .run(created.id, recipients.length, entityId);
+      return { status: 201, payload: {
+        ok: true,
+        notification: created,
+        notifiedCount: recipients.length
+      } };
     });
-
-    return reply.code(201).send({
-      ok: true,
-      notification: created,
-      notifiedCount: recipients.length
-    });
+    return reply.code(result.status).send(result.payload);
   });
 
   // ── 2b. Project Configurable Notification Routing Rules (Workbench) ─────────

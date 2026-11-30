@@ -103,7 +103,11 @@ test('G06 G09 G15 project settings renders product endpoints and real configurat
 });
 
 test('C29 publishing reports the delivery count from the receipt', async ({ page }) => {
-  await page.route('**/release-notify', route => route.fulfill({ json: { ok: true, notifiedCount: 0 } }));
+  // Exercise the database receipt so the shared demo project has no undelivered test notice.
+  await page.route('**/release-notify', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), notifiedCount: 0 } });
+  });
   await page.goto(project + 'delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).click();
   await page.getByPlaceholder(/例如：发布 REQ/).fill('送达回执测试');
@@ -161,15 +165,18 @@ test('G11 cancelling rule removal keeps the rule without a DELETE', async ({ pag
   expect(deletions).toBe(0);
 });
 
-test('C29 retry sends the same saved log to the original audience', async ({ page }) => {
+test('C29 retry sends the same saved log to the original audience', async ({ page, request }) => {
+  const fixture = await request.post('/api/projects', { data: { name: '通知重试', slug: 'retry-notice-' + Date.now() } });
+  expect(fixture.ok()).toBeTruthy();
+  const projectId = (await fixture.json()).id;
   const notices: { releaseLogId: string; memberIds: string[] }[] = [];
   await page.route('**/release-notify', route => {
     notices.push(route.request().postDataJSON());
     return notices.length === 1
       ? route.fulfill({ status: 503, json: { error: '通知暂时不可用' } })
-      : route.fulfill({ json: { ok: true, notifiedCount: 1 } });
+      : route.continue();
   });
-  await page.goto(project + 'delivery');
+  await page.goto('/?project=' + projectId + '&tab=delivery');
   await page.getByRole('tab', { name: '更新日志管理' }).click();
   await page.getByPlaceholder(/例如：发布 REQ/).fill('重试原通知');
   await page.getByRole('button', { name: '发布更新日志', exact: true }).click();

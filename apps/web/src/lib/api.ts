@@ -312,6 +312,7 @@ export const api = {
       memberIds?: string[];
       /** The saved release log: the server reads its text and every linked target from it. */
       releaseLogId?: string;
+      useSavedAudience?: boolean;
     }
   ): Promise<{ ok: boolean; notifiedCount: number }> {
     return requestJson<{ ok: boolean; notifiedCount: number }>(
@@ -446,6 +447,8 @@ export const api = {
       label: input.label,
       value: input.value ?? safeParseJsonObject(input.valueJson),
       valueJson: input.valueJson ?? JSON.stringify(input.value ?? {}),
+      noticeMemberIds: input.noticeMemberIds,
+      publicationRequestId: input.publicationRequestId,
     };
     const data = await requestJson<ProjectSpecResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/specs`,

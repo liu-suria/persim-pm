@@ -147,6 +147,17 @@ export function initSchema(db: DatabaseSync): void {
     );
     CREATE INDEX IF NOT EXISTS idx_proj_release_logs_proj ON project_release_logs(project_id, updated_at DESC);
 
+    CREATE TABLE IF NOT EXISTS release_log_publications (
+      request_id TEXT PRIMARY KEY NOT NULL,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      log_id TEXT UNIQUE REFERENCES project_release_logs(id) ON DELETE SET NULL,
+      actor_id TEXT NOT NULL,
+      intent_hash TEXT NOT NULL,
+      member_ids_json TEXT,
+      notification_id TEXT,
+      notified_count INTEGER
+    );
+
     -- 5c. project_api_docs (external API doc links per project)
     CREATE TABLE IF NOT EXISTS project_api_docs (
       id TEXT PRIMARY KEY,

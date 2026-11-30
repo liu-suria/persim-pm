@@ -1,3 +1,4 @@
+import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
 import { VersionRollouts } from './VersionRollouts';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -28,6 +29,9 @@ export function VersionsTab({
   onShareVersion,
   onNotify,
 }: VersionsTabProps) {
+  const { config } = useConfigAccess();
+  const archived = useProjectReadonly();
+  const canEdit = config && !archived;
   const [loadedStatuses, setLoadedStatuses] = useState<StatusItemConfig[]>([]);
 
   useEffect(() => {
@@ -179,7 +183,7 @@ export function VersionsTab({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Version Form */}
-      <form
+      {canEdit && <form
         onSubmit={handleSaveVersion}
         className="lg:col-span-5 rounded-2xl border border-stone-200 bg-white p-5 space-y-4"
       >
@@ -331,10 +335,10 @@ export function VersionsTab({
         >
           <span>{editingVersionId ? '保存版本修改' : '创建上线版本'}</span>
         </Button>
-      </form>
+      </form>}
 
       {/* Versions List */}
-      <div className="lg:col-span-7 space-y-3">
+      <div className={`${canEdit ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-3`}>
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-stone-900">
             已配置的上线版本（{versions.length}）
@@ -412,7 +416,7 @@ export function VersionsTab({
                     <div className="mt-1.5 text-sm font-bold text-stone-900">{v.title}</div>
                     {v.notes && <p className="mt-1 text-xs text-stone-500">{v.notes}</p>}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  {canEdit && <div className="flex shrink-0 items-center gap-1.5">
                     <Button size="xs" onClick={() => onShareVersion(v)} title="为此版本生成客户分享链接">
                       <Link2 className="w-3 h-3 text-brand" />
                       分享此版
@@ -429,7 +433,7 @@ export function VersionsTab({
                       aria-label={`删除版本 ${v.code}`}
                       title="删除版本"
                     />
-                  </div>
+                  </div>}
                 </div>
 
                 <VersionRollouts projectId={projectId} version={v} onRefresh={onRefresh} />

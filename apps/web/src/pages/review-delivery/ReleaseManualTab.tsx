@@ -23,6 +23,8 @@ import {
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
+import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
+import { ReadError } from '../../components/ui/ReadError';
 import { Button } from '../../components/ui/Button';
 import type { NotifyFn } from './types';
 
@@ -86,7 +88,11 @@ function buildInlineRichHtml(title: string, chunks: ManualChunkItem[]): string {
 }
 
 export function ReleaseManualTab({ projectId, projectName, versions, onNotify }: ReleaseManualTabProps) {
+  const { config } = useConfigAccess();
+  const readonly = useProjectReadonly();
+  const canEdit = config && !readonly;
   const [manuals, setManuals] = useState<VersionManualItem[]>([]);
+  const [readError, setReadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [selectedVersionId, setSelectedVersionId] = useState<string>(() => versions[0]?.id ?? '');
   const [audience, setAudience] = useState<ManualAudience>('end_user');
@@ -109,9 +115,10 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
     setLoading(true);
     try {
       const res = await v1FeaturesApi.listVersionManuals(projectId);
+      setReadError('');
       setManuals(res.manuals);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '加载发布手册失败', 'error');
+      setReadError(err instanceof Error ? err.message : '加载发布手册失败');
     } finally {
       setLoading(false);
     }
@@ -363,7 +370,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
   return (
     <div className="space-y-5">
       {/* Generator Bar */}
-      <section className="rounded-2xl border border-line bg-white p-4 flex flex-wrap items-end gap-3">
+      {canEdit && <section className="rounded-2xl border border-line bg-white p-4 flex flex-wrap items-end gap-3">
         <div className="min-w-[180px] flex-1">
           <label className="block text-[11px] font-semibold text-stone-600 mb-1">目标版本</label>
           <select
@@ -407,7 +414,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
           {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
           <span>一键生成图文手册</span>
         </Button>
-      </section>
+      </section>}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Manual List */}
@@ -415,11 +422,11 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
           <div className="text-xs font-semibold text-stone-600 px-1">
             已生成手册（{manuals.length} 份）
           </div>
-          {loading ? (
+          {readError ? <ReadError message={readError} retry={loadManuals} /> : loading ? (
             <div className="h-24 rounded-2xl border border-line bg-white animate-pulse" />
           ) : manuals.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line bg-white p-6 text-center text-xs text-stone-400">
-              尚未生成图文培训手册。选择版本后点击上方「一键生成图文手册」。
+              尚未生成图文培训手册。{canEdit && '选择版本后点击上方「一键生成图文手册」。'}
             </div>
           ) : (
             <div className="space-y-2">
@@ -444,14 +451,14 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
                         <span>{m.status === 'published' ? '已发布' : '草稿'}</span>
                       </div>
                     </button>
-                    <button
+                    {canEdit && <button
                       type="button"
                       onClick={() => void handleDelete(m)}
                       className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition"
                       title="删除手册"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    </button>}
                   </div>
                 );
               })}
@@ -478,6 +485,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
                 <input
                   id="release-manual-title-input"
                   type="text"
+                  readOnly={!canEdit}
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
                   className="flex-1 min-w-[200px] rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-bold text-stone-900"
@@ -495,10 +503,10 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
                     <Download className="w-3.5 h-3.5" />
                     <span>离线 HTML/PDF</span>
                   </Button>
-                  <Button variant="primary" size="sm" disabled={saving || !isDirty} onClick={() => void handleSave()}>
+                  {canEdit && <Button variant="primary" size="sm" disabled={saving || !isDirty} onClick={() => void handleSave()}>
                     {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     <span>保存</span>
-                  </Button>
+                  </Button>}
                 </div>
               </div>
 
@@ -507,12 +515,13 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
                   <div
                     key={chunk.id}
                     className="p-4 space-y-3"
-                    onPaste={(e) => handlePasteImage(chunk.id, e)}
+                    onPaste={canEdit ? (e) => handlePasteImage(chunk.id, e) : undefined}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold text-brand-ink">第 {idx + 1} 节</span>
                       <input
                         type="text"
+                        readOnly={!canEdit}
                         value={chunk.heading}
                         onChange={(e) =>
                           setEditChunks((prev) =>
@@ -525,6 +534,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
 
                     <textarea
                       rows={4}
+                      readOnly={!canEdit}
                       value={chunk.bodyMd}
                       onChange={(e) =>
                         setEditChunks((prev) =>
@@ -539,10 +549,10 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="inline-flex items-center gap-1.5 text-[11px] text-stone-500">
                           <ImageIcon className="w-3.5 h-3.5" />
-                          <span>支持自动红框截图，或聚焦此区块按 Cmd+V 直接粘贴截图</span>
+                          <span>{canEdit ? '支持自动红框截图，或聚焦此区块按 Cmd+V 直接粘贴截图' : '手册配图'}</span>
                         </div>
                         <div className="flex items-center gap-2">
-                          {chunk.pageId && (
+                          {canEdit && chunk.pageId && (
                             <Button
                               variant="secondary"
                               size="sm"
@@ -557,7 +567,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
                               <span>自动红框截图</span>
                             </Button>
                           )}
-                          {chunk.screenshotDataUrl && (
+                          {canEdit && chunk.screenshotDataUrl && (
                             <button
                               type="button"
                               onClick={() =>

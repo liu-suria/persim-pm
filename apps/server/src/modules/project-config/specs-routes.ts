@@ -117,13 +117,19 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
 
     const kind = request.query?.kind?.trim();
     const rows = listProjectSpecs(app.db, project.id, { kind, newestFirst: true });
-    return { specs: rows.map(mapSpecRow) } satisfies ProjectSpecsListResponse;
+    const pending = kind === 'release_log' ? new Set(app.db.prepare(
+      `SELECT n.log_id FROM release_log_publications n JOIN project_release_logs l ON l.id=n.log_id
+       WHERE l.project_id=? AND n.notification_id IS NULL AND n.member_ids_json IS NOT NULL`
+    ).all(project.id).map(row => row.log_id)) : new Set();
+    return { specs: rows.map(row => ({ ...mapSpecRow(row), ...(pending.has(row.id) ? { noticePending: true } : {}) })) } satisfies ProjectSpecsListResponse;
   });
 
   app.post<{
     Params: { id: string };
     Body: {
       kind?: string;
+      publicationRequestId?: string;
+      noticeMemberIds?: string[];
       key?: string;
       label?: string;
       value?: unknown;
@@ -153,12 +159,51 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
     const explicitKey = typeof body.key === 'string' && body.key.trim() ? body.key.trim() : '';
     let key = explicitKey || slugify(label, kind);
 
+    const ts = nowIso();
+    const rawBody = body as { value?: unknown; valueJson?: string };
+    const valueJson =
+      typeof rawBody.valueJson === 'string' && rawBody.valueJson.trim()
+        ? rawBody.valueJson
+        : JSON.stringify(rawBody.value ?? {});
+
+    if (kind === 'release_log') {
+      const members = body.noticeMemberIds;
+      const requestId = body.publicationRequestId;
+      if (requestId !== undefined && (typeof requestId !== 'string' || !/^[a-f0-9]{32}$/.test(requestId))) {
+        return reply.code(400).send({ error: '发布请求标识无效' });
+      }
+      if (members !== undefined && (!requestId || !Array.isArray(members) || !members.every(id => typeof id === 'string' && id.trim()))) {
+        return reply.code(400).send({ error: '通知成员列表或发布标识有误' });
+      }
+      const audience = members === undefined ? null : JSON.stringify([...new Set(members)].sort());
+      const actor = request.workbenchUser?.id ?? 'local';
+      const hash = sha256(JSON.stringify([project.id, explicitKey, label, valueJson, audience]));
+      const result = runTransaction(app.db, () => {
+        const saved = requestId && app.db.prepare(
+          'SELECT log_id,actor_id,intent_hash FROM release_log_publications WHERE request_id=?'
+        ).get(requestId);
+        if (saved) {
+          if (saved.actor_id !== actor || saved.intent_hash !== hash) return { status: 409, data: { error: '这次发布请求已用于另一条日志' } };
+          const existing = saved.log_id && findSpecRowAcrossTables(app.db, String(saved.log_id), project.id);
+          if (!existing) return { status: 409, data: { error: '原发布记录不存在' } };
+          return { status: 200, data: { spec: mapSpecRow(existing.row) } };
+        }
+        if (app.db.prepare('SELECT id FROM project_release_logs WHERE project_id=? AND log_key=?').get(project.id, key)) {
+          if (explicitKey) return { status: 409, data: { error: 'Spec key already exists for this kind' } };
+          key = `${key}-${id.slice(-4)}`;
+        }
+        app.db.prepare(`INSERT INTO project_release_logs (id, project_id, log_key, label, value_json, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?)`).run(id, project.id, key, label, valueJson, ts);
+        if (requestId) app.db.prepare(`INSERT INTO release_log_publications
+          (log_id,project_id,request_id,actor_id,intent_hash,member_ids_json) VALUES(?,?,?,?,?,?)`).run(id, project.id, requestId, actor, hash, audience);
+        logAudit(app.db, { projectId: project.id, action: 'spec.create', entityType: 'project_spec', entityId: id, payload: { kind, key } });
+        const created = findSpecRowAcrossTables(app.db, id, project.id)!;
+        return { status: 201, data: { spec: mapSpecRow(created.row) } };
+      });
+      return reply.code(result.status).send(result.data);
+    }
     const conflict =
-      kind === 'release_log'
-        ? (app.db
-            .prepare('SELECT id FROM project_release_logs WHERE project_id = ? AND log_key = ?')
-            .get(project.id, key) as { id: string } | undefined)
-        : kind === 'api_doc'
+      kind === 'api_doc'
           ? (app.db
               .prepare('SELECT id FROM project_api_docs WHERE project_id = ? AND doc_key = ?')
               .get(project.id, key) as { id: string } | undefined)
@@ -173,21 +218,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
       key = `${key}-${id.slice(-4)}`;
     }
 
-    const ts = nowIso();
-    const rawBody = body as { value?: unknown; valueJson?: string };
-    const valueJson =
-      typeof rawBody.valueJson === 'string' && rawBody.valueJson.trim()
-        ? rawBody.valueJson
-        : JSON.stringify(rawBody.value ?? {});
-
-    if (kind === 'release_log') {
-      app.db
-        .prepare(
-          `INSERT INTO project_release_logs (id, project_id, log_key, label, value_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?)`
-        )
-        .run(id, project.id, key, label, valueJson, ts);
-    } else if (kind === 'api_doc') {
+    if (kind === 'api_doc') {
       app.db
         .prepare(
           `INSERT INTO project_api_docs (id, project_id, doc_key, label, value_json, updated_at)

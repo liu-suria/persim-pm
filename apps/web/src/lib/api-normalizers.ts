@@ -29,6 +29,7 @@ export function normalizeSpecItem(raw: Record<string, unknown>): ProjectSpecItem
     kind: String(raw.kind ?? ''),
     key: String(raw.key ?? ''),
     label: String(raw.label ?? raw.key ?? ''),
+    ...(raw.noticePending === true ? { noticePending: true } : {}),
     valueJson,
     value,
     updatedAt: String(raw.updatedAt ?? raw.updated_at ?? ''),

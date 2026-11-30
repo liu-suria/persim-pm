@@ -690,6 +690,7 @@ export interface ProjectStyleKitResponse {
 }
 
 export interface ProjectSpecItem {
+  noticePending?: boolean;
   id: string;
   projectId: string;
   kind: string;
@@ -701,6 +702,8 @@ export interface ProjectSpecItem {
 }
 
 export interface CreateProjectSpecInput {
+  publicationRequestId?: string;
+  noticeMemberIds?: string[];
   kind: string;
   key: string;
   label: string;

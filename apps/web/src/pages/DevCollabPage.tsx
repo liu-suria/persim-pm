@@ -1,11 +1,12 @@
 import { smoothScroll } from '../motion';
 import { TRACK_LABELS, CATEGORY_META } from './dev-collab/issue-labels';
+import { useConfigAccess, useProjectReadonly, WorkbenchAccess } from '../components/workbench-access';
 import { ReadError } from '../components/ui/ReadError';
 import { endpointKindLabel } from '../lib/labels';
 import { confirmMessage } from '../components/ui/feedback';
 import { isDevIssueStatusOpen } from '@persim/shared';
 import { PageContainer, PageHeader, PageTabs } from '../components/ui/PageLayout';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   ArrowRight,
@@ -119,6 +120,11 @@ export function DevCollabPage({
   onProjectStatsChanged,
 }: DevCollabPageProps) {
   const { devIssueId: initialIssueId, target } = navigation;
+  const role = useContext(WorkbenchAccess);
+  const { config } = useConfigAccess();
+  const archived = useProjectReadonly();
+  const manage = config && !archived;
+  const collaborate = !archived && (config || role === 'dev');
   const [activeTab, setActiveTab] = useState<DevTab>(initialIssueId ? 'issues' : 'contracts');
   const [highlightedIssueId, setHighlightedIssueId] = useState<string | null>(initialIssueId ?? null);
 
@@ -422,16 +428,16 @@ export function DevCollabPage({
   const handleConvertToWorkOrder = async (issue: DevIssueItem) => {
     setBusyIssueId(issue.id);
     try {
-      const wo = await api.convertDevIssueToWorkOrder(issue.id);
+      const { workOrder: wo, issue: updated, created } = await api.convertDevIssueToWorkOrder(issue.id);
       setIssues((prev) =>
         prev.map((item) =>
           item.id === issue.id
-            ? { ...item, workOrderId: wo.id, linkedWorkOrderId: wo.id, status: 'triaged' }
+            ? { ...item, ...updated, linkedWorkOrderId: wo.id }
             : item
         )
       );
       onProjectStatsChanged();
-      onNotify(`已转为协作工单「${wo.title}」`, 'success');
+      onNotify(`${created ? '已转为' : '已关联'}协作工单「${wo.title}」`, 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '转换协作工单失败', 'error');
     } finally {
@@ -496,6 +502,7 @@ export function DevCollabPage({
                     </div>
                     <input
                       type="text"
+                      readOnly={!manage}
                       value={draft}
                       onChange={(e) =>
                         setTechStackDrafts((prev) => ({ ...prev, [ep.id]: e.target.value }))
@@ -503,7 +510,7 @@ export function DevCollabPage({
                       placeholder="留空即可；研发可按需备注框架/组件库（如：Vue 3 + Element Plus / Taro 4）"
                       className="flex-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs text-stone-800 focus:border-brand focus:outline-none"
                     />
-                    <Button
+                    {manage && <Button
                       variant="primary"
                       icon={Save}
                       loading={saving}
@@ -512,7 +519,7 @@ export function DevCollabPage({
                       onClick={() => void handleSaveEndpointTechStack(ep)}
                     >
                       <span>保存</span>
-                    </Button>
+                    </Button>}
                   </div>
                 );
               })}
@@ -546,7 +553,7 @@ export function DevCollabPage({
                 <Button icon={RefreshCw} onClick={() => void loadApiDocs()}>
                   <span>刷新</span>
                 </Button>
-                <Button
+                {manage && <Button
                   variant="primary"
                   icon={Plus}
                   onClick={() => {
@@ -555,7 +562,7 @@ export function DevCollabPage({
                   }}
                 >
                   <span>添加接口文档链接</span>
-                </Button>
+                </Button>}
               </div>
             </div>
 
@@ -641,7 +648,7 @@ export function DevCollabPage({
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                          <Button
+                          {manage && <Button
                             size="xs"
                             icon={Pencil}
                             disabled={isBusy}
@@ -651,8 +658,8 @@ export function DevCollabPage({
                             }}
                           >
                             <span>编辑</span>
-                          </Button>
-                          <Button
+                          </Button>}
+                          {manage && <Button
                             variant="danger"
                             size="xs"
                             icon={Trash2}
@@ -661,7 +668,7 @@ export function DevCollabPage({
                             onClick={() => void handleDeleteApiDoc(doc)}
                           >
                             <span>删除</span>
-                          </Button>
+                          </Button>}
                         </div>
                       </div>
                     </div>
@@ -680,7 +687,7 @@ export function DevCollabPage({
               <Button icon={RefreshCw} onClick={() => void loadContracts()}>
                 <span>刷新</span>
               </Button>
-              <Button
+              {collaborate && <Button
                 variant="primary"
                 icon={Plus}
                 onClick={() => {
@@ -689,7 +696,7 @@ export function DevCollabPage({
                 }}
               >
                 <span>发布 OpenAPI 契约</span>
-              </Button>
+              </Button>}
             </div>
           </div>
 
@@ -708,9 +715,9 @@ export function DevCollabPage({
               <p className="text-xs text-stone-500 max-w-md mx-auto">
                 粘贴 OpenAPI JSON 或 YAML 规范即可自动解析接口路径列表并同步给前端与测试团队。
               </p>
-              <Button icon={Plus} onClick={() => setPublishModalOpen(true)}>
+              {collaborate && <Button icon={Plus} onClick={() => setPublishModalOpen(true)}>
                 <span>发布首个契约</span>
-              </Button>
+              </Button>}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -860,7 +867,7 @@ export function DevCollabPage({
                     {/* Contract Actions: Ack / Edit / Deprecate or Activate / Delete */}
                     <div className="pt-2 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <button
+                        {collaborate && <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleAckContract(contract)}
@@ -872,7 +879,7 @@ export function DevCollabPage({
                             确认已消费
                             {contract.acks && contract.acks.length > 0 ? ` (${contract.acks.length})` : ''}
                           </span>
-                        </button>
+                        </button>}
                         {contract.acks && contract.acks.length > 0 && (
                           <span className="text-[10px] text-stone-400">
                             最近：{contract.acks[0].actor} (v{contract.acks[0].version})
@@ -880,7 +887,7 @@ export function DevCollabPage({
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <Button
+                        {collaborate && <Button
                           size="xs"
                           icon={Pencil}
                           disabled={isBusy}
@@ -890,8 +897,8 @@ export function DevCollabPage({
                           }}
                         >
                           <span>编辑</span>
-                        </Button>
-                        <button
+                        </Button>}
+                        {collaborate && <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleToggleContractStatus(contract)}
@@ -912,8 +919,8 @@ export function DevCollabPage({
                               <span>标记废弃</span>
                             </>
                           )}
-                        </button>
-                        <Button
+                        </button>}
+                        {collaborate && <Button
                           variant="danger"
                           size="xs"
                           icon={Trash2}
@@ -922,7 +929,7 @@ export function DevCollabPage({
                           onClick={() => void handleDeleteContract(contract)}
                         >
                           <span>删除</span>
-                        </Button>
+                        </Button>}
                       </div>
                     </div>
                   </div>
@@ -981,9 +988,9 @@ export function DevCollabPage({
               </div>
             </div>
 
-            <Button variant="primary" icon={Plus} onClick={() => setIssueModalOpen(true)}>
+            {collaborate && <Button variant="primary" icon={Plus} onClick={() => setIssueModalOpen(true)}>
               <span>新建联调问题</span>
-            </Button>
+            </Button>}
           </div>
 
           {errorIssues && <ReadError message={errorIssues} retry={loadIssues} />}
@@ -1082,7 +1089,7 @@ export function DevCollabPage({
                       </div>
 
                       <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-2 shrink-0">
-                        <button
+                        {collaborate && <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => {
@@ -1098,9 +1105,9 @@ export function DevCollabPage({
                         >
                           <MessageSquareReply className="w-3.5 h-3.5" />
                           <span>{issue.reply ? '修改回复' : '回复研发'}</span>
-                        </button>
+                        </button>}
 
-                        <button
+                        {collaborate && <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleMarkIssueResolved(issue)}
@@ -1116,13 +1123,13 @@ export function DevCollabPage({
                             <CheckCircle2 className="w-3.5 h-3.5" />
                           )}
                           <span>{isResolved ? '重新打开' : '标记已解决'}</span>
-                        </button>
+                        </button>}
 
                         {linkedWoId ? (
                           <Button variant="soft" icon={MessageSquareCode} onClick={() => onGoToWorkOrders(linkedWoId)}>
                             <span>查看关联协作工单</span>
                           </Button>
-                        ) : (
+                        ) : manage && (
                           <Button
                             variant="primary"
                             icon={MessageSquareCode}

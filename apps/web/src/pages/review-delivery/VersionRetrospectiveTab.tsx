@@ -3,7 +3,7 @@ import { ArrowUpRight, CheckCircle2, History, Loader2, Plus, Save, Trash2 } from
 import type { ProjectVersionItem } from '../../lib/api';
 import { lifecycleApi, type VersionRetrospective } from '../../lib/api/lifecycle';
 import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
-import { useConfigAccess } from '../../components/workbench-access';
+import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
 import { Button } from '../../components/ui/Button';
 import type { NotifyFn } from './types';
 
@@ -14,7 +14,9 @@ interface VersionRetrospectiveTabProps {
 }
 
 export function VersionRetrospectiveTab({ projectId, versions, onNotify }: VersionRetrospectiveTabProps) {
-  const { config: canEdit } = useConfigAccess();
+  const { config } = useConfigAccess();
+  const archived = useProjectReadonly();
+  const canEdit = config && !archived;
   const { confirmLeaveIfDirty } = useUnsavedChanges();
   const [selectedVerId, setSelectedVerId] = useState<string>(() => versions[0]?.id ?? '');
   const [loading, setLoading] = useState(false);

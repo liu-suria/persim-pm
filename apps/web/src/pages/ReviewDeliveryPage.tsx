@@ -312,6 +312,7 @@ export function ReviewDeliveryPage({
       {/* TAB 0.5: Release Logs Management */}
       {activeTab === 'release-logs' && (
         <ReleaseLogsTab
+          key={project.id}
           projectId={project.id}
           requirements={reqs.data}
           onNotify={onNotify}
@@ -321,6 +322,7 @@ export function ReviewDeliveryPage({
       {/* TAB 0.75: Zero-Headless Illustrated Release Manual */}
       {activeTab === 'manual' && (
         <ReleaseManualTab
+          key={project.id}
           projectId={project.id}
           projectName={project.name}
           versions={vers.data}
