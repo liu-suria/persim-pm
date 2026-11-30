@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { posix as path } from 'node:path';
+import { domainCycleViolations } from './domain-cycles.mjs';
 import { analyzeModules, roots } from './graph.mjs';
 
 const sources = new Map();
@@ -15,6 +16,8 @@ if (process.argv.includes('--duplicates')) {
   console.log(JSON.stringify(findDuplicateBodies(sources), null, 2));
 } else {
   const { files, edges, cycles, domainGraph, cyclicEdges, orphans, violations } = analyzeModules(sources);
+  const domainBaseline = JSON.parse(readFileSync(new URL('./domain-cycle-baseline.json', import.meta.url), 'utf8'));
+  violations.push(...domainCycleViolations(domainGraph, domainBaseline));
   if (process.argv.includes('--graph')) {
     console.log(JSON.stringify({ files, edges, cycles, orphans, domainGraph }, null, 2));
   } else if (process.argv.includes('--list-cycles')) {

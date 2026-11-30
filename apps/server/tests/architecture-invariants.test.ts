@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { findDuplicateBodies } from '../../../tools/architecture/duplicate-bodies.mjs';
+import { domainCycleViolations } from '../../../tools/architecture/domain-cycles.mjs';
 import { analyzeModules } from '../../../tools/architecture/graph.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -268,5 +269,22 @@ test('draft persistence can consume requirement types without loading requiremen
   assert.deepEqual(check("import type { Input } from '../requirements/example.js'; export type Draft = Input;"), []);
   assert.deepEqual(check("export { workflow } from '../requirements/example.js';"), [
     `Draft persistence depends on requirement workflows: ${drafts} -> ${requirement}`
+  ]);
+});
+
+test('domain ratchet allows acyclic growth and requires review for new or retired cyclic directions', () => {
+  const edge = (from: string, to: string) => ({ from, to });
+  const graph = {
+    cycles: [['a', 'b', 'c'], ['x', 'y']],
+    edges: [edge('a', 'b'), edge('b', 'c'), edge('c', 'a'), edge('x', 'y'), edge('y', 'x'), edge('c', 'x'), edge('y', 'z')]
+  };
+  const baseline = { a: ['b'], b: ['c'], c: ['a'], x: ['y'], y: ['x'] };
+  assert.deepEqual(domainCycleViolations(graph, baseline), []);
+  assert.deepEqual(domainCycleViolations({ ...graph, edges: [...graph.edges, edge('b', 'a')] }, baseline),
+    ['New cyclic domain dependency: b -> a']);
+  const split = { cycles: [['x', 'y']], edges: graph.edges.filter(e => e.from !== 'c' || e.to !== 'a') };
+  assert.deepEqual(domainCycleViolations(split, baseline), [
+    'Remove retired domain cycle allowance: a -> b', 'Remove retired domain cycle allowance: b -> c',
+    'Remove retired domain cycle allowance: c -> a'
   ]);
 });
