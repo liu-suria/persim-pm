@@ -440,7 +440,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
       {selectedOrder.status === 'accepted' && deliveryKind === 'research' && pipeline.deliveryReport?.decision === 'continue' &&
         <ResearchDecision key={selectedOrder.id + selectedOrder.updatedAt} projectId={project.id} orderId={selectedOrder.id} title={selectedOrder.title} />}
       {canManageProposals && <div className="px-4"><Button size="xs" onClick={()=>setProposalsFor(selectedOrder.id)}>需求确认竞稿记录</Button></div>}
-      {canChangeOrder && lessonFor === selectedOrder.id && <CaptureLessonModal key={selectedOrder.id} projectId={project.id}
+      {canChangeOrder && lessonFor === selectedOrder.id && <CaptureLessonModal key={'lesson-' + selectedOrder.id} projectId={project.id}
         orderId={selectedOrder.id} orderTitle={selectedOrder.title} onClose={() => setLessonFor(null)} />}
       {canManageProposals && proposalsFor===selectedOrder.id && <ProposalWorkspaceDialog key={'proposals-' + selectedOrder.id} orderId={selectedOrder.id}
         goal={selectedOrder.goal} returnToRequirement={Boolean(selectedOrder.requirementId && onOpenRequirementWorkspace)} editable={['open', 'in_progress', 'rework'].includes(selectedOrder.status)} onClose={()=>setProposalsFor(null)}

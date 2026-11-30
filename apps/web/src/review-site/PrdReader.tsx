@@ -1,3 +1,4 @@
+import { useViewport } from '../hooks/useViewport';
 import { brandBadgeStyle } from '../lib/brand';
 import { copyText } from '../lib/clipboard';
 import { smoothScroll } from '../motion';
@@ -9,6 +10,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type Dispatch,
+  type SetStateAction,
   type FormEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
@@ -34,13 +37,13 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { visibleReviewAnnotations, normalizeReviewAnnotation } from './annotation-utils';
+import { visibleReviewAnnotations, matchesSelection, normalizeReviewAnnotation, postReviewReply } from './annotation-utils';
 import { AnnotationCommentThread } from './AnnotationCommentThread';
 import { PriorityBadge, ReviewStatusBadge } from './badges';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { WatermarkOverlay } from './WatermarkOverlay';
 import type { ReviewAnnotation, ReviewRequirement } from './types';
-import { type AnnotationCategory, ANNOTATION_CATEGORIES, getCategoryMeta, matchesRequirementAnnotation, type FontSizePreset, type PendingPin, FONT_SIZE_PRESETS, extractHeadingFromAnchor, getDisplayAnchorText, computeReadingStats } from './prd-reader-helpers';
+import { type AnnotationCategory, ANNOTATION_CATEGORIES, getCategoryMeta, type FontSizePreset, type PendingPin, FONT_SIZE_PRESETS, extractHeadingFromAnchor, getDisplayAnchorText, computeReadingStats } from './prd-reader-helpers';
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 
 export { openPrdReader } from './prdLink';
@@ -60,8 +63,12 @@ export interface PrdReaderProps {
   defaultAuthorName?: string;
   authorRole?: string;
   watermarkText?: string;
-  initialAnnotations?: ReviewAnnotation[];
-  onAnnotationsChanged?: (annotations: ReviewAnnotation[]) => void;
+  annotations: ReviewAnnotation[];
+  setAnnotations: Dispatch<SetStateAction<ReviewAnnotation[]>>;
+  annotationsLoading: boolean;
+  annotationsError: string;
+  fetchAnnotations: () => Promise<void>;
+  linkedAnnotationId: string;
   onClose?: () => void;
 }
 
@@ -77,10 +84,10 @@ export function PrdReader({
   defaultAuthorName = '项目成员',
   authorRole = 'reviewer',
   watermarkText,
-  initialAnnotations,
-  onAnnotationsChanged,
+  annotations, setAnnotations, annotationsLoading, annotationsError, fetchAnnotations, linkedAnnotationId,
   onClose,
 }: PrdReaderProps) {
+  const { isMobile } = useViewport();
   const [markdown, setMarkdown] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
@@ -114,9 +121,7 @@ export function PrdReader({
   const [activePinId, setActivePinId] = useState<string | null>(null);
 
   // Inline pins state
-  const [annotations, setAnnotations] = useState<ReviewAnnotation[]>(initialAnnotations ?? []);
-  const [annotationsLoading, setAnnotationsLoading] = useState(false);
-  const [annotationsError, setAnnotationsError] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved'>('all');
   const [category, setCategory] = useState<AnnotationCategory>('feedback');
   const [draftContent, setDraftContent] = useState('');
@@ -161,37 +166,6 @@ export function PrdReader({
       });
     return () => controller.abort();
   }, [projectId, requirement.id, attempt]);
-
-  // Fetch annotations for this requirement
-  const fetchAnnotations = useCallback(async () => {
-    if (!projectId) return;
-    setAnnotationsLoading(true);
-    setAnnotationsError(null);
-    try {
-      let res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/annotations`, {
-        credentials: 'include',
-      });
-      if (res.status === 404) {
-        const qs = new URLSearchParams({ projectId });
-        res = await fetch(`/api/annotations?${qs.toString()}`, { credentials: 'include' });
-      }
-      if (!res.ok) throw new Error(`加载评论失败 (${res.status})`);
-      const data = (await res.json()) as { annotations?: Array<Record<string, unknown>> };
-      const normalized = (data.annotations ?? []).map(normalizeReviewAnnotation);
-      setAnnotations(normalized);
-      onAnnotationsChanged?.(normalized);
-    } catch (err) {
-      setAnnotationsError(err instanceof Error ? err.message : '加载评论失败');
-    } finally {
-      setAnnotationsLoading(false);
-    }
-  }, [projectId, onAnnotationsChanged]);
-
-  useEffect(() => {
-    if (!initialAnnotations) {
-      void fetchAnnotations();
-    }
-  }, [fetchAnnotations, initialAnnotations]);
 
   // Parse headings (h1, h2, h3) from rendered article for TOC
   useLayoutEffect(() => {
@@ -265,7 +239,7 @@ export function PrdReader({
       window.close();
     }
     const url = new URL(window.location.href);
-    url.searchParams.delete('prd');
+    for (const key of ['prd', 'annotation', 'comments']) url.searchParams.delete(key);
     url.searchParams.set('view', 'requirements');
     url.searchParams.set('req', requirement.id);
     window.location.href = url.toString();
@@ -331,7 +305,7 @@ export function PrdReader({
   };
 
   const requirementAnnotations = useMemo(
-    () => annotations.filter((ann) => matchesRequirementAnnotation(ann, requirement.id)),
+    () => annotations.filter((ann) => matchesSelection(ann, { type: 'requirement', id: requirement.id })),
     [annotations, requirement.id]
   );
 
@@ -402,7 +376,22 @@ export function PrdReader({
       const article = articleRef.current;
       if (!container || !article) return;
 
-      // Prefer yPct when available
+      const excerpt = getDisplayAnchorText(ann.anchorText, requirement.id)?.replace(/^\[[^\]]+\]\s*/, '').replace(/…$/, '').trim();
+      const blocks = [...article.querySelectorAll<HTMLElement>('p, li, h1, h2, h3, h4, blockquote, tr, pre')];
+      const matching = excerpt ? blocks.filter(block => (block.textContent ?? '').replace(/\s+/g, ' ').trim().startsWith(excerpt)) : [];
+      // A repeated sentence can appear under several headings. Preserve its original relative position.
+      const expectedTop = article.getBoundingClientRect().top + article.offsetHeight * (ann.yPct ?? 0) / 100;
+      const block = matching.sort((a, b) => Math.abs(a.getBoundingClientRect().top - expectedTop) - Math.abs(b.getBoundingClientRect().top - expectedTop))[0];
+      article.querySelector('[data-review-anchor]')?.removeAttribute('data-review-anchor');
+      if (block) {
+        block.dataset.reviewAnchor = ann.id;
+        block.tabIndex = -1;
+        block.focus({ preventScroll: true });
+        block.scrollIntoView({ behavior: smoothScroll(), block: 'center' });
+        return;
+      }
+
+      // Earlier pins may only contain coordinates.
       if (typeof ann.yPct === 'number' && ann.yPct > 0) {
         const containerRect = container.getBoundingClientRect();
         const articleRect = article.getBoundingClientRect();
@@ -424,12 +413,24 @@ export function PrdReader({
         }
       }
     },
-    [chapters]
+    [chapters, requirement.id]
   );
+
+  const followedPin = useRef('');
+  useEffect(() => {
+    if (!markdown || !linkedAnnotationId || followedPin.current === linkedAnnotationId) return;
+    const annotation = requirementAnnotations.find(item => item.id === linkedAnnotationId);
+    if (!annotation) return;
+    followedPin.current = linkedAnnotationId;
+    handleJumpToPin(annotation);
+  }, [markdown, linkedAnnotationId, requirementAnnotations, handleJumpToPin]);
+
+  const latestDraft = useRef({ draftContent, pendingPin, category });
+  useLayoutEffect(() => { latestDraft.current = { draftContent, pendingPin, category }; }, [draftContent, pendingPin, category]);
 
   const handleCreateAnnotation = async (e?: FormEvent) => {
     e?.preventDefault();
-    if (readOnly) return;
+    if (readOnly || submitting) return;
     const trimmed = draftContent.trim();
     if (!trimmed) {
       setSubmitError('请输入评论内容');
@@ -462,17 +463,16 @@ export function PrdReader({
       const data = (await res.json()) as { annotation?: Record<string, unknown> };
       if (data.annotation) {
         const created = normalizeReviewAnnotation(data.annotation);
-        setAnnotations((prev) => {
-          const next = [...prev, created];
-          onAnnotationsChanged?.(next);
-          return next;
-        });
+        setAnnotations(prev => [...prev.filter(item => item.id !== created.id), created]);
         setActivePinId(created.id);
       } else {
         await fetchAnnotations();
       }
-      setDraftContent('');
-      setPendingPin(null);
+      const latest = latestDraft.current;
+      if (latest.draftContent === draftContent && latest.pendingPin === pendingPin && latest.category === category) {
+        setDraftContent('');
+        setPendingPin(null);
+      }
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : '发表评论失败');
     } finally {
@@ -484,6 +484,7 @@ export function PrdReader({
     if (readOnly || busyAnnotationId) return;
     const nextStatus = ann.status === 'resolved' ? 'open' : 'resolved';
     setBusyAnnotationId(ann.id);
+    setStatusError('');
     try {
       const res = await fetch(
         `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(ann.id)}`,
@@ -495,15 +496,9 @@ export function PrdReader({
         }
       );
       if (!res.ok) throw new Error(`更新状态失败 (${res.status})`);
-      setAnnotations((prev) => {
-        const next = prev.map((item) =>
-          item.id === ann.id ? { ...item, status: nextStatus } : item
-        );
-        onAnnotationsChanged?.(next);
-        return next;
-      });
+      setAnnotations(prev => prev.map(item => item.id === ann.id ? { ...item, status: nextStatus } : item));
     } catch (err) {
-      setAnnotationsError(err instanceof Error ? err.message : '更新状态失败');
+      setStatusError(err instanceof Error ? err.message : '更新状态失败');
     } finally {
       setBusyAnnotationId(null);
     }
@@ -511,34 +506,11 @@ export function PrdReader({
 
   // v2.14.1 (A11): reply threads, same as the review drawer.
   const [openThreads, setOpenThreads] = useState<Record<string, boolean>>({});
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const handleAddComment = async (ann: ReviewAnnotation, text: string) => {
-    try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(ann.id)}/comments`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: text, authorName: defaultAuthorName || '项目成员', authorRole }),
-        }
-      );
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || `发送回复失败 (${res.status})`);
-      }
-      const data = (await res.json()) as { annotation?: Record<string, unknown> };
-      if (data.annotation) {
-        const updated = normalizeReviewAnnotation(data.annotation);
-        setAnnotations((prev) => {
-          const next = prev.map((item) => (item.id === ann.id ? updated : item));
-          onAnnotationsChanged?.(next);
-          return next;
-        });
-      }
-    } catch (err) {
-      // Shown next to the reply box by the thread itself (draft kept).
-      throw err;
-    }
+    const updated = await postReviewReply(projectId, ann.id, text, defaultAuthorName || '项目成员', authorRole);
+    setAnnotations(prev => prev.map(item => item.id === ann.id ? updated : item));
+    setReplyDrafts(prev => prev[ann.id]?.trim() === text ? { ...prev, [ann.id]: '' } : prev);
   };
 
   const readingStats = useMemo(() => computeReadingStats(markdown ?? ''), [markdown]);
@@ -628,9 +600,9 @@ export function PrdReader({
       {watermarkText && <WatermarkOverlay text={watermarkText} />}
 
       {/* Clean Sticky Top Header */}
-      <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-3 border-b border-[#e6dfd7] bg-white/95 px-4 py-2.5 shadow-[0_1px_4px_rgba(68,45,20,0.03)] backdrop-blur-sm sm:px-5">
+      <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-3 border-b border-[#e6dfd7] bg-white/95 px-4 py-2.5 shadow-[0_1px_4px_rgba(68,45,20,0.03)] backdrop-blur-sm max-sm:flex-wrap max-sm:gap-y-1 sm:px-5">
         {/* Left: Back + Requirement Identity + Status/Priority */}
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5 max-sm:w-full">
           <button
             type="button"
             onClick={handleClose}
@@ -767,6 +739,8 @@ export function PrdReader({
                 : 'border-[#e6dfd7] bg-white text-[#44403C] hover:border-[#d4c8ba] hover:bg-canvas hover:text-ink',
             ].join(' ')}
             style={annotationsOpen ? { backgroundColor: 'var(--review-solid, #ab4429)' } : undefined}
+            aria-expanded={annotationsOpen}
+            aria-controls="prd-comment-panel"
             title="查看或发表 PRD 评论"
           >
             <MapPin className="h-3.5 w-3.5" />
@@ -781,7 +755,7 @@ export function PrdReader({
           <button
             type="button"
             onClick={handleClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#e6dfd7] bg-white text-ink-muted transition hover:bg-canvas hover:text-ink"
+            className="hidden h-8 w-8 items-center justify-center rounded-lg border border-[#e6dfd7] bg-white text-ink-muted transition hover:bg-canvas hover:text-ink sm:inline-flex"
             title="关闭阅读器"
             aria-label="关闭阅读器"
           >
@@ -805,7 +779,7 @@ export function PrdReader({
           <div className="flex items-center gap-2">
             <Crosshair className="h-3.5 w-3.5 shrink-0 text-amber-600" />
             <span>
-              <strong>打点评论模式已开启</strong> · 点击下方 PRD 文档中的任意标题、段落、列表或表格行即可精准定位打点（按 Esc 退出）
+              <strong>选择批注位置</strong> · 点击需要讨论的段落
             </span>
           </div>
           <button
@@ -990,7 +964,7 @@ export function PrdReader({
                     ref={articleRef}
                     onClick={handleArticleClickForPin}
                     className={[
-                      'min-w-0 break-words [&_h1]:scroll-mt-20 [&_h2]:scroll-mt-20 [&_h3]:scroll-mt-20 [&_h4]:scroll-mt-20',
+                      'min-w-0 break-words [&_[data-review-anchor]]:bg-amber-100 [&_[data-review-anchor]]:rounded [&_h1]:scroll-mt-20 [&_h2]:scroll-mt-20 [&_h3]:scroll-mt-20 [&_h4]:scroll-mt-20',
                       activeFontPreset.articleClass,
                       pinMode
                         ? 'cursor-crosshair select-none [&_blockquote:hover]:rounded [&_blockquote:hover]:bg-amber-50/90 [&_h1:hover]:rounded [&_h1:hover]:bg-amber-50/90 [&_h2:hover]:rounded [&_h2:hover]:bg-amber-50/90 [&_h3:hover]:rounded [&_h3:hover]:bg-amber-50/90 [&_h4:hover]:rounded [&_h4:hover]:bg-amber-50/90 [&_li:hover]:rounded [&_li:hover]:bg-amber-50/90 [&_p:hover]:rounded [&_p:hover]:bg-amber-50/90 [&_pre:hover]:ring-2 [&_pre:hover]:ring-amber-300 [&_tr:hover]:bg-amber-50/90'
@@ -1054,7 +1028,9 @@ export function PrdReader({
 
         {/* Right Collapsible Inline PRD Pins Panel */}
         {annotationsOpen && (
-          <aside className="flex w-full max-w-[360px] shrink-0 flex-col border-l border-[#e6dfd7] bg-white shadow-[-4px_0_16px_rgba(28,25,23,0.04)] max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-30">
+          <div className={isMobile ? 'ui-overlay ui-overlay-right fixed inset-0 z-30 flex justify-end' : 'contents'} data-no-dirty-guard>
+            {isMobile && <div className="absolute inset-0 bg-black/20" aria-hidden="true" onClick={() => setAnnotationsOpen(false)} />}
+          <aside id="prd-comment-panel" aria-label="PRD 评论" className="relative flex h-full w-full max-w-[360px] shrink-0 flex-col border-l border-[#e6dfd7] bg-white shadow-[-4px_0_16px_rgba(28,25,23,0.04)]">
             {/* Panel Header */}
             <div className="flex items-center justify-between border-b border-[#efe8df] px-4 py-3">
               <div className="flex items-center gap-2">
@@ -1068,7 +1044,10 @@ export function PrdReader({
                 {!readOnly && (
                   <button
                     type="button"
-                    onClick={() => setPinMode((v) => !v)}
+                    onClick={() => {
+                      setPinMode(v => !v);
+                      if (isMobile) setAnnotationsOpen(false);
+                    }}
                     disabled={!markdown}
                     className={[
                       'inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition disabled:opacity-50',
@@ -1134,8 +1113,9 @@ export function PrdReader({
 
             {/* Pins List */}
             <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
+              {statusError && <p role="alert" className="text-xs text-rose-700">{statusError}</p>}
               {annotationsError && (
-                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                   {annotationsError} <button type="button" className="ml-2 underline" onClick={() => void fetchAnnotations()}>重试</button>
                 </div>
               )}
@@ -1145,7 +1125,7 @@ export function PrdReader({
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   正在加载评论…
                 </div>
-              ) : visibleAnnotations.length === 0 ? (
+              ) : !annotationsError && visibleAnnotations.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#e6dfd7] bg-canvas px-4 py-10 text-center">
                   <MapPin className="mx-auto mb-2 h-5 w-5 text-[#a8a29e]" />
                   <p className="text-xs font-medium text-ink-secondary">
@@ -1169,9 +1149,8 @@ export function PrdReader({
                   return (
                     <div
                       key={ann.id}
-                      onClick={() => handleJumpToPin(ann)}
                       className={[
-                        'cursor-pointer rounded-xl border p-3 transition',
+                        'rounded-xl border p-3 transition-colors',
                         isSelected
                           ? 'border-amber-400 bg-amber-50/30 ring-1 ring-amber-200'
                           : isResolved
@@ -1222,10 +1201,13 @@ export function PrdReader({
                       </div>
 
                       {anchorDisplay && (
-                        <div className="mt-2 flex items-start gap-1.5 rounded-md border border-[#efe8df] bg-[#fbf9f5] px-2 py-1.5 text-[11.5px] leading-snug text-ink-secondary">
+                        <button type="button" title="定位原文" onClick={() => {
+                          if (isMobile) setAnnotationsOpen(false);
+                          requestAnimationFrame(() => handleJumpToPin(ann));
+                        }} className="mt-2 flex w-full items-start gap-1.5 rounded-md border border-[#efe8df] bg-[#fbf9f5] px-2 py-1.5 text-left text-[11.5px] leading-snug text-ink-secondary hover:border-[#d4c8ba]">
                           <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-amber-600" />
                           <span className="line-clamp-2">{anchorDisplay}</span>
-                        </div>
+                        </button>
                       )}
 
                       <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-[#292524]">
@@ -1258,6 +1240,8 @@ export function PrdReader({
                           comments={ann.comments ?? []}
                           canReply={!readOnly}
                           brandColor={brandColor}
+                          draft={replyDrafts[ann.id] ?? ''}
+                          onDraftChange={text => setReplyDrafts(prev => ({ ...prev, [ann.id]: text }))}
                           onSubmit={(text) => handleAddComment(ann, text)}
                         />
                       )}
@@ -1334,7 +1318,7 @@ export function PrdReader({
                 />
 
                 {submitError && (
-                  <p className="mt-1.5 text-[11.5px] text-rose-600">{submitError}</p>
+                  <p role="alert" className="mt-1.5 text-[11.5px] text-rose-600">{submitError}</p>
                 )}
 
                 <div className="mt-2 flex items-center justify-between">
@@ -1358,6 +1342,7 @@ export function PrdReader({
               </form>
             )}
           </aside>
+          </div>
         )}
       </div>
     </div>

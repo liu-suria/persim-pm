@@ -99,7 +99,6 @@ export function AnnotationComposerForm({
           placeholder="署名"
           className="w-28 shrink-0 rounded-lg border border-[#d6dee6] bg-[#f8fafc] px-2.5 py-1.5 text-xs text-[#0f172a] focus:border-[#0f172a] focus:bg-white focus:outline-none"
         />
-        <span className="text-[11px] text-[#94a3b8]">提交后工单与 AI 助手自动可见</span>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
@@ -144,7 +143,7 @@ export function AnnotationComposerForm({
       />
 
       {submitError && (
-        <div className="text-xs font-medium text-rose-600">{submitError}</div>
+        <div role="alert" className="text-xs font-medium text-rose-600">{submitError}</div>
       )}
 
       <div className="flex items-center justify-end">

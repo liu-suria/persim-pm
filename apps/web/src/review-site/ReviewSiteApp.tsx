@@ -102,6 +102,13 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
         <Suspense fallback={<main role="status" className="p-8">正在打开需求文档…</main>}>
           <div style={{ '--review-solid': solid, '--review-brand': brandColor } as CSSProperties}>
             <PrdReader
+              key={requirement.id}
+              annotations={m.annotations}
+              setAnnotations={m.setAnnotations}
+              annotationsLoading={m.annotationsLoading}
+              annotationsError={m.annotationsError}
+              fetchAnnotations={m.fetchAnnotations}
+              linkedAnnotationId={m.linkedAnnotation}
               projectId={project.id}
               projectName={project.name}
               requirement={requirement}

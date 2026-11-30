@@ -2,7 +2,7 @@ import { setFavicon } from '../../lib/favicon';
 import { toast as globalToast } from '../../components/ui/feedback';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { normalizeReviewAnnotation } from '../annotation-utils';
+import { useReviewAnnotations } from './useReviewAnnotations';
 import type { ReviewLogsTab } from '../ReviewLogsModal';
 import { openPrdReader } from '../prdLink';
 import { buildPageDirectory, comparePageVersionsDesc, scopePagesToRequirements, normalizePageDedupeKey, type SidebarFilters } from '../page-directory';
@@ -152,16 +152,9 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   }, [toolsMenuOpen, accountMenuOpen]);
   const [pinMode, setPinMode] = useState(false);
   const [pendingPin, setPendingPin] = useState<PendingPin | null>(null);
-  const [annotations, storeAnnotations] = useState<ReviewAnnotation[]>([]);
-  const annotationGeneration = useRef(0);
-  const setAnnotations = useCallback((update: React.SetStateAction<ReviewAnnotation[]>) => {
-    annotationGeneration.current++;
-    storeAnnotations(update);
-    setAnnotationsLoading(false);
-  }, []);
+  const { annotations, setAnnotations, annotationsLoading, annotationsError, fetchAnnotations, clearAnnotations } =
+    useReviewAnnotations(project.id, authenticated && !isGuest);
   const annotationCount = useMemo(() => annotations.filter(a => a.status === 'open').length, [annotations]);
-  const [annotationsLoading, setAnnotationsLoading] = useState(false);
-  const [annotationsError, setAnnotationsError] = useState('');
 
   // Right-click status context menu
   const [statusMenu, setStatusMenu] = useState<StatusContextMenuState | null>(null);
@@ -212,7 +205,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       }
       if (res.status === 401 || res.status === 403) {
         clearReviewCaches(project.id);
-        setAnnotations([]);
+        clearAnnotations();
         setError('访问权限已变化，请重新登录或重试。');
         await onRefreshContext();
         return;
@@ -247,33 +240,8 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     } finally {
       if (generation === reviewGeneration.current) setLoading(false);
     }
-  }, [isInternalPreview, authenticated, guest?.linkId, member?.id, onRefreshContext, project.id]);
+  }, [isInternalPreview, authenticated, guest?.linkId, member?.id, onRefreshContext, project.id, clearAnnotations]);
 
-  const fetchAnnotations = useCallback(async () => {
-    if (!authenticated || isGuest) return;
-    const request = ++annotationGeneration.current;
-    setAnnotationsLoading(true);
-    setAnnotationsError('');
-    try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(project.id)}/annotations`, {
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        if (request === annotationGeneration.current && [401,403,404].includes(res.status)) storeAnnotations([]);
-        throw new Error(`加载评论失败（HTTP ${res.status}）`);
-      }
-      const data = (await res.json()) as {
-        annotations?: Record<string, unknown>[];
-        items?: Record<string, unknown>[];
-      };
-      const list = (data.annotations ?? data.items ?? []).map(normalizeReviewAnnotation);
-      if (request === annotationGeneration.current) storeAnnotations(list);
-    } catch (err) {
-      if (request === annotationGeneration.current) setAnnotationsError(err instanceof Error ? err.message : '加载评论失败');
-    } finally {
-      if (request === annotationGeneration.current) setAnnotationsLoading(false);
-    }
-  }, [authenticated, project.id, isGuest]);
 
   useEffect(() => {
     if (authenticated) {
@@ -283,10 +251,10 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       queueMicrotask(() => { if (generation === reviewGeneration.current) void fetchAnnotations(); });
     } else {
       setReviewData(null);
-      setAnnotations([]);
+      clearAnnotations();
     }
     return () => { reviewGeneration.current++; };
-  }, [authenticated, fetchReviewData, fetchAnnotations]);
+  }, [authenticated, fetchReviewData, fetchAnnotations, clearAnnotations]);
 
   // Scoped datasets
   const versions = useMemo(() => {

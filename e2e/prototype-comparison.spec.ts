@@ -49,7 +49,7 @@ test('filtering a long PRD diff preserves its rows and the original line numbers
     route.fulfill({ json: { current: { content: '新增条件\n' + original }, previous: { content: original } } }),
   );
   await page.goto('/?project=persim-demo&tab=requirements');
-  await page.getByRole('button', { name: 'PRD 文档', exact: true }).click();
+  await page.getByRole('button', { name: /^PRD 文档(?: v\d+)?$/ }).click();
   await page.getByRole('button', { name: '文档工具' }).click();
   await page.getByRole('button', { name: '版本对比', exact: true }).click();
   const last = page.getByText('原文段落 255', { exact: true });

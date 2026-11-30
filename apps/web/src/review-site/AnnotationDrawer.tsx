@@ -1,16 +1,18 @@
+import { getDisplayAnchorText } from './prd-reader-helpers';
+import { openPrdReader } from './prdLink';
 import { AnnotationClusterPanel } from './AnnotationClusterPanel';
 import { AnnotationCommentThread } from './AnnotationCommentThread';
 import { AnnotationComposerForm } from './AnnotationComposerForm';
 import {
   visibleReviewAnnotations, ANNOTATION_CATEGORIES,
-  matchesSelection,
+  matchesSelection, postReviewReply, prototypePinScope,
   normalizeReviewAnnotation,
   type AnnotationCategory,
 } from './annotation-utils';
 import { formatMonthDayTime } from '../lib/format';
 
 export { normalizeReviewAnnotation } from './annotation-utils';
-import { type Dispatch, type SetStateAction, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowUpRight,
   Check,
@@ -44,6 +46,7 @@ import { useLinkedItemFocus } from '../lib/focus-linked-item';
 
 interface AnnotationDrawerProps {
   linkedId?: string;
+  canViewPrd: boolean;
   open: boolean;
   onClose: () => void;
   projectId: string;
@@ -64,7 +67,7 @@ interface AnnotationDrawerProps {
   fetchAnnotations: () => Promise<void>;
   loading: boolean;
   error: string;
-  onSelectTarget?: (target: MainSelection) => void;
+  onSelectTarget?: (target: MainSelection, entryScope?: string) => void;
   onNotify?: (msg: string, tone?: 'ok' | 'err') => void;
 }
 
@@ -110,7 +113,7 @@ export function AnnotationDrawer({
   activeSnapshot,
   pendingPin,
   onClearPendingPin,
-  annotations, setAnnotations, fetchAnnotations, loading, error, linkedId,
+  annotations, setAnnotations, fetchAnnotations, loading, error, linkedId, canViewPrd,
   onSelectTarget,
   onNotify,
 }: AnnotationDrawerProps) {
@@ -149,7 +152,11 @@ export function AnnotationDrawer({
   // Create form
   const [authorName, setAuthorName] = useState(defaultAuthorName);
   const [category, setCategory] = useState<AnnotationCategory>('feedback');
-  const [content, setContent] = useState('');
+  const draftKey = pendingPin ? `page:${pendingPin.pageId}` : selection ? `${selection.type}:${selection.id}` : 'project';
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const content = drafts[draftKey] ?? '';
+  const latestDraft = useRef({ draftKey, content, category, pendingPin });
+  useLayoutEffect(() => { latestDraft.current = { draftKey, content, category, pendingPin }; }, [draftKey, content, category, pendingPin]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -162,7 +169,6 @@ export function AnnotationDrawer({
   // Threaded comments state
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
-  const [commentSubmittingId, setCommentSubmittingId] = useState<string | null>(null);
 
   useEffect(() => {
     setAuthorName(prev => (prev.trim() ? prev : defaultAuthorName));
@@ -251,14 +257,19 @@ export function AnnotationDrawer({
     };
   };
 
-  const handleJumpToTarget = (navTarget: MainSelection | null) => {
+  const handleJumpToTarget = (ann: ReviewAnnotation, navTarget: MainSelection | null) => {
+    if (navTarget?.type === 'requirement' && canViewPrd && ((ann.yPct ?? 0) > 0 || getDisplayAnchorText(ann.anchorText, navTarget.id))) {
+      openPrdReader(navTarget.id, ann.id);
+      return;
+    }
     if (!navTarget || !onSelectTarget) return;
-    onSelectTarget(navTarget);
+    onSelectTarget(navTarget, prototypePinScope(ann.anchorText));
     onClose();
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting || isGuest) return;
     const trimmedContent = content.trim();
     const trimmedAuthor = authorName.trim() || defaultAuthorName || '评审人';
     if (!trimmedContent) {
@@ -319,8 +330,13 @@ export function AnnotationDrawer({
       } else {
         await fetchAnnotations();
       }
-      setContent('');
-      onClearPendingPin?.();
+      const latest = latestDraft.current;
+      if (latest.draftKey !== draftKey || (latest.pendingPin === pendingPin && latest.category === category)) {
+        setDrafts(prev => prev[draftKey] === content ? { ...prev, [draftKey]: '' } : prev);
+      }
+      if (latest.draftKey === draftKey && latest.content === content && latest.pendingPin === pendingPin && latest.category === category) {
+        onClearPendingPin?.();
+      }
       onNotify?.('评论已提交');
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : '发表评论失败');
@@ -418,41 +434,10 @@ export function AnnotationDrawer({
     }
   };
 
-  const handleAddComment = async (ann: ReviewAnnotation) => {
-    const text = (commentDrafts[ann.id] ?? '').trim();
-    if (!text || commentSubmittingId) return;
-    setCommentSubmittingId(ann.id);
-    try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(ann.id)}/comments`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            content: text,
-            authorName: authorName.trim() || defaultAuthorName || '评审人',
-            authorRole,
-          }),
-        }
-      );
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || `发送评论失败 (${res.status})`);
-      }
-      const data = (await res.json()) as { annotation?: Record<string, unknown> };
-      if (data.annotation) {
-        const updated = normalizeReviewAnnotation(data.annotation);
-        setAnnotations(prev => prev.map(item => (item.id === ann.id ? updated : item)));
-      }
-      // Clear only what was sent; anything typed while it was in flight stays.
-      setCommentDrafts(prev => ({ ...prev, [ann.id]: (prev[ann.id] ?? '').trim() === text ? '' : prev[ann.id] }));
-      setExpandedComments(prev => ({ ...prev, [ann.id]: true }));
-    } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '发送评论失败', 'err');
-    } finally {
-      setCommentSubmittingId(null);
-    }
+  const handleAddComment = async (ann: ReviewAnnotation, text: string) => {
+    const updated = await postReviewReply(projectId, ann.id, text, authorName.trim() || defaultAuthorName || '评审人', authorRole);
+    setAnnotations(prev => prev.map(item => item.id === ann.id ? updated : item));
+    setCommentDrafts(prev => prev[ann.id]?.trim() === text ? { ...prev, [ann.id]: '' } : prev);
   };
 
   if (!open) return null;
@@ -461,7 +446,7 @@ export function AnnotationDrawer({
   const resolvedCountInScope = scopeFiltered.filter(a => a.status === 'resolved').length;
 
   return (
-    <div className="ui-overlay ui-overlay-right fixed inset-0 z-50 flex justify-end">
+    <div className="ui-overlay ui-overlay-right fixed inset-0 z-50 flex justify-end" data-no-dirty-guard>
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-[#0f172a]/25 transition-opacity"
@@ -551,10 +536,13 @@ export function AnnotationDrawer({
 
         {/* Annotations List */}
         <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3">
-          {!isGuest && ['admin','pm'].includes(authorRole.toLowerCase()) && (
+          {!error && !isGuest && ['admin','pm'].includes(authorRole.toLowerCase()) && (
             <AnnotationClusterPanel key={projectId} projectId={projectId}
-              visibleIds={new Set(visibleAnnotations.map(annotation => annotation.id))}
-              onConverted={fetchAnnotations} />
+              visibleIds={new Set(visibleAnnotations.filter(a => a.status === 'open' && !a.workOrderId).map(a => a.id))}
+              onConverted={(ids, workOrderId) => {
+                setAnnotations(prev => prev.map(a => ids.includes(a.id) ? { ...a, workOrderId } : a));
+                return fetchAnnotations();
+              }} />
           )}
           {linkedId && !loading && !error && !annotations.some(a=>a.id===linkedId) && <p role="status">所选批注已失效或不在当前可见范围。</p>}
           {loading && annotations.length === 0 ? (
@@ -607,7 +595,7 @@ export function AnnotationDrawer({
                     {target.navTarget ? (
                       <button
                         type="button"
-                        onClick={() => handleJumpToTarget(target.navTarget)}
+                        onClick={() => handleJumpToTarget(ann, target.navTarget)}
                         title="点击跳转到对应页面/需求"
                         className="group inline-flex min-w-0 max-w-[72%] items-center gap-1.5 rounded-md bg-[#f1f5f9] px-2 py-1 text-[11px] font-medium text-[#334155] transition-colors hover:bg-[#e2e8f0] hover:text-[#0f172a]"
                       >
@@ -688,6 +676,8 @@ export function AnnotationDrawer({
                       {ann.content}
                     </p>
                   )}
+
+                  {ann.workOrderId && <p className="mt-1 text-xs text-[#475569]">已关联工单 · {ann.workOrderId}</p>}
 
                   {/* Action Toolbar (Member-only mutations + Comments toggle) */}
                   {!isEditing && (
@@ -787,8 +777,7 @@ export function AnnotationDrawer({
                       brandColor={brandColor}
                       draft={commentDrafts[ann.id] ?? ''}
                       onDraftChange={(text) => setCommentDrafts(prev => ({ ...prev, [ann.id]: text }))}
-                      submitting={commentSubmittingId === ann.id}
-                      onSubmit={() => handleAddComment(ann)}
+                      onSubmit={text => handleAddComment(ann, text)}
                     />
                   )}
                 </div>
@@ -811,7 +800,7 @@ export function AnnotationDrawer({
           categoryItems={categoryItems}
           content={content}
           onContentChange={value => {
-            setContent(value);
+            setDrafts(prev => ({ ...prev, [draftKey]: value }));
             if (submitError) setSubmitError(null);
           }}
           submitError={submitError}

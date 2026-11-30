@@ -5,7 +5,7 @@ type Cluster = {key:string; targetLabel:string; category:string; items:{id:strin
 type Props = {
   projectId:string;
   visibleIds:Set<string>;
-  onConverted:()=>Promise<void>;
+  onConverted:(ids: string[], workOrderId: string)=>Promise<void>;
 };
 
 export function AnnotationClusterPanel({projectId, visibleIds, onConverted}:Props) {
@@ -28,7 +28,7 @@ export function AnnotationClusterPanel({projectId, visibleIds, onConverted}:Prop
     }).then(result => {
       if (!controller.signal.aborted) setClusters(result.clusters);
     }).catch(err => {
-      if (!controller.signal.aborted) setError(err.message);
+      if (!controller.signal.aborted) { setClusters([]); setError(err.message); }
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   },[open,base,reload]);
@@ -43,7 +43,7 @@ export function AnnotationClusterPanel({projectId, visibleIds, onConverted}:Prop
       });
       setReceipt((result.created ? '已创建工单 ' : '已关联工单 ')+result.workOrderId);
       setSelected([]);
-      await onConverted();
+      await onConverted(ids, result.workOrderId);
     } catch(err) { setError(err instanceof Error ? err.message : '批注转工单失败'); }
     finally { setBusy(false); }
   }

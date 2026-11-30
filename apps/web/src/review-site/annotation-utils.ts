@@ -1,3 +1,4 @@
+import { requestJson } from '../lib/api/client';
 import type {
   ReviewAnnotation,
   ReviewAnnotationComment,
@@ -16,6 +17,11 @@ export const ANNOTATION_CATEGORIES: Array<{
   { id: 'blocker', label: '阻塞 Bug', activeClass: 'border-rose-600 bg-rose-600 text-white' },
   { id: 'copy', label: '文案', activeClass: 'border-violet-600 bg-violet-600 text-white' },
 ];
+
+export function prototypePinScope(anchor: string | null | undefined): string {
+  const index = anchor?.indexOf('· pin:') ?? -1;
+  return index > 0 ? anchor!.slice(0, index).trim() : '';
+}
 
 export function parsePinFromAnchor(anchorText: string): { xPct: number; yPct: number } | null {
   const m = anchorText.match(/pin:(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)/i);
@@ -78,6 +84,14 @@ export function normalizeReviewAnnotation(raw: Record<string, unknown>): ReviewA
     createdAt: String(raw.createdAt ?? raw.created_at ?? ''),
     updatedAt: (raw.updatedAt ?? raw.updated_at ?? null) as string | null,
   };
+}
+
+export async function postReviewReply(projectId: string, annotationId: string, content: string, authorName: string, authorRole: string) {
+  const result = await requestJson<{ annotation: Record<string, unknown> }>(
+    `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(annotationId)}/comments`,
+    { method: 'POST', body: JSON.stringify({ content, authorName, authorRole }) },
+  );
+  return normalizeReviewAnnotation(result.annotation);
 }
 
 export function matchesSelection(ann: ReviewAnnotation, selection: SelectionTarget | null): boolean {

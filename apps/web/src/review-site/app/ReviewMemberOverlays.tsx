@@ -161,6 +161,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
 
           <AnnotationDrawer
             linkedId={m.linkedAnnotation}
+            canViewPrd={m.canViewPrd}
             open={annotationsOpen}
             onClose={() => setAnnotationsOpen(false)}
             projectId={project.id}
@@ -178,7 +179,16 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             onClearPendingPin={() => setPendingPin(null)}
             annotations={annotations} setAnnotations={setAnnotations}
             loading={annotationsLoading} error={annotationsError} fetchAnnotations={fetchAnnotations}
-            onSelectTarget={handleSelectTarget}
+            onSelectTarget={(target, entryScope) => {
+              if (target.type === 'page') {
+                const flow = entryScope && reviewData?.requirementFlows?.find(f =>
+                  f.nodes.some(node => node.pageId === target.id) && (f.projectFlowCode || f.title) === entryScope);
+                setPageQueryParams(entryScope && !flow ? `?entry=${encodeURIComponent(entryScope)}` : '');
+                handleSelectTarget(flow ? { ...target, flowId: flow.id } : target);
+              } else {
+                handleSelectTarget(target);
+              }
+            }}
             onNotify={showToast}
           />
 

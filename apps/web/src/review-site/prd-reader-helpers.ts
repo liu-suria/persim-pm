@@ -1,5 +1,4 @@
 /** PRD reader helpers: annotation categories, font presets, anchor text and reading stats. */
-import type { ReviewAnnotation } from './types';
 export type AnnotationCategory = 'feedback' | 'question' | 'blocker' | 'copy';
 
 export const ANNOTATION_CATEGORIES: Array<{
@@ -42,15 +41,6 @@ export function getCategoryMeta(category: string) {
       pillClass: 'border-stone-200 bg-stone-50 text-stone-700',
       activeClass: 'border-ink bg-ink text-white',
     }
-  );
-}
-
-export function matchesRequirementAnnotation(ann: ReviewAnnotation, requirementId: string): boolean {
-  const cleanAnchor = (ann.anchorText ?? '').replace(/^requirement:/, '');
-  return (
-    (ann.targetType === 'requirement' &&
-      (ann.targetId === requirementId || cleanAnchor === requirementId)) ||
-    cleanAnchor === requirementId
   );
 }
 

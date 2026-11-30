@@ -1,3 +1,4 @@
+import { prototypePinScope } from '../annotation-utils';
 import { reviewStatusMenuOpener } from '../status-menu-event';
 import { reviewRenderHref } from '../../lib/review-links';
 import type { SavedPageSpec } from '../../components/PageSpecEditorDrawer';
@@ -445,6 +446,9 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
       modulePendingSinglePageId = null;
       setActiveEntryFile(matchedUrlEntry.file);
       setMobileDisplay('single');
+      // The parent writes the selected page to history in this commit. Save its entry afterwards.
+      const frame = requestAnimationFrame(() => syncEntryParamInUrl(matchedUrlEntry.file));
+      return () => cancelAnimationFrame(frame);
     } else {
       syncEntryParamInUrl(null);
       const firstFile = pageEntries[0]?.file ?? '';
@@ -642,12 +646,8 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
         return false;
       }
       if (!isMultiEntry) return true;
-      const anchor = (a.anchorText || '').trim();
-      const pinSepIdx = anchor.indexOf('· pin:');
-      if (pinSepIdx > 0) {
-        const pinScope = anchor.slice(0, pinSepIdx).trim().toLowerCase();
-        return activeCodes.has(pinScope);
-      }
+      const scope = prototypePinScope(a.anchorText);
+      if (scope) return activeCodes.has(scope.toLowerCase());
       // Legacy pins without a sub-view prefix only display on the default/first sub-view.
       return currentEntryIdx <= 0;
     });
