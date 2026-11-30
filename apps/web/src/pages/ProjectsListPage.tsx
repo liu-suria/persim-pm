@@ -1,4 +1,3 @@
-import { requestJson } from '../lib/api/client';
 import { brandBadgeStyle } from '../lib/brand';
 import { confirmMessage } from '../components/ui/feedback';
 import { usePagedList } from '../components/ui/usePagedList';
@@ -116,7 +115,7 @@ export function ProjectsListPage({
     if (nextStatus === 'archived' && !(await confirmMessage(`归档项目「${p.name}」？项目将移出进行中列表，可在已归档项目中恢复。`, { confirmLabel: '归档项目', danger: true }))) return;
     setTogglingId(p.id);
     try {
-      await requestJson('/api/projects/'+encodeURIComponent(p.id)+'/archive-readonly',{method:'POST',body:JSON.stringify({archived:nextStatus==='archived'})});
+      await api.setProjectArchived(p.id, nextStatus === 'archived');
       const updated = {...p,status:nextStatus} as typeof p;
       onProjectUpdated?.(updated);
       onNotify?.(

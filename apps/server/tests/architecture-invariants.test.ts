@@ -48,8 +48,7 @@ const LEGACY_OVER_900_LOC = new Set([
   'apps/web/src/review-site/HistoryVersionCompareModal.tsx',
   'apps/web/src/review-site/MobilePageSpecPanel.tsx',
   'apps/web/src/review-site/PrdReader.tsx',
-  'apps/web/src/review-site/ReviewSidebar.tsx',
-  'packages/shared/src/api-envelopes.ts'
+  'apps/web/src/review-site/ReviewSidebar.tsx'
 ]);
 
 test('architecture invariants: Agent docs, domain registry & shared primitives exist', () => {

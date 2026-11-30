@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { computeLineDiff, csvEscapeCell, plainTextPreview, visibleSearchText } from '../src/index.js';
+
+test('computeLineDiff: detects additions, removals, unchanged lines, and line numbers', () => {
+  const diff = computeLineDiff('a\nb\nc', 'a\nb2\nc\nd');
+  assert.equal(diff.truncated, false);
+  assert.equal(diff.approximate, false);
+  assert.equal(diff.unchanged, 2);
+  assert.equal(diff.removed, 1);
+  assert.equal(diff.added, 2);
+  assert.deepEqual(
+    diff.lines.map((l) => [l.type, l.text, l.oldLineNo, l.newLineNo]),
+    [
+      ['equal', 'a', 1, 1],
+      ['remove', 'b', 2, null],
+      ['add', 'b2', null, 2],
+      ['equal', 'c', 3, 3],
+      ['add', 'd', null, 4],
+    ]
+  );
+});
+
+test('computeLineDiff: marks truncated when line count exceeds maxLines', () => {
+  const big = Array.from({ length: 12 }, (_, i) => `line-${i}`).join('\n');
+  const diff = computeLineDiff(big, big + '\nextra', 10);
+  assert.equal(diff.truncated, true);
+  assert.equal(diff.lines.length, 10);
+});
+
+test('plainTextPreview & visibleSearchText: strips markdown noise while preserving meaningful symbols', () => {
+  assert.equal(plainTextPreview('## 背景\n**核心目标**：提升转化率'), '背景 核心目标：提升转化率');
+  assert.equal(plainTextPreview('138****1234 | 按 # 键'), '138****1234 | 按 # 键');
+  assert.equal(plainTextPreview('```ts\nconst x = 1;\n```'), 'const x = 1;');
+  assert.equal(plainTextPreview('   '), '');
+  assert.equal(visibleSearchText('', null, '## **登录页** 优化'), '登录页 优化');
+});
+
+test('csvEscapeCell: neutralizes spreadsheet formula injection and escapes quotes', () => {
+  assert.equal(csvEscapeCell('plain'), '"plain"');
+  assert.equal(csvEscapeCell('a"b'), '"a""b"');
+  assert.equal(csvEscapeCell('=SUM(A1:A2)'), '"\'=SUM(A1:A2)"');
+  assert.equal(csvEscapeCell('+cmd'), '"\'+cmd"');
+  assert.equal(csvEscapeCell('-1+2'), '"\'-1+2"');
+  assert.equal(csvEscapeCell('@evil'), '"\'@evil"');
+  assert.equal(csvEscapeCell(null), '""');
+});

@@ -1,5 +1,6 @@
 import { getPrdScoreMeta } from '../../lib/prd-score';
 import { usePagedList } from '../../components/ui/usePagedList';
+import { useProjectReadonly } from '../../components/workbench-access';
 import type { CSSProperties, ReactNode } from 'react';
 import type { EndpointItem, RequirementItem, RequirementStatus, StatusItemConfig } from '@persim/shared';
 import { FileInput, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
@@ -70,6 +71,7 @@ export function RequirementListPane({
   onSelectRequirement,
   resolveReqStatus,
 }: RequirementListPaneProps) {
+  const readonly = useProjectReadonly();
   const page = usePagedList(filteredRequirements, JSON.stringify([searchQuery, statusFilter, endpointFilter]));
   return (
   <div
@@ -82,15 +84,23 @@ export function RequirementListPane({
     <div className={isMobile ? 'space-y-2.5' : 'p-3 border-b border-stone-100 space-y-2'}>
       {/* Primary CTA */}
       <div className="flex items-center gap-1.5">
-        <Button variant="primary" icon={Sparkles} className="flex-1" onClick={onOpenIdeaWizard}>
+        <Button
+          variant="primary"
+          icon={Sparkles}
+          className="flex-1"
+          disabled={readonly}
+          title={readonly ? '项目已只读归档，请解除归档后再新建工单' : undefined}
+          onClick={onOpenIdeaWizard}
+        >
           <span>新建协作工单</span>
         </Button>
         <Button
           icon={Plus}
           iconOnly
           aria-label="新建需求"
+          disabled={readonly}
           onClick={onOpenCreateReq}
-          title="新建需求（支持内置 AI 完善需求定义）"
+          title={readonly ? '项目已只读归档，请解除归档后再新建需求' : '新建需求（支持内置 AI 完善需求定义）'}
         />
         {onImport && <Button icon={FileInput} iconOnly aria-label="从文档导入需求" title="从文档导入需求" onClick={onImport} />}
         <Button icon={Trash2} iconOnly aria-label="回收站" title="回收站：已删除的需求与原型页" onClick={onOpenTrash} />

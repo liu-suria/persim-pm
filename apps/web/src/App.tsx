@@ -1,6 +1,6 @@
 import { browserSiteSettings } from './lib/review-links';
 import { markInboxRead, type Inbox } from './lib/inbox';
-import { WorkbenchAccess } from './components/workbench-access';
+import { ProjectReadonly, WorkbenchAccess } from './components/workbench-access';
 import { toast } from './components/ui/feedback';
 import { PrototypePrincipal } from './components/prototype-principal';
 import { createPortal } from 'react-dom';
@@ -890,11 +890,13 @@ function WorkbenchApp({
       </Shell>
       {createPortal(
         <WorkbenchAccess.Provider value={user?.role ?? 'local'}>
+        <ProjectReadonly.Provider value={location.scope === 'project' && activeProject?.status === 'archived'}>
         <PageErrorBoundary key={pageMotionKey(location)}>
           {location.scope === 'project' && activeProject?.status === 'archived' && <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">此项目已只读归档。需要编辑时，请负责人到项目设置解除归档。</div>}
           {projectsError && <ReadError message={projectsError} retry={refreshProjects} />}
           {(!requiresProjectList || !projectsError || projects.length > 0) && <Suspense fallback={<PageLoadingFallback />}>{renderPage()}</Suspense>}
         </PageErrorBoundary>
+        </ProjectReadonly.Provider>
         </WorkbenchAccess.Provider>, pageHost
       )}
 

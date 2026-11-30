@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BellRing, ExternalLink, PlugZap, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
-import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
 
 export function WebhooksAndUpdateCard({
@@ -270,7 +269,7 @@ function WebhookOutboxPanel({
     setLoading(true);
     setLoadError('');
     try {
-      const data = await requestJson<{ deliveries: OutboxDeliveryItem[] }>('/api/system/webhooks/deliveries?limit=20');
+      const data = await api.listWebhookDeliveries(20);
       setDeliveries(data.deliveries);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : '读取投递日志失败');
@@ -286,9 +285,7 @@ function WebhookOutboxPanel({
   const handleRetry = async (id: string) => {
     setRetryingId(id);
     try {
-      const res = await requestJson<{ delivery: Pick<OutboxDeliveryItem, 'status'> }>(
-        `/api/system/webhooks/deliveries/${encodeURIComponent(id)}/retry`, { method: 'POST', body: '{}' }
-      );
+      const res = await api.retryWebhookDelivery(id);
       if (res.delivery.status === 'delivered') onNotify('已送达', 'success');
       else if (res.delivery.status === 'pending') onNotify('尚未送达，已排队再次重试', 'info');
       else onNotify('重发失败，请查看投递日志', 'error');

@@ -7,6 +7,7 @@ import { api, type SystemSettings } from '../../lib/api';
 import type { TriSiteBrandPageProps } from '../TriSiteBrandPage';
 import { DatabaseBackupWalCard } from './DatabaseBackupWalCard';
 import { SystemDiagnosticsCard } from './SystemDiagnosticsCard';
+import { ManualCleanupCard } from './ManualCleanupCard';
 import { AdminSecurityCard } from './AdminSecurityCard';
 import { WebhooksAndUpdateCard } from './WebhooksAndUpdateCard';
 import { GovernanceOpsCard } from './GovernanceOpsCard';
@@ -293,6 +294,9 @@ export function BrandTab({
 
       {/* System Health & Data Self-Check Card */}
       <SystemDiagnosticsCard onNotify={onNotify} />
+
+      {/* Disk Manual Cleanup Queue Card (v1.2.1) */}
+      <ManualCleanupCard onNotify={onNotify} />
 
       {/* Outbound Webhooks & Release Update Checker (v1.0.11) */}
       <WebhooksAndUpdateCard onNotify={onNotify} />

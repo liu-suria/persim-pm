@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MaterialFinding, MaterialKind, MaterialSource } from '@persim/shared';
 import { ApiError } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
+import { useProjectReadonly } from '../../components/workbench-access';
 import { MaterialForm } from './MaterialForm';
 import { DetailDrafts, mayLeaveDetail } from './detail-drafts';
 import { MaterialReview } from './MaterialReview';
@@ -18,6 +19,7 @@ function ProjectMaterials({
   findingId?: string;
   onOpenFinding?: (source:string,version:string,finding:string) => void;
 }) {
+  const readonly = useProjectReadonly();
   const [detailDrafts] = useState(() => new Map<string, string>());
   const [formOpen, setFormOpen] = useState(false);
   const [receipt, setReceipt] = useState('');
@@ -81,10 +83,16 @@ function ProjectMaterials({
           <h1 className="text-2xl font-bold">项目资料</h1>
           <p className="text-sm text-stone-600">运营数据、战略决定、客户原话与研究依据</p>
         </div>
-        <button className={buttonClass} onClick={async () => {
-          if (!(await mayLeaveDetail(detailDrafts))) return;
-          setReceipt(''); setFormOpen(true); setTab('add');
-        }}>
+        <button
+          className={buttonClass}
+          disabled={readonly}
+          title={readonly ? '项目已只读归档，请解除归档后再收录资料' : undefined}
+          onClick={async () => {
+            if (readonly) return;
+            if (!(await mayLeaveDetail(detailDrafts))) return;
+            setReceipt(''); setFormOpen(true); setTab('add');
+          }}
+        >
           收录资料
         </button>
       </header>

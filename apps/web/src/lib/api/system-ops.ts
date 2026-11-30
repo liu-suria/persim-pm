@@ -427,6 +427,68 @@ export const systemOpsApi = {
     );
   },
 
+  async listWebhookDeliveries(limit = 20) {
+    return requestJson<{
+      deliveries: Array<{
+        id: string;
+        webhookName: string;
+        event: string;
+        status: 'pending' | 'delivered' | 'failed';
+        canRetry: boolean;
+        attempts: number;
+        maxAttempts: number;
+        lastStatusCode: number | null;
+        lastError: string;
+        createdAt: string;
+      }>;
+    }>(`/api/system/webhooks/deliveries?limit=${encodeURIComponent(String(limit))}`);
+  },
+
+  async retryWebhookDelivery(id: string) {
+    return requestJson<{ delivery: { status: string } }>(
+      `/api/system/webhooks/deliveries/${encodeURIComponent(id)}/retry`,
+      { method: 'POST', body: '{}' }
+    );
+  },
+
+  async listManualCleanup(params?: { status?: 'pending' | 'resolved' | 'all'; after?: number; limit?: number }) {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.after) qs.set('after', String(params.after));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return requestJson<{
+      items: Array<{
+        id: number;
+        kind: string;
+        root: string;
+        relativePath: string;
+        sourceId: string;
+        reason: string;
+        recordedAt: string;
+        disposition: 'cleaned' | 'retained' | null;
+        resolvedAt: string | null;
+        resolvedBy: string | null;
+        note: string | null;
+      }>;
+      nextAfter: number | null;
+    }>(`/api/system/manual-cleanup${suffix}`);
+  },
+
+  async resolveManualCleanup(id: number, input: { disposition: 'cleaned' | 'retained'; note: string }) {
+    return requestJson<{ ok: boolean }>(`/api/system/manual-cleanup/${encodeURIComponent(String(id))}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async setProjectArchived(projectId: string, archived: boolean) {
+    return requestJson<{ id: string; status: 'active' | 'archived'; archived: boolean }>(
+      `/api/projects/${encodeURIComponent(projectId)}/archive-readonly`,
+      { method: 'POST', body: JSON.stringify({ archived }) }
+    );
+  },
+
   async checkSystemUpdate(force = false) {
     return requestJson<{
       currentVersion: string;

@@ -1,4 +1,3 @@
-import { requestJson } from '../../lib/api/client';
 import { PortableExport } from './PortableExport';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -249,7 +248,7 @@ export function ProfileAndBrandTab({
     if (nextStatus === 'archived' && !(await confirmMessage(`归档项目「${project.name}」？项目将移出进行中列表，可在已归档项目中恢复。`, { confirmLabel: '归档项目', danger: true }))) return;
     setArchiving(true);
     try {
-      await requestJson('/api/projects/'+encodeURIComponent(project.id)+'/archive-readonly', {method:'POST',body:JSON.stringify({archived:nextStatus==='archived'})});
+      await api.setProjectArchived(project.id, nextStatus === 'archived');
       const updated = { ...project, status:nextStatus } as ProjectSummary;
       onProjectUpdated(updated);
       onNotify(
@@ -447,7 +446,14 @@ export function ProfileAndBrandTab({
         </div>
 
         <div className="flex justify-end pt-3 border-t border-line/70">
-          <Button variant="primary" icon={Save} loading={saving} type="submit" disabled={saving}>
+          <Button
+            variant="primary"
+            icon={Save}
+            loading={saving}
+            type="submit"
+            disabled={saving || project.status === 'archived'}
+            title={project.status === 'archived' ? '项目已只读归档，请先恢复项目后再保存修改' : undefined}
+          >
             <span>保存基础档案</span>
           </Button>
         </div>

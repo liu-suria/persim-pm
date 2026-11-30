@@ -19,6 +19,7 @@ import type { PageItem, RequirementItem } from '@persim/shared';
 import type { WorkOrderItem } from '../../lib/api';
 import { LANE_META, STATUS_META, formatDateTime, getOrderPipeline } from './constants';
 import { Button } from '../../components/ui/Button';
+import { useProjectReadonly } from '../../components/workbench-access';
 
 export type ListStatusFilter = 'all' | 'in_progress' | 'awaiting_review' | 'rework' | 'accepted';
 
@@ -158,6 +159,7 @@ export function WorkOrderListView({
   onOpenCreate,
   onSelectOrder,
 }: WorkOrderListViewProps) {
+  const readonly = useProjectReadonly();
   const page = usePagedList(filteredOrders, JSON.stringify([searchQuery, statusFilter]));
   const reqById = useMemo(() => new Map(requirements.map(r => [r.id, r])), [requirements]);
   const pageCounts = useMemo(() => {
@@ -179,7 +181,14 @@ export function WorkOrderListView({
             badge={<CountBadge>{workOrders.length}</CountBadge>}
             description="按目标派发工单，跟踪交付物、返工和验收。"
             actions={
-            <Button variant="primary" icon={Plus} className="shrink-0" onClick={onOpenCreate}>
+            <Button
+              variant="primary"
+              icon={Plus}
+              className="shrink-0"
+              disabled={readonly}
+              title={readonly ? '项目已只读归档，请解除归档后再新建工单' : undefined}
+              onClick={onOpenCreate}
+            >
               <span>新建协作工单</span>
             </Button>
             }
@@ -278,7 +287,8 @@ export function WorkOrderListView({
                 icon={CheckCircle2}
                 loading={batchAccepting}
                 className="shrink-0"
-                disabled={batchAccepting || selectedBatchIds.length === 0}
+                disabled={readonly || batchAccepting || selectedBatchIds.length === 0}
+                title={readonly ? '项目已只读归档，请解除归档后再批量验收' : undefined}
                 onClick={onBatchAccept}
               >
                 <span>
@@ -315,7 +325,13 @@ export function WorkOrderListView({
                     <span>重置筛选</span>
                   </Button>
                 )}
-                <Button variant="primary" icon={Plus} onClick={onOpenCreate}>
+                <Button
+                  variant="primary"
+                  icon={Plus}
+                  disabled={readonly}
+                  title={readonly ? '项目已只读归档，请解除归档后再新建工单' : undefined}
+                  onClick={onOpenCreate}
+                >
                   <span>新建协作工单</span>
                 </Button>
               </div>
