@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { retireAuthOffCredentials } from './project-config/dev-token-routes.js';
-import { registerAuthRoutes } from './auth/routes.js';
+import { registerAccountRoutes, registerSessionLifecycle } from './auth/routes.js';
+import { registerRequestAuthorization } from './isolation/request-authorization.js';
 import { registerSessionManagementRoutes } from './auth/sessions-routes.js';
 import { registerWorkbenchUserRoutes } from './auth/users-routes.js';
 import { registerWorkbenchStandardsRoutes } from './workbench-standards/routes.js';
@@ -73,7 +74,9 @@ export async function registerCoreDomainModules(
   const { dbPath, requireAuth, assetsRootDir, domainProvisioningDeps } = deps;
 
   // 1. Platform Domain (Auth, System Ops, Governance, Webhooks, Jobs)
-  await registerAuthRoutes(app, { requireAuth });
+  registerSessionLifecycle(app);
+  if (requireAuth) registerRequestAuthorization(app);
+  await registerAccountRoutes(app, { requireAuth });
   if (requireAuth) retireAuthOffCredentials(app.db);
   await registerWorkbenchUserRoutes(app);
   await registerWorkbenchStandardsRoutes(app);

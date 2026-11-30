@@ -72,6 +72,13 @@ describe('v2.16.1 guards decide on the routed path', () => {
   before(async () => {
     dir = mkdtempSync(join(tmpdir(), 'suria-routed-path-'));
     app = await createApp({ dbPath: join(dir, 'fixture.sqlite'), requireAuth: true, seedDemo: false, logger: false });
+    app.register(async plugin => {
+      plugin.get('/context', async request => ({
+        username: request.workbenchUser?.username,
+        role: request.workbenchRole,
+        projects: [...(request.workbenchProjectScope ?? [])]
+      }));
+    }, { prefix: '/api/test-plugin' });
     admin = await login('/api/auth/setup', 'admin');
     const mk = async (name: string, slug: string, publicDomain?: string) => {
       const res = await send('POST', '/api/projects', { cookie: admin, payload: { name, slug, ...(publicDomain ? { publicDomain } : {}) } });
@@ -102,6 +109,16 @@ describe('v2.16.1 guards decide on the routed path', () => {
   after(async () => {
     await app.close();
     rmSync(dir, { force: true, recursive: true });
+  });
+
+  it('provides the authenticated project context to a subsequently registered prefixed plugin', async () => {
+    const route = '/api/test-plugin/context';
+    const response = await send('GET', route, { cookie: scoped });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.deepEqual(response.json(), { username: 'scoped2161', role: 'pm', projects: [projectA] });
+    const anonymous = await send('GET', route);
+    assert.equal(anonymous.statusCode, 401);
+    assert.deepEqual(anonymous.json(), { error: 'Authentication required' });
   });
 
   it('anonymous requests cannot reach workbench handlers through an encoded /api prefix', async () => {
@@ -205,7 +222,7 @@ describe('v2.16.1 guards decide on the routed path', () => {
         if (rel === 'modules/isolation/route-policy.ts' &&
           /export function routedPath\([^\n]+\n\s*const pattern = request\.routeOptions\?\.url;$/.test(context) &&
           statement === "if (!pattern) return request.url.split('?')[0] ?? request.url;") return;
-        if (rel === 'modules/auth/routes.ts' && /function readDevToken/.test(context) && (
+        if (rel === 'modules/isolation/request-authorization.ts' && /function readDevToken/.test(context) && (
           statement === "const qIdx = request.url.indexOf('?');" ||
           statement === "return (new URLSearchParams(request.url.slice(qIdx + 1)).get('token') ?? '').trim();"
         )) return;
