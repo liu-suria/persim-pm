@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { MANUAL_MAX_PAYLOAD_BYTES } from '@persim/shared';
+import { reviewRenderHref } from '../../lib/review-links';
 import { type ProjectVersionItem } from '../../lib/api';
 import {
   v1FeaturesApi,
@@ -590,7 +591,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
                               ref={(node) => {
                                 frameRefs.current[chunk.id] = node;
                               }}
-                              src={`/api/projects/${encodeURIComponent(projectId)}/review-pages/${encodeURIComponent(chunk.pageId)}/render`}
+                              src={reviewRenderHref(projectId, chunk.pageId)}
                               title={chunk.heading}
                               className="w-full h-full border-0"
                             />

@@ -90,6 +90,7 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
         {mobileRailsVisible && (
           <MobilePageSpecPanel
             projectId={projectId}
+            isInternalPreview={m.isInternalPreview}
             pageId={page.id}
             page={page}
             activeEntryCode={displayCode}

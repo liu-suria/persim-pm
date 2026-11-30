@@ -1,3 +1,4 @@
+import { reviewRenderHref } from '../../lib/review-links';
 import { resolvePageEntryCodes, type PageFlowRule, type PageNotificationRule, type PageChangeItem } from '@persim/shared';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
 import {
@@ -40,6 +41,7 @@ export interface PrototypeStageProps {
   projectId: string;
   page: ReviewPage;
   queryParams?: string;
+  isInternalPreview: boolean;
   requirement: ReviewRequirement | null;
   endpoint: ReviewEndpoint | null;
   siblingPages: ReviewPage[];
@@ -84,6 +86,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   projectId,
   page,
   queryParams = '',
+  isInternalPreview,
   requirement,
   endpoint,
   siblingPages,
@@ -650,24 +653,17 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     });
   }, [annotations, pageEntries.length, displayCode, currentEntry?.code, currentEntry?.file, currentEntryIdx]);
 
+  const buildPreviewUrl = useCallback(
+    (pageId: string, entryFile?: string | null, mobileViewport = isMobile) =>
+      reviewRenderHref(projectId, pageId, { queryParams, entryFile, mobileViewport, draft: isInternalPreview }),
+    [isInternalPreview, isMobile, projectId, queryParams],
+  );
   const buildRenderUrl = useCallback(
-    (entryFile?: string, includeMobileViewport = isMobile && innerPhoneShellCount <= 1) => {
-      const base = `/api/projects/${encodeURIComponent(projectId)}/review-pages/${encodeURIComponent(page.id)}/render`;
-      const params = new URLSearchParams(queryParams.replace(/^\?/, ''));
-      params.delete('entry');
-      const file =
-        pageEntries.find(entry => entry.file === entryFile)?.file ??
-        pageEntries[0]?.file ??
-        page.entryFile;
-      if (file) params.set('entry', file);
-      if (includeMobileViewport) params.set('viewport', 'mobile');
-      if (!readOnly && typeof window !== 'undefined' && window.location.pathname.startsWith('/preview/')) {
-        params.set('source', 'draft');
-      }
-      const qs = params.toString();
-      return qs ? `${base}?${qs}` : base;
+    (entryFile?: string, mobileViewport = isMobile && innerPhoneShellCount <= 1) => {
+      const file = pageEntries.find(entry => entry.file === entryFile)?.file ?? pageEntries[0]?.file ?? page.entryFile;
+      return buildPreviewUrl(page.id, file, mobileViewport);
     },
-    [innerPhoneShellCount, isMobile, page.entryFile, page.id, pageEntries, projectId, queryParams]
+    [buildPreviewUrl, innerPhoneShellCount, isMobile, page.entryFile, page.id, pageEntries],
   );
 
   const renderUrl = useMemo(
@@ -754,6 +750,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   return {
     projectId,
     page,
+    isInternalPreview,
     queryParams,
     requirement,
     endpoint,
@@ -836,6 +833,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     handleSelectNavItem,
     displayCode,
     pinnedAnnotations,
+    buildPreviewUrl,
     buildRenderUrl,
     renderUrl,
     handleCopyCode,

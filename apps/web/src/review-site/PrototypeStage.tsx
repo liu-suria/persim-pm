@@ -21,7 +21,6 @@ export function PrototypeStage(props: PrototypeStageProps) {
   const {
     projectId,
     page,
-    queryParams,
     requirement,
     endpoint,
     pageLinks,
@@ -50,6 +49,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
     heroVariants,
     heroCompareOpen,
     setHeroCompareOpen,
+    buildPreviewUrl,
     buildRenderUrl,
     rawInnerW,
     rawInnerH,
@@ -90,18 +90,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
                 pinMode={pinMode}
                 onCapturePin={onCapturePin}
                 onOpenAnnotations={onOpenAnnotations}
-                buildRenderUrl={(targetPageId, entryFile) => {
-                  const base = `/api/projects/${encodeURIComponent(projectId)}/review-pages/${encodeURIComponent(targetPageId)}/render`;
-                  const params = new URLSearchParams(queryParams.replace(/^\?/, ''));
-                  params.delete('entry');
-                  if (entryFile) params.set('entry', entryFile);
-                  params.set('viewport', 'mobile');
-                  if (!readOnly && typeof window !== 'undefined' && window.location.pathname.startsWith('/preview/')) {
-                    params.set('source', 'draft');
-                  }
-                  const qs = params.toString();
-                  return qs ? `${base}?${qs}` : base;
-                }}
+                buildRenderUrl={buildPreviewUrl}
                 onOpenSingle={m.openSingleScreen}
               />
             ) : (
@@ -116,18 +105,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
               pageLinks={pageLinks}
               flowRules={flowRules}
               activePageId={page.id}
-              buildPreviewUrl={(targetPage, entryFile) => {
-                const base = `/api/projects/${encodeURIComponent(projectId)}/review-pages/${encodeURIComponent(targetPage.id)}/render`;
-                const params = new URLSearchParams(queryParams.replace(/^\?/, ''));
-                params.delete('entry');
-                if (entryFile) params.set('entry', entryFile);
-                params.set('viewport', 'mobile');
-                if (!readOnly && typeof window !== 'undefined' && window.location.pathname.startsWith('/preview/')) {
-                  params.set('source', 'draft');
-                }
-                const qs = params.toString();
-                return qs ? `${base}?${qs}` : base;
-              }}
+              buildPreviewUrl={(targetPage, entryFile) => buildPreviewUrl(targetPage.id, entryFile)}
               onFocusPage={(targetPageId, entryFile) => {
                 setMobileDisplay('single');
                 if (targetPageId === page.id) {
@@ -153,11 +131,10 @@ export function PrototypeStage(props: PrototypeStageProps) {
       {/* Extracted Historical Versions & Side-by-Side Comparison Modal */}
       <HistoryVersionCompareModal
         open={versionModalOpen}
-        projectId={projectId}
+        buildPreviewUrl={buildPreviewUrl}
         page={page}
         pageEntries={pageEntries}
         activeEntryFile={activeEntryFile}
-        queryParams={queryParams}
         isMobile={isMobile}
         relatedPageVersions={relatedPageVersions}
         onSelectPageVersion={onSelectPageVersion}

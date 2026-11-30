@@ -117,11 +117,10 @@ function ScaledMobileCompareFrame({ src, title }: { src: string; title: string }
 
 interface HistoryVersionCompareModalProps {
   open: boolean;
-  projectId: string;
+  buildPreviewUrl: (pageId: string, entryFile?: string) => string;
   page: ReviewPage;
   pageEntries: ReviewPageEntry[];
   activeEntryFile: string;
-  queryParams: string;
   isMobile: boolean;
   relatedPageVersions?: RelatedPageVersion[];
   onSelectPageVersion?: (pageId: string) => void;
@@ -130,11 +129,10 @@ interface HistoryVersionCompareModalProps {
 
 export function HistoryVersionCompareModal({
   open,
-  projectId,
+  buildPreviewUrl,
   page,
   pageEntries,
   activeEntryFile,
-  queryParams,
   isMobile,
   relatedPageVersions,
   onSelectPageVersion,
@@ -249,18 +247,7 @@ export function HistoryVersionCompareModal({
       compareRightEntries.length > 1 ||
       alignedComparison.rows.length > 1);
 
-  const buildVersionFrameUrl = (targetPageId: string, entryFile?: string) => {
-    const base = `/api/projects/${encodeURIComponent(projectId)}/review-pages/${encodeURIComponent(targetPageId)}/render`;
-    const params = new URLSearchParams(queryParams.replace(/^\?/, ''));
-    params.delete('entry');
-    if (entryFile) params.set('entry', entryFile);
-    if (isMobile) params.set('viewport', 'mobile');
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/preview/')) {
-      params.set('source', 'draft');
-    }
-    const qs = params.toString();
-    return qs ? `${base}?${qs}` : base;
-  };
+
 
   const hasLeftScreen = activeAlignedRow ? activeAlignedRow.leftEntry !== null : true;
   const hasRightScreen = activeAlignedRow
@@ -276,11 +263,11 @@ export function HistoryVersionCompareModal({
     : compareVersion?.entryFile || undefined;
 
   const leftFrameUrl = hasLeftScreen
-    ? buildVersionFrameUrl(currentVersion.pageId, leftEntryFile)
+    ? buildPreviewUrl(currentVersion.pageId, leftEntryFile)
     : '';
   const rightFrameUrl =
     compareVersion && hasRightScreen
-      ? buildVersionFrameUrl(compareVersion.pageId, rightEntryFile)
+      ? buildPreviewUrl(compareVersion.pageId, rightEntryFile)
       : '';
 
   const currentCodeLabel = currentVersion.requirementCode || currentVersion.code;

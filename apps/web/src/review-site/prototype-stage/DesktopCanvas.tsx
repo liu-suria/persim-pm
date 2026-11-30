@@ -28,6 +28,7 @@ export function DesktopCanvas({ m }: { m: PrototypeStageModel }) {
             asDrawer
             onCloseDrawer={() => setDesktopSpecDrawerOpen(false)}
             projectId={projectId}
+            isInternalPreview={m.isInternalPreview}
             pageId={page.id}
             page={page}
             activeEntryCode={displayCode}

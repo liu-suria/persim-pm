@@ -12,25 +12,15 @@ export interface HoverPreviewTarget {
 }
 
 interface PageHoverPreviewTriggerProps {
-  projectId: string;
+  previewUrl: string;
   target: HoverPreviewTarget;
   onSelectPage: (pageId: string) => void;
   className?: string;
   children: React.ReactNode;
 }
 
-function buildMiniPreviewSrc(projectId: string, pageId: string): string {
-  const base = `/api/projects/${encodeURIComponent(projectId)}/review-pages/${encodeURIComponent(pageId)}/render`;
-  const params = new URLSearchParams();
-  params.set('viewport', 'mobile');
-  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/preview/')) {
-    params.set('source', 'draft');
-  }
-  return `${base}?${params.toString()}`;
-}
-
 export const PageHoverPreviewTrigger: React.FC<PageHoverPreviewTriggerProps> = ({
-  projectId,
+  previewUrl,
   target,
   onSelectPage,
   className = '',
@@ -136,7 +126,7 @@ export const PageHoverPreviewTrigger: React.FC<PageHoverPreviewTriggerProps> = (
               <IsolatedPrototypeFrame
                 tabIndex={-1}
                 title={`preview-${target.pageId}`}
-                src={buildMiniPreviewSrc(projectId, target.pageId)}
+                src={previewUrl}
                 onLoad={() => setLoaded(true)}
                 style={{
                   width: 390,

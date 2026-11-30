@@ -20,6 +20,7 @@ import {
   type PageNotificationRule,
 } from '@persim/shared';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { reviewRenderHref } from '../lib/review-links';
 import { PageHoverPreviewTrigger } from './PageHoverPreview';
 import { PageSpecEditorDrawer } from '../components/PageSpecEditorDrawer';
 import {
@@ -31,6 +32,7 @@ import type { ReviewAnnotation, ReviewPage } from './types';
 
 export const MobilePageSpecPanel: React.FC<{
   projectId: string;
+  isInternalPreview: boolean;
   pageId: string;
   page?: ReviewPage;
   activeEntryCode?: string;
@@ -54,6 +56,7 @@ export const MobilePageSpecPanel: React.FC<{
   onSelectPage: (pageId: string) => void;
 }> = ({
   projectId,
+  isInternalPreview,
   pageId,
   page,
   activeEntryCode,
@@ -532,7 +535,7 @@ export const MobilePageSpecPanel: React.FC<{
                     {nf.targetPageId && (
                       <div className="mt-1.5">
                         <PageHoverPreviewTrigger
-                          projectId={projectId}
+                          previewUrl={reviewRenderHref(projectId, nf.targetPageId, { mobileViewport: true, draft: isInternalPreview })}
                           target={{
                             pageId: nf.targetPageId,
                             code: nf.targetPageCode,

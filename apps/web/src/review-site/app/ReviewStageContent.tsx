@@ -196,6 +196,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
             projectId={project.id}
             page={activePage}
             queryParams={pageQueryParams}
+            isInternalPreview={m.isInternalPreview}
             requirement={activeRequirement}
             endpoint={activeEndpoint}
             siblingPages={siblingPages}
