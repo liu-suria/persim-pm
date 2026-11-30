@@ -54,3 +54,47 @@ test('需求引用读失败可原位重试，重搜已确认知识后能引用�
   await panel.getByRole('link', { name: '查看来源版本' }).click();
   await expect(page.getByRole('region', { name: '资料详情' })).toContainText('试点仓库遗失回执');
 });
+
+test('知识库与需求引用可浏览所有已确认结论，最后一页没有空翻页', async ({ page, request }) => {
+  async function post(url: string, data: object) {
+    const response = await request.post(url, { data });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return response.json();
+  }
+
+  const project = await post('/api/projects', { name: '档案索引验收' });
+  const base = '/api/projects/' + project.id;
+  const requirement = await post(base + '/requirements', { title: '引用早期访谈' });
+  const source = await post(base + '/materials', { title: '走访台账', raw: '签收已复核', kind: 'research' });
+  const sourceUrl = base + '/materials/' + source.id;
+  const details = async () => (await request.get(sourceUrl)).json();
+  const version = sourceUrl + '/versions/' + (await details()).version.id;
+  async function confirm(index: number) {
+    const statement = '试点样本 ' + index;
+    await post(version + '/candidates', { statement, quote: '签收已复核', scope: '本轮', locator: '第 1 行' });
+    const finding = (await details()).findings.find((row: { statement: string }) => row.statement === statement);
+    await post(version + '/review/' + finding.id, { action: 'confirm' });
+  }
+  for (let i = 1; i <= 50; i++) await confirm(i);
+
+  await page.goto('/?project=' + project.id + '&tab=materials');
+  await page.getByRole('button', { name: '已确认知识', exact: true }).click();
+  const list = page.getByRole('region', { name: '已确认知识列表' });
+  await expect(list.getByRole('button', { name: '查看引用原件' })).toHaveCount(50);
+  await expect(list.getByRole('button', { name: '下一页' })).toHaveCount(0);
+  await confirm(51);
+  await page.goto('/?project=' + project.id + '&tab=requirements&req=' + requirement.id);
+  const picker = page.getByRole('region', { name: '引用的项目知识' });
+  await picker.getByRole('button', { name: '引用项目资料' }).click();
+  const next = picker.getByRole('button', { name: '下一页' });
+  await expect(next).toBeVisible();
+  // Another reviewer confirms a newer item after the first page was read.
+  await confirm(52);
+  await next.click();
+  await expect(picker.getByRole('button', { name: '下一页' })).toHaveCount(0);
+  await expect(picker.getByRole('button', { name: /· 引用 v1/ })).toHaveCount(1);
+  await picker.getByRole('button', { name: '试点样本 1 · 引用 v1', exact: true }).click();
+  await expect(picker.getByRole('link', { name: '查看来源版本' })).toBeVisible();
+  await picker.getByRole('link', { name: '查看来源版本' }).click();
+  await expect(page.getByRole('region', { name: '资料详情' })).toContainText('签收已复核');
+});

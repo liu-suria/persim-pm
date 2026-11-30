@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MaterialFinding, MaterialKind, MaterialSource } from '@persim/shared';
+import type { MaterialKind, MaterialSource } from '@persim/shared';
 import { ApiError } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
 import { useProjectReadonly } from '../../components/workbench-access';
+import { MaterialKnowledgeResults } from './MaterialKnowledgeResults';
 import { MaterialForm } from './MaterialForm';
 import { DetailDrafts, mayLeaveDetail } from './detail-drafts';
 import { MaterialReview } from './MaterialReview';
@@ -32,10 +33,8 @@ function ProjectMaterials({
     [pending, setPending] = useState(false);
   const currentTab = useRef(tab);
   currentTab.current = tab;
-  const [data, setData] = useState<{ sources: MaterialSource[]; requirements: Choice[]; scoped: boolean } | null>(null),
-    [items, setItems] = useState<MaterialFinding[]>([]);
+  const [data, setData] = useState<{ sources: MaterialSource[]; requirements: Choice[]; scoped: boolean } | null>(null);
   const [tick, setTick] = useState(0),
-    [offset, setOffset] = useState(0),
     [err, setError] = useState('');
   useEffect(() => {
     const c = new AbortController();
@@ -52,23 +51,6 @@ function ProjectMaterials({
       });
     return () => c.abort();
   }, [base, tick]);
-  useEffect(() => {
-    if (tab !== 'knowledge') return;
-    const c = new AbortController();
-    setItems([]);
-    setError('');
-    requestJson<{ items: MaterialFinding[] }>(
-      base + '/knowledge?' + new URLSearchParams({ q: query, offset: String(offset) }),
-      { signal: c.signal }
-    )
-      .then((v) => {
-        if (!c.signal.aborted) setItems(v.items);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setError(e.message);
-      });
-    return () => c.abort();
-  }, [base, tab, query, tick, offset]);
   async function open(source: string, v = '') {
     if (tab === 'sources' && (source !== id || v !== version) && !(await mayLeaveDetail(detailDrafts))) return;
     setReceipt('');
@@ -76,6 +58,11 @@ function ProjectMaterials({
     setVersion(v);
     setTab('sources');
   }
+  const visibleSources = data?.sources.filter(source =>
+    (!kind || source.kind === kind) &&
+    (!pending || source.pending > 0) &&
+    [source.title, source.origin, source.period].some(text => text.toLowerCase().includes(query.trim().toLowerCase()))
+  ) ?? [];
   return (
     <main className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -112,14 +99,15 @@ function ProjectMaterials({
               setReceipt('');
               setTab(v);
               setQuery('');
-              setOffset(0);
             }}
           >
             {n}
           </button>
         ))}
       </nav>
-      {err && <p role="alert">{err}</p>}
+      {tab !== 'knowledge' && (err ? <div><p role="alert">{err}</p>
+        <button className={buttonClass} onClick={() => setTick(n => n + 1)}>重新读取资料列表</button>
+      </div> : !data && <p role="status">正在读取资料列表…</p>)}
       {receipt && <p role="status" className="text-sm text-stone-700">{receipt}</p>}
       {data && formOpen && (
         <div hidden={tab !== 'add'}>
@@ -145,10 +133,7 @@ function ProjectMaterials({
               type="search"
               value={query}
               className={fieldClass}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setOffset(0);
-              }}
+              onChange={(e) => setQuery(e.target.value)}
             />
           </label>
           {tab === 'sources' && (
@@ -175,14 +160,8 @@ function ProjectMaterials({
       {data && tab === 'sources' && (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(180px,23%)_1fr]">
           <aside className="max-h-[65vh] space-y-2 overflow-auto" aria-label="来源列表">
-            {data.sources
-              .filter(
-                (s) =>
-                  (!kind || s.kind === kind) &&
-                  (!pending || s.pending > 0) &&
-                  [s.title, s.origin, s.period].some((v) => v.toLowerCase().includes(query.toLowerCase()))
-              )
-              .map((s) => (
+            {data.sources.length > 0 && !visibleSources.length && <p role="status">没有符合筛选条件的资料。</p>}
+            {visibleSources.map((s) => (
                 <button
                   key={s.id}
                   aria-pressed={s.id === id}
@@ -222,25 +201,16 @@ function ProjectMaterials({
       )}
       {tab === 'knowledge' && (
         <section className="space-y-3" aria-label="已确认知识列表">
-          {items.map((i) => (
-            <div key={i.id}>
-              <Citation item={i} />
-              <button className={buttonClass} onClick={() => onOpenFinding ? onOpenFinding(i.sourceId,i.versionId,i.id) : open(i.sourceId, i.versionId)}>
+          <MaterialKnowledgeResults base={base} query={query}>
+            {item => <div>
+              <Citation item={item} />
+              <button className={buttonClass} onClick={() => onOpenFinding
+                ? onOpenFinding(item.sourceId, item.versionId, item.id)
+                : open(item.sourceId, item.versionId)}>
                 查看引用原件
               </button>
-            </div>
-          ))}
-          {!items.length && <p>暂无匹配的已确认知识。</p>}
-          {offset > 0 && (
-            <button className={buttonClass} onClick={() => setOffset((n) => Math.max(0, n - 50))}>
-              上一页
-            </button>
-          )}
-          {items.length === 50 && (
-            <button className={buttonClass} onClick={() => setOffset((n) => n + 50)}>
-              下一页
-            </button>
-          )}
+            </div>}
+          </MaterialKnowledgeResults>
         </section>
       )}
     </main>

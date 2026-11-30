@@ -12,6 +12,7 @@ import {
   createSource,
   detail,
   findings,
+  knowledgePage,
   pinIds,
   policy,
   requireSource,
@@ -22,7 +23,7 @@ import {
 
 type Route = {
   Params: { id: string; source: string; version: string; finding: string };
-  Querystring: { q?: string; source?: string; version?: string; type?: string; target?: string; offset?: string };
+  Querystring: { q?: string; source?: string; version?: string; type?: string; target?: string; offset?: string; cursor?: string };
   Body: Record<string, unknown>;
 };
 export function registerMaterialsRoutes(app: FastifyInstance) {
@@ -66,13 +67,12 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
   app.get<Route>(base + '/knowledge', (req) => {
     const offset = Number(req.query.offset ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0) fail('分页位置无效');
-    return {
-      items: findings(db, reader(req), {
-        query: field(req.query.q, 200, '搜索词', false),
-        source: req.query.source,
-        offset
-      })
-    };
+    const filters = { query: field(req.query.q, 200, '搜索词', false), source: req.query.source };
+    if (req.query.cursor !== undefined) {
+      if (offset) fail('分页标记和偏移量不能同时使用');
+      return knowledgePage(db, reader(req), filters, req.query.cursor);
+    }
+    return { items: findings(db, reader(req), { ...filters, offset }) };
   });
   app.get<Route>(base + '/:source', (req) => detail(db, reader(req), req.params.source, req.query.version));
   app.post<Route>(base, { bodyLimit: 2 * 1024 * 1024 }, (req) =>

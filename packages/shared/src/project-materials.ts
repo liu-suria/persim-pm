@@ -63,6 +63,11 @@ export interface MaterialFinding {
   reviewedBy: string;
   reviewedAt: string | null;
 }
+export interface MaterialKnowledgePage {
+  items: MaterialFinding[];
+  nextCursor: string | null;
+}
+
 export interface MaterialOrderLink {
   type: 'work_order';
   id: string;

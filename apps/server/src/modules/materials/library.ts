@@ -5,6 +5,7 @@ import type {
   MaterialDetail,
   MaterialFinding,
   MaterialFormat,
+  MaterialKnowledgePage,
   MaterialPolicy,
   MaterialReferenceTarget,
   MaterialSource,
@@ -84,12 +85,17 @@ export function requireSource(db: DatabaseSync, reader: Reader, id: string, edit
   if (edit && !source.canEdit) fail('需要资料提交者操作', 403);
   return source;
 }
+const KNOWLEDGE_PAGE_SIZE = 50;
+type KnowledgeCursor = { reviewedAt: string; id: string };
+
 export function findings(
   db: DatabaseSync,
   reader: Reader,
-  filters: { id?: string; query?: string; source?: string; versionId?: string; pins?: string[]; offset?: number } = {}
+  filters: { id?: string; query?: string; source?: string; versionId?: string; pins?: string[]; offset?: number; cursor?: KnowledgeCursor | null } = {}
 ): MaterialFinding[] {
   const a = access(reader);
+  const paged = filters.cursor !== undefined;
+  const order = paged ? "COALESCE(f.reviewed_at,'') DESC, f.id DESC" : 'f.rowid DESC';
   return db
     .prepare(
       `SELECT ${findingFields} ${fromFindings} WHERE ${a.sql}
@@ -97,7 +103,8 @@ export function findings(
     AND ($pins IS NULL OR f.id IN (SELECT value FROM json_each($pins)))
     AND (f.status='confirmed' OR (f.status='superseded' AND ($pins IS NOT NULL OR $id IS NOT NULL)) OR ($version IS NOT NULL AND $external=0 AND (s.owner=$owner OR $manager)))
     AND ($query='' OR instr(lower(s.title||char(10)||f.statement||char(10)||f.scope||char(10)||f.quote||char(10)||s.origin||char(10)||s.period),lower($query))>0)
-    ORDER BY f.rowid DESC LIMIT CASE WHEN $version IS NOT NULL OR $pins IS NOT NULL THEN -1 ELSE 50 END OFFSET $offset`
+    AND ($cursorId IS NULL OR (COALESCE(f.reviewed_at,''), f.id) < ($cursorTime, $cursorId))
+    ORDER BY ${order} LIMIT CASE WHEN $version IS NOT NULL OR $pins IS NOT NULL THEN -1 ELSE $limit END OFFSET $offset`
     )
     .all({
       ...a.args,
@@ -107,9 +114,29 @@ export function findings(
       $version: filters.versionId ?? null,
       $pins: filters.pins ? JSON.stringify(filters.pins) : null,
       $query: filters.query ?? '',
+      $cursorId: filters.cursor?.id ?? null,
+      $cursorTime: filters.cursor?.reviewedAt ?? null,
+      $limit: paged ? KNOWLEDGE_PAGE_SIZE + 1 : KNOWLEDGE_PAGE_SIZE,
       $offset: filters.offset ?? 0
     }) as unknown as MaterialFinding[];
 }
+export function knowledgePage(
+  db: DatabaseSync, reader: Reader, filters: { query: string; source?: string }, token: string
+): MaterialKnowledgePage {
+  let cursor: KnowledgeCursor | null = null;
+  if (token) {
+    let value: unknown;
+    try { value = JSON.parse(field(token, 250, '分页标记')); } catch { fail('分页标记无效'); }
+    if (!Array.isArray(value) || value.length !== 2 || typeof value[0] !== 'string' ||
+        typeof value[1] !== 'string' || !value[1]) fail('分页标记无效');
+    cursor = { reviewedAt: value[0], id: value[1] };
+  }
+  const rows = findings(db, reader, { ...filters, cursor });
+  const items = rows.slice(0, KNOWLEDGE_PAGE_SIZE);
+  const last = items.at(-1);
+  return { items, nextCursor: rows.length > items.length && last ? JSON.stringify([last.reviewedAt ?? '', last.id]) : null };
+}
+
 export function detail(db: DatabaseSync, reader: Reader, sourceId: string, versionId?: string): MaterialDetail {
   const source = requireSource(db, reader, sourceId);
   const versions = db

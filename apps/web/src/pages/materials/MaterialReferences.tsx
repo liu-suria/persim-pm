@@ -1,18 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { MaterialFinding, MaterialReferenceTarget } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
+import { MaterialKnowledgeResults } from './MaterialKnowledgeResults';
 import { Citation, buttonClass, fieldClass, useAction, write } from './controls';
 export function MaterialReferences({ projectId, type, id }: { projectId: string } & MaterialReferenceTarget) {
   const base = '/api/projects/' + projectId + '/materials',
-    [items, setItems] = useState<MaterialFinding[]>([]),
-    [matches, setMatches] = useState<MaterialFinding[]>([]);
+    [items, setItems] = useState<MaterialFinding[]>([]);
   const [query, setQuery] = useState(''),
     [search, setSearch] = useState(false),
     [tick, setTick] = useState(0),
     [error, setError] = useState(''),
-    [ready, setReady] = useState(false),
-    [searchError, setSearchError] = useState(''),
-    [searchTick, retrySearch] = useState(0);
+    [ready, setReady] = useState(false);
   const action = useAction();
   const [canManage, setManage] = useState(false);
   useEffect(() => {
@@ -39,20 +37,6 @@ export function MaterialReferences({ projectId, type, id }: { projectId: string 
       });
     return () => c.abort();
   }, [base, type, id, tick]);
-  useEffect(() => {
-    setSearchError('');
-    if (!search || !canManage) return;
-    const c = new AbortController();
-    setMatches([]);
-    requestJson<{ items: MaterialFinding[] }>(base + '/knowledge?q=' + encodeURIComponent(query), { signal: c.signal })
-      .then((r) => {
-        if (!c.signal.aborted) setMatches(r.items);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setSearchError(e.message);
-      });
-    return () => c.abort();
-  }, [base, query, search, searchTick, canManage]);
   const change = (findingId: string, remove: boolean) =>
     action.run(async () => {
       await write(base + '/references', { target: id, type, findingId, remove });
@@ -94,19 +78,11 @@ export function MaterialReferences({ projectId, type, id }: { projectId: string 
             查找知识
             <input type="search" className={fieldClass} value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
-          {searchError && <div><p role="alert">{searchError}</p><button className={buttonClass} onClick={() => retrySearch(n => n + 1)}>重新查找知识</button></div>}
-          {matches
-            .filter((m) => !items.some((i) => i.id === m.id))
-            .map((m) => (
-              <button
-                className={buttonClass}
-                key={m.id}
-                disabled={action.busy}
-                onClick={() => void change(m.id, false)}
-              >
-                {m.statement} · 引用 v{m.version}
-              </button>
-            ))}
+          <MaterialKnowledgeResults base={base} query={query} cited={items}>
+            {item => <button className={buttonClass} disabled={action.busy} onClick={() => void change(item.id, false)}>
+              {item.statement} · 引用 v{item.version}
+            </button>}
+          </MaterialKnowledgeResults>
         </div>
       )}
       {action.message && <p role="alert">{action.message}</p>}
