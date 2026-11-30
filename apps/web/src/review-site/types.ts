@@ -348,6 +348,60 @@ export interface ReviewProjectStatusConfigs {
   page: ReviewStatusItemConfig[];
 }
 
+export interface ReviewFlowVersionRef {
+  pageId: string;
+  code: string;
+  versionNum: number;
+  title: string;
+  requirementId: string;
+  requirementCode: string;
+  requirementTitle: string;
+  updatedAt: string;
+}
+
+export interface ReviewFlowNode {
+  id: string;
+  flowId: string;
+  pageId: string;
+  parentNodeId: string | null;
+  nodeRole: 'new' | 'modified' | 'reused';
+  triggerLabel: string;
+  sortOrder: number;
+  page: {
+    id: string;
+    code: string;
+    baseCode: string;
+    versionNum: number;
+    title: string;
+    requirementId: string;
+    requirementCode: string;
+    requirementTitle: string;
+    endpointId: string | null;
+    canonicalKey: string;
+    entryFile: string;
+  };
+  versionChain: ReviewFlowVersionRef[];
+  latestVersion: ReviewFlowVersionRef | null;
+  previousVersion: ReviewFlowVersionRef | null;
+  branches: ReviewFlowNode[];
+}
+
+export interface ReviewRequirementFlow {
+  id: string;
+  projectId: string;
+  requirementId: string;
+  requirementCode: string;
+  requirementTitle: string;
+  endpointId: string | null;
+  endpointName: string;
+  title: string;
+  description: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  nodes: ReviewFlowNode[];
+}
+
 export interface ReviewDataResponse {
   project: {
     id: string;
@@ -368,6 +422,7 @@ export interface ReviewDataResponse {
   requirementPageRefs?: ReviewRequirementPageRef[];
   pageLinks?: ReviewPageLink[];
   flowRules?: import('@persim/shared').PageFlowRule[];
+  requirementFlows?: ReviewRequirementFlow[];
   pageNotifications?: import('@persim/shared').PageNotificationRule[];
   specialSpecs?: ReviewSpecialSpec[];
   milestones: ReviewMilestone[];

@@ -323,6 +323,36 @@ export const PRODUCT_TOOLS = [
     }
   },
   {
+    name: 'list_requirement_flows',
+    description: 'List mobile main flow storyboards.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string' },
+        requirementId: { type: 'string' },
+        endpointId: { type: 'string' }
+      }
+    }
+  },
+  {
+    name: 'save_requirement_flow',
+    description: 'Create/update a requirement main flow storyboard.',
+    inputSchema: {
+      type: 'object',
+      required: ['requirementId', 'nodes'],
+      properties: {
+        projectId: { type: 'string' },
+        requirementId: { type: 'string' },
+        flowId: { type: 'string' },
+        endpointId: { type: ['string', 'null'] },
+        title: { type: 'string' },
+        description: { type: 'string' },
+        sortOrder: { type: 'number' },
+        nodes: { type: 'array', items: { type: 'object' } }
+      }
+    }
+  },
+  {
     name: 'upsert_page_flow_rules',
     description: 'Append same-end rules. Replace removes omitted rules. Parent IDs are batch-local.',
     inputSchema: {

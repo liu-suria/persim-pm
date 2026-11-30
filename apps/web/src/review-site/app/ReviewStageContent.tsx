@@ -211,6 +211,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
             requirementPageRefs={reviewData?.requirementPageRefs ?? []}
             pageLinks={reviewData?.pageLinks ?? []}
             flowRules={reviewData?.flowRules ?? []}
+            requirementFlows={reviewData?.requirementFlows ?? []}
             onFlowRulesChanged={nextRules => void refreshReviewFlowRules(m, nextRules)}
             pageNotifications={reviewData?.pageNotifications}
             onPageNotificationsChanged={(pid, next) =>

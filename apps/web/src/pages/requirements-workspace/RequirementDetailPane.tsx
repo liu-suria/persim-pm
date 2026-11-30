@@ -26,6 +26,7 @@ import { WorkspaceTabButton } from './WorkspaceModals';
 import { RequirementOverviewTab } from './RequirementOverviewTab';
 import { PrdTab } from './PrdTab';
 import { PrototypeTab } from './PrototypeTab';
+import { RequirementFlowsTab } from './RequirementFlowsTab';
 import { ConflictPanel, ReadFailure } from './WorkspaceAlerts';
 import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
@@ -377,6 +378,12 @@ export function RequirementDetailPane({
               badge={`${pages.length} 页`}
               onClick={() => selectTab('pages')}
             />
+            <WorkspaceTabButton
+              active={activeTab === 'flows'}
+              icon={<GitCompare className="w-3.5 h-3.5" />}
+              label="主流程画板"
+              onClick={() => selectTab('flows')}
+            />
           </div>
 
 
@@ -467,6 +474,17 @@ export function RequirementDetailPane({
         {/* TAB 2: Prototype Pages & Version History */}
         {!loadingWorkspace && reqReady && activeTab === 'pages' && (
           <PrototypeTab ws={ws} />
+        )}
+
+        {/* TAB 3: Requirement Main Flow Storyboard Editor (v1.2.2) */}
+        {!loadingWorkspace && reqReady && activeTab === 'flows' && (
+          <RequirementFlowsTab
+            project={project}
+            requirementId={selectedReq.id}
+            endpoints={endpoints}
+            onNotify={ws.onNotify}
+            onRefreshPages={() => void loadRequirementWorkspace(selectedReq.id)}
+          />
         )}
       </div>
 

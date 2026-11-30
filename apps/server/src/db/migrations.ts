@@ -1674,6 +1674,39 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         PRIMARY KEY(rollout_id,requirement_id)
       )`);
     }
+  },
+  {
+    version: '202612_v1_2_2_requirement_flows',
+    apply(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS requirement_flows (
+          id TEXT PRIMARY KEY,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
+          endpoint_id TEXT REFERENCES endpoints(id) ON DELETE SET NULL,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_req_flows_req ON requirement_flows(project_id, requirement_id, endpoint_id, sort_order);
+
+        CREATE TABLE IF NOT EXISTS requirement_flow_nodes (
+          id TEXT PRIMARY KEY,
+          flow_id TEXT NOT NULL REFERENCES requirement_flows(id) ON DELETE CASCADE,
+          page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE RESTRICT,
+          parent_node_id TEXT REFERENCES requirement_flow_nodes(id) ON DELETE CASCADE,
+          node_role TEXT NOT NULL DEFAULT 'reused' CHECK(node_role IN ('new', 'modified', 'reused')),
+          trigger_label TEXT NOT NULL DEFAULT '',
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_req_flow_nodes_flow ON requirement_flow_nodes(flow_id, sort_order);
+        CREATE INDEX IF NOT EXISTS idx_req_flow_nodes_page ON requirement_flow_nodes(page_id);
+      `);
+    }
   }
 ];
 

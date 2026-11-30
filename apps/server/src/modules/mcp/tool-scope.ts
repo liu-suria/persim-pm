@@ -119,6 +119,8 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
   list_work_orders: 'read',
   get_work_order_brief: 'read',
   list_page_flow_rules: 'read',
+  list_requirement_flows: 'read',
+  save_requirement_flow: 'product',
   extract_page_copy_bundle: 'read',
   get_prototype_template: 'read',
   get_project_specs: 'read',

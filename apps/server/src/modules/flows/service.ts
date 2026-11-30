@@ -1,0 +1,399 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { createId, nowIso } from '../../utils/ids.js';
+
+export type FlowNodeRole = 'new' | 'modified' | 'reused';
+
+export interface FlowVersionRef {
+  pageId: string;
+  code: string;
+  versionNum: number;
+  title: string;
+  requirementId: string;
+  requirementCode: string;
+  requirementTitle: string;
+  updatedAt: string;
+}
+
+export interface FlowNodeView {
+  id: string;
+  flowId: string;
+  pageId: string;
+  parentNodeId: string | null;
+  nodeRole: FlowNodeRole;
+  triggerLabel: string;
+  sortOrder: number;
+  page: {
+    id: string;
+    code: string;
+    baseCode: string;
+    versionNum: number;
+    title: string;
+    requirementId: string;
+    requirementCode: string;
+    requirementTitle: string;
+    endpointId: string | null;
+    canonicalKey: string;
+    entryFile: string;
+  };
+  versionChain: FlowVersionRef[];
+  latestVersion: FlowVersionRef | null;
+  previousVersion: FlowVersionRef | null;
+  branches: FlowNodeView[];
+}
+
+export interface RequirementFlowView {
+  id: string;
+  projectId: string;
+  requirementId: string;
+  requirementCode: string;
+  requirementTitle: string;
+  endpointId: string | null;
+  endpointName: string;
+  title: string;
+  description: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  nodes: FlowNodeView[];
+}
+
+export interface FlowNodeInput {
+  id?: string;
+  pageId: string;
+  nodeRole?: FlowNodeRole;
+  triggerLabel?: string;
+  sortOrder?: number;
+  branches?: Array<{
+    id?: string;
+    pageId: string;
+    nodeRole?: FlowNodeRole;
+    triggerLabel?: string;
+    sortOrder?: number;
+  }>;
+}
+
+function normalizeNodeRole(value: unknown): FlowNodeRole {
+  if (value === 'new' || value === 'modified' || value === 'reused') return value;
+  return 'reused';
+}
+
+export function listProjectFlows(
+  db: DatabaseSync,
+  projectId: string,
+  options?: {
+    requirementId?: string;
+    endpointId?: string;
+    allowedRequirementIds?: ReadonlySet<string> | null;
+  }
+): RequirementFlowView[] {
+  const where: string[] = ['f.project_id = ?', 'r.deleted_at IS NULL'];
+  const params: Array<string> = [projectId];
+  if (options?.requirementId) {
+    where.push('f.requirement_id = ?');
+    params.push(options.requirementId);
+  }
+  if (options?.endpointId) {
+    where.push('f.endpoint_id = ?');
+    params.push(options.endpointId);
+  }
+
+  const flowRows = db
+    .prepare(
+      `SELECT f.id, f.project_id, f.requirement_id, f.endpoint_id, f.title, f.description,
+              f.sort_order, f.created_at, f.updated_at,
+              r.code AS req_code, r.title AS req_title,
+              COALESCE(e.name, '') AS endpoint_name
+       FROM requirement_flows f
+       JOIN requirements r ON r.id = f.requirement_id
+       LEFT JOIN endpoints e ON e.id = f.endpoint_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY f.sort_order ASC, f.created_at ASC`
+    )
+    .all(...params) as Array<{
+    id: string;
+    project_id: string;
+    requirement_id: string;
+    endpoint_id: string | null;
+    title: string;
+    description: string;
+    sort_order: number;
+    created_at: string;
+    updated_at: string;
+    req_code: string;
+    req_title: string;
+    endpoint_name: string;
+  }>;
+
+  const visibleFlows = options?.allowedRequirementIds
+    ? flowRows.filter(f => options.allowedRequirementIds!.has(f.requirement_id))
+    : flowRows;
+
+  if (visibleFlows.length === 0) return [];
+
+  const flowIds = visibleFlows.map(f => f.id);
+  const placeholders = flowIds.map(() => '?').join(',');
+  const nodeRows = db
+    .prepare(
+      `SELECT n.id, n.flow_id, n.page_id, n.parent_node_id, n.node_role, n.trigger_label, n.sort_order,
+              p.code AS page_code, COALESCE(p.base_code, '') AS base_code,
+              COALESCE(p.version_num, 1) AS version_num, p.title AS page_title,
+              p.requirement_id AS page_req_id, p.endpoint_id AS page_endpoint_id,
+              COALESCE(p.canonical_key, '') AS canonical_key, p.entry_file,
+              pr.code AS page_req_code, pr.title AS page_req_title
+       FROM requirement_flow_nodes n
+       JOIN pages p ON p.id = n.page_id AND p.deleted_at IS NULL
+       JOIN requirements pr ON pr.id = p.requirement_id
+       WHERE n.flow_id IN (${placeholders})
+       ORDER BY n.sort_order ASC, n.created_at ASC`
+    )
+    .all(...flowIds) as Array<{
+    id: string;
+    flow_id: string;
+    page_id: string;
+    parent_node_id: string | null;
+    node_role: FlowNodeRole;
+    trigger_label: string;
+    sort_order: number;
+    page_code: string;
+    base_code: string;
+    version_num: number;
+    page_title: string;
+    page_req_id: string;
+    page_endpoint_id: string | null;
+    canonical_key: string;
+    entry_file: string;
+    page_req_code: string;
+    page_req_title: string;
+  }>;
+
+  // Build version chains grouped by canonical_key (falling back to base_code when canonical_key is empty).
+  const canonicalKeys = new Set<string>();
+  const baseCodes = new Set<string>();
+  for (const n of nodeRows) {
+    if (n.canonical_key) canonicalKeys.add(n.canonical_key);
+    else if (n.base_code) baseCodes.add(n.base_code.toUpperCase());
+  }
+
+  const chainByKey = new Map<string, FlowVersionRef[]>();
+  if (canonicalKeys.size > 0 || baseCodes.size > 0) {
+    const allProjectPages = db
+      .prepare(
+        `SELECT p.id, p.code, COALESCE(p.base_code, '') AS base_code, COALESCE(p.version_num, 1) AS version_num,
+                p.title, p.requirement_id, COALESCE(p.canonical_key, '') AS canonical_key, p.updated_at,
+                r.code AS req_code, r.title AS req_title
+         FROM pages p
+         JOIN requirements r ON r.id = p.requirement_id AND r.deleted_at IS NULL
+         WHERE p.project_id = ? AND p.deleted_at IS NULL
+         ORDER BY COALESCE(p.version_num, 1) ASC, p.created_at ASC`
+      )
+      .all(projectId) as Array<{
+      id: string;
+      code: string;
+      base_code: string;
+      version_num: number;
+      title: string;
+      requirement_id: string;
+      canonical_key: string;
+      updated_at: string;
+      req_code: string;
+      req_title: string;
+    }>;
+
+    for (const p of allProjectPages) {
+      const key = p.canonical_key
+        ? `ck:${p.canonical_key}`
+        : p.base_code
+          ? `bc:${p.base_code.toUpperCase()}`
+          : '';
+      if (!key) continue;
+      if (p.canonical_key && !canonicalKeys.has(p.canonical_key)) continue;
+      if (!p.canonical_key && !baseCodes.has(p.base_code.toUpperCase())) continue;
+      const list = chainByKey.get(key) ?? [];
+      list.push({
+        pageId: p.id,
+        code: p.code,
+        versionNum: Number(p.version_num || 1),
+        title: p.title,
+        requirementId: p.requirement_id,
+        requirementCode: p.req_code,
+        requirementTitle: p.req_title,
+        updatedAt: p.updated_at
+      });
+      chainByKey.set(key, list);
+    }
+  }
+
+  const nodesByFlow = new Map<string, FlowNodeView[]>();
+  const branchesByParent = new Map<string, FlowNodeView[]>();
+
+  for (const row of nodeRows) {
+    const key = row.canonical_key
+      ? `ck:${row.canonical_key}`
+      : row.base_code
+        ? `bc:${row.base_code.toUpperCase()}`
+        : '';
+    const rawChain = (key ? chainByKey.get(key) : undefined) ?? [
+      {
+        pageId: row.page_id,
+        code: row.page_code,
+        versionNum: Number(row.version_num || 1),
+        title: row.page_title,
+        requirementId: row.page_req_id,
+        requirementCode: row.page_req_code,
+        requirementTitle: row.page_req_title,
+        updatedAt: ''
+      }
+    ];
+    const currentIdx = rawChain.findIndex(v => v.pageId === row.page_id);
+    const highest = rawChain.length > 0 ? rawChain[rawChain.length - 1] : null;
+    const latestVersion =
+      highest && highest.pageId !== row.page_id && highest.versionNum >= Number(row.version_num || 1)
+        ? highest
+        : null;
+    const previousVersion = currentIdx > 0 ? rawChain[currentIdx - 1] : null;
+
+    const view: FlowNodeView = {
+      id: row.id,
+      flowId: row.flow_id,
+      pageId: row.page_id,
+      parentNodeId: row.parent_node_id,
+      nodeRole: normalizeNodeRole(row.node_role),
+      triggerLabel: row.trigger_label,
+      sortOrder: Number(row.sort_order || 0),
+      page: {
+        id: row.page_id,
+        code: row.page_code,
+        baseCode: row.base_code,
+        versionNum: Number(row.version_num || 1),
+        title: row.page_title,
+        requirementId: row.page_req_id,
+        requirementCode: row.page_req_code,
+        requirementTitle: row.page_req_title,
+        endpointId: row.page_endpoint_id,
+        canonicalKey: row.canonical_key,
+        entryFile: row.entry_file
+      },
+      versionChain: rawChain,
+      latestVersion,
+      previousVersion,
+      branches: []
+    };
+
+    if (row.parent_node_id) {
+      const list = branchesByParent.get(row.parent_node_id) ?? [];
+      list.push(view);
+      branchesByParent.set(row.parent_node_id, list);
+    } else {
+      const list = nodesByFlow.get(row.flow_id) ?? [];
+      list.push(view);
+      nodesByFlow.set(row.flow_id, list);
+    }
+  }
+
+  for (const list of nodesByFlow.values()) {
+    for (const node of list) {
+      node.branches = branchesByParent.get(node.id) ?? [];
+    }
+  }
+
+  return visibleFlows.map(f => ({
+    id: f.id,
+    projectId: f.project_id,
+    requirementId: f.requirement_id,
+    requirementCode: f.req_code,
+    requirementTitle: f.req_title,
+    endpointId: f.endpoint_id,
+    endpointName: f.endpoint_name,
+    title: f.title,
+    description: f.description,
+    sortOrder: Number(f.sort_order || 0),
+    createdAt: f.created_at,
+    updatedAt: f.updated_at,
+    nodes: nodesByFlow.get(f.id) ?? []
+  }));
+}
+
+export function replaceFlowNodes(
+  db: DatabaseSync,
+  projectId: string,
+  flowId: string,
+  nodes: FlowNodeInput[]
+): void {
+  const ts = nowIso();
+  const pageExistsStmt = db.prepare(
+    'SELECT id FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL'
+  );
+  const insertStmt = db.prepare(
+    `INSERT INTO requirement_flow_nodes
+       (id, flow_id, page_id, parent_node_id, node_role, trigger_label, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+
+  db.prepare('DELETE FROM requirement_flow_nodes WHERE flow_id = ?').run(flowId);
+
+  nodes.forEach((node, idx) => {
+    const page = pageExistsStmt.get(node.pageId, projectId) as { id: string } | undefined;
+    if (!page) {
+      throw Object.assign(new Error(`页面不存在或不属于当前项目：${node.pageId}`), { statusCode: 400 });
+    }
+    const mainId = node.id && node.id.trim() ? node.id.trim() : createId('fln');
+    insertStmt.run(
+      mainId,
+      flowId,
+      node.pageId,
+      null,
+      normalizeNodeRole(node.nodeRole),
+      String(node.triggerLabel ?? '').trim(),
+      Number.isFinite(node.sortOrder) ? Number(node.sortOrder) : idx,
+      ts,
+      ts
+    );
+
+    const branches = Array.isArray(node.branches) ? node.branches : [];
+    branches.forEach((branch, bIdx) => {
+      const branchPage = pageExistsStmt.get(branch.pageId, projectId) as { id: string } | undefined;
+      if (!branchPage) {
+        throw Object.assign(new Error(`分支页面不存在或不属于当前项目：${branch.pageId}`), {
+          statusCode: 400
+        });
+      }
+      const branchId = branch.id && branch.id.trim() ? branch.id.trim() : createId('fln');
+      insertStmt.run(
+        branchId,
+        flowId,
+        branch.pageId,
+        mainId,
+        normalizeNodeRole(branch.nodeRole),
+        String(branch.triggerLabel ?? '').trim(),
+        Number.isFinite(branch.sortOrder) ? Number(branch.sortOrder) : bIdx,
+        ts,
+        ts
+      );
+    });
+  });
+}
+
+/**
+ * Checks whether a page is referenced by any active requirement's flow board outside
+ * the page's own requirement (used to guard against accidental deletion).
+ */
+export function findExternalFlowReferences(
+  db: DatabaseSync,
+  pageId: string,
+  ownerRequirementId: string
+): Array<{ flowId: string; flowTitle: string; requirementId: string; requirementCode: string }> {
+  return db
+    .prepare(
+      `SELECT f.id AS flowId, f.title AS flowTitle, r.id AS requirementId, r.code AS requirementCode
+       FROM requirement_flow_nodes n
+       JOIN requirement_flows f ON f.id = n.flow_id
+       JOIN requirements r ON r.id = f.requirement_id AND r.deleted_at IS NULL
+       WHERE n.page_id = ? AND f.requirement_id != ?`
+    )
+    .all(pageId, ownerRequirementId) as Array<{
+    flowId: string;
+    flowTitle: string;
+    requirementId: string;
+    requirementCode: string;
+  }>;
+}

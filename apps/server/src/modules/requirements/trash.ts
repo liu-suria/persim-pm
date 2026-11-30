@@ -15,6 +15,7 @@ import { syncRestoredPageLinks } from '../page-graph/flow-links.js';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
+import { findExternalFlowReferences } from '../flows/service.js';
 import { workbenchActor } from '../../utils/actor.js';
 
 /**
@@ -173,6 +174,14 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
   app.delete<{ Params: { id: string } }>('/api/pages/:id', async (request, reply) => {
     const page = getPage(request.params.id);
     if (!page || page.deleted_at) return reply.code(404).send({ error: 'Page not found' });
+    const extRefs = findExternalFlowReferences(app.db, page.id, page.requirement_id);
+    if (extRefs.length > 0) {
+      const reqList = [...new Set(extRefs.map(r => r.requirementCode))].join('、');
+      return reply.code(409).send({
+        error: `该页面版本仍被其他需求的流程画板引用（${reqList}），请先在对应流程中解绑后再删除`,
+        references: extRefs
+      });
+    }
     const ts = nowIso();
     const impact = pageDeleteImpact(app.db, page.id);
     runTransaction(app.db, () => {

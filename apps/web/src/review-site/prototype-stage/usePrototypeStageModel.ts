@@ -21,6 +21,7 @@ import type {
   ReviewPage,
   ReviewPageLink,
   ReviewRequirement,
+  ReviewRequirementFlow,
   ReviewRequirementPageRef,
   StatusContextMenuState,
 } from '../types';
@@ -39,6 +40,7 @@ export interface PrototypeStageProps {
   requirementPageRefs?: ReviewRequirementPageRef[];
   pageLinks?: ReviewPageLink[];
   flowRules?: PageFlowRule[];
+  requirementFlows?: ReviewRequirementFlow[];
   onFlowRulesChanged?: (next: PageFlowRule[]) => void;
   pageNotifications?: PageNotificationRule[];
   onPageNotificationsChanged?: (pageId: string, next: PageNotificationRule[]) => void;
@@ -81,6 +83,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   requirementPageRefs = [],
   pageLinks = [],
   flowRules = [],
+  requirementFlows = [],
   onFlowRulesChanged,
   pageNotifications,
   onPageNotificationsChanged,
@@ -215,7 +218,17 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   const [activeEntryFile, setActiveEntryFile] = useState<string>(
     () => entryFromUrl()?.file ?? pageEntries[0]?.file ?? ''
   );
-  const [mobileDisplay, setMobileDisplay] = useState<'single' | 'storyboard'>('single');
+  const matchingRequirementFlows = useMemo(() => {
+    if (!requirement) return [];
+    const reqFlows = requirementFlows.filter(f => f.requirementId === requirement.id);
+    if (!endpoint) return reqFlows;
+    const epFlows = reqFlows.filter(f => !f.endpointId || f.endpointId === endpoint.id);
+    return epFlows.length > 0 ? epFlows : reqFlows;
+  }, [requirementFlows, requirement, endpoint]);
+
+  const [mobileDisplay, setMobileDisplay] = useState<'single' | 'storyboard'>(() =>
+    matchingRequirementFlows.length > 0 ? 'storyboard' : 'single'
+  );
 
   const storyboardItems = useMemo<StoryboardItem[]>(() => {
     if (!isMobile) return [];
@@ -718,6 +731,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     setActiveEntryFile,
     mobileDisplay,
     setMobileDisplay,
+    matchingRequirementFlows,
     storyboardItems,
     copied,
     allMenuOpen,

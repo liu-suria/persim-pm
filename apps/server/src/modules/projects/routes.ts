@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { runTransaction } from '../../db/connection.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
+import { ensureProjectDirectories } from '../../utils/project-assets.js';
 import { recordPreviousPackages } from '../drafts/page-files.js';
 import { collectUnreferencedData, recordPurgedDirectory } from '../requirements/purge-assets.js';
 import { mapEndpointRow, type EndpointRow } from '../project-config/endpoint-mapper.js';
@@ -274,6 +275,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       .replace(/[^A-Z0-9_]/g, '')
       .slice(0, 16);
 
+    let createdSlug = baseSlug;
     runTransaction(app.db, () => {
       const reserved = app.db.prepare(`SELECT 1 FROM projects WHERE slug=?
         UNION ALL SELECT 1 FROM manual_cleanup_items
@@ -285,6 +287,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         Boolean(reserved.get(candidate, candidate)) || existsSync(join(assetsRoot, candidate.replace(/[^a-zA-Z0-9_-]/g, '')));
       let slug = baseSlug;
       while (taken(slug)) slug = baseSlug + '-' + createId('slug').slice(-4);
+      createdSlug = slug;
 
       app.db
         .prepare(
@@ -306,6 +309,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           ts
         );
     });
+    // Eagerly initialize isolated project workspace folders (pages/, blobs/, materials/, shared/).
+    ensureProjectDirectories(resolveAssetsRootDir(app.db.location()), createdSlug);
 
     const row = app.db
       .prepare(`${PROJECT_SUMMARY_SELECT} WHERE p.id = ?`)

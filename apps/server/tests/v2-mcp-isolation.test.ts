@@ -452,7 +452,7 @@ describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & D
     });
     assert.equal(listRes.statusCode, 200);
     const listBytes = Buffer.byteLength(listRes.body, 'utf8');
-    assert.ok(listBytes < 15 * 1024, `Expected tools/list payload < 15 KiB, got ${listBytes} bytes`);
+    assert.ok(listBytes < 16 * 1024, `Expected tools/list payload < 16 KiB, got ${listBytes} bytes`);
     const tools = listRes.json().result.tools.map((t: { name: string }) => t.name);
     assert.deepEqual(tools, [
       'get_proposal_invitation',
@@ -475,6 +475,8 @@ describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & D
       'save_page_draft',
       'submit_work_order',
       'list_page_flow_rules',
+      'list_requirement_flows',
+      'save_requirement_flow',
       'upsert_page_flow_rules',
       'extract_page_copy_bundle',
       'get_project_specs',

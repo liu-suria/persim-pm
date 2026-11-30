@@ -15,7 +15,7 @@ export interface RequirementsWorkspacePageProps {
   onProjectStatsChanged: () => void;
 }
 
-export type WorkspaceTab = 'overview' | 'prd' | 'pages';
+export type WorkspaceTab = 'overview' | 'prd' | 'pages' | 'flows';
 export type MilestoneWithContent = MilestoneItem & { content?: string };
 export type PageWithOrder = PageItemWithMeta;
 

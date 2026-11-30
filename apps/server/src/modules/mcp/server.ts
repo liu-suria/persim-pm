@@ -39,6 +39,10 @@ import {
   handleUpsertPageFlowRules
 } from './handlers/flow-rules-handlers.js';
 import {
+  handleListRequirementFlows,
+  handleSaveRequirementFlow
+} from './handlers/requirement-flows-handlers.js';
+import {
   toolResult,
   type ProductMcpActor,
   type ProductToolContext,
@@ -265,6 +269,10 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
       return handleListPageFlowRules(ctx, args);
     case 'upsert_page_flow_rules':
       return handleUpsertPageFlowRules(ctx, args);
+    case 'list_requirement_flows':
+      return handleListRequirementFlows(ctx, args);
+    case 'save_requirement_flow':
+      return handleSaveRequirementFlow(ctx, args);
     case 'extract_page_copy_bundle':
       return handleExtractPageCopyBundle(ctx, args);
     case 'get_prototype_template':

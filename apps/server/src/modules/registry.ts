@@ -25,6 +25,7 @@ import { registerRequirementRoutes } from './requirements/routes.js';
 import { registerQaCasesRoutes } from './requirements/qa-cases-routes.js';
 import { registerDocImportRoutes } from './requirements/doc-import-routes.js';
 import { registerPageGraphRoutes } from './page-graph/routes.js';
+import { registerFlowRoutes } from './flows/routes.js';
 import { registerDraftRoutes } from './drafts/routes.js';
 import { registerSearchRoutes } from './search/routes.js';
 import { registerCommandSearchRoutes } from './search/command-search.js';
@@ -104,6 +105,7 @@ export async function registerCoreDomainModules(
   await registerRequirementRoutes(app, { dbPath });
   await registerDocImportRoutes(app);
   await registerPageGraphRoutes(app, requireAuth, assetsRootDir);
+  await registerFlowRoutes(app);
   await registerDraftRoutes(app, { dbPath });
   await registerSearchRoutes(app);
   await registerTodoRoutes(app);

@@ -293,7 +293,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
       }
       if (!bytes) return reply.code(404).send({error:'Asset not found'});
       const mime = ASSET_MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
-      const isHashedAsset = /(?:^|[/-])[a-f0-9]{16,64}\.(?:js|css|svg|png|jpe?g|webp|woff2?)$/i.test(rel);
+      const isHashedAsset =
+        /(?:^|[/-])[a-f0-9]{16,64}\.(?:js|mjs|css|svg|png|jpe?g|gif|webp|woff2?|ttf)$/i.test(rel);
       // Size + mtime + path: an in-place rewrite with identical length must not yield a stale 304.
       const etag = `W/"${bytes.length.toString(16)}-${Math.floor(mtimeMs).toString(16)}-${createHash('sha1').update(rel).digest('base64url').slice(0, 12)}"`;
       if (request.headers['if-none-match'] === etag) {

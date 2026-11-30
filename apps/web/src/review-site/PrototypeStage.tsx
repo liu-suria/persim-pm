@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { HistoryVersionCompareModal } from './HistoryVersionCompareModal';
 import { MobileStoryboardView } from './MobileStoryboardView';
 import { DesktopCanvas } from './prototype-stage/DesktopCanvas';
+import { FlowStoryboardCanvas } from './prototype-stage/FlowStoryboardCanvas';
 import { MobileSingleStage } from './prototype-stage/MobileSingleStage';
 import { ToolbarIdentityRow } from './prototype-stage/ToolbarIdentityRow';
 import {
@@ -36,6 +37,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
     setActiveEntryFile,
     mobileDisplay,
     setMobileDisplay,
+    matchingRequirementFlows,
     storyboardItems,
     scrollArea,
     syncEntryParamInUrl,
@@ -69,7 +71,31 @@ export function PrototypeStage(props: PrototypeStageProps) {
       >
         {isMobile ? (
           mobileDisplay === 'storyboard' ? (
-            <MobileStoryboardView
+            matchingRequirementFlows.length > 0 ? (
+              <FlowStoryboardCanvas
+                flows={matchingRequirementFlows}
+                activePageId={page.id}
+                buildRenderUrl={(targetPageId, entryFile) => {
+                  const base = `/api/projects/${encodeURIComponent(projectId)}/review-pages/${encodeURIComponent(targetPageId)}/render`;
+                  const params = new URLSearchParams(queryParams.replace(/^\?/, ''));
+                  params.delete('entry');
+                  if (entryFile) params.set('entry', entryFile);
+                  params.set('viewport', 'mobile');
+                  if (!readOnly && typeof window !== 'undefined' && window.location.pathname.startsWith('/preview/')) {
+                    params.set('source', 'draft');
+                  }
+                  const qs = params.toString();
+                  return qs ? `${base}?${qs}` : base;
+                }}
+                onOpenSingle={(targetPageId) => {
+                  setMobileDisplay('single');
+                  if (targetPageId !== page.id) {
+                    onSelectPage(targetPageId);
+                  }
+                }}
+              />
+            ) : (
+              <MobileStoryboardView
               title={
                 requirement
                   ? `横向连拍 · ${requirement.code} ${requirement.title}`
@@ -104,6 +130,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
                 }
               }}
             />
+            )
           ) : (
             <MobileSingleStage m={m} />
           )
