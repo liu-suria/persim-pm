@@ -23,7 +23,7 @@ function isSafeHref(href: string): boolean {
   );
 }
 
-function renderInline(text: string, keyPrefix: string): ReactNode[] {
+export function renderInline(text: string, keyPrefix = 'inline'): ReactNode[] {
   const nodes: ReactNode[] = [];
   // Matches: `code`, [label](url), **bold**, *italic*
   const tokenRegex = /(`[^`]+`|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*)/g;

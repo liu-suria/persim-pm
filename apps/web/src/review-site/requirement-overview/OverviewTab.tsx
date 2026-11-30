@@ -1,7 +1,8 @@
 import { ArrowRight, BookOpen, Check, CheckCircle2, Clock, Copy, FileCode2, GitBranch, Layers, ListChecks, MessageSquareQuote, ShieldAlert, Sparkles, Users } from 'lucide-react';
+import { MarkdownRenderer, renderInline } from '../MarkdownRenderer';
 import { ReviewStatusBadge } from '../badges';
 import { formatReviewDate } from '../statusConfig';
-import { cleanBulletLine } from './parsePrdInsights';
+import { cleanBulletLine, excerptLines } from './parsePrdInsights';
 import type { RequirementOverviewModel } from './useRequirementOverviewModel';
 
 export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
@@ -224,8 +225,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                 ) : (
                   <div className="space-y-3">
                     {pagesWithSpec.map(({ page: pg, parsed }) => {
-                      const logicLines = parsed.logicMd
-                        .split(/\r?\n/)
+                      const logicLines = excerptLines(parsed.logicMd)
                         .map(l => l.trim())
                         .filter(l => l && !/^#{1,3}\s+/.test(l))
                         .map(cleanBulletLine)
@@ -298,7 +298,9 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                               {logicLines.map((line, idx) => (
                                 <li key={idx} className="flex items-start gap-1.5">
                                   <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-review-400" />
-                                  <span>{line.replace(/\*\*/g, '')}</span>
+                                  {line.startsWith('```')
+                                    ? <MarkdownRenderer fontSize="sm" content={line} />
+                                    : <span>{renderInline(line)}</span>}
                                 </li>
                               ))}
                             </ul>
@@ -330,9 +332,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                         <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
                         <span>变更背景与摘要</span>
                       </h2>
-                      <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#52616b]">
-                        {bgText}
-                      </p>
+                      <MarkdownRenderer fontSize="sm" content={bgText} />
                     </div>
                     {showDistinctGoal && (
                       <div className="min-w-0 border-t border-[#e5e9ed] pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
@@ -340,9 +340,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                           <CheckCircle2 className="h-3.5 w-3.5 text-[#059669]" />
                           <span>本次变更目标</span>
                         </h2>
-                        <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#52616b]">
-                          {goalText}
-                        </p>
+                        <MarkdownRenderer fontSize="sm" content={goalText} />
                       </div>
                     )}
                   </section>
@@ -358,10 +356,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                       <Sparkles className="h-3.5 w-3.5 text-[#d97706]" />
                       <span>需求背景与现状</span>
                     </h2>
-                    <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#52616b]">
-                      {bgText ||
-                        '尚未单独记录背景摘要，请点击右上角「阅读 PRD 全文」查看完整规格。'}
-                    </p>
+                    <MarkdownRenderer fontSize="sm" content={bgText || '尚未单独记录背景摘要，请点击右上角「阅读 PRD 全文」查看完整规格。'} />
                   </div>
 
                   <div className="min-w-0 border-t border-[#e5e9ed] pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
@@ -369,9 +364,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                       <CheckCircle2 className="h-3.5 w-3.5 text-[#059669]" />
                       <span>业务目标与核心价值</span>
                     </h2>
-                    <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#52616b]">
-                      {goalText || '围绕该需求提供闭环的页面交互与业务规则支撑。'}
-                    </p>
+                    <MarkdownRenderer fontSize="sm" content={goalText || '围绕该需求提供闭环的页面交互与业务规则支撑。'} />
                   </div>
                 </section>
               );
@@ -390,7 +383,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                       <span className="font-mono text-[11px] font-bold text-[#ba713a]">
                         {String(idx + 1).padStart(2, '0')}
                       </span>
-                      <span className="min-w-0 flex-1">{step.replace(/\*\*/g, '')}</span>
+                      <span className="min-w-0 flex-1">{renderInline(step)}</span>
                     </li>
                   ))}
                 </ol>
@@ -419,9 +412,9 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                   <div className="divide-y divide-[#edf0f3]">
                     {insights.rules.slice(0, 6).map((rule, idx) => (
                       <div key={idx} className={idx === 0 ? 'pb-2.5' : 'py-2.5'}>
-                        <h3 className="text-[12.5px] font-bold text-[#283743]">{rule.title}</h3>
+                        <h3 className="text-[12.5px] font-bold text-[#283743]">{renderInline(rule.title)}</h3>
                         <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#61717e]">
-                          {rule.content.replace(/\*\*/g, '')}
+                          {renderInline(rule.content)}
                         </p>
                       </div>
                     ))}
@@ -433,7 +426,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                     <h3 className="mb-1.5 text-xs font-bold text-[#52616b]">范围与边界约束</h3>
                     <ul className="list-disc space-y-1 pl-4 text-[12.5px] leading-relaxed text-[#61717e]">
                       {insights.scopeItems.slice(0, 5).map((item, idx) => (
-                        <li key={idx}>{item.replace(/\*\*/g, '')}</li>
+                        <li key={idx}>{renderInline(item)}</li>
                       ))}
                     </ul>
                   </div>
@@ -503,7 +496,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                   </h2>
                   <ul className="list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-[#7c2d12]">
                     {insights.pending.map((item, idx) => (
-                      <li key={idx}>{item.replace(/\*\*/g, '')}</li>
+                      <li key={idx}>{renderInline(item)}</li>
                     ))}
                   </ul>
                 </section>
@@ -519,9 +512,9 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                   <div className="divide-y divide-[#edf0f3]">
                     {insights.roles.map((role, idx) => (
                       <div key={idx} className={idx === 0 ? 'pb-2' : 'py-2'}>
-                        <h3 className="text-xs font-bold text-[#283743]">{role.name}</h3>
+                        <h3 className="text-xs font-bold text-[#283743]">{renderInline(role.name)}</h3>
                         <p className="mt-0.5 text-xs leading-relaxed text-[#61717e]">
-                          {role.responsibility}
+                          {renderInline(role.responsibility)}
                         </p>
                       </div>
                     ))}
@@ -540,7 +533,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                     {insights.acceptance.slice(0, 6).map((item, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--review-brand)]" />
-                        <span>{item.replace(/\*\*/g, '')}</span>
+                        <span>{renderInline(item)}</span>
                       </li>
                     ))}
                   </ul>

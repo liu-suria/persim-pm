@@ -18,9 +18,30 @@ export function stripFrontmatter(md: string): string {
 
 export function cleanBulletLine(line: string): string {
   return line
-    .replace(/^\s*(?:[-*+]|(?:\d+)[.、)])\s*/, '')
-    .replace(/^\s*\[[ xX]\]\s*/, '')
+    .replace(/^\s*(?:[-*+]|(?:\d+)[.、)])\s+/, '')
+    .replace(/^\s*\[[ xX]\](?:\s+|$)/, '')
     .trim();
+}
+
+// Keep fenced examples intact when extracting a few lines of context for the overview.
+export function excerptLines(markdown: string): string[] {
+  const lines = markdown.split(/\r?\n/);
+  const result: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].trim().startsWith('```')) {
+      result.push(lines[i]);
+      continue;
+    }
+    const start = i;
+    // Skip over the entire example so its headings never become overview sections.
+    i++;
+    while (i < lines.length && !lines[i].trim().startsWith('```')) i++;
+    if (i < lines.length && i - start - 1 <= 6) {
+      const example = lines.slice(start, i + 1).join('\n');
+      if (example.length <= 600) result.push(example);
+    }
+  }
+  return result;
 }
 
 export function parsePrdInsights(rawMarkdown: string | null | undefined, summaryFallback?: string | null): ParsedPrdInsights {
@@ -28,7 +49,7 @@ export function parsePrdInsights(rawMarkdown: string | null | undefined, summary
   const sections: Array<{ heading: string; body: string; level: number }> = [];
   const tocHeadings: Array<{ level: number; text: string }> = [];
 
-  const lines = md.split(/\r?\n/);
+  const lines = excerptLines(md);
   let currentHeading = '';
   let currentLevel = 2;
   let currentLines: string[] = [];
@@ -71,7 +92,7 @@ export function parsePrdInsights(rawMarkdown: string | null | undefined, summary
   const extractListItems = (block: string, maxItems = 10): string[] => {
     if (!block) return [];
     const items: string[] = [];
-    for (const raw of block.split(/\r?\n/)) {
+    for (const raw of excerptLines(block)) {
       const t = raw.trim();
       if (!t || t.startsWith('|') || t.startsWith('#') || t.startsWith('```')) continue;
       if (/^(?:[-*+]|(?:\d+)[.、)])\s+/.test(t)) {
@@ -91,14 +112,19 @@ export function parsePrdInsights(rawMarkdown: string | null | undefined, summary
   if (bgGoalSec) {
     const bgLines: string[] = [];
     const goalLines: string[] = [];
-    for (const raw of bgGoalSec.split(/\r?\n/)) {
+    let previous: string[] = bgLines;
+    for (const raw of excerptLines(bgGoalSec)) {
       const t = raw.trim();
-      if (!t) continue;
-      if (/核心任务|业务目标|衡量指标|目标[:：]|期望/i.test(t)) {
-        goalLines.push(cleanBulletLine(t));
-      } else {
-        bgLines.push(cleanBulletLine(t));
+      if (!t) {
+        if (previous.length) previous[previous.length - 1] += '\n';
+        continue;
       }
+      if (!t.startsWith('```') && /核心任务|业务目标|衡量指标|目标[:：]|期望/i.test(t)) {
+        previous = goalLines;
+      } else {
+        previous = bgLines;
+      }
+      previous.push(raw);
     }
     background = bgLines.slice(0, 4).join('\n');
     goal = goalLines.slice(0, 4).join('\n');
@@ -108,8 +134,7 @@ export function parsePrdInsights(rawMarkdown: string | null | undefined, summary
     background = summaryFallback.trim();
   }
   if (!background && sections[0]?.body) {
-    background = sections[0].body
-      .split(/\r?\n/)
+    background = excerptLines(sections[0].body)
       .filter(l => l.trim() && !l.trim().startsWith('|'))
       .slice(0, 4)
       .join('\n');
@@ -117,11 +142,9 @@ export function parsePrdInsights(rawMarkdown: string | null | undefined, summary
   if (!goal) {
     const explicitGoal = findSectionBody(/目标|指标|收益/i);
     goal = explicitGoal
-      ? explicitGoal
-          .split(/\r?\n/)
+      ? excerptLines(explicitGoal)
           .filter(l => l.trim() && !l.trim().startsWith('|'))
           .slice(0, 3)
-          .map(cleanBulletLine)
           .join('\n')
       : summaryFallback?.trim() || background;
   }
@@ -138,7 +161,7 @@ export function parsePrdInsights(rawMarkdown: string | null | undefined, summary
   const roleSec = findSectionBody(/角色|权限|用户|参与方/i);
   const roles: Array<{ name: string; responsibility: string }> = [];
   if (roleSec) {
-    for (const raw of roleSec.split(/\r?\n/)) {
+    for (const raw of excerptLines(roleSec)) {
       const t = raw.trim();
       if (!t || /^\|[\s:-]+\|/.test(t)) continue;
       if (t.startsWith('|')) {
@@ -151,8 +174,8 @@ export function parsePrdInsights(rawMarkdown: string | null | undefined, summary
           !/^(角色|用户|名称|权限)$/.test(cells[0])
         ) {
           roles.push({
-            name: cells[0].replace(/\*\*/g, ''),
-            responsibility: cells[cells.length - 1].replace(/\*\*/g, ''),
+            name: cells[0],
+            responsibility: cells[cells.length - 1],
           });
         }
       } else if (/^(?:[-*+]|\d+[.、)])\s*\*\*([^*]+)\*\*[:：—-]?\s*(.+)/.test(t)) {
@@ -169,7 +192,7 @@ export function parsePrdInsights(rawMarkdown: string | null | undefined, summary
   const ruleSec = findSectionBody(/规则|状态|异常|校验|字段|口径|约束/i);
   const rules: Array<{ title: string; content: string }> = [];
   if (ruleSec) {
-    for (const raw of ruleSec.split(/\r?\n/)) {
+    for (const raw of excerptLines(ruleSec)) {
       const t = raw.trim();
       if (!t) continue;
       const boldMatch = t.match(/^(?:[-*+]|\d+[.、)])\s*\*\*([^*]+)\*\*[:：—-]?\s*(.+)/);
@@ -183,7 +206,7 @@ export function parsePrdInsights(rawMarkdown: string | null | undefined, summary
         const colonIdx = cleaned.search(/[:：]/);
         if (colonIdx > 0 && colonIdx < 24) {
           rules.push({
-            title: cleaned.slice(0, colonIdx).replace(/\*\*/g, '').trim(),
+            title: cleaned.slice(0, colonIdx).trim(),
             content: cleaned.slice(colonIdx + 1).trim(),
           });
         } else if (cleaned) {
