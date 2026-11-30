@@ -170,54 +170,33 @@ export interface SelectedContextKnowledgeRules {
   offlineRules: Array<{ id: string; title: string; content: string }>;
 }
 
+const legacySpecialistRoles: Array<[string, PromptRole]> = [
+  ['prd', 'prd'], ['proto', 'prototype'], ['front', 'frontend'], ['back', 'backend'], ['research', 'research'],
+];
+
 /**
  * Unified prompt-role resolution shared by assembleWorkOrderBrief and MCP get_work_order_relay.
  */
 export function resolveTargetPromptRoles(
   wo: Pick<WorkOrderRow, 'workflow_type' | 'status'>,
   pipeline: Pick<WorkOrderPipeline, 'phase' | 'lane'> & Partial<Pick<WorkOrderPipeline, 'deliveryKind'>>,
-  openAnnotationCount = 0,
-  quickSpec = false
+  openAnnotationCount: number,
+  quickSpec: boolean,
+  scene: TaskRuleScene
 ): PromptRole[] {
   if (pipeline.deliveryKind && pipeline.deliveryKind !== 'product') return pipeline.deliveryKind === 'research' ? ['research'] : [];
-  const targetRoles = new Set<PromptRole>();
   const wf = String(wo.workflow_type ?? '').trim().toLowerCase();
-
-  if ((VALID_PROMPT_ROLES as string[]).includes(wf)) {
-    targetRoles.add(wf as PromptRole);
-  } else if (wf.includes('prd')) {
-    targetRoles.add('prd');
-  } else if (wf.includes('proto')) {
-    targetRoles.add('prototype');
-  } else if (wf.includes('front')) {
-    targetRoles.add('frontend');
-  } else if (wf.includes('back')) {
-    targetRoles.add('backend');
-  } else if (wf.includes('research')) {
-    targetRoles.add('research');
-  } else {
-    targetRoles.add('product');
+  const targetRoles = new Set<PromptRole>();
+  // An explicitly assigned specialist keeps its own templates, including project-authored ones.
+  const specialist = VALID_PROMPT_ROLES.find(role => role !== 'product' && role === wf)
+    ?? legacySpecialistRoles.find(([name]) => wf.includes(name))?.[1];
+  if (specialist) targetRoles.add(specialist);
+  else if (pipeline.lane !== 'project_tidy') {
+    if (scene === 'review') targetRoles.add('qa');
+    else if (scene === 'discovery' || (pipeline.phase === 'discovery' && (scene === 'prd' || scene === 'prototype'))) targetRoles.add('product');
+    else if (scene === 'prd' || scene === 'prototype') targetRoles.add(scene);
   }
-
-  const isEngineeringOnly = wf === 'frontend' || wf === 'backend' || wf === 'qa' || wf === 'research';
-  if (
-    !isEngineeringOnly &&
-    (pipeline.phase === 'delivery' ||
-      pipeline.lane === 'quick_fix' ||
-      wf === 'product' ||
-      wf === 'iteration')
-  ) {
-    targetRoles.add('prototype');
-    targetRoles.add('prd');
-  }
-
-  if (wo.status === 'rework' || openAnnotationCount > 0) {
-    targetRoles.add('rework');
-  }
-
-  if (targetRoles.size === 0) {
-    targetRoles.add('product');
-  }
+  if (wo.status === 'rework' || openAnnotationCount > 0) targetRoles.add('rework');
 
   if (quickSpec || pipeline.lane === 'project_tidy') targetRoles.delete('prd');
   if (pipeline.lane === 'project_tidy') targetRoles.delete('prototype');
@@ -302,9 +281,19 @@ export function assembleWorkOrderBrief(
   const progress = describePipelineProgress(pipeline, wo.status);
   const openAnnotations = loadWorkOrderRelatedAnnotations(db, wo, { onlyOpen: true, access: options?.access });
 
-  // 1. Matching enabled prompt_templates via unified role resolver
+  // Rules and prompt templates must refer to the same work stage.
+  const selectedRules = selectContextKnowledgeRules(db, {
+    projectId: wo.project_id,
+    workflowType: wo.workflow_type,
+    phase: pipeline.phase,
+    scene: wo.task_stage ?? deliveryRuleScene(pipeline.deliveryKind),
+    taskId: progress.currentTask?.id,
+    goal: wo.goal || wo.title,
+    maxFullRules: 16
+  });
+
   const quickSpec = db.prepare('SELECT doc_mode FROM requirements WHERE id=?').get(wo.requirement_id ?? '')?.doc_mode === 'quick_spec';
-  const roleList = resolveTargetPromptRoles(wo, pipeline, openAnnotations.length, quickSpec);
+  const roleList = resolveTargetPromptRoles(wo, pipeline, openAnnotations.length, quickSpec, selectedRules.stage);
   const rolePlaceholders = roleList.map(() => '?').join(', ');
   const prompts = db
     .prepare(
@@ -346,17 +335,6 @@ export function assembleWorkOrderBrief(
     template_name: string | null;
     template_sop: string | null;
   }>;
-
-  // 3. Context-prioritized knowledge_rules (with ruleIndex for remaining enabled rules)
-  const selectedRules = selectContextKnowledgeRules(db, {
-    projectId: wo.project_id,
-    workflowType: wo.workflow_type,
-    phase: pipeline.phase,
-    scene: wo.task_stage ?? deliveryRuleScene(pipeline.deliveryKind),
-    taskId: progress.currentTask?.id,
-    goal: wo.goal || wo.title,
-    maxFullRules: 16
-  });
 
   // 4. Target requirement's current PRD draft + confirmed version
   let reqRow:

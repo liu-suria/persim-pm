@@ -171,7 +171,18 @@ export function handleGetWorkOrderRelay(
   const requirementInfo = relayRequirement(ctx, wo.requirement_id);
   const openAnnotations = loadWorkOrderRelatedAnnotations(db, wo, { onlyOpen: true, access: ctx.auth });
 
-  const roleList = resolveTargetPromptRoles(wo, pipeline, openAnnotations.length, requirementInfo?.docMode === 'quick_spec');
+  const frozen = relayContract(db, wo.id, ctx.auth);
+  const selectedRules = frozen?.rules ?? selectContextKnowledgeRules(db, {
+    projectId: wo.project_id,
+    workflowType: wo.workflow_type,
+    phase: pipeline.phase,
+    scene: wo.task_stage ?? deliveryRuleScene(pipeline.deliveryKind),
+    taskId: progress.currentTask?.id,
+    goal: wo.goal || wo.title,
+    maxFullRules: 16
+  });
+
+  const roleList = resolveTargetPromptRoles(wo, pipeline, openAnnotations.length, requirementInfo?.docMode === 'quick_spec', selectedRules.stage);
   const rolePlaceholders = roleList.map(() => '?').join(', ');
   const prompts = db
     .prepare(
@@ -188,17 +199,6 @@ export function handleGetWorkOrderRelay(
     content: string;
     version: number;
   }>;
-
-  const frozen = relayContract(db, wo.id, ctx.auth);
-  const selectedRules = frozen?.rules ?? selectContextKnowledgeRules(db, {
-    projectId: wo.project_id,
-    workflowType: wo.workflow_type,
-    phase: pipeline.phase,
-    scene: wo.task_stage ?? deliveryRuleScene(pipeline.deliveryKind),
-    taskId: progress.currentTask?.id,
-    goal: wo.goal || wo.title,
-    maxFullRules: 16
-  });
 
   const specs = listProjectSpecs(db, wo.project_id, { excludeEndpointTheme: true }).filter(s => specInScope(db, ctx.auth, s));
 

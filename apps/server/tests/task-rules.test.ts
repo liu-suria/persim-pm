@@ -108,3 +108,35 @@ test('method matches follow the active task and disregard archived goal boilerpl
   assert.equal(resolveTaskRuleScene('quick_fix', 'delivery', 'self_check'), 'review');
   assert.equal(resolveTaskRuleScene('iteration', 'discovery', 'clarify', '了解商户为何弃单\n\n【已上传参考资料】\n发布说明'), 'discovery');
 });
+
+test('full prompts and MCP relay assign templates for the current work, preserving explicitly selected roles', async t => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => app.close());
+  const post = async (url: string, payload: Record<string, unknown>) => {
+    const response = await app.inject({ method: 'POST', url, payload });
+    assert.ok(response.statusCode < 300, response.body);
+    return response.json();
+  };
+  const { id: project } = await post('/api/projects', { name: '阶段核验', slug: 'stage-prompts' });
+  const base = '/api/projects/' + project;
+  const { id: requirementId } = await post(base + '/requirements', { title: '退款恢复' });
+  await post('/api/prompts', { slug: 'stage-frontend', role: 'frontend', title: '界面联调', content: '核查对应字段变化。' });
+  const cases = [
+    ['discovery', 'product', ['product']],
+    ['prd', 'product', ['product']],
+    ['engineering', 'product', []],
+    ['release', 'product', []],
+    ['learn', 'product', []],
+    ['review', 'product', ['qa']],
+    ['engineering', 'frontend', ['frontend']],
+    ['prototype', 'prototype', ['prototype']],
+  ] as const;
+  for (const [ruleScene, workflowType, roles] of cases) {
+    const { workOrder } = await post(base + '/work-orders', { goal: '核对重复流水号', requirementId, ruleScene, workflowType });
+    const full = (await app.inject('/api/work-orders/' + workOrder.id + '/brief')).json().fullBrief;
+    const relay = executeProductTool(app.db, 'get_work_order_relay', { workOrderId: workOrder.id }, { actor: 'owner', source: 'session' }, '');
+    const info = JSON.parse(relay.content[0].text);
+    assert.deepEqual([...new Set(info.matchedPrompts.map((p: { role: string }) => p.role))], [...roles], ruleScene);
+    assert.deepEqual([...new Set(Array.from(String(full).matchAll(/^### \[(\w+)\]/gm), match => match[1]))], [...roles], ruleScene);
+  }
+});
