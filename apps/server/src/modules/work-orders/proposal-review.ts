@@ -14,7 +14,8 @@ import type {
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import { callBuiltinLlmJson, loadActiveLlmConfig, MISSING_LLM_ERROR } from '../builtin-ai/core.js';
+import { callBuiltinLlmJson } from '../builtin-ai/core.js';
+import { loadActiveLlmConfig, MISSING_LLM_ERROR } from '../builtin-ai/model-config.js';
 import { freezeBrief, liveBriefBasisHash } from '../prompts/brief-versions.js';
 import { untrustedMaterial, untrustedPolicy } from '../prompts/untrusted.js';
 import { confirmedScopePipeline } from './confirm-scope.js';

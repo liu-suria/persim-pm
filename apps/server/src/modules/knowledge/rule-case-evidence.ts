@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { RuleCaseEvidence, RuleCaseSelection } from '@persim/shared';
 import { deliveryRuleScene, resolveTaskRuleScene } from '@persim/shared';
-import { callBuiltinLlmJson, loadActiveLlmConfig, MISSING_LLM_ERROR } from '../builtin-ai/core.js';
+import { callBuiltinLlmJson } from '../builtin-ai/core.js';
+import { loadActiveLlmConfig, MISSING_LLM_ERROR } from '../builtin-ai/model-config.js';
 import { assertOrderAccess, orderAccess, readOrder } from '../work-orders/work-order-commands.js';
 import { describePipelineProgress, ensureWorkOrderPipeline } from '../work-orders/work-order-pipeline.js';
 import { readProjectRules } from './task-rules.js';

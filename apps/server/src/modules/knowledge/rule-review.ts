@@ -5,7 +5,7 @@ import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { logAudit } from '../../utils/crypto.js';
 import { ensureBaselineRuleVersion, mapRuleRow, snapshotRuleVersion, type KnowledgeRuleRow } from './knowledge-service.js';
-import { loadActiveLlmConfig, MISSING_LLM_ERROR } from '../builtin-ai/core.js';
+import { loadActiveLlmConfig, MISSING_LLM_ERROR } from '../builtin-ai/model-config.js';
 import { analyzeCase, caseSource } from './rule-case-evidence.js';
 import { analyzeRuleProposal, ruleProposalContext, type RuleProposal } from './rule-analysis.js';
 

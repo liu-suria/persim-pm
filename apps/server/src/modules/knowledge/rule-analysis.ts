@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import type { RuleAnalysis, RuleReviewDraft } from '@persim/shared';
 import { sha256 } from '../../utils/ids.js';
-import { callBuiltinLlmJson, loadActiveLlmConfig, MISSING_LLM_ERROR } from '../builtin-ai/core.js';
+import { callBuiltinLlmJson } from '../builtin-ai/core.js';
+import { loadActiveLlmConfig, MISSING_LLM_ERROR } from '../builtin-ai/model-config.js';
 import { BUILTIN_KNOWLEDGE_RULES } from './product-methods.js';
 import { readProjectRules } from './task-rules.js';
 

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
-import { callBuiltinLlmJson, loadActiveLlmConfig } from '../src/modules/builtin-ai/core.js';
+import { callBuiltinLlmJson } from '../src/modules/builtin-ai/core.js';
+import { loadActiveLlmConfig } from '../src/modules/builtin-ai/model-config.js';
 import { maskProxyUrl, outbound, readSystemProxyConfig, validateProxyUrl } from '../src/utils/outbound.js';
 
 test('v1.0.7: System proxy settings masking (user+pass & username-only), audit redaction, RBAC & AI guard', async () => {

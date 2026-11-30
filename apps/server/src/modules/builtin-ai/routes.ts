@@ -2,19 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import { PUBLIC_SPEC_KIND_SQL } from '../../db/project-specs.js';
 import { extractPageCopyBundle } from '../ai-governance/lint-guards.js';
 import { readEditableDraft } from '../drafts/service.js';
-import {
-  MISSING_LLM_ERROR,
-  callBuiltinLlmJson,
-  callBuiltinLlmText,
-  extractHtmlPageSummary,
-  extractPrioritizedPrdContext,
-  formatEndpointProfileBrief,
-  loadActiveLlmConfig,
-  normalizeNumberedLines,
-  normalizePlainParagraph,
-  normalizeTargetUsersList,
-  parseEndpointTargetUsersJson,
-} from './core.js';
+import { MISSING_LLM_ERROR, loadActiveLlmConfig } from './model-config.js';
+import { callBuiltinLlmJson, callBuiltinLlmText } from './core.js';
+import { extractHtmlPageSummary, extractPrioritizedPrdContext, formatEndpointProfileBrief, parseEndpointTargetUsersJson } from './prompt-context.js';
+import { normalizeNumberedLines, normalizePlainParagraph, normalizeTargetUsersList } from './requirement-fields.js';
 
 const PAGE_SPEC_LIMIT = 12000;
 

@@ -4,7 +4,8 @@ import type { ReplayAssessment, ReplayAssessmentItem, ReplayRun, ReplaySample, R
 import { renderBriefLayout, type BriefLayout } from '../prompts/brief-rule-sections.js';
 import { assembleWorkOrderBrief, selectContextKnowledgeRules } from '../prompts/work-order-brief.js';
 import { untrustedMaterial } from '../prompts/untrusted.js';
-import { callBuiltinLlmText, freezeBuiltinTextInput, listActiveLlmConfigs, type FrozenTextInput } from '../builtin-ai/core.js';
+import { callBuiltinLlmText, freezeBuiltinTextInput, type FrozenTextInput } from '../builtin-ai/core.js';
+import { listActiveLlmConfigs } from '../builtin-ai/model-config.js';
 import { assertOrderAccess, orderAccess, readOrder } from '../work-orders/work-order-commands.js';
 import { requestOrigin } from '../../utils/request-origin.js';
 import { workbenchActor } from '../../utils/actor.js';

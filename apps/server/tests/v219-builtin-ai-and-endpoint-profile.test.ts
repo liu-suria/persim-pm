@@ -6,13 +6,8 @@ import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from '../src/app.js';
 import { outbound } from '../src/utils/outbound.js';
-import {
-  extractPrioritizedPrdContext,
-  normalizeAcceptanceList,
-  normalizeMetricsList,
-  normalizeNumberedLines,
-  normalizeTargetUsersList,
-} from '../src/modules/builtin-ai/core.js';
+import { extractPrioritizedPrdContext } from '../src/modules/builtin-ai/prompt-context.js';
+import { normalizeAcceptanceList, normalizeMetricsList, normalizeNumberedLines, normalizeTargetUsersList } from '../src/modules/builtin-ai/requirement-fields.js';
 
 describe('v2.19 builtin AI normalizers, prompts, and endpoint business profile', () => {
   let app: FastifyInstance, root: string, projectId: string, endpointId: string, reqId: string, pageId: string;

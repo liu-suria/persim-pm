@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
-import { loadActiveLlmConfig } from '../src/modules/builtin-ai/core.js';
+import { loadActiveLlmConfig } from '../src/modules/builtin-ai/model-config.js';
 import { redactLogText, systemLogBuffer } from '../src/modules/observability/log-buffer.js';
 
 test('v1.0.9: AI fallback ordering, usage endpoint, storage endpoint & redacted log buffer', async () => {

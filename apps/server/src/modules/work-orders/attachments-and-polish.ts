@@ -1,22 +1,11 @@
-import { outbound } from '../../utils/outbound.js';
-import { untrustedMaterial, untrustedPolicy } from '../prompts/untrusted.js';
 import { PUBLIC_SPEC_KIND_SQL } from '../../db/project-specs.js';
 import type { FastifyInstance } from 'fastify';
 import { coveredByGuard, readProjectRules } from '../knowledge/task-rules.js';
 import { resolveTaskRuleScene, PolishWorkOrderPromptSchema } from '@persim/shared';
-import {
-  MISSING_LLM_ERROR,
-  callBuiltinLlmJson,
-  callBuiltinLlmText,
-  extractPrioritizedPrdContext,
-  formatEndpointProfileBrief,
-  loadActiveLlmConfig,
-  normalizeAcceptanceList,
-  normalizeMetricsList,
-  normalizeNumberedLines,
-  normalizePlainParagraph,
-  normalizeTargetUsersList,
-} from '../builtin-ai/core.js';
+import { MISSING_LLM_ERROR, loadActiveLlmConfig } from '../builtin-ai/model-config.js';
+import { callBuiltinLlmJson, callBuiltinLlmText } from '../builtin-ai/core.js';
+import { extractPrioritizedPrdContext, formatEndpointProfileBrief } from '../builtin-ai/prompt-context.js';
+import { normalizeAcceptanceList, normalizeMetricsList, normalizeNumberedLines, normalizePlainParagraph, normalizeTargetUsersList } from '../builtin-ai/requirement-fields.js';
 import {
   attachmentOwner,
   isImageFile,

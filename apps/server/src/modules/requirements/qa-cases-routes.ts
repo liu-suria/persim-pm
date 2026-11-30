@@ -3,7 +3,9 @@ import { runTransaction } from '../../db/connection.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
-import { callBuiltinLlmJson, loadActiveLlmConfig, normalizePlainParagraph } from '../builtin-ai/core.js';
+import { callBuiltinLlmJson } from '../builtin-ai/core.js';
+import { loadActiveLlmConfig } from '../builtin-ai/model-config.js';
+import { normalizePlainParagraph } from '../builtin-ai/requirement-fields.js';
 
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { readAcceptanceItems } from './acceptance-items.js';

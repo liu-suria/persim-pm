@@ -1,5 +1,5 @@
 import type { EndpointDeviceFrame, EndpointItem } from '@persim/shared';
-import { parseEndpointTargetUsersJson } from '../builtin-ai/core.js';
+import { parseEndpointTargetUsersJson } from '../builtin-ai/prompt-context.js';
 
 type EndpointKind = EndpointItem['kind'];
 
