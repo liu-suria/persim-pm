@@ -4,7 +4,7 @@ import { canAccessReviewTarget, isAnnotationWithinActorScope, resolveReviewTarge
 import { GUEST_COOKIE_NAME } from '../review/guest-session.js';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
-import { convertAnnotationSelection } from './routes.js';
+import { convertAnnotationSelection } from './service.js';
 
 type AnnotationClusterRow = AnnotationAnchorRow & {
   resolved_requirement_id: string | null; page_title: string | null; page_code: string | null; req_title: string | null; req_code: string | null;

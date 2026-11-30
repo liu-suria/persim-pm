@@ -16,7 +16,7 @@ import type { ModelPersonaDialect, RiskFlagKey } from '@persim/shared';
 import { buildWorkOrderExecutionHeader, loadAskFirstPolicy } from '../ai-governance/model-dialects.js';
 import { activeProjectRiskFlags, projectRiskFlagMeta } from '../ai-governance/risk-flags.js';
 import { computeWorkOrderSiblingChecklist, formatSiblingChecklistMarkdown } from '../ai-governance/sibling-impact.js';
-import { loadWorkOrderRelatedAnnotations } from '../annotations/routes.js';
+import { loadWorkOrderRelatedAnnotations } from '../annotations/service.js';
 import { getWorkOrderPageGraphContext } from '../page-graph/service.js';
 import { listProjectFlowBlueprints, listProjectFlows } from '../flows/service.js';
 import { loadProjectDictionaries } from '../project-config/dictionaries.js';

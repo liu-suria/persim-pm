@@ -99,34 +99,40 @@ export interface PageLibraryUsage {
 
 /** "用到的控件 + 库版本" for each page, read from what was recorded at its last save. */
 export function pageLibraryUsage(db: DatabaseSync, pageIds: string[]): PageLibraryUsage[] {
-  const out: PageLibraryUsage[] = [];
-  for (const id of pageIds) {
-    const row = db
-      .prepare(
-        `SELECT p.id, p.code, p.title, p.endpoint_id, p.ui_library_version, p.ui_components_json,
-                (SELECT content FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = p.id AND d.slot = 'current') AS html
-         FROM pages p WHERE p.id = ?`
-      )
-      .get(id) as
-      | { id: string; code: string; title: string; endpoint_id: string | null; ui_library_version: number; ui_components_json: string; html: string | null }
-      | undefined;
-    if (!row) continue;
-    const latest = row.endpoint_id ? getPublishedSnapshot(db, row.endpoint_id)?.version ?? 0 : 0;
+  if (!pageIds.length) return [];
+  // One bound parameter for any list size. Stream each draft once, then reorder the small projections below.
+  const rows = db.prepare(
+    `SELECT p.id, p.code, p.title, p.endpoint_id, p.ui_library_version, p.ui_components_json,
+            (SELECT content FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = p.id AND d.slot = 'current') AS html
+       FROM pages p WHERE p.id IN (SELECT value FROM json_each(?))`
+  ).iterate(JSON.stringify(pageIds)) as unknown as Iterable<{
+    id: string; code: string; title: string; endpoint_id: string | null;
+    ui_library_version: number; ui_components_json: string; html: string | null;
+  }>;
+  const versions = new Map<string, number>();
+  const usageByPage = new Map<string, PageLibraryUsage>();
+  for (const row of rows) {
+    if (row.endpoint_id && !versions.has(row.endpoint_id)) {
+      versions.set(row.endpoint_id, getPublishedSnapshot(db, row.endpoint_id)?.version ?? 0);
+    }
     const codes = safeJsonArray(row.ui_components_json);
     const html = row.html ?? '';
-    out.push({
+    usageByPage.set(row.id, {
       pageId: row.id,
       code: row.code,
       title: row.title,
       endpointId: row.endpoint_id,
       libraryVersion: Number(row.ui_library_version ?? 0),
-      latestVersion: latest,
+      latestVersion: row.endpoint_id ? versions.get(row.endpoint_id) ?? 0 : 0,
       scene: extractUiScene(html),
       components: codes.filter(c => c !== 'missing'),
       missingCount: (html.match(/\bdata-ui\s*=\s*["']missing["']/gi) ?? []).length
     });
   }
-  return out;
+  return pageIds.flatMap(id => {
+    const usage = usageByPage.get(id);
+    return usage ? [usage] : [];
+  });
 }
 
 export function formatPageLibraryUsage(usage: PageLibraryUsage[]): string[] {

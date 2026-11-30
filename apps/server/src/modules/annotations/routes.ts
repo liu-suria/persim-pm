@@ -11,27 +11,13 @@ import {
   VALID_ANNOTATION_STATUSES,
   convertAnnotationSelection,
   loadAnnotationCommentsMap,
-  loadWorkOrderRelatedAnnotations,
   mapAnnotationCommentRow,
   mapAnnotationRow,
   mapAnnotationRowsWithComments,
   visibleAnnotation,
-  type AnnotationCommentDTO,
   type AnnotationCommentRow,
   type ConversionInput,
 } from './service.js';
-
-export {
-  convertAnnotationSelection,
-  loadAnnotationCommentsMap,
-  loadWorkOrderRelatedAnnotations,
-  mapAnnotationCommentRow,
-  mapAnnotationRow,
-  mapAnnotationRowsWithComments,
-  visibleAnnotation,
-  type AnnotationCommentDTO,
-  type AnnotationCommentRow,
-};
 
 export async function registerAnnotationRoutes(app: FastifyInstance): Promise<void> {
   app.get<{

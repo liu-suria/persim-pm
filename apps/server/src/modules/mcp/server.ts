@@ -52,13 +52,13 @@ import {
   handleAdvanceWorkOrderTask,
   handleConfirmWorkOrderScope,
   handleGetWorkOrderBrief,
-  handleGetWorkOrderRelay,
   handleListWorkOrders,
   handleRecordWorkOrderConversation,
   handleResolveWorkOrderAnnotation,
   handleSubmitWorkOrder,
   handleAcceptWorkOrder
 } from './handlers/work-order-handlers.js';
+import { handleGetWorkOrderRelay } from './handlers/work-order-relay.js';
 import { ACCEPT_WORK_ORDER_TOOL, PRODUCT_TOOLS } from './tools.js';
 import { handleUpdateEndpointTheme } from './handlers/endpoint-theme-handler.js';
 import {

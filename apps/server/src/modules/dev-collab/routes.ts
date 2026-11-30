@@ -7,7 +7,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { CONTRACT_EDITORS } from '../isolation/route-policy.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { createNotification } from '../notifications/delivery.js';
-import { mapWorkOrderRow, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
+import { WORK_ORDER_SELECT, mapWorkOrderRow, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 import {
   VALID_CONTRACT_STATUSES,
@@ -544,11 +544,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     // Idempotent if already linked to an existing work order
     if (issue.work_order_id) {
       const existingWo = app.db
-        .prepare(
-          `SELECT wo.*,
-            (SELECT COUNT(*) FROM annotations a WHERE a.work_order_id = wo.id AND a.status = 'open') AS open_annotation_count
-           FROM work_orders wo WHERE wo.id = ?`
-        )
+        .prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`)
         .get(issue.work_order_id) as unknown as WorkOrderRow | undefined;
       if (existingWo) {
         return reply.code(200).send({
@@ -628,11 +624,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     });
 
     const woRow = app.db
-      .prepare(
-        `SELECT wo.*,
-          (SELECT COUNT(*) FROM annotations a WHERE a.work_order_id = wo.id AND a.status = 'open') AS open_annotation_count
-         FROM work_orders wo WHERE wo.id = ?`
-      )
+      .prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`)
       .get(woId) as unknown as WorkOrderRow;
     const updatedIssue = app.db
       .prepare('SELECT * FROM dev_issues WHERE id = ?')

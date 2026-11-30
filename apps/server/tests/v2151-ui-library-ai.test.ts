@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from '../src/app.js';
+import { pageLibraryUsage } from '../src/modules/ui-library/agent-guide.js';
 import { lintPageAgainstUiLibrary } from '../src/modules/ai-governance/ui-library-lint.js';
 
 type Json = Record<string, any>;
@@ -55,6 +56,15 @@ describe('v2.15 UI library for AI: MCP, checks, rendering, briefs', () => {
   afterEach(async () => {
     await app.close();
     rmSync(dir, { force: true, recursive: true });
+  });
+
+  it('preserves requested page order, duplicates and unpublished endpoints in the batch projection', async () => {
+    const mobilePage = (await api('POST', `/api/requirements/${req}/pages`, { title: '手机页', endpointId: mobileEp })).id;
+    assert.deepEqual(pageLibraryUsage(app.db, []), []);
+    const ids = [mobilePage, 'missing-page', page, mobilePage, ...Array<string>(10).fill(page)];
+    const usage = pageLibraryUsage(app.db, ids);
+    assert.deepEqual(usage.map(row => row.pageId), ids.filter(id => id !== 'missing-page'));
+    assert.deepEqual(usage.map(row => row.latestVersion), [0, 1, 0, ...Array<number>(10).fill(1)]);
   });
 
   it('serves the catalog and item HTML over MCP; endpoints without a library fall back', async () => {
