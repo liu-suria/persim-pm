@@ -24,13 +24,10 @@ function walkTsFiles(dir: string, out: string[] = []): string[] {
 const LEGACY_OVER_900_LOC = new Set([
   'apps/server/src/db/migrations.ts',
   'apps/server/src/db/schema.ts',
-  'apps/server/src/modules/annotations/routes.ts',
   'apps/server/src/modules/builtin-ai/core.ts',
   'apps/server/src/modules/dev-collab/dev-gateway-service.ts',
-  'apps/server/src/modules/dev-collab/routes.ts',
   'apps/server/src/modules/drafts/service.ts',
   'apps/server/src/modules/mcp/handlers/work-order-handlers.ts',
-  'apps/server/src/modules/work-orders/attachments-and-polish.ts',
   'apps/web/src/lib/api-types.ts',
   'apps/web/src/pages/DevCollabPage.tsx',
   'apps/web/src/pages/PageGraphPage.tsx',
