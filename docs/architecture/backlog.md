@@ -1,16 +1,25 @@
 # Architecture Governance Backlog
 
-Remaining items prioritized for future autonomous refactoring passes (each must pass the Deletion Test and ship with caller migration + tests):
+Remaining 15 files in `LEGACY_OVER_900_LOC` (6 Server, 9 Web) and lower-priority cleanups for future passes:
 
-## Ready for Future Passes
-1. **Remaining `LEGACY_OVER_900_LOC` UI Files (11 Web / 9 Server)**
-   - Next cleanest Web candidates: `App.tsx` (988 LOC), `WorkOrderDetailView.tsx` (1,133 LOC), `DevCollabPage.tsx` (1,242 LOC), `CreateWorkOrderModal.tsx` (1,264 LOC), `ReviewSidebar.tsx` (1,333 LOC), `RequirementFormModal.tsx` (1,371 LOC), `PrdReader.tsx` (1,375 LOC), `PageGraphPage.tsx` (1,408 LOC).
-   - Next cleanest Server candidates: `modules/annotations/routes.ts` (1,048 LOC), `modules/mcp/handlers/work-order-handlers.ts` (1,063 LOC), `modules/dev-collab/routes.ts` (1,094 LOC), `modules/work-orders/attachments-and-polish.ts` (1,097 LOC).
-2. **Remaining `FROM projects WHERE` Query Audit**
-   - Several routes (`builtin-ai/routes.ts`, `attachments-and-polish.ts`, `projects/routes.ts`) select extra columns (`company`, `summary`, `brand_color`, `public_domain`). Only consolidate if a richer `resolveActiveProjectDetails` genuinely reduces complexity without hiding SQL intent.
-3. **Retire `FlowRulesSection.tsx` Compatibility Stub**
-   - Once `v213-review-blockers.test.ts` is updated to test the current `PageSpecEditorDrawer` delete path directly, delete the remaining 42-line `FlowRulesSection.tsx` file completely.
+## Remaining Server Candidates (6 files)
+- `apps/server/src/modules/mcp/handlers/work-order-handlers.ts` (1,063 LOC) — split read/relay handlers vs write/transition handlers
+- `apps/server/src/modules/drafts/service.ts` (1,154 LOC) — split milestone confirmation vs draft CRUD
+- `apps/server/src/modules/dev-collab/dev-gateway-service.ts` (1,220 LOC) — split markdown rendering vs SQL queries
+- `apps/server/src/modules/builtin-ai/core.ts` (1,224 LOC) — split LLM transport/config vs response normalizers
+- `apps/server/src/db/schema.ts` (1,125 LOC) & `migrations.ts` (1,804 LOC) — deferred until next schema era
 
-## Needs Product / Breaking-Change Decision (Deferred)
-- **Split `apps/server/src/db/migrations.ts` (1,804 LOC) & `schema.ts` (1,125 LOC)**: Touch only when adding new schema versions to keep git blame clean.
-- **`apps/web/src/lib/api-types.ts` (1,234 LOC)**: Pure type definitions; split by domain only when shared contracts move to `@persim/shared`.
+## Remaining Web Candidates (9 files)
+- `apps/web/src/pages/work-orders/WorkOrderDetailView.tsx` (1,133 LOC)
+- `apps/web/src/lib/api-types.ts` (1,234 LOC) — pure type declarations
+- `apps/web/src/pages/DevCollabPage.tsx` (1,242 LOC)
+- `apps/web/src/pages/work-orders/CreateWorkOrderModal.tsx` (1,264 LOC)
+- `apps/web/src/review-site/ReviewSidebar.tsx` (1,333 LOC)
+- `apps/web/src/pages/SkillsLibraryPage.tsx` (1,336 LOC)
+- `apps/web/src/pages/requirements-workspace/RequirementFormModal.tsx` (1,371 LOC)
+- `apps/web/src/review-site/PrdReader.tsx` (1,375 LOC)
+- `apps/web/src/pages/PageGraphPage.tsx` (1,408 LOC)
+
+## Cross-Cutting Candidates
+- Centralize `process.env` reads across `apps/server/src` (currently 21 files) into a typed `utils/env.ts` registry when adding new env flags.
+- Retire the remaining 42-line `apps/web/src/review-site/FlowRulesSection.tsx` stub once `v213-review-blockers.test.ts` targets `PageSpecEditorDrawer` directly.

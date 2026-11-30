@@ -193,3 +193,45 @@ test('architecture ratchet: notification channel labels have single source of tr
     `Duplicate NOTIFICATION_CHANNEL_LABELS found in apps/web/src — import from @persim/shared:\n${violations.join('\n')}`
   );
 });
+
+const KNOWN_ORPHAN_ALLOWLIST = new Set([
+  'apps/web/src/review-site/FlowRulesSection.tsx',
+  'apps/server/src/cli/restore-drill.ts'
+]);
+
+test('architecture ratchet: no unreferenced orphan source files in web or server', () => {
+  const checkRoot = (rootRel: string, entryRe: RegExp) => {
+    const absRoot = join(REPO_ROOT, rootRel);
+    const files = walkTsFiles(absRoot).filter(f => !f.endsWith('.d.ts'));
+    const fileSet = new Set(files);
+    const imported = new Set<string>();
+    const scanSources = [...files, ...walkTsFiles(join(REPO_ROOT, 'apps/server/tests'))];
+    const re = /(?:import|export)\s+[\s\S]*?\s+from\s+['"](\.[^'"]+)['"]|import\(\s*['"](\.[^'"]+)['"]\s*\)/g;
+    for (const f of scanSources) {
+      const src = readFileSync(f, 'utf8');
+      re.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(src))) {
+        const spec = m[1] || m[2];
+        const base = resolve(dirname(f), spec.replace(/\.js$/, ''));
+        for (const cand of [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx'), base]) {
+          if (fileSet.has(cand)) imported.add(cand);
+        }
+      }
+    }
+    return files
+      .filter(f => !imported.has(f) && !entryRe.test(relative(absRoot, f).replace(/\\/g, '/')))
+      .map(f => relative(REPO_ROOT, f).replace(/\\/g, '/'))
+      .filter(rel => !KNOWN_ORPHAN_ALLOWLIST.has(rel));
+  };
+
+  const orphans = [
+    ...checkRoot('apps/web/src', /^(main|vite-env|App)\./),
+    ...checkRoot('apps/server/src', /^(index|cli|mcp-stdio)\./)
+  ];
+  assert.deepEqual(
+    orphans,
+    [],
+    `Unreferenced orphan source files detected — wire them up or delete dead code:\n${orphans.join('\n')}`
+  );
+});
