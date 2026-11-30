@@ -2,8 +2,8 @@
 
 ## ADR-001: Zero Circular Import Dependencies as a CI-Enforced Invariant
 - **Context**: 5 circular import SCCs (1 Web, 4 Server involving 14 files) accumulated when lower-level utilities (`target-scope.ts`, `visibility.ts`, `snapshot-rows.ts`, `brief-rule-sections.ts`, `lint-guards.ts`, `BrandTab.tsx`) imported TypeScript interfaces back from higher-level orchestrators/routes.
-- **Decision**: Apply Interface Segregation (define narrow structural contracts like `IssueScopeTarget`, `AnnotationScopeTarget`, `BriefRuleSelection` in the consumer) and sink shared domain types (`Snapshot`, `Manifest`, `TriSiteBrandPageProps`, `DraftLintIssue`) to leaf/shared modules. Enforce **0 SCCs** via Tarjan's algorithm in `apps/server/tests/architecture-invariants.test.ts`.
-- **Consequence**: Module dependency graph is a strict DAG across `packages/shared`, `apps/web`, and `apps/server`, enabling safe parallel Agent edits and predictable tree-shaking.
+- **Decision**: Apply Interface Segregation (define narrow structural contracts like `IssueScopeTarget`, `AnnotationScopeTarget`, `BriefRuleSelection` in the consumer) and sink shared domain types (`Snapshot`, `Manifest`, `TriSiteBrandPageProps`, `DraftLintIssue`) to leaf/shared modules. Enforce **0 cyclic SCCs** via the shared AST graph in `tools/architecture/graph.mjs`, exercised by the CLI and server architecture tests.
+- **Consequence**: The synchronous runtime module graph is a DAG across `packages/shared`, `apps/web`, and `apps/server`, enabling safe parallel Agent edits and predictable tree-shaking.
 
 ## ADR-002: Single Canonical Editor for Page Spec & Flow Rules
 - **Context**: `MobilePageSpecPanel.tsx` (1,158 LOC) maintained 3 parallel inline editors alongside `PageSpecEditorDrawer.tsx`, while `FlowRulesSection.tsx` kept 850 LOC of retired UI.
@@ -14,3 +14,23 @@
 - **Context**: `QuickJumpPalette.tsx`, `usePrototypeStageModel.ts`, and `MobileStoryboardView.tsx` imported `normalizePageEntries` from `HistoryVersionCompareModal.tsx` (959 LOC), coupling non-modal views to modal code and inflating the initial `ReviewSiteApp` chunk.
 - **Decision**: Extract pure data/alignment helpers into framework-free `.ts` modules (e.g., `page-entry-alignment.ts`) and migrate callers directly to the canonical module.
 - **Consequence**: Clear UI vs. pure-logic boundary and immediate bundle size win (-17.7 kB on `ReviewSiteApp`).
+
+## ADR-004 · 生产入口决定模块是否在用
+
+CLI 和测试共用 `tools/architecture/graph.mjs`。使用 TypeScript 擦除后的 JavaScript 区分运行时导入与纯类型依赖。同步初始化图检测强连通分量（含自环）；可达性从浏览器、服务、演练 CLI、共享包出发，识别字面量懒加载及 Worker URL。测试夹具覆盖相互引用但整体未接入的一组文件。新增运行入口时，同步登记入口并验证其真实启动方式。shared 同时分发给浏览器与服务端，禁止其直接依赖 React、Fastify 或 Node 内建模块（包括这些模块的类型）。
+
+## ADR-005 · 草稿、里程碑与正式交接各有所有者
+
+编辑槽持有当前/上一版和乐观锁。里程碑预览和写入共享决策函数，写入者持有事务，页面包在发布时冻结。历史缺失哈希仅从相应正文推算。研发 REST 和 MCP 读取同一份按授权过滤的已发布交接；HTML 规格包沿用其下载授权、历史版本和快照选择。删除任一决策所有者都会把版本或权限判定分散到调用方。
+
+## ADR-006 · 分开传输协议、业务解析和持久化投递
+
+模型 JSON 与文本请求通过同一执行器处理出站、JSON 格式协商、主备总时限、预算和用量，调用方分别解析所需结果。诊断区分响应体读取超时与无效 JSON；两者影响回退策略。Webhook 的跨重启投递由独立的 SQLite Outbox 与租约处理。
+
+## ADR-007 · 快照缓存与 SQLite 中可见的内容一致
+
+同一库 ID 与版本可出现在不同库中，整机恢复也可以替换同一连接看到的内容。UI 模板读取按连接复用最近一次解析，命中需当前可见的序列化内容一致。工单的页面用库摘要按页批量读取，只保留小投影以恢复输入顺序。排序大量 HTML 会让 SQLite 建立临时排序树。
+
+## ADR-008 · 跨域调用服务接口，跨域注册由应用装配
+
+跨领域引入 HTTP 注册文件的七条边包含两种职责。项目/收件和生命周期/验收实际注册顺序由 `modules/registry.ts` 保持。调用密码管理、端一致性、研发契约映射的其他业务模块直接引用其拥有者。模板域拥有端样式约束，组件库沿单一方向消费。CI 禁止重新引入这些反向依赖；同一领域的路由仍可组织自己的子路由。

@@ -12,7 +12,7 @@
 
 ## 2. Server Bounded Contexts (6 Domains)
 
-All Fastify route modules are registered centrally in [`apps/server/src/modules/registry.ts`](apps/server/src/modules/registry.ts) grouped by domain so multiple Agents can work in parallel without colliding in `app.ts`:
+Fastify composes cross-domain route registrations in the [domain registry](apps/server/src/modules/registry.ts). A domain may register its own subroutes. Changes to a workflow belong to its domain so they can proceed independently of `app.ts`.
 
 1. **`platform`** — Auth & sessions (`auth/`), users, workbench standards, system settings/backup/diagnostics (`system/`), digest, readonly archive & audit logs, AI budget, outbound webhooks, notifications, ops, favicon, async jobs.
 2. **`project-core`** — Projects (`projects/`), portable bundles & template skeletons, project config & status dictionaries (`project-config/`), domain provisioning, lifecycle, endpoint consistency.
@@ -44,7 +44,7 @@ All Fastify route modules are registered centrally in [`apps/server/src/modules/
 
 The knowledge domain resolves effective rules for a project and stage. Work-order briefs, readiness scoring and the rule editor read that same selection. Source imports create drafts for analysis and human approval. Project materials live in `materials/`; intake, outcomes, execution handoffs and proposal rounds use the existing project and work-order ownership contracts.
 
-Synchronous runtime imports must be acyclic. Shared contracts cross workspaces through `@persim/shared`. The architecture check reads the production TypeScript import graph, including mixed imports. Run `node tools/architecture/check.mjs --graph` to inspect the edges. The detailed ownership map and decision history are in [docs/architecture](docs/architecture/README.md).
+Synchronous runtime imports must be acyclic. Shared contracts cross workspaces through `@persim/shared`. The architecture CLI and invariant tests use one AST graph. TypeScript imports erased by the transform count as type edges. Production reachability includes lazy imports and worker module URLs. Run `node tools/architecture/check.mjs --graph` to inspect file edges and the server domain projection. Run it with `--duplicates` for cross-file matching function bodies to review. The detailed ownership map and decision history are in [docs/architecture](docs/architecture/README.md).
 
 ## 6. Standard Verification Pipeline
 

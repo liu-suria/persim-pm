@@ -1,6 +1,23 @@
 # 工程地图与变更所有权
 
-服务器源码快照为 `a76059d`。在其上验证的架构优化已纳入 `release/1.1.0`。运行 `node tools/architecture/check.mjs --graph` 可生成 JSON，列出三套产品源码中的每个 TS/TSX 模块，以及静态运行时、纯类型、字面量动态 import、相对模块 URL 依赖。混合导入记作运行时依赖。检查按声明扫描，非字面量、运行时事件、网络、CSS、数据库及工具脚本需结合下表阅读。执行 `npm run architecture:check` 会拒绝静态运行时环、跨工作区私有路径依赖及已治理领域模块反向依赖 HTTP 注册文件。
+本图以 `main@a54a3fb`（v1.2.9）为本轮基线。产品有四个源码入口：浏览器、Fastify 服务、灾备演练 CLI、共享包。用 `node tools/architecture/check.mjs --graph` 导出逐文件依赖图。每条边记录起点、终点与种类：同步运行时、类型、字面量动态导入或模块 URL。CI 用同步边检查初始化环，用生产入口检查模块可达性；纯类型文件也可以从类型引用到达。路由策略另有 445 条已注册方法/路径快照，含框架端点。`domainGraph` 列出 36 个服务端领域、聚合边的引用次数和目录级强连通分量；同目录内的不同文件可能分别提供、消费服务。动态网络、数据库、文件、Worker 消息和样式的依赖见下表。
+
+```mermaid
+flowchart LR
+  UI["工作台 / 评审 SPA"] -->|HTTP 与 ETag| API["Fastify 领域路由"]
+  AG["产品与研发 Agent"] -->|MCP / REST| GW["MCP / 研发网关"]
+  API --> DOMAIN["领域命令与按身份投影"]
+  GW --> DOMAIN
+  DOMAIN --> DB["SQLite WAL"]
+  DOMAIN --> AS["草稿文件 / 不可变页面包"]
+  DOMAIN -->|事务内排队| Q["任务 / Webhook Outbox"]
+  Q -->|租约、提交后执行| EXT["Worker / 外部服务"]
+  DR["灾备演练 CLI"] --> BACK["数据库与附件恢复点"]
+  BACK --> DB
+  API -.-> SH["shared 契约与纯规则"]
+  UI -.-> SH
+  DOMAIN -.-> SH
+```
 
 | 变更对象 | 权威来源与消费者 | 独立验收入口 |
 | --- | --- | --- |
@@ -31,3 +48,35 @@
 改一个概念时先找拥有状态或规则的模块，再定位所有入口。涉及数据库事务、Cookie、Worker 消息、外部 JSON 或历史文件名时，先固定输入输出及失败路径。并行修改按领域认领，涉及公共契约的变更在任务池中标注上下游；单批负责迁移全部消费者。
 
 协作进度由步骤委派、认领、答复及后续证据产生。work-orders/decision-progress 保存首条可核对进展，collaboration-timings 读取耗时与来源，handoff-changes 按同一接手链比较已签发材料。work-order-commands 的 acceptancePreview 为各验收入口提供本次定稿的体检及审查版本。
+
+## 后端模块认领索引
+
+下表覆盖 `apps/server/src/modules/` 的 36 个业务目录。路由的装配顺序看 `registry.ts`，表中分组用于确定写入所有者与验证边界。
+
+| 目录 | 写入所有者、读取投影与跨域约束 |
+| --- | --- |
+| `auth`, `isolation`, `domain-provisioning`, `ops`, `favicon` | 工作台账号/会话与登录、按主机和路由选择身份、正式站域名绑定、运维交换码及站点图标。域名绑定同时涉及代理配置与数据库，失败路径有回滚测试。 |
+| `projects`, `project-config`, `endpoints`, `lifecycle` | 项目及其归档状态、成员、状态字典、端与调研决策。便携包通过项目边界导入导出。被归档项目的写保护同时覆盖扁平与嵌套路由。 |
+| `intake`, `materials`, `knowledge`, `skills`, `prompts` | 原始诉求 → 有版本和来源的资料 → 经确认的知识与规则 → 按项目和阶段签发的简报。skills 提供来源导入和就绪度，规则生效权在 knowledge。 |
+| `requirements`, `drafts`, `flows`, `page-graph`, `versions`, `manuals` | 需求、验收用例、工作稿、流程、导航关系、版本/上线批次、使用手册。drafts 区分可编辑槽、确认决策、冻结附件、历史投影；work-orders 与 review 消费已确认事实。 |
+| `work-orders`, `annotations`, `todos`, `search` | 协作单拥有阶段、委派、答复、交件、签收；批注拥有选择和转换；待办和搜索聚合已有领域状态并应用可见性。HTTP 与 MCP 通过相同工单行投影和领域命令读写。 |
+| `review`, `dev-collab`, `mcp` | 正式评审持有发布和访客授权；研发交接从发布版本按令牌可见性生成，REST、MCP 和同步脚本消费同一投影。HTML 规格包下载另有历史快照与下载授权契约。 |
+| `templates`, `ui-library`, `workbench-standards`, `ai-governance`, `builtin-ai` | 模板和组件库拥有草稿/发布版本；工作台规范与 AI 检查拥有实际规则；模型配置、预算选择、出站尝试及用量记录由服务端运行。用户资料随调用上下文传入。 |
+| `system`, `notifications`, `jobs`, `observability` | 运维配置、审计、备份恢复与外部 webhook；业务通知分发、异步任务进度、请求和运行日志。持久待投递记录与租约位于 SQLite，环形运行日志仅用于诊断。 |
+
+## 争议边界与技术选择
+
+| 同一动作的不同视图 | 同步改动位置与保留的差异 |
+| --- | --- |
+| React 中的临时状态、路由状态、服务端事实 | `web/lib/workbench-router` 与评审 URL 管导航；编辑组件拥有未保存输入；普通 JSON 请求由 `web/lib/api/client` 处理。二进制下载、ETag 304 和流的响应语义独立。 |
+| 运行环境、项目配置、系统设置 | `config/env.ts` 按来源和历史别名解析启动参数；`project-config` 管项目覆盖；`utils/system-settings.ts` 管 SQLite 设置。运维动态读取的值保留调用时刻。 |
+| JSON、文本模型响应与 webhook 投递 | 模型重试共用总截止时间；响应解析保留业务差异。Webhook 需持久化、租约与退避，两者失败策略在各自所有者内实现。用量记录、审计和排障日志分别有计费、追踪和运维用途。 |
+| 页面包、整机灾备与滚动恢复点 | `drafts/milestone-packages` 持有里程碑不可变文件；`db/recovery-archive` 与 `restore-switch` 处理整机包和恢复切换；`db/rolling-backup-layout` 定义恢复点目录、命名及成对附件。 |
+| 构建、检查和发布 | 根 npm workspaces 按 shared → server/web 编译；Node 24、SQLite、Fastify；浏览器使用 React/Vite/Tailwind；GitHub CI 顺序执行 release:check、架构、类型、全工作区测试、构建，另跑 Playwright。生产发布器与演练 CLI 保留各自环境入口。 |
+
+
+## 核对重复实现
+
+`node tools/architecture/check.mjs --duplicates` 列出跨文件相同函数体的文件、行号与符号。扫描三个工作区的生产 TS/TSX，包括嵌套回调。当前参数取至少五行、一百六十个源字符的块体，按去掉位置、排版及类型注解后的 AST 匹配。报告用于定位候选；是否合并还要核对闭包所用数据、权限、失败处理与接口。
+
+本轮从七组候选追踪真实调用方。需求置顶和编码自然降序归 shared，桌面/移动项目选择器共用筛选，批注抽屉与 PRD 阅读器共用排序，评审页共用页面分组与状态菜单。剩余一组位于首页和需求详情的里程碑时间比较。首页取各实体最新条目，详情展示需求全部历史；复用两次日期减法无法封装任一项投影。另经领域审查合并了语法形状不同的实际重复，包括模型传输、工单行 SQL、定稿基准及备份布局。
