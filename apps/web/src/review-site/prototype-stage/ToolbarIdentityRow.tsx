@@ -81,23 +81,23 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
 
         {isFlowStoryboardActive && activeRequirementFlow ? (
           <div className="flex min-w-0 items-center gap-1.5">
-            <span
+            <h2
               className="max-w-[260px] truncate text-xs font-bold text-[#1e293b]"
               title={activeRequirementFlow.description || activeRequirementFlow.title}
             >
               {activeRequirementFlow.title}
-            </span>
+            </h2>
             <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
               {activeRequirementFlow.nodes.length} 主步骤 · {activeFlowCounts.total} 屏
             </span>
           </div>
         ) : (
-          <span
+          <h2
             className="max-w-[220px] truncate text-xs font-bold text-[#1e293b]"
             title={page.title}
           >
             {page.title}
-          </span>
+          </h2>
         )}
 
         {isMobile && mobileDisplay === 'single' && activeRequirementFlow && (

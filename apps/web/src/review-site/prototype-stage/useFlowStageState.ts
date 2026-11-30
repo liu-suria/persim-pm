@@ -18,8 +18,7 @@ export function useFlowStageState(params: {
     const reqFlows = requirementFlows.filter(f => f.requirementId === targetReqId);
     const targetEpId = preferred?.endpointId ?? endpoint?.id ?? page.endpointId;
     if (!targetEpId) return reqFlows;
-    const epFlows = reqFlows.filter(f => !f.endpointId || f.endpointId === targetEpId);
-    return epFlows.length > 0 ? epFlows : reqFlows;
+    return reqFlows.filter(f => !f.endpointId || f.endpointId === targetEpId);
   }, [requirementFlows, preferredFlowId, requirement, endpoint, page.requirementId, page.endpointId]);
 
   const [activeFlowId, setActiveFlowId] = useState<string>(() => {
