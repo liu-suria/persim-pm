@@ -6,7 +6,7 @@ import { createApp } from '../src/app.js';
 import { assembleWorkOrderBrief } from '../src/modules/prompts/work-order-brief.js';
 import { buildRoleAgentGuide } from '../src/modules/review/prompt-builder.js';
 import { recommendModelPersona, saveAskFirstPolicy, loadAskFirstPolicy } from '../src/modules/ai-governance/model-dialects.js';
-import { buildConfirmedDevHandoff } from '../src/modules/dev-collab/dev-gateway-service.js';
+import { buildConfirmedDevHandoff } from '../src/modules/dev-collab/confirmed-handoff.js';
 
 describe('R1 agent guidance', () => {
   let app: FastifyInstance, project: string, req: string, page: string, order: string;

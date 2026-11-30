@@ -1,0 +1,191 @@
+
+
+export interface JsonRpcRequest {
+  jsonrpc?: string;
+  id?: string | number | null;
+  method?: string;
+  params?: Record<string, unknown>;
+}
+
+export const DEV_MCP_TOOLS = [
+  {
+    name: 'get_dev_handoff',
+    description:
+      'Fetch PRDs and complete page packages from the active confirmed release, or confirmed milestones before release, project specs, endpoints, published API contracts, and open dev issues for this project. Pass optional requirementId (requirement ID or code like GM-008) to filter for a single requirement.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        requirementId: {
+          type: 'string',
+          description: 'Optional requirement ID or code (e.g. GM-008) to filter the handoff payload'
+        }
+      }
+    }
+  },
+  {
+    name: 'get_requirement_spec',
+    description:
+      'Fetch PRD markdown and prototype pages from the active confirmed release (confirmed milestones before release), published OpenAPI contracts, and open dev issues for a specific requirement (by ID or code like GM-008).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        requirementId: {
+          type: 'string',
+          description: 'Requirement ID or code (e.g. GM-008)'
+        }
+      },
+      required: ['requirementId']
+    }
+  },
+  {
+    name: 'update_dev_status',
+    description:
+      'Update the development/QA review status of a requirement or prototype page (e.g. ready, in_progress, queued, testing, defect, retest, regression, done).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: {
+          type: 'string',
+          enum: ['requirement', 'page'],
+          description: 'Target entity kind: requirement or page'
+        },
+        id: {
+          type: 'string',
+          description: 'Requirement/Page ID or code (e.g. GM-008 or OP-SETTLE-LIST)'
+        },
+        status: {
+          type: 'string',
+          description:
+            'New status key. Use a key from the handoff `vocabulary.pageStatuses` / `vocabulary.requirementStatuses` (project-configured; disabled or role-restricted keys are rejected).'
+        }
+      },
+      required: ['kind', 'id', 'status']
+    }
+  },
+  {
+    name: 'update_dev_progress',
+    description:
+      'Report R&D development/testing progress by updating a requirement or page status (e.g. in_progress, done) with optional note, git branch, or previewUrl. Strictly updates status only; never modifies PRD or prototype content.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        entityType: {
+          type: 'string',
+          enum: ['requirement', 'page'],
+          description: 'Target entity type: requirement or page'
+        },
+        entityId: {
+          type: 'string',
+          description: 'Target requirement or page ID (optional if code is provided)'
+        },
+        code: {
+          type: 'string',
+          description: 'Target requirement or page code, e.g. GM-008 or OP-SETTLE-LIST (optional if entityId is provided)'
+        },
+        status: {
+          type: 'string',
+          description: 'New status key from handoff vocabulary (e.g. in_progress, testing, done)'
+        },
+        note: {
+          type: 'string',
+          description: 'Optional progress note'
+        },
+        branch: {
+          type: 'string',
+          description: 'Optional git branch name'
+        },
+        previewUrl: {
+          type: 'string',
+          description: 'Optional preview or staging URL'
+        }
+      },
+      required: ['entityType', 'status']
+    }
+  },
+  {
+    name: 'publish_contract',
+    description: 'Publish an OpenAPI JSON or YAML contract for this project (auto-checks alignment against project field constraints and computes semantic diff).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Contract title' },
+        specText: { type: 'string', description: 'OpenAPI JSON or YAML document' },
+        format: { type: 'string', enum: ['json', 'yaml'], description: 'Optional format override' },
+        version: { type: 'string', description: 'Semantic version (default 1.0.0)' },
+        requirementId: { type: 'string', description: 'Optional linked requirement ID' }
+      },
+      required: ['title', 'specText']
+    }
+  },
+  {
+    name: 'ack_contract',
+    description: 'Acknowledge that frontend/QA has consumed a published OpenAPI contract version.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        contractId: { type: 'string', description: 'API contract ID' },
+        specHash: { type: 'string', description: 'Fingerprint returned with the viewed contract' },
+        expectedVersion: { type: 'string', description: 'Published version seen by the client' },
+        note: { type: 'string', description: 'Optional consumption note' }
+      },
+      required: ['contractId', 'expectedVersion', 'specHash']
+    }
+  },
+  {
+    name: 'list_dev_issues',
+    description: 'List developer collaboration issues for this project.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', description: 'Optional status filter' },
+        requirementId: { type: 'string' },
+        contractId: { type: 'string' },
+        toTrack: { type: 'string', description: 'Optional target track filter (product, frontend, backend, fullstack)' }
+      }
+    }
+  },
+  {
+    name: 'report_dev_issue',
+    description: 'Report a new collaboration issue for this project (fromTrack is derived automatically from your token).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Issue title' },
+        description: { type: 'string', description: 'Detailed description' },
+        toTrack: { type: 'string', description: 'Target track (default: product)' },
+        category: { type: 'string', description: 'Use vocabulary.devIssueCategories. A new category on creation is registered in the project dictionary. Default: clarification.' },
+        requirementId: { type: 'string' },
+        contractId: { type: 'string' },
+        pageId: { type: 'string' }
+      },
+      required: ['title']
+    }
+  },
+  {
+    name: 'update_dev_issue',
+    description: 'Update status or add a reply to an existing dev issue in this project.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        issueId: { type: 'string', description: 'Dev issue ID' },
+        status: {
+          type: 'string',
+          description:
+            'Dev issue status key; allowed keys are listed in the handoff `vocabulary.devIssueStatuses` (built-in: open / triaged / in_progress / resolved / closed). Invalid keys are rejected.'
+        },
+        reply: { type: 'string', description: 'Reply message' },
+        toTrack: { type: 'string' },
+        category: { type: 'string' }
+      },
+      required: ['issueId']
+    }
+  }
+] as const;
+
+export function mcpToolResult(data: unknown, isError = false) {
+  const text = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  return {
+    content: [{ type: 'text', text }],
+    ...(isError ? { isError: true } : {})
+  };
+}

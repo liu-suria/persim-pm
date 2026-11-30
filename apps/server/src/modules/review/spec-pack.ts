@@ -3,7 +3,7 @@ import type { PublishedAcceptanceItem } from '../requirements/acceptance-items.j
 import type { DatabaseSync } from 'node:sqlite';
 import { escapeHtml } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { snapshotRows } from './snapshot-rows.js';
+import { matchRequirement, snapshotRows } from './snapshot-rows.js';
 import { snapshotConfirmedPrd, snapshotDocument, snapshotFile, type activeReviewSnapshot } from './snapshot-content.js';
 
 type ReviewSnapshot = NonNullable<ReturnType<typeof activeReviewSnapshot>>;
@@ -61,11 +61,7 @@ export function buildSpecPackHtml(
         : rawReqs;
       const reqFilter = options.requirementId?.trim() || '';
       const matchedReq = reqFilter
-        ? scopedReqs.find(
-            (r) =>
-              String(r.id).toLowerCase() === reqFilter.toLowerCase() ||
-              String(r.code).toLowerCase() === reqFilter.toLowerCase()
-          )
+        ? matchRequirement(scopedReqs, reqFilter)
         : undefined;
       const reqs = reqFilter ? (matchedReq ? [matchedReq] : []) : scopedReqs;
       const scopedReqId = matchedReq ? String(matchedReq.id) : null;

@@ -82,6 +82,11 @@ it('review, delivery and developer handoff stay on confirmed A across later draf
   const response = await app.inject({method:'GET', url:'/api/dev/handoff?requirementId=' + req, headers});
   assert.equal(response.statusCode, 200, response.body);
   assert.equal(response.json().snapshot.id, snap.id);
+  const mcp = await app.inject({method:'POST', url:'/dev-mcp', headers, payload:{
+    jsonrpc:'2.0', id:1, method:'tools/call', params:{name:'get_dev_handoff',arguments:{requirementId:req}}
+  }});
+  assert.equal(mcp.statusCode, 200, mcp.body);
+  assert.deepEqual(JSON.parse(mcp.json().result.content[0].text), response.json());
   const handoff = response.json().confirmedRequirements[0];
   const bundle = handoff.pages[0].files as Array<{path:string; base64:string}>;
   assert.match(Buffer.from(bundle.find(f => f.path.endsWith('/second.html'))!.base64,'base64').toString(), /SCREEN-A/);

@@ -3,7 +3,7 @@ export { ARCHIVED_MESSAGE, projectArchived } from './archive-status.js';
 import type { FastifyInstance } from 'fastify';
 import { projectIdForPath, projectIdsForRequestRefs } from '../auth/project-scope.js';
 import { routedPath } from '../isolation/route-policy.js';
-import { extractBearerToken } from '../dev-collab/dev-gateway-service.js';
+import { extractBearerToken } from '../dev-collab/dev-auth.js';
 import { resolveDevToken } from '../dev-collab/token-access.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
 import { workbenchActor } from '../../utils/actor.js';

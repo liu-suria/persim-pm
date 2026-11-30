@@ -1,52 +1,9 @@
-import { listEnabledDictionaryKeys } from '../project-config/dictionaries.js';
-import { listEnabledProjectStatuses } from '../project-config/status-config.js';
-import { ensureDevIssueCategory } from '../project-config/dictionaries.js';
-import { applyReviewStatusChange } from '../project-config/status-service.js';
-import { getOpenDevIssueStatuses, isValidDevIssueStatus } from '../project-config/dictionaries.js';
 import { workbenchVersion } from '../../version.js';
-import type { DatabaseSync } from 'node:sqlite';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { logAudit } from '../../utils/crypto.js';
-import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import { dispatchRoutedNotification } from '../notifications/delivery.js';
-import {
-  getProjectStatusLabel,
-  isValidProjectStatus,
-  REQUIREMENT_LIFECYCLE_MAP
-} from '../project-config/status-config.js';
-import { loadProjectEndpointStyleKits } from '../templates/endpoint-style-kits.js';
-import {
-  evaluateContractAlignmentAndDiff,
-  mapContractRow,
-  mapDevIssueRow,
-  parseOpenApiSpec,
-  serializeContractSummaryPayload,
-  VALID_CONTRACT_STATUSES,
-  VALID_ISSUE_STATUSES,
-  type ContractRow,
-  type DevIssueRow
-} from './routes.js';
-import {
-  type AuthenticatedDevToken,
-  DEV_MCP_TOOLS,
-  type DevAuthResult,
-  type JsonRpcRequest,
-  VALID_DEV_STATUSES,
-  ackProjectContract,
-  authenticateDevToken,
-  buildConfirmedDevHandoff,
-  createProjectDevIssue,
-  extractBearerToken,
-  listProjectDevIssues,
-  mcpToolResult,
-  publishProjectContract,
-  reportEntityDevProgress,
-  safeParseJson,
-  updateEntityDevStatus,
-  updateProjectDevIssue,
-} from './dev-gateway-service.js';
-
-export * from './dev-gateway-service.js';
+import type { FastifyInstance } from 'fastify';
+import { ackProjectContract, createProjectDevIssue, listProjectDevIssues, publishProjectContract, reportEntityDevProgress, updateEntityDevStatus, updateProjectDevIssue } from './dev-gateway-service.js';
+import { authenticateDevToken } from './dev-auth.js';
+import { DEV_MCP_TOOLS, type JsonRpcRequest, mcpToolResult } from './dev-mcp-protocol.js';
+import { buildConfirmedDevHandoff } from './confirmed-handoff.js';
 
 export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { requirementId?: string; requirement?: string } }>(

@@ -2,7 +2,7 @@ import { ARCHIVED_MESSAGE, projectArchived } from '../projects/archive-status.js
 import type { ProductMcpActor } from './handlers/shared.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { canAcceptWorkOrder, canPairDevice, toolResult } from './handlers/shared.js';
-import { extractBearerToken } from '../dev-collab/dev-gateway-service.js';
+import { extractBearerToken } from '../dev-collab/dev-auth.js';
 import { resolveDevToken } from '../dev-collab/token-access.js';
 import type { WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';

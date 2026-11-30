@@ -1,7 +1,7 @@
 /** Review exports: print-ready spec pack and the proto-sync CLI download. */
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
 import type { FastifyInstance } from 'fastify';
-import { snapshotRows } from './snapshot-rows.js';
+import { matchRequirement, snapshotRows } from './snapshot-rows.js';
 import { activeReviewSnapshot, type Snapshot } from './snapshot-content.js';
 import { resolveReviewActor, resolveReviewPublicOrigin } from './auth.js';
 import { buildProtoSyncScript } from './proto-sync-script.js';
@@ -55,11 +55,7 @@ export function registerReviewExportRoutes(app: FastifyInstance, requireAuth: bo
         : (app.db
             .prepare('SELECT * FROM requirements WHERE project_id = ? AND deleted_at IS NULL ORDER BY code ASC')
             .all(projectId) as Array<Record<string, unknown>>);
-      const requestedMatch = rawReqs.find(
-        (r) =>
-          String(r.id).toLowerCase() === requirementId.toLowerCase() ||
-          String(r.code).toLowerCase() === requirementId.toLowerCase()
-      );
+      const requestedMatch = matchRequirement(rawReqs, requirementId);
       if (requestedMatch && !allowedReqIds.has(String(requestedMatch.id))) {
         return reply.code(403).send({ error: '该需求超出当前账号的授权范围' });
       }

@@ -172,7 +172,7 @@ it('A29 member management rejects weak new credentials', async () => {
 });
 it('A37 discovery and invocation share the product and developer tool permission matrices', async () => {
   const { PRODUCT_TOOLS, ACCEPT_WORK_ORDER_TOOL } = await import('../src/modules/mcp/tools.js');
-  const { DEV_MCP_TOOLS } = await import('../src/modules/dev-collab/dev-gateway-service.js');
+  const { DEV_MCP_TOOLS } = await import('../src/modules/dev-collab/dev-mcp-protocol.js');
   const { productToolDenial, devToolAllowed, PRODUCT_TOOL_PERMISSIONS, DEV_TOOL_PERMISSIONS } = await import('../src/modules/mcp/tool-scope.js');
   const product = [...PRODUCT_TOOLS, ACCEPT_WORK_ORDER_TOOL].map(t => t.name).sort();
   assert.deepEqual(Object.keys(PRODUCT_TOOL_PERMISSIONS).sort(), product);

@@ -1,7 +1,7 @@
 import { SESSION_COOKIE_NAME, resolveSessionUser, isSecureRequest, mapPublicUser, createSessionCookieForUser, purgeExpiredSessions, type UserRow } from './workbench-session.js';
 import { runTransaction } from '../../db/connection.js';
 import { timingSafeEqual, createHash } from 'node:crypto';
-import { extractBearerToken } from '../dev-collab/dev-gateway-service.js';
+import { extractBearerToken } from '../dev-collab/dev-auth.js';
 import { sha256 } from '../../utils/ids.js';
 import { checkDevCredentialProject, activeReviewProject, activeGuestSession, activeMemberSession, initReviewCredentials, revokeReviewCookie } from './review-credentials.js';
 import type { TwoFactorSetupResponse, TwoFactorStatusResponse } from '@persim/shared';

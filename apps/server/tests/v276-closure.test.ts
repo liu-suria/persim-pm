@@ -154,7 +154,7 @@ describe('v2.7.6 status & dictionary loops', () => {
       const dict2 = (await app.inject({ method: 'GET', url: `/api/projects/${pid}/dictionaries` })).json().dictionaries;
       assert.equal(dict2.devIssueCategories.filter((c: { key: string }) => c.key.toLowerCase() === 'perf_regression').length, 1);
 
-      const { buildConfirmedDevHandoff } = await import('../src/modules/dev-collab/dev-gateway.js');
+      const { buildConfirmedDevHandoff } = await import('../src/modules/dev-collab/confirmed-handoff.js');
       const handoff = buildConfirmedDevHandoff(app.db, pid) as unknown as {
         vocabulary: Record<string, Array<{ key: string }>>;
       };

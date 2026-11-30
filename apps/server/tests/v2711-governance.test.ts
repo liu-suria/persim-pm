@@ -9,7 +9,7 @@ import {
   buildPatternFromExample
 } from '@persim/shared';
 import { validateSafeLintRegex } from '../src/modules/ai-governance/lint-guards.js';
-import { buildConfirmedDevHandoff } from '../src/modules/dev-collab/dev-gateway-service.js';
+import { buildConfirmedDevHandoff } from '../src/modules/dev-collab/confirmed-handoff.js';
 
 const PWD = 'Suria-Test-2026';
 

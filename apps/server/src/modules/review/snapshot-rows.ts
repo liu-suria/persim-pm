@@ -5,6 +5,12 @@ import type { PageLinkDbRow } from '../page-graph/page-graph-types.js';
 import type { listProjectVersionsWithBindings } from '../versions/version-query.js';
 
 export type Row = Record<string, unknown>;
+
+/** Both developer and print handoffs accept a requirement ID or code, case-insensitively. */
+export function matchRequirement(rows: Row[], idOrCode: string): Row | undefined {
+  const key = idOrCode.toLowerCase();
+  return rows.find(row => String(row.id).toLowerCase() === key || String(row.code).toLowerCase() === key);
+}
 export type SnapshotItem = {
   id: string;
   projectId?: string;

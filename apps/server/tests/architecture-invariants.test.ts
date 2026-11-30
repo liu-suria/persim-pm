@@ -25,7 +25,6 @@ const LEGACY_OVER_900_LOC = new Set([
   'apps/server/src/db/migrations.ts',
   'apps/server/src/db/schema.ts',
   'apps/server/src/modules/builtin-ai/core.ts',
-  'apps/server/src/modules/dev-collab/dev-gateway-service.ts',
   'apps/server/src/modules/mcp/handlers/work-order-handlers.ts',
   'apps/web/src/lib/api-types.ts',
   'apps/web/src/pages/DevCollabPage.tsx',
