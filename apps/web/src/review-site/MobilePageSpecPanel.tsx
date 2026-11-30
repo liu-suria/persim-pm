@@ -7,7 +7,9 @@ import {
   Copy,
   Edit3,
   Flame,
+  History,
   Loader2,
+  MapPin,
   MessageSquareQuote,
   Plus,
   Save,
@@ -16,11 +18,18 @@ import {
 } from 'lucide-react';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { confirmMessage, toast } from '../components/ui/feedback';
-import { FlowRulesSection } from './FlowRulesSection';
 import { PageHoverPreviewTrigger } from './PageHoverPreview';
 import { useReviewStatusConfig } from './statusConfig';
+import { PageSpecEditorDrawer } from '../components/PageSpecEditorDrawer';
+import {
+  parseSpecSections,
+  stripDuplicateLogicHeading,
+  type DiffNoteItem,
+} from '../lib/page-spec-sections';
 import type { PageChangeItem, PageFlowRule, PageNotificationChannel, PageNotificationRule } from '@persim/shared';
-import type { ReviewPage } from './types';
+import type { ReviewAnnotation, ReviewPage, ReviewRequirementFlow } from './types';
+
+export { parseSpecSections };
 
 export interface UpstreamJumpItem {
   linkId?: string;
@@ -51,23 +60,6 @@ export interface DownstreamJumpItem {
   broken?: boolean;
 }
 
-interface CopyNoteItem {
-  trigger: string;
-  copyText: string;
-  raw: string;
-}
-
-interface DiffNoteItem {
-  tag: string;
-  text: string;
-}
-
-interface NotifNoteItem {
-  channel: string;
-  trigger: string;
-  content: string;
-}
-
 const SPEC_QUICK_SNIPPETS: Array<{ label: string; snippet: string }> = [
   { label: '+ 改版要点', snippet: '\n## 本次改动\n- **[文案]**：原「立即支付」改为「确认并支付」\n- **[新增]**：补充期望上门时间回显\n' },
   { label: '+ 触发通知', snippet: '\n## 关联通知\n- **[站内消息] 订单创建成功**：订单已创建，请在30分钟内完成支付\n' },
@@ -75,111 +67,6 @@ const SPEC_QUICK_SNIPPETS: Array<{ label: string; snippet: string }> = [
   { label: '+ 交互规则', snippet: '\n## 交互逻辑与规则\n- **显隐条件**：当数据为空时隐藏该区块\n' },
   { label: '+ 计算公式', snippet: '\n- **计算公式**：`总额 ÷ 周期`（只舍不入，保留两位小数）\n' },
 ];
-
-export function parseSpecSections(specMd: string): {
-  copyItems: CopyNoteItem[];
-  diffItems: DiffNoteItem[];
-  notifItems: NotifNoteItem[];
-  logicMd: string;
-} {
-  const raw = String(specMd ?? '').trim();
-  if (!raw) return { copyItems: [], diffItems: [], notifItems: [], logicMd: '' };
-
-  const lines = raw.split(/\r?\n/);
-  const copyLines: string[] = [];
-  const diffLines: string[] = [];
-  const notifLines: string[] = [];
-  const logicLines: string[] = [];
-  let section: 'logic' | 'copy' | 'diff' | 'notif' = 'logic';
-
-  for (const line of lines) {
-    const headingMatch = /^#{1,3}\s+(.+)$/.exec(line.trim());
-    if (headingMatch) {
-      const h = headingMatch[1].trim();
-      if (/本次改动|改版要点|变更说明|改动说明|版本变更/i.test(h)) {
-        section = 'diff';
-        continue;
-      } else if (/通知|消息推送|站内信|短信|模板消息|订阅消息/i.test(h)) {
-        section = 'notif';
-        continue;
-      } else if (/校验|文案|提示|Toast|浮层|报错/i.test(h)) {
-        section = 'copy';
-        continue;
-      } else {
-        section = 'logic';
-        logicLines.push(line);
-        continue;
-      }
-    }
-    if (section === 'copy') {
-      if (line.trim()) copyLines.push(line.trim());
-    } else if (section === 'diff') {
-      if (line.trim()) diffLines.push(line.trim());
-    } else if (section === 'notif') {
-      if (line.trim()) notifLines.push(line.trim());
-    } else {
-      logicLines.push(line);
-    }
-  }
-
-  const copyItems: CopyNoteItem[] = [];
-  for (const l of copyLines) {
-    const cleaned = l.replace(/^[-*•\d.)]+\s*/, '').trim();
-    if (!cleaned) continue;
-    const quoteMatch = /^(.+?)[：:]\s*[「“"](.+?)[」”"]\s*(.*)$/.exec(cleaned);
-    if (quoteMatch) {
-      copyItems.push({
-        trigger: quoteMatch[1].replace(/\*\*/g, '').trim(),
-        copyText: quoteMatch[2].trim(),
-        raw: cleaned,
-      });
-      continue;
-    }
-    const colonMatch = /^(.+?)[：:]\s*(.+)$/.exec(cleaned);
-    if (colonMatch) {
-      copyItems.push({
-        trigger: colonMatch[1].replace(/\*\*/g, '').trim(),
-        copyText: colonMatch[2].replace(/\*\*/g, '').trim(),
-        raw: cleaned,
-      });
-      continue;
-    }
-    copyItems.push({ trigger: '提示文案', copyText: cleaned.replace(/\*\*/g, ''), raw: cleaned });
-  }
-
-  const diffItems: DiffNoteItem[] = [];
-  for (const l of diffLines) {
-    const cleaned = l.replace(/^[-*•\d.)]+\s*/, '').replace(/\*\*/g, '').trim();
-    if (!cleaned) continue;
-    const tagMatch = /^\[([^\]]+)\]\s*[：:]?\s*(.+)$/.exec(cleaned);
-    if (tagMatch) {
-      diffItems.push({ tag: tagMatch[1].trim(), text: tagMatch[2].trim() });
-    } else {
-      diffItems.push({ tag: '变更', text: cleaned });
-    }
-  }
-
-  const notifItems: NotifNoteItem[] = [];
-  for (const l of notifLines) {
-    const cleaned = l.replace(/^[-*•\d.)]+\s*/, '').replace(/\*\*/g, '').trim();
-    if (!cleaned) continue;
-    const m = /^\[([^\]]+)\]\s*([^：:]+)[：:]\s*(.+)$/.exec(cleaned);
-    if (m) {
-      notifItems.push({ channel: m[1].trim(), trigger: m[2].trim(), content: m[3].trim() });
-    } else {
-      const c = /^([^：:]+)[：:]\s*(.+)$/.exec(cleaned);
-      if (c) notifItems.push({ channel: '消息通知', trigger: c[1].trim(), content: c[2].trim() });
-      else notifItems.push({ channel: '消息通知', trigger: '触发通知', content: cleaned });
-    }
-  }
-
-  return {
-    copyItems,
-    diffItems,
-    notifItems,
-    logicMd: logicLines.join('\n').trim(),
-  };
-}
 
 export const MobilePageSpecPanel: React.FC<{
   projectId: string;
@@ -192,22 +79,26 @@ export const MobilePageSpecPanel: React.FC<{
   allPages?: ReviewPage[];
   flowRules?: PageFlowRule[];
   onFlowRulesChanged?: (next: PageFlowRule[]) => void;
-  flowScopeMode: 'requirement' | 'global';
+  flowScopeMode?: 'requirement' | 'global';
   onChangeFlowScopeMode?: (mode: 'requirement' | 'global') => void;
   contextRefPageIds?: Set<string>;
   upstream?: UpstreamJumpItem[];
-  downstream: DownstreamJumpItem[];
+  downstream?: DownstreamJumpItem[];
+  matchingFlows?: ReviewRequirementFlow[];
+  activeFlowId?: string | null;
+  onOpenFlowStoryboard?: (flowId: string) => void;
+  pinnedAnnotations?: ReviewAnnotation[];
+  onOpenAnnotations?: () => void;
+  relatedVersionCount?: number;
+  onOpenVersionCompare?: () => void;
   specMd?: string;
   canEditSpec?: boolean;
   onOpenSpecialSpecs?: () => void;
   asDrawer?: boolean;
   onCloseDrawer?: () => void;
   onSpecSaved?: (pageId: string, nextSpecMd: string) => void;
-  /** v2.13.4: structured 改版要点 saved from the visual editor. */
   onChangeItemsSaved?: (pageId: string, next: PageChangeItem[]) => void;
-  /** v2.13.4: this page's notifications already sent with review-data; when given, no extra request on page switch. */
   initialNotifications?: PageNotificationRule[];
-  /** Keeps the review-data copy in sync after adding / deleting here. */
   onNotificationsChanged?: (pageId: string, next: PageNotificationRule[]) => void;
   onSelectPage: (pageId: string) => void;
 }> = ({
@@ -215,17 +106,13 @@ export const MobilePageSpecPanel: React.FC<{
   pageId,
   page,
   endpointId,
-  currentRequirementId,
-  currentRequirementCode,
   activeEntryCode,
   allPages = [],
   flowRules = [],
-  onFlowRulesChanged,
-  flowScopeMode,
-  onChangeFlowScopeMode,
-  contextRefPageIds,
-  upstream = [],
-  downstream,
+  pinnedAnnotations = [],
+  onOpenAnnotations,
+  relatedVersionCount = 0,
+  onOpenVersionCompare,
   specMd = '',
   canEditSpec = false,
   onOpenSpecialSpecs,
@@ -242,8 +129,10 @@ export const MobilePageSpecPanel: React.FC<{
     const custom = dictionaries?.specQuickSnippets?.filter(s => s.enabled !== false);
     return custom && custom.length > 0 ? custom : SPEC_QUICK_SNIPPETS;
   }, [dictionaries?.specQuickSnippets]);
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
-  const [panelTab, setPanelTab] = useState<'all' | 'diff' | 'flow' | 'extra'>('all');
+
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [panelTab, setPanelTab] = useState<'all' | 'diff' | 'copy' | 'logic'>('all');
+  const [specDrawerOpen, setSpecDrawerOpen] = useState(false);
 
   // Inline PM/Admin spec editing
   const [editing, setEditing] = useState(false);
@@ -253,20 +142,21 @@ export const MobilePageSpecPanel: React.FC<{
 
   // Structured page notifications (from page_notifications table)
   const [localNotifs, setStructuredNotifsState] = useState<PageNotificationRule[]>(initialNotifications ?? []);
-  // When review-data delivered this page's notifications, always render that (it is re-filtered by the
-  // server on every refresh, e.g. after a member's access narrows); local state is only the fallback.
   const structuredNotifs = initialNotifications ?? localNotifs;
   const initialNotifsRef = useRef(initialNotifications);
   initialNotifsRef.current = initialNotifications;
-  const setStructuredNotifs = (update: PageNotificationRule[] | ((prev: PageNotificationRule[]) => PageNotificationRule[]), sync = true) => {
+  const setStructuredNotifs = (
+    update: PageNotificationRule[] | ((prev: PageNotificationRule[]) => PageNotificationRule[]),
+    sync = true
+  ) => {
     if (initialNotifsRef.current) {
-      // Preloaded: the parent's review-data is the source; push the change there.
       const next = typeof update === 'function' ? update(initialNotifsRef.current) : update;
       if (sync) onNotificationsChanged?.(pageId, next);
       return;
     }
     setStructuredNotifsState(prev => (typeof update === 'function' ? update(prev) : update));
   };
+
   const [notifComposerOpen, setNotifComposerOpen] = useState(false);
   const [notifChannel, setNotifChannel] = useState<PageNotificationChannel>('in_app');
   const [notifTrigger, setNotifTrigger] = useState('');
@@ -281,7 +171,6 @@ export const MobilePageSpecPanel: React.FC<{
     setSaveError(null);
     setPanelTab('all');
     setNotifComposerOpen(false);
-    // Already delivered with review-data: use it, no request.
     if (initialNotifsRef.current) {
       setStructuredNotifs(initialNotifsRef.current, false);
       return;
@@ -347,7 +236,14 @@ export const MobilePageSpecPanel: React.FC<{
   };
 
   const handleDeleteNotif = async (notifId: string) => {
-    if (!(await confirmMessage('删除这条通知规则？该规则将不再出现在本页的通知说明中。', { confirmLabel: '删除', danger: true }))) return;
+    if (
+      !(await confirmMessage('删除这条通知规则？该规则将不再出现在本页的通知说明中。', {
+        confirmLabel: '删除',
+        danger: true,
+      }))
+    ) {
+      return;
+    }
     try {
       const res = await fetch(
         `/api/projects/${encodeURIComponent(projectId)}/pages/${encodeURIComponent(pageId)}/notifications/${encodeURIComponent(notifId)}`,
@@ -360,12 +256,13 @@ export const MobilePageSpecPanel: React.FC<{
     }
   };
 
-  const { copyItems: rawCopyItems, diffItems: parsedDiffItems, notifItems, logicMd } = useMemo(
+  const { copyItems: rawCopyItems, diffItems: parsedDiffItems, notifItems, logicMd: rawLogicMd } = useMemo(
     () => parseSpecSections(specMd),
     [specMd]
   );
 
-  // Deduplicate validation copy items that are already shown inside this page's toast_stay flow rules
+  const logicMd = useMemo(() => stripDuplicateLogicHeading(rawLogicMd), [rawLogicMd]);
+
   const copyItems = useMemo(() => {
     const toastTexts = new Set(
       flowRules
@@ -375,7 +272,6 @@ export const MobilePageSpecPanel: React.FC<{
     return rawCopyItems.filter(it => !toastTexts.has(it.copyText.trim()));
   }, [rawCopyItems, flowRules, pageId]);
 
-  // Merge page.changeItems + page.changeNote + parsed ## 本次改动 items
   const diffItems = useMemo(() => {
     const list: DiffNoteItem[] = [
       ...(page?.changeItems ?? []).map(ci => ({ tag: ci.tag || '变更', text: ci.text })),
@@ -393,56 +289,29 @@ export const MobilePageSpecPanel: React.FC<{
   const totalNotifCount = structuredNotifs.length + notifItems.length;
   const hasSpec = copyItems.length > 0 || diffItems.length > 0 || totalNotifCount > 0 || logicMd.length > 0;
 
-  const isInCurrentReqFlow = (
-    linkReqId?: string | null,
-    otherPageId?: string | null,
-    otherReqId?: string
-  ): boolean => {
-    if (!currentRequirementId) return true;
-    if (linkReqId && linkReqId === currentRequirementId) return true;
-    if (otherReqId && otherReqId === currentRequirementId) return true;
-    if (otherPageId && contextRefPageIds?.has(otherPageId)) return true;
-    return false;
-  };
-
-  const { primaryDownstream, otherDownstream } = useMemo(() => {
-    if (flowScopeMode === 'global' || !currentRequirementId) {
-      return { primaryDownstream: downstream, otherDownstream: [] as DownstreamJumpItem[] };
-    }
-    const p: DownstreamJumpItem[] = [];
-    const o: DownstreamJumpItem[] = [];
-    for (const item of downstream) {
-      if (isInCurrentReqFlow(item.requirementId, item.targetPageId, item.targetRequirementId)) {
-        p.push(item);
-      } else {
-        o.push(item);
-      }
-    }
-    return { primaryDownstream: p, otherDownstream: o };
-  }, [downstream, flowScopeMode, currentRequirementId, contextRefPageIds]);
-
-  const handleCopy = (text: string, idx: number) => {
+  const handleCopy = (text: string, key: string) => {
     try {
       void navigator.clipboard.writeText(text);
-      setCopiedIdx(idx);
-      window.setTimeout(() => setCopiedIdx(prev => (prev === idx ? null : prev)), 1500);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey(prev => (prev === key ? null : prev)), 1500);
     } catch {
       // ignore
     }
   };
 
-  // v2.13.4: visual editor for structured 改版要点 (page.changeItems); spec-text items stay read-only.
+  // Structured 改版要点 inline editor
   const CHANGE_TAGS = ['新增', '修改', '删除', '交互', '文案', '变更'];
   const [itemsEditing, setItemsEditing] = useState(false);
   const [draftItems, setDraftItems] = useState<PageChangeItem[]>([]);
-  // The list this edit started from; the server refuses the save if the live list moved on since.
   const [baseItems, setBaseItems] = useState<PageChangeItem[]>([]);
   const [savingItems, setSavingItems] = useState(false);
   const [itemsError, setItemsError] = useState<string | null>(null);
+
   useEffect(() => {
     setItemsEditing(false);
     setItemsError(null);
   }, [pageId]);
+
   const startItemsEdit = () => {
     const current = page?.changeItems ?? [];
     setBaseItems(current);
@@ -450,6 +319,7 @@ export const MobilePageSpecPanel: React.FC<{
     setItemsError(null);
     setItemsEditing(true);
   };
+
   const handleSaveItems = async () => {
     setSavingItems(true);
     setItemsError(null);
@@ -465,8 +335,6 @@ export const MobilePageSpecPanel: React.FC<{
       );
       if (!res.ok) {
         const err = (await res.json().catch(() => null)) as { error?: string } | null;
-        // 409 / 428: the stored list moved on since this view loaded. Nothing is overwritten; the editor
-        // stays open with what was typed so it can be copied after refreshing.
         throw new Error(err?.error || `保存失败（HTTP ${res.status}）`);
       }
       const data = (await res.json()) as { changeItems: PageChangeItem[] };
@@ -507,214 +375,130 @@ export const MobilePageSpecPanel: React.FC<{
     }
   };
 
-  const pageRuleCount = useMemo(
-    () => flowRules.filter(r => r.pageId === pageId).length,
-    [flowRules, pageId]
-  );
-
   const showDiff = panelTab === 'all' || panelTab === 'diff';
-  const showFlow = panelTab === 'all' || panelTab === 'flow';
-  const showExtra = panelTab === 'all' || panelTab === 'extra';
+  const showCopy = panelTab === 'all' || panelTab === 'copy';
+  const showLogicAndNotif = panelTab === 'all' || panelTab === 'logic';
+
+  const roleBadge =
+    page?.changeRole === 'new'
+      ? { label: '新增', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' }
+      : page?.changeRole === 'modified'
+        ? { label: '改版', cls: 'bg-amber-50 text-amber-700 border-amber-200/80' }
+        : page?.changeRole === 'context'
+          ? { label: '复用', cls: 'bg-slate-100 text-slate-600 border-slate-200/80' }
+          : null;
+
+  const openPinCount = pinnedAnnotations.filter(a => a.status === 'open').length;
 
   const bodyContent = (
     <div className="flex flex-col gap-3">
-      {/* Compact Top Bar: Panel Filter Tabs + Flow Scope Switch */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white px-2.5 py-2 shadow-2xs">
-          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px]">
+      {/* Header Card: Screen Identity + Flow Context + Clean Filter Tabs */}
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs space-y-3">
+        {!asDrawer && page && (
+          <div className="space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-white">
+                    {activeEntryCode || page.code}
+                  </span>
+                  {roleBadge && (
+                    <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${roleBadge.cls}`}>
+                      {roleBadge.label}
+                    </span>
+                  )}
+                  {relatedVersionCount > 1 && onOpenVersionCompare && (
+                    <button
+                      type="button"
+                      onClick={onOpenVersionCompare}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-review-300 hover:bg-review-50 hover:text-review-700 transition cursor-pointer"
+                    >
+                      <History className="h-2.5 w-2.5" />
+                      <span>{relatedVersionCount} 个版本</span>
+                    </button>
+                  )}
+                </div>
+                <h2 className="mt-1.5 truncate text-[15px] font-bold tracking-tight text-slate-900" title={page.title}>
+                  {page.title}
+                </h2>
+              </div>
+
+              {onOpenAnnotations && pinnedAnnotations.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenAnnotations}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-rose-200/80 bg-rose-50/80 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition cursor-pointer"
+                  title="查看本页打点评论"
+                >
+                  <MapPin className="h-3 w-3" />
+                  <span>{pinnedAnnotations.length}</span>
+                  {openPinCount > 0 && <span className="text-[10px] text-rose-500">({openPinCount}待处理)</span>}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Segmented Tabs + Quick Edit */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex flex-wrap rounded-lg bg-slate-100/90 p-0.5 text-[11px]">
             {(
               [
-                { id: 'all', label: '全部规格' },
-                { id: 'diff', label: `改了哪${diffItems.length ? ` (${diffItems.length})` : ''}` },
-                { id: 'flow', label: `交互分支 (${pageRuleCount || primaryDownstream.length})` },
-                { id: 'extra', label: `通知与说明${totalNotifCount ? ` (${totalNotifCount})` : ''}` },
+                { id: 'all', label: '全部', count: 0 },
+                { id: 'diff', label: '改版要点', count: diffItems.length },
+                { id: 'copy', label: '文案提示', count: copyItems.length },
+                { id: 'logic', label: '规则通知', count: totalNotifCount },
               ] as const
             ).map(tab => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setPanelTab(tab.id)}
-                className={`rounded-md px-2 py-1 font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-semibold transition cursor-pointer ${
                   panelTab === tab.id
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                {tab.count > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0 font-mono text-[9.5px] font-bold ${
+                      panelTab === tab.id ? 'bg-slate-100 text-slate-700' : 'bg-slate-200/70 text-slate-500'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
               </button>
             ))}
           </div>
 
-          {currentRequirementId && onChangeFlowScopeMode && (upstream.length > 0 || downstream.length > 0) && (
-            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[10.5px]">
-              <button
-                type="button"
-                onClick={() => onChangeFlowScopeMode('requirement')}
-                className={`px-2 py-0.5 rounded-md font-semibold transition cursor-pointer ${
-                  flowScopeMode === 'requirement'
-                    ? 'bg-white text-review-700 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                本期{currentRequirementCode ? ` ${currentRequirementCode}` : ''}
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeFlowScopeMode('global')}
-                className={`px-2 py-0.5 rounded-md font-semibold transition cursor-pointer ${
-                  flowScopeMode === 'global'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                全站
-              </button>
-            </div>
+          {canEditSpec && !editing && (
+            <button
+              type="button"
+              onClick={() => setSpecDrawerOpen(true)}
+              className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-review-300 hover:bg-review-50 hover:text-review-700 transition cursor-pointer"
+              title="打开可视化单屏规格编辑器"
+            >
+              <Edit3 className="h-3 w-3" />
+              <span>编辑规格</span>
+            </button>
           )}
         </div>
+      </div>
 
-
-      {/* Card 0: Version Change Diff Highlights (改了哪) */}
-      {showDiff && (diffItems.length > 0 || panelTab === 'diff' || canEditSpec) && (
-        <section className="rounded-2xl border border-rose-200/90 bg-gradient-to-b from-rose-50/60 to-white p-3 shadow-2xs">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-900">
-              <Flame className="h-3.5 w-3.5 text-rose-600" />
-              本次改版要点{page?.versionNum && page.versionNum > 1 ? `（对比 v${page.versionNum - 1}）` : ''}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="ui-num rounded-full bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700">
-                {diffItems.length} 处
-              </span>
-              {canEditSpec && !itemsEditing && (
-                <button
-                  type="button"
-                  onClick={startItemsEdit}
-                  className="ui-press inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
-                >
-                  <Edit3 className="h-3 w-3" />
-                  编辑要点
-                </button>
-              )}
-            </span>
-          </div>
-          {itemsEditing ? (
-            <div className="ui-fade space-y-1.5">
-              {draftItems.map((it, idx) => (
-                <div key={idx} className="flex items-start gap-1.5">
-                  <select
-                    value={CHANGE_TAGS.includes(it.tag) ? it.tag : '变更'}
-                    onChange={e => setDraftItems(prev => prev.map((x, i) => (i === idx ? { ...x, tag: e.target.value } : x)))}
-                    aria-label="要点类型"
-                    className="shrink-0 rounded-lg border border-rose-200 bg-white px-1.5 py-1.5 text-[11px] font-semibold text-rose-700"
-                  >
-                    {CHANGE_TAGS.map(t => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                  <textarea
-                    value={it.text}
-                    rows={1}
-                    autoFocus={idx === draftItems.length - 1 && !it.text}
-                    placeholder="改了什么，例如：提交按钮改为吸底，金额实时计算"
-                    onChange={e => setDraftItems(prev => prev.map((x, i) => (i === idx ? { ...x, text: e.target.value } : x)))}
-                    className="min-h-[32px] flex-1 resize-y rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 focus:border-rose-400 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    aria-label="删除这条要点"
-                    onClick={() => setDraftItems(prev => prev.filter((_, i) => i !== idx))}
-                    className="ui-press shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => setDraftItems(prev => [...prev, { tag: '修改', text: '' }])}
-                className="ui-press inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
-              >
-                <Plus className="h-3 w-3" />
-                添加一条
-              </button>
-              {itemsError && <p className="ui-rise text-[11px] text-rose-600">{itemsError}</p>}
-              <div className="flex justify-end gap-1.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setItemsEditing(false)}
-                  className="ui-press rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  disabled={savingItems}
-                  onClick={() => void handleSaveItems()}
-                  className="ui-press inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-                >
-                  {savingItems ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
-                  保存要点
-                </button>
-              </div>
-              {parsedDiffItems.length > 0 && (
-                <p className="text-[10.5px] text-slate-400">另有 {parsedDiffItems.length} 条来自页面说明，请在「编辑说明」里修改。</p>
-              )}
-            </div>
-          ) : diffItems.length > 0 ? (
-            <div className="space-y-1.5">
-              {diffItems.map((d, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-start gap-2 rounded-xl border border-rose-100 bg-white px-2.5 py-2 text-xs text-slate-800"
-                >
-                  <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-600 text-[10px] font-bold text-white">
-                    {idx + 1}
-                  </span>
-                  <div className="min-w-0 flex-1 leading-relaxed">
-                    <span className="mr-1.5 inline-block rounded bg-rose-50 px-1.5 py-0.2 text-[10px] font-bold text-rose-700 border border-rose-200/70">
-                      {d.tag}
-                    </span>
-                    <span>{d.text}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-lg border border-dashed border-rose-200 bg-white/80 px-2.5 py-2 text-[11px] text-slate-500">
-              {canEditSpec ? '暂未填写本页改版要点。点「编辑要点」逐条写下改了什么，研发不用再找不同。' : '本页暂无改版要点。'}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Card 1: Unified Entry Scenarios (External + Page) & Condition Branch Decision Tree */}
-      {showFlow && (
-        <FlowRulesSection
-          projectId={projectId}
-          pageId={pageId}
-          currentRequirementId={currentRequirementId}
-          activeEntryCode={activeEntryCode}
-          allPages={allPages}
-          flowRules={flowRules}
-          legacyUpstream={upstream}
-          legacyDownstream={primaryDownstream}
-          canEdit={canEditSpec}
-          onFlowRulesChanged={onFlowRulesChanged}
-          onSelectPage={onSelectPage}
-        />
-      )}
-
-      {/* Inline Editor for PM / Admin */}
+      {/* Inline Spec Markdown Editor for PM / Admin */}
       {editing ? (
-        <section className="rounded-2xl border-2 border-review-400 bg-white p-3 shadow-sm space-y-2.5">
+        <section className="rounded-2xl border-2 border-review-400 bg-white p-3.5 shadow-sm space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-review-800">现场编辑本页交互与文案说明</span>
-            <button aria-label="取消编辑" title="取消编辑"
+            <span className="text-xs font-bold text-review-800">编辑本页交互与文案说明</span>
+            <button
+              aria-label="取消编辑"
+              title="取消编辑"
               type="button"
               onClick={() => setEditing(false)}
-              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -732,7 +516,7 @@ export const MobilePageSpecPanel: React.FC<{
             ))}
           </div>
           <textarea
-            rows={10}
+            rows={12}
             value={draftSpec}
             onChange={e => setDraftSpec(e.target.value)}
             placeholder={'## 校验与文案\n- **未选时间**：请选择预约服务时间\n\n## 交互逻辑与规则\n- ...'}
@@ -760,24 +544,265 @@ export const MobilePageSpecPanel: React.FC<{
         </section>
       ) : (
         <>
-          {/* Card 2a: Associated Notifications / Push Messages (结构化 + Markdown 兼容) */}
-          {showExtra && (totalNotifCount > 0 || (canEditSpec && panelTab === 'extra')) && (
-            <section className="rounded-2xl border border-sky-200/90 bg-gradient-to-b from-sky-50/50 to-white p-3 shadow-2xs">
-              <div className="mb-2 flex items-center justify-between gap-2">
+          {/* Card 1: Version Change Diff Highlights (本次改版要点) */}
+          {showDiff && (diffItems.length > 0 || itemsEditing || panelTab === 'diff') && (
+            <section className="rounded-2xl border border-slate-200/90 border-l-[3px] border-l-rose-500 bg-white p-3.5 shadow-2xs">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <Flame className="h-3.5 w-3.5 text-rose-500" />
+                  本次改版要点{page?.versionNum && page.versionNum > 1 ? `（对比 v${page.versionNum - 1}）` : ''}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  {diffItems.length > 0 && (
+                    <span className="ui-num rounded-full bg-rose-50 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-600">
+                      {diffItems.length} 处
+                    </span>
+                  )}
+                  {canEditSpec && !itemsEditing && (
+                    <button
+                      type="button"
+                      onClick={startItemsEdit}
+                      className="ui-press inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+                    >
+                      <Edit3 className="h-3 w-3" />
+                      编辑要点
+                    </button>
+                  )}
+                </span>
+              </div>
+              {itemsEditing ? (
+                <div className="ui-fade space-y-1.5">
+                  {draftItems.map((it, idx) => (
+                    <div key={idx} className="flex items-start gap-1.5">
+                      <select
+                        value={CHANGE_TAGS.includes(it.tag) ? it.tag : '变更'}
+                        onChange={e =>
+                          setDraftItems(prev => prev.map((x, i) => (i === idx ? { ...x, tag: e.target.value } : x)))
+                        }
+                        aria-label="要点类型"
+                        className="shrink-0 rounded-lg border border-slate-200 bg-white px-1.5 py-1.5 text-[11px] font-semibold text-rose-700"
+                      >
+                        {CHANGE_TAGS.map(t => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                      <textarea
+                        value={it.text}
+                        rows={1}
+                        autoFocus={idx === draftItems.length - 1 && !it.text}
+                        placeholder="改了什么，例如：提交按钮改为吸底，金额实时计算"
+                        onChange={e =>
+                          setDraftItems(prev => prev.map((x, i) => (i === idx ? { ...x, text: e.target.value } : x)))
+                        }
+                        className="min-h-[32px] flex-1 resize-y rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 focus:border-rose-400 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        aria-label="删除这条要点"
+                        onClick={() => setDraftItems(prev => prev.filter((_, i) => i !== idx))}
+                        className="ui-press shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setDraftItems(prev => [...prev, { tag: '修改', text: '' }])}
+                    className="ui-press inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" />
+                    添加一条
+                  </button>
+                  {itemsError && <p className="ui-rise text-[11px] text-rose-600">{itemsError}</p>}
+                  <div className="flex justify-end gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setItemsEditing(false)}
+                      className="ui-press rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingItems}
+                      onClick={() => void handleSaveItems()}
+                      className="ui-press inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      {savingItems ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                      保存要点
+                    </button>
+                  </div>
+                  {parsedDiffItems.length > 0 && (
+                    <p className="text-[10.5px] text-slate-400">
+                      另有 {parsedDiffItems.length} 条来自页面说明，请在右上角「编辑」里修改。
+                    </p>
+                  )}
+                </div>
+              ) : diffItems.length > 0 ? (
+                <div className="space-y-1.5">
+                  {diffItems.map((d, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-start gap-2 rounded-xl bg-slate-50/80 px-2.5 py-2 text-xs text-slate-800"
+                    >
+                      <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white">
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0 flex-1 leading-relaxed">
+                        <span className="mr-1.5 inline-block rounded bg-rose-50 px-1.5 py-0.2 text-[10px] font-bold text-rose-700 border border-rose-200/70">
+                          {d.tag}
+                        </span>
+                        <span>{d.text}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-3 py-3 text-center text-[11px] text-slate-400">
+                  {canEditSpec ? '暂未填写改版要点，点击右上角「编辑要点」添加。' : '本页暂无改版要点记录。'}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Card 2: Interaction Logic & Page Rules (交互逻辑与页面说明) */}
+          {showLogicAndNotif && (logicMd || panelTab === 'logic' || (!hasSpec && canEditSpec)) && (
+            <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <BookOpen className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{asDrawer ? '页面字段与交互规则' : '交互逻辑与页面说明'}</span>
+                </div>
+                {canEditSpec && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing(true)}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600 hover:border-review-300 hover:bg-review-50 hover:text-review-700 transition cursor-pointer"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                    编辑说明
+                  </button>
+                )}
+              </div>
+              {logicMd ? (
+                <div className="prose prose-xs max-w-none text-slate-700 leading-relaxed [&_h2]:text-xs [&_h2]:font-bold [&_h2]:text-slate-900 [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h3]:text-[11.5px] [&_h3]:font-semibold [&_h3]:text-slate-800 [&_ul]:my-1.5 [&_li]:my-1 [&_p]:my-1.5 [&_code]:text-[11px] [&_code]:bg-slate-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:rounded">
+                  <MarkdownRenderer content={logicMd} />
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-3 py-4 text-center text-[11px] text-slate-400">
+                  {canEditSpec
+                    ? '暂未填写本页交互逻辑与字段规则，点击右上角「编辑说明」快速补充。'
+                    : '暂未补充本页交互与字段规则，可结合原型预览查看。'}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Card 3: Validation Copy & Toast Messages (校验提示与文案) */}
+          {showCopy && (copyItems.length > 0 || panelTab === 'copy') && (
+            <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-950">
-                    <Bell className="h-3.5 w-3.5 text-sky-600" />
-                    关联通知 / 消息触发
-                  </span>
-                  <span className="rounded-full bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700">
-                    {totalNotifCount}
-                  </span>
+                  <MessageSquareQuote className="h-3.5 w-3.5 text-review-600" />
+                  <span className="text-xs font-bold text-slate-800">校验提示与文案</span>
+                  {copyItems.length > 0 && (
+                    <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                      {copyItems.length}
+                    </span>
+                  )}
+                </div>
+                {copyItems.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopy(
+                        copyItems.map(c => `${c.trigger}：${c.copyText}`).join('\n'),
+                        'copy-all'
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600 hover:border-review-300 hover:bg-review-50 hover:text-review-700 transition cursor-pointer"
+                  >
+                    {copiedKey === 'copy-all' ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-600" />
+                        <span className="text-emerald-700">已复制全部</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>复制全部</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+
+              {copyItems.length > 0 ? (
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-100 bg-slate-50/40">
+                  {copyItems.map((it, idx) => {
+                    const key = `copy-${idx}`;
+                    return (
+                      <div
+                        key={idx}
+                        className="group flex items-start justify-between gap-2.5 px-3 py-2.5 transition hover:bg-white"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[10.5px] font-semibold text-slate-400">{it.trigger}</div>
+                          <div className="mt-0.5 text-xs font-medium text-slate-900 leading-relaxed break-words">
+                            {it.copyText}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(it.copyText, key)}
+                          title="复制该提示文案"
+                          className="mt-0.5 shrink-0 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:border-review-300 hover:bg-review-50 hover:text-review-700 transition cursor-pointer"
+                        >
+                          {copiedKey === key ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span className="text-emerald-700">已复制</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>复制</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-3 py-4 text-center text-[11px] text-slate-400">
+                  本页暂无独立的校验与提示文案。
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Card 4: Associated Notifications / Push Messages (关联通知) */}
+          {showLogicAndNotif && (totalNotifCount > 0 || (canEditSpec && panelTab === 'logic')) && (
+            <section className="rounded-2xl border border-slate-200/90 border-l-[3px] border-l-sky-500 bg-white p-3.5 shadow-2xs">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Bell className="h-3.5 w-3.5 text-sky-600" />
+                  <span className="text-xs font-bold text-slate-800">关联通知 / 消息触发</span>
+                  {totalNotifCount > 0 && (
+                    <span className="rounded-full bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700">
+                      {totalNotifCount}
+                    </span>
+                  )}
                 </div>
                 {canEditSpec && (
                   <button
                     type="button"
                     onClick={() => setNotifComposerOpen(v => !v)}
-                    className="inline-flex items-center gap-0.5 rounded-md border border-sky-200 bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-sky-700 hover:bg-sky-50 cursor-pointer"
+                    className="inline-flex items-center gap-0.5 rounded-md border border-sky-200 bg-sky-50/60 px-2 py-0.5 text-[10.5px] font-semibold text-sky-700 hover:bg-sky-100 cursor-pointer"
                   >
                     {notifComposerOpen ? <X className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
                     <span>{notifComposerOpen ? '收起' : '新增通知'}</span>
@@ -849,176 +874,169 @@ export const MobilePageSpecPanel: React.FC<{
                 </form>
               )}
 
-              <div className="space-y-2">
-                {structuredNotifs.map(nf => {
-                  const chLabel =
-                    nf.channel === 'wechat_subscribe'
-                      ? '微信订阅'
-                      : nf.channel === 'push'
-                        ? '应用推送'
-                        : nf.channel === 'sms'
-                          ? '短信'
-                          : '站内消息';
-                  return (
-                    <div
-                      key={nf.id}
-                      className="group rounded-xl border border-sky-100 bg-white p-2.5 shadow-2xs"
-                    >
-                      <div className="mb-1 flex items-center justify-between gap-1.5 text-[11px]">
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
-                            {chLabel}
-                          </span>
-                          <span className="font-semibold text-slate-700">{nf.triggerEvent || '触发通知'}</span>
+              {totalNotifCount > 0 ? (
+                <div className="space-y-2">
+                  {structuredNotifs.map(nf => {
+                    const chLabel =
+                      nf.channel === 'wechat_subscribe'
+                        ? '微信订阅'
+                        : nf.channel === 'push'
+                          ? '应用推送'
+                          : nf.channel === 'sms'
+                            ? '短信'
+                            : '站内消息';
+                    const copyId = `notif-${nf.id}`;
+                    return (
+                      <div key={nf.id} className="group rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
+                        <div className="mb-1 flex items-center justify-between gap-1.5 text-[11px]">
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                              {chLabel}
+                            </span>
+                            <span className="font-semibold text-slate-700">{nf.triggerEvent || '触发通知'}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {nf.bodyTemplate && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopy(nf.bodyTemplate, copyId)}
+                                className="rounded px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-white hover:text-slate-700 cursor-pointer"
+                                title="复制消息模板"
+                              >
+                                {copiedKey === copyId ? '已复制' : '复制'}
+                              </button>
+                            )}
+                            {canEditSpec && (
+                              <button
+                                aria-label="删除通知"
+                                type="button"
+                                onClick={() => void handleDeleteNotif(nf.id)}
+                                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 rounded p-0.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                title="删除通知"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        {canEditSpec && (
-                          <button aria-label="删除通知"
-                            type="button"
-                            onClick={() => void handleDeleteNotif(nf.id)}
-                            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 rounded p-0.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                            title="删除通知"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
+                        {nf.title && <div className="mb-1 text-xs font-bold text-slate-800">{nf.title}</div>}
+                        {nf.bodyTemplate && (
+                          <div className="rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 text-xs leading-relaxed text-slate-700">
+                            {nf.bodyTemplate}
+                          </div>
+                        )}
+                        {nf.targetPageId && (
+                          <div className="mt-1.5">
+                            <PageHoverPreviewTrigger
+                              projectId={projectId}
+                              target={{
+                                pageId: nf.targetPageId,
+                                code: nf.targetPageCode,
+                                title: nf.targetPageTitle,
+                                triggerLabel: '点击通知跳转',
+                              }}
+                              onSelectPage={onSelectPage}
+                              className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 cursor-pointer"
+                            >
+                              <span>点击跳转：</span>
+                              <span className="font-mono">{nf.targetPageCode || '目标页'}</span>
+                              <span>{nf.targetPageTitle || ''}</span>
+                              <ArrowUpRight className="h-3 w-3" />
+                            </PageHoverPreviewTrigger>
+                          </div>
                         )}
                       </div>
-                      {nf.title && <div className="mb-1 text-xs font-bold text-slate-800">{nf.title}</div>}
-                      {nf.bodyTemplate && (
-                        <div className="rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1.5 text-xs leading-relaxed text-slate-700">
-                          {nf.bodyTemplate}
-                        </div>
-                      )}
-                      {nf.targetPageId && (
-                        <div className="mt-1.5">
-                          <PageHoverPreviewTrigger
-                            projectId={projectId}
-                            target={{
-                              pageId: nf.targetPageId,
-                              code: nf.targetPageCode,
-                              title: nf.targetPageTitle,
-                              triggerLabel: `点击通知跳转`,
-                            }}
-                            onSelectPage={onSelectPage}
-                            className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 cursor-pointer"
-                          >
-                            <span>点击跳转：</span>
-                            <span className="font-mono">{nf.targetPageCode || '目标页'}</span>
-                            <span>{nf.targetPageTitle || ''}</span>
-                            <ArrowUpRight className="h-3 w-3" />
-                          </PageHoverPreviewTrigger>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-                {notifItems.map((nf, idx) => (
-                  <div
-                    key={`md-${idx}`}
-                    className="rounded-xl border border-sky-100 bg-white p-2.5 shadow-2xs"
-                  >
-                    <div className="mb-1 flex items-center gap-1.5 text-[11px]">
-                      <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
-                        {nf.channel}
-                      </span>
-                      <span className="font-semibold text-slate-700">{nf.trigger}</span>
-                    </div>
-                    <div className="rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1.5 text-xs leading-relaxed text-slate-700">
-                      {nf.content}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Card 2b: Validation Copy & Toast Messages (已自动去重 flowRules 中已展示文案) */}
-          {showExtra && copyItems.length > 0 && (
-            <section className="rounded-2xl border border-review-200/80 bg-gradient-to-b from-review-50/40 to-white p-3 shadow-2xs">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-review-900">
-                  <MessageSquareQuote className="h-3.5 w-3.5 text-review-600" />
-                  校验提示与文案
-                </span>
-                <span className="rounded-full bg-review-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-review-700">
-                  {copyItems.length}
-                </span>
-              </div>
-              <div className="space-y-1.5">
-                {copyItems.map((it, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-xl border border-review-100 bg-white px-2.5 py-2 flex items-start justify-between gap-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[11px] font-semibold text-slate-500">{it.trigger}</div>
-                      <div className="mt-0.5 text-xs font-medium text-slate-900 leading-relaxed break-words">
-                        {it.copyText}
+                    );
+                  })}
+                  {notifItems.map((nf, idx) => (
+                    <div key={`md-${idx}`} className="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
+                      <div className="mb-1 flex items-center gap-1.5 text-[11px]">
+                        <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                          {nf.channel}
+                        </span>
+                        <span className="font-semibold text-slate-700">{nf.trigger}</span>
+                      </div>
+                      <div className="rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 text-xs leading-relaxed text-slate-700">
+                        {nf.content}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(it.copyText, idx)}
-                      title="复制该提示文案"
-                      className="shrink-0 inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-medium text-slate-600 hover:border-review-300 hover:bg-review-50 hover:text-review-700 transition cursor-pointer"
-                    >
-                      {copiedIdx === idx ? (
-                        <>
-                          <Check className="w-3 h-3 text-emerald-600" />
-                          <span className="text-emerald-700">已复制</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" />
-                          <span>复制</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Empty state for non-PM viewers in Desktop Admin Drawer */}
-          {asDrawer && !hasSpec && !canEditSpec && (
-            <section className="rounded-2xl border border-dashed border-slate-300 bg-white/80 p-6 text-center">
-              <BookOpen className="mx-auto h-6 w-6 text-slate-300" />
-              <div className="mt-2 text-xs font-semibold text-slate-600">暂未补充本页字段规则与弹窗文案</div>
-              <div className="mt-1 text-[11px] text-slate-400">
-                可参考原型交互与表格字段示例。
-                {onOpenSpecialSpecs && <button className="ml-2 underline" onClick={onOpenSpecialSpecs}>查看项目全局专项规范</button>}
-              </div>
-            </section>
-          )}
-
-          {/* Card 3: Interaction Logic & Business Rules (交互逻辑与说明) */}
-          {showExtra && (logicMd || canEditSpec) && (
-            <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                  <BookOpen className="h-3.5 w-3.5 text-emerald-600" />
-                  {asDrawer ? '页面字段与交互规则' : '交互逻辑与页面说明'}
+                  ))}
                 </div>
-                {canEditSpec && (
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-3 py-3 text-center text-[11px] text-slate-400">
+                  暂无触发消息或推送通知，点击「新增通知」可配置。
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Card 5: Pinned Annotations Summary on This Screen */}
+          {panelTab === 'all' && pinnedAnnotations.length > 0 && (
+            <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <MapPin className="h-3.5 w-3.5 text-rose-500" />
+                  <span>本页打点评论</span>
+                  <span className="rounded-full bg-rose-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-600">
+                    {pinnedAnnotations.length}
+                  </span>
+                </div>
+                {onOpenAnnotations && (
                   <button
                     type="button"
-                    onClick={() => setEditing(true)}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-review-300 hover:bg-review-50 hover:text-review-700 transition cursor-pointer"
+                    onClick={onOpenAnnotations}
+                    className="text-[11px] font-semibold text-review-600 hover:text-review-700 hover:underline cursor-pointer"
                   >
-                    <Edit3 className="w-3 h-3" />
-                    编辑说明
+                    打开评论抽屉
                   </button>
                 )}
               </div>
-              {logicMd ? (
-                <div className="prose prose-xs max-w-none text-slate-700 leading-relaxed [&_h2]:text-xs [&_h2]:font-bold [&_h2]:text-slate-800 [&_h2]:mt-2.5 [&_h2]:mb-1 [&_h3]:text-[11px] [&_h3]:font-semibold [&_ul]:my-1 [&_li]:my-0.5 [&_p]:my-1 [&_code]:text-[11px] [&_code]:bg-slate-100 [&_code]:px-1 [&_code]:rounded">
-                  <MarkdownRenderer content={logicMd} />
-                </div>
-              ) : (
-                <div className="text-[11px] text-slate-400 py-2">
-                  暂未填写本页交互与文案说明，点击右上角「编辑说明」可快速补充。
-                </div>
-              )}
+              <div className="space-y-1.5">
+                {pinnedAnnotations.map((ann, idx) => {
+                  const resolved = ann.status === 'resolved';
+                  return (
+                    <button
+                      key={ann.id}
+                      type="button"
+                      onClick={() => onOpenAnnotations?.()}
+                      className="flex w-full items-start gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-left transition hover:border-slate-200 hover:bg-white cursor-pointer"
+                    >
+                      <span
+                        className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${
+                          resolved ? 'bg-emerald-500' : 'bg-rose-500'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                          <span className="font-semibold text-slate-700">{ann.authorName}</span>
+                          <span className={resolved ? 'text-emerald-600' : 'text-rose-500'}>
+                            {resolved ? '已解决' : '待处理'}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 line-clamp-2 text-xs text-slate-600">{ann.content}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Empty state for non-PM viewers when entire page has no spec */}
+          {panelTab === 'all' && !hasSpec && !canEditSpec && (
+            <section className="rounded-2xl border border-dashed border-slate-300 bg-white/80 p-6 text-center">
+              <BookOpen className="mx-auto h-6 w-6 text-slate-300" />
+              <div className="mt-2 text-xs font-semibold text-slate-600">暂未补充本页交互与文案说明</div>
+              <div className="mt-1 text-[11px] text-slate-400">
+                可直接参考左侧原型界面与交互效果。
+                {onOpenSpecialSpecs && (
+                  <button type="button" className="ml-2 text-review-600 underline cursor-pointer" onClick={onOpenSpecialSpecs}>
+                    查看项目全局规范
+                  </button>
+                )}
+              </div>
             </section>
           )}
         </>
@@ -1030,13 +1048,15 @@ export const MobilePageSpecPanel: React.FC<{
     return (
       <div className="ui-overlay ui-overlay-right fixed inset-0 z-50 flex justify-end">
         <div className="fixed inset-0 bg-slate-900/25" onClick={onCloseDrawer} />
-        <div className="relative z-10 flex h-full w-[410px] max-w-[92vw] flex-col border-l border-slate-200 bg-[#f7f8fa] shadow-2xl">
+        <div className="relative z-10 flex h-full w-[420px] max-w-[92vw] flex-col border-l border-slate-200 bg-[#f7f8fa] shadow-2xl">
           <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
               <BookOpen className="h-4 w-4 text-review-600" />
               <span>本页字段规则与弹窗文案</span>
             </div>
-            <button aria-label="关闭" title="关闭"
+            <button
+              aria-label="关闭"
+              title="关闭"
               type="button"
               onClick={onCloseDrawer}
               className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
@@ -1051,10 +1071,34 @@ export const MobilePageSpecPanel: React.FC<{
   }
 
   return (
-    <aside
-      className="flex w-full max-w-[640px] shrink-0 flex-col gap-3 pt-1 xl:max-h-[calc(100vh-196px)] xl:w-[440px] xl:max-w-none xl:overflow-y-auto xl:pr-1 2xl:w-[500px]"
-    >
-      {bodyContent}
-    </aside>
+    <>
+      <aside className="flex w-full max-w-[640px] shrink-0 flex-col gap-3 xl:max-h-[calc(100vh-144px)] xl:w-[480px] xl:max-w-none xl:overflow-y-auto xl:pr-1 2xl:w-[540px]">
+        {bodyContent}
+      </aside>
+      {canEditSpec && page && (
+        <PageSpecEditorDrawer
+          open={specDrawerOpen}
+          projectId={projectId}
+          page={{
+            id: page.id,
+            code: activeEntryCode || page.code,
+            title: page.title,
+            endpointId: page.endpointId,
+            changeRole: page.changeRole,
+            changeNote: page.changeNote,
+            changeItems: page.changeItems,
+            specMd,
+          }}
+          allPages={allPages}
+          enableAiPolish={false}
+          onClose={() => setSpecDrawerOpen(false)}
+          onSaved={({ pageId: savedId, specMd: nextSpec, changeItems: nextItems }) => {
+            onSpecSaved?.(savedId, nextSpec);
+            onChangeItemsSaved?.(savedId, nextItems);
+          }}
+          onNotificationsChanged={onNotificationsChanged}
+        />
+      )}
+    </>
   );
 };

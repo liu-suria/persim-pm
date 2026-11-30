@@ -45,6 +45,16 @@ export function computeReviewDataEtag(
   if (catalog?.flowRules) revision -= Number(row?.review_flows_rev ?? 0);
   if (catalog?.pageNotifications) revision -= Number(row?.review_notices_rev ?? 0);
 
+  const flowStamp = !snapshotId
+    ? (db
+        .prepare(
+          `SELECT
+             (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM project_flows WHERE project_id = ?) || '|' ||
+             (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM requirement_flows WHERE project_id = ?) AS s`
+        )
+        .get(projectId, projectId) as { s?: string } | undefined)?.s ?? ''
+    : '';
+
   const rawParts = [
     'review_rev_frozen_storyboard_v1',
     projectId,
@@ -54,7 +64,8 @@ export function computeReviewDataEtag(
     `scope:${options.scopeKey ?? ''}`,
     options.canEditSpec ? 'editSpec:1' : 'editSpec:0',
     options.hideDrafts ? 'drafts:0' : 'drafts:1',
-    revision
+    revision,
+    `flows:${flowStamp}`
   ];
 
   const digest = createHash('sha1').update(rawParts.join('||')).digest('base64url');

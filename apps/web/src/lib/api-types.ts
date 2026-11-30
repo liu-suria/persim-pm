@@ -287,6 +287,7 @@ export type PageItemWithMeta = PageItem & {
   sourcePageId?: string | null;
   changeRole?: 'new' | 'modified' | 'context' | (string & {});
   changeNote?: string;
+  changeItems?: import('@persim/shared').PageChangeItem[];
   specMd?: string;
 };
 
@@ -302,6 +303,7 @@ export interface CreatePageInput {
   sourcePageId?: string | null;
   changeRole?: 'new' | 'modified' | 'context' | (string & {});
   changeNote?: string;
+  changeItems?: import('@persim/shared').PageChangeItem[];
   specMd?: string;
 }
 
@@ -317,6 +319,7 @@ export interface UpdatePageInput {
   sourcePageId?: string | null;
   changeRole?: 'new' | 'modified' | 'context' | (string & {});
   changeNote?: string;
+  changeItems?: import('@persim/shared').PageChangeItem[];
   specMd?: string;
 }
 

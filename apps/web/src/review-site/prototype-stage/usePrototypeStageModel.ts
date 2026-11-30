@@ -41,6 +41,7 @@ export interface PrototypeStageProps {
   pageLinks?: ReviewPageLink[];
   flowRules?: PageFlowRule[];
   requirementFlows?: ReviewRequirementFlow[];
+  preferredFlowId?: string;
   onFlowRulesChanged?: (next: PageFlowRule[]) => void;
   pageNotifications?: PageNotificationRule[];
   onPageNotificationsChanged?: (pageId: string, next: PageNotificationRule[]) => void;
@@ -50,6 +51,7 @@ export interface PrototypeStageProps {
   onSpecSaved?: (pageId: string, nextSpecMd: string) => void;
   onChangeItemsSaved?: (pageId: string, next: PageChangeItem[]) => void;
   annotations: ReviewAnnotation[];
+  allAnnotations?: ReviewAnnotation[];
   pinMode: boolean;
   canViewPrd: boolean;
   canDownloadPrd: boolean;
@@ -84,6 +86,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   pageLinks = [],
   flowRules = [],
   requirementFlows = [],
+  preferredFlowId,
   onFlowRulesChanged,
   pageNotifications,
   onPageNotificationsChanged,
@@ -92,6 +95,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   onSpecSaved,
   onChangeItemsSaved,
   annotations,
+  allAnnotations,
   pinMode,
   canViewPrd,
   canDownloadPrd,
@@ -219,16 +223,73 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     () => entryFromUrl()?.file ?? pageEntries[0]?.file ?? ''
   );
   const matchingRequirementFlows = useMemo(() => {
-    if (!requirement) return [];
-    const reqFlows = requirementFlows.filter(f => f.requirementId === requirement.id);
-    const endpointId = page.endpointId ?? endpoint?.id;
-    return reqFlows.filter(f => !f.endpointId || f.endpointId === endpointId);
-  }, [requirementFlows, requirement, endpoint, page.endpointId]);
+    const preferred = preferredFlowId ? requirementFlows.find(f => f.id === preferredFlowId) : undefined;
+    const targetReqId = preferred?.requirementId ?? requirement?.id ?? page.requirementId;
+    if (!targetReqId) return [];
+    const reqFlows = requirementFlows.filter(f => f.requirementId === targetReqId);
+    const targetEpId = preferred?.endpointId ?? endpoint?.id ?? page.endpointId;
+    if (!targetEpId) return reqFlows;
+    const epFlows = reqFlows.filter(f => !f.endpointId || f.endpointId === targetEpId);
+    return epFlows.length > 0 ? epFlows : reqFlows;
+  }, [requirementFlows, preferredFlowId, requirement, endpoint, page.requirementId, page.endpointId]);
+
+  const [activeFlowId, setActiveFlowId] = useState<string>(() => {
+    if (preferredFlowId && matchingRequirementFlows.some(f => f.id === preferredFlowId)) {
+      return preferredFlowId;
+    }
+    const matched = matchingRequirementFlows.find(f =>
+      f.nodes.some(n => n.pageId === page.id || n.branches.some(b => b.pageId === page.id))
+    );
+    return matched?.id ?? matchingRequirementFlows[0]?.id ?? '';
+  });
+
+  useEffect(() => {
+    if (preferredFlowId && matchingRequirementFlows.some(f => f.id === preferredFlowId)) {
+      setActiveFlowId(preferredFlowId);
+    } else if (!matchingRequirementFlows.some(f => f.id === activeFlowId)) {
+      const matched = matchingRequirementFlows.find(f =>
+        f.nodes.some(n => n.pageId === page.id || n.branches.some(b => b.pageId === page.id))
+      );
+      setActiveFlowId(matched?.id ?? matchingRequirementFlows[0]?.id ?? '');
+    }
+  }, [preferredFlowId, matchingRequirementFlows, activeFlowId, page.id]);
+
+  const activeRequirementFlow = useMemo(
+    () => matchingRequirementFlows.find(f => f.id === activeFlowId) ?? matchingRequirementFlows[0] ?? null,
+    [matchingRequirementFlows, activeFlowId]
+  );
+
+  const [flowRoleFilter, setFlowRoleFilter] = useState<'all' | 'new' | 'modified' | 'reused'>('all');
+  const [flowViewLatest, setFlowViewLatest] = useState(false);
+
+  useEffect(() => {
+    setFlowRoleFilter('all');
+    setFlowViewLatest(false);
+  }, [activeRequirementFlow?.id]);
+
+  const activeFlowCounts = useMemo(() => {
+    const out = { total: 0, new: 0, modified: 0, reused: 0, updatable: 0 };
+    if (!activeRequirementFlow) return out;
+    const visit = (n: (typeof activeRequirementFlow.nodes)[number]) => {
+      out.total += 1;
+      out[n.nodeRole] += 1;
+      if (n.latestVersion && n.latestVersion.pageId !== n.pageId) out.updatable += 1;
+      for (const b of n.branches) visit(b);
+    };
+    for (const n of activeRequirementFlow.nodes) visit(n);
+    return out;
+  }, [activeRequirementFlow]);
 
   const displayScope = JSON.stringify([projectId,requirement?.id,page.endpointId ?? endpoint?.id]);
   const [displayChoice,setDisplayChoice] = useState<{scope:string;mode:'single'|'storyboard'} | null>(null);
   const mobileDisplay = displayChoice?.scope === displayScope ? displayChoice.mode : matchingRequirementFlows.length ? 'storyboard' : 'single';
   const setMobileDisplay = useCallback((mode:'single'|'storyboard') => setDisplayChoice({scope:displayScope,mode}),[displayScope]);
+
+  useEffect(() => {
+    if (matchingRequirementFlows.length > 0) {
+      setMobileDisplay('storyboard');
+    }
+  }, [preferredFlowId, matchingRequirementFlows.length]);
 
   const storyboardItems = useMemo<StoryboardItem[]>(() => {
     if (!isMobile) return [];
@@ -275,10 +336,10 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
 
   useEffect(() => {
     setFlowScopeMode(viewMode === 'pages' ? 'global' : 'requirement');
-    if (viewMode === 'pages') {
+    if (viewMode === 'pages' && matchingRequirementFlows.length === 0) {
       setMobileDisplay('single');
     }
-  }, [viewMode]);
+  }, [viewMode, matchingRequirementFlows.length]);
 
   const contextRefPageIds = useMemo(() => {
     const s = new Set<string>();
@@ -384,6 +445,19 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
 
   const navStripRef = useRef<HTMLDivElement | null>(null);
   const navRootRef = useRef<HTMLElement | null>(null);
+  // Track explicit drill-down from FlowStoryboardCanvas -> single screen so the page.id effect doesn't bounce back to storyboard
+  const pendingSinglePageIdRef = useRef<string | null>(null);
+
+  const openSingleScreen = useCallback(
+    (targetPageId: string) => {
+      pendingSinglePageIdRef.current = targetPageId;
+      setMobileDisplay('single');
+      if (targetPageId !== page.id) {
+        onSelectPage(targetPageId);
+      }
+    },
+    [page.id, onSelectPage]
+  );
 
   // Reset sub-view & mobile display mode whenever switching to a different page (always open primary view)
   useEffect(() => {
@@ -394,14 +468,21 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     const matchedUrlEntry = entryFromUrl();
 
     if (matchedUrlEntry) {
+      pendingSinglePageIdRef.current = null;
       setActiveEntryFile(matchedUrlEntry.file);
       setMobileDisplay('single');
     } else {
       syncEntryParamInUrl(null);
       const firstFile = pageEntries[0]?.file ?? '';
       setActiveEntryFile(firstFile);
+      if (pendingSinglePageIdRef.current === page.id) {
+        pendingSinglePageIdRef.current = null;
+        setMobileDisplay('single');
+      } else {
+        setMobileDisplay(matchingRequirementFlows.length > 0 ? 'storyboard' : 'single');
+      }
     }
-  }, [page.id, queryParams, pageEntries, entryFromUrl, syncEntryParamInUrl]);
+  }, [page.id, queryParams, pageEntries, entryFromUrl, syncEntryParamInUrl, matchingRequirementFlows.length]);
 
   // Reset inner phone shell detection when active entry file changes
   useEffect(() => {
@@ -557,8 +638,11 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     return () => observer.disconnect();
   }, [activeNavIdx, navItems.length]);
 
-  const displayCode =
-    pageEntries.length > 1
+  const isFlowStoryboardActive = isMobile && mobileDisplay === 'storyboard' && Boolean(activeRequirementFlow);
+
+  const displayCode = isFlowStoryboardActive && activeRequirementFlow
+    ? activeRequirementFlow.projectFlowCode || activeRequirementFlow.title
+    : pageEntries.length > 1
       ? currentEntry?.code || page.code || page.id.slice(0, 8)
       : page.code || currentEntry?.code || page.id.slice(0, 8);
 
@@ -662,6 +746,18 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     if (!canChangeStatus) return;
     e.preventDefault();
     e.stopPropagation();
+    if (isFlowStoryboardActive && activeRequirementFlow) {
+      onOpenStatusMenu({
+        x: e.clientX,
+        y: e.clientY,
+        kind: 'flow',
+        id: activeRequirementFlow.id,
+        code: activeRequirementFlow.projectFlowCode || undefined,
+        title: activeRequirementFlow.title,
+        currentStatus: activeRequirementFlow.reviewStatus || 'ready',
+      });
+      return;
+    }
     onOpenStatusMenu({
       x: e.clientX,
       y: e.clientY,
@@ -702,6 +798,8 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     onSpecSaved,
     onChangeItemsSaved,
     pinMode,
+    allAnnotations: allAnnotations ?? annotations,
+    onCapturePin: props.onCapturePin,
     canChangeStatus,
     readOnly,
     hideStatus,
@@ -730,7 +828,18 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     setActiveEntryFile,
     mobileDisplay,
     setMobileDisplay,
+    openSingleScreen,
     matchingRequirementFlows,
+    activeFlowId,
+    setActiveFlowId,
+    activeRequirementFlow,
+    activeFlowCounts,
+    flowRoleFilter,
+    setFlowRoleFilter,
+    flowViewLatest,
+    setFlowViewLatest,
+    isFlowStoryboardActive,
+    preferredFlowId,
     storyboardItems,
     copied,
     allMenuOpen,

@@ -115,6 +115,15 @@ export function useReviewStatusChange({
               ),
             };
           }
+          if (target.kind === 'flow') {
+            return {
+              ...prev,
+              statusHistory: nextHistory,
+              requirementFlows: (prev.requirementFlows ?? []).map(fl =>
+                fl.id === target.id ? { ...fl, reviewStatus: nextStatus } : fl
+              ),
+            };
+          }
           return {
             ...prev,
             statusHistory: nextHistory,

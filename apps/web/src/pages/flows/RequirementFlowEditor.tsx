@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, GitBranch, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, GitBranch, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
 import { ApiError } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
@@ -55,6 +55,7 @@ export function RequirementFlowEditor({
   reload,
   notify,
   onRefreshPages,
+  onEditPageSpec,
   onDirty,
 }: {
   flow: ReviewRequirementFlow;
@@ -65,6 +66,7 @@ export function RequirementFlowEditor({
   reload: () => Promise<void>;
   notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
   onRefreshPages?: () => void;
+  onEditPageSpec?: (pageId: string) => void;
   onDirty: (dirty: boolean) => void;
 }) {
   const draft = useFlowDraft(flow.id, flow.updatedAt, {
@@ -283,6 +285,18 @@ export function RequirementFlowEditor({
                     placeholder="进入动作（如：点击下单）"
                     className="w-36 rounded-lg border border-stone-200 bg-white px-2 py-1 text-[11px]"
                   />
+
+                  {onEditPageSpec && node.pageId && (
+                    <button
+                      type="button"
+                      onClick={() => onEditPageSpec(node.pageId)}
+                      title="编辑本屏改版要点、校验文案、交互说明与通知"
+                      className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-1 text-[11px] font-semibold text-stone-700 hover:border-brand/50 hover:bg-brand-soft/40 hover:text-brand-ink cursor-pointer"
+                    >
+                      <BookOpen className="h-3 w-3 text-emerald-600" />
+                      <span>规格文案</span>
+                    </button>
+                  )}
 
                   {node.id && (
                     <button

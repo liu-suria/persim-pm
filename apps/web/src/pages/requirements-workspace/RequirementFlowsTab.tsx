@@ -9,6 +9,8 @@ import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/Unsa
 import { confirmMessage } from '../../components/ui/feedback';
 import { Button } from '../../components/ui/Button';
 import { ReadError } from '../../components/ui/ReadError';
+import { PageSpecEditorDrawer, type PageSpecTarget } from '../../components/PageSpecEditorDrawer';
+import { api } from '../../lib/api';
 import type { ReviewRequirementFlow } from '../../review-site/types';
 import { useFlowResources } from '../flows/editor';
 import { RequirementFlowEditor, type ProjectPageOption } from '../flows/RequirementFlowEditor';
@@ -68,6 +70,38 @@ export function RequirementFlowsTab({
   const [endpoint, setEndpoint] = useState(endpoints.length === 1 ? endpoints[0].id : '');
   const [blueprint, setBlueprint] = useState('');
   const [source, setSource] = useState('');
+  const [specTarget, setSpecTarget] = useState<PageSpecTarget | null>(null);
+  const openPageSpec = async (pageId: string) => {
+    const opt = data?.pages.find((p) => p.id === pageId);
+    const reqId = opt?.requirementId || requirementId;
+    try {
+      const list = await api.listPages(reqId);
+      const full = list.find((p) => p.id === pageId);
+      if (full) {
+        setSpecTarget({
+          id: full.id,
+          code: full.code,
+          title: full.title,
+          endpointId: full.endpointId,
+          changeRole: full.changeRole,
+          changeNote: full.changeNote,
+          changeItems: full.changeItems,
+          specMd: full.specMd,
+        });
+        return;
+      }
+    } catch {
+      // fallback to basic metadata
+    }
+    if (opt) {
+      setSpecTarget({
+        id: opt.id,
+        code: opt.code,
+        title: opt.title,
+        endpointId: opt.endpointId,
+      });
+    }
+  };
   const [editorDirty, setEditorDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -287,10 +321,22 @@ export function RequirementFlowsTab({
               }
               reload={load}
               onRefreshPages={onRefreshPages}
+              onEditPageSpec={!readonly ? (pid) => void openPageSpec(pid) : undefined}
             />
           )}
         </div>
       )}
+      <PageSpecEditorDrawer
+        open={Boolean(specTarget)}
+        projectId={project.id}
+        page={specTarget}
+        allPages={data?.pages ?? []}
+        enableAiPolish
+        onClose={() => setSpecTarget(null)}
+        onSaved={() => {
+          onRefreshPages?.();
+        }}
+      />
     </div>
   );
 }

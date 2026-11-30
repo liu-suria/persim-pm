@@ -205,8 +205,8 @@ export function ReviewLogsModal({
           ver?.title,
           item.actor,
           formatActorLabel(item.actor),
-          getStatusDef(item.kind, item.beforeStatus).label,
-          getStatusDef(item.kind, item.afterStatus).label,
+          getStatusDef(item.kind === 'flow' ? 'page' : item.kind, item.beforeStatus).label,
+          getStatusDef(item.kind === 'flow' ? 'page' : item.kind, item.afterStatus).label,
           item.createdAt,
         ]);
       });
@@ -531,13 +531,13 @@ export function ReviewLogsModal({
                     <div className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
                       <ReviewStatusBadge
                         status={row.beforeStatus}
-                        kind={row.kind}
+                        kind={row.kind === 'flow' ? 'page' : row.kind}
                         compact
                       />
                       <span className="text-[#94a3b8]">→</span>
                       <ReviewStatusBadge
                         status={row.afterStatus}
-                        kind={row.kind}
+                        kind={row.kind === 'flow' ? 'page' : row.kind}
                         compact
                       />
                     </div>

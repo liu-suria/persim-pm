@@ -339,11 +339,69 @@ export async function registerReviewRoutes(
     const syncMatchingPagesRequested = typeof body.syncMatchingPages === 'boolean';
     const syncMatchingPages = body.syncMatchingPages === true;
 
-    if (kind !== 'requirement' && kind !== 'page' && kind !== 'version') {
-      return reply.code(400).send({ error: 'Invalid kind: must be "version", "requirement" or "page"' });
+    if (kind !== 'requirement' && kind !== 'page' && kind !== 'version' && kind !== 'flow') {
+      return reply.code(400).send({ error: 'Invalid kind: must be "version", "requirement", "page" or "flow"' });
     }
     if (!targetId) {
       return reply.code(400).send({ error: 'Target id is required' });
+    }
+
+    if (kind === 'flow') {
+      if (!status || !isValidProjectStatus(app.db, projectId, 'page', status)) {
+        return reply.code(400).send({ error: `Invalid flow review status: ${String(status ?? '')}` });
+      }
+      const denial = memberStatusDenial(
+        app.db,
+        projectId,
+        'page',
+        status,
+        actorInfo.workbenchSession ? undefined : actorInfo.rolePermissions
+      );
+      if (denial) return reply.code(403).send({ error: denial });
+
+      const existingFlow = app.db
+        .prepare(
+          `SELECT f.id, f.requirement_id, COALESCE(NULLIF(pf.title, ''), f.title) AS title,
+                  COALESCE(pf.code, '') AS code, COALESCE(f.review_status, 'ready') AS review_status
+           FROM requirement_flows f
+           LEFT JOIN project_flows pf ON pf.id = f.project_flow_id
+           WHERE f.id = ? AND f.project_id = ?`
+        )
+        .get(targetId, projectId) as
+        | { id: string; requirement_id: string; title: string; code: string; review_status: string }
+        | undefined;
+      if (!existingFlow) {
+        return reply.code(404).send({ error: 'Flow not found' });
+      }
+      if (
+        actorInfo.allowedRequirementIds &&
+        !actorInfo.allowedRequirementIds.has(existingFlow.requirement_id)
+      ) {
+        return reply.code(403).send({ error: '当前账号无权操作该需求范围' });
+      }
+      const ts = nowIso();
+      if ((existingFlow.review_status || '').trim().toLowerCase() !== status.trim().toLowerCase()) {
+        app.db
+          .prepare('UPDATE requirement_flows SET review_status = ?, updated_at = ? WHERE id = ? AND project_id = ?')
+          .run(status, ts, targetId, projectId);
+        logAudit(app.db, {
+          projectId,
+          actor: actorInfo.actor,
+          action: 'review.status_changed',
+          entityType: 'flow',
+          entityId: targetId,
+          payload: {
+            kind: 'flow',
+            code: existingFlow.code,
+            title: existingFlow.title,
+            requirementId: existingFlow.requirement_id,
+            from: existingFlow.review_status,
+            to: status,
+            ...(note ? { note } : {})
+          }
+        });
+      }
+      return { ok: true, kind: 'flow', id: targetId, reviewStatus: status };
     }
 
     if (kind === 'version') {

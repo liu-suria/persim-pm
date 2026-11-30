@@ -29,6 +29,10 @@ export function PrototypeStage(props: PrototypeStageProps) {
     relatedPageVersions,
     onSelectPageVersion,
     onSelectPage,
+    onCapturePin,
+    onOpenAnnotations,
+    allAnnotations,
+    pinMode,
     pageEntries,
     isMobile,
     versionModalOpen,
@@ -38,6 +42,8 @@ export function PrototypeStage(props: PrototypeStageProps) {
     mobileDisplay,
     setMobileDisplay,
     matchingRequirementFlows,
+    activeFlowId,
+    setActiveFlowId,
     storyboardItems,
     scrollArea,
     syncEntryParamInUrl,
@@ -75,6 +81,14 @@ export function PrototypeStage(props: PrototypeStageProps) {
               <FlowStoryboardCanvas key={JSON.stringify([projectId,m.requirement?.id,m.page.endpointId])}
                 flows={matchingRequirementFlows}
                 activePageId={page.id}
+                preferredFlowId={activeFlowId}
+                onSelectFlowId={setActiveFlowId}
+                roleFilter={m.flowRoleFilter}
+                viewLatestPreview={m.flowViewLatest}
+                annotations={allAnnotations}
+                pinMode={pinMode}
+                onCapturePin={onCapturePin}
+                onOpenAnnotations={onOpenAnnotations}
                 buildRenderUrl={(targetPageId, entryFile) => {
                   const base = `/api/projects/${encodeURIComponent(projectId)}/review-pages/${encodeURIComponent(targetPageId)}/render`;
                   const params = new URLSearchParams(queryParams.replace(/^\?/, ''));
@@ -87,12 +101,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
                   const qs = params.toString();
                   return qs ? `${base}?${qs}` : base;
                 }}
-                onOpenSingle={(targetPageId) => {
-                  setMobileDisplay('single');
-                  if (targetPageId !== page.id) {
-                    onSelectPage(targetPageId);
-                  }
-                }}
+                onOpenSingle={m.openSingleScreen}
               />
             ) : (
               <MobileStoryboardView

@@ -1068,6 +1068,7 @@ export function initSchema(db: DatabaseSync): void {
       code TEXT NOT NULL DEFAULT '',
       title TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
+      review_status TEXT NOT NULL DEFAULT 'ready',
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -1082,6 +1083,7 @@ export function initSchema(db: DatabaseSync): void {
       endpoint_id TEXT REFERENCES endpoints(id) ON DELETE SET NULL,
       title TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
+      review_status TEXT NOT NULL DEFAULT 'ready',
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL

@@ -2,7 +2,7 @@ import { api } from '../lib/api';
 import { smoothScroll } from '../motion';
 import { Collapse } from '../components/ui/motion';
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { ChevronRight, ChevronsDownUp, Download, FileCode2, Folder, FolderOpen, Layers, Search, X } from 'lucide-react';
+import { ChevronRight, ChevronsDownUp, Download, FileCode2, Folder, FolderOpen, GitBranch, Layers, Search, X } from 'lucide-react';
 import { ReviewStatusBadge } from './badges';
 import { normalizeReviewStatus, useReviewStatusConfig } from './statusConfig';
 import type {
@@ -10,6 +10,7 @@ import type {
   ReviewEndpoint,
   ReviewPage,
   ReviewRequirement,
+  ReviewRequirementFlow,
   ReviewRequirementPageRef,
   ReviewVersion,
   StatusContextMenuState,
@@ -26,6 +27,7 @@ interface ReviewSidebarProps {
   requirements: ReviewRequirement[];
   pages: ReviewPage[];
   requirementPageRefs?: ReviewRequirementPageRef[];
+  requirementFlows?: ReviewRequirementFlow[];
   pageDirectory: EndpointPageDirectoryGroup[];
   selection: MainSelection;
   /** Incremented only on explicit deep-link arrival (?ver= / ?req= / ?page=). */
@@ -49,6 +51,7 @@ export function ReviewSidebar({
   requirements,
   pages,
   requirementPageRefs = [],
+  requirementFlows = [],
   pageDirectory,
   selection,
   deepLinkNonce = 0,
@@ -473,30 +476,131 @@ export function ReviewSidebar({
     reqRefs: Array<{ ref: ReviewRequirementPageRef; page: ReviewPage }>
   ) => (
     <div className="divide-y divide-white/[0.05] bg-[#1d2730] py-1">
-      {epGroups.map(eg => (
-        <div key={eg.label} className="py-0.5">
-          <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#7f95a8]">
-            <span className="flex items-center gap-1 truncate">
-              <Layers className="h-2.5 w-2.5 shrink-0 opacity-80" />
-              {eg.label}
-            </span>
-            <span className="font-mono text-[9.5px] opacity-75">{eg.pages.length}</span>
+      {epGroups.map(eg => {
+        const epId = eg.pages[0]?.endpointId ?? null;
+        const epFlows = requirementFlows.filter(
+          f => f.requirementId === r.id && (epId ? f.endpointId === epId : !f.endpointId)
+        );
+        const flowPageIds = new Set<string>();
+        for (const fl of epFlows) {
+          for (const n of fl.nodes) {
+            flowPageIds.add(n.pageId);
+            for (const b of n.branches) flowPageIds.add(b.pageId);
+          }
+        }
+        const ungroupedPages = epFlows.length > 0 ? eg.pages.filter(pg => !flowPageIds.has(pg.id)) : eg.pages;
+
+        return (
+          <div key={eg.label} className="py-0.5">
+            <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#7f95a8]">
+              <span className="flex items-center gap-1 truncate">
+                <Layers className="h-2.5 w-2.5 shrink-0 opacity-80" />
+                {eg.label}
+              </span>
+              <span className="font-mono text-[9.5px] opacity-75">
+                {epFlows.length > 0 ? `${epFlows.length} 流程 · ${eg.pages.length} 页` : eg.pages.length}
+              </span>
+            </div>
+            <div className="ml-2 border-l border-white/10 pl-0.5">
+              {epFlows.map((fl, fIdx) => {
+                const firstPageId = fl.nodes[0]?.pageId;
+                const totalScreens = fl.nodes.reduce((acc, n) => acc + 1 + n.branches.length, 0);
+                const isSelectedFlow =
+                  selection.type === 'page' &&
+                  (selection.flowId
+                    ? selection.flowId === fl.id
+                    : fl.nodes.some(
+                        n => n.pageId === selection.id || n.branches.some(b => b.pageId === selection.id)
+                      ));
+                return (
+                  <button
+                    key={fl.id}
+                    type="button"
+                    disabled={!firstPageId}
+                    data-review-active={isSelectedFlow ? 'true' : undefined}
+                    onClick={() => {
+                      if (firstPageId) {
+                        handleSelect({ type: 'page', id: firstPageId, flowId: fl.id });
+                      }
+                    }}
+                    onContextMenu={e => {
+                      if (!canChangeStatus) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onOpenStatusMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'flow',
+                        id: fl.id,
+                        code: fl.projectFlowCode || undefined,
+                        title: fl.title,
+                        currentStatus: fl.reviewStatus || 'ready',
+                      });
+                    }}
+                    title={canChangeStatus ? `${fl.description || fl.title}（右键修改流程状态）` : (fl.description || fl.title)}
+                    className={`group/row flex w-full items-start gap-1.5 rounded-r-md px-2 py-1.5 text-left text-[12px] transition-colors ${
+                      isSelectedFlow
+                        ? 'bg-[#2f3f4e] text-white shadow-[inset_2px_0_0_#f5aa5c]'
+                        : 'text-[#cfdbe6] hover:bg-white/[0.04] hover:text-white'
+                    }`}
+                  >
+                    <GitBranch
+                      className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                        isSelectedFlow ? 'text-[#f5aa5c]' : 'text-[#7c92a6] group-hover/row:text-[#cfdbe6]'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="truncate font-medium">{fl.title}</span>
+                        {!hideStatus && (
+                          <span className="shrink-0">
+                            <ReviewStatusBadge
+                              status={fl.reviewStatus || 'ready'}
+                              kind="page"
+                              theme="dark"
+                              compact
+                              subtle
+                              interactive={canChangeStatus}
+                              onClick={e => {
+                                if (!canChangeStatus) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onOpenStatusMenu({
+                                  x: e.clientX,
+                                  y: e.clientY,
+                                  kind: 'flow',
+                                  id: fl.id,
+                                  code: fl.projectFlowCode || undefined,
+                                  title: fl.title,
+                                  currentStatus: fl.reviewStatus || 'ready',
+                                });
+                              }}
+                            />
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-[#7f95a8]">
+                        {fl.nodes.length} 主步 · {totalScreens} 屏
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+              {ungroupedPages.map(pg =>
+                renderPageRow(pg, {
+                  menuPathTag: pg.menuPath?.trim()
+                    ? pg.menuPath
+                        .split('/')
+                        .map(s => s.trim())
+                        .filter(Boolean)
+                        .join(' / ')
+                    : undefined,
+                })
+              )}
+            </div>
           </div>
-          <div className="ml-2 border-l border-white/10 pl-0.5">
-            {eg.pages.map(pg =>
-              renderPageRow(pg, {
-                menuPathTag: pg.menuPath?.trim()
-                  ? pg.menuPath
-                      .split('/')
-                      .map(s => s.trim())
-                      .filter(Boolean)
-                      .join(' / ')
-                  : undefined,
-              })
-            )}
-          </div>
-        </div>
-      ))}
+        );
+      })}
       {reqRefs.length > 0 && (
         <div className="py-1 px-2">
           <div className="flex items-center justify-between px-1 py-0.5 text-[10px] font-medium text-slate-400">
@@ -554,6 +658,21 @@ export function ReviewSidebar({
       selection.type === 'page' &&
       (reqPages.some(pg => pg.id === selection.id) || reqRefs.some(x => x.page.id === selection.id));
     const pageCount = reqPages.length + reqRefs.length;
+    const reqFlows = requirementFlows.filter(f => f.requirementId === r.id);
+    const flowCoveredPageIds = new Set<string>();
+    for (const fl of reqFlows) {
+      for (const n of fl.nodes) {
+        flowCoveredPageIds.add(n.pageId);
+        for (const b of n.branches) flowCoveredPageIds.add(b.pageId);
+      }
+    }
+    const standalonePagesCount = reqPages.filter(pg => !flowCoveredPageIds.has(pg.id)).length;
+    const countSummaryLabel =
+      reqFlows.length > 0
+        ? standalonePagesCount > 0
+          ? `${reqFlows.length} 流程 · ${standalonePagesCount} 页`
+          : `${reqFlows.length} 条主流程`
+        : `${pageCount} 个页面`;
     const bodyId = `review-req-body-${r.id}`;
 
     const headerTitle = [
@@ -625,7 +744,7 @@ export function ReviewSidebar({
                 data-testid="review-req-page-count"
                 className="shrink-0 font-mono text-[10px] tabular-nums text-[#768c9f]"
               >
-                · {pageCount}页
+                · {countSummaryLabel}
               </span>
             )}
           </div>
@@ -659,7 +778,7 @@ export function ReviewSidebar({
                 isHighlighted ? 'text-[#a8bccf]' : 'text-[#768c9f]'
               }`}
             >
-              {pageCount} 个页面
+              {countSummaryLabel}
             </span>
           </div>
         )}
@@ -1114,20 +1233,107 @@ export function ReviewSidebar({
             {pageDirectory.length === 0 ? (
               <div className="p-6 text-center text-xs text-[#94a3b8]">暂无匹配的页面</div>
             ) : (
-              pageDirectory.map(group => (
-                <div key={group.endpointId} className="border-b border-white/10 pb-1.5">
-                  <div className="flex items-center justify-between bg-[#1c282e] px-3 py-2 text-[11.5px] font-semibold text-[#cbd5e1]">
-                    <span className="flex items-center gap-1.5 truncate">
-                      <Layers className="h-3.5 w-3.5 text-[#f5aa5c]" />
-                      {group.label}
-                    </span>
-                    <span className="font-mono text-[10px] text-[#8fa3b4]">{group.items.length} 页</span>
+              pageDirectory.map(group => {
+                const epFlows = requirementFlows.filter(f => f.endpointId === group.endpointId);
+                // Deduplicate by projectFlowId (show latest bound flow page per project flow)
+                const uniqueFlows: ReviewRequirementFlow[] = [];
+                const seenFlowKeys = new Set<string>();
+                for (let i = epFlows.length - 1; i >= 0; i--) {
+                  const fl = epFlows[i];
+                  const key = fl.projectFlowId || fl.id;
+                  if (seenFlowKeys.has(key)) continue;
+                  seenFlowKeys.add(key);
+                  uniqueFlows.unshift(fl);
+                }
+
+                return (
+                  <div key={group.endpointId} className="border-b border-white/10 pb-1.5">
+                    <div className="flex items-center justify-between bg-[#1c282e] px-3 py-2 text-[11.5px] font-semibold text-[#cbd5e1]">
+                      <span className="flex items-center gap-1.5 truncate">
+                        <Layers className="h-3.5 w-3.5 text-[#f5aa5c]" />
+                        {group.label}
+                      </span>
+                      <span className="font-mono text-[10px] text-[#8fa3b4]">
+                        {uniqueFlows.length > 0 ? `${uniqueFlows.length} 条主流程` : `${group.items.length} 页`}
+                      </span>
+                    </div>
+                    <div className="pt-0.5">
+                      {uniqueFlows.length > 0
+                        ? uniqueFlows.map((fl, fIdx) => {
+                            const firstPageId = fl.nodes[0]?.pageId;
+                            const totalScreens = fl.nodes.reduce((acc, n) => acc + 1 + n.branches.length, 0);
+                            const isSelectedFlow =
+                              selection.type === 'page' &&
+                              (selection.flowId
+                                ? selection.flowId === fl.id
+                                : fl.nodes.some(
+                                    n => n.pageId === selection.id || n.branches.some(b => b.pageId === selection.id)
+                                  ));
+                            return (
+                              <button
+                                key={fl.id}
+                                type="button"
+                                disabled={!firstPageId}
+                                data-review-active={isSelectedFlow ? 'true' : undefined}
+                                onClick={() => {
+                                  if (firstPageId) {
+                                    handleSelect({ type: 'page', id: firstPageId, flowId: fl.id });
+                                  }
+                                }}
+                                title={fl.description || fl.title}
+                                className={`group/row flex w-full items-start gap-2 px-3 py-2 text-left text-[12px] transition-colors ${
+                                  isSelectedFlow
+                                    ? 'bg-[#2f3f4e] text-white shadow-[inset_2px_0_0_#f5aa5c]'
+                                    : 'text-[#cfdbe6] hover:bg-white/[0.04] hover:text-white'
+                                }`}
+                              >
+                                <GitBranch
+                                  className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                                    isSelectedFlow ? 'text-[#f5aa5c]' : 'text-[#7c92a6] group-hover/row:text-[#cfdbe6]'
+                                  }`}
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-1.5">
+                                    <span className="truncate font-medium">{fl.title}</span>
+                                    {!hideStatus && (
+                                      <span className="shrink-0">
+                                        <ReviewStatusBadge
+                                          status={fl.reviewStatus || 'ready'}
+                                          kind="page"
+                                          theme="dark"
+                                          compact
+                                          subtle
+                                          interactive={canChangeStatus}
+                                          onClick={e => {
+                                            if (!canChangeStatus) return;
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            onOpenStatusMenu({
+                                              x: e.clientX,
+                                              y: e.clientY,
+                                              kind: 'flow',
+                                              id: fl.id,
+                                              code: fl.projectFlowCode || undefined,
+                                              title: fl.title,
+                                              currentStatus: fl.reviewStatus || 'ready',
+                                            });
+                                          }}
+                                        />
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="mt-0.5 text-[10px] text-[#7f95a8]">
+                                    {fl.nodes.length} 主步 · {totalScreens} 屏 · {fl.requirementCode}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })
+                        : group.tree.map(node => renderMenuTreeNode(node, 0))}
+                    </div>
                   </div>
-                  <div className="pt-0.5">
-                    {group.tree.map(node => renderMenuTreeNode(node, 0))}
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}

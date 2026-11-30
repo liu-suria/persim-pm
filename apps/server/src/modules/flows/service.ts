@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { createId, nowIso } from '../../utils/ids.js';
 
 import type { FlowNodeRole, FlowVersionRef, FlowNodeView, ProjectFlowBindingSummary, ProjectFlowView, RequirementFlowView } from '@persim/shared';
+export type { FlowNodeRole, FlowVersionRef, FlowNodeView, ProjectFlowBindingSummary, ProjectFlowView, RequirementFlowView };
 
 export interface FlowNodeInput {
   id?: string;
@@ -45,7 +46,10 @@ export function listProjectFlows(
 
   const flowRows = db
     .prepare(
-      `SELECT f.id, f.project_id, f.requirement_id, f.project_flow_id, f.endpoint_id, f.title, f.description,
+      `SELECT f.id, f.project_id, f.requirement_id, f.project_flow_id, f.endpoint_id,
+              COALESCE(NULLIF(f.title, ''), pf.title, '') AS title,
+              COALESCE(NULLIF(f.description, ''), pf.description, '') AS description,
+              COALESCE(f.review_status, 'ready') AS review_status,
               f.sort_order, f.created_at, f.updated_at,
               r.code AS req_code, r.title AS req_title,
               COALESCE(pf.code, '') AS project_flow_code,
@@ -65,6 +69,7 @@ export function listProjectFlows(
     endpoint_id: string | null;
     title: string;
     description: string;
+    review_status: string;
     sort_order: number;
     created_at: string;
     updated_at: string;
@@ -260,6 +265,7 @@ export function listProjectFlows(
     endpointName: f.endpoint_name,
     title: f.title,
     description: f.description,
+    reviewStatus: f.review_status || 'ready',
     sortOrder: Number(f.sort_order || 0),
     createdAt: f.created_at,
     updatedAt: f.updated_at,
@@ -298,6 +304,7 @@ export function listProjectFlowBlueprints(
     code: string;
     title: string;
     description: string;
+    review_status: string;
     sort_order: number;
     created_at: string;
     updated_at: string;

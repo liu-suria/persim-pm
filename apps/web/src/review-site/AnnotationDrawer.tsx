@@ -364,20 +364,22 @@ export function AnnotationDrawer({
     try {
       const isPage = selection?.type === 'page';
       const isReq = selection?.type === 'requirement';
+      const targetPageId = pendingPin?.pageId ?? (isPage ? selection.id : null);
+      const isPageTarget = Boolean(targetPageId);
       const pinAnchor =
-        isPage && pendingPin
+        isPageTarget && pendingPin
           ? `${pendingPin.entryCode ? `${pendingPin.entryCode} · ` : ''}pin:${pendingPin.xPct.toFixed(1)},${pendingPin.yPct.toFixed(1)}`
           : isReq
             ? selection.id
             : '';
 
       const payload = {
-        targetType: isPage ? 'page' : isReq ? 'requirement' : 'project',
-        targetId: selection ? selection.id : null,
-        pageId: isPage ? selection.id : null,
+        targetType: isPageTarget ? 'page' : isReq ? 'requirement' : 'project',
+        targetId: targetPageId ?? (selection ? selection.id : null),
+        pageId: targetPageId,
         anchorText: pinAnchor,
-        xPct: isPage && pendingPin ? pendingPin.xPct : 0,
-        yPct: isPage && pendingPin ? pendingPin.yPct : 0,
+        xPct: isPageTarget && pendingPin ? pendingPin.xPct : 0,
+        yPct: isPageTarget && pendingPin ? pendingPin.yPct : 0,
         content: trimmedContent,
         authorName: trimmedAuthor,
         authorRole,
@@ -918,6 +920,7 @@ export function AnnotationDrawer({
             {pendingPin && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
                 <Crosshair className="h-2.5 w-2.5" />
+                {pendingPin.pageCode ? `${pendingPin.pageCode} ${pendingPin.pageTitle ?? ''} · ` : ''}
                 {Math.round(pendingPin.xPct)}%, {Math.round(pendingPin.yPct)}%
                 <button
                   type="button"

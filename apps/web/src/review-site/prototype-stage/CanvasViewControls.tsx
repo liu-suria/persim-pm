@@ -20,13 +20,13 @@ export function CanvasViewControls({ m }: { m: PrototypeStageModel }) {
   } = m;
   return (
     <>
-      {isMobile && viewMode !== 'pages' && storyboardItems.length > 0 && (
+      {isMobile && storyboardItems.length > 0 && (
         <button
           type="button"
           onClick={() =>
             setMobileDisplay(mobileDisplay === 'storyboard' ? 'single' : 'storyboard')
           }
-          title="横向并排查看本需求/当前产品端多台手机原型与跳转链路（支持过滤仅串联旧页）"
+          title={mobileDisplay === 'storyboard' ? '切换为单屏详情视图' : '切换为横向主流程画板视图'}
           className={[
             'inline-flex h-[28px] items-center gap-1 rounded-[4px] border px-2.5 text-xs font-semibold transition cursor-pointer',
             mobileDisplay === 'storyboard'
@@ -36,9 +36,7 @@ export function CanvasViewControls({ m }: { m: PrototypeStageModel }) {
         >
           <Layers className="h-3.5 w-3.5 shrink-0" />
           <span>
-            {mobileDisplay === 'storyboard'
-              ? '返回单页'
-              : `流程泳道 (${storyboardItems.length})`}
+            {mobileDisplay === 'storyboard' ? '单屏视图' : '流程画板'}
           </span>
         </button>
       )}

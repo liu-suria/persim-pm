@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Check, CheckCircle2, Clock, Copy, FileCode2, Layers, ListChecks, MessageSquareQuote, ShieldAlert, Sparkles, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, CheckCircle2, Clock, Copy, FileCode2, GitBranch, Layers, ListChecks, MessageSquareQuote, ShieldAlert, Sparkles, Users } from 'lucide-react';
 import { ReviewStatusBadge } from '../badges';
 import { formatReviewDate } from '../statusConfig';
 import { cleanBulletLine } from './parsePrdInsights';
@@ -18,6 +18,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
     onSelect,
     onOpenContracts,
     reqPages,
+    reqFlows,
     pagesByEndpoint,
     reqMilestones,
     insights,
@@ -65,67 +66,136 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                 </div>
               ) : (
                 <div className="grid gap-5 md:grid-cols-2">
-                  {pagesByEndpoint.map(group => (
-                    <div key={group.endpointId} className="min-w-0">
-                      <div className="mb-2 flex items-center justify-between border-b border-[#f1f5f9] pb-1.5">
-                        <h3 className="flex items-center gap-1.5 text-xs font-bold text-[#52616b]">
-                          <Layers className="h-3.5 w-3.5 text-review-700" />
-                          <span>{group.endpointName}</span>
-                        </h3>
-                        <span className="font-mono text-[11px] text-[#89949f]">
-                          {group.pages.length} 页
-                        </span>
-                      </div>
-                      <div className="space-y-1.5">
-                        {group.pages.map(pg => {
-                          const entryCount = pg.entries?.length ?? 0;
-                          return (
-                            <button
-                              key={pg.id}
-                              type="button"
-                              onClick={() => onSelect({ type: 'page', id: pg.id })}
-                              onContextMenu={e => openPageMenu(e, pg)}
-                              className="group flex w-full items-center justify-between gap-2.5 rounded-[3px] border border-[#e6eaed] bg-[#fafbfc] px-3 py-2.5 text-left transition hover:border-[#eeab6f] hover:bg-[#fff8f0]"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2">
-                                  <small className="font-mono text-[10.5px] font-semibold text-[#89949f] group-hover:text-[#b95400]">
-                                    {pg.code}
-                                  </small>
-                                  {entryCount > 1 && (
-                                    <span className="rounded bg-[#eef2f6] px-1.5 py-0.2 text-[10px] font-medium text-[#64748b] group-hover:bg-review-100 group-hover:text-review-800">
-                                      {entryCount} 子视图
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="mt-0.5 truncate text-[13px] font-semibold text-[#304350] group-hover:text-[#b95400]">
-                                  {pg.title}
-                                </div>
-                              </div>
+                  {pagesByEndpoint.map(group => {
+                    const epFlows = reqFlows.filter(f => (f.endpointId ?? '__none__') === group.endpointId);
+                    return (
+                      <div key={group.endpointId} className="min-w-0">
+                        <div className="mb-2 flex items-center justify-between border-b border-[#f1f5f9] pb-1.5">
+                          <h3 className="flex items-center gap-1.5 text-xs font-bold text-[#52616b]">
+                            <Layers className="h-3.5 w-3.5 text-review-700" />
+                            <span>{group.endpointName}</span>
+                          </h3>
+                          <span className="font-mono text-[11px] text-[#89949f]">
+                            {epFlows.length > 0 ? `${epFlows.length} 条主流程 · ${group.pages.length} 屏` : `${group.pages.length} 页`}
+                          </span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {epFlows.length > 0
+                            ? epFlows.map((fl, fIdx) => {
+                                const firstPageId = fl.nodes[0]?.pageId;
+                                const totalScreens = fl.nodes.reduce((acc, n) => acc + 1 + n.branches.length, 0);
+                                return (
+                                  <button
+                                    key={fl.id}
+                                    type="button"
+                                    disabled={!firstPageId}
+                                    onClick={() => {
+                                      if (firstPageId) onSelect({ type: 'page', id: firstPageId, flowId: fl.id });
+                                    }}
+                                    className="group flex w-full items-center justify-between gap-2.5 rounded-[4px] border border-[#e6eaed] bg-[#fafbfc] px-3 py-2.5 text-left transition hover:border-[#eeab6f] hover:bg-[#fff8f0]"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-2">
+                                        <span className="inline-flex items-center gap-1 rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                                          <GitBranch className="h-2.5 w-2.5" />
+                                          {fl.projectFlowCode || `F${fIdx + 1}`}
+                                        </span>
+                                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                          {fl.nodes.length} 主步 · {totalScreens} 屏
+                                        </span>
+                                      </div>
+                                      <div className="mt-1 truncate text-[13px] font-semibold text-[#304350] group-hover:text-[#b95400]">
+                                        {fl.title}
+                                      </div>
+                                      {fl.description && (
+                                        <div className="mt-0.5 truncate text-[11px] text-[#788792]">
+                                          {fl.description}
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-2">
+                                      {!hideStatus && (
+                                        <ReviewStatusBadge
+                                          status={fl.reviewStatus || 'ready'}
+                                          kind="page"
+                                          compact
+                                          interactive={canChangeStatus}
+                                          onClick={e => {
+                                            if (!canChangeStatus) return;
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            m.onOpenStatusMenu({
+                                              x: e.clientX,
+                                              y: e.clientY,
+                                              kind: 'flow',
+                                              id: fl.id,
+                                              code: fl.projectFlowCode || undefined,
+                                              title: fl.title,
+                                              currentStatus: fl.reviewStatus || 'ready',
+                                            });
+                                          }}
+                                        />
+                                      )}
+                                      <span
+                                        aria-hidden="true"
+                                        className="shrink-0 text-xs font-bold text-[#94a3b8] transition group-hover:translate-x-0.5 group-hover:text-[#c95d08]"
+                                      >
+                                        进入画板 →
+                                      </span>
+                                    </div>
+                                  </button>
+                                );
+                              })
+                            : group.pages.map(pg => {
+                                const entryCount = pg.entries?.length ?? 0;
+                                return (
+                                  <button
+                                    key={pg.id}
+                                    type="button"
+                                    onClick={() => onSelect({ type: 'page', id: pg.id })}
+                                    onContextMenu={e => openPageMenu(e, pg)}
+                                    className="group flex w-full items-center justify-between gap-2.5 rounded-[3px] border border-[#e6eaed] bg-[#fafbfc] px-3 py-2.5 text-left transition hover:border-[#eeab6f] hover:bg-[#fff8f0]"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-2">
+                                        <small className="font-mono text-[10.5px] font-semibold text-[#89949f] group-hover:text-[#b95400]">
+                                          {pg.code}
+                                        </small>
+                                        {entryCount > 1 && (
+                                          <span className="rounded bg-[#eef2f6] px-1.5 py-0.2 text-[10px] font-medium text-[#64748b] group-hover:bg-review-100 group-hover:text-review-800">
+                                            {entryCount} 子视图
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="mt-0.5 truncate text-[13px] font-semibold text-[#304350] group-hover:text-[#b95400]">
+                                        {pg.title}
+                                      </div>
+                                    </div>
 
-                              <div className="flex shrink-0 items-center gap-2">
-                                {!hideStatus && (
-                                  <ReviewStatusBadge
-                                    status={pg.status}
-                                    kind="page"
-                                    compact
-                                    interactive={canChangeStatus}
-                                    onClick={e => openPageMenu(e, pg)}
-                                  />
-                                )}
-                                <span
-                                  aria-hidden="true"
-                                  className="text-xs font-bold text-[#94a3b8] transition group-hover:translate-x-0.5 group-hover:text-[#c95d08]"
-                                >
-                                  →
-                                </span>
-                              </div>
-                            </button>
-                          );
-                        })}
+                                    <div className="flex shrink-0 items-center gap-2">
+                                      {!hideStatus && (
+                                        <ReviewStatusBadge
+                                          status={pg.status}
+                                          kind="page"
+                                          compact
+                                          interactive={canChangeStatus}
+                                          onClick={e => openPageMenu(e, pg)}
+                                        />
+                                      )}
+                                      <span
+                                        aria-hidden="true"
+                                        className="text-xs font-bold text-[#94a3b8] transition group-hover:translate-x-0.5 group-hover:text-[#c95d08]"
+                                      >
+                                        →
+                                      </span>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>

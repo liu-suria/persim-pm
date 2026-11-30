@@ -1,4 +1,4 @@
-import { Check, Copy, Crosshair, Download, FileText } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Crosshair, Download, FileText, GitBranch } from 'lucide-react';
 import { ReviewStatusBadge } from '../badges';
 import { CanvasViewControls } from './CanvasViewControls';
 import { ScreenNavStrip } from './ScreenNavStrip';
@@ -32,6 +32,16 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
     showPrdToolbarBtn,
     showPrdDownloadBtn,
     navItems,
+    isMobile,
+    mobileDisplay,
+    setMobileDisplay,
+    activeRequirementFlow,
+    activeFlowCounts,
+    flowRoleFilter,
+    setFlowRoleFilter,
+    flowViewLatest,
+    setFlowViewLatest,
+    isFlowStoryboardActive,
   } = m;
 
   const isPagesView = viewMode === 'pages';
@@ -42,28 +52,70 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
     <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 px-3.5 py-1.5">
       {/* Left Group: 编号 ｜ 状态 ｜ PRD ｜ 子视图 */}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {/* 1. 编号 */}
+        {/* 1. 编号（泳道流程页展示流程编号如 F-C-01；单屏展示页面编号） */}
         <button
           type="button"
           onClick={() => void handleCopyCode()}
-          title="点击复制当前页面编号"
-          className="inline-flex h-[28px] shrink-0 cursor-copy items-center gap-1.5 rounded-[4px] border border-[#d5dde3] bg-[#f3f6f8] px-2.5 font-mono text-xs font-bold text-[#34444e] transition hover:border-[#95a8b6] hover:bg-[#eaf0f4]"
+          title={isFlowStoryboardActive ? '点击复制当前主流程编号' : '点击复制当前页面编号'}
+          className={`inline-flex h-[28px] shrink-0 cursor-copy items-center gap-1.5 rounded-[4px] border px-2.5 font-mono text-xs font-bold transition ${
+            isFlowStoryboardActive
+              ? 'border-slate-800 bg-slate-900 text-white hover:bg-slate-800'
+              : 'border-[#d5dde3] bg-[#f3f6f8] text-[#34444e] hover:border-[#95a8b6] hover:bg-[#eaf0f4]'
+          }`}
         >
           {copied ? (
-            <Check className="ui-check h-3.5 w-3.5 text-emerald-600" />
+            <Check className="ui-check h-3.5 w-3.5 text-emerald-400" />
+          ) : isFlowStoryboardActive ? (
+            <GitBranch className="h-3 w-3 text-amber-300" />
           ) : (
             <Copy className="h-3 w-3 text-[#67757e]" />
           )}
           <span>{displayCode}</span>
         </button>
 
-        {/* 2. 状态 */}
-        {!hideStatus && (
+        {isFlowStoryboardActive && activeRequirementFlow ? (
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span
+              className="max-w-[260px] truncate text-xs font-bold text-[#1e293b]"
+              title={activeRequirementFlow.description || activeRequirementFlow.title}
+            >
+              {activeRequirementFlow.title}
+            </span>
+            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
+              {activeRequirementFlow.nodes.length} 主步骤 · {activeFlowCounts.total} 屏
+            </span>
+          </div>
+        ) : (
+          <span
+            className="max-w-[220px] truncate text-xs font-bold text-[#1e293b]"
+            title={page.title}
+          >
+            {page.title}
+          </span>
+        )}
+
+        {isMobile && mobileDisplay === 'single' && activeRequirementFlow && (
+          <button
+            type="button"
+            onClick={() => setMobileDisplay('storyboard')}
+            className="inline-flex h-[28px] shrink-0 items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+          >
+            <ArrowLeft className="h-3 w-3" />
+            <span>返回流程画板 ({activeRequirementFlow.projectFlowCode || activeRequirementFlow.title})</span>
+          </button>
+        )}
+
+        {/* 2. 状态（流程画板绑定主流程状态；PC端绑定单页状态；移动端单屏下钻不单独维护状态） */}
+        {!hideStatus && !(isMobile && mobileDisplay === 'single' && activeRequirementFlow) && (
           <>
             <div className="h-3.5 w-[1px] shrink-0 bg-[#dfe5e9]" />
             <div className="flex shrink-0 items-center gap-1.5">
               <ReviewStatusBadge
-                status={page.status}
+                status={
+                  isFlowStoryboardActive && activeRequirementFlow
+                    ? activeRequirementFlow.reviewStatus || 'ready'
+                    : page.status
+                }
                 kind="page"
                 interactive={canChangeStatus}
                 onClick={openPageStatusMenu}
@@ -149,42 +201,110 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
         )}
       </div>
 
-      {/* Right Group: 目录 ｜ 标点 ｜ 交互说明 */}
+      {/* Right Group: 流程筛选(画板态) 或 目录(单屏/PC态) ｜ 标点 ｜ 视图切换 */}
       <div className="ml-auto flex min-w-0 items-center gap-2">
-        {/* 目录 */}
-        <div
-          className="hidden min-w-0 max-w-[320px] items-center gap-1 overflow-hidden text-xs text-[#98a2aa] sm:flex"
-          title={
-            breadcrumbSegments.length > 0
-              ? `目录：${breadcrumbSegments.join(' → ')}`
-              : page.title
-          }
-        >
-          {breadcrumbSegments.length > 0 ? (
-            <div className="flex min-w-0 items-center gap-1 truncate">
-              <span className="shrink-0 text-[#98a2aa]">目录：</span>
-              {breadcrumbSegments.map((seg, idx) => {
-                const isLast = idx === breadcrumbSegments.length - 1;
-                return (
-                  <span key={`${seg}-${idx}`} className="inline-flex min-w-0 items-center gap-1">
-                    {idx > 0 && <span className="shrink-0 text-[#b0bac2]">→</span>}
-                    <span
-                      className={
-                        isLast
-                          ? 'truncate font-semibold text-[#34444e]'
-                          : 'max-w-[110px] truncate text-[#67757e]'
-                      }
-                    >
-                      {seg}
-                    </span>
-                  </span>
-                );
-              })}
+        {isFlowStoryboardActive && activeRequirementFlow ? (
+          <div className="hidden items-center gap-1.5 lg:flex">
+            {activeFlowCounts.updatable > 0 && (
+              <div className="flex items-center rounded-md bg-sky-50 p-0.5 ring-1 ring-sky-200 text-[10.5px]">
+                <button
+                  type="button"
+                  onClick={() => setFlowViewLatest(false)}
+                  className={`rounded px-1.5 py-0.5 font-semibold transition-all cursor-pointer ${
+                    !flowViewLatest ? 'bg-white text-slate-900 shadow-2xs' : 'text-sky-700 hover:text-sky-900'
+                  }`}
+                >
+                  本需求版
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFlowViewLatest(true)}
+                  className={`rounded px-1.5 py-0.5 font-semibold transition-all cursor-pointer ${
+                    flowViewLatest ? 'bg-sky-600 text-white shadow-2xs' : 'text-sky-700 hover:text-sky-900'
+                  }`}
+                >
+                  最新演进 ({activeFlowCounts.updatable})
+                </button>
+              </div>
+            )}
+            <div className="flex items-center gap-0.5 rounded-md bg-slate-100 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setFlowRoleFilter('all')}
+                className={`rounded px-2 py-0.5 font-semibold cursor-pointer ${
+                  flowRoleFilter === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                全部 {activeFlowCounts.total}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFlowRoleFilter('new')}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
+                  flowRoleFilter === 'new' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-emerald-700/80 hover:text-emerald-800'
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                新增 {activeFlowCounts.new}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFlowRoleFilter('modified')}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
+                  flowRoleFilter === 'modified' ? 'bg-white text-amber-700 shadow-2xs' : 'text-amber-700/80 hover:text-amber-800'
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                改版 {activeFlowCounts.modified}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFlowRoleFilter('reused')}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
+                  flowRoleFilter === 'reused' ? 'bg-white text-slate-700 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                复用 {activeFlowCounts.reused}
+              </button>
             </div>
-          ) : (
-            <span className="truncate font-semibold text-[#34444e]">{page.title}</span>
-          )}
-        </div>
+          </div>
+        ) : (
+          /* 目录 */
+          <div
+            className="hidden min-w-0 max-w-[320px] items-center gap-1 overflow-hidden text-xs text-[#98a2aa] sm:flex"
+            title={
+              breadcrumbSegments.length > 0
+                ? `目录：${breadcrumbSegments.join(' → ')}`
+                : page.title
+            }
+          >
+            {breadcrumbSegments.length > 0 ? (
+              <div className="flex min-w-0 items-center gap-1 truncate">
+                <span className="shrink-0 text-[#98a2aa]">目录：</span>
+                {breadcrumbSegments.map((seg, idx) => {
+                  const isLast = idx === breadcrumbSegments.length - 1;
+                  return (
+                    <span key={`${seg}-${idx}`} className="inline-flex min-w-0 items-center gap-1">
+                      {idx > 0 && <span className="shrink-0 text-[#b0bac2]">→</span>}
+                      <span
+                        className={
+                          isLast
+                            ? 'truncate font-semibold text-[#34444e]'
+                            : 'max-w-[110px] truncate text-[#67757e]'
+                        }
+                      >
+                        {seg}
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            ) : (
+              <span className="truncate font-semibold text-[#34444e]">{page.title}</span>
+            )}
+          </div>
+        )}
 
         {/* 标点 */}
         {!readOnly && (

@@ -3,20 +3,35 @@ import {
   ArrowRight,
   ArrowUpRight,
   Columns2,
+  Crosshair,
   GitBranch,
   History,
-  Layers,
+  MessageSquare,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
-import { useEffect, useMemo, useState } from 'react';
-import type { ReviewFlowNode, ReviewFlowVersionRef, ReviewRequirementFlow } from '../types';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import type {
+  PendingPin,
+  ReviewAnnotation,
+  ReviewFlowNode,
+  ReviewFlowVersionRef,
+  ReviewRequirementFlow,
+} from '../types';
 import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
 
 export interface FlowStoryboardCanvasProps {
   flows: ReviewRequirementFlow[];
   activePageId?: string;
+  preferredFlowId?: string;
+  onSelectFlowId?: (flowId: string) => void;
+  roleFilter?: PageChangeRole | 'all';
+  viewLatestPreview?: boolean;
+  annotations?: ReviewAnnotation[];
+  pinMode?: boolean;
+  onCapturePin?: (pin: PendingPin) => void;
+  onOpenAnnotations?: () => void;
   buildRenderUrl: (pageId: string, entryFile?: string) => string;
   onOpenSingle: (pageId: string) => void;
 }
@@ -40,18 +55,24 @@ function flowContainsPage(flow: ReviewRequirementFlow, pageId?: string): boolean
 export function FlowStoryboardCanvas({
   flows,
   activePageId,
+  preferredFlowId,
+  onSelectFlowId,
+  roleFilter = 'all',
+  viewLatestPreview = false,
+  annotations = [],
+  pinMode = false,
+  onCapturePin,
+  onOpenAnnotations,
   buildRenderUrl,
   onOpenSingle,
 }: FlowStoryboardCanvasProps) {
   const defaultFlowId = useMemo(() => {
+    if (preferredFlowId && flows.some(f => f.id === preferredFlowId)) return preferredFlowId;
     const matched = flows.find(f => flowContainsPage(f, activePageId));
     return matched?.id ?? flows[0]?.id ?? '';
-  }, [flows, activePageId]);
+  }, [flows, activePageId, preferredFlowId]);
 
   const [selectedFlowId, setSelectedFlowId] = useState<string>(defaultFlowId);
-  const [roleFilter, setRoleFilter] = useState<PageChangeRole | 'all'>('all');
-  const [showBranches, setShowBranches] = useState<boolean>(true);
-  const [viewLatestPreview, setViewLatestPreview] = useState<boolean>(false);
   const [activeBranchIdx, setActiveBranchIdx] = useState<Record<string, number>>({});
   const [compareNode, setCompareNode] = useState<ReviewFlowNode | null>(null);
   const [compareTargetPageId, setCompareTargetPageId] = useState<string>('');
@@ -59,10 +80,13 @@ export function FlowStoryboardCanvas({
   const [sliderPct, setSliderPct] = useState<number>(50);
 
   useEffect(() => {
-    if (!flows.some(f => f.id === selectedFlowId)) {
+    if (preferredFlowId && flows.some(f => f.id === preferredFlowId)) {
+      setSelectedFlowId(preferredFlowId);
+      setActiveBranchIdx({});
+    } else if (!flows.some(f => f.id === selectedFlowId)) {
       setSelectedFlowId(defaultFlowId);
     }
-  }, [flows, selectedFlowId, defaultFlowId]);
+  }, [flows, selectedFlowId, defaultFlowId, preferredFlowId]);
 
   const activeFlow = useMemo(
     () => flows.find(f => f.id === selectedFlowId) ?? flows[0],
@@ -125,6 +149,32 @@ export function FlowStoryboardCanvas({
     const displayCode = isPreviewingNewer && node.latestVersion ? node.latestVersion.code : node.page.code;
     const displaySrc = buildRenderUrl(displayPageId, isPreviewingNewer ? undefined : node.page.entryFile);
     const hasHistory = node.versionChain.length > 1;
+    const pagePins = annotations.filter(
+      a =>
+        a.pageId === displayPageId &&
+        a.status !== 'dismissed' &&
+        a.xPct != null &&
+        a.yPct != null &&
+        (a.xPct > 0 || a.yPct > 0)
+    );
+
+    const handlePhonePinClick = (e: MouseEvent<HTMLDivElement>) => {
+      if (!pinMode || !onCapturePin) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const xPct = Math.min(98, Math.max(2, ((e.clientX - rect.left) / rect.width) * 100));
+      const yPct = Math.min(98, Math.max(2, ((e.clientY - rect.top) / rect.height) * 100));
+      onCapturePin({
+        xPct,
+        yPct,
+        pageId: displayPageId,
+        pageCode: displayCode,
+        pageTitle: node.page.title,
+        entryFile: isPreviewingNewer ? undefined : node.page.entryFile,
+      });
+    };
 
     const bezelClass = isPreviewingNewer
       ? 'border-[4px] border-sky-500 shadow-[0_8px_22px_rgba(14,165,233,0.18)]'
@@ -182,13 +232,26 @@ export function FlowStoryboardCanvas({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onOpenSingle(node.pageId)}
-            className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-700 hover:bg-amber-50"
-          >
-            单屏
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {pagePins.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onOpenAnnotations?.()}
+                className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200 hover:bg-rose-100"
+                title={`该页有 ${pagePins.length} 条打点评论，点击查看`}
+              >
+                <MessageSquare className="h-2.5 w-2.5" />
+                <span>{pagePins.length}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenSingle(node.pageId)}
+              className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-700 hover:bg-amber-50"
+            >
+              单屏
+            </button>
+          </div>
         </div>
 
         {/* Phone Frame */}
@@ -207,14 +270,14 @@ export function FlowStoryboardCanvas({
           )}
 
           <div
-            className="relative overflow-hidden bg-white"
+            className={`relative overflow-hidden bg-white ${pinMode ? 'ring-2 ring-inset ring-amber-400/80' : ''}`}
             style={{ width: frameW, height: frameH }}
           >
             <IsolatedPrototypeFrame
               key={displaySrc}
               src={displaySrc}
               title={`${node.page.code} ${node.page.title}`}
-              className="pointer-events-auto border-0 bg-white"
+              className={`border-0 bg-white ${pinMode ? 'pointer-events-none' : 'pointer-events-auto'}`}
               style={{
                 width: NATIVE_W,
                 height: NATIVE_H,
@@ -222,6 +285,36 @@ export function FlowStoryboardCanvas({
                 transformOrigin: 'top left',
               }}
             />
+
+            {/* Existing pins on this real page (synced 1:1 with single-screen view) */}
+            {pagePins.map((pin, pIdx) => (
+              <button
+                key={pin.id}
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  onOpenAnnotations?.();
+                }}
+                title={`${pin.authorName}: ${pin.content}`}
+                style={{ left: `${pin.xPct}%`, top: `${pin.yPct}%` }}
+                className={`absolute z-10 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[9.5px] font-bold text-white shadow-md transition hover:scale-110 ${
+                  pin.status === 'resolved' ? 'bg-emerald-500' : 'bg-rose-500'
+                }`}
+              >
+                {pIdx + 1}
+              </button>
+            ))}
+
+            {/* Strict in-screen pin capture overlay: pins can ONLY land on real phone screens */}
+            {pinMode && (
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={handlePhonePinClick}
+                title={`点击在 ${displayCode} ${node.page.title} 上打点`}
+                className="absolute inset-0 z-20 cursor-crosshair bg-amber-400/[0.06] transition hover:bg-amber-400/[0.14]"
+              />
+            )}
           </div>
         </div>
       </div>
@@ -240,154 +333,20 @@ export function FlowStoryboardCanvas({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f5f6f8]">
-      {/* Flow Selector Strip (when multiple flows exist) */}
-      {flows.length > 1 && (
-        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-slate-50/90 px-4 py-1.5">
-          {flows.map((f, i) => {
-            const active = f.id === activeFlow.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => {
-                  setSelectedFlowId(f.id);
-                  setCompareNode(null);
-                  setActiveBranchIdx({});
-                }}
-                className={`shrink-0 rounded-md px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
-                  active
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                {f.projectFlowCode ? `${f.projectFlowCode} · ` : `流程 ${i + 1} · `}
-                {f.title}
-                <span className={`ml-1 text-[10px] ${active ? 'text-slate-300' : 'text-slate-400'}`}>
-                  ({f.nodes.length})
-                </span>
-              </button>
-            );
-          })}
+      {/* Pin Mode Guidance Banner */}
+      {pinMode && (
+        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-[11.5px] font-semibold text-amber-900">
+          <Crosshair className="h-3.5 w-3.5 text-amber-600" />
+          <span>打点模式已开启：请直接点击任意一台手机屏幕内的目标位置落点（仅真实页面可打点，单屏查看时自动原位同步）</span>
         </div>
       )}
-
-      {/* Compact Flow Header Bar (no zoom controls per finalized v1.2.2 spec) */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white">
-            <Layers className="h-3.5 w-3.5" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              {activeFlow.projectFlowCode && (
-                <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                  {activeFlow.projectFlowCode}
-                </span>
-              )}
-              <h2 className="truncate text-[13.5px] font-bold text-slate-900">{activeFlow.title}</h2>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                {activeFlow.nodes.length} 主步骤 · {counts.total} 屏
-              </span>
-            </div>
-            {activeFlow.description && (
-              <p className="truncate text-[11px] text-slate-500">{activeFlow.description}</p>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Version Perspective Switch */}
-          {counts.updatable > 0 && (
-            <div className="flex items-center rounded-lg bg-sky-50 p-0.5 ring-1 ring-sky-200">
-              <button
-                type="button"
-                onClick={() => setViewLatestPreview(false)}
-                className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-all ${
-                  !viewLatestPreview ? 'bg-white text-slate-900 shadow-xs' : 'text-sky-700 hover:text-sky-900'
-                }`}
-              >
-                本需求版 ({activeFlow.requirementCode})
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewLatestPreview(true)}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-all ${
-                  viewLatestPreview ? 'bg-sky-600 text-white shadow-xs' : 'text-sky-700 hover:text-sky-900'
-                }`}
-              >
-                <ArrowUpRight className="h-3 w-3" />
-                <span>预览最新演进 ({counts.updatable})</span>
-              </button>
-            </div>
-          )}
-
-          {/* Role Filter Pills */}
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setRoleFilter('all')}
-              className={`rounded-md px-2 py-1 font-semibold ${
-                roleFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              全部 {counts.total}
-            </button>
-            <button
-              type="button"
-              onClick={() => setRoleFilter('new')}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-semibold ${
-                roleFilter === 'new' ? 'bg-white text-emerald-700 shadow-xs' : 'text-emerald-700/80 hover:text-emerald-800'
-              }`}
-            >
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              新增 {counts.new}
-            </button>
-            <button
-              type="button"
-              onClick={() => setRoleFilter('modified')}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-semibold ${
-                roleFilter === 'modified' ? 'bg-white text-amber-700 shadow-xs' : 'text-amber-700/80 hover:text-amber-800'
-              }`}
-            >
-              <span className="h-2 w-2 rounded-full bg-amber-500" />
-              改版 {counts.modified}
-            </button>
-            <button
-              type="button"
-              onClick={() => setRoleFilter('reused')}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-semibold ${
-                roleFilter === 'reused' ? 'bg-white text-slate-700 shadow-xs' : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              <span className="h-2 w-2 rounded-full bg-slate-400" />
-              复用 {counts.reused}
-            </button>
-          </div>
-
-          {/* Toggle Branches */}
-          {activeFlow.nodes.some(n => n.branches.length > 0) && (
-            <button
-              type="button"
-              onClick={() => setShowBranches(v => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
-                showBranches
-                  ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <GitBranch className="h-3 w-3" />
-              <span>{showBranches ? '隐藏分支' : '展开分支'}</span>
-            </button>
-          )}
-        </div>
-      </div>
 
       {/* Horizontal Column-Anchored Storyboard */}
       <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
         <div className="inline-flex items-start gap-0 pb-8">
           {activeFlow.nodes.map((node, idx) => {
             const branches = node.branches;
-            const hasBranches = showBranches && branches.length > 0;
+            const hasBranches = branches.length > 0;
             const currentBranchIdx = Math.min(
               activeBranchIdx[node.id] ?? 0,
               Math.max(0, branches.length - 1)

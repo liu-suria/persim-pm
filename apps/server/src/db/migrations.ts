@@ -1743,6 +1743,14 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         PRIMARY KEY(project_id,request_id)
       )`);
     }
+  },
+  {
+    version: '202612_v1_2_5_flow_review_status',
+    apply(db) {
+      if (!hasColumn(db, 'requirement_flows', 'review_status')) {
+        db.exec("ALTER TABLE requirement_flows ADD COLUMN review_status TEXT NOT NULL DEFAULT 'ready'");
+      }
+    }
   }
 ];
 

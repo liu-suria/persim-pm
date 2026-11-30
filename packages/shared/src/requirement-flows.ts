@@ -55,6 +55,7 @@ export interface ProjectFlowView {
   code: string;
   title: string;
   description: string;
+  reviewStatus?: string;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
@@ -73,6 +74,7 @@ export interface RequirementFlowView {
   endpointName: string;
   title: string;
   description: string;
+  reviewStatus?: string;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;

@@ -175,6 +175,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
               endpoints={endpoints}
               versions={versions}
               pages={scopedPages.filter((pg) => pg.requirementId === activeRequirement.id)}
+              requirementFlows={reviewData?.requirementFlows ?? []}
               milestones={milestones}
               contracts={contracts}
               canViewPrd={canViewPrd}
@@ -212,6 +213,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
             pageLinks={reviewData?.pageLinks ?? []}
             flowRules={reviewData?.flowRules ?? []}
             requirementFlows={reviewData?.requirementFlows ?? []}
+            preferredFlowId={selection.type === 'page' ? selection.flowId : undefined}
             onFlowRulesChanged={nextRules => void refreshReviewFlowRules(m, nextRules)}
             pageNotifications={reviewData?.pageNotifications}
             onPageNotificationsChanged={(pid, next) =>
@@ -245,6 +247,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
               showToast('页面交互与文案说明已保存生效');
             }}
             annotations={pageAnnotations}
+            allAnnotations={m.annotations}
             pinMode={pinMode}
             canViewPrd={canViewPrd}
             canDownloadPrd={canDownloadPrd}

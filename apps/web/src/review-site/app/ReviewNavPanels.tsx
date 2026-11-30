@@ -56,6 +56,7 @@ export function ReviewNavPanels({ m, onMemberLogin }: { m: ReviewSiteModel; onMe
               requirements={scopedRequirements}
               pages={scopedPages}
               requirementPageRefs={reviewData?.requirementPageRefs ?? []}
+              requirementFlows={reviewData?.requirementFlows ?? []}
               selection={selection}
               deepLinkNonce={deepLinkNonce}
               filters={filters}
@@ -84,6 +85,7 @@ export function ReviewNavPanels({ m, onMemberLogin }: { m: ReviewSiteModel; onMe
                   requirements={scopedRequirements}
                   pages={scopedPages}
                   requirementPageRefs={reviewData?.requirementPageRefs ?? []}
+                  requirementFlows={reviewData?.requirementFlows ?? []}
                   selection={selection}
                   deepLinkNonce={deepLinkNonce}
                   filters={filters}

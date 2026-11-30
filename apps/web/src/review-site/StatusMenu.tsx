@@ -66,7 +66,8 @@ export function StatusMenu({ menu, allowedStatuses, onClose, onSelectStatus }: S
   if (!menu) return null;
 
   const isVersion = menu.kind === 'version';
-  const currentKey = normalizeStatusKey(menu.kind, menu.currentStatus);
+  const statusKind = menu.kind === 'flow' ? 'page' : menu.kind;
+  const currentKey = normalizeStatusKey(statusKind, menu.currentStatus);
   const allOptions = isVersion
     ? versionStatuses
     : menu.kind === 'requirement'
@@ -81,7 +82,9 @@ export function StatusMenu({ menu, allowedStatuses, onClose, onSelectStatus }: S
     ? '修改版本状态'
     : menu.kind === 'requirement'
       ? '修改需求状态'
-      : '修改页面状态';
+      : menu.kind === 'flow'
+        ? '修改主流程状态'
+        : '修改页面状态';
 
   return (
     <div

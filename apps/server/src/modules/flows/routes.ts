@@ -167,6 +167,15 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
         .run(code, title, description, endpointId, sortOrder, ts, existing.id, existing.updated_at);
       if (!write.changes) throw Object.assign(new Error('蓝图已更新，请重新读取'), { statusCode: 409 });
 
+      // Keep all bound requirement flows' title/description in sync with the project flow blueprint
+      app.db
+        .prepare(
+          `UPDATE requirement_flows
+           SET title = ?, description = ?, updated_at = ?
+           WHERE project_flow_id = ?`
+        )
+        .run(title, description, ts, existing.id);
+
       logAudit(app.db, {
         projectId: project.id,
         actor: workbenchActor(request),

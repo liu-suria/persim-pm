@@ -235,7 +235,7 @@ export interface ReviewUpdateRecord {
 
 export interface ReviewStatusHistoryItem {
   id: string;
-  kind: 'requirement' | 'page' | 'version';
+  kind: 'requirement' | 'page' | 'version' | 'flow';
   entityId: string;
   entityCode?: string;
   entityTitle?: string;
@@ -430,11 +430,14 @@ export type MainSelection =
   | { type: 'home' }
   | { type: 'version'; versionId: string }
   | { type: 'requirement'; id: string; tab?: RequirementTab }
-  | { type: 'page'; id: string };
+  | { type: 'page'; id: string; flowId?: string };
 
 export interface PendingPin {
   xPct: number;
   yPct: number;
+  pageId?: string;
+  pageCode?: string;
+  pageTitle?: string;
   entryCode?: string;
   entryFile?: string;
   entryTitle?: string;
@@ -443,7 +446,7 @@ export interface PendingPin {
 export interface StatusContextMenuState {
   x: number;
   y: number;
-  kind: 'version' | 'requirement' | 'page';
+  kind: 'version' | 'requirement' | 'page' | 'flow';
   id: string;
   title: string;
   code?: string;

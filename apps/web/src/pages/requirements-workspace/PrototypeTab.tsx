@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -26,6 +27,7 @@ import { RequirementPageRefsBar } from './RequirementPageRefsBar';
 import { ReadFailure } from './WorkspaceAlerts';
 import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
+import { PageSpecEditorDrawer, type PageSpecTarget } from '../../components/PageSpecEditorDrawer';
 import { api } from '../../lib/api';
 
 /**
@@ -65,6 +67,7 @@ export function PrototypeTab({ ws }: { ws: RequirementsWorkspace }) {
   } = ws;
 
   const [expandedPageId, setExpandedPageId] = useState<string | null>(null);
+  const [specDrawerPage, setSpecDrawerPage] = useState<PageSpecTarget | null>(null);
 
   useEffect(() => {
     setExpandedPageId(null);
@@ -308,6 +311,26 @@ export function PrototypeTab({ ws }: { ws: RequirementsWorkspace }) {
                     </a>
 
                     <Button
+                      variant="secondary"
+                      onClick={() =>
+                        setSpecDrawerPage({
+                          id: p.id,
+                          code: p.code,
+                          title: p.title,
+                          endpointId: p.endpointId,
+                          changeRole: p.changeRole,
+                          changeNote: p.changeNote,
+                          changeItems: p.changeItems,
+                          specMd: p.specMd,
+                        })
+                      }
+                      title="编辑本页改版要点、校验提示文案、交互逻辑与关联通知"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>规格文案</span>
+                    </Button>
+
+                    <Button
                       variant={isExpanded ? 'soft' : 'secondary'}
                       onClick={() => {
                         if (isExpanded) {
@@ -477,6 +500,20 @@ export function PrototypeTab({ ws }: { ws: RequirementsWorkspace }) {
           })}
         </div>
       )}
+
+      <PageSpecEditorDrawer
+        open={Boolean(specDrawerPage)}
+        projectId={project.id}
+        page={specDrawerPage}
+        allPages={pages}
+        enableAiPolish
+        onClose={() => setSpecDrawerPage(null)}
+        onSaved={({ pageId, specMd, changeItems }) => {
+          ws.setPages(prev =>
+            prev.map(item => (item.id === pageId ? { ...item, specMd, changeItems } : item))
+          );
+        }}
+      />
     </div>
   );
 }

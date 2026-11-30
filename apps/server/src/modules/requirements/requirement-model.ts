@@ -58,6 +58,7 @@ export interface PageRow {
   legacy_code?: string;
   change_role?: PageChangeRole;
   change_note?: string;
+  change_items_json?: string;
   spec_md?: string;
   confirmed_version: number;
   confirmed_at: string | null;
@@ -137,9 +138,24 @@ export function mapPageRow(
   legacyCode: string;
   changeRole: PageChangeRole;
   changeNote: string;
+  changeItems?: Array<{ tag: string; text: string }>;
   specMd: string;
   entries?: Array<{ code: string; title: string; file: string }>;
 } {
+  let changeItems: Array<{ tag: string; text: string }> = [];
+  if (typeof row.change_items_json === 'string' && row.change_items_json.trim()) {
+    try {
+      const parsed = JSON.parse(row.change_items_json);
+      if (Array.isArray(parsed)) {
+        changeItems = parsed
+          .filter((x): x is { tag?: string; text?: string } => Boolean(x && typeof x === 'object'))
+          .map(x => ({ tag: String(x.tag ?? '变更').trim() || '变更', text: String(x.text ?? '').trim() }))
+          .filter(x => x.text.length > 0);
+      }
+    } catch {
+      changeItems = [];
+    }
+  }
   return {
     id: row.id,
     projectId: row.project_id,
@@ -153,6 +169,7 @@ export function mapPageRow(
       ? row.change_role.trim()
       : 'new') as PageChangeRole,
     changeNote: String(row.change_note ?? ''),
+    changeItems,
     specMd: String(row.spec_md ?? ''),
     title: row.title,
     entryFile: row.entry_file,
@@ -189,7 +206,7 @@ export const PAGE_SELECT = `
   SELECT
     pg.id, pg.project_id, pg.requirement_id, pg.endpoint_id, pg.code, pg.title,
     pg.entry_file, pg.sort_order, pg.is_reusable, pg.menu_path, pg.canonical_key, pg.source_page_id,
-    pg.base_code, pg.version_num, pg.legacy_code, pg.change_role, pg.change_note, pg.spec_md,
+    pg.base_code, pg.version_num, pg.legacy_code, pg.change_role, pg.change_note, pg.change_items_json, pg.spec_md,
     pg.confirmed_version, pg.confirmed_at, pg.updated_at, pg.ui_library_version,
     (SELECT COUNT(*) FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = pg.id AND d.slot = 'current') AS has_current_draft,
     (SELECT COUNT(*) FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = pg.id AND d.slot = 'previous') AS has_previous_draft

@@ -11,6 +11,7 @@ import type {
   ReviewMilestone,
   ReviewPage,
   ReviewRequirement,
+  ReviewRequirementFlow,
   ReviewVersion,
   StatusContextMenuState,
 } from '../types';
@@ -22,6 +23,7 @@ export interface RequirementOverviewViewProps {
   endpoints: ReviewEndpoint[];
   versions?: ReviewVersion[];
   pages: ReviewPage[];
+  requirementFlows?: ReviewRequirementFlow[];
   milestones: ReviewMilestone[];
   contracts: ReviewContract[];
   canViewPrd: boolean;
@@ -56,6 +58,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
   endpoints,
   versions = [],
   pages,
+  requirementFlows = [],
   milestones,
   contracts,
   canViewPrd,
@@ -250,6 +253,11 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
   const reqPages = useMemo(
     () => pages.filter(p => p.requirementId === requirement.id),
     [pages, requirement.id]
+  );
+
+  const reqFlows = useMemo(
+    () => requirementFlows.filter(f => f.requirementId === requirement.id),
+    [requirementFlows, requirement.id]
   );
 
   // Group pages by endpoint
@@ -448,6 +456,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
     handleRevokeMyDevToken,
     endpointById,
     reqPages,
+    reqFlows,
     pagesByEndpoint,
     boundVersions,
     reqMilestones,
