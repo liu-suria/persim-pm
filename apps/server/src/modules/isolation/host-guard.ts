@@ -1,3 +1,4 @@
+import { getRawSystemSetting } from '../../utils/system-settings.js';
 import { DEFAULT_SITE_SETTINGS } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -32,9 +33,8 @@ export function normalizeHostname(raw: string | string[] | undefined | null): st
 
 
 function configuredWorkbenchUrl(db: DatabaseSync) {
-  return db.prepare(`SELECT value FROM system_settings
-    WHERE key IN ('workbenchUrl','workbench_url') AND trim(value) != ''
-    ORDER BY (key='workbenchUrl') DESC LIMIT 1`).get()?.value || process.env.SURIA_V2_PUBLIC_URL?.trim();
+  return getRawSystemSetting(db, 'workbenchUrl')?.trim() ||
+    getRawSystemSetting(db, 'workbench_url')?.trim() || process.env.SURIA_V2_PUBLIC_URL?.trim();
 }
 
 export function workbenchOrigin(db: DatabaseSync, request: FastifyRequest): string {

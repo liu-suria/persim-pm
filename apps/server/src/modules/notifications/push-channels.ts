@@ -1,3 +1,4 @@
+import { getJsonSystemSetting, setJsonSystemSetting, listSystemSettingsByPrefix } from '../../utils/system-settings.js';
 import { outbound, outboundTarget } from '../../utils/outbound.js';
 import { memberNotificationFilter, type NotificationAudience } from './visibility.js';
 import { createHmac } from 'node:crypto';
@@ -105,15 +106,7 @@ function readPersonalPushConfig(
   // Store project-member push configs under project_specs (kind='member_push_channel', key=ownerKey)
   // Store global workbench user push configs under system_settings (key='push_channel:<ownerKey>')
   if (!projectId) {
-    const row = db
-      .prepare('SELECT value FROM system_settings WHERE key = ?')
-      .get(`push_channel:${ownerKey}`) as { value: string } | undefined;
-    if (!row?.value) return normalizePushConfig(null);
-    try {
-      return normalizePushConfig(JSON.parse(row.value));
-    } catch {
-      return normalizePushConfig(null);
-    }
+    return normalizePushConfig(getJsonSystemSetting(db, `push_channel:${ownerKey}`, null));
   }
 
   const row = db
@@ -170,11 +163,7 @@ export function savePersonalPushConfig(
   if (normalized.secret === '****') normalized.secret = previous.secret;
 
   if (!projectId) {
-    db.prepare(
-      `INSERT INTO system_settings (key, value, updated_at)
-       VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-    ).run(`push_channel:${ownerKey}`, JSON.stringify(normalized), ts);
+    setJsonSystemSetting(db, `push_channel:${ownerKey}`, normalized, ts);
     return publicSettings(normalized);
   }
 
@@ -375,9 +364,7 @@ export function triggerExternalPushesAsync(
     }
 
     // 2. Workbench admin/user personal push channels (stored in system_settings)
-    const wbRows = db
-      .prepare("SELECT key, value FROM system_settings WHERE key GLOB 'push_channel:user:*'")
-      .all() as Array<{ key: string; value: string }>;
+    const wbRows = listSystemSettingsByPrefix(db, 'push_channel:user:');
     for (const r of wbRows) {
       if (!authorizedWorkbenchOwner(r.key.slice('push_channel:'.length))) continue;
       try {

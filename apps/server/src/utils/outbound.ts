@@ -1,3 +1,4 @@
+import { getRawSystemSetting } from './system-settings.js';
 import { lookup } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
@@ -88,13 +89,9 @@ export function sanitizeProxyUrlForAudit(raw: string): { origin: string; hasAuth
 }
 
 export function readSystemProxyConfig(db: DatabaseSync): { proxyUrl: string; proxyForGithub: boolean } {
-  const rows = db
-    .prepare("SELECT key, value FROM system_settings WHERE key IN ('proxyUrl', 'proxyForGithub')")
-    .all() as Array<{ key: string; value: string }>;
-  const map = new Map(rows.map((r) => [r.key, r.value]));
-  const rawStored = (map.get('proxyUrl') ?? '').trim();
+  const rawStored = (getRawSystemSetting(db, 'proxyUrl') ?? '').trim();
   const proxyUrl = safeDecryptSecretValue(rawStored).trim();
-  const rawGithub = (map.get('proxyForGithub') ?? '').trim().toLowerCase();
+  const rawGithub = (getRawSystemSetting(db, 'proxyForGithub') ?? '').trim().toLowerCase();
   const proxyForGithub = rawGithub === 'true' || rawGithub === '1';
   return { proxyUrl, proxyForGithub };
 }

@@ -1,3 +1,4 @@
+import { readAllSystemSettings } from '../../utils/system-settings.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import { DEFAULT_SITE_SETTINGS, type PublicSiteSettings } from '@persim/shared';
@@ -7,22 +8,11 @@ export function stripTrailingSlash(url: string): string {
   return url.replace(/\/+$/, '');
 }
 
-function readSettingsMap(db: DatabaseSync): Map<string, string> {
-  const rows = db
-    .prepare('SELECT key, value FROM system_settings')
-    .all() as Array<{ key: string; value: string }>;
-  const map = new Map<string, string>();
-  for (const row of rows) {
-    map.set(row.key, row.value);
-  }
-  return map;
-}
-
 export function resolveSystemSettings(
   db: DatabaseSync,
   request: FastifyRequest
 ): PublicSiteSettings {
-  const map = readSettingsMap(db);
+  const map = readAllSystemSettings(db);
 
   let workbenchUrl = (map.get('workbenchUrl') ?? map.get('workbench_url') ?? '').trim();
   if (!workbenchUrl) {

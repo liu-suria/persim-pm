@@ -1,8 +1,8 @@
+import { getRawSystemSetting, setRawSystemSetting, getJsonSystemSetting, setJsonSystemSetting } from '../../utils/system-settings.js';
 import { createHash, createHmac } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { outbound } from '../../utils/outbound.js';
 import { decryptSecretValue, encryptSecretValue, isEncryptedSecret, safeDecryptSecretValue } from '../../utils/secret-box.js';
-import { nowIso } from '../../utils/ids.js';
 
 export type OffsiteBackupProvider = 's3' | 'webdav';
 
@@ -51,11 +51,8 @@ export function defaultOffsiteBackupConfig(): OffsiteBackupConfig {
 export function tryReadOffsiteBackupConfig(
   db: DatabaseSync
 ): { ok: true; config: OffsiteBackupConfig } | { ok: false; decryptFailed: boolean; config: OffsiteBackupConfig } {
-  const row = db
-    .prepare('SELECT value FROM system_settings WHERE key = ?')
-    .get(CONFIG_KEY) as { value: string } | undefined;
-  if (!row?.value) return { ok: true, config: defaultOffsiteBackupConfig() };
-  let raw = row.value;
+  let raw = getRawSystemSetting(db, CONFIG_KEY);
+  if (!raw) return { ok: true, config: defaultOffsiteBackupConfig() };
   if (isEncryptedSecret(raw)) {
     try {
       raw = decryptSecretValue(raw);
@@ -97,33 +94,15 @@ export function maskOffsiteBackupConfig(cfg: OffsiteBackupConfig): OffsiteBackup
 
 export function saveOffsiteBackupConfig(db: DatabaseSync, cfg: OffsiteBackupConfig): void {
   const payload = encryptSecretValue(JSON.stringify(cfg));
-  db.prepare(
-    `INSERT INTO system_settings (key, value, updated_at)
-     VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-  ).run(CONFIG_KEY, payload, nowIso());
+  setRawSystemSetting(db, CONFIG_KEY, payload);
 }
 
 export function readOffsiteBackupStatus(db: DatabaseSync): OffsiteBackupStatus {
-  const row = db
-    .prepare('SELECT value FROM system_settings WHERE key = ?')
-    .get(STATUS_KEY) as { value: string } | undefined;
-  if (!row?.value) {
-    return { lastRunAt: null, lastStatus: null, lastFilename: null, lastError: null };
-  }
-  try {
-    return JSON.parse(row.value) as OffsiteBackupStatus;
-  } catch {
-    return { lastRunAt: null, lastStatus: null, lastFilename: null, lastError: null };
-  }
+  return getJsonSystemSetting(db, STATUS_KEY, { lastRunAt: null, lastStatus: null, lastFilename: null, lastError: null });
 }
 
 export function saveOffsiteBackupStatus(db: DatabaseSync, status: OffsiteBackupStatus): void {
-  db.prepare(
-    `INSERT INTO system_settings (key, value, updated_at)
-     VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-  ).run(STATUS_KEY, JSON.stringify(status), nowIso());
+  setJsonSystemSetting(db, STATUS_KEY, status);
 }
 
 function sha256Hex(data: Buffer | string): string {
