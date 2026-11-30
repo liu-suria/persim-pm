@@ -322,6 +322,11 @@ export function RequirementFlowsTab({
               reload={load}
               onRefreshPages={onRefreshPages}
               onEditPageSpec={!readonly ? (pid) => void openPageSpec(pid) : undefined}
+              previewUrl={
+                active.nodes[0]?.pageId
+                  ? `/preview/${encodeURIComponent(project.slug)}?req=${encodeURIComponent(requirementId)}&page=${encodeURIComponent(active.nodes[0].pageId)}&flow=${encodeURIComponent(active.id)}`
+                  : undefined
+              }
             />
           )}
         </div>

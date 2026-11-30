@@ -18,6 +18,7 @@ import { activeProjectRiskFlags, projectRiskFlagMeta } from '../ai-governance/ri
 import { computeWorkOrderSiblingChecklist, formatSiblingChecklistMarkdown } from '../ai-governance/sibling-impact.js';
 import { loadWorkOrderRelatedAnnotations } from '../annotations/routes.js';
 import { getWorkOrderPageGraphContext } from '../page-graph/service.js';
+import { listProjectFlowBlueprints, listProjectFlows } from '../flows/service.js';
 import { loadProjectDictionaries } from '../project-config/dictionaries.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../templates/design-system.js';
 import { buildUiLibraryPromptBlock, formatPageLibraryUsage, pageLibraryUsage, projectUiLibraries, workOrderEndpointIds } from '../ui-library/agent-guide.js';
@@ -733,6 +734,54 @@ export function assembleWorkOrderBrief(
       }
       sections.push(untrustedMaterial(graphLines.join('\n')));
     }
+  }
+
+  // Inject Project Main Flow Blueprints & Requirement Flow Storyboards for mobile/multi-screen alignment
+  try {
+    const pid = project?.id ?? wo.project_id;
+    const blueprints = listProjectFlowBlueprints(db, pid, {
+      allowedRequirementIds: options?.access?.allowedRequirementIds
+    });
+    const reqFlows = reqRow
+      ? listProjectFlows(db, pid, {
+          requirementId: reqRow.id,
+          allowedRequirementIds: options?.access?.allowedRequirementIds
+        })
+      : [];
+    if (blueprints.length > 0 || reqFlows.length > 0) {
+      const flowLines = [
+        '## Project Main Flows & Flow Storyboard Context（移动端主流程与画板编排上下文）',
+        '- **架构原则**：移动端（小程序/App/H5）对外以「主流程画板」串联展示，对内保持每屏为独立原子页面；交付或改版移动端页面后，必须调用 `list_requirement_flows` / `save_requirement_flow` 将页面挂入对应主流程并标注 `new / modified / reused`（不再依赖旧版 `page_flow_rules`）。'
+      ];
+      if (blueprints.length > 0) {
+        flowLines.push('### 项目主流程库（`project_flows`）');
+        for (const bp of blueprints.slice(0, 30)) {
+          flowLines.push(
+            `- \`${bp.code}\` **${bp.title}**${bp.endpointName ? ` [${bp.endpointName}]` : ''}${bp.description ? `：${bp.description.slice(0, 80)}` : ''}`
+          );
+        }
+      }
+      if (reqFlows.length > 0) {
+        flowLines.push(`### 当前需求已绑定流程画板（\`${reqRow?.code ?? ''}\`）`);
+        for (const fl of reqFlows) {
+          const steps = fl.nodes
+            .map((n, i) => {
+              const br =
+                n.branches.length > 0
+                  ? `（分支：${n.branches.map(b => `${b.triggerLabel || '分支'}→${b.page.code}`).join(' / ')}）`
+                  : '';
+              return `${i + 1}.${n.page.code} ${n.page.title}[${n.nodeRole}]${br}`;
+            })
+            .join(' → ');
+          flowLines.push(
+            `- \`${fl.projectFlowCode || fl.id}\` **${fl.title}**${fl.endpointName ? ` [${fl.endpointName}]` : ''}：${steps || '暂无步骤'}`
+          );
+        }
+      }
+      sections.push(untrustedMaterial(flowLines.join('\n')));
+    }
+  } catch {
+    // non-fatal
   }
 
   sections.push({ slot: 'rules' });

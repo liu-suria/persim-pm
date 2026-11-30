@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, BookOpen, GitBranch, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, ExternalLink, GitBranch, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
 import { ApiError } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
@@ -56,6 +56,7 @@ export function RequirementFlowEditor({
   notify,
   onRefreshPages,
   onEditPageSpec,
+  previewUrl,
   onDirty,
 }: {
   flow: ReviewRequirementFlow;
@@ -67,6 +68,7 @@ export function RequirementFlowEditor({
   notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
   onRefreshPages?: () => void;
   onEditPageSpec?: (pageId: string) => void;
+  previewUrl?: string;
   onDirty: (dirty: boolean) => void;
 }) {
   const draft = useFlowDraft(flow.id, flow.updatedAt, {
@@ -220,6 +222,18 @@ export function RequirementFlowEditor({
           >
             保存编排
           </Button>
+          {previewUrl && (
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:border-brand/50 hover:bg-brand-soft/40 hover:text-brand-ink"
+              title="在新标签页直接打开评审站的本条流程画板"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>评审站预览</span>
+            </a>
+          )}
         </div>
         {/* Main Nodes List */}
         <div className="space-y-2.5">

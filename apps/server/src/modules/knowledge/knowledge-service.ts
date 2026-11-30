@@ -367,8 +367,9 @@ description: 柿柿 AI 产品工作台（Suria PM v${workbenchVersion}）Product
 
 2. **② 制作完善（原型、页面旁注 \`specMd\` 与按需 PRD 交付）**
    - 先用 \`get_working_draft\` 读取当前稿，带回 revision 作为 expectedRevision 并绑定 workOrderId；409 时重读合并。使用 \`create_or_update_requirement\`（按体量设置 \`docMode: "prd" | "quick_spec"\`）与 \`save_prd_draft\` 维护需求说明。
-   - 使用 \`create_or_update_page\` / \`save_page_draft\` 交付可交互 HTML 原型、页内多态 \`entries\` 与结构化 \`specMd\` 旁注。
-   - **业务菜单路径（\`menuPath\`）**：每个页面设置 \`menuPath\`，优先复用 \`pageGraphContext.menuPathsByEndpoint\` 中已有目录（如 \`服务商品/品牌管理\`）。
+   - 使用 \`create_or_update_page\` / \`save_page_draft\` 交付可交互 HTML 原型、页内多态 \`entries\` 与结构化 \`specMd\` 旁注。\`specMd\` 统一按两节编写：\`## 校验与文案\`（每条 \`- **触发场景**：提示文案\`，供评审站一键复制）与 \`## 交互逻辑与页面说明\`（字段规则、显隐条件、异常态，禁止写「上下游跳转见左右流转卡片」等旧话术）。
+   - **移动端主流程画板（\`list_requirement_flows\` / \`save_requirement_flow\`）**：小程序/App/H5 端对外以主流程串联展示、对内保持每屏独立原子页面；交付或改版移动端页面后，先调 \`list_requirement_flows\` 查看已有主流程，再调 \`save_requirement_flow\` 编排主步骤、分支与 \`new / modified / reused\` 角色。
+   - **业务菜单路径（\`menuPath\`）**：每个页面设置 \`menuPath\`，优先复用 \`pageGraphContext.menuPathsByEndpoint\` 中产品端预设标准目录（PC 端按 \`一级菜单 / 二级菜单\`，移动端按 \`底部 Tab / 业务模块\` 两级归属）。
    - **跨需求迭代写时复制（Copy-on-Update）**：迭代已有页面时严禁覆盖旧需求页面，在当前需求下新建页面并传入 \`sourcePageId\` 与共享 \`canonicalKey\` 记录来源与页面族。需要继承资源包及自动分配改版编号时，在工作台使用「基于已有页面改版（复制）」。
    - **可复用共享页面（\`isReusable\` / \`link_requirement_context_pages\`）**：公共页直接复用跳转或挂载为上下文引用，严禁重复新建。
    - **Auto-Lint 实时检查**：每次保存均须确保 \`lint.passed === true\`；修复 4D 画布批注后逐条调用 \`resolve_work_order_annotation\` 核销。
@@ -385,7 +386,7 @@ description: 柿柿 AI 产品工作台（Suria PM v${workbenchVersion}）Product
 
 ### 3.3 项目整理泳道（project_tidy）
 依次完成 tidy_audit、tidy_calibrate、tidy_report。先核对现状，在确认范围内整理，最后提交报告。
-使用 list_page_flow_rules 查看同端规则，upsert_page_flow_rules 默认追加。已发布界面库优先于通用控件，使用 get_ui_library 获取场景与组件。当前凭据可调用的完整工具和参数以 tools/list 为准。
+移动端主流程使用 list_requirement_flows / save_requirement_flow 维护（旧版 list_page_flow_rules / upsert_page_flow_rules 仅用于历史兼容）。已发布界面库优先于通用控件，使用 get_ui_library 获取场景与组件。当前凭据可调用的完整工具和参数以 tools/list 为准。
 
 正式发布只冻结已定稿的 PRD 和同一次定稿的页面入口、分屏、依赖。请在发布预检中核对未定稿清单；负责人确认排除后，草稿继续保留在工作台。
 

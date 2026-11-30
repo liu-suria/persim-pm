@@ -131,7 +131,7 @@ export const RequirementPageRefsBar: React.FC<{
           <span className="text-[11px] text-stone-400">加载中…</span>
         ) : refs.length === 0 ? (
           <span className="text-[11px] text-stone-400">
-            未引用存量入口页（可在移动端流程泳道中串联首页/登录/收银台等旧页）
+            未引用存量入口页（可在移动端流程画板中串联首页/登录/收银台等旧页）
           </span>
         ) : (
           refs.map(r => (
@@ -185,7 +185,7 @@ export const RequirementPageRefsBar: React.FC<{
             </div>
             <div className="p-4 space-y-3">
               <p className="text-xs text-stone-500">
-                引用已有页面不会复制原型文件。在评审站的「流程泳道」和需求侧边栏中，该页会以虚线灰框标注为<strong>「无需开发 · 仅串联」</strong>，研发可一键过滤。
+                引用已有页面不会复制原型文件。在评审站的「流程画板」和需求侧边栏中，该页会以虚线灰框标注为<strong>「无需开发 · 仅串联」</strong>，研发可一键过滤。
               </p>
               <input
                 type="text"

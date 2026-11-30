@@ -570,8 +570,27 @@ export function getWorkOrderPageGraphContext(
     .all(projectId) as unknown as PageDbRow[]).filter(p => !allowed || allowed.has(p.requirement_id));
   const pageMap = new Map(allPages.map(p => [p.id, p]));
 
-  // Distinct menu_path grouped by endpoint name
+  // Distinct menu_path grouped by endpoint name (preset endpoint menu_paths_json + existing pages)
   const pathSetsByEndpoint = new Map<string, Set<string>>();
+  const presetEndpointRows = db
+    .prepare('SELECT id, name, menu_paths_json FROM endpoints WHERE project_id = ?')
+    .all(projectId) as Array<{ id: string; name: string; menu_paths_json?: string }>;
+  for (const ep of presetEndpointRows) {
+    if (typeof ep.menu_paths_json !== 'string' || !ep.menu_paths_json.trim()) continue;
+    try {
+      const parsed = JSON.parse(ep.menu_paths_json);
+      if (Array.isArray(parsed)) {
+        const set = pathSetsByEndpoint.get(ep.name) ?? new Set<string>();
+        for (const item of parsed) {
+          const clean = String(item ?? '').trim();
+          if (clean) set.add(clean);
+        }
+        if (set.size > 0) pathSetsByEndpoint.set(ep.name, set);
+      }
+    } catch {
+      // ignore
+    }
+  }
   for (const p of allPages) {
     const cleanPath = String(p.menu_path ?? '').trim();
     if (!cleanPath) continue;
