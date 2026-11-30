@@ -10,17 +10,22 @@ for (const root of roots) {
     sources.set(file, readFileSync(file, 'utf8'));
   }
 }
-const { files, edges, cycles, domainGraph, cyclicEdges, orphans, violations } = analyzeModules(sources);
-if (process.argv.includes('--graph')) {
-  console.log(JSON.stringify({ files, edges, cycles, orphans, domainGraph }, null, 2));
-} else if (process.argv.includes('--list-cycles')) {
-  console.log(cyclicEdges.join('\n'));
+if (process.argv.includes('--duplicates')) {
+  const { findDuplicateBodies } = await import('./duplicate-bodies.mjs');
+  console.log(JSON.stringify(findDuplicateBodies(sources), null, 2));
 } else {
-  for (const edge of cyclicEdges) violations.push('Cyclic dependency: ' + edge);
-  for (const file of orphans) violations.push('Unreachable production module: ' + file);
-  console.log(`${files.length} source modules, ${cycles.length} cyclic groups, ${cyclicEdges.length} cyclic edges, ${orphans.length} unreachable modules`);
-}
-if (violations.length) {
-  console.error(violations.join('\n'));
-  process.exitCode = 1;
+  const { files, edges, cycles, domainGraph, cyclicEdges, orphans, violations } = analyzeModules(sources);
+  if (process.argv.includes('--graph')) {
+    console.log(JSON.stringify({ files, edges, cycles, orphans, domainGraph }, null, 2));
+  } else if (process.argv.includes('--list-cycles')) {
+    console.log(cyclicEdges.join('\n'));
+  } else {
+    for (const edge of cyclicEdges) violations.push('Cyclic dependency: ' + edge);
+    for (const file of orphans) violations.push('Unreachable production module: ' + file);
+    console.log(`${files.length} source modules, ${cycles.length} cyclic groups, ${cyclicEdges.length} cyclic edges, ${orphans.length} unreachable modules`);
+  }
+  if (violations.length) {
+    console.error(violations.join('\n'));
+    process.exitCode = 1;
+  }
 }

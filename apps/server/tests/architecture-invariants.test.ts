@@ -1,5 +1,6 @@
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
+import { findDuplicateBodies } from '../../../tools/architecture/duplicate-bodies.mjs';
 import { analyzeModules } from '../../../tools/architecture/graph.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -221,4 +222,23 @@ test('imports and re-exports sharing a specifier retain distinct erased and emit
   assert.deepEqual(result.edges.map((e: {to:string;kind:string}) => [e.to,e.kind]).sort(), [
     ['annotation.ts','type'], ['dep.ts','runtime'], ['dep.ts','type'], ['empty.ts','type'], ['side.ts','runtime'],
   ]);
+});
+
+test('duplicate inventory reports matching blocks across distinct files and preserves literal differences', () => {
+  const body = `{
+    const visible = list.filter(item => item.visible);
+    const sorted = visible.sort((left, right) => left.title.localeCompare(right.title));
+    const titles = sorted.map(item => item.title);
+    return titles.join(' / ');
+  }`;
+  const sources = new Map([
+    ['orders.ts', 'function labels(list) ' + body],
+    ['pages.ts', '// review projection\nexport function format(list: Item[]) ' + body],
+    ['codes.ts', 'function labels(list) ' + body.replace(' / ', ', ')],
+  ]);
+  const report = findDuplicateBodies(sources);
+  assert.equal(report.files, 3);
+  assert.equal(report.functionBodies, 3);
+  assert.deepEqual(report.groups.map(group => group.map(({ file, line }) => [file, line])),
+    [[['orders.ts', 1], ['pages.ts', 2]]]);
 });
