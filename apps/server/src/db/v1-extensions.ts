@@ -133,6 +133,33 @@ const V1_EXTENSION_DDL = `
   CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_created
     ON ai_usage_logs(created_at DESC);
 
+  CREATE TABLE IF NOT EXISTS requirement_document_imports (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    actor_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    payload_hash TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    PRIMARY KEY (project_id, actor_id, request_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS requirement_qa_cases (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
+    category TEXT NOT NULL DEFAULT 'functional' CHECK (category IN ('functional', 'boundary', 'exception', 'permission')),
+    title TEXT NOT NULL,
+    precondition TEXT NOT NULL DEFAULT '',
+    steps TEXT NOT NULL DEFAULT '',
+    expected_result TEXT NOT NULL DEFAULT '',
+    priority TEXT NOT NULL DEFAULT 'p1' CHECK (priority IN ('p0', 'p1', 'p2')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'passed', 'failed', 'blocked')),
+    updated_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_req_qa_cases_req
+    ON requirement_qa_cases(requirement_id, created_at ASC);
+
   CREATE TABLE IF NOT EXISTS outbound_webhooks (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -147,6 +174,26 @@ const V1_EXTENSION_DDL = `
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS outbound_webhook_deliveries (
+    id TEXT PRIMARY KEY,
+    webhook_id TEXT NOT NULL REFERENCES outbound_webhooks(id) ON DELETE CASCADE,
+    event TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'delivered', 'failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 5,
+    next_retry_at TEXT,
+    last_status_code INTEGER,
+    last_error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    delivered_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_status_retry
+    ON outbound_webhook_deliveries(status, next_retry_at);
+  CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created
+    ON outbound_webhook_deliveries(created_at DESC);
 
   CREATE TABLE IF NOT EXISTS project_kpis (
     id TEXT PRIMARY KEY,
@@ -295,6 +342,9 @@ export function verifyPersimDatabaseBeforeWrite(dbPath: string): void {
  */
 export function ensurePersimV1Baseline(db: DatabaseSync): void {
   db.exec(V1_EXTENSION_DDL);
+  if (!hasColumn(db, 'outbound_webhook_deliveries', 'lease_token')) {
+    db.exec('ALTER TABLE outbound_webhook_deliveries ADD COLUMN lease_token TEXT');
+  }
   for (const table of ['knowledge_rules', 'work_orders']) {
     if (!hasColumn(db, table, 'task_stage')) db.exec(`ALTER TABLE ${table} ADD COLUMN task_stage TEXT`);
   }

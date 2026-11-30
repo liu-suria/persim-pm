@@ -27,7 +27,7 @@ const auditVerbs: Record<string, string> = {
   domain_unbound: '解绑评审站域名', rename: '修改编码', migrate: '迁移', adopt: '采纳', dismiss: '忽略',
 };
 
-export type AuditSearch = { projectId?: string; entityType?: string; entityId?: string };
+export type AuditSearch = { projectId?: string; entityType?: string; entityId?: string; actor?:string; action?:string; from?:string; to?:string };
 export function AuditsTab({object}: {
   object?: AuditSearch;
   onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -81,8 +81,10 @@ export function AuditsTab({object}: {
           <option value="">全部类型</option>{Object.entries(auditObjects).map(([key,name])=><option key={key} value={key}>{name} · {key}</option>)}</select></label>
         <label className="text-xs">对象 ID<input className="block rounded border p-2" value={input.entityId ?? ''} onChange={e=>setInput({...input,entityId:e.target.value})}/></label>
         <label className="text-xs">项目 ID<input className="block rounded border p-2" value={input.projectId ?? ''} onChange={e=>setInput({...input,projectId:e.target.value})}/></label>
+        {([['actor','操作人'],['action','操作编码'],['from','起始日期（UTC）'],['to','结束日期（UTC）']] as const).map(([key,label])=><label key={key} className="text-xs">{label}<input type={key==='from'||key==='to'?'date':'text'} className="block rounded border p-2" value={input[key]??''} onChange={e=>setInput({...input,[key]:e.target.value})}/></label>)}
         <Button type="submit">检索审计</Button>
       </form>}
+      <a className="inline-flex rounded border px-3 py-1 text-sm text-brand-ink" download href={'/api/audit-logs?'+new URLSearchParams({...search,format:'csv'})}>导出当前检索的 CSV</a>
       {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
       {loading && !logs.length ? (
         <div className="rounded-2xl border border-line bg-white p-10 text-center text-xs text-stone-400">

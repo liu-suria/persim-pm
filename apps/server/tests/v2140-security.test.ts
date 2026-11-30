@@ -68,6 +68,40 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it('clusters only visible annotations and converts them once on the formal review host', async () => {
+    const pm = await member('cluster-pm');
+    const customer = await member('cluster-customer','customer');
+    const annotations = base + '/annotations';
+    async function annotate(targetId: string, content: string, category='feedback') {
+      return (await ok('POST', annotations, {targetType:'requirement', targetId, content, category})).annotation.id;
+    }
+    const first = await annotate(visible,'Mandatory fix','bug');
+    const second = await annotate(visible,'Related context');
+    const denied = await annotate(hidden,'Private annotation');
+    const summary = '/annotations/summarize-and-cluster';
+    const convert = '/annotations/batch-to-work-order';
+    assert.equal((await review('POST',summary,customer,{})).statusCode,403);
+    assert.equal((await review('POST',convert,customer,{annotationIds:[first]})).statusCode,403);
+    const grouped = await review('POST',summary,pm,{});
+    assert.equal(grouped.statusCode,200,grouped.body);
+    assert.equal(grouped.json().totalAnnotations,2);
+    assert.ok(!grouped.body.includes('Private annotation'));
+    assert.equal((await review('POST',convert,pm,{annotationIds:[first,denied]})).statusCode,403);
+    assert.equal((await review('POST',convert,pm,{annotationIds:[first,'missing']})).statusCode,404);
+    const selection = {annotationIds:[first,second], priority:'p2'};
+    const created = await review('POST',convert,pm,selection);
+    assert.equal(created.statusCode,201,created.body);
+    const id = created.json().workOrderId;
+    assert.equal(created.json().linkedAnnotationCount,2);
+    const row = app.db.prepare('SELECT priority, created_by FROM work_orders WHERE id=?').get(id)!;
+    assert.equal(row.priority,'p0');
+    assert.equal(row.created_by,'cluster-pm');
+    const reused = await review('POST',convert,pm,selection);
+    assert.equal(reused.statusCode,200,reused.body);
+    assert.equal(reused.json().workOrderId,id);
+    assert.equal(reused.json().created,false);
+  });
+
   it('S1 isolates new uploads, legacy files and already captured snapshot entries', async () => {
     const cookie = await member();
     const result = await upload('notes.txt', 'text/plain');

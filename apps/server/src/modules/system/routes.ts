@@ -1,6 +1,7 @@
+import { setRawSystemSetting, deleteSystemSetting } from '../../utils/system-settings.js';
 import { resolveSystemSettings, stripTrailingSlash } from './site-settings.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
-import { AUTO_BACKUP_FILE_RE, privateFile, protectBackupDirectory } from '../../db/private-storage.js';
+import { privateFile, protectBackupDirectory } from '../../db/private-storage.js';
 import { encryptSecretValue, isMasterKeyConfigured } from '../../utils/secret-box.js';
 import {
   maskOffsiteBackupConfig,
@@ -20,18 +21,14 @@ import type { DbHealthResponse, DbMaintenanceResponse, SystemDiagnosticsResponse
 import { maskProxyUrl, outbound, readSystemProxyConfig, sanitizeProxyUrlForAudit, validateProxyUrl } from '../../utils/outbound.js';
 import { requestHost, requestOrigin } from '../../utils/request-origin.js';
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { getJournalMode, listTables, runTransaction } from '../../db/connection.js';
-import { initSchema } from '../../db/schema.js';
-import { runSchemaMigrations } from '../../db/migrations.js';
-import { ensurePersimV1Baseline, PERSIM_SCHEMA_VERSION } from '../../db/v1-extensions.js';
 import { dispatchOutboundWebhookEvent } from './webhooks-and-updates.js';
-import { interruptActiveJobsInTx } from '../jobs/service.js';
 import { formatBackupTimestamp, databaseBackupInfo, inspectSqliteHealth, isBackupDue, isOffsiteCopyDue, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
+import { registerRecoveryRoutes } from './recovery-routes.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
@@ -295,17 +292,11 @@ export async function registerSystemRoutes(
       };
       const ts = nowIso();
       runTransaction(app.db, () => {
-        const upsertStmt = app.db.prepare(
-          `INSERT INTO system_settings (key, value, updated_at)
-           VALUES (?, ?, ?)
-           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-        );
-        const deleteLegacyStmt = app.db.prepare('DELETE FROM system_settings WHERE key = ?');
         for (const [key, value] of updates) {
-          upsertStmt.run(key, value, ts);
+          setRawSystemSetting(app.db,key,value,ts);
           const legacyKey = legacySnakeKeyMap[key];
           if (legacyKey) {
-            deleteLegacyStmt.run(legacyKey);
+            deleteSystemSetting(app.db,legacyKey);
           }
         }
 
@@ -517,320 +508,7 @@ export async function registerSystemRoutes(
     }
   });
 
-  app.post<{ Body: { backupFilename?: string; sqliteBase64?: string } }>(
-    '/api/system/database-restore',
-    { bodyLimit: 64 * 1024 * 1024 },
-    async (request, reply) => {
-      const backupFilename = typeof request.body?.backupFilename === 'string' ? request.body.backupFilename.trim() : '';
-      const rawBase64 = typeof request.body?.sqliteBase64 === 'string' ? request.body.sqliteBase64.trim() : '';
-      if (!backupFilename && !rawBase64) {
-        return reply.code(400).send({ error: '请提供要恢复的本地快照文件名或上传 .sqlite 备份文件' });
-      }
-
-      const tmpDir = mkdtempSync(join(tmpdir(), 'persim-restore-'));
-      const stagedPath = join(tmpDir, 'restore-candidate.sqlite');
-      const stagedFilesDir = join(tmpDir, 'restore-candidate.files');
-      let hasStagedFiles = false;
-      try {
-        if (backupFilename) {
-          if (!AUTO_BACKUP_FILE_RE.test(backupFilename)) {
-            return reply.code(400).send({ error: '非法的备份文件名' });
-          }
-          if (!dbPath || dbPath === ':memory:') {
-            return reply.code(400).send({ error: '内存数据库模式不支持从本地滚动备份文件恢复' });
-          }
-          const sourcePath = join(dirname(resolve(dbPath)), 'backups', backupFilename);
-          if (!existsSync(sourcePath)) {
-            return reply.code(404).send({ error: '未找到指定的本地备份快照' });
-          }
-          // Pin & stage both SQLite and its `.files` companion BEFORE pre-restore backup rotation runs
-          copyFileSync(sourcePath, stagedPath);
-          const sourceFilesDir = `${sourcePath}.files`;
-          if (existsSync(sourceFilesDir)) {
-            cpSync(sourceFilesDir, stagedFilesDir, { recursive: true });
-            hasStagedFiles = true;
-          }
-        } else {
-          const cleaned = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
-          if (!cleaned || cleaned.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned)) {
-            return reply.code(400).send({ error: '上传文件 Base64 格式无效' });
-          }
-          const buf = Buffer.from(cleaned, 'base64');
-          if (buf.length < 100 || buf.subarray(0, 16).toString('utf8') !== 'SQLite format 3\0') {
-            return reply.code(400).send({ error: '上传文件不是有效的 SQLite 3 数据库文件' });
-          }
-          writeFileSync(stagedPath, buf);
-        }
-
-        // Verify candidate integrity, reject redacted/newer schemas, migrate staged copy & check enabled admin
-        let srcTables: string[] = [];
-        const stagedDb = new DatabaseSync(stagedPath);
-        try {
-          const check = stagedDb.prepare('PRAGMA integrity_check').get() as { integrity_check?: string } | undefined;
-          if (check?.integrity_check !== 'ok') {
-            return reply.code(400).send({ error: `备份文件完整性校验失败：${check?.integrity_check ?? 'corrupted'}` });
-          }
-          const initialRows = stagedDb
-            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-            .all() as Array<{ name: string }>;
-          const initialTables = initialRows.map((r) => r.name);
-          if (initialTables.includes('suria_redacted_export')) {
-            return reply.code(400).send({ error: '检测到脱敏导出快照（不含密码与密钥），为防止锁死管理员账号已拒绝直接还原，请使用完整备份快照' });
-          }
-          for (const reqTbl of ['users', 'projects', 'endpoints', 'requirements', 'pages', 'system_settings']) {
-            if (!initialTables.includes(reqTbl)) {
-              return reply.code(400).send({ error: `备份文件缺少核心数据表 ${reqTbl}，已拒绝恢复` });
-            }
-          }
-          if (initialTables.includes('persim_meta')) {
-            const verRow = stagedDb.prepare("SELECT value FROM persim_meta WHERE key = 'schema_version'").get() as { value?: string } | undefined;
-            const srcVer = Number(verRow?.value ?? 0);
-            if (Number.isFinite(srcVer) && srcVer > PERSIM_SCHEMA_VERSION) {
-              return reply.code(400).send({ error: `备份版本（schema v${srcVer}）高于当前系统（v${PERSIM_SCHEMA_VERSION}），请先升级系统后再恢复` });
-            }
-          }
-          // Migrate staged copy through full schema history so legacy columns (e.g. project_scope_mode) are backfilled safely
-          initSchema(stagedDb);
-          runSchemaMigrations(stagedDb);
-          ensurePersimV1Baseline(stagedDb);
-
-          const liveHasUsers =
-            ((app.db.prepare('SELECT COUNT(*) AS cnt FROM users').get() as { cnt?: number } | undefined)?.cnt ?? 0) > 0;
-          if (liveHasUsers) {
-            const adminRows = stagedDb
-              .prepare("SELECT password_hash FROM users WHERE role = 'admin' AND disabled_at IS NULL")
-              .all() as Array<{ password_hash?: string | null }>;
-            const hasUsableAdmin = adminRows.some((r) => {
-              const parts = String(r.password_hash ?? '').split('$');
-              return parts.length === 3 && parts[0] === 'scrypt' && Boolean(parts[1]) && /^[a-fA-F0-9]{128}$/.test(parts[2] ?? '');
-            });
-            if (!hasUsableAdmin) {
-              return reply.code(400).send({ error: '备份文件中缺少已启用且含有效 scrypt 凭证的管理员账号，已拒绝还原以防锁死系统' });
-            }
-          }
-          const migratedRows = stagedDb
-            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-            .all() as Array<{ name: string }>;
-          srcTables = migratedRows.map((r) => r.name);
-        } finally {
-          stagedDb.close();
-        }
-
-        // Create pre-restore safety snapshot honoring configured retention before mutating live database
-        let safetyBackupFile: string | undefined;
-        if (dbPath && dbPath !== ':memory:') {
-          const schedule = resolveBackupSchedule();
-          const pre = runSqliteMaintenance(app.db, dbPath, { createBackup: true, maxBackups: schedule.keep });
-          safetyBackupFile = pre.backupFile;
-        }
-
-        // Never revive ephemeral sessions, trash views, ops exchange grants, pairing grants, or OAuth tokens
-        const EPHEMERAL_AUTH_TABLES = new Set([
-          'sessions',
-          'project_trash_views',
-          'ops_exchange_codes',
-          'device_pairing_requests',
-          'device_pairing_reviews',
-          'device_pairing_decisions',
-          'oauth_codes',
-          'oauth_tokens',
-        ]);
-
-        const destTables = (
-          app.db
-            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-            .all() as Array<{ name: string }>
-        ).map((r) => r.name);
-        const destTableSet = new Set(destTables);
-        const sharedTables = srcTables.filter((t) => destTableSet.has(t) && !EPHEMERAL_AUTH_TABLES.has(t));
-        const escapedStaged = stagedPath.replace(/'/g, "''");
-
-        const prevFk =
-          ((app.db.prepare('PRAGMA foreign_keys').get() as { foreign_keys?: number } | undefined)?.foreign_keys ?? 1) === 1;
-        let attached = false;
-        let restoredTables = 0;
-
-        try {
-          app.db.exec('PRAGMA foreign_keys = OFF');
-          app.db.exec(`ATTACH DATABASE '${escapedStaged}' AS restore_src`);
-          attached = true;
-
-          app.db.exec('BEGIN IMMEDIATE');
-          try {
-            // Suspend application-owned triggers inside the transaction so replay never mutates restored rows
-            const existingTriggers = app.db
-              .prepare("SELECT name, sql FROM main.sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL")
-              .all() as Array<{ name: string; sql: string }>;
-            for (const trig of existingTriggers) {
-              app.db.exec(`DROP TRIGGER IF EXISTS main."${trig.name.replace(/"/g, '""')}"`);
-            }
-
-            // Capture live max member session_version BEFORE clearing tables so repeated restores of the same backup remain strictly monotonic
-            let liveMaxSessionVer = 0;
-            if (destTableSet.has('project_members')) {
-              try {
-                const row = app.db
-                  .prepare('SELECT COALESCE(MAX(session_version), 0) AS m FROM main.project_members')
-                  .get() as { m?: number } | undefined;
-                liveMaxSessionVer = Number(row?.m ?? 0);
-              } catch {
-                liveMaxSessionVer = 0;
-              }
-            }
-
-            // Clear every destination table first to prevent stale orphan rows
-            for (const table of destTables) {
-              const safeTable = `"${table.replace(/"/g, '""')}"`;
-              app.db.exec(`DELETE FROM main.${safeTable}`);
-            }
-            for (const table of sharedTables) {
-              const safeTable = `"${table.replace(/"/g, '""')}"`;
-              const destCols = (app.db.prepare(`PRAGMA main.table_info(${safeTable})`).all() as Array<{ name: string }>).map((c) => c.name);
-              const srcCols = new Set(
-                (app.db.prepare(`PRAGMA restore_src.table_info(${safeTable})`).all() as Array<{ name: string }>).map((c) => c.name)
-              );
-              const commonCols = destCols.filter((c) => srcCols.has(c));
-              if (commonCols.length === 0) continue;
-              const colList = commonCols.map((c) => `"${c.replace(/"/g, '""')}"`).join(', ');
-              app.db.exec(`INSERT INTO main.${safeTable} (${colList}) SELECT ${colList} FROM restore_src.${safeTable}`);
-              restoredTables++;
-            }
-
-            // Invalidate ALL pre-restore review member cookies (strictly monotonic even across repeated restores of the same backup)
-            if (destTableSet.has('project_members')) {
-              try {
-                app.db
-                  .prepare('UPDATE main.project_members SET session_version = MAX(COALESCE(session_version, 0), ?) + 1')
-                  .run(liveMaxSessionVer);
-              } catch {
-                // ignore if column absent in legacy schema
-              }
-            }
-            // Mark any imported unfinished background jobs in `async_jobs` interrupted so snapshot publishing is never stranded
-            if (destTableSet.has('async_jobs')) {
-              try {
-                interruptActiveJobsInTx(app.db, 'database_restored', '数据库恢复导致后台任务中断，请重新发起');
-              } catch {
-                // ignore
-              }
-            }
-
-            // Reinstall all triggers before committing
-            for (const trig of existingTriggers) {
-              app.db.exec(trig.sql);
-            }
-
-            const fkViolations = app.db.prepare('PRAGMA main.foreign_key_check').all();
-            if (fkViolations.length > 0) {
-              throw new Error(`备份数据存在 ${fkViolations.length} 条外键完整性冲突，已回滚恢复`);
-            }
-            app.db.exec('COMMIT');
-          } catch (txErr) {
-            app.db.exec('ROLLBACK');
-            throw txErr;
-          }
-        } finally {
-          if (attached) {
-            try {
-              app.db.exec('DETACH DATABASE restore_src');
-            } catch {
-              // ignore
-            }
-          }
-          app.db.exec(`PRAGMA foreign_keys = ${prevFk ? 'ON' : 'OFF'}`);
-        }
-
-        // Restore staged `.files` companion (assets & assets-private) when present on disk
-        if (hasStagedFiles && dbPath && dbPath !== ':memory:') {
-          const dataRoot = dirname(resolve(dbPath));
-          for (const sub of ['assets', 'assets-private']) {
-            const srcSub = join(stagedFilesDir, sub);
-            if (existsSync(srcSub)) {
-              cpSync(srcSub, join(dataRoot, sub), { recursive: true, force: true });
-            }
-          }
-        }
-
-        logAudit(app.db, {
-          actor: workbenchActor(request, undefined, 'admin'),
-          action: 'system.database_restored',
-          entityType: 'system_database',
-          entityId: 'global',
-          payload: { source: backupFilename || 'uploaded-sqlite', restoredTables, safetyBackupFile: safetyBackupFile ?? null },
-        });
-
-        return {
-          ok: true,
-          restoredTables,
-          safetyBackupFile: safetyBackupFile ?? null,
-          message: `数据库恢复成功（已还原 ${restoredTables} 张数据表${safetyBackupFile ? `，恢复前已自动备份至 ${safetyBackupFile}` : ''}）`,
-        };
-      } finally {
-        rmSync(tmpDir, { recursive: true, force: true });
-      }
-    }
-  );
-
-  // 2. SQLite Online Backup via VACUUM INTO
-  for (const url of ['/api/system/database-backup', '/api/system/backup']) app.get(url, async (_request, reply) => {
-    const stamp = formatBackupTimestamp(new Date());
-    const filename = `suria-v2-redacted-export-${stamp}.sqlite`;
-    const tmpDir = mkdtempSync(join(tmpdir(), 'suria-redacted-'));
-    const tmpFile = join(tmpDir,filename);
-
-    try {
-      privateFile(tmpFile,true,true);
-      const escapedPath = tmpFile.replace(/'/g, "''");
-      app.db.exec(`VACUUM INTO '${escapedPath}'`);
-      // Only scrub the disposable export. Free pages can retain the old values until VACUUM.
-      const backupDb = new DatabaseSync(tmpFile);
-      try {
-        backupDb.exec(`
-          DROP TABLE IF EXISTS suria_recovery_meta;
-          DROP TABLE IF EXISTS suria_recovery_files;
-          CREATE TABLE IF NOT EXISTS suria_redacted_export(format_version INTEGER);
-          INSERT INTO suria_redacted_export VALUES(1);
-          DELETE FROM material_meeting_items;
-          DELETE FROM material_strategy_reviews;
-          DELETE FROM material_pins;
-          DELETE FROM material_findings;
-          DELETE FROM material_versions;
-          DELETE FROM material_sources;
-          DELETE FROM device_pairing_reviews;
-          DELETE FROM device_pairing_decisions;
-          DELETE FROM device_pairing_requests;
-          DELETE FROM device_pairing_rate_limits;
-          DELETE FROM device_credentials;
-          DELETE FROM sessions;
-          DELETE FROM oauth_codes;
-          DELETE FROM oauth_tokens;
-          DELETE FROM dev_tokens;
-          DELETE FROM guest_links;
-          UPDATE users SET password_hash='', totp_secret=NULL, totp_enabled_at=NULL;
-          UPDATE project_members SET password_hash='';
-          UPDATE integrations SET config_json='{}', enabled=0;
-          DELETE FROM outbound_webhooks;
-          DELETE FROM system_settings WHERE key GLOB 'push_channel:*' OR key IN ('proxyUrl', 'proxy_url', 'offsiteBackupConfig');
-          DELETE FROM project_standard_overrides WHERE kind='member_push_channel';
-          VACUUM;
-        `);
-      } finally {
-        backupDb.close();
-      }
-      const buffer = readFileSync(tmpFile);
-      return reply
-        .header('X-Backup-Scope', 'redacted-export; database-only; excludes=page-files,attachments,credentials,signing-key')
-        .header('Content-Type', 'application/octet-stream')
-        .header('Content-Disposition', `attachment; filename="${filename}"`)
-        .send(buffer);
-    } finally {
-      try {
-        rmSync(tmpDir, { recursive:true, force: true });
-      } catch {
-        // Ignore cleanup errors
-      }
-    }
-  });
+  registerRecoveryRoutes(app, dbPath);
 
   // 2.2 SQLite DB Health & Rolling Backups (Workbench-only; blocked on formal review hosts by host-guard)
   app.get('/api/system/db-health', async () => {

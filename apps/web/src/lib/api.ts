@@ -1,76 +1,62 @@
 import type {
-  DraftEntityType,
-  DraftPair,
-  EndpointDeviceFrame,
-  EndpointItem,
-  MilestoneItem,
-  PageFlowRule,
   ProjectDictionaries,
   ProjectStatusConfigs,
   ProjectSummary,
   RequirementItem,
-  RequirementStatus,
   StatusItemConfig,
-  ProjectTrashResponse,
-  TrashDeleteImpact,
-  TrashDeleteImpactResponse,
-  TrashRestoreResponse,
 } from '@persim/shared';
 import { normalizeSpecItem } from './api-normalizers';
 import {
   safeParseJsonObject,
-  type ClonePageInput,
-  type ConfirmAllMilestonesResult,
-  type CreatePageInput,
-  type CreatePageLinkInput,
   type CreateProjectMemberInput,
   type CreateProjectSpecInput,
-  type DraftLintIssue,
-  type DraftLintResult,
-  type DraftPairWithLint,
-  type EndpointDesignTokens,
-  type EndpointKind,
   type EndpointStyleKitItem,
   type GlobalSearchResult,
-  type MenuPathsResponse,
-  type PageGraphResponse,
-  type PageItemWithMeta,
-  type PageLineageResponse,
-  type PageLinkItem,
   type ProjectMemberItem,
   type ProjectMemberRole,
   type ProjectSpecItem,
   type ProjectStyleKitResponse,
   type RequirementConsistencyIssue,
-  type RequirementConsistencyPageLint,
   type RequirementConsistencyResult,
-  type SearchContractHit,
-  type SearchDevIssueHit,
-  type SearchFieldHit,
-  type SearchMilestoneHit,
-  type SearchPageHit,
-  type SearchPromptHit,
-  type SearchWorkOrderHit,
   type TodoInboxItem,
   type TodoInboxKind,
   type TodosResponse,
   type TodosSummary,
-  type TrashedProjectSummary,
-  type UpdatePageInput,
   type UpdateProjectMemberPatch,
   type UpdateProjectSpecPatch,
 } from './api-types';
-import { ApiError } from './api-types';
 import { requestJson } from './api/client';
 import { knowledgePromptsApi } from './api/knowledge-prompts';
 import { uiLibraryApi } from './api/ui-library';
-import {
-  systemOpsApi,
-  type DbBackupEntry,
-  type DbHealthInfo,
-  type DbMaintenanceResult,
-} from './api/system-ops';
+import { systemOpsApi, type DbBackupEntry, type DbHealthInfo, type DbMaintenanceResult } from './api/system-ops';
 import { workOrdersCollabApi } from './api/work-orders-collab';
+import type {
+  RequirementConsistencyResponse,
+  SearchResponse,
+  TodoItemKind,
+  TodosApiResponse,
+  OkResponse,
+  ProjectMemberResponse,
+  ProjectMembersListResponse,
+  ProjectSpecResponse,
+  ProjectSpecsListResponse,
+  ProjectVersionDeleteResponse,
+  ProjectVersionResponse,
+  ProjectVersionsListResponse,
+  MetricsResponse,
+  StatusMigrateResponse,
+  StatusRenameResponse,
+  StatusUsageResponse,
+  TwoFactorSetupResponse,
+  TwoFactorStatusResponse,
+  WorkbenchUser,
+  WorkbenchUserResponse,
+  WorkbenchUserRole,
+  WorkbenchUsersResponse,
+} from '@persim/shared';
+import { projectCatalogApi } from './api/project-catalog';
+import { requirementsPagesApi } from './api/requirements-pages';
+import { draftsMilestonesApi } from './api/drafts-milestones';
 
 export { ApiError } from './api-types';
 export type { DbBackupEntry, DbHealthInfo, DbMaintenanceResult, ProjectStatusConfigs, StatusItemConfig };
@@ -222,562 +208,17 @@ export interface ProjectVersionItem {
   updatedAt?: string;
 }
 
-import type {
-  ConfirmAllResponse,
-  RequirementConsistencyResponse,
-  SearchResponse,
-  TodoItemKind,
-  TodosApiResponse,
-  DraftResponse,
-  DraftRestoreResponse,
-  DraftSaveResponse,
-  EndpointCreateResponse,
-  EndpointsListResponse,
-  EndpointUpdateResponse,
-  MenuPathsListResponse,
-  MilestoneResponse,
-  MilestonesListResponse,
-  OkIdResponse,
-  OkResponse,
-  PageCloneResponse,
-  PageLinkCreateResponse,
-  PageResponse,
-  PagesListResponse,
-  ProjectPagesResponse,
-  ProjectDeleteResponse,
-  ProjectMemberResponse,
-  ProjectMembersListResponse,
-  ProjectResponse,
-  ProjectRestoreResponse,
-  ProjectSpecResponse,
-  ProjectSpecsListResponse,
-  ProjectsListResponse,
-  ProjectVersionDeleteResponse,
-  ProjectVersionResponse,
-  ProjectVersionsListResponse,
-  RequirementPageRefCreateResponse,
-  RequirementPageRefItem,
-  RequirementPageRefsResponse,
-  RequirementResponse,
-  RequirementsListResponse,
-  MetricsResponse,
-  StatusMigrateResponse,
-  StatusRenameResponse,
-  StatusUsageResponse,
-  TwoFactorSetupResponse,
-  TwoFactorStatusResponse,
-  WorkbenchUser,
-  WorkbenchUserResponse,
-  WorkbenchUserRole,
-  WorkbenchUsersResponse,
-} from '@persim/shared';
 export type { WorkbenchUser, WorkbenchUserRole } from '@persim/shared';
 
+
 export const api = {
+  ...projectCatalogApi,
+  ...requirementsPagesApi,
+  ...draftsMilestonesApi,
   ...systemOpsApi,
   ...knowledgePromptsApi,
   ...uiLibraryApi,
   ...workOrdersCollabApi,
-
-  // Projects
-  async listProjects(): Promise<ProjectSummary[]> {
-    const data = await requestJson<ProjectsListResponse>('/api/projects');
-    return data.projects;
-  },
-
-  async createProject(input: {
-    name: string;
-    company?: string;
-    summary?: string;
-    brandColor?: string;
-    publicDomain?: string | null;
-    timeZone?: string;
-  }): Promise<ProjectSummary> {
-    return requestJson<ProjectResponse>('/api/projects', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  },
-
-  async updateProject(
-    projectId: string,
-    patch: Partial<
-      Pick<
-        ProjectSummary,
-        'name' | 'company' | 'summary' | 'brandColor' | 'logoUrl' | 'publicDomain' | 'requirementCodePrefix' | 'timeZone' | 'status'
-      >
-    >
-  ): Promise<ProjectSummary> {
-    return requestJson<ProjectResponse>(`/api/projects/${encodeURIComponent(projectId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    });
-  },
-
-  async deleteProject(id: string): Promise<{ ok: boolean; id?: string }> {
-    const data = await requestJson<ProjectDeleteResponse>(
-      `/api/projects/${encodeURIComponent(id)}`,
-      { method: 'DELETE' }
-    );
-    return { ok: true, id: data.id };
-  },
-
-  async listTrashedProjects(): Promise<TrashedProjectSummary[]> {
-    const data = await requestJson<ProjectsListResponse>('/api/projects/trash');
-    return data.projects;
-  },
-
-  async restoreProject(id: string): Promise<ProjectSummary> {
-    const data = await requestJson<ProjectRestoreResponse>(
-      `/api/projects/${encodeURIComponent(id)}/restore`,
-      {
-        method: 'POST',
-        body: JSON.stringify({}),
-      }
-    );
-    return data.project;
-  },
-
-  async purgeProject(id: string): Promise<{ ok: boolean; id?: string }> {
-    const data = await requestJson<ProjectDeleteResponse>(
-      `/api/projects/${encodeURIComponent(id)}/purge`,
-      { method: 'DELETE' }
-    );
-    return { ok: true, id: data.id };
-  },
-
-  // Endpoints
-  async listEndpoints(projectId: string): Promise<EndpointItem[]> {
-    const data = await requestJson<EndpointsListResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/endpoints`
-    );
-    return data.endpoints;
-  },
-
-  async createEndpoint(
-    projectId: string,
-    input: {
-      code?: string;
-      name: string;
-      kind: EndpointKind;
-      codePrefix?: string;
-      viewportWidth?: number;
-      viewportHeight?: number;
-      deviceFrame?: EndpointDeviceFrame;
-      logoUrl?: string | null;
-      brandColor?: string;
-      techStack?: string;
-      templateId?: string | null;
-      description?: string;
-      targetUsers?: string[];
-      supportedFeatures?: string;
-      navigationNotes?: string;
-    }
-  ): Promise<EndpointItem> {
-    return requestJson<EndpointCreateResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/endpoints`,
-      {
-        method: 'POST',
-        body: JSON.stringify(input),
-      }
-    );
-  },
-
-  async updateEndpoint(
-    projectId: string,
-    epId: string,
-    patch: Partial<
-      Omit<
-        Pick<
-          EndpointItem,
-          | 'code'
-          | 'name'
-          | 'kind'
-          | 'codePrefix'
-          | 'viewportWidth'
-          | 'viewportHeight'
-          | 'deviceFrame'
-          | 'logoUrl'
-          | 'brandColor'
-          | 'techStack'
-          | 'templateId'
-          | 'description'
-          | 'targetUsers'
-          | 'supportedFeatures'
-          | 'navigationNotes'
-          | 'status'
-        >,
-        'kind'
-      > & {
-        kind?: EndpointKind;
-      }
-    >
-  ): Promise<EndpointItem> {
-    const data = await requestJson<EndpointUpdateResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/endpoints/${encodeURIComponent(epId)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      }
-    );
-    return data.endpoint;
-  },
-
-  async deleteEndpoint(projectId: string, epId: string, options?: { withUiLibrary?: boolean }): Promise<{ ok: boolean }> {
-    await requestJson<OkResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/endpoints/${encodeURIComponent(epId)}${options?.withUiLibrary ? '?withUiLibrary=1' : ''}`,
-      { method: 'DELETE' }
-    );
-    return { ok: true };
-  },
-
-  // Requirements
-  async listRequirements(projectId: string): Promise<RequirementItem[]> {
-    const data = await requestJson<RequirementsListResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/requirements`
-    );
-    return data.requirements;
-  },
-
-  async createRequirement(
-    projectId: string,
-    input: {
-      title: string;
-      summary?: string;
-      endpointId?: string | null;
-      endpointIds?: string[];
-      priority?: 'p0' | 'p1' | 'p2' | string;
-      docMode?: 'prd' | 'quick_spec';
-      status?: RequirementStatus;
-      reviewStatus?: string;
-      jtbdJson?: string | null;
-      pinned?: boolean;
-      initialPrdMarkdown?: string;
-    }
-  ): Promise<RequirementItem> {
-    return requestJson<RequirementResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/requirements`,
-      {
-        method: 'POST',
-        body: JSON.stringify(input),
-      }
-    );
-  },
-
-  async updateRequirement(
-    requirementId: string,
-    patch: Partial<
-      Pick<
-        RequirementItem,
-        'title' | 'summary' | 'jtbdJson' | 'status' | 'reviewStatus' | 'priority' | 'docMode' | 'endpointId' | 'endpointIds' | 'pinned'
-      >
-    > & { expectedUpdatedAt?: string }
-  ): Promise<RequirementItem> {
-    return requestJson<RequirementResponse>(
-      `/api/requirements/${encodeURIComponent(requirementId)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      }
-    );
-  },
-
-  async deleteRequirement(requirementId: string): Promise<{ ok: boolean; id?: string }> {
-    const data = await requestJson<OkIdResponse>(
-      `/api/requirements/${encodeURIComponent(requirementId)}`,
-      { method: 'DELETE' }
-    );
-    return { ok: data.ok, id: data.id };
-  },
-
-  // v2.7.14: requirement / page trash
-  async getRequirementDeleteImpact(requirementId: string): Promise<TrashDeleteImpact> {
-    const data = await requestJson<TrashDeleteImpactResponse>(
-      `/api/requirements/${encodeURIComponent(requirementId)}/delete-impact`
-    );
-    return data.impact;
-  },
-
-  async getPageDeleteImpact(pageId: string): Promise<TrashDeleteImpact> {
-    const data = await requestJson<TrashDeleteImpactResponse>(
-      `/api/pages/${encodeURIComponent(pageId)}/delete-impact`
-    );
-    return data.impact;
-  },
-
-  async listProjectTrash(projectId: string): Promise<ProjectTrashResponse> {
-    return requestJson<ProjectTrashResponse>(`/api/projects/${encodeURIComponent(projectId)}/trash`);
-  },
-
-  async restoreTrashItem(kind: 'requirement' | 'page', id: string): Promise<TrashRestoreResponse> {
-    const base = kind === 'requirement' ? '/api/requirements/' : '/api/pages/';
-    return requestJson<TrashRestoreResponse>(`${base}${encodeURIComponent(id)}/restore`, {
-      method: 'POST',
-      body: JSON.stringify({}),
-    });
-  },
-
-  async purgeTrashItem(kind: 'requirement' | 'page', id: string): Promise<{ ok: boolean; id?: string }> {
-    const base = kind === 'requirement' ? '/api/requirements/' : '/api/pages/';
-    const data = await requestJson<OkIdResponse>(`${base}${encodeURIComponent(id)}/purge`, { method: 'DELETE' });
-    return { ok: data.ok, id: data.id };
-  },
-
-  // Pages (Prototypes)
-  async listProjectPages(projectId: string): Promise<ProjectPagesResponse['pages']> {
-    const { pages } = await requestJson<ProjectPagesResponse>(`/api/projects/${encodeURIComponent(projectId)}/pages`);
-    return pages;
-  },
-
-  async listPages(requirementId: string): Promise<PageItemWithMeta[]> {
-    const data = await requestJson<PagesListResponse>(
-      `/api/requirements/${encodeURIComponent(requirementId)}/pages`
-    );
-    return data.pages;
-  },
-
-  async createPage(requirementId: string, input: CreatePageInput): Promise<PageItemWithMeta> {
-    return requestJson<PageResponse>(
-      `/api/requirements/${encodeURIComponent(requirementId)}/pages`,
-      {
-        method: 'POST',
-        body: JSON.stringify(input),
-      }
-    );
-  },
-
-  async updatePage(pageId: string, patch: UpdatePageInput): Promise<PageItemWithMeta> {
-    return requestJson<PageResponse>(`/api/pages/${encodeURIComponent(pageId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    });
-  },
-
-  async clonePage(reqId: string, input: ClonePageInput): Promise<PageItemWithMeta> {
-    const data = await requestJson<PageCloneResponse>(
-      `/api/requirements/${encodeURIComponent(reqId)}/pages/clone`,
-      {
-        method: 'POST',
-        body: JSON.stringify(input),
-      }
-    );
-    return data.page;
-  },
-
-  async deletePage(pageId: string): Promise<{ ok: boolean; id?: string }> {
-    const data = await requestJson<OkIdResponse>(`/api/pages/${encodeURIComponent(pageId)}`, {
-      method: 'DELETE',
-    });
-    return { ok: data.ok, id: data.id };
-  },
-
-  async listRequirementPageRefs(reqId: string): Promise<RequirementPageRefItem[]> {
-    const data = await requestJson<RequirementPageRefsResponse>(
-      `/api/requirements/${encodeURIComponent(reqId)}/page-refs`
-    );
-    return data.refs;
-  },
-
-  async addRequirementPageRef(
-    reqId: string,
-    input: { pageId: string; role?: 'context' | 'reference'; note?: string; sortOrder?: number }
-  ): Promise<{ id: string }> {
-    const data = await requestJson<RequirementPageRefCreateResponse>(
-      `/api/requirements/${encodeURIComponent(reqId)}/page-refs`,
-      {
-        method: 'POST',
-        body: JSON.stringify(input),
-      }
-    );
-    return { id: data.ref.id };
-  },
-
-  async deleteRequirementPageRef(reqId: string, refId: string): Promise<{ ok: boolean }> {
-    await requestJson<OkIdResponse>(
-      `/api/requirements/${encodeURIComponent(reqId)}/page-refs/${encodeURIComponent(refId)}`,
-      { method: 'DELETE' }
-    );
-    return { ok: true };
-  },
-
-  // Page Graph, Page Links, Lineage & Menu Blueprint
-  async getPageGraph(
-    projectId: string,
-    opts?: { endpointId?: string; requirementId?: string; published?: boolean }
-  ): Promise<PageGraphResponse> {
-    // v2.15: `published` reads the active review snapshot; default is the working drafts.
-    const qs = new URLSearchParams({ source: opts?.published ? 'published' : 'live' });
-    if (opts?.endpointId) qs.set('endpointId', opts.endpointId);
-    if (opts?.requirementId) qs.set('requirementId', opts.requirementId);
-    return requestJson<PageGraphResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/page-graph?${qs}`
-    );
-  },
-
-  async deletePageFlowRule(projectId: string, ruleId: string, displayed: ReadonlyArray<Pick<PageFlowRule, 'id' | 'parentRuleId' | 'updatedAt'>>) {
-    const children = new Map<string, string[]>();
-    for (const rule of displayed) {
-      if (!rule.parentRuleId) continue;
-      const siblings = children.get(rule.parentRuleId);
-      if (siblings) siblings.push(rule.id);
-      else children.set(rule.parentRuleId, [rule.id]);
-    }
-    const visited = new Set([ruleId]);
-    for (const id of visited) {
-      for (const child of children.get(id) ?? []) visited.add(child);
-    }
-    // Versions of every rule the reader saw (root + branches); the server refuses if any changed.
-    const expectedVersions = Object.fromEntries(
-      [...visited].map(id => [id, displayed.find(r => r.id === id)?.updatedAt ?? ''])
-    );
-    visited.delete(ruleId);
-    return requestJson<{ affectedRuleIds: string[] }>(
-      `/api/projects/${encodeURIComponent(projectId)}/flow-rules/${encodeURIComponent(ruleId)}`,
-      { method: 'DELETE', body: JSON.stringify({ expectedDescendantIds: [...visited], expectedVersions }) }
-    );
-  },
-
-  async createPageLink(projectId: string, input: CreatePageLinkInput): Promise<PageLinkItem> {
-    const data = await requestJson<PageLinkCreateResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/page-links`,
-      {
-        method: 'POST',
-        body: JSON.stringify(input),
-      }
-    );
-    return data.link;
-  },
-
-  async deletePageLink(linkId: string): Promise<{ ok: boolean; id?: string }> {
-    const data = await requestJson<OkIdResponse>(`/api/page-links/${encodeURIComponent(linkId)}`, {
-      method: 'DELETE',
-    });
-    return { ok: data.ok, id: data.id };
-  },
-
-  async getPageLineage(pageId: string): Promise<PageLineageResponse> {
-    return requestJson<PageLineageResponse>(`/api/pages/${encodeURIComponent(pageId)}/lineage?source=live`);
-  },
-
-  async getMenuPaths(projectId: string): Promise<MenuPathsResponse> {
-    return requestJson<MenuPathsListResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/menu-paths`
-    );
-  },
-
-  menuBlueprintUrl(projectId: string, format: 'json' | 'markdown' = 'markdown', publishedVersionId: string | null = null): string {
-    // v2.15: the export follows the version on screen — drafts, or the displayed snapshot ID.
-    const qs = new URLSearchParams({ format, source: publishedVersionId ? 'published' : 'live' });
-    if (publishedVersionId) qs.set('versionId', publishedVersionId);
-    return `/api/projects/${encodeURIComponent(projectId)}/menu-blueprint?${qs}`;
-  },
-
-  /** v2.17: reads the export first; a refused export (e.g. 409 when the published version changed) throws ApiError. */
-  async fetchMenuBlueprint(projectId: string, format: 'json' | 'markdown', publishedVersionId: string | null): Promise<string> {
-    const res = await fetch(this.menuBlueprintUrl(projectId, format, publishedVersionId), { credentials: 'include' });
-    const text = await res.text();
-    if (!res.ok) {
-      let message = `导出失败 (${res.status})`;
-      try {
-        const data = JSON.parse(text) as { error?: unknown };
-        if (data && typeof data.error === 'string' && data.error) message = data.error;
-      } catch {
-        // not JSON: keep the generic message
-      }
-      throw new ApiError(message, res.status);
-    }
-    return text;
-  },
-
-  // Two-Slot Drafts
-  async getDraft(entityType: DraftEntityType, entityId: string): Promise<DraftPair> {
-    return requestJson<DraftResponse>(`/api/drafts/${entityType}/${encodeURIComponent(entityId)}`);
-  },
-
-  async saveDraft(
-    entityType: DraftEntityType,
-    entityId: string,
-    input: {
-      content: string;
-      note?: string;
-      updatedBy?: string;
-      expectedRevision: string | null;
-    }
-  ): Promise<DraftPairWithLint> {
-    const { grade: _grade, lint, ...draft } = await requestJson<DraftSaveResponse>(
-      `/api/drafts/${entityType}/${encodeURIComponent(entityId)}`,
-      {
-        method: 'PUT',
-        body: JSON.stringify(input),
-      }
-    );
-    return { ...draft, lint };
-  },
-
-  async restorePreviousDraft(
-    entityType: DraftEntityType,
-    entityId: string,
-    expectedRevision: string | null
-  ): Promise<DraftPair> {
-    return requestJson<DraftRestoreResponse>(
-      `/api/drafts/${entityType}/${encodeURIComponent(entityId)}/restore-previous`,
-      { method: 'POST', body: JSON.stringify({ expectedRevision }) }
-    );
-  },
-
-  // Confirmed Immutable Milestones
-  async listMilestones(
-    entityType: 'requirement_prd' | 'page_html' | 'review_snapshot',
-    entityId: string
-  ): Promise<MilestoneItem[]> {
-    const params = new URLSearchParams({ entityType, entityId });
-    const data = await requestJson<MilestonesListResponse>(`/api/milestones?${params.toString()}`);
-    return data.milestones;
-  },
-
-  async confirmMilestone(input: {
-    projectId: string;
-    entityType: 'requirement_prd' | 'page_html' | 'review_snapshot';
-    entityId: string;
-    label?: string;
-    note?: string;
-    confirmedBy?: string;
-    expectedRevision?: string | null;
-  }): Promise<MilestoneItem> {
-    return requestJson<MilestoneResponse>('/api/milestones', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  },
-
-  previewRequirementMilestones(requirementId: string) {
-    return requestJson<{ checklist: import('@persim/shared').FinalizationItem[] }>(
-      `/api/requirements/${encodeURIComponent(requirementId)}/confirm-all/preview`
-    );
-  },
-
-  async confirmAllRequirementMilestones(
-    requirementId: string,
-    summaryNote?: string,
-    checklist?: import('@persim/shared').FinalizationItem[] | {
-      requirement?: string | null;
-      pages?: Record<string, string | null>;
-    }
-  ): Promise<ConfirmAllMilestonesResult> {
-    const data = await requestJson<ConfirmAllResponse>(
-      `/api/requirements/${encodeURIComponent(requirementId)}/confirm-all`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ summaryNote, checklist }),
-      }
-    );
-    return {
-      ok: data.ok,
-      confirmedCount: data.confirmedCount,
-      skippedCount: data.skippedCount,
-      publicDomain: data.publicDomain?.trim() || null,
-    };
-  },
 
   // Global Search
   async search(
@@ -800,6 +241,7 @@ export const api = {
       workOrders: data.workOrders,
       devIssues: data.devIssues,
       prompts: data.prompts,
+      rules: data.rules ?? [],
       knowledge: data.knowledge ?? [],
       fields: data.fields,
       contracts: data.contracts,

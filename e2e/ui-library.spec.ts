@@ -34,11 +34,12 @@ test.describe('UI template library', () => {
     // A raw colour is rejected with a located message and nothing is saved.
     const purpose = page.getByLabel('用途');
     await purpose.fill('列表页顶部筛选');
-    await page.getByRole('tab', { name: '专属样式' }).click();
-    await page.locator('textarea').first().fill('.x { color: #ff0000; }');
+    await expect(page.getByLabel('专属 CSS 样式')).toHaveCount(0);
+    await page.getByRole('button', { name: /开发者源码 HTML/ }).click();
+    await page.getByLabel('专属 CSS 样式').fill('.x { color: #ff0000; }');
     await page.getByRole('button', { name: '保存草稿' }).click();
     await expect(page.getByRole('alert')).toContainText('写死的颜色');
-    await page.locator('textarea').first().fill('.x { color: var(--ui-danger); }');
+    await page.getByLabel('专属 CSS 样式').fill('.x { color: var(--ui-danger); }');
     await page.getByRole('button', { name: '保存草稿' }).click();
     await expect(page.getByText('已保存草稿')).toBeVisible();
 
@@ -46,6 +47,10 @@ test.describe('UI template library', () => {
     await page.getByRole('textbox').last().fill('首版');
     await page.getByRole('button', { name: '发布', exact: true }).click();
     await expect(page.getByText('v1 生效中').first()).toBeVisible();
+
+    await page.getByRole('button', { name: '一键补全标准控件' }).click();
+    await expect(page.getByText('标准业务控件与场景页已全部齐备，无需补全')).toBeVisible();
+    await expect(page.getByText(/AI 自运转协同就绪度/)).toBeVisible();
 
     const exported = await (await request.get(`/api/projects/${pid}/endpoints/${admin.id}/ui-library/export?version=1`)).json();
     expect(exported.version).toBe(1);
@@ -59,4 +64,21 @@ test.describe('UI template library', () => {
     expect(report.updated).toEqual([]);
     expect(report.removed).toEqual([]);
   });
+});
+
+test('previews an industry template and preserves HTML when its source drawer closes', async ({ page }) => {
+  await page.goto('/?tab=skills');
+  await page.getByRole('button', { name: '行业原型 SOP 模板', exact: true }).click();
+  await page.getByRole('button', { name: '新建行业模板' }).click();
+  const source = page.getByRole('textbox', { name: '骨架源码 HTML/CSS' });
+  await expect(source).toHaveCount(0);
+  await page.getByRole('button', { name: '展开骨架源码 HTML/CSS' }).click();
+  await source.fill('<main><h1>{{PAGE_TITLE}}</h1><p>行业样式校验</p></main>');
+  await page.getByPlaceholder('例如：医疗问诊小程序标准模板').fill('门诊预约');
+  const preview = page.frameLocator('iframe[title="行业模板预览"]');
+  await expect(preview.getByRole('heading', { name: '门诊预约' })).toBeVisible();
+  await page.getByRole('button', { name: '收起骨架源码 HTML/CSS' }).click();
+  await expect(preview.getByText('行业样式校验')).toBeVisible();
+  await page.getByRole('button', { name: '展开骨架源码 HTML/CSS' }).click();
+  await expect(source).toHaveValue(/行业样式校验/);
 });

@@ -18,8 +18,8 @@ import {
   type MilestoneItem,
   type PrdGradeResult
 } from '@persim/shared';
-import { afterCommit, runTransaction } from '../../db/connection.js';
-import { dispatchOutboundWebhookEvent } from '../system/webhooks-and-updates.js';
+import { runTransaction } from '../../db/connection.js';
+import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { bumpPageVersionOnReconfirm } from '../requirements/page-code.js';
@@ -757,15 +757,13 @@ export function confirmMilestoneInTx(
        WHERE id = ?`
     ).run(nextVersion, ts, Number(readyEnabled), ts, entityId);
 
-    afterCommit(db, () => {
-      void dispatchOutboundWebhookEvent(db, 'requirement.confirmed', {
-        projectId,
-        requirementId: entityId,
-        code: prevReq?.code ?? '',
-        title: prevReq?.title ?? '',
-        version: nextVersion,
-        actor: confirmedBy,
-      });
+    queueTransactionalWebhook(db, 'requirement.confirmed', {
+      projectId,
+      requirementId: entityId,
+      code: prevReq?.code ?? '',
+      title: prevReq?.title ?? '',
+      version: nextVersion,
+      actor: confirmedBy,
     });
 
     if (readyEnabled && prevReq && (prevReq.review_status === 'draft' || prevReq.review_status === 'organizing')) {

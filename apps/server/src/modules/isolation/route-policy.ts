@@ -110,7 +110,7 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'metrics', methods: ['GET'], pattern: /^\/api\/metrics$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
   // System-wide data / operations: never for project-scoped or non-admin workbench users.
   { id: 'audit-logs', methods: ANY, pattern: /^\/api\/audit-logs$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
-  { id: 'system-ops', methods: ANY, pattern: /^\/api\/system\/(?:backup|database-backup|database-restore|db-maintenance|db-health|diagnostics|proxy-test|ai-usage|storage(?:\/cleanup-orphans)?|logs|sessions(?:\/(?:revoke-all|[^/]+))?|webhooks(?:\/[^/]+(?:\/test)?)?|update-check|offsite-backup(?:\/(?:test|run))?|manual-cleanup(?:\/[^/]+\/resolve)?)$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
+  { id: 'system-ops', methods: ANY, pattern: /^\/api\/system\/(?:backup|database-backup|full-backup-download|database-restore|db-maintenance|db-health|diagnostics|proxy-test|ai-usage|ai-budget|audit-logs|digest-config|digest\/run|storage(?:\/cleanup-orphans)?|logs|sessions(?:\/(?:revoke-all|[^/]+))?|webhooks(?:\/(?:deliveries(?:\/[^/]+\/retry)?|[^/]+(?:\/test)?))?|update-check|offsite-backup(?:\/(?:test|run))?|manual-cleanup(?:\/[^/]+\/resolve)?)$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
   { id: 'system-settings-write', methods: ['PATCH', 'PUT', 'POST'], pattern: /^\/api\/system\/settings$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
   { id: 'integrations', methods: ANY, pattern: /^\/api\/integrations(?:\/.*)?$/, review: false, auth: 'workbench', workbenchRoles: ['admin'] },
 
@@ -121,6 +121,13 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'task-rule-preview', methods: ['GET'], pattern: proj('(?:task-rules|rule-overrides)'), review: false, projectFrom: 'param', auth: 'workbench' },
   { id: 'task-rule-override', methods: ['PUT', 'POST'], pattern: proj('rule-overrides/[^/]+(?:/(?:analyze|confirm))?'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'knowledge-rule-write', methods: ['POST', 'PATCH', 'DELETE'], pattern: /^\/api\/(?:knowledge\/rules|knowledge-rules)(?:\/(?!purge-disabled$)[^/]+(?:\/(?:rollback|analyze|confirm))?)?$/, review: false, auth: 'workbench' },
+  { id: 'command-search', methods: ['GET'], pattern: /^\/api\/system\/command-search$/, review: false, auth: 'workbench' },
+  { id: 'annotation-cluster', methods: ['POST'], pattern: proj('annotations/(?:summarize-and-cluster|batch-to-work-order)'), review: 'project', projectFrom: 'param', auth: 'member', workbenchRoles: CONFIG_ADMINS },
+  { id: 'requirement-document-import', methods: ['POST'], pattern: proj('requirements/import-document'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
+  { id: 'project-archive-readonly', methods: ['POST'], pattern: proj('archive-readonly'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
+  { id: 'project-autopilot-readiness', methods: ['GET'], pattern: proj('autopilot-readiness'), review: false, projectFrom: 'param', auth: 'workbench' },
+  { id: 'requirement-qa-cases-read', methods: ['GET'], pattern: proj('requirements/[^/]+/qa-cases'), review: false, projectFrom: 'param', auth: 'workbench' },
+  { id: 'requirement-qa-cases-write', methods: ['POST', 'PATCH', 'DELETE'], pattern: proj('requirements/[^/]+/(?:qa-cases(?:/[^/]+)?|generate-qa-cases)'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'requirement-polish-definition', methods: ['POST'], pattern: proj('requirements/polish-definition'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'builtin-ai-project-tools', methods: ['POST'], pattern: proj('(?:polish-summary|endpoints/polish-profile|pages/[^/]+/polish-spec|release-logs/polish|specs/extract-candidates)'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'work-order-decision-read', methods:['GET'],pattern:/^\/api\/work-orders\/[^/]+\/decisions$/,review:false,auth:'workbench' },

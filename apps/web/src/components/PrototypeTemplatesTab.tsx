@@ -1,7 +1,7 @@
 import { confirmMessage } from './ui/feedback';
 import { IsolatedPrototypeFrame } from './IsolatedPrototypeFrame';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, LayoutTemplate, Loader2, Plus, Save, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Code2, Eye, LayoutTemplate, Loader2, Plus, Save, Trash2, X } from 'lucide-react';
 import { api, type PrototypeTemplateItem } from '../lib/api';
 import { Button } from './ui/Button';
 
@@ -30,6 +30,7 @@ export function PrototypeTemplatesTab({
   const [industryFilter, setIndustryFilter] = useState('all');
   const [selectedId, setSelectedId] = useState<string>('');
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [showSourceCode, setShowSourceCode] = useState(false);
 
   // Editor state
   const [name, setName] = useState('');
@@ -165,7 +166,7 @@ export function PrototypeTemplatesTab({
       <div className="rounded-2xl border border-brand-border bg-brand-soft/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-[#9A3412] leading-relaxed">
           <strong>标准 SOP 原型样式模板库：</strong>
-          将不同行业的端样式、布局骨架与交互规范固化为可维护模板。在「项目配置 → 产品端配置」为各产品端绑定模板并配置端配色与 Logo 后，协作工单生成原型时只需按需求字段匹配填充，风格 100% 统一。
+          在「项目配置 → 产品端配置」绑定行业模板。原型协作可引用该端的布局骨架、配色与交互说明。
         </div>
         <Button icon={Plus} className="shrink-0" onClick={startCreate}>
           <span>新建行业模板</span>
@@ -336,17 +337,44 @@ export function PrototypeTemplatesTab({
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-xs font-semibold text-stone-700">
-              固化 HTML + CSS 骨架模板（支持 {'{{BRAND_COLOR}}'} / {'{{ENDPOINT_NAME}}'} / {'{{PAGE_TITLE}}'} 变量）
-            </label>
-            <textarea
-              rows={10}
-              value={skeletonHtml}
-              onChange={(e) => setSkeletonHtml(e.target.value)}
-              className="w-full rounded-xl border border-line bg-canvas/40 p-3 font-mono text-[11px] leading-relaxed focus:bg-white focus:border-brand focus:outline-none"
-            />
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-stone-700">实时视觉骨架预览（所见即所得）</span>
+              <button
+                type="button"
+                aria-expanded={showSourceCode}
+                onClick={() => setShowSourceCode(v => !v)}
+                className="inline-flex items-center gap-1 text-[11px] text-stone-500 hover:text-stone-800"
+              >
+                <Code2 className="w-3.5 h-3.5" />
+                <span>{showSourceCode ? '收起' : '展开'}骨架源码 HTML/CSS</span>
+                {showSourceCode ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+            <div className={`rounded-xl border border-line bg-canvas overflow-hidden ${endpointKind === 'miniprogram' || endpointKind === 'mobile' ? 'flex justify-center p-3' : ''}`}>
+              <IsolatedPrototypeFrame
+                title="行业模板预览"
+                srcDoc={previewHtmlRendered}
+                className={`block bg-white ${endpointKind === 'miniprogram' || endpointKind === 'mobile' ? 'w-[390px] rounded-lg border border-line' : 'w-full'}`}
+                style={{ height: 300 }}
+              />
+            </div>
           </div>
+
+          {showSourceCode && (
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-stone-700">
+                固化 HTML + CSS 骨架模板（支持 {'{{BRAND_COLOR}}'} / {'{{ENDPOINT_NAME}}'} / {'{{PAGE_TITLE}}'} 变量）
+              </label>
+              <textarea
+                aria-label="骨架源码 HTML/CSS"
+                rows={10}
+                value={skeletonHtml}
+                onChange={(e) => setSkeletonHtml(e.target.value)}
+                className="w-full rounded-xl border border-line bg-canvas/40 p-3 font-mono text-[11px] leading-relaxed focus:bg-white focus:border-brand focus:outline-none"
+              />
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2 border-t border-line/80">
             {isCreating && (

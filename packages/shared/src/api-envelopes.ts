@@ -127,6 +127,32 @@ export interface RequirementsListResponse {
   requirements: RequirementItem[];
 }
 
+/** POST /api/projects/:id/requirements/import-document, both preview and commit. */
+export interface RequirementDocumentInput {
+  content: string;
+  filename?: string;
+  defaultPriority?: string;
+  endpointId?: string | null;
+  preview?: boolean;
+  selectedSections?: number[];
+  requestId?: string;
+}
+
+export interface RequirementDocumentSection {
+  index: number;
+  title: string;
+  summary: string;
+}
+
+export interface RequirementDocumentPreview {
+  sections: RequirementDocumentSection[];
+}
+
+export interface RequirementDocumentResult {
+  importedCount: number;
+  requirements: Array<{ id: string; code: string; title: string }>;
+}
+
 /** POST /api/projects/:id/requirements (201) and PATCH /api/requirements/:id: bare requirement. */
 export type RequirementResponse = RequirementItem;
 
@@ -496,7 +522,9 @@ export interface SearchPromptRow {
 
 /** GET /api/search */
 export interface SearchKnowledgeRow { id:string; projectId:string; sourceId:string; versionId:string; title:string; statement:string }
+export interface SearchRuleRow { id: string; title: string; category: string; projectId: string | null }
 export interface SearchResponse {
+  rules?: SearchRuleRow[];
   knowledge?: SearchKnowledgeRow[];
   query: string;
   kind: string;
@@ -722,6 +750,7 @@ export interface LessonDismissResponse {
 // ── Auth, integrations, audit, system ops, notifications ─────────────────────
 
 export interface WorkbenchSessionUser {
+  projectScopeMode?: 'all' | 'selected';
   id: string;
   username: string;
   displayName: string;

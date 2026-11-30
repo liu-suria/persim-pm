@@ -6,6 +6,7 @@ import type {
   UiLibraryListResponse
 } from '@persim/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { compileDesignSystemCss } from '../templates/design-system.js';
 import { loadSingleEndpointStyleKit } from '../templates/endpoint-style-kits.js';
@@ -30,6 +31,7 @@ import {
   publishLibrary,
   restoreVersionToDraft,
   saveItem,
+  syncStarterKitToLibrary,
   pageUiLibraryStatus,
   setGapStatus,
   updateLibraryMeta,
@@ -47,7 +49,7 @@ function sendError(reply: FastifyReply, err: unknown) {
 
 export async function registerUiLibraryRoutes(app: FastifyInstance): Promise<void> {
   const resolveProject = (idOrSlug: string) =>
-    app.db.prepare('SELECT id FROM projects WHERE id = ? OR slug = ?').get(idOrSlug, idOrSlug) as { id: string } | undefined;
+    resolveActiveProject(app.db, idOrSlug);
 
   const resolveEndpoint = (params: EpParams, reply: FastifyReply): EndpointRow | null => {
     const project = resolveProject(params.id);
@@ -190,6 +192,20 @@ export async function registerUiLibraryRoutes(app: FastifyInstance): Promise<voi
       if (!library) return reply.code(404).send({ error: '该端还没有界面库' });
       if (!deleteItem(app.db, library, request.params.code)) return reply.code(404).send({ error: '条目不存在' });
       return { ok: true, library: getLibrary(app.db, ep.id) };
+    }
+  );
+
+  app.post<{ Params: EpParams }>(
+    '/api/projects/:id/endpoints/:epId/ui-library/sync-starter',
+    async (request, reply) => {
+      const ep = resolveEndpoint(request.params, reply);
+      if (!ep) return reply;
+      try {
+        const result = syncStarterKitToLibrary(app.db, ep, workbenchActor(request));
+        return { ...result, detail: detail(ep) };
+      } catch (err) {
+        return sendError(reply, err);
+      }
     }
   );
 

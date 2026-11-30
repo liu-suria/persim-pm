@@ -16,6 +16,7 @@ export interface UserRow {
   username: string;
   display_name: string;
   role: 'admin' | 'pm' | 'designer' | 'dev' | 'reviewer';
+  project_scope_mode: 'all' | 'selected';
   password_hash: string;
   created_at: string;
 }
@@ -24,6 +25,7 @@ interface SessionUser {
   id: string;
   username: string;
   displayName: string;
+  projectScopeMode: 'all' | 'selected';
   role: 'admin' | 'pm' | 'designer' | 'dev' | 'reviewer';
 }
 
@@ -32,6 +34,7 @@ export function mapPublicUser(row: UserRow): SessionUser {
     id: row.id,
     username: row.username,
     displayName: row.display_name,
+    projectScopeMode: row.role === 'admin' || row.project_scope_mode === 'all' ? 'all' : 'selected',
     role: row.role
   };
 }
@@ -44,7 +47,7 @@ export function resolveSessionUser(db: DatabaseSync, rawCookie: string | undefin
 
   const row = db
     .prepare(
-      `SELECT s.id AS sid, s.expires_at, u.id, u.username, u.display_name, u.role, u.password_hash, u.created_at
+      `SELECT s.id AS sid, s.expires_at, u.id, u.username, u.display_name, u.role, u.project_scope_mode, u.password_hash, u.created_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.id = ? AND u.id = ? AND u.disabled_at IS NULL`

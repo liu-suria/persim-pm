@@ -1,5 +1,5 @@
 import { brandBadgeStyle } from '../lib/brand';
-import type { SearchKnowledgeRow } from '@persim/shared';
+import type { SearchKnowledgeRow, SearchRuleRow } from '@persim/shared';
 import { plainTextPreview } from '@persim/shared';
 import { promptRoleLabel } from '../lib/labels';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -35,7 +35,10 @@ import { STATUS_META as WORK_ORDER_STATUS_META } from '../pages/work-orders/cons
 // v2.13: search results speak Chinese like the rest of the app, never raw enum keys.
 const TRACK_LABELS: Record<string, string> = { product: '产品', design: '设计', frontend: '前端', backend: '后端', qa: '测试' };
 
+interface PaletteAction { title: string; run: () => void }
 interface CommandPaletteProps {
+  actions?: PaletteAction[];
+  onSelectRule?: (id: string) => void;
   open: boolean;
   projects: ProjectSummary[];
   onClose: () => void;
@@ -60,6 +63,7 @@ type SearchKindFilter =
   | 'contract'
   | 'work_order'
   | 'dev_issue'
+  | 'rule'
   | 'knowledge'
   | 'prompt';
 
@@ -72,6 +76,7 @@ const KIND_CHIPS: Array<{ value: SearchKindFilter; label: string }> = [
   { value: 'contract', label: '接口契约' },
   { value: 'work_order', label: '协作工单' },
   { value: 'dev_issue', label: '联调问题' },
+  { value:'rule',label:'方法规则' },
   { value:'knowledge',label:'项目知识' },
   { value: 'prompt', label: '提示词' },
 ];
@@ -85,11 +90,15 @@ type ResultItem =
   | { kind: 'milestone'; milestone: SearchMilestoneHit }
   | { kind: 'workOrder'; workOrder: SearchWorkOrderHit }
   | { kind: 'devIssue'; devIssue: SearchDevIssueHit }
+  | { kind:'action'; action:PaletteAction }
+  | { kind:'rule'; rule:SearchRuleRow }
   | { kind:'knowledge'; hit:SearchKnowledgeRow }
   | { kind: 'prompt'; prompt: SearchPromptHit };
 
 export function CommandPalette({
   open,
+  actions,
+  onSelectRule,
   projects,
   onClose,
   onSelectProject,
@@ -116,6 +125,7 @@ export function CommandPalette({
   const [remoteMilestones, setRemoteMilestones] = useState<SearchMilestoneHit[]>([]);
   const [remoteWorkOrders, setRemoteWorkOrders] = useState<SearchWorkOrderHit[]>([]);
   const [remoteDevIssues, setRemoteDevIssues] = useState<SearchDevIssueHit[]>([]);
+  const [rules, setRules] = useState<SearchRuleRow[]>([]);
   const [knowledge,setKnowledge]=useState<SearchKnowledgeRow[]>([]);
   const [remotePrompts, setRemotePrompts] = useState<SearchPromptHit[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -157,7 +167,7 @@ export function CommandPalette({
             res.milestones.length +
             res.workOrders.length +
             res.devIssues.length +
-            res.prompts.length + (res.knowledge?.length ?? 0);
+            res.prompts.length + (res.knowledge?.length ?? 0) + (res.rules?.length ?? 0);
 
           if (!trimmed && totalHits === 0 && (kindFilter === 'all' || kindFilter === 'project')) {
             setRemoteProjects(projects);
@@ -172,6 +182,7 @@ export function CommandPalette({
           setRemoteWorkOrders(res.workOrders);
           setRemoteDevIssues(res.devIssues);
           setRemotePrompts(res.prompts);
+          setRules(res.rules ?? []);
           setKnowledge(res.knowledge ?? []);
         }
       } catch {
@@ -200,6 +211,7 @@ export function CommandPalette({
           setRemoteWorkOrders([]);
           setRemoteDevIssues([]);
           setRemotePrompts([]);
+          setRules([]);
           setKnowledge([]);
         }
       } finally {
@@ -243,8 +255,13 @@ export function CommandPalette({
       items.push(...remotePrompts.map((prompt) => ({ kind: 'prompt' as const, prompt })));
     }
     if (kindFilter==='all' || kindFilter==='knowledge') items.push(...knowledge.map(hit=>({kind:'knowledge' as const,hit})));
+    if (kindFilter === 'all' || kindFilter === 'rule') items.push(...rules.map(rule => ({kind:'rule' as const,rule})));
+    if (kindFilter === 'all') {
+      const term = query.trim().toLowerCase();
+      for (const action of actions ?? []) if (action.title.toLowerCase().includes(term)) items.push({kind:'action',action});
+    }
     return items;
-  }, [
+  }, [actions, rules, query,
     kindFilter,
     remoteProjects,
     remoteRequirements,
@@ -265,6 +282,8 @@ export function CommandPalette({
     (item: ResultItem) => {
       if (loading || resultKey !== queryKey) return;
       switch (item.kind) {
+        case 'action': item.action.run(); break;
+        case 'rule': onSelectRule?.(item.rule.id); break;
         case 'project':
           onSelectProject(item.project.id);
           break;
@@ -322,7 +341,7 @@ export function CommandPalette({
     },
     [
       onClose, loading, resultKey, queryKey,
-      onSelectKnowledge, onSelectContract,
+      onSelectRule, onSelectKnowledge, onSelectContract,
       onSelectDevIssue,
       onSelectField,
       onSelectMilestone,
@@ -425,6 +444,16 @@ export function CommandPalette({
                 }`;
                 const arrowCls = `w-3.5 h-3.5 shrink-0 ${active ? 'text-brand' : 'text-stone-300'}`;
 
+                if (item.kind === 'action' || item.kind === 'rule') {
+                  const isAction = item.kind === 'action';
+                  return <button type="button" key={isAction ? 'action-'+item.action.title : 'rule-'+item.rule.id}
+                    className={rowCls} data-palette-row="" onMouseEnter={() => setSelectedIndex(idx)} onClick={() => handleSelectItem(item)}>
+                    <FileText className="w-4 h-4"/><div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-semibold">{isAction ? item.action.title : item.rule.title}</div>
+                      <small className="text-stone-500">{isAction ? '快捷操作' : '产品方法库'}</small>
+                    </div><ArrowRight className={arrowCls}/>
+                  </button>;
+                }
                 if (item.kind === 'project') {
                   const p = item.project;
                   return (

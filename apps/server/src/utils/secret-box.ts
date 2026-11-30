@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
+import { createHash, createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
 const ENVELOPE_PREFIX = 'enc:v1:';
 const HKDF_SALT = Buffer.from('persim-pm-at-rest-v1', 'utf8');
@@ -14,6 +14,11 @@ function resolveMasterKey(): Buffer | null {
   cachedRawKey = raw;
   cachedDerivedKey = Buffer.from(hkdfSync('sha256', Buffer.from(raw, 'utf8'), HKDF_SALT, HKDF_INFO, 32));
   return cachedDerivedKey;
+}
+
+export function masterKeyFingerprint(): string | null {
+  const key = resolveMasterKey();
+  return key && createHash('sha256').update(key).digest('hex');
 }
 
 export function isMasterKeyConfigured(): boolean {

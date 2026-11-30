@@ -118,6 +118,7 @@ export interface SearchContractHit {
 }
 
 export interface GlobalSearchResult {
+  rules?: import('@persim/shared').SearchRuleRow[];
   knowledge?: import('@persim/shared').SearchKnowledgeRow[];
   query?: string;
   projects: ProjectSummary[];

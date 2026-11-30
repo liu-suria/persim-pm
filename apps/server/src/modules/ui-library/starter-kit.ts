@@ -157,6 +157,186 @@ const ADMIN_COMPONENTS: UiLibraryComponentDoc[] = [
       { name: 'text', description: '一句话状态，不写操作指引' },
       { name: 'action', description: '可选的主操作' }
     ]
+  }),
+  comp({
+    code: 'admin.modal',
+    name: '弹窗对话框',
+    category: '反馈',
+    purpose: '二次确认、轻量审批或短表单弹窗；取消在左、确认在右',
+    html: `<section class="ui-card" data-ui="admin.modal" style="max-width:480px;display:grid;gap:var(--ui-sp-3);">
+  <header style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--ui-border);padding-bottom:var(--ui-sp-2);">
+    <strong data-ui-slot="title">确认审核通过</strong>
+    <button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" aria-label="关闭">×</button>
+  </header>
+  <div data-ui-slot="body" style="font-size:var(--ui-fs-sm);color:var(--ui-text-secondary);">通过后将自动通知客户并进入履约流程，是否继续？</div>
+  <footer style="display:flex;justify-content:flex-end;gap:var(--ui-sp-2);" data-ui-slot="footer">
+    <button class="ui-btn" type="button">取消</button>
+    <button class="ui-btn ui-btn-primary" type="button">确认通过</button>
+  </footer>
+</section>`,
+    slots: [
+      { name: 'title', description: '弹窗标题' },
+      { name: 'body', description: '正文提示或短表单' },
+      { name: 'footer', description: '底部操作按钮' }
+    ],
+    devNotes: '对应 Modal；高危操作主按钮改用 ui-btn-danger'
+  }),
+  comp({
+    code: 'admin.drawer',
+    name: '侧滑抽屉',
+    category: '反馈',
+    purpose: '列表不跳转页面时在右侧滑出详情或编辑面板',
+    html: `<aside class="ui-card" data-ui="admin.drawer" style="max-width:520px;display:grid;gap:var(--ui-sp-3);border-left:1px solid var(--ui-border);">
+  <header style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--ui-border);padding-bottom:var(--ui-sp-2);">
+    <strong data-ui-slot="title">订单详情 · ORD-0001</strong>
+    <button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" aria-label="关闭">×</button>
+  </header>
+  <div data-ui-slot="content" style="display:grid;gap:var(--ui-sp-2);font-size:var(--ui-fs-sm);">
+    <div>客户：张三 · 138****8000</div>
+    <div style="color:var(--ui-text-secondary);">服务地址：朝阳区望京 SOHO T1</div>
+  </div>
+  <footer style="display:flex;justify-content:flex-end;gap:var(--ui-sp-2);border-top:1px solid var(--ui-border);padding-top:var(--ui-sp-2);" data-ui-slot="actions">
+    <button class="ui-btn" type="button">关闭</button>
+    <button class="ui-btn ui-btn-primary" type="button">立即派单</button>
+  </footer>
+</aside>`,
+    slots: [
+      { name: 'title', description: '抽屉标题' },
+      { name: 'content', description: '详情信息或编辑表单' },
+      { name: 'actions', description: '底部固定操作区' }
+    ],
+    devNotes: '对应 Drawer；宽度默认 480px~640px'
+  }),
+  comp({
+    code: 'admin.alert-banner',
+    name: '提示横幅',
+    category: '反馈',
+    purpose: '页面顶部的业务公告、风险预警或异常提示条',
+    html: `<div class="ui-card" data-ui="admin.alert-banner" style="display:flex;align-items:center;justify-content:space-between;gap:var(--ui-sp-3);padding:var(--ui-sp-2) var(--ui-sp-4);border-left:3px solid var(--ui-warning);">
+  <div data-ui-slot="message" style="font-size:var(--ui-fs-sm);">当前有 3 笔订单即将超时，请优先派单处理。</div>
+  <button class="ui-btn ui-btn-sm" type="button" data-ui-slot="action">立即查看</button>
+</div>`,
+    slots: [
+      { name: 'message', description: '一句话提示文案' },
+      { name: 'action', description: '快捷处理入口（可选）' }
+    ],
+    devNotes: '对应 Alert；按信息/警告/危险切换左边框语义色'
+  }),
+  comp({
+    code: 'admin.descriptions',
+    name: '详情信息网格',
+    category: '展示',
+    purpose: '详情页按 2~3 列整齐展示字段标签与只读值',
+    html: `<section class="ui-card" data-ui="admin.descriptions" style="display:grid;gap:var(--ui-sp-3);">
+  <strong data-ui-slot="title">基础信息</strong>
+  <dl data-ui-slot="items" style="margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--ui-sp-3);font-size:var(--ui-fs-sm);">
+    <div><dt style="color:var(--ui-text-secondary);font-size:var(--ui-fs-xs);">订单编号</dt><dd class="ui-num" style="margin:var(--ui-sp-1) 0 0;">ORD-20261127</dd></div>
+    <div><dt style="color:var(--ui-text-secondary);font-size:var(--ui-fs-xs);">客户姓名</dt><dd style="margin:var(--ui-sp-1) 0 0;">张三</dd></div>
+    <div><dt style="color:var(--ui-text-secondary);font-size:var(--ui-fs-xs);">实付金额</dt><dd class="ui-num" style="margin:var(--ui-sp-1) 0 0;">¥298.00</dd></div>
+  </dl>
+</section>`,
+    slots: [
+      { name: 'title', description: '分组标题' },
+      { name: 'items', description: '键值对列表（每行 2~4 列）' }
+    ],
+    devNotes: '对应 Descriptions；空值统一显示 "-"'
+  }),
+  comp({
+    code: 'admin.steps-timeline',
+    name: '流程步骤条',
+    category: '展示',
+    purpose: '订单履约、审批流或向导步骤进度展示',
+    html: `<ol class="ui-card" data-ui="admin.steps-timeline" data-ui-slot="steps" style="list-style:none;margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--ui-sp-3);font-size:var(--ui-fs-sm);">
+  <li><span class="ui-badge ui-badge-success">1 已下单</span><div style="margin-top:var(--ui-sp-1);color:var(--ui-text-secondary);font-size:var(--ui-fs-xs);">11-27 10:00</div></li>
+  <li><span class="ui-badge ui-badge-success">2 已派单</span><div style="margin-top:var(--ui-sp-1);color:var(--ui-text-secondary);font-size:var(--ui-fs-xs);">11-27 10:15</div></li>
+  <li><span class="ui-badge ui-badge-warning">3 服务中</span><div style="margin-top:var(--ui-sp-1);color:var(--ui-text-secondary);font-size:var(--ui-fs-xs);">进行中</div></li>
+  <li><span class="ui-badge">4 待验收</span><div style="margin-top:var(--ui-sp-1);color:var(--ui-text-secondary);font-size:var(--ui-fs-xs);">—</div></li>
+</ol>`,
+    slots: [{ name: 'steps', description: '3~6 个阶段节点' }],
+    devNotes: '对应 Steps；已完成/进行中/未开始用状态徽章区分'
+  }),
+  comp({
+    code: 'admin.upload-dropzone',
+    name: '文件上传区',
+    category: '表单',
+    purpose: '表单内拖拽或点击上传资质文件、图片与附件',
+    html: `<div class="ui-card" data-ui="admin.upload-dropzone" style="border-style:dashed;text-align:center;padding:var(--ui-sp-5);display:grid;gap:var(--ui-sp-2);justify-items:center;">
+  <div data-ui-slot="title" style="font-size:var(--ui-fs-sm);font-weight:600;">点击或拖拽文件到此区域上传</div>
+  <div data-ui-slot="hint" style="font-size:var(--ui-fs-xs);color:var(--ui-text-secondary);">支持 PNG / JPG / PDF，单文件不超过 10MB</div>
+  <button class="ui-btn ui-btn-sm" type="button">选择文件</button>
+</div>`,
+    slots: [
+      { name: 'title', description: '上传引导文案' },
+      { name: 'hint', description: '格式与大小限制说明' }
+    ],
+    devNotes: '对应 Upload Dragger；需展示上传进度与删除入口'
+  }),
+  comp({
+    code: 'admin.batch-action-bar',
+    name: '批量操作条',
+    category: '列表',
+    purpose: '勾选多条表格记录后出现的批量处理工具栏',
+    html: `<div class="ui-card" data-ui="admin.batch-action-bar" style="display:flex;align-items:center;justify-content:space-between;gap:var(--ui-sp-3);padding:var(--ui-sp-2) var(--ui-sp-4);">
+  <span style="font-size:var(--ui-fs-sm);">已选择 <strong class="ui-num" data-ui-slot="count">5</strong> 项</span>
+  <div style="display:flex;gap:var(--ui-sp-2);" data-ui-slot="actions">
+    <button class="ui-btn ui-btn-sm" type="button">批量导出</button>
+    <button class="ui-btn ui-btn-sm ui-btn-primary" type="button">批量派单</button>
+  </div>
+</div>`,
+    slots: [
+      { name: 'count', description: '已选条目数' },
+      { name: 'actions', description: '批量操作按钮组' }
+    ],
+    devNotes: '选中数 > 0 时浮现，支持清空选择'
+  }),
+  comp({
+    code: 'admin.category-tree',
+    name: '分类树导航',
+    category: '导航',
+    purpose: '左树右表布局中的组织架构、类目或目录树',
+    html: `<nav class="ui-card" data-ui="admin.category-tree" style="display:grid;gap:var(--ui-sp-2);font-size:var(--ui-fs-sm);">
+  <strong data-ui-slot="title">服务类目</strong>
+  <ul data-ui-slot="nodes" style="list-style:none;margin:0;padding:0;display:grid;gap:var(--ui-sp-1);">
+    <li><button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" style="width:100%;justify-content:flex-start;">全部类目 (159)</button></li>
+    <li><button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" style="width:100%;justify-content:flex-start;">家电清洗 (86)</button></li>
+    <li><button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" style="width:100%;justify-content:flex-start;">深度保洁 (73)</button></li>
+  </ul>
+</nav>`,
+    slots: [
+      { name: 'title', description: '树标题' },
+      { name: 'nodes', description: '树节点列表' }
+    ],
+    devNotes: '对应 Tree；支持搜索过滤与节点计数'
+  }),
+  comp({
+    code: 'admin.chart-card',
+    name: '图表统计卡',
+    category: '展示',
+    purpose: '看板与报表页中的趋势图/分布图容器，含时间切换',
+    html: `<section class="ui-card" data-ui="admin.chart-card" style="display:grid;gap:var(--ui-sp-3);">
+  <header style="display:flex;justify-content:space-between;align-items:center;">
+    <strong data-ui-slot="title">近 7 日订单趋势</strong>
+    <div style="display:flex;gap:var(--ui-sp-1);" data-ui-slot="range">
+      <button class="ui-btn ui-btn-sm ui-btn-secondary" type="button">7 天</button>
+      <button class="ui-btn ui-btn-sm" type="button">30 天</button>
+    </div>
+  </header>
+  <div data-ui-slot="canvas" style="height:180px;display:grid;grid-template-columns:repeat(7,1fr);align-items:end;gap:var(--ui-sp-2);padding-top:var(--ui-sp-3);border-top:1px solid var(--ui-border);">
+    <div style="height:45%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+    <div style="height:60%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+    <div style="height:52%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+    <div style="height:78%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+    <div style="height:65%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+    <div style="height:90%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+    <div style="height:82%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+  </div>
+</section>`,
+    slots: [
+      { name: 'title', description: '图表标题' },
+      { name: 'range', description: '时间维度切换' },
+      { name: 'canvas', description: '图表占位区' }
+    ],
+    devNotes: '对应 ECharts / ChartCard；原型用语义色柱/条示意'
   })
 ];
 
@@ -236,6 +416,96 @@ const ADMIN_SCENES: UiLibrarySceneDoc[] = [
     ],
     allowedComponents: [],
     devNotes: '保存按钮在右，取消在左；离开未保存要确认'
+  },
+  {
+    code: 'admin.detail',
+    name: '详情页',
+    category: '详情',
+    purpose: '页头 + 流程步骤条 + 详情信息网格 + 关联明细表，适用于订单/审批/客户详情',
+    html: `<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>订单详情</title>
+<style>* { box-sizing: border-box; } body { margin: 0; }</style></head>
+<body class="ui-page" data-ui-scene="admin.detail">
+  <header class="ui-topbar" data-ui="admin.page-header" data-ui-block="header">
+    <strong>订单详情 · ORD-0001</strong>
+    <div style="display:flex;gap:var(--ui-sp-2);"><button class="ui-btn" type="button">返回列表</button><button class="ui-btn ui-btn-primary" type="button">确认完成</button></div>
+  </header>
+  <main style="max-width:1280px;margin:0 auto;padding:var(--ui-sp-4) var(--ui-sp-6);display:grid;gap:var(--ui-sp-3);">
+    <ol class="ui-card" data-ui="admin.steps-timeline" data-ui-block="steps" style="list-style:none;margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--ui-sp-3);font-size:var(--ui-fs-sm);">
+      <li><span class="ui-badge ui-badge-success">1 已下单</span></li>
+      <li><span class="ui-badge ui-badge-success">2 已派单</span></li>
+      <li><span class="ui-badge ui-badge-warning">3 服务中</span></li>
+      <li><span class="ui-badge">4 待验收</span></li>
+    </ol>
+    <section class="ui-card" data-ui="admin.descriptions" data-ui-block="info" style="display:grid;gap:var(--ui-sp-3);">
+      <strong>基础信息</strong>
+      <dl style="margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--ui-sp-3);font-size:var(--ui-fs-sm);">
+        <div><dt style="color:var(--ui-text-secondary);font-size:var(--ui-fs-xs);">客户姓名</dt><dd style="margin:var(--ui-sp-1) 0 0;">张三</dd></div>
+        <div><dt style="color:var(--ui-text-secondary);font-size:var(--ui-fs-xs);">服务项目</dt><dd style="margin:var(--ui-sp-1) 0 0;">空调清洗</dd></div>
+        <div><dt style="color:var(--ui-text-secondary);font-size:var(--ui-fs-xs);">实付金额</dt><dd class="ui-num" style="margin:var(--ui-sp-1) 0 0;">¥298.00</dd></div>
+      </dl>
+    </section>
+  </main>
+</body>
+</html>`,
+    css: '',
+    requiredBlocks: [
+      { block: 'header', name: '页头' },
+      { block: 'steps', name: '流程进度' },
+      { block: 'info', name: '基础信息' }
+    ],
+    allowedComponents: [],
+    devNotes: '只读详情页；关键流转动作放页头右侧'
+  },
+  {
+    code: 'admin.dashboard',
+    name: '数据看板页',
+    category: '看板',
+    purpose: '页头 + 预警条 + 核心指标行 + 趋势图 + 待办列表，适用于首页工作台与经营报表',
+    html: `<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>运营工作台</title>
+<style>* { box-sizing: border-box; } body { margin: 0; }</style></head>
+<body class="ui-page" data-ui-scene="admin.dashboard">
+  <header class="ui-topbar" data-ui="admin.page-header" data-ui-block="header">
+    <strong>运营工作台</strong>
+    <div style="display:flex;gap:var(--ui-sp-2);"><button class="ui-btn" type="button">导出日报</button><button class="ui-btn ui-btn-primary" type="button">+ 新建工单</button></div>
+  </header>
+  <main style="max-width:1440px;margin:0 auto;padding:var(--ui-sp-4) var(--ui-sp-6);display:grid;gap:var(--ui-sp-3);">
+    <div class="ui-card" data-ui="admin.alert-banner" style="display:flex;align-items:center;justify-content:space-between;padding:var(--ui-sp-2) var(--ui-sp-4);border-left:3px solid var(--ui-warning);">
+      <span style="font-size:var(--ui-fs-sm);">今日有 3 笔订单即将超时，请优先处理。</span>
+      <button class="ui-btn ui-btn-sm" type="button">立即处理</button>
+    </div>
+    <section class="ui-kpi-grid" data-ui="admin.kpi-row" data-ui-block="kpi">
+      <div class="ui-kpi-item"><div class="ui-kpi-label">今日订单</div><div class="ui-kpi-value ui-num">128</div></div>
+      <div class="ui-kpi-item"><div class="ui-kpi-label">待派单</div><div class="ui-kpi-value ui-num">14</div></div>
+      <div class="ui-kpi-item"><div class="ui-kpi-label">今日营收</div><div class="ui-kpi-value ui-num">¥38,420</div></div>
+      <div class="ui-kpi-item"><div class="ui-kpi-label">满意度</div><div class="ui-kpi-value ui-num">98.6%</div></div>
+    </section>
+    <section class="ui-card" data-ui="admin.chart-card" data-ui-block="chart" style="display:grid;gap:var(--ui-sp-3);">
+      <strong>近 7 日订单趋势</strong>
+      <div style="height:160px;display:grid;grid-template-columns:repeat(7,1fr);align-items:end;gap:var(--ui-sp-2);">
+        <div style="height:50%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+        <div style="height:65%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+        <div style="height:58%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+        <div style="height:80%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+        <div style="height:72%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+        <div style="height:92%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+        <div style="height:86%;background:var(--ui-primary);border-radius:var(--ui-radius-sm);"></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>`,
+    css: '',
+    requiredBlocks: [
+      { block: 'header', name: '页头' },
+      { block: 'kpi', name: '指标区' },
+      { block: 'chart', name: '图表区' }
+    ],
+    allowedComponents: [],
+    devNotes: '看板首页布局；KPI 保持 3~5 个'
   }
 ];
 
@@ -321,6 +591,108 @@ const APP_COMPONENTS: UiLibraryComponentDoc[] = [
       { name: 'text', description: '一句话状态' },
       { name: 'action', description: '可选的主操作' }
     ]
+  }),
+  comp({
+    code: 'app.search-bar',
+    name: '顶部搜索栏',
+    category: '筛选',
+    purpose: '移动端首页或列表顶部的关键词搜索入口',
+    html: `<form data-ui="app.search-bar" onsubmit="return false;" style="display:flex;gap:var(--ui-sp-2);padding:var(--ui-sp-2) var(--ui-sp-3);background:var(--ui-card-bg);">
+  <input class="ui-input" data-ui-slot="input" placeholder="搜索服务项目 / 门店" style="flex:1;" />
+  <button class="ui-btn ui-btn-sm ui-btn-primary" type="button">搜索</button>
+</form>`,
+    slots: [{ name: 'input', description: '搜索输入框占位提示' }],
+    devNotes: '支持清除按钮与历史搜索词'
+  }),
+  comp({
+    code: 'app.grid-menu',
+    name: '金刚区宫格',
+    category: '导航',
+    purpose: '首页 4 列高频业务入口宫格',
+    html: `<section class="ui-card" data-ui="app.grid-menu" data-ui-slot="items" style="display:grid;grid-template-columns:repeat(4,1fr);gap:var(--ui-sp-2);text-align:center;font-size:var(--ui-fs-xs);">
+  <button class="ui-btn ui-btn-ghost" type="button" style="flex-direction:column;padding:var(--ui-sp-2);">空调清洗</button>
+  <button class="ui-btn ui-btn-ghost" type="button" style="flex-direction:column;padding:var(--ui-sp-2);">深度保洁</button>
+  <button class="ui-btn ui-btn-ghost" type="button" style="flex-direction:column;padding:var(--ui-sp-2);">家电维修</button>
+  <button class="ui-btn ui-btn-ghost" type="button" style="flex-direction:column;padding:var(--ui-sp-2);">全部服务</button>
+</section>`,
+    slots: [{ name: 'items', description: '4 或 8 个核心业务入口' }]
+  }),
+  comp({
+    code: 'app.notice-banner',
+    name: '通告横幅',
+    category: '反馈',
+    purpose: '活动通知、服务公告或状态提醒横幅',
+    html: `<div class="ui-card" data-ui="app.notice-banner" style="display:flex;align-items:center;justify-content:space-between;gap:var(--ui-sp-2);padding:var(--ui-sp-2) var(--ui-sp-3);font-size:var(--ui-fs-xs);">
+  <span data-ui-slot="text">新客首单立减 ¥30，预约当日上门</span>
+  <span class="ui-badge ui-badge-primary">去领取</span>
+</div>`,
+    slots: [{ name: 'text', description: '单行通知文案' }]
+  }),
+  comp({
+    code: 'app.action-sheet',
+    name: '底部操作面板',
+    category: '反馈',
+    purpose: '移动端半屏选择列表或操作菜单',
+    html: `<section class="ui-card" data-ui="app.action-sheet" style="display:grid;gap:var(--ui-sp-2);">
+  <strong data-ui-slot="title" style="text-align:center;font-size:var(--ui-fs-sm);">选择取消原因</strong>
+  <div data-ui-slot="options" style="display:grid;gap:var(--ui-sp-1);">
+    <button class="ui-btn" type="button">计划有变，暂不需要</button>
+    <button class="ui-btn" type="button">预约时间填错了</button>
+  </div>
+  <button class="ui-btn ui-btn-ghost" type="button">取消</button>
+</section>`,
+    slots: [
+      { name: 'title', description: '面板标题' },
+      { name: 'options', description: '操作选项列表' }
+    ]
+  }),
+  comp({
+    code: 'app.stepper',
+    name: '数量步进器',
+    category: '表单',
+    purpose: '商品或服务数量加减选择器',
+    html: `<div data-ui="app.stepper" style="display:inline-flex;align-items:center;gap:var(--ui-sp-2);">
+  <button class="ui-btn ui-btn-sm" type="button" aria-label="减少">-</button>
+  <span class="ui-num" data-ui-slot="value" style="min-width:24px;text-align:center;">1</span>
+  <button class="ui-btn ui-btn-sm" type="button" aria-label="增加">+</button>
+</div>`,
+    slots: [{ name: 'value', description: '当前数量' }]
+  }),
+  comp({
+    code: 'app.image-picker',
+    name: '图片上传九宫格',
+    category: '表单',
+    purpose: '移动端拍照/相册选图（报修、评价、验收凭证）',
+    html: `<section class="ui-card" data-ui="app.image-picker" style="display:grid;gap:var(--ui-sp-2);">
+  <span data-ui-slot="label" style="font-size:var(--ui-fs-sm);font-weight:600;">上传现场照片（最多 6 张）</span>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:var(--ui-sp-2);">
+    <button class="ui-btn" type="button" style="height:72px;border-style:dashed;">+ 添加图片</button>
+  </div>
+</section>`,
+    slots: [{ name: 'label', description: '标题与数量限制' }]
+  }),
+  comp({
+    code: 'app.pill-filter',
+    name: '胶囊筛选条',
+    category: '筛选',
+    purpose: '横向可滚动的分类或条件标签筛选',
+    html: `<div data-ui="app.pill-filter" data-ui-slot="pills" style="display:flex;gap:var(--ui-sp-2);overflow-x:auto;padding:var(--ui-sp-2) var(--ui-sp-3);">
+  <button class="ui-btn ui-btn-sm ui-btn-primary" type="button">综合推荐</button>
+  <button class="ui-btn ui-btn-sm" type="button">距离最近</button>
+  <button class="ui-btn ui-btn-sm" type="button">好评优先</button>
+</div>`,
+    slots: [{ name: 'pills', description: '3~6 个筛选胶囊' }]
+  }),
+  comp({
+    code: 'app.timeline',
+    name: '进度时间轴',
+    category: '展示',
+    purpose: '订单状态、服务履约或物流轨迹纵向时间线',
+    html: `<ol class="ui-card" data-ui="app.timeline" data-ui-slot="nodes" style="list-style:none;margin:0;display:grid;gap:var(--ui-sp-3);font-size:var(--ui-fs-sm);">
+  <li style="display:flex;justify-content:space-between;"><span>师傅已出发，预计 20 分钟到达</span><span class="ui-num" style="color:var(--ui-text-secondary);font-size:var(--ui-fs-xs);">13:40</span></li>
+  <li style="display:flex;justify-content:space-between;color:var(--ui-text-secondary);"><span>订单已派发给王师傅</span><span class="ui-num" style="font-size:var(--ui-fs-xs);">13:15</span></li>
+</ol>`,
+    slots: [{ name: 'nodes', description: '按时间倒序的节点列表' }]
   })
 ];
 
@@ -375,6 +747,80 @@ const APP_SCENES: UiLibrarySceneDoc[] = [
     ],
     allowedComponents: [],
     devNotes: ''
+  },
+  {
+    code: 'app.home',
+    name: '首页工作台',
+    category: '首页',
+    purpose: '导航栏 + 搜索栏 + 通知条 + 金刚区宫格 + 推荐卡片流',
+    html: `<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>首页</title>
+<style>* { box-sizing: border-box; } body { margin: 0; }</style></head>
+<body class="ui-page" data-ui-scene="app.home">
+  <header class="ui-topbar" data-ui="app.nav-bar" data-ui-block="nav" style="padding:0 var(--ui-sp-4);"><strong>首页</strong><span style="width:88px;"></span></header>
+  <form data-ui="app.search-bar" data-ui-block="search" onsubmit="return false;" style="display:flex;gap:var(--ui-sp-2);padding:var(--ui-sp-2) var(--ui-sp-3);background:var(--ui-card-bg);">
+    <input class="ui-input" placeholder="搜索服务项目" style="flex:1;" />
+    <button class="ui-btn ui-btn-sm ui-btn-primary" type="button">搜索</button>
+  </form>
+  <main data-ui-block="feed" style="padding:var(--ui-sp-3);display:grid;gap:var(--ui-sp-3);">
+    <div class="ui-card" data-ui="app.notice-banner" style="display:flex;justify-content:space-between;align-items:center;padding:var(--ui-sp-2) var(--ui-sp-3);font-size:var(--ui-fs-xs);">
+      <span>新客首单立减 ¥30</span><span class="ui-badge ui-badge-primary">领券</span>
+    </div>
+    <section class="ui-card" data-ui="app.grid-menu" style="display:grid;grid-template-columns:repeat(4,1fr);gap:var(--ui-sp-2);text-align:center;font-size:var(--ui-fs-xs);">
+      <button class="ui-btn ui-btn-ghost" type="button">清洗</button>
+      <button class="ui-btn ui-btn-ghost" type="button">保洁</button>
+      <button class="ui-btn ui-btn-ghost" type="button">维修</button>
+      <button class="ui-btn ui-btn-ghost" type="button">更多</button>
+    </section>
+    <article class="ui-card" data-ui="app.card" style="display:grid;gap:var(--ui-sp-2);">
+      <div style="display:flex;justify-content:space-between;align-items:center;"><strong>热门 · 空调深度清洗</strong><span class="ui-badge ui-badge-success">当日可约</span></div>
+      <div style="color:var(--ui-text-secondary);font-size:var(--ui-fs-sm);">高温蒸汽杀菌 · ¥128 起</div>
+    </article>
+  </main>
+</body>
+</html>`,
+    css: '',
+    requiredBlocks: [
+      { block: 'nav', name: '导航栏' },
+      { block: 'search', name: '搜索区' },
+      { block: 'feed', name: '内容流' }
+    ],
+    allowedComponents: [],
+    devNotes: '小程序/App 首页标杆'
+  },
+  {
+    code: 'app.form',
+    name: '表单提交页',
+    category: '表单',
+    purpose: '导航栏 + 表单单元格组 + 图片上传 + 底部提交栏',
+    html: `<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>立即预约</title>
+<style>* { box-sizing: border-box; } body { margin: 0; }</style></head>
+<body class="ui-page" data-ui-scene="app.form">
+  <header class="ui-topbar" data-ui="app.nav-bar" data-ui-block="nav" style="padding:0 var(--ui-sp-4);"><button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" aria-label="返回">‹</button><strong>立即预约</strong><span style="width:88px;"></span></header>
+  <main data-ui-block="form" style="padding:var(--ui-sp-3);display:grid;gap:var(--ui-sp-3);">
+    <section class="ui-card" style="padding:0;overflow:hidden;">
+      <label data-ui="app.form-cell" style="display:flex;align-items:center;gap:var(--ui-sp-3);padding:var(--ui-sp-3) var(--ui-sp-4);border-bottom:1px solid var(--ui-border);"><span style="width:72px;">联系人</span><input class="ui-input" placeholder="请输入姓名" style="flex:1;border:0;" /></label>
+      <label data-ui="app.form-cell" style="display:flex;align-items:center;gap:var(--ui-sp-3);padding:var(--ui-sp-3) var(--ui-sp-4);"><span style="width:72px;">手机号</span><input class="ui-input" placeholder="请输入手机号" style="flex:1;border:0;" /></label>
+    </section>
+    <section class="ui-card" data-ui="app.image-picker" style="display:grid;gap:var(--ui-sp-2);">
+      <span style="font-size:var(--ui-fs-sm);font-weight:600;">现场照片（选填）</span>
+      <button class="ui-btn" type="button" style="height:72px;border-style:dashed;">+ 添加图片</button>
+    </section>
+  </main>
+  <footer data-ui="app.bottom-bar" data-ui-block="actions" style="position:sticky;bottom:0;background:var(--ui-card-bg);border-top:1px solid var(--ui-border);padding:var(--ui-sp-2) var(--ui-sp-4);display:flex;"><button class="ui-btn ui-btn-primary" type="button" style="flex:1;">提交预约</button></footer>
+</body>
+</html>`,
+    css: '',
+    requiredBlocks: [
+      { block: 'nav', name: '导航栏' },
+      { block: 'form', name: '表单区' },
+      { block: 'actions', name: '底部提交栏' }
+    ],
+    allowedComponents: [],
+    devNotes: '移动端新建/预约/提交类页面标杆'
   }
 ];
 

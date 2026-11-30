@@ -1,3 +1,4 @@
+import { ARCHIVED_MESSAGE, projectArchived } from '../projects/archive-status.js';
 import type { ProductMcpActor } from './handlers/shared.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { canPairDevice, toolResult } from './handlers/shared.js';
@@ -208,6 +209,9 @@ export function registerDevMcpToolPolicy(app: FastifyInstance) {
     else if (body.params?.name && Object.hasOwn(DEV_TOOL_PERMISSIONS, body.params.name) && !devToolAllowed(body.params.name, token)) {
       return reply.send({ jsonrpc: '2.0', id: body.id ?? null, result: toolResult({ error: '当前研发令牌无权使用此工具' }, true) });
     }
+    else if (body.method==='tools/call' && body.params?.name && Object.hasOwn(DEV_TOOL_PERMISSIONS,body.params.name) &&
+      DEV_TOOL_PERMISSIONS[body.params.name]!=='read' && projectArchived(app.db,token.projectId))
+      return reply.send({jsonrpc:'2.0',id:body.id??null,result:toolResult({error:ARCHIVED_MESSAGE},true)});
   });
   app.addHook('preSerialization', async (request, _reply, payload) => {
     const token = discoveries.get(request);

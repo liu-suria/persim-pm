@@ -1,3 +1,4 @@
+import { AnnotationClusterPanel } from './AnnotationClusterPanel';
 import { AnnotationCommentThread } from './AnnotationCommentThread';
 import { formatMonthDayTime } from '../lib/format';
 import { type Dispatch, type SetStateAction, useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -641,6 +642,11 @@ export function AnnotationDrawer({
 
         {/* Annotations List */}
         <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3">
+          {!isGuest && ['admin','pm'].includes(authorRole.toLowerCase()) && (
+            <AnnotationClusterPanel key={projectId} projectId={projectId}
+              visibleIds={new Set(visibleAnnotations.map(annotation => annotation.id))}
+              onConverted={fetchAnnotations} />
+          )}
           {linkedId && !loading && !error && !annotations.some(a=>a.id===linkedId) && <p role="status">所选批注已失效或不在当前可见范围。</p>}
           {loading && annotations.length === 0 ? (
             <div className="flex items-center justify-center gap-2 py-12 text-xs text-[#64748b]">

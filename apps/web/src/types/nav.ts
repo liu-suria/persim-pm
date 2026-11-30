@@ -12,7 +12,7 @@ export type ProjectRoute =
   | 'delivery'
   | 'settings';
 
-export interface SearchTarget { id: string; kind: 'field' | 'contract' | 'prompt' }
+export interface SearchTarget { id: string; kind: 'field' | 'contract' | 'prompt' | 'rule' }
 
 export type AppLocation =
   | { scope: 'central'; route: CentralRoute; target?: SearchTarget }

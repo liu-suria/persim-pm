@@ -18,6 +18,7 @@ export const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
 
 interface PortableProjectBundle {
   format: typeof PORTABLE_BUNDLE_FORMAT;
+  bundleMode?: 'full' | 'template';
   exportedAt: string;
   project: Record<string, unknown>;
   endpoints: Array<Record<string, unknown>>;
@@ -45,12 +46,13 @@ function sanitizeSlug(raw: string): string {
 }
 
 export async function registerPortableProjectRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { id: string } }>('/api/projects/:id/export/portable', async (request, reply) => {
+  app.get<{ Params: { id: string }; Querystring: { mode?: string } }>('/api/projects/:id/export/portable', async (request, reply) => {
     const projectId = request.params.id;
     const actor = resolveReviewActor(app.db, request, projectId);
     if (actor.allowedRequirementIds || actor.memberPermissions?.canViewPrd === false || actor.memberPermissions?.canDownloadPrd === false) {
       return reply.code(403).send({ error: '完整项目导出需要全项目需求和文档下载权限' });
     }
+    const isTemplateMode = request.query?.mode === 'template';
     const project = app.db
       .prepare('SELECT id, slug, name, company, summary, brand_color, time_zone, status FROM projects WHERE id = ? AND deleted_at IS NULL')
       .get(projectId) as Record<string, unknown> | undefined;
@@ -120,37 +122,44 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
 
     const bundle: PortableProjectBundle = {
       format: PORTABLE_BUNDLE_FORMAT,
+      bundleMode: isTemplateMode ? 'template' : 'full',
       exportedAt: nowIso(),
       project,
       endpoints,
-      requirements,
-      outcomes: app.db.prepare(`SELECT o.requirement_id AS requirementId,o.expectation,o.observe_on AS observeOn,o.time_zone AS timeZone,o.actual,
+      requirements: isTemplateMode ? [] : requirements,
+      outcomes: isTemplateMode ? [] : app.db.prepare(`SELECT o.requirement_id AS requirementId,o.expectation,o.observe_on AS observeOn,o.time_zone AS timeZone,o.actual,
         o.evidence_url AS evidenceUrl,o.decision FROM requirement_outcomes o JOIN requirements r ON r.id=o.requirement_id
         WHERE r.project_id=? AND r.deleted_at IS NULL`).all(projectId).map(row => ({ ...row, ...exportRounds(app.db, projectId, String(row.requirementId)) })),
-      pages: livePages,
-      workingDrafts,
-      versions,
-      versionRequirements: versionRequirements.filter(link => liveReqIds.has(link.requirement_id)),
+      pages: isTemplateMode ? [] : livePages,
+      workingDrafts: isTemplateMode ? [] : workingDrafts,
+      versions: isTemplateMode ? [] : versions,
+      versionRequirements: isTemplateMode ? [] : versionRequirements.filter(link => liveReqIds.has(link.requirement_id)),
       charter,
-      kpis,
-      competitors,
+      kpis: isTemplateMode ? [] : kpis,
+      competitors: isTemplateMode ? [] : competitors,
       statusConfigs,
     };
 
-    const safeFile = `${sanitizeSlug(String(project.slug || 'project'))}.persim.json`;
+    const safeFile = `${sanitizeSlug(String(project.slug || 'project'))}${isTemplateMode ? '-template' : ''}.persim.json`;
     reply.header('Content-Disposition', `attachment; filename="${safeFile}"`);
     // Count the serialized collection, not every database row matching a broad resource type.
     const included = [
-      ['项目档案', 1], ['产品端', endpoints.length], ['需求', requirements.length], ['原型页面元数据', livePages.length],
-      ['工作正文草稿', workingDrafts.length], ['上线版本', versions.length], ['版本与需求关联', bundle.versionRequirements.length],
+      ['项目档案', 1], ['产品端', endpoints.length], ['需求', bundle.requirements.length], ['原型页面元数据', bundle.pages.length],
+      ['工作正文草稿', bundle.workingDrafts.length], ['上线版本', bundle.versions.length], ['版本与需求关联', bundle.versionRequirements.length],
       ['需求回看', bundle.outcomes?.length ?? 0],
       ['历史回看轮次', (bundle.outcomes ?? []).reduce((n,o)=>n+(o.history?.length ?? 0),0)],
       ['回看量化记录', (bundle.outcomes ?? []).reduce((n,o)=>n+(o.measurements?.length ?? 0),0)],
       ['回看后续单来源引用', (bundle.outcomes ?? []).reduce((n,o)=>n+(o.sources?.length ?? 0),0)],
-      ['项目章程', Number(Boolean(charter))], ['项目指标', kpis.length],
-      ['竞品记录', competitors.length], ['状态配置项', Object.values(statusConfigs).reduce((n, list) => n + list.length, 0)],
+      ['项目章程', Number(Boolean(charter))], ['项目指标', bundle.kpis.length],
+      ['竞品记录', bundle.competitors.length], ['状态配置项', Object.values(statusConfigs).reduce((n, list) => n + list.length, 0)],
     ].map(([label,count]) => ({label,count}));
     const excluded = [
+      ...(isTemplateMode ? [
+        {label:'需求', count:requirements.length}, {label:'页面', count:livePages.length},
+        {label:'工作草稿', count:workingDrafts.length}, {label:'上线版本', count:versions.length},
+        {label:'项目指标', count:kpis.length}, {label:'竞品记录', count:competitors.length},
+        {label:'需求回看',count:Number(app.db.prepare('SELECT count(*) n FROM requirement_outcomes o JOIN requirements r ON r.id=o.requirement_id WHERE r.project_id=? AND r.deleted_at IS NULL').get(projectId)!.n)},
+      ] : []),
       {label:'协作工单（回看中保存的来源引用除外）', count:Number(app.db.prepare('SELECT COUNT(*) AS n FROM work_orders WHERE project_id=?').get(projectId)!.n)},
       {label:'正式评审快照', count:Number(app.db.prepare('SELECT COUNT(*) AS n FROM review_snapshots WHERE project_id=?').get(projectId)!.n)},
       {label:'共享资料来源（含会议资料）',count:countSharedMaterialSources(app.db,projectId)},

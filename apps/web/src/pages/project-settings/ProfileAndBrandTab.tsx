@@ -1,3 +1,4 @@
+import { requestJson } from '../../lib/api/client';
 import { PortableExport } from './PortableExport';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -248,7 +249,8 @@ export function ProfileAndBrandTab({
     if (nextStatus === 'archived' && !(await confirmMessage(`归档项目「${project.name}」？项目将移出进行中列表，可在已归档项目中恢复。`, { confirmLabel: '归档项目', danger: true }))) return;
     setArchiving(true);
     try {
-      const updated = await api.updateProject(project.id, { status: nextStatus });
+      await requestJson('/api/projects/'+encodeURIComponent(project.id)+'/archive-readonly', {method:'POST',body:JSON.stringify({archived:nextStatus==='archived'})});
+      const updated = { ...project, status:nextStatus } as ProjectSummary;
       onProjectUpdated(updated);
       onNotify(
         nextStatus === 'archived' ? `项目「${project.name}」已归档` : `项目「${project.name}」已恢复为进行中`,
@@ -665,8 +667,8 @@ export function ProfileAndBrandTab({
             <h3 className="text-sm font-semibold text-stone-900">项目状态与归档</h3>
             <p className="text-xs text-stone-500 mt-0.5">
               {project.status === 'archived'
-                ? '当前项目处于「已归档」状态，可随时恢复为进行中。'
-                : '归档后项目将移入「已归档」分组，保留全部需求、原型与里程碑数据。'}
+                ? '当前项目处于只读归档状态，可随时恢复为进行中。'
+                : '归档后项目将只读并移入「已归档」分组，保留全部需求、原型与里程碑数据。'}
             </p>
           </div>
           <button

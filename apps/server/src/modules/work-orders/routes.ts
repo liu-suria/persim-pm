@@ -1,12 +1,10 @@
 import { linkMeetingAction, meetingActionForOrder, targetAccess } from '../materials/library.js';
-import { assertNoActiveProposal, confirmedScopePipeline } from './confirm-scope.js';
-import { recordDecisionProgress } from './decision-progress.js';
 import { registerProposalRoutes } from './proposal-routes.js';
 import { registerDecisionRoutes } from './decision-routes.js';
 import { assertNoPendingDecision } from './owner-decisions.js';
 import { bind as bindIntake, context as intakeContext, checkRecovery, intake } from '../intake/service.js';
 import { registerExecutionRoutes } from './execution-routes.js';
-import { checkExecutionWrite, ensureStepsClosed, initialDelegation } from './step-executions.js';
+import { ensureStepsClosed, initialDelegation } from './step-executions.js';
 import type { StepDelegation } from '@persim/shared';
 import { requestOrigin } from '../../utils/request-origin.js';
 import { freezeBrief } from '../prompts/brief-versions.js';
@@ -15,20 +13,35 @@ import { isTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review/target-scope.js';
 import { workOrderInScope } from '../dev-collab/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
-import type { OkIdResponse, WorkOrderBatchAcceptResponse, WorkOrderCommentResponse, WorkOrderCommentsListResponse, WorkOrderRescopeResponse, WorkOrderResponse, WorkOrdersListResponse } from '@persim/shared';
+import type {
+  OkIdResponse,
+  WorkOrderCommentResponse,
+  WorkOrderCommentsListResponse,
+  WorkOrderResponse,
+  WorkOrdersListResponse,
+} from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { workbenchActor } from '../../utils/actor.js';
-import { allocateNextRequirementCode, createId, nowIso, sha256 } from '../../utils/ids.js';
+import { allocateNextRequirementCode, createId, nowIso } from '../../utils/ids.js';
 import { saveWorkingDraft } from '../drafts/service.js';
 import { runTransaction } from '../../db/connection.js';
 import type { ModelPersonaDialect, RiskFlagKey } from '@persim/shared';
 import { sanitizeProjectRiskFlags } from '../ai-governance/risk-flags.js';
 import { notifyWorkOrder } from './assignee-notification.js';
-import { getDefaultProjectStatus, isValidProjectStatus } from '../project-config/status-config.js';
+import { getDefaultProjectStatus } from '../project-config/status-config.js';
 import { getDefaultProjectPriority, isValidProjectPriority } from '../project-config/dictionaries.js';
-import { actionBlock, eventForManualStatus, REVIEWABLE_WORK_ORDER_STATUSES, transitionError } from './status-machine.js';
-import { attachmentOwner, mayAccessAttachment, registerWorkOrderAttachmentsAndPolishRoutes } from './attachments-and-polish.js';
+import {
+  actionBlock,
+  eventForManualStatus,
+  REVIEWABLE_WORK_ORDER_STATUSES,
+  transitionError,
+} from './status-machine.js';
+import {
+  attachmentOwner,
+  mayAccessAttachment,
+  registerWorkOrderAttachmentsAndPolishRoutes,
+} from './attachments-and-polish.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import {
   type AnnotationAnchorRow,
@@ -37,9 +50,7 @@ import {
   type WorkOrderOutputItem,
   type WorkOrderPipeline,
   type WorkOrderRow,
-  type WorkOrderScope,
   type WorkOrderStatus,
-  type WorkOrderTaskStatus,
   assertOutputProject,
   foreignWorkOrderReferences,
   normalizeWorkOrderLane,
@@ -50,20 +61,22 @@ import {
   mapOrderForReader,
   syncPipelinePhase,
 } from './work-order-pipeline.js';
-
-import { acceptancePreview, commandTransaction, CommandError, orderAccess, assertAcceptanceAccess, assertOrderAccess, acceptOrder, prepareAcceptance, readOrder, reopenOrder, returnOrder, submitOrder } from './work-order-commands.js';
+import {
+  commandTransaction,
+  CommandError,
+  orderAccess,
+  assertAcceptanceAccess,
+  assertOrderAccess,
+  acceptOrder,
+  readOrder,
+  returnOrder,
+  submitOrder,
+} from './work-order-commands.js';
 import { prepareOutcomeFollowUp } from '../requirements/outcome-follow-ups.js';
 import { removeDeletedAttachmentFiles } from './attachment-files.js';
-
-
-function pageScope(db: DatabaseSync, wo: WorkOrderRow) {
-  const pages = db.prepare(`SELECT id, code, title FROM pages WHERE project_id = ? AND requirement_id = ?
-    AND deleted_at IS NULL AND review_status != 'deprecated' ORDER BY id`).all(wo.project_id, wo.requirement_id) as Array<{
-      id: string; code: string; title: string;
-    }>;
-  const scopeRevision = sha256(JSON.stringify([wo.requirement_id, pages.map(p => p.id)]));
-  return { pages, scopeRevision };
-}
+import { registerWorkflowActions } from './workflow-action-routes.js';
+import { registerOrderRescope } from './rescope-routes.js';
+import { pageScope } from './page-scope.js';
 
 /** v2.7.14: true when `id` is a row of `table` that belongs to `projectId`. */
 function belongsToProject(db: DatabaseSync, table: 'requirements' | 'pages' | 'endpoints', id: string, projectId: string): boolean {
@@ -89,6 +102,8 @@ export async function registerWorkOrderRoutes(
   options?: { dbPath?: string }
 ): Promise<void> {
   const assetsRootDir = resolveAssetsRootDir(options?.dbPath ?? process.env.DB_PATH ?? 'data/suria-v2.db');
+  registerWorkflowActions(app);
+  registerOrderRescope(app);
   registerDecisionRoutes(app);
   registerProposalRoutes(app);
   registerExecutionRoutes(app);
@@ -732,178 +747,6 @@ export async function registerWorkOrderRoutes(
     return { workOrder: mapOrderForReader(row, access) } satisfies WorkOrderResponse;
   }));
 
-  // 1.9-style Stage & Baseline Task Action Endpoint
-  app.post<{
-    Params: { id: string };
-    Body: {
-      action:
-        | 'confirm_scope'
-        | 'authorize_delivery'
-        | 'toggle_task'
-        | 'start_task'
-        | 'complete_task'
-        | 'submit_review'
-        | 'rework'
-        | 'accept';
-      revision?: string;
-      confirmMilestones?: boolean;
-      confirmLintErrors?:boolean;
-      lintExceptionReason?:string;
-      acceptWithOpenAnnotations?: boolean;
-      taskId?: string;
-      status?: WorkOrderTaskStatus;
-      briefVersionId?: string;
-      criterionEvidence?: unknown;
-      deliveryReport?: WorkOrderDeliveryReport;
-      summary?: string;
-      evidence?: string;
-      scope?: Partial<WorkOrderScope>;
-      note?: string;
-      actor?: string;
-    };
-  }>('/api/work-orders/:id/stage-action', async (request, reply) => commandTransaction(app.db, reply, () => {
-    const existing = readOrder(app.db, request.params.id);
-    const access = orderAccess(app.db, request, existing.project_id);
-    assertOrderAccess(app.db, existing, access);
-
-    const body = request.body;
-    if (!body || !['accept', 'submit_review', 'rework', 'confirm_scope', 'authorize_delivery', 'toggle_task', 'start_task', 'complete_task'].includes(body.action)) {
-      throw new CommandError('不支持的工单阶段动作', 400);
-    }
-    const ts = nowIso();
-    const actor = workbenchActor(request, body.actor);
-    if (body.action === 'accept') return acceptOrder(app.db, existing, actor, body, access);
-    if (body.action === 'submit_review') return submitOrder(app.db, existing,
-      { summary: body.summary ?? body.note, deliveryReport: body.deliveryReport, briefVersionId: body.briefVersionId, criterionEvidence: body.criterionEvidence }, actor, 'pm', access);
-    if (body.action === 'rework') return returnOrder(app.db, existing, actor, body.note?.trim() ?? '', access);
-    if (REVIEWABLE_WORK_ORDER_STATUSES.has(existing.status)) throw new CommandError('工单已提交验收，请先申请返工');
-    const stageBlocked = transitionError(existing.status, 'progress');
-    if (stageBlocked) {
-      return reply.code(409).send({ error: stageBlocked });
-    }
-    const pipeline = ensureWorkOrderPipeline(app.db, existing);
-    let nextStatus: WorkOrderStatus = existing.status;
-    let commentText = '';
-
-    if (body.action === 'confirm_scope' || body.action === 'authorize_delivery') {
-      if (pipeline.scopeConfirmed && body.scope?.acceptance!==undefined && JSON.stringify(body.scope.acceptance)!==JSON.stringify(pipeline.scope.acceptance) &&
-          app.db.prepare("SELECT 1 FROM work_order_decisions WHERE source_order_id=? AND scope_question=1 AND answered_at=''").get(existing.id))
-        throw new CommandError('请在待拍板的验收问题中核对原话并签发新条件');
-      assertNoActiveProposal(app.db,existing.id);
-      Object.assign(pipeline,confirmedScopePipeline(app.db,existing,body.scope,ts));
-      if (nextStatus === 'open') {
-        nextStatus = 'in_progress';
-      }
-      commentText =
-        body.note?.trim() ||
-        '【阶段确认】已确认本阶段目标范围、交付物与验收标准。';
-    } else if (
-      body.action === 'toggle_task' ||
-      body.action === 'start_task' ||
-      body.action === 'complete_task'
-    ) {
-      const taskId = String(body.taskId ?? '').trim();
-      checkExecutionWrite(app.db,existing,'advance_work_order_task',{taskId},{key:'',actor,source:'manual',human:true});
-      const targetIdx = pipeline.tasks.findIndex(t => t.id === taskId);
-      if (targetIdx < 0) {
-        return reply.code(400).send({ error: `Unknown baseline task: ${taskId}` });
-      }
-      const curr = pipeline.tasks[targetIdx];
-      let nextTaskStatus: WorkOrderTaskStatus;
-      if (body.status && ['pending', 'working', 'completed'].includes(body.status)) {
-        nextTaskStatus = body.status;
-      } else if (body.action === 'start_task') {
-        nextTaskStatus = 'working';
-      } else if (body.action === 'complete_task') {
-        nextTaskStatus = 'completed';
-      } else {
-        nextTaskStatus =
-          curr.status === 'pending'
-            ? 'working'
-            : curr.status === 'working'
-              ? 'completed'
-              : 'pending';
-      }
-
-      if ((body.summary?.trim() || body.evidence?.trim()) && ((body.summary && body.summary!==curr.summary) || (body.evidence && body.evidence!==curr.evidence)))
-        recordDecisionProgress(app.db,existing,access,{at:ts,taskId,kind:'task_report',actor,source:'manual',attemptId:null,evidence:[body.summary,body.evidence].filter(Boolean).join(' · ')});
-      pipeline.tasks[targetIdx] = {
-        ...curr,
-        status: nextTaskStatus,
-        ...(body.summary !== undefined ? { summary: body.summary } : {}),
-        ...(body.evidence !== undefined ? { evidence: body.evidence } : {}),
-        updatedAt: ts
-      };
-
-      const discoveryDone = pipeline.tasks
-        .filter(t => t.phase === 'discovery')
-        .every(t => t.status === 'completed');
-      const allDone = pipeline.tasks.every(t => t.status === 'completed');
-      const isAuthorized = Boolean(pipeline.scopeConfirmed || pipeline.lane === 'quick_fix');
-
-      if (allDone && isAuthorized) {
-        pipeline.phase = 'review';
-      } else if (discoveryDone && isAuthorized) {
-        pipeline.phase = 'delivery';
-        const protoIdx = pipeline.tasks.findIndex(t => t.id === 'prototype');
-        if (protoIdx >= 0 && pipeline.tasks[protoIdx].status === 'pending') {
-          pipeline.tasks[protoIdx] = { ...pipeline.tasks[protoIdx], status: 'working', updatedAt: ts };
-        }
-      } else {
-        const hasDeliveryActive = pipeline.tasks.some(
-          t => t.phase === 'delivery' && (t.status === 'working' || t.status === 'completed')
-        );
-        if (!hasDeliveryActive || !isAuthorized) {
-          pipeline.phase = 'discovery';
-        }
-      }
-
-      if ((nextStatus === 'open' || nextStatus === 'rework') && nextTaskStatus !== 'pending') {
-        nextStatus = 'in_progress';
-      }
-      if (body.summary?.trim()) {
-        const statusLabel =
-          nextTaskStatus === 'completed'
-            ? '已完成'
-            : nextTaskStatus === 'working'
-              ? '进行中'
-              : '待开始';
-        commentText = `【任务进展 · ${curr.name}（${statusLabel}）】${body.summary.trim()}`;
-      }
-    }
-    app.db.prepare('UPDATE work_orders SET status = ?, pipeline_json = ?, updated_at = ? WHERE id = ?')
-      .run(nextStatus, JSON.stringify(pipeline), ts, existing.id);
-
-    if (body.action === 'confirm_scope' || body.action === 'authorize_delivery') freezeBrief(app.db, existing.id, requestOrigin(request));
-    if (commentText) {
-      app.db
-        .prepare(
-          `INSERT INTO work_order_comments (id, work_order_id, author_name, author_role, content, created_at)
-           VALUES (?, ?, ?, 'pm', ?, ?)`
-        )
-        .run(createId('woc'), existing.id, actor, commentText, ts);
-    }
-
-    logAudit(app.db, {
-      projectId: existing.project_id,
-      actor,
-      action: `work_order.stage.${body.action}`,
-      entityType: 'work_order',
-      entityId: existing.id,
-      payload: {
-        action: body.action,
-        taskId: body.taskId ?? null,
-        phase: pipeline.phase,
-        status: nextStatus
-      }
-    });
-
-    const row = app.db
-      .prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`)
-      .get(existing.id) as unknown as WorkOrderRow;
-    assertOrderAccess(app.db, row, access);
-    return { workOrder: mapOrderForReader(row, access) } satisfies WorkOrderResponse;
-  }));
 
   app.delete<{ Params: { id: string } }>('/api/work-orders/:id', async (request, reply) => {
     const existing = app.db
@@ -1002,254 +845,4 @@ export async function registerWorkOrderRoutes(
     } satisfies WorkOrderCommentResponse);
   });
 
-  app.post<{
-    Params: { id: string };
-    Body: { note?: string; actor?: string } | undefined;
-  }>('/api/work-orders/:id/rework-with-annotations', async (request, reply) => commandTransaction(app.db, reply, () => {
-    const body = request.body ?? {};
-    const order = readOrder(app.db, request.params.id);
-    return returnOrder(app.db, order, workbenchActor(request, body.actor), body.note?.trim() ?? '', orderAccess(app.db, request, order.project_id), true);
-  }));
-
-  app.post<{ Params: { id: string }; Body: { reason?: string } }>('/api/work-orders/:id/reopen', async (request, reply) =>
-    commandTransaction(app.db, reply, () => {
-      const order = readOrder(app.db, request.params.id);
-      return reopenOrder(app.db, order, workbenchActor(request), request.body?.reason, orderAccess(app.db, request, order.project_id));
-    })
-  );
-
-  app.get<{ Params: { id: string };Querystring:{confirmMilestones?:string} }>('/api/work-orders/:id/acceptance-scope', async (request, reply) => {
-    const wo = app.db
-      .prepare('SELECT * FROM work_orders WHERE id=?')
-      .get(request.params.id) as unknown as WorkOrderRow;
-    if (!wo) return reply.code(404).send({ error: 'Work order not found' });
-    const access = orderAccess(app.db, request, wo.project_id);
-    assertAcceptanceAccess(app.db, wo, access);
-    return acceptancePreview(app.db,wo,access,request.query.confirmMilestones!=='false');
-  });
-
-  app.post<{
-    Params: { id: string };
-    Body: { actor?: string; note?: string; confirmMilestones?: boolean; confirmLintErrors?:boolean; lintExceptionReason?:string; revision?: string; acceptWithOpenAnnotations?: boolean };
-  }>('/api/work-orders/:id/accept', async (request, reply) =>
-    commandTransaction(app.db, reply, () => {
-      const order = readOrder(app.db, request.params.id);
-      return acceptOrder(app.db, order, workbenchActor(request, request.body?.actor), request.body ?? {},
-        orderAccess(app.db, request, order.project_id));
-    })
-  );
-
-  // Batch 2B: Work Order Rescope (Scope Slimming / Direction Adjustment)
-  app.post<{
-    Params: { id: string };
-    Body: {
-      title?: string;
-      goal?: string;
-      keepPageIds?: string[];
-      removePageIds?: string[];
-      scopeRevision?: string;
-      reason?: string;
-      actor?: string;
-    };
-  }>('/api/work-orders/:id/rescope', async (request, reply) => runTransaction(app.db, () => {
-    const existing = app.db
-      .prepare('SELECT * FROM work_orders WHERE id = ?')
-      .get(request.params.id) as unknown as WorkOrderRow | undefined;
-    if (!existing) {
-      return reply.code(404).send({ error: 'Work order not found' });
-    }
-
-    const access = orderAccess(app.db, request, existing.project_id);
-    assertOrderAccess(app.db, existing, access);
-    const body = request.body ?? {};
-    const ts = nowIso();
-    const actor = workbenchActor(request, body.actor, '产品经理');
-    const reason = String(body.reason ?? '').trim();
-    const blocked = transitionError(existing.status, 'progress');
-    if (blocked) return reply.code(409).send({ error: blocked });
-
-    const selection = body.removePageIds ?? body.keepPageIds;
-    const hasSelection = body.removePageIds !== undefined || body.keepPageIds !== undefined;
-    if (ensureWorkOrderPipeline(app.db, existing).deliveryKind !== 'product') {
-      if (REVIEWABLE_WORK_ORDER_STATUSES.has(existing.status)) throw new CommandError('报告已提交，请先退回返工，再调整目标或范围');
-      if (hasSelection) throw new CommandError('报告工单的参考页面不能通过范围调整废弃');
-    }
-    if (hasSelection && (!Array.isArray(selection) || selection.some(id => typeof id !== 'string' || !id.trim()) ||
-      !body.scopeRevision || (body.removePageIds !== undefined && body.keepPageIds !== undefined))) {
-      return reply.code(400).send({ error: '调整页面须提供 scopeRevision，并且只传 removePageIds 或 keepPageIds 之一' });
-    }
-    const current = pageScope(app.db, existing);
-    if (body.scopeRevision !== undefined && body.scopeRevision !== current.scopeRevision)
-      return reply.code(409).send({ error: '页面范围已变更，请重新核对', ...current });
-    const selected = new Set(selection);
-    if (selection?.some(id => !current.pages.some(page => page.id === id)))
-      return reply.code(400).send({ error: '所选页面不在当前工单的活跃范围内' });
-
-    const retiring = current.pages.some(page => body.keepPageIds !== undefined ? !selected.has(page.id) : selected.has(page.id));
-    if (hasSelection && retiring && !isValidProjectStatus(app.db, existing.project_id, 'page', 'deprecated')) {
-      return reply.code(409).send({ error: '项目未启用页面废弃状态，请先配置后再移出范围' });
-    }
-    const nextTitle =
-      typeof body.title === 'string' && body.title.trim() ? body.title.trim() : existing.title;
-    const hasGoalUpdate = typeof body.goal === 'string';
-    const nextGoal = hasGoalUpdate ? body.goal!.trim() : existing.goal;
-
-    const updates: string[] = [];
-    const params: Array<string | null> = [];
-    if (nextTitle !== existing.title) {
-      updates.push('title = ?');
-      params.push(nextTitle);
-    }
-    if (hasGoalUpdate) {
-      updates.push('goal = ?', 'description = ?');
-      params.push(nextGoal, nextGoal);
-      const pipeline = ensureWorkOrderPipeline(app.db, existing);
-      pipeline.scope = { ...pipeline.scope, goal: nextGoal };
-      updates.push('pipeline_json = ?');
-      params.push(JSON.stringify(pipeline));
-    }
-    updates.push('updated_at = ?');
-    params.push(ts, existing.id);
-
-    app.db
-      .prepare(`UPDATE work_orders SET ${updates.join(', ')} WHERE id = ?`)
-      .run(...params);
-
-    const deferredPageIds: string[] = [];
-    const deferredPageLabels: string[] = [];
-    if (hasSelection) {
-      const deprecate = app.db.prepare("UPDATE pages SET review_status = 'deprecated' WHERE id = ?");
-      for (const page of current.pages) {
-        if (body.keepPageIds !== undefined ? !selected.has(page.id) : selected.has(page.id)) {
-          deprecate.run(page.id);
-          deferredPageIds.push(page.id);
-          deferredPageLabels.push(`${page.code} ${page.title}`);
-        }
-      }
-    }
-
-    if (ensureWorkOrderPipeline(app.db, existing).scopeConfirmed && (nextTitle !== existing.title || nextGoal !== existing.goal || deferredPageIds.length)) {
-      freezeBrief(app.db, existing.id, requestOrigin(request));
-    }
-    const commentLines: string[] = ['【范围瘦身 / 方向调整】'];
-    if (nextTitle !== existing.title) {
-      commentLines.push(`- 标题调整：「${existing.title}」→「${nextTitle}」`);
-    }
-    if (hasGoalUpdate && nextGoal !== existing.goal) {
-      commentLines.push(`- 目标更新：${nextGoal || '（已清空）'}`);
-    }
-    if (hasSelection) {
-      commentLines.push(
-        deferredPageIds.length > 0
-          ? `- 移出本期范围页面（${deferredPageIds.length} 个，已标记 deprecated）：${deferredPageLabels.join('、')}`
-          : `- 保留活跃范围页面（${current.pages.length} 个），无页面移出`
-      );
-    }
-    if (reason) {
-      commentLines.push(`- 调整原因：${reason}`);
-    }
-
-    app.db
-      .prepare(
-        `INSERT INTO work_order_comments (id, work_order_id, author_name, author_role, content, created_at)
-         VALUES (?, ?, ?, 'pm', ?, ?)`
-      )
-      .run(createId('woc'), existing.id, actor, commentLines.join('\n'), ts);
-
-    logAudit(app.db, {
-      projectId: existing.project_id,
-      actor,
-      action: 'work_order.rescoped',
-      entityType: 'work_order',
-      entityId: existing.id,
-      payload: {
-        previousTitle: existing.title,
-        nextTitle,
-        previousGoal: existing.goal,
-        nextGoal,
-        reason,
-        keepPageIds: body.keepPageIds,
-        removePageIds: body.removePageIds,
-        deferredPageIds
-      }
-    });
-
-    const row = app.db
-      .prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`)
-      .get(existing.id) as unknown as WorkOrderRow;
-    return {
-      ok: true,
-      workOrder: { ...mapOrderForReader(row, access), scopeRevision: pageScope(app.db, row).scopeRevision },
-      deferredPageIds
-    } satisfies WorkOrderRescopeResponse;
-  }));
-
-  // Batch 2B: Batch Accept Work Orders in a Project
-  app.post<{
-    Params: { id: string };
-    Body:
-      | {
-          workOrderIds?: string[];
-          note?: string;
-          actor?: string;
-          confirmMilestones?: boolean;
-          acceptWithOpenAnnotations?: boolean;
-          revisions?: Record<string, string>;
-          lintExceptionReasons?: Record<string,string>;
-        }
-      | undefined;
-  }>('/api/projects/:id/work-orders/batch-accept', async (request, reply) =>
-    commandTransaction(app.db, reply, () => {
-      const project = app.db.prepare('SELECT id FROM projects WHERE id = ?').get(request.params.id) as
-        { id: string } | undefined;
-      if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
-      }
-
-      const body = request.body ?? {};
-      const actor = workbenchActor(request, body.actor);
-      const note = String(body.note ?? '').trim();
-
-      // v2.7.14: batch acceptance is an explicit list of orders the PM reviewed. Without ids the old
-      // code accepted every open / in-progress order in the project and froze their drafts.
-      const requestedIds = Array.isArray(body.workOrderIds)
-        ? [...new Set(body.workOrderIds.map((id) => String(id).trim()).filter(Boolean))]
-        : [];
-      if (requestedIds.length === 0) {
-        return reply.code(400).send({ error: '请勾选要验收的协作单（workOrderIds 不能为空）' });
-      }
-      const targets = app.db
-        .prepare(
-          `SELECT * FROM work_orders WHERE project_id = ? AND id IN (${requestedIds.map(() => '?').join(', ')})
-           ORDER BY updated_at DESC, id DESC`
-        )
-        .all(project.id, ...requestedIds) as unknown as WorkOrderRow[];
-      if (targets.length !== requestedIds.length) {
-        return reply.code(404).send({ error: '部分协作单不存在或不属于当前项目' });
-      }
-      const access = orderAccess(app.db, request, project.id);
-      for (const order of targets) assertAcceptanceAccess(app.db, order, access);
-      const notReviewable = targets.filter((wo) => !REVIEWABLE_WORK_ORDER_STATUSES.has(wo.status));
-      if (notReviewable.length > 0) {
-        return reply.code(409).send({
-          error: `只有待验收的协作单才能批量验收：${notReviewable.map((wo) => wo.title).join('、')}`
-        });
-      }
-
-      // Capture every reviewed revision before confirming shared targets changes their versions.
-      const exceptionFor=(id:string)=>({confirmLintErrors:typeof body.lintExceptionReasons?.[id]==='string',lintExceptionReason:body.lintExceptionReasons?.[id]});
-      const scopes = targets.map(wo => prepareAcceptance(app.db, wo, {
-        ...body, ...exceptionFor(wo.id), revision: body.revisions && (body.revisions[wo.id] ?? '')
-      }, access));
-      const confirmed = new Set<string>();
-      const results = targets.map((wo, i) => ({
-        workOrderId: wo.id,
-        title: wo.title,
-        previousStatus: wo.status,
-        status: 'accepted' as const,
-        confirmedMilestonesCount: acceptOrder(app.db, wo, actor, { ...body, ...exceptionFor(wo.id), note, revision: body.revisions?.[wo.id] }, access, { scope: scopes[i], confirmed }).confirmedMilestonesCount
-      }));
-      return { ok: true, acceptedCount: results.length, results } satisfies WorkOrderBatchAcceptResponse;
-    })
-  );
 }

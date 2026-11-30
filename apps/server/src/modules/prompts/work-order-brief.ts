@@ -1,3 +1,4 @@
+import { getRawSystemSetting } from '../../utils/system-settings.js';
 import { decisionsForOrder, decisionText } from '../work-orders/owner-decisions.js';
 import { agentSources } from '../intake/service.js';
 import { workOrderReferenceText } from './work-order-references.js';
@@ -133,12 +134,8 @@ export function resolveWorkbenchOrigin(db: DatabaseSync, explicitOrigin?: string
     return explicitOrigin.trim().replace(/\/+$/, '');
   }
   try {
-    const row = db
-      .prepare("SELECT value FROM system_settings WHERE key = 'workbenchUrl'")
-      .get() as { value?: string } | undefined;
-    if (row?.value && row.value.trim()) {
-      return row.value.trim().replace(/\/+$/, '');
-    }
+    const origin = getRawSystemSetting(db, 'workbenchUrl')?.trim();
+    if (origin) return origin.replace(/\/+$/, '');
   } catch {
     // ignore
   }

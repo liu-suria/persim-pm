@@ -1,32 +1,26 @@
+import type { TextDiffLine } from '@persim/shared';
 import { memo } from 'react';
 
-export interface DiffLine {
-  type: 'same' | 'added' | 'removed';
-  text: string;
-  oldLineNo: number | null;
-  newLineNo: number | null;
-}
-
 // Keep the text searchable; let the browser skip off-screen chunks without unmounting rows on filter changes.
-export const DiffRows = memo(function DiffRows({ lines }: { lines: DiffLine[] }) {
+export const DiffRows = memo(function DiffRows({ lines }: { lines: TextDiffLine[] }) {
   const chunks = [];
   for (let offset = 0; offset < lines.length; offset += 64) {
     const group = lines.slice(offset, offset + 64);
     chunks.push(
       <div
         key={offset}
-        data-unchanged={group.every((line) => line.type === 'same') || undefined}
+        data-unchanged={group.every((line) => line.type === 'equal') || undefined}
         style={{ contentVisibility: 'auto', containIntrinsicBlockSize: 'auto ' + group.length * 28 + 'px' }}
         className="divide-y divide-stone-100/70"
       >
         {group.map((line, idx) => (
           <div
             key={idx}
-            data-unchanged={line.type === 'same' || undefined}
+            data-unchanged={line.type === 'equal' || undefined}
             className={`flex items-start px-3 py-1 leading-relaxed ${
-              line.type === 'added'
+              line.type === 'add'
                 ? 'bg-emerald-50/90 text-emerald-950'
-                : line.type === 'removed'
+                : line.type === 'remove'
                   ? 'bg-rose-50/90 text-rose-950'
                   : 'bg-white text-stone-700'
             }`}
@@ -39,14 +33,14 @@ export const DiffRows = memo(function DiffRows({ lines }: { lines: DiffLine[] })
             </span>
             <span
               className={`w-5 shrink-0 text-center font-bold select-none ${
-                line.type === 'added'
+                line.type === 'add'
                   ? 'text-emerald-600'
-                  : line.type === 'removed'
+                  : line.type === 'remove'
                     ? 'text-rose-600'
                     : 'text-stone-300'
               }`}
             >
-              {line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '}
+              {line.type === 'add' ? '+' : line.type === 'remove' ? '-' : ' '}
             </span>
             <span className="flex-1 whitespace-pre-wrap break-words">{line.text || ' '}</span>
           </div>

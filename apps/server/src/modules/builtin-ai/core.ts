@@ -5,6 +5,8 @@ import { outbound, readSystemProxyConfig } from '../../utils/outbound.js';
 import { safeDecryptSecretValue } from '../../utils/secret-box.js';
 import { untrustedMaterial, untrustedPolicy } from '../prompts/untrusted.js';
 
+import { computeMonthlyAiSpend, queueBudgetWarning, readAiBudgetConfig } from '../system/ai-budget.js';
+
 export interface BuiltinLlmConfig {
   integrationId?: string;
   projectId?: string;
@@ -74,13 +76,14 @@ function recordAiUsage(
       (entry.errorMessage ?? '').slice(0, 300),
       nowIso()
     );
+    if (totalTokens > 0) queueBudgetWarning(db);
   } catch {
     // Non-fatal: never break AI responses if usage logging fails
   }
 }
 
-export function listActiveLlmConfigs(app: FastifyInstance, projectId: string | null): BuiltinLlmConfig[] {
-  const rows = app.db
+function configuredModels(db: DatabaseSync, projectId: string | null): BuiltinLlmConfig[] {
+  const rows = db
     .prepare(
       `SELECT id, config_json, project_id
        FROM integrations
@@ -89,7 +92,7 @@ export function listActiveLlmConfigs(app: FastifyInstance, projectId: string | n
     )
     .all(projectId, projectId) as Array<{ id: string; config_json: string; project_id: string | null }>;
 
-  const sysProxy = readSystemProxyConfig(app.db).proxyUrl;
+  const sysProxy = readSystemProxyConfig(db).proxyUrl;
   const parsedList: BuiltinLlmConfig[] = [];
 
   for (const row of rows) {
@@ -112,7 +115,7 @@ export function listActiveLlmConfigs(app: FastifyInstance, projectId: string | n
           useProxy,
           proxyUrl: useProxy ? sysProxy || undefined : undefined,
           isFallback: cfg.isFallback === true,
-          db: app.db,
+          db,
         });
       }
     } catch {
@@ -120,6 +123,30 @@ export function listActiveLlmConfigs(app: FastifyInstance, projectId: string | n
     }
   }
   return parsedList;
+}
+
+function budgetTargetId(db: DatabaseSync): string {
+  const budget = readAiBudgetConfig(db);
+  return budget.autoDegradeModelId && computeMonthlyAiSpend(db, budget).shouldDegrade ? budget.autoDegradeModelId : '';
+}
+
+function budgetModel(models: BuiltinLlmConfig[], id: string) {
+  return models.find(c => c.integrationId === id) ?? models.find(c => c.model === id);
+}
+
+export function listActiveLlmConfigs(app: FastifyInstance, projectId: string | null): BuiltinLlmConfig[] {
+  const models = configuredModels(app.db, projectId);
+  const targetId = budgetTargetId(app.db);
+  if (!targetId) return models;
+  const target = budgetModel(models, targetId);
+  return target ? [target] : [];
+}
+
+function resolveBudgetAtDispatch(llm: BuiltinLlmConfig) {
+  if (!llm.db || !llm.integrationId) return llm;
+  const targetId = budgetTargetId(llm.db);
+  if (!targetId) return llm;
+  return budgetModel(configuredModels(llm.db, llm.projectId ?? null), targetId);
 }
 
 export function loadActiveLlmConfig(app: FastifyInstance, projectId: string | null): BuiltinLlmConfig | null {
@@ -601,6 +628,9 @@ export async function callBuiltinLlmJson(
       model?: string;
     }
 > {
+  const selected = resolveBudgetAtDispatch(llm);
+  if (!selected) return { ok: false, status: 503, error: '本月 AI 预算已用尽，此项目没有可用的预算降级模型' };
+  llm = selected;
   const overallBudgetMs = Math.max(5_000, opts.timeoutMs ?? 90_000);
   const deadline = Date.now() + overallBudgetMs;
   const first = await executeSingleLlmJson(llm, { ...opts, timeoutMs: overallBudgetMs }, false);
@@ -609,10 +639,12 @@ export async function callBuiltinLlmJson(
   for (const fb of llm.fallbackConfigs) {
     const remainingMs = deadline - Date.now();
     if (remainingMs < 2_000) break;
-    const attempt = await executeSingleLlmJson(fb, { ...opts, timeoutMs: remainingMs }, true);
+    const candidate = resolveBudgetAtDispatch(fb);
+    if (!candidate) break;
+    const attempt = await executeSingleLlmJson(candidate, { ...opts, timeoutMs: remainingMs }, true);
     if (attempt.ok) return attempt;
     last = attempt;
-    if (!attempt.retryable) break;
+    if (!attempt.retryable || candidate !== fb) break;
   }
   return last;
 }
@@ -808,6 +840,9 @@ export async function callBuiltinLlmText(
   | { ok: true; text: string; finishReason: string | null; model: string; reportedModel?: string; integrationId?: string }
   | { ok: false; status: number; error: string; model?: string }
 > {
+  const selected = resolveBudgetAtDispatch(llm);
+  if (!selected) return { ok: false, status: 503, error: '本月 AI 预算已用尽，此项目没有可用的预算降级模型' };
+  llm = selected;
   const overallBudgetMs = Math.max(5_000, opts.timeoutMs ?? 90_000);
   const deadline = Date.now() + overallBudgetMs;
   const first = await executeSingleLlmText(llm, { ...opts, timeoutMs: overallBudgetMs }, false);
@@ -816,10 +851,12 @@ export async function callBuiltinLlmText(
   for (const fb of llm.fallbackConfigs) {
     const remainingMs = deadline - Date.now();
     if (remainingMs < 2_000) break;
-    const attempt = await executeSingleLlmText(fb, { ...opts, timeoutMs: remainingMs }, true);
+    const candidate = resolveBudgetAtDispatch(fb);
+    if (!candidate) break;
+    const attempt = await executeSingleLlmText(candidate, { ...opts, timeoutMs: remainingMs }, true);
     if (attempt.ok) return attempt;
     last = attempt;
-    if (!attempt.retryable) break;
+    if (!attempt.retryable || candidate !== fb) break;
   }
   return last;
 }

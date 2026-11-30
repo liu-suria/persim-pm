@@ -1,3 +1,4 @@
+import { reconcileRestoreResources } from './restore-switch.js';
 import { existsSync } from 'node:fs';
 import { privateDirectory, privateFile, protectBackupDirectory } from './private-storage.js';
 import { dirname, join } from 'node:path';
@@ -17,6 +18,9 @@ export function openDatabase(dbPath: string): DatabaseSync {
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;
   `);
+  if (dbPath !== ':memory:') {
+    try { reconcileRestoreResources(db,dbPath); } catch (err) { db.close(); throw err; }
+  }
   return db;
 }
 

@@ -1,0 +1,168 @@
+import type { EndpointDeviceFrame, EndpointItem, ProjectSummary } from '@persim/shared';
+import { type EndpointKind, type TrashedProjectSummary } from '../api-types';
+import { requestJson } from './client';
+import type {
+  EndpointCreateResponse,
+  EndpointsListResponse,
+  EndpointUpdateResponse,
+  OkResponse,
+  ProjectDeleteResponse,
+  ProjectResponse,
+  ProjectRestoreResponse,
+  ProjectsListResponse,
+} from '@persim/shared';
+
+export const projectCatalogApi = {
+  // Projects
+  async listProjects(): Promise<ProjectSummary[]> {
+    const data = await requestJson<ProjectsListResponse>('/api/projects');
+    return data.projects;
+  },
+
+  async createProject(input: {
+    name: string;
+    company?: string;
+    summary?: string;
+    brandColor?: string;
+    publicDomain?: string | null;
+    timeZone?: string;
+  }): Promise<ProjectSummary> {
+    return requestJson<ProjectResponse>('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async updateProject(
+    projectId: string,
+    patch: Partial<
+      Pick<
+        ProjectSummary,
+        'name' | 'company' | 'summary' | 'brandColor' | 'logoUrl' | 'publicDomain' | 'requirementCodePrefix' | 'timeZone' | 'status'
+      >
+    >
+  ): Promise<ProjectSummary> {
+    return requestJson<ProjectResponse>(`/api/projects/${encodeURIComponent(projectId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  async deleteProject(id: string): Promise<{ ok: boolean; id?: string }> {
+    const data = await requestJson<ProjectDeleteResponse>(
+      `/api/projects/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+    return { ok: true, id: data.id };
+  },
+
+  async listTrashedProjects(): Promise<TrashedProjectSummary[]> {
+    const data = await requestJson<ProjectsListResponse>('/api/projects/trash');
+    return data.projects;
+  },
+
+  async restoreProject(id: string): Promise<ProjectSummary> {
+    const data = await requestJson<ProjectRestoreResponse>(
+      `/api/projects/${encodeURIComponent(id)}/restore`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }
+    );
+    return data.project;
+  },
+
+  async purgeProject(id: string): Promise<{ ok: boolean; id?: string }> {
+    const data = await requestJson<ProjectDeleteResponse>(
+      `/api/projects/${encodeURIComponent(id)}/purge`,
+      { method: 'DELETE' }
+    );
+    return { ok: true, id: data.id };
+  },
+
+  // Endpoints
+  async listEndpoints(projectId: string): Promise<EndpointItem[]> {
+    const data = await requestJson<EndpointsListResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/endpoints`
+    );
+    return data.endpoints;
+  },
+
+  async createEndpoint(
+    projectId: string,
+    input: {
+      code?: string;
+      name: string;
+      kind: EndpointKind;
+      codePrefix?: string;
+      viewportWidth?: number;
+      viewportHeight?: number;
+      deviceFrame?: EndpointDeviceFrame;
+      logoUrl?: string | null;
+      brandColor?: string;
+      techStack?: string;
+      templateId?: string | null;
+      description?: string;
+      targetUsers?: string[];
+      supportedFeatures?: string;
+      navigationNotes?: string;
+    }
+  ): Promise<EndpointItem> {
+    return requestJson<EndpointCreateResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/endpoints`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    );
+  },
+
+  async updateEndpoint(
+    projectId: string,
+    epId: string,
+    patch: Partial<
+      Omit<
+        Pick<
+          EndpointItem,
+          | 'code'
+          | 'name'
+          | 'kind'
+          | 'codePrefix'
+          | 'viewportWidth'
+          | 'viewportHeight'
+          | 'deviceFrame'
+          | 'logoUrl'
+          | 'brandColor'
+          | 'techStack'
+          | 'templateId'
+          | 'description'
+          | 'targetUsers'
+          | 'supportedFeatures'
+          | 'navigationNotes'
+          | 'status'
+        >,
+        'kind'
+      > & {
+        kind?: EndpointKind;
+      }
+    >
+  ): Promise<EndpointItem> {
+    const data = await requestJson<EndpointUpdateResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/endpoints/${encodeURIComponent(epId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }
+    );
+    return data.endpoint;
+  },
+
+  async deleteEndpoint(projectId: string, epId: string, options?: { withUiLibrary?: boolean }): Promise<{ ok: boolean }> {
+    await requestJson<OkResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/endpoints/${encodeURIComponent(epId)}${options?.withUiLibrary ? '?withUiLibrary=1' : ''}`,
+      { method: 'DELETE' }
+    );
+    return { ok: true };
+  },
+
+};

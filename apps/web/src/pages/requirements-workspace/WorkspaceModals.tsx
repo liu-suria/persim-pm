@@ -1,6 +1,6 @@
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
 import { PrototypeCompareSlider } from '../../components/PrototypeCompareSlider';
-import { DiffRows, type DiffLine } from '../../components/DiffRows';
+import { DiffRows } from '../../components/DiffRows';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -13,7 +13,9 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import type { DraftPair, MilestoneItem } from '@persim/shared';
+import { copyText } from '../../lib/clipboard';
+import { toast } from '../../components/ui/feedback';
+import { computeLineDiff, type DraftPair, type MilestoneItem } from '@persim/shared';
 import type { RequirementConsistencyResult } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 
@@ -89,79 +91,6 @@ export function WorkspaceTabButton({
 // ============================================================================
 // Version Diff Modal (Split-Slider Visual Diff for HTML + Line Diff for PRD)
 // ============================================================================
-
-function computeLineDiff(oldText: string, newText: string): {
-  approximate: boolean;
-  lines: DiffLine[];
-  addedCount: number;
-  removedCount: number;
-  unchangedCount: number;
-} {
-  const a = oldText === '' ? [] : oldText.split(/\r?\n/);
-  const b = newText === '' ? [] : newText.split(/\r?\n/);
-
-  let prefix = 0;
-  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix++;
-  let suffix = 0;
-  while (suffix < Math.min(a.length, b.length) - prefix &&
-    a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) suffix++;
-  const m = a.length - prefix - suffix;
-  const n = b.length - prefix - suffix;
-  const approximate = m * n > 600_000;
-  const dp: Uint32Array[] = approximate || !m || !n ? [] : Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
-
-  for (let i = dp.length ? m - 1 : -1; i >= 0; i -= 1) {
-    for (let j = n - 1; j >= 0; j -= 1) {
-      if (a[prefix + i] === b[prefix + j]) {
-        dp[i][j] = dp[i + 1][j + 1] + 1;
-      } else {
-        dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
-      }
-    }
-  }
-
-  const lines: DiffLine[] = [];
-  for (let k = 0; k < prefix; k++) {
-    lines.push({ type: 'same', text: a[k], oldLineNo: k + 1, newLineNo: k + 1 });
-  }
-  let i = 0;
-  let j = 0;
-  let addedCount = 0;
-  let removedCount = 0;
-  let unchangedCount = prefix + suffix;
-
-  while (i < m && j < n) {
-    if (a[prefix + i] === b[prefix + j]) {
-      lines.push({ type: 'same', text: a[prefix + i], oldLineNo: prefix + i + 1, newLineNo: prefix + j + 1 });
-      unchangedCount += 1;
-      i += 1;
-      j += 1;
-    } else if (approximate || dp[i + 1][j] >= dp[i][j + 1]) {
-      lines.push({ type: 'removed', text: a[prefix + i], oldLineNo: prefix + i + 1, newLineNo: null });
-      removedCount += 1;
-      i += 1;
-    } else {
-      lines.push({ type: 'added', text: b[prefix + j], oldLineNo: null, newLineNo: prefix + j + 1 });
-      addedCount += 1;
-      j += 1;
-    }
-  }
-  while (i < m) {
-    lines.push({ type: 'removed', text: a[prefix + i], oldLineNo: prefix + i + 1, newLineNo: null });
-    removedCount += 1;
-    i += 1;
-  }
-  while (j < n) {
-    lines.push({ type: 'added', text: b[prefix + j], oldLineNo: null, newLineNo: prefix + j + 1 });
-    addedCount += 1;
-    j += 1;
-  }
-
-  for (let k = suffix; k > 0; k--) {
-    lines.push({ type: 'same', text: a[a.length - k], oldLineNo: a.length - k + 1, newLineNo: b.length - k + 1 });
-  }
-  return { approximate, lines, addedCount, removedCount, unchangedCount };
-}
 
 interface HtmlStructureMetrics {
   buttons: number;
@@ -314,7 +243,7 @@ export function VersionDiffModal({
 
   const lineDiff = useMemo(() => {
     if (kind !== 'prd' || !selectedBaseline || !selectedTarget) return null;
-    return computeLineDiff(selectedBaseline.content, selectedTarget.content);
+    return computeLineDiff(selectedBaseline.content, selectedTarget.content, Infinity);
   }, [kind, selectedBaseline, selectedTarget]);
 
   const htmlStructureDiff = useMemo(() => {
@@ -332,7 +261,7 @@ export function VersionDiffModal({
 
   if (!open) return null;
 
-  const emptyDiff = !lineDiff || (onlyChanges ? lineDiff.addedCount + lineDiff.removedCount === 0 : !lineDiff.lines.length);
+  const emptyDiff = !lineDiff || (onlyChanges ? lineDiff.added + lineDiff.removed === 0 : !lineDiff.lines.length);
 
   return (
     <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
@@ -503,15 +432,24 @@ export function VersionDiffModal({
               <div className="px-5 py-2.5 border-b border-stone-100 bg-white flex flex-wrap items-center justify-between gap-2 text-xs">
                 {lineDiff.approximate ? <span>正文较长，以下为近似比较。</span> : <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono font-semibold">
-                    +{lineDiff.addedCount} 新增
+                    +{lineDiff.added} 新增
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-mono font-semibold">
-                    -{lineDiff.removedCount} 删除
+                    -{lineDiff.removed} 删除
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 font-mono">
-                    {lineDiff.unchangedCount} 行未变更
+                    {lineDiff.unchanged} 行未变更
                   </span>
                 </div>}
+                <Button size="xs" onClick={async () => {
+                  const text = [
+                    title + '（' + selectedBaseline.label + ' → ' + selectedTarget.label + '）',
+                    '+' + lineDiff.added + ' / -' + lineDiff.removed + ' 行变更',
+                    ...lineDiff.lines.filter(line => line.type !== 'equal').map(line => (line.type === 'add' ? '+ ' : '- ') + line.text),
+                  ].join('\n');
+                  const ok = await copyText(text);
+                  toast(ok ? '已复制差异' : '未能复制差异，请检查剪贴板权限', {tone: ok ? 'success' : 'error'});
+                }}>复制差异</Button>
                 <label className="inline-flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer">
                   <input
                     type="checkbox"

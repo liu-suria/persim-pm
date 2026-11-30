@@ -1,6 +1,6 @@
 import { navigateChoices } from '../../../components/ui/choice-navigation';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Save, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Code2, Save, Trash2 } from 'lucide-react';
 import {
   UI_LIBRARY_STATE_KEYS,
   type UiLibraryIssue,
@@ -166,8 +166,13 @@ export function ItemEditor({
   onDelete?: () => void;
 }) {
   const [state, setState] = useState<'default' | UiLibraryStateKey>('default');
-  const [section, setSection] = useState<'html' | 'css' | 'states' | 'notes'>('html');
-  useEffect(() => setState('default'), [draft.previousCode, draft.kind]);
+  const [section, setSection] = useState<'states' | 'notes' | 'html' | 'css'>('states');
+  const [showCodeDrawer, setShowCodeDrawer] = useState(false);
+  useEffect(() => {
+    setState('default');
+    setShowCodeDrawer(false);
+    setSection('states');
+  }, [draft.previousCode, draft.kind]);
 
   const set = <K extends keyof ItemDraft>(key: K, value: ItemDraft[K]) => onChange({ ...draft, [key]: value });
   const availableStates = UI_LIBRARY_STATE_KEYS.filter(k => draft.states[k].trim());
@@ -179,13 +184,47 @@ export function ItemEditor({
   const isScene = draft.kind === 'scene';
 
   return (
-    <div className={`grid gap-4 ${isScene ? "" : "2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"}`}>
-      <div className="space-y-3 min-w-0">
-        <div className="grid grid-cols-2 gap-3">
-          <label>
-            <span className={labelCls}>编号</span>
-            <input readOnly={readOnly} className={`${inputCls} font-mono`} value={draft.code} onChange={e => set('code', e.target.value)} placeholder={isScene ? 'admin.list' : 'admin.filter-bar'} />
-          </label>
+    <div className="space-y-4 min-w-0">
+      {/* Primary: Visual Preview first for PMs */}
+      <div className="min-w-0 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-stone-800">实时可视化预览（套用本端主题）</span>
+            <span className="text-[11px] text-stone-400">所见即所得 · 产品经理无需修改代码</span>
+          </div>
+          {!isScene && availableStates.length > 0 && (
+            <div className="flex gap-1" role="group" aria-label="切换状态">
+              {(['default', ...availableStates] as const).map(k => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={state === k}
+                  onClick={() => setState(k)}
+                  className={`h-6 px-2 rounded-md text-[11px] border ${state === k ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-600 border-line hover:bg-canvas'}`}
+                >
+                  {STATE_LABELS[k]}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {isScene && !isMobile ? (
+          <ScaledDesktopFrame srcDoc={srcDoc} />
+        ) : (
+          <div className={`rounded-xl border border-line bg-canvas overflow-hidden ${isMobile ? 'flex justify-center p-3' : ''}`}>
+            <IsolatedPrototypeFrame
+              title="控件预览"
+              srcDoc={srcDoc}
+              className={`block bg-white ${isMobile ? 'w-[390px] rounded-lg border border-line' : 'w-full'}`}
+              style={{ height: isScene ? 560 : 280 }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Business Semantics & Slots */}
+      <div className="space-y-3 min-w-0 rounded-xl border border-line/80 bg-canvas/30 p-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label>
             <span className={labelCls}>名称</span>
             <input readOnly={readOnly} className={inputCls} value={draft.name} onChange={e => set('name', e.target.value)} placeholder={isScene ? '列表页' : '筛选栏'} />
@@ -194,8 +233,8 @@ export function ItemEditor({
             <span className={labelCls}>分类</span>
             <input readOnly={readOnly} className={inputCls} value={draft.category} onChange={e => set('category', e.target.value)} placeholder="筛选 / 列表 / 表单 / 反馈…" />
           </label>
-          <label>
-            <span className={labelCls}>用途</span>
+          <label className="sm:col-span-2">
+            <span className={labelCls}>业务用途（告诉 AI 什么时候自动选用它）</span>
             <input readOnly={readOnly}
               className={inputCls}
               value={draft.purpose}
@@ -205,58 +244,44 @@ export function ItemEditor({
           </label>
         </div>
 
-        <div className="flex gap-1 border-b border-line text-xs" onKeyDown={navigateChoices} role="tablist">
-          {(
-            [
-              ['html', isScene ? '标杆页 HTML' : 'HTML 片段'],
-              ['css', '专属样式'],
-              ['states', isScene ? '区块与可用控件' : '状态与可替换位置'],
-              ['notes', '开发对照']
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab" tabIndex={section === key ? 0 : -1}
-              aria-selected={section === key}
-              onClick={() => setSection(key)}
-              className={`px-3 py-2 -mb-px border-b-2 ${section === key ? 'border-brand-ink text-stone-900 font-semibold' : 'border-transparent text-stone-500 hover:text-stone-800'}`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line text-xs">
+          <div className="flex gap-1" onKeyDown={navigateChoices} role="tablist">
+            {(
+              [
+                ['states', isScene ? '区块与可用控件' : '业务槽位与状态'],
+                ['notes', '交互与开发约定']
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab" tabIndex={section === key ? 0 : -1}
+                aria-selected={section === key}
+                onClick={() => setSection(key)}
+                className={`px-3 py-2 -mb-px border-b-2 ${section === key ? 'border-brand-ink text-stone-900 font-semibold' : 'border-transparent text-stone-500 hover:text-stone-800'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            aria-expanded={showCodeDrawer}
+            onClick={() => setShowCodeDrawer(v => !v)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] text-stone-500 hover:text-stone-800"
+          >
+            <Code2 className="w-3.5 h-3.5" />
+            <span>开发者源码 HTML/CSS（产品经理无需修改）</span>
+            {showCodeDrawer ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+          </button>
         </div>
 
-        {section === 'html' && (
-          <div>
-            <p className="text-[11px] text-stone-500 mb-1.5">
-              {isScene
-                ? <>页面上写 <code>data-ui-scene="{draft.code || '编号'}"</code>，每个必有区块写 <code>data-ui-block="区块名"</code>，用到的控件保留各自的 <code>data-ui</code>。</>
-                : <>最外层元素写 <code>data-ui="{draft.code || '编号'}"</code>，AI 可以改的地方写 <code>data-ui-slot="位置名"</code>。</>}
-            </p>
-            <textarea readOnly={readOnly} className={areaCls} rows={18} spellCheck={false} value={draft.html} onChange={e => set('html', e.target.value)} />
-          </div>
-        )}
-        {section === 'css' && (
-          <div>
-            <p className="text-[11px] text-stone-500 mb-1.5">
-              只放这个{isScene ? '场景页' : '控件'}独有的样式；颜色、圆角、阴影请用 <code>var(--ui-*)</code> 变量，不要写死。
-            </p>
-            <textarea readOnly={readOnly} className={areaCls} rows={12} spellCheck={false} value={draft.css} onChange={e => set('css', e.target.value)} />
-          </div>
-        )}
         {section === 'states' && !isScene && (
           <div className="space-y-3">
             <label className="block">
-              <span className={labelCls}>可替换位置（每行一个，格式：位置名：说明）</span>
+              <span className={labelCls}>可替换业务槽位（每行一个，格式：位置名：说明）</span>
               <textarea readOnly={readOnly} className={areaCls} rows={4} spellCheck={false} value={draft.slotsText} onChange={e => set('slotsText', e.target.value)} placeholder={'fields：常用条件，最多 4 个\nmore：低频条件，默认收起'} />
             </label>
-            {UI_LIBRARY_STATE_KEYS.map(k => (
-              <label key={k} className="block">
-                <span className={labelCls}>{STATE_LABELS[k]}状态 HTML（留空表示没有这个状态）</span>
-                <textarea readOnly={readOnly} className={areaCls} rows={3} spellCheck={false} value={draft.states[k]} onChange={e => set('states', { ...draft.states, [k]: e.target.value })} />
-              </label>
-            ))}
           </div>
         )}
         {section === 'states' && isScene && (
@@ -289,9 +314,45 @@ export function ItemEditor({
         )}
         {section === 'notes' && (
           <label className="block">
-            <span className={labelCls}>开发对照（对应的前端组件、属性、交互约定）</span>
-            <textarea readOnly={readOnly} className={`${areaCls} font-sans`} rows={8} value={draft.devNotes} onChange={e => set('devNotes', e.target.value)} />
+            <span className={labelCls}>交互与开发对照（前端组件名、属性、交互规范）</span>
+            <textarea readOnly={readOnly} className={`${areaCls} font-sans`} rows={6} value={draft.devNotes} onChange={e => set('devNotes', e.target.value)} />
           </label>
+        )}
+
+        {/* Collapsed Advanced Developer Code Drawer */}
+        {showCodeDrawer && (
+          <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label>
+                <span className={labelCls}>控件/场景编号（唯一标识）</span>
+                <input readOnly={readOnly} className={`${inputCls} font-mono`} value={draft.code} onChange={e => set('code', e.target.value)} placeholder={isScene ? 'admin.list' : 'admin.filter-bar'} />
+              </label>
+              <div className="text-[11px] text-stone-500 flex items-end pb-1">
+                {isScene
+                  ? <>需包含 <code>data-ui-scene="{draft.code || '编号'}"</code> 与 <code>data-ui-block</code>。</>
+                  : <>最外层写 <code>data-ui="{draft.code || '编号'}"</code>，颜色只用 <code>var(--ui-*)</code>。</>}
+              </div>
+            </div>
+            <label className="block">
+              <span className={labelCls}>{isScene ? '标杆页 HTML' : 'HTML 片段'}</span>
+              <textarea readOnly={readOnly} className={areaCls} rows={12} spellCheck={false} value={draft.html} onChange={e => set('html', e.target.value)} />
+            </label>
+            <label className="block">
+              <span className={labelCls}>专属 CSS 样式</span>
+              <textarea readOnly={readOnly} className={areaCls} rows={6} spellCheck={false} value={draft.css} onChange={e => set('css', e.target.value)} />
+            </label>
+            {!isScene && (
+              <div className="space-y-2 pt-2 border-t border-line/60">
+                <span className={labelCls}>多状态源码（禁用 / 空 / 错误 / 加载中，留空表示无此状态）</span>
+                {UI_LIBRARY_STATE_KEYS.map(k => (
+                  <label key={k} className="block">
+                    <span className="text-[10px] text-stone-400">{STATE_LABELS[k]}状态 HTML</span>
+                    <textarea readOnly={readOnly} className={areaCls} rows={2} spellCheck={false} value={draft.states[k]} onChange={e => set('states', { ...draft.states, [k]: e.target.value })} />
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {issues.length > 0 && (
@@ -302,7 +363,7 @@ export function ItemEditor({
           </ul>
         )}
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 pt-1">
           <Button variant="primary" icon={Save} loading={saving} disabled={readOnly || !dirty || saving} onClick={onSave}>
             {draft.previousCode ? '保存草稿' : '加入草稿'}
           </Button>
@@ -313,39 +374,6 @@ export function ItemEditor({
           )}
           {dirty && <span className="text-[11px] text-stone-400">有未保存的修改</span>}
         </div>
-      </div>
-
-      <div className="min-w-0 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-medium text-stone-500">实时预览（套用本端主题）</span>
-          {!isScene && availableStates.length > 0 && (
-            <div className="flex gap-1" role="group" aria-label="切换状态">
-              {(['default', ...availableStates] as const).map(k => (
-                <button
-                  key={k}
-                  type="button"
-                  aria-pressed={state === k}
-                  onClick={() => setState(k)}
-                  className={`h-6 px-2 rounded-md text-[11px] border ${state === k ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-600 border-line hover:bg-canvas'}`}
-                >
-                  {STATE_LABELS[k]}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        {isScene && !isMobile ? (
-          <ScaledDesktopFrame srcDoc={srcDoc} />
-        ) : (
-          <div className={`rounded-xl border border-line bg-canvas overflow-hidden ${isMobile ? 'flex justify-center p-3' : ''}`}>
-            <IsolatedPrototypeFrame
-              title="控件预览"
-              srcDoc={srcDoc}
-              className={`block bg-white ${isMobile ? 'w-[390px] rounded-lg border border-line' : 'w-full'}`}
-              style={{ height: isScene ? 640 : 320 }}
-            />
-          </div>
-        )}
       </div>
     </div>
   );

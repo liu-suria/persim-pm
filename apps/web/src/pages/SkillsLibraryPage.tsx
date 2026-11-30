@@ -261,6 +261,23 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
     void openPrompt(hit.id);
   }, [target, loadingPrompts]);
 
+  useEffect(() => {
+    if (target?.kind !== 'rule' || loadingRules || appliedTarget.current === target) return;
+    const hit = rules.find(rule => rule.id === target.id);
+    if (!hit) return;
+    appliedTarget.current = target;
+    setActiveView('rules');
+    setStageFilter('all');
+    setSearchQuery(hit.title);
+    setExpandedIds(previous => ({ ...previous, [hit.id]: true }));
+  }, [target, loadingRules, rules]);
+
+  useEffect(() => {
+    if (target?.kind === 'rule' && expandedIds[target.id]) {
+      document.getElementById('method-rule-' + target.id)?.scrollIntoView({block:'nearest'});
+    }
+  }, [target, expandedIds]);
+
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
@@ -931,6 +948,7 @@ export function SkillsLibraryPage({ projects = [], onOpenIdeaWizard, onNotify, t
                 return (
                   <div
                     key={rule.id}
+                    id={'method-rule-' + rule.id}
                     className={`rounded-2xl border bg-white transition ${
                       rule.enabled ? 'border-line' : 'border-line/60 opacity-75'
                     }`}

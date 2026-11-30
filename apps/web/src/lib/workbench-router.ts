@@ -80,7 +80,7 @@ export function parseWorkbenchLocationFromUrl(projects: ProjectSummary[]): AppLo
   const kind = params.get('kind');
   const id = params.get('target');
   const target =
-    id && (kind === 'field' || kind === 'contract' || kind === 'prompt') ? ({ kind, id } as const) : undefined;
+    id && (kind === 'field' || kind === 'contract' || kind === 'prompt' || kind === 'rule') ? ({ kind, id } as const) : undefined;
   const projectParam = (params.get('project') ?? '').trim();
   const tabParam = (params.get('tab') ?? '').trim();
   const sectionParam = (params.get('section') ?? '').trim();

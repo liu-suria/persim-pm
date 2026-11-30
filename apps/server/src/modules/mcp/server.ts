@@ -1,3 +1,4 @@
+import { ARCHIVED_MESSAGE, projectArchived } from '../projects/archive-status.js';
 import { findings } from '../materials/library.js';
 import { handleProposalTool } from './handlers/proposal-handlers.js';
 import { executionActor, executionViewer } from './handlers/shared.js';
@@ -63,7 +64,7 @@ import {
   handleReportMissingUiComponent
 } from './handlers/ui-library-handlers.js';
 import { UiLibraryError } from '../ui-library/service.js';
-import { registerDevMcpToolPolicy, productToolDenial, productContentViolation, toolScopeViolation, UI_CONFIG_WRITE_TOOLS } from './tool-scope.js';
+import { registerDevMcpToolPolicy, PRODUCT_TOOL_PERMISSIONS, projectIdsReferencedByToolArgs, productToolDenial, productContentViolation, toolScopeViolation, UI_CONFIG_WRITE_TOOLS } from './tool-scope.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 
 export type { ProductMcpActor, ProductToolContext, ProductToolResult };
@@ -169,6 +170,9 @@ export function executeProductTool(
   if (violation) {
     return toolResult({ error: violation }, true);
   }
+
+  if (PRODUCT_TOOL_PERMISSIONS[name] !== 'read' && projectIdsReferencedByToolArgs(db,args).some(id => projectArchived(db,id)))
+    return toolResult({error:ARCHIVED_MESSAGE},true);
 
   if (typeof args.workOrderId === 'string' && ['create_or_update_requirement', 'create_or_update_page', 'save_prd_draft',
     'save_page_draft', 'link_requirement_context_pages', 'upsert_page_flow_rules'].includes(name)) {

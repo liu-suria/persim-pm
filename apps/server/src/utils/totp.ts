@@ -72,8 +72,8 @@ export function otpauthUrl(secretBase32: string, account: string, issuer = 'æŸ¿æ
   return `otpauth://totp/${label}?secret=${secretBase32}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 }
 
-function key(): Buffer {
-  return createHash('sha256').update(`totp:${getAppSecret()}`).digest();
+function key(signingSecret = getAppSecret()): Buffer {
+  return createHash('sha256').update(`totp:${signingSecret}`).digest();
 }
 
 export function encryptTotpSecret(secret: string): string {
@@ -83,11 +83,11 @@ export function encryptTotpSecret(secret: string): string {
   return `v1:${iv.toString('base64')}:${cipher.getAuthTag().toString('base64')}:${enc.toString('base64')}`;
 }
 
-export function decryptTotpSecret(stored: string): string | null {
+export function decryptTotpSecret(stored: string, signingSecret?: string): string | null {
   try {
     const [v, iv, tag, data] = stored.split(':');
     if (v !== 'v1') return null;
-    const decipher = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64'));
+    const decipher = createDecipheriv('aes-256-gcm', key(signingSecret), Buffer.from(iv, 'base64'));
     decipher.setAuthTag(Buffer.from(tag, 'base64'));
     return Buffer.concat([decipher.update(Buffer.from(data, 'base64')), decipher.final()]).toString('utf8');
   } catch {

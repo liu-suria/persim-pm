@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useConfigAccess } from '../components/workbench-access';
+import { RequirementDocumentImport } from './requirements-workspace/RequirementDocumentImport';
 import { RequirementListPane } from './requirements-workspace/RequirementListPane';
 import { ProjectTrashModal } from './requirements-workspace/ProjectTrashModal';
 import { RequirementDetailPane } from './requirements-workspace/RequirementDetailPane';
@@ -16,6 +18,8 @@ export { STATUS_META };
  * and the dialogs are their own components under `./requirements-workspace/`.
  */
 export function RequirementsWorkspacePage(props: RequirementsWorkspacePageProps) {
+  const { config: canImport } = useConfigAccess();
+  const [importProject, setImportProject] = useState<string | null>(null);
   const ws = useRequirementsWorkspace(props);
   const [trashOpen, setTrashOpen] = useState(false);
   const [listCollapsed, setListCollapsed] = useState(false);
@@ -42,6 +46,7 @@ export function RequirementsWorkspacePage(props: RequirementsWorkspacePageProps)
       setEndpointFilter={setEndpointFilter}
       statusFilter={statusFilter}
       setStatusFilter={setStatusFilter}
+      onImport={canImport && props.project.status !== 'archived' ? () => setImportProject(props.project.id) : undefined}
       onOpenCreateReq={() => setCreateReqModalOpen(true)}
       onOpenIdeaWizard={onOpenIdeaWizard}
       onOpenTrash={() => setTrashOpen(true)}
@@ -64,6 +69,19 @@ export function RequirementsWorkspacePage(props: RequirementsWorkspacePageProps)
   const modals = (
     <>
       <WorkspacePageModals ws={ws} />
+      {importProject === props.project.id && <RequirementDocumentImport key={props.project.id} projectId={props.project.id}
+        endpoints={endpoints} initialEndpoint={endpointFilter === 'all' ? undefined : endpointFilter} onClose={() => setImportProject(null)}
+        onImported={(count, firstId) => {
+          setImportProject(null);
+          setSearchQuery('');
+          setStatusFilter('all');
+          setEndpointFilter('all');
+          setSelectedReqId(firstId);
+          if (isMobile) setMobileDetailOpen(true);
+          void loadList();
+          props.onProjectStatsChanged();
+          props.onNotify(`已导入 ${count} 条需求`, 'success');
+        }} />}
       {trashOpen && (
         <ProjectTrashModal
           projectId={props.project.id}

@@ -22,6 +22,7 @@ import {
 import { api } from '../../lib/api';
 import { toast } from '../../components/ui/feedback';
 import { MarkdownRenderer } from '../../review-site/MarkdownRenderer';
+import { QaChecklistPanel } from '../../components/QaChecklistPanel';
 import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
 
@@ -571,6 +572,14 @@ export function PrdTab({ ws }: { ws: RequirementsWorkspace }) {
           </div>
         )}
       </div>
+
+      {/* QA Checklist & Test Cases Panel (v1.0.14) */}
+      <QaChecklistPanel key={selectedReq.id} archived={project.status === 'archived'}
+        projectId={project.id}
+        requirementId={selectedReq.id}
+        requirementCode={selectedReq.code}
+        onNotify={(msg, tone) => toast(msg, { tone })}
+      />
     </div>
   );
 }

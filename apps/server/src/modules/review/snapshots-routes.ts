@@ -1,3 +1,4 @@
+import { ARCHIVED_MESSAGE, projectArchived } from '../projects/archive-status.js';
 import { createHash } from 'node:crypto';
 import { initializeMilestonePackages, upsertProjectReleaseLog } from '../drafts/service.js';
 import { createNotification } from '../notifications/delivery.js';
@@ -5,8 +6,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { selectConfirmedRelease } from './confirmed-release.js';
 import type { ChangelogSuggestionsResponse, OkIdResponse, ReviewSnapshotResponse, ReviewSnapshotsListResponse } from '@persim/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { afterCommit, runTransaction } from '../../db/connection.js';
-import { dispatchOutboundWebhookEvent } from '../system/webhooks-and-updates.js';
+import { runTransaction } from '../../db/connection.js';
+import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
 import { captureSharedProjectFiles, RetiredPageDependency } from './snapshot-content.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
@@ -125,6 +126,7 @@ function commitPreparedSnapshot(
     }
 
     const created = runTransaction(db, () => {
+      if (projectArchived(db, projectId)) throw Object.assign(new Error(ARCHIVED_MESSAGE),{statusCode:423});
       const projRow = db.prepare('SELECT review_rev, deleted_at FROM projects WHERE id=?').get(projectId) as
         | { review_rev: number; deleted_at: string | null }
         | undefined;
@@ -175,15 +177,13 @@ function commitPreparedSnapshot(
 
     if (activate) {
       db.prepare("UPDATE review_snapshots SET status='active' WHERE id=?").run(id);
-      afterCommit(db, () => {
-        void dispatchOutboundWebhookEvent(db, 'release.published', {
-          projectId,
-          snapshotId: id,
-          versionLabel,
-          requirementCount: prepared.requirementCount,
-          pageCount: prepared.pageCount,
-          actor: createdBy,
-        });
+      queueTransactionalWebhook(db, 'release.published', {
+        projectId,
+        snapshotId: id,
+        versionLabel,
+        requirementCount: prepared.requirementCount,
+        pageCount: prepared.pageCount,
+        actor: createdBy,
       });
     }
 
@@ -484,6 +484,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
       }
 
       return runTransaction(app.db, () => {
+        if (projectArchived(app.db,project.id)) return reply.code(423).send({error:ARCHIVED_MESSAGE});
         const liveProject = app.db
           .prepare('SELECT id, review_rev FROM projects WHERE id = ? AND deleted_at IS NULL')
           .get(project.id) as { id: string; review_rev: unknown } | undefined;
@@ -540,15 +541,13 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
           payload: { versionLabel: existing.version_label, previousStatus: existing.status }
         });
         if (existing.status !== 'active') {
-          afterCommit(app.db, () => {
-            void dispatchOutboundWebhookEvent(app.db, 'release.published', {
-              projectId: project.id,
-              snapshotId: existing.id,
-              versionLabel: existing.version_label,
-              requirementCount: manifest.requirements?.length ?? 0,
-              pageCount: manifest.pages?.length ?? 0,
-              actor: actorInfo.actor || 'pm',
-            });
+          queueTransactionalWebhook(app.db, 'release.published', {
+            projectId: project.id,
+            snapshotId: existing.id,
+            versionLabel: existing.version_label,
+            requirementCount: manifest.requirements?.length ?? 0,
+            pageCount: manifest.pages?.length ?? 0,
+            actor: actorInfo.actor || 'pm',
           });
         }
 

@@ -258,7 +258,7 @@ export function DatabaseBackupWalCard({
   const handleRestoreFromFile = async (file: File) => {
     if (busyAction) return;
     const ok = await confirmMessage(
-      `确定使用本地文件「${file.name}」覆盖当前数据库吗？系统会先校验 SQLite 完整性并在恢复前自动备份当前库。`,
+      `确定使用本地文件「${file.name}」替换当前数据库与资源目录吗？系统会校验备份、核对加密配置，并在恢复前保存快照。`,
       { confirmLabel: '确认上传并还原', danger: true }
     );
     if (!ok) {
@@ -327,6 +327,14 @@ export function DatabaseBackupWalCard({
           <Button variant="secondary" icon={CloudUpload} onClick={() => setOffsiteOpen((v) => !v)}>
             <span>{offsiteOpen ? '收起云端异地备份' : '云端异地备份配置'}</span>
           </Button>
+          <a
+            href="/api/system/full-backup-download"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white hover:bg-canvas px-3 py-1.5 text-xs font-semibold text-stone-700 transition"
+            title="打包下载 SQLite + 页面原型资源 + 附件 + SHA-256 校验清单 (.tar.gz)"
+          >
+            <Download className="w-3.5 h-3.5 text-brand" />
+            <span>下载整机灾备包 (.tar.gz)</span>
+          </a>
         </div>
       </div>
 
@@ -381,7 +389,7 @@ export function DatabaseBackupWalCard({
               title="下载脱敏后的 SQLite 快照到本地"
             >
               <Download className="w-3 h-3" />
-              <span>下载</span>
+              <span>下载脱敏数据库</span>
             </a>
             <label className="inline-flex items-center gap-1 rounded-lg border border-line bg-white hover:bg-brand-soft hover:text-brand-ink px-2 py-1 text-[11px] font-semibold text-stone-600 transition cursor-pointer">
               <Upload className="w-3 h-3" />
@@ -389,7 +397,7 @@ export function DatabaseBackupWalCard({
               <input
                 ref={restoreInputRef}
                 type="file"
-                accept=".sqlite,.db"
+                accept=".sqlite,.db,.tar.gz,.tgz"
                 disabled={Boolean(busyAction)}
                 className="hidden"
                 onChange={(e) => {

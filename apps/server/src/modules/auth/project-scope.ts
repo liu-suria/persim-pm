@@ -1,3 +1,4 @@
+import { resolveAnyProject } from '../../utils/primitives.js';
 import type { DatabaseSync } from 'node:sqlite';
 
 export type ProjectScopeMode = 'all' | 'selected';
@@ -73,9 +74,7 @@ export function projectIdForPath(db: DatabaseSync, pathOnly: string): string | n
   const proj = /^\/api\/(?:agent\/|ai-governance\/)?projects\/([^/]+)/.exec(pathOnly);
   if (proj) {
     const ref = decodeURIComponent(proj[1]);
-    const row = db.prepare('SELECT id FROM projects WHERE id = ? OR slug = ?').get(ref, ref) as
-      | { id: string }
-      | undefined;
+    const row = resolveAnyProject(db, ref);
     return row?.id ?? null;
   }
   const draft = /^\/api\/drafts\/([^/]+)\/([^/]+)/.exec(pathOnly);
@@ -115,9 +114,7 @@ export function projectIdsForRequestRefs(db: DatabaseSync, ...sources: unknown[]
     const obj = src as Record<string, unknown>;
     const pid = typeof obj.projectId === 'string' ? obj.projectId.trim() : '';
     if (pid) {
-      const row = db.prepare('SELECT id FROM projects WHERE id = ? OR slug = ?').get(pid, pid) as
-        | { id: string }
-        | undefined;
+      const row = resolveAnyProject(db, pid);
       if (row) out.add(row.id);
     }
     const addRef = (table: string, value: unknown) => {

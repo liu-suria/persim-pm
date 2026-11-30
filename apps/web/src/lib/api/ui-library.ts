@@ -99,5 +99,36 @@ export const uiLibraryApi = {
       method: 'PATCH',
       body: JSON.stringify({ status })
     });
+  },
+  syncUiLibraryStarter(projectId: string, endpointId: string) {
+    return requestJson<{
+      addedComponents: string[];
+      addedScenes: string[];
+      totalAdded: number;
+      detail: UiLibraryDetailResponse;
+    }>(`${base(projectId, endpointId)}/sync-starter`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+  },
+  getProjectAutopilotReadiness(projectId: string) {
+    return requestJson<{
+      projectId: string;
+      score: number;
+      level: 'manual' | 'assisted' | 'autopilot';
+      pillars: Array<{
+        key: string;
+        title: string;
+        score: number;
+        maxScore: number;
+        status: 'ready' | 'partial' | 'missing';
+        detail: string;
+      }>;
+      matchedRulesByStage: Record<
+        import('@persim/shared').TaskRuleScene,
+        Array<{ id: string; title: string; scope: string; scene: import('@persim/shared').TaskRuleScene | null; overridden: boolean; summary: string }>
+      >;
+      nextActions: Array<{ id: string; title: string; targetTab?: string; reason: string }>;
+    }>(`/api/projects/${encodeURIComponent(projectId)}/autopilot-readiness`);
   }
 };

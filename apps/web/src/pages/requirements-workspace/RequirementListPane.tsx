@@ -2,7 +2,7 @@ import { getPrdScoreMeta } from '../../lib/prd-score';
 import { usePagedList } from '../../components/ui/usePagedList';
 import type { CSSProperties, ReactNode } from 'react';
 import type { EndpointItem, RequirementItem, RequirementStatus, StatusItemConfig } from '@persim/shared';
-import { Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { FileInput, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 
 function formatShortTime(iso: string): string {
@@ -39,6 +39,7 @@ export interface RequirementListPaneProps {
   setEndpointFilter: (value: string) => void;
   statusFilter: 'all' | RequirementStatus;
   setStatusFilter: (value: 'all' | RequirementStatus) => void;
+  onImport?: () => void;
   onOpenCreateReq: () => void;
   onOpenIdeaWizard: () => void;
   /** v2.7.14: opens the project's requirement / page trash. */
@@ -62,6 +63,7 @@ export function RequirementListPane({
   setEndpointFilter,
   statusFilter,
   setStatusFilter,
+  onImport,
   onOpenCreateReq,
   onOpenIdeaWizard,
   onOpenTrash,
@@ -90,6 +92,7 @@ export function RequirementListPane({
           onClick={onOpenCreateReq}
           title="新建需求（支持内置 AI 完善需求定义）"
         />
+        {onImport && <Button icon={FileInput} iconOnly aria-label="从文档导入需求" title="从文档导入需求" onClick={onImport} />}
         <Button icon={Trash2} iconOnly aria-label="回收站" title="回收站：已删除的需求与原型页" onClick={onOpenTrash} />
       </div>
 

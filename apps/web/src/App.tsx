@@ -891,6 +891,7 @@ function WorkbenchApp({
       {createPortal(
         <WorkbenchAccess.Provider value={user?.role ?? 'local'}>
         <PageErrorBoundary key={pageMotionKey(location)}>
+          {location.scope === 'project' && activeProject?.status === 'archived' && <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">此项目已只读归档。需要编辑时，请负责人到项目设置解除归档。</div>}
           {projectsError && <ReadError message={projectsError} retry={refreshProjects} />}
           {(!requiresProjectList || !projectsError || projects.length > 0) && <Suspense fallback={<PageLoadingFallback />}>{renderPage()}</Suspense>}
         </PageErrorBoundary>
@@ -901,6 +902,14 @@ function WorkbenchApp({
         <Suspense fallback={null}>
       <CommandPalette
         open={searchOpen}
+        actions={[
+          ...(!user || user.role === 'admin' || (user.role === 'pm' && user.projectScopeMode === 'all')
+            ? [{title:'新建项目',run:() => setNewProjectOpen(true)}] : []),
+          {title:'打开产品方法库',run:() => navigateCentral('skills')},
+          {title:'打开系统与站点设置',run:() => navigateCentral('system')},
+          {title:'连接 Agent（MCP）',run:() => setConnectAgentOpen(true)}
+        ]}
+        onSelectRule={id => void safeSetLocation({scope:'central',route:'skills',target:{kind:'rule',id}})}
         projects={projects}
         onClose={() => setSearchOpen(false)}
         onSelectProject={(projectId) => navigateProject(projectId, 'overview')}
