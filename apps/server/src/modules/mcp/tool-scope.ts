@@ -1,7 +1,7 @@
 import { ARCHIVED_MESSAGE, projectArchived } from '../projects/archive-status.js';
 import type { ProductMcpActor } from './handlers/shared.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { canPairDevice, toolResult } from './handlers/shared.js';
+import { canAcceptWorkOrder, canPairDevice, toolResult } from './handlers/shared.js';
 import { extractBearerToken } from '../dev-collab/dev-gateway-service.js';
 import { resolveDevToken } from '../dev-collab/token-access.js';
 import type { WorkOrderRow } from '../work-orders/work-order-pipeline.js';
@@ -149,10 +149,6 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
 };
 
 export const UI_CONFIG_WRITE_TOOLS = new Set(Object.keys(PRODUCT_TOOL_PERMISSIONS).filter(name => PRODUCT_TOOL_PERMISSIONS[name] === 'ui'));
-
-export function canAcceptWorkOrder(actor: ProductMcpActor): boolean {
-  return (actor.source === 'session' || actor.source === 'device') && canPairDevice(actor.workbenchRole);
-}
 
 /** Discovery and execution share the credential policy. Target checks run with parsed arguments. */
 export function productToolDenial(actor: ProductMcpActor, name: string): string | null {

@@ -49,7 +49,7 @@ export function canPairDevice(role: string | undefined): boolean {
 }
 
 export function canAcceptWorkOrder(actor: ProductMcpActor): boolean {
-  return actor.source === 'session' || (actor.source === 'device' && canPairDevice(actor.workbenchRole));
+  return (actor.source === 'session' || actor.source === 'device') && canPairDevice(actor.workbenchRole);
 }
 
 export interface ProductToolResult {

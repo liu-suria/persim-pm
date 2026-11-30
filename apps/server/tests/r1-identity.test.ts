@@ -177,13 +177,16 @@ it('A37 discovery and invocation share the product and developer tool permission
   const product = [...PRODUCT_TOOLS, ACCEPT_WORK_ORDER_TOOL].map(t => t.name).sort();
   assert.deepEqual(Object.keys(PRODUCT_TOOL_PERMISSIONS).sort(), product);
   assert.deepEqual(Object.keys(DEV_TOOL_PERMISSIONS).sort(), DEV_MCP_TOOLS.map(t => t.name).sort());
-  assert.equal(product.length + DEV_MCP_TOOLS.length, 39);
+  assert.equal(PRODUCT_TOOL_PERMISSIONS.list_requirement_flows, 'read');
+  assert.equal(PRODUCT_TOOL_PERMISSIONS.save_requirement_flow, 'product');
   for (const role of ['admin', 'pm', 'designer', 'dev', 'reviewer']) {
     const cookie = user('wb-' + role, role);
     const res = await call('POST', '/mcp', cookie, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
     const names = res.json().result.tools.map((t: { name: string }) => t.name).sort();
     const auth = { actor: 'fixture', source: 'session' as const, workbenchRole: role };
     assert.deepEqual(names, product.filter(name => !productToolDenial(auth, name)));
+    assert.ok(names.includes('list_requirement_flows'));
+    assert.equal(names.includes('save_requirement_flow'), role === 'admin' || role === 'pm');
     assert.equal(names.includes('accept_work_order'), role === 'admin' || role === 'pm');
     for (const tool of ['get_proposal_invitation','submit_proposal'])
       assert.equal(names.includes(tool), role === 'admin' || role === 'pm');

@@ -3,12 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, afterEach } from 'node:test';
-import { createApp } from '../../app.js';
+import { createApp } from '../src/app.js';
 import {
   ensureProjectDirectories,
   gcUnreferencedProjectBlobs,
   hoistPackageStaticAssets
-} from '../../utils/project-assets.js';
+} from '../src/utils/project-assets.js';
 
 describe('v1.2.2 project isolation, blob CAS deduplication & requirement flows', () => {
   const tempDirs: string[] = [];
