@@ -164,3 +164,61 @@ test('shared DTOs cannot depend on browser UI, the server framework or Node buil
   assert.deepEqual(graph.violations, ['react', 'fastify', 'node:fs', 'path'].map(
     name => `Shared contract depends on a runtime-specific module: ${file} -> ${name}`));
 });
+
+test('directory projection counts runtime file pairs and domains register their own routes', () => {
+  const prefix = 'apps/server/src/modules/';
+  const files = new Map(Object.entries({
+    'registry.ts': "import './a/routes'; import './b/extra-routes'",
+    'a/routes.ts': "import './own-routes'; import '../b/extra-routes'; void import('../b/extra-routes'); export type { T } from '../c/routes'",
+    'a/own-routes.ts': "void import('../b/extra-routes')",
+    'b/extra-routes.ts': "import '../a/service'",
+    'a/service.ts': "export const value = true",
+    'c/routes.ts': 'export interface T {}',
+  }).map(([path, source]) => [prefix + path, source]));
+  const result = analyzeModules(files, [prefix + 'registry.ts']);
+  const bad = (from: string) => 'Cross-domain HTTP registration dependency: ' + prefix + from + ' -> ' + prefix + 'b/extra-routes.ts';
+  assert.deepEqual([...new Set(result.violations)].sort(), [bad('a/own-routes.ts'), bad('a/routes.ts')]);
+  assert.deepEqual(result.domainGraph, {
+    domains: ['a', 'b', 'c'],
+    edges: [{ from: 'a', to: 'b', references: 2 }, { from: 'b', to: 'a', references: 1 }],
+    cycles: [['a', 'b']],
+  });
+  assert.deepEqual(result.cycles, []);
+});
+
+test('template primitives are independent of their consuming UI library', () => {
+  const modules = 'apps/server/src/modules/';
+  const template = modules + 'templates/template-validation.ts';
+  const library = modules + 'ui-library/document.ts';
+  const files = new Map([
+    [template, "export type { Document } from '../ui-library/document'; export function validate() {}"],
+    [library, "import '../templates/template-validation'; export interface Document {}"],
+  ]);
+  assert.deepEqual(analyzeModules(files, [library]).violations, []);
+  files.set(template, "void import('../ui-library/document')");
+  assert.deepEqual(analyzeModules(files, [library]).violations,
+    ['Template primitives depend on the UI library consumer: ' + template + ' -> ' + library]);
+});
+
+test('imports and re-exports sharing a specifier retain distinct erased and emitted edges', () => {
+  const files = new Map([
+    ['entry.ts', [
+      "import type { T } from './dep';",
+      "import { value, type U, Alias } from './dep';",
+      "export type { V } from './dep';",
+      "export { type W, exported } from './dep';",
+      "export type Used = [T, U, Alias]; export const used = value;",
+      "import { Annotated } from './annotation'; export type Only = Annotated;",
+      "import /* { comment only } */ './side'; import './side';",
+      "import {} from './empty'; export {} from './empty';",
+    ].join('\n')],
+    ['dep.ts', 'export interface T {} export interface U {} export interface V {} export interface W {} export class Alias {} export const value=1, exported=2;'],
+    ['annotation.ts', 'export class Annotated {}'],
+    ['side.ts', 'void 0;'],
+    ['empty.ts', 'export const empty = 1;'],
+  ]);
+  const result = analyzeModules(files, ['entry.ts']);
+  assert.deepEqual(result.edges.map((e: {to:string;kind:string}) => [e.to,e.kind]).sort(), [
+    ['annotation.ts','type'], ['dep.ts','runtime'], ['dep.ts','type'], ['empty.ts','type'], ['side.ts','runtime'],
+  ]);
+});

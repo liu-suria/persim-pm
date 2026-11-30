@@ -1,7 +1,7 @@
 import { specInScope } from '../dev-collab/content-scope.js';
 import { reviewFlowRows, reviewLinkRows, reviewNotificationRows, visibleFlowRules, visibleNotifications, visiblePageLink } from '../page-graph/review-relations.js';
 import type { FastifyInstance } from 'fastify';
-import { type ContractRow, mapContractRow } from '../dev-collab/routes.js';
+import { type ContractRow, mapContractRow } from '../dev-collab/contract-service.js';
 import { mapFlowRuleRow } from '../page-graph/flow-rules.js';
 import { readReviewStoryboard } from './storyboard.js';
 import { visibleReviewPages } from './visible-pages.js';

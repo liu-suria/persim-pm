@@ -1,4 +1,4 @@
-import { hashManagedPassword } from '../auth/routes.js';
+import { hashManagedPassword } from '../auth/managed-password.js';
 import { validateMemberPassword } from '../../utils/password-policy.js';
 import { activeMemberSession, activeReviewProject } from '../auth/review-credentials.js';
 import { mayIssueMemberToken } from '../dev-collab/token-access.js';

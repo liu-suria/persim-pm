@@ -10,9 +10,9 @@ for (const root of roots) {
     sources.set(file, readFileSync(file, 'utf8'));
   }
 }
-const { files, edges, cycles, cyclicEdges, orphans, violations } = analyzeModules(sources);
+const { files, edges, cycles, domainGraph, cyclicEdges, orphans, violations } = analyzeModules(sources);
 if (process.argv.includes('--graph')) {
-  console.log(JSON.stringify({ files, edges, cycles, orphans }, null, 2));
+  console.log(JSON.stringify({ files, edges, cycles, orphans, domainGraph }, null, 2));
 } else if (process.argv.includes('--list-cycles')) {
   console.log(cyclicEdges.join('\n'));
 } else {

@@ -1,6 +1,4 @@
 import { readAcceptanceItems } from '../requirements/acceptance-items.js';
-import { registerCriterionRoutes } from '../work-orders/criterion-routes.js';
-import { registerResearchDecisionRoutes } from './research-decisions.js';
 import type { FastifyInstance } from 'fastify';
 import { allocateNextRequirementCode, createId, nowIso } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
@@ -23,8 +21,6 @@ function computeRice(reach: number, impact: number, confidence: number, effort: 
 const safeParseJsonArray = parseJsonArray;
 
 export async function registerLifecycleRoutes(app: FastifyInstance): Promise<void> {
-  registerResearchDecisionRoutes(app);
-  registerCriterionRoutes(app);
   const resolveProject = (idOrSlug: string) => resolveActiveProject(app.db, idOrSlug);
 
   // ── 1. Project Charter, KPIs & Competitors (strictly internal workbench-only) ──

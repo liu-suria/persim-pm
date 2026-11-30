@@ -12,6 +12,9 @@ import { registerNotificationRoutes } from './notifications/routes.js';
 import { registerOpsRoutes } from './ops/routes.js';
 import { registerFaviconRoutes } from './favicon/routes.js';
 import { registerAsyncJobRoutes } from './jobs/service.js';
+import { registerIntake } from './intake/routes.js';
+import { registerCriterionRoutes } from './work-orders/criterion-routes.js';
+import { registerResearchDecisionRoutes } from './lifecycle/research-decisions.js';
 import { registerProjectRoutes } from './projects/routes.js';
 import { registerPortableProjectRoutes } from './projects/portable-bundle.js';
 import {
@@ -85,11 +88,14 @@ export async function registerCoreDomainModules(
   registerAsyncJobRoutes(app);
 
   // 2. Project Core Domain (Projects, Portable Bundles, Config, Domains, Lifecycle)
+  registerIntake(app);
   await registerProjectRoutes(app);
   await registerPortableProjectRoutes(app);
   await registerDomainProvisioningRoutes(app, { provisionDeps: domainProvisioningDeps });
   await registerProjectConfigRoutes(app);
   await registerEndpointConsistencyRoutes(app);
+  registerResearchDecisionRoutes(app);
+  registerCriterionRoutes(app);
   await registerLifecycleRoutes(app);
 
   // Project knowledge, source materials, effective product rules and prototype templates

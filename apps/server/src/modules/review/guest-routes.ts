@@ -3,7 +3,7 @@ import { createCredentialThrottle } from '../../utils/login-guard.js';
 import { randomBytes } from 'node:crypto';
 import type { GuestLinkCreateResponse, GuestLinkResponse, GuestLinksListResponse } from '@persim/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { hashManagedPassword } from '../auth/routes.js';
+import { hashManagedPassword } from '../auth/managed-password.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { buildGuestCookieValue, GUEST_COOKIE_NAME, type GuestLinkRow, isSecureGuestRequest, mapGuestLinkRow } from './guest-session.js';

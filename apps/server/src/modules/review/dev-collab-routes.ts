@@ -17,7 +17,7 @@ import {
   serializeContractSummaryPayload,
   savePublishedContractAck,
   VALID_ISSUE_STATUSES
-} from '../dev-collab/routes.js';
+} from '../dev-collab/contract-service.js';
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from './auth.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';

@@ -18,6 +18,28 @@ const coreModules = new Set([
 
 const owner = file => roots.find(root => file.startsWith(root + '/'));
 
+const domainOf = file => /^apps\/server\/src\/modules\/([^/]+)\//.exec(file)?.[1];
+
+function projectDomains(files, runtime) {
+  const domains = [...new Set(files.map(domainOf).filter(Boolean))].sort();
+  const references = new Map(domains.map(domain => [domain, new Map()]));
+  for (const [file, dependencies] of runtime) {
+    const from = domainOf(file);
+    if (!from) continue;
+    for (const dependency of dependencies) {
+      const to = domainOf(dependency);
+      if (!to || from === to) continue;
+      const targets = references.get(from);
+      targets.set(to, (targets.get(to) ?? 0) + 1);
+    }
+  }
+  const adjacency = new Map(domains.map(domain => [domain, new Set(references.get(domain).keys())]));
+  const edges = domains.flatMap(from => [...adjacency.get(from)].sort().map(to => ({
+    from, to, references: references.get(from).get(to),
+  })));
+  return { domains, edges, cycles: runtimeCycles(adjacency).cycles };
+}
+
 function literal(node) {
   if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
   if (node?.type === 'TemplateLiteral' && !node.expressions.length) return node.quasis[0].value.cooked;
@@ -94,6 +116,7 @@ export function analyzeModules(sources, entries = entrypoints) {
   const adjacency = () => new Map(files.map(file => [file, new Set()]));
   const sync = adjacency(), runtime = adjacency(), all = adjacency();
   for (const file of files) {
+    const recorded = new Set();
     function record(spec, kind) {
       if (owner(file) === 'packages/shared/src' &&
           (isBuiltin(spec) || /^(?:react|react-dom|fastify|@fastify\/[^/]+)(?:\/|$)/.test(spec))) {
@@ -107,11 +130,19 @@ export function analyzeModules(sources, entries = entrypoints) {
         if (!to && !/\.(css|json|svg|png)$/.test(spec)) violations.push(`Unresolved ${file} -> ${spec}`);
       } else if (spec.startsWith('@persim/')) violations.push(`Private workspace import ${file} -> ${spec}`);
       if (!to || !sources.has(to)) return;
+      const edgeKey = kind + ':' + to;
+      if (recorded.has(edgeKey)) return;
+      recorded.add(edgeKey);
       if (owner(file) !== owner(to) && spec !== '@persim/shared') violations.push(`Cross-workspace import ${file} -> ${to}`);
+      const fromDomain = domainOf(file), toDomain = domainOf(to);
+      if (kind !== 'type' && fromDomain === 'templates' && toDomain === 'ui-library')
+        violations.push(`Template primitives depend on the UI library consumer: ${file} -> ${to}`);
       if (kind !== 'type' && /\/(?:routes|[^/]+-routes)\.tsx?$/.test(to)) {
         if (file === 'apps/server/src/app.ts' && to.startsWith('apps/server/src/modules/'))
           violations.push(`Register domain routes in modules/registry.ts: ${file} -> ${to}`);
         if (coreModules.has(file)) violations.push(`Domain module depends on HTTP registration: ${file} -> ${to}`);
+        else if (fromDomain && toDomain && fromDomain !== toDomain)
+          violations.push(`Cross-domain HTTP registration dependency: ${file} -> ${to}`);
       }
       edges.push({ from: file, to, kind });
       all.get(file).add(to);
@@ -120,22 +151,46 @@ export function analyzeModules(sources, entries = entrypoints) {
     }
     const source = sources.get(file);
     const { program, errors } = parseSync(file, source);
-    const emitted = transformSync(file, source);
+    // NodeNext elides empty named import/export lists. The transform retains those
+    // as side effects, and the AST represents a bare import with the same empty list.
+    const emptyLists = program.body.filter(node => node.source && !node.specifiers?.length && (
+      node.type === 'ExportNamedDeclaration' || (node.type === 'ImportDeclaration' &&
+        source.slice(node.start, node.source.start).replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, '').includes('{'))
+    ));
+    let transformSource = source;
+    for (const node of emptyLists.toReversed())
+      transformSource = transformSource.slice(0, node.start) + ';' + transformSource.slice(node.end);
+    const emitted = transformSync(file, transformSource);
     const js = parseSync(file + '.js', emitted.code);
     for (const error of [...errors, ...emitted.errors, ...js.errors]) violations.push(`${file}: ${error.message}`);
     // The TypeScript transform also removes normal imports used only in annotations. Side-effect
     // imports and value re-exports survive. Type declarations may emit only the ES module marker.
-    if (js.program.body.every(n => n.type === 'ExportNamedDeclaration' && !n.source &&
+    if (js.program.body.every(n => n.type === 'EmptyStatement' || n.type === 'ExportNamedDeclaration' && !n.source &&
         !n.declaration && !n.specifiers.length)) erased.add(file);
-    const valueSources = new Set(js.program.body.filter(n => n.source).map(n => n.source.value));
+    // Match emitted bindings by local name. A value import from a module does not
+    // make a second type-only declaration from that same module a runtime edge.
+    const emittedImports = new Set(js.program.body.filter(n => n.type === 'ImportDeclaration')
+      .flatMap(n => n.specifiers.map(binding => binding.local.name)));
     for (const node of program.body) {
-      if (node.source && ['ImportDeclaration','ExportAllDeclaration','ExportNamedDeclaration'].includes(node.type))
-        record(node.source.value, valueSources.has(node.source.value) ? 'runtime' : 'type');
+      if (!node.source) continue;
+      const spec = node.source.value;
+      if (emptyLists.includes(node)) record(spec, 'type');
+      else if (node.type === 'ImportDeclaration') {
+        if (node.importKind === 'type') record(spec, 'type');
+        else if (!node.specifiers.length) record(spec, 'runtime');
+        else for (const binding of node.specifiers)
+          record(spec, emittedImports.has(binding.local.name) ? 'runtime' : 'type');
+      } else if (node.type === 'ExportAllDeclaration' || node.type === 'ExportNamedDeclaration') {
+        if (node.exportKind === 'type') record(spec, 'type');
+        else if (!node.specifiers?.length) record(spec, 'runtime');
+        else for (const binding of node.specifiers)
+          record(spec, binding.exportKind === 'type' ? 'type' : 'runtime');
+      }
     }
     inspect(program, record);
   }
   for (const entry of entries) if (!sources.has(entry)) violations.push('Missing production entry: ' + entry);
   const live = reachable(runtime, entries), referenced = reachable(all, entries);
   const orphans = files.filter(file => !(erased.has(file) ? referenced : live).has(file));
-  return { files, edges, ...runtimeCycles(sync), orphans, violations };
+  return { files, edges, ...runtimeCycles(sync), domainGraph: projectDomains(files, runtime), orphans, violations };
 }

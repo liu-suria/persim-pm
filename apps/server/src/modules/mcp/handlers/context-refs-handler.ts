@@ -8,7 +8,7 @@ import { createId, nowIso } from '../../../utils/ids.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../../templates/design-system.js';
 import { projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/agent-guide.js';
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
-import { getEndpointConsistencySummary } from '../../endpoints/consistency-routes.js';
+import { getEndpointConsistencySummary } from '../../endpoints/consistency.js';
 import { safeParseJson, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 
 interface TargetPageRow {

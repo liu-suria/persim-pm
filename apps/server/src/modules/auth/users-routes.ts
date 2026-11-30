@@ -4,7 +4,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { validateWorkbenchPassword } from '../../utils/password-policy.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from './workbench-session.js';
-import { hashManagedPassword } from './routes.js';
+import { hashManagedPassword } from './managed-password.js';
 import { runTransaction } from '../../db/connection.js';
 import { listUserProjectIds, setUserProjectIds, type ProjectScopeMode } from './project-scope.js';
 

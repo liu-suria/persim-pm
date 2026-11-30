@@ -11,7 +11,6 @@ import { WORK_ORDER_SELECT, mapWorkOrderRow, type WorkOrderRow } from '../work-o
 import { workbenchActor } from '../../utils/actor.js';
 import {
   VALID_CONTRACT_STATUSES,
-  VALID_ISSUE_STATUSES,
   evaluateContractAlignmentAndDiff,
   managementContract,
   mapContractRow,
@@ -19,30 +18,9 @@ import {
   parseOpenApiSpec,
   savePublishedContractAck,
   serializeContractSummaryPayload,
-  type ContractAckItem,
-  type ContractAlignmentResult,
-  type ContractDiffResult,
   type ContractRow,
   type DevIssueRow,
-  type PathSummaryItem,
 } from './contract-service.js';
-
-export {
-  VALID_CONTRACT_STATUSES,
-  VALID_ISSUE_STATUSES,
-  evaluateContractAlignmentAndDiff,
-  mapContractRow,
-  mapDevIssueRow,
-  parseOpenApiSpec,
-  savePublishedContractAck,
-  serializeContractSummaryPayload,
-  type ContractAckItem,
-  type ContractAlignmentResult,
-  type ContractDiffResult,
-  type ContractRow,
-  type DevIssueRow,
-  type PathSummaryItem,
-};
 
 export async function registerDevCollabRoutes(app: FastifyInstance): Promise<void> {
   // Contracts
