@@ -1,3 +1,4 @@
+import { readPushReceipt, startPushAttempt, type StoredPushReceipt } from './push-delivery-state.js';
 import { getJsonSystemSetting, setJsonSystemSetting, listSystemSettingsByPrefix } from '../../utils/system-settings.js';
 import { outbound, outboundTarget } from '../../utils/outbound.js';
 import { memberNotificationFilter, type NotificationAudience } from './visibility.js';
@@ -98,15 +99,22 @@ export function normalizePushConfig(raw: unknown): PersonalPushConfig {
   };
 }
 
+type StoredPushConfig = PersonalPushConfig & { businessReceipt?: StoredPushReceipt };
+
+function decodeStoredPushConfig(raw: unknown): StoredPushConfig {
+  const receipt = (raw as { businessReceipt?: unknown } | null)?.businessReceipt;
+  return { ...normalizePushConfig(raw), businessReceipt: readPushReceipt(receipt) };
+}
+
 function readPersonalPushConfig(
   db: DatabaseSync,
   projectId: string | null,
   ownerKey: string
-): PersonalPushConfig {
+): StoredPushConfig {
   // Store project-member push configs under project_specs (kind='member_push_channel', key=ownerKey)
   // Store global workbench user push configs under system_settings (key='push_channel:<ownerKey>')
   if (!projectId) {
-    return normalizePushConfig(getJsonSystemSetting(db, `push_channel:${ownerKey}`, null));
+    return decodeStoredPushConfig(getJsonSystemSetting(db, `push_channel:${ownerKey}`, null));
   }
 
   const row = db
@@ -118,7 +126,7 @@ function readPersonalPushConfig(
 
   if (!row?.value_json) return normalizePushConfig(null);
   try {
-    return normalizePushConfig({ ...JSON.parse(row.value_json), updatedAt: row.updated_at });
+    return decodeStoredPushConfig({ ...JSON.parse(row.value_json), updatedAt: row.updated_at });
   } catch {
     return normalizePushConfig(null);
   }
@@ -133,9 +141,16 @@ function maskedEndpoint(endpoint: string) {
 // Keep delivery credentials out of the returned settings, including spreads and JSON serialization.
 const deliverySettings = new WeakMap<PersonalPushConfig, PersonalPushConfig>();
 
-function publicSettings(raw: PersonalPushConfig) {
+const PUSH_TIMEOUT_MS = 6000;
+
+function publicSettings(raw: StoredPushConfig) {
+  const { businessReceipt, ...settings } = raw;
+  const status = businessReceipt?.status === 'pending' && Date.now() - Date.parse(businessReceipt.attemptedAt) > PUSH_TIMEOUT_MS
+    ? 'unknown' : businessReceipt?.status;
   const view = {
-    ...raw, endpoint: maskedEndpoint(raw.endpoint), secret: raw.secret ? '****' : '',
+    ...settings,
+    lastBusinessDelivery: businessReceipt ? { status, attemptedAt: businessReceipt.attemptedAt } : null,
+    endpoint: maskedEndpoint(raw.endpoint), secret: raw.secret ? '****' : '',
     hasEndpoint: Boolean(raw.endpoint)
   };
   deliverySettings.set(view, raw);
@@ -153,7 +168,7 @@ export function savePersonalPushConfig(
   input: unknown
 ) {
   const ts = nowIso();
-  const normalized = { ...normalizePushConfig(input), updatedAt: ts };
+  const normalized: StoredPushConfig = { ...normalizePushConfig(input), updatedAt: ts };
   const previous = readPersonalPushConfig(db, projectId, ownerKey);
   if (normalized.endpoint === '****' || normalized.endpoint.endsWith('/***')) {
     if (normalized.endpoint !== maskedEndpoint(previous.endpoint) || normalized.channelType !== previous.channelType)
@@ -161,6 +176,10 @@ export function savePersonalPushConfig(
     normalized.endpoint = previous.endpoint;
   }
   if (normalized.secret === '****') normalized.secret = previous.secret;
+  if (normalized.enabled && previous.enabled && normalized.channelType === previous.channelType &&
+      normalized.endpoint === previous.endpoint && normalized.secret === previous.secret) {
+    normalized.businessReceipt = previous.businessReceipt;
+  }
 
   if (!projectId) {
     setJsonSystemSetting(db, `push_channel:${ownerKey}`, normalized, ts);
@@ -284,7 +303,7 @@ export async function sendPushMessage(
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
+  const timer = setTimeout(() => controller.abort(), PUSH_TIMEOUT_MS);
   try {
     const res = await outbound.fetch(targetUrl, {
       method: 'POST',
@@ -330,15 +349,17 @@ export function triggerExternalPushesAsync(
     body: string;
   }
 ): void {
-  const configsToSend: PersonalPushConfig[] = [];
-  const seenEndpoints = new Set<string>();
-
-  const enqueueConfig = (cfg: PersonalPushConfig) => {
-    if (!cfg.enabled || !cfg.endpoint) return;
-    const dedupeKey = `${cfg.channelType}\0${cfg.endpoint}`;
-    if (seenEndpoints.has(dedupeKey)) return;
-    seenEndpoints.add(dedupeKey);
-    configsToSend.push(cfg);
+  const batches = new Map<string, { config: PersonalPushConfig; settle: Array<(accepted: boolean) => void> }>();
+  const enqueueConfig = (project: string | null, owner: string, raw: string) => {
+    const config = normalizePushConfig(JSON.parse(raw));
+    if (!config.enabled || !config.endpoint) return;
+    const settle = startPushAttempt(db, project, owner, raw);
+    if (!settle) return;
+    const signingSecret = PUSH_CHANNEL_META[config.channelType].supportsSecret ? config.secret : undefined;
+    const key = JSON.stringify([config.channelType, config.endpoint, signingSecret]);
+    const batch = batches.get(key);
+    if (batch) batch.settle.push(settle);
+    else batches.set(key, { config, settle: [settle] });
   };
 
   function authorizedWorkbenchOwner(ownerKey: string): boolean {
@@ -367,7 +388,7 @@ export function triggerExternalPushesAsync(
           if (!memberNotificationFilter(db, input.projectId, memberId)(input)) continue;
         } else if (!authorizedWorkbenchOwner(row.key)) continue;
         try {
-          enqueueConfig(normalizePushConfig(JSON.parse(row.value_json)));
+          enqueueConfig(input.projectId, row.key, row.value_json);
         } catch {
           // ignore malformed config
         }
@@ -379,7 +400,7 @@ export function triggerExternalPushesAsync(
     for (const r of wbRows) {
       if (!authorizedWorkbenchOwner(r.key.slice('push_channel:'.length))) continue;
       try {
-        enqueueConfig(normalizePushConfig(JSON.parse(r.value)));
+        enqueueConfig(null, r.key.slice('push_channel:'.length), r.value);
       } catch {
         // ignore
       }
@@ -388,17 +409,10 @@ export function triggerExternalPushesAsync(
     return;
   }
 
-  if (configsToSend.length === 0) return;
-
-  // Dispatch asynchronously without blocking request lifecycle
-  void Promise.allSettled(
-    configsToSend.map(cfg =>
-      sendPushMessage(cfg, {
-        title: input.title,
-        body: input.body,
-        type: input.type,
-        projectId: input.projectId
-      })
-    )
-  );
+  for (const { config, settle } of batches.values()) {
+    void sendPushMessage(config, { title: input.title, body: input.body, type: input.type, projectId: input.projectId })
+      .then(result => {
+        for (const finish of settle) finish(result.ok);
+      }).catch(() => { /* The database may already be closed during shutdown. */ });
+  }
 }

@@ -48,3 +48,8 @@ export function deleteSystemSettingsByPrefix(db: DatabaseSync, prefix: string): 
 export function listSystemSettingsByPrefix(db: DatabaseSync, prefix: string): Array<{ key: string; value: string }> {
   return db.prepare('SELECT key, value FROM system_settings WHERE instr(key, ?) = 1').all(prefix) as Array<{ key: string; value: string }>;
 }
+
+/** Update an existing setting only if its contents still match the observed version. */
+export function compareAndSetSystemSetting(db: DatabaseSync, key: string, previous: string, next: string): boolean {
+  return Number(db.prepare('UPDATE system_settings SET value=? WHERE key=? AND value=?').run(next,key,previous).changes) === 1;
+}

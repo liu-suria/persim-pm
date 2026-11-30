@@ -24,6 +24,7 @@ interface PersonalPushConfig {
   channelType: PushChannelType;
   endpoint: string;
   secret?: string;
+  lastBusinessDelivery?: {status: 'pending' | 'accepted' | 'failed' | 'unknown'; attemptedAt: string} | null;
 }
 
 interface PersonalPushModalProps {
@@ -108,11 +109,12 @@ export function PersonalPushModal({
     [onNotify]
   );
 
-  const loadConfig = useCallback(async () => {
+  const loadConfig = useCallback(async (signal: AbortSignal) => {
+    setConfig({enabled: false, channelType: 'feishu', endpoint: '', secret: ''});
     setLoading(true);
     setFeedback(null);
     try {
-      const res = await fetch(apiBase, { credentials: 'include' });
+      const res = await fetch(apiBase, { credentials: 'include', signal });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(err.error || `加载推送配置失败 (${res.status})`);
@@ -121,22 +123,48 @@ export function PersonalPushModal({
         config?: PersonalPushConfig;
         channels?: Record<PushChannelType, PushChannelMeta>;
       };
+      if (signal.aborted) return;
       if (data.config) setConfig(data.config);
       if (data.channels) setChannels(data.channels);
     } catch (err) {
-      reportFeedback(err instanceof Error ? err.message : '加载推送配置失败', 'err');
+      if (!signal.aborted) reportFeedback(err instanceof Error ? err.message : '加载推送配置失败', 'err');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [apiBase, reportFeedback]);
 
   useEffect(() => {
     if (open) {
-      void loadConfig();
+      const controller = new AbortController();
+      void loadConfig(controller.signal);
+      return () => controller.abort();
     } else {
       setFeedback(null);
     }
   }, [open, loadConfig]);
+
+  useEffect(() => {
+    const pending = config.lastBusinessDelivery;
+    if (!open || pending?.status !== 'pending') return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function refreshReceipt() {
+      try {
+        const res = await fetch(apiBase, { credentials: 'include', signal: controller.signal });
+        if (res.ok) {
+          const data = await res.json() as {config: PersonalPushConfig};
+          if (!controller.signal.aborted) {
+            setConfig(previous => previous.lastBusinessDelivery === pending
+              ? { ...previous, lastBusinessDelivery: data.config.lastBusinessDelivery } : previous);
+            return;
+          }
+        }
+      } catch { /* A transient read failure leaves the pending receipt visible. */ }
+      if (!controller.signal.aborted) timer = setTimeout(refreshReceipt, 2500);
+    }
+    timer = setTimeout(refreshReceipt, 1500);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [open, apiBase, config.lastBusinessDelivery]);
 
   // v2.13: Esc is handled by the shared overlay behaviour (overlay-behavior.ts), which also asks
   // before discarding typed input; a private listener here would bypass that.
@@ -164,7 +192,7 @@ export function PersonalPushModal({
     }
   };
 
-  const handleTest = async () => {
+  const handleTest = async (savedChannel = false) => {
     if (!config.endpoint.trim()) {
       reportFeedback('请先填写推送地址或 Token', 'err');
       return;
@@ -176,13 +204,13 @@ export function PersonalPushModal({
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...config, enabled: true }),
+        body: JSON.stringify(savedChannel ? {} : { ...config, enabled: true }),
       });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
         throw new Error(data.error || `测试推送失败 (${res.status})`);
       }
-      setConfig((prev) => ({ ...prev, enabled: true }));
+      if (!savedChannel) setConfig((prev) => ({ ...prev, enabled: true }));
       reportFeedback('测试消息已发送！请检查您的飞书/企微/钉钉/手机通知', 'ok');
     } catch (err) {
       reportFeedback(err instanceof Error ? err.message : '测试推送失败', 'err');
@@ -234,12 +262,25 @@ export function PersonalPushModal({
               配置后，属于您账号的状态更新、发版提醒、评论与研发协同问题将同步推送到您的常用软件，无需一直盯着网页。
             </p>
 
+            <section aria-label="最近业务投递" className="rounded-xl border border-line p-3 text-xs text-stone-700">
+              <h4 className="font-semibold">最近业务投递</h4>
+              {config.lastBusinessDelivery ? (
+                <div className="mt-1 space-y-1">
+                  <p>{config.lastBusinessDelivery.status === 'accepted' ? '推送通道已接收' :
+                    config.lastBusinessDelivery.status === 'failed' ? '投递失败，请检查推送配置后复测。' :
+                    config.lastBusinessDelivery.status === 'unknown' ? '未能确认投递结果，可复测当前通道。' : '正在等待通道回执'}</p>
+                  <time dateTime={config.lastBusinessDelivery.attemptedAt}>{new Date(config.lastBusinessDelivery.attemptedAt).toLocaleString()}</time>
+                  {(config.lastBusinessDelivery.status === 'failed' || config.lastBusinessDelivery.status === 'unknown') && <div><Button size="xs" disabled={testing} onClick={() => void handleTest(true)}>复测已保存通道</Button></div>}
+                </div>
+              ) : <p className="mt-1">暂无业务投递记录</p>}
+            </section>
+
             <label className="flex items-center justify-between rounded-xl border border-line bg-canvas px-3.5 py-2.5 cursor-pointer">
               <span className="text-xs font-semibold text-stone-800">启用外部消息推送</span>
               <input
                 type="checkbox"
                 checked={config.enabled}
-                onChange={(e) => setConfig((prev) => ({ ...prev, enabled: e.target.checked }))}
+                onChange={(e) => setConfig((prev) => ({ ...prev, lastBusinessDelivery: null, enabled: e.target.checked }))}
                 className="h-4 w-4 rounded"
                 style={{ accentColor: brandColor }}
               />
@@ -252,7 +293,7 @@ export function PersonalPushModal({
                 onChange={(e) =>
                   setConfig((prev) => ({
                     ...prev,
-                    channelType: e.target.value as PushChannelType,
+                    lastBusinessDelivery: null, channelType: e.target.value as PushChannelType,
                   }))
                 }
                 className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs text-stone-900 focus:border-brand focus:outline-none"
@@ -274,7 +315,7 @@ export function PersonalPushModal({
               <input
                 type="text"
                 value={config.endpoint}
-                onChange={(e) => setConfig((prev) => ({ ...prev, endpoint: e.target.value }))}
+                onChange={(e) => setConfig((prev) => ({ ...prev, lastBusinessDelivery: null, endpoint: e.target.value }))}
                 placeholder={activeMeta.placeholder}
                 className="w-full rounded-xl border border-line bg-white px-3 py-2 font-mono text-xs text-stone-900 focus:border-brand focus:outline-none"
               />
@@ -289,7 +330,7 @@ export function PersonalPushModal({
                 <input
                   type="password"
                   value={config.secret ?? ''}
-                  onChange={(e) => setConfig((prev) => ({ ...prev, secret: e.target.value }))}
+                  onChange={(e) => setConfig((prev) => ({ ...prev, lastBusinessDelivery: null, secret: e.target.value }))}
                   placeholder="如机器人开启了签名校验，请填写密钥"
                   className="w-full rounded-xl border border-line bg-white px-3 py-2 font-mono text-xs text-stone-900 focus:border-brand focus:outline-none"
                 />
