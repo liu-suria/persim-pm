@@ -34,7 +34,6 @@ const LEGACY_OVER_900_LOC = new Set([
   'apps/web/src/pages/SkillsLibraryPage.tsx',
   'apps/web/src/pages/requirements-workspace/RequirementFormModal.tsx',
   'apps/web/src/pages/work-orders/CreateWorkOrderModal.tsx',
-  'apps/web/src/pages/work-orders/WorkOrderDetailView.tsx',
   'apps/web/src/review-site/PrdReader.tsx',
   'apps/web/src/review-site/ReviewSidebar.tsx'
 ]);

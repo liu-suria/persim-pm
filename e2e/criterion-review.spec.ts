@@ -6,7 +6,7 @@ test('工作台提交两条冻结条件，负责人只退回缺证据项', async
   );
   const wo = (
     await (
-      await page.request.post('/api/projects/' + project.id + '/work-orders', { data: { goal: '调查门店为什么漏单' } })
+      await page.request.post('/api/projects/' + project.id + '/work-orders', { data: { goal: '调查门店为什么漏单\n\n【Agent 执行纪律】核对原始记录' } })
     ).json()
   ).workOrder;
   const w = '/api/work-orders/' + wo.id;
@@ -16,6 +16,14 @@ test('工作台提交两条冻结条件，负责人只退回缺证据项', async
   expect(r.ok(), await r.text()).toBeTruthy();
   const version = (await (await page.request.get(w + '/brief')).json()).version.id;
   await page.goto('/?project=persim-demo&tab=work-orders&wo=' + wo.id);
+  const scope = page.getByRole('region', { name: '验收对照 · 需求目标与范围' });
+  await expect(scope.getByText('已定界', { exact: true })).toBeVisible();
+  await expect(scope.getByText('调查门店为什么漏单', { exact: true })).toBeVisible();
+  await expect(scope.getByRole('listitem').filter({ hasText: '核对夜班' })).toBeVisible();
+  const agentInstructions = scope.getByText('【Agent 执行纪律】核对原始记录', { exact: true });
+  await expect(agentInstructions).toBeHidden();
+  await scope.getByText('给 Agent 的执行要求（系统自动附带）').click();
+  await expect(agentInstructions).toBeVisible();
   await page.getByLabel('交付使用的简报版本').fill(version);
   const editor = page.getByRole('group', { name: '提交证据 · 1. 核对白班' });
   await expect(editor.getByLabel('对应产物').locator('option[value="report.content"]')).toHaveCount(0);
