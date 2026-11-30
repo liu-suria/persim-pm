@@ -5,7 +5,7 @@ import { runTransaction } from '../../db/connection.js';
 import { isValidProjectStatus } from '../project-config/status-config.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
-import { bumpPageVersionOnReconfirm } from '../requirements/page-code.js';
+import { allocateNextVersionNum, formatVersionedCode, parseBaseCodeAndVersion } from '../../utils/page-code.js';
 import { DraftError } from './draft-error.js';
 import { readCurrentDraft, type DraftPrecondition } from './service.js';
 import type { SharedPackageFiles } from './package-fingerprint.js';
@@ -201,9 +201,9 @@ export function confirmMilestoneInTx(
     }
   } else if (entityType === 'page_html') {
     const prevPage = db
-      .prepare('SELECT code, title, requirement_id, review_status FROM pages WHERE id = ?')
+      .prepare('SELECT code, base_code, endpoint_id, project_id, title, requirement_id, review_status FROM pages WHERE id = ?')
       .get(entityId) as
-      | { code: string; title: string; requirement_id: string; review_status: string }
+      | { code: string; base_code: string | null; endpoint_id: string | null; project_id: string; title: string; requirement_id: string; review_status: string }
       | undefined;
 
     db.prepare(
@@ -216,10 +216,15 @@ export function confirmMilestoneInTx(
     ).run(nextVersion, ts, Number(readyEnabled), ts, entityId);
 
     let effectivePageCode = prevPage?.code ?? '';
-    if (nextVersion > 1) {
-      const bumped = bumpPageVersionOnReconfirm(db, entityId, ts);
-      if (bumped?.bumped) {
-        effectivePageCode = bumped.code;
+    if (nextVersion > 1 && prevPage) {
+      // Older versioned pages can have a suffix but no stored base_code.
+      const parsed = parseBaseCodeAndVersion(prevPage.code);
+      const baseCode = prevPage.base_code?.trim().toUpperCase() || (parsed.versionNum !== null ? parsed.baseCode : '');
+      if (baseCode) {
+        const versionNum = allocateNextVersionNum(db, prevPage.project_id, prevPage.endpoint_id, baseCode);
+        effectivePageCode = formatVersionedCode(baseCode, versionNum);
+        db.prepare('UPDATE pages SET base_code=?, version_num=?, code=?, updated_at=? WHERE id=?')
+          .run(baseCode, versionNum, effectivePageCode, ts, entityId);
       }
     }
 

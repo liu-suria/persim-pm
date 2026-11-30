@@ -10,7 +10,7 @@ import type { FinalizationItem, TodoItem } from '@persim/shared';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { runRestoreDrill } from '../src/db/maintenance.js';
-import { allocateNextVersionNum } from '../src/modules/requirements/page-code.js';
+import { allocateNextVersionNum } from '../src/utils/page-code.js';
 
 describe('v2.14.2 review and data hygiene', () => {
   let app: FastifyInstance, dir: string, project: string, req: string, page: string, admin: string;

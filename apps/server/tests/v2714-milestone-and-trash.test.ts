@@ -177,6 +177,40 @@ describe('v2.7.14 P1-5 milestone de-duplication', () => {
     assert.equal(milestoneCount(req), 1);
   });
 
+  it('restores page codes when a later batch item fails and advances legacy versioned codes once on retry', async () => {
+    // Imported versioned and unversioned pages predate stored base_code.
+    app.db.prepare("UPDATE pages SET code='pg-001-v3', base_code='', sort_order=1 WHERE id=?").run(a);
+    app.db.prepare("UPDATE pages SET code='MANUAL', base_code='', sort_order=2 WHERE id=?").run(b);
+    const url = '/api/requirements/' + req + '/confirm-all';
+    const pages = () => app.db.prepare(
+      'SELECT code, base_code, version_num, confirmed_version FROM pages WHERE requirement_id=? ORDER BY sort_order'
+    ).all(req);
+    await draft(a, 'First page');
+    await draft(b, 'Second page');
+    await call('POST', url, await call('GET', url + '/preview'));
+    const before = pages();
+    await draft(a, 'First page revised');
+    await draft(b, 'Second page revised');
+    const preview = await call('GET', url + '/preview');
+    app.db.exec(`CREATE TEMP TRIGGER fail_second_confirmation BEFORE INSERT ON milestones
+      WHEN NEW.entity_id=(SELECT id FROM pages WHERE code='MANUAL') AND NEW.version=2
+      BEGIN SELECT RAISE(ABORT, 'second confirmation interrupted'); END`);
+    const failed = await raw('POST', url, preview);
+    assert.ok(failed.statusCode >= 400);
+    assert.deepEqual(pages(), before);
+    assert.equal(milestoneCount(a), 1);
+    app.db.exec('DROP TRIGGER fail_second_confirmation');
+    const retry = await call('POST', url, preview);
+    assert.equal(retry.confirmedCount, 2);
+    const after = pages();
+    assert.deepEqual(after.map(p => [p.code, p.base_code, p.confirmed_version]), [
+      ['PG-001-v4', 'PG-001', 2], ['MANUAL', '', 2],
+    ]);
+    assert.equal(after[0].version_num, 4);
+    assert.equal((await call('POST', url, await call('GET', url + '/preview'))).confirmedCount, 0);
+    assert.deepEqual(pages(), after);
+  });
+
   it('two accepted work orders covering the same page produce one milestone', async () => {
     await draft(a, '<main>shared</main>');
     const accept = async (title: string) => {

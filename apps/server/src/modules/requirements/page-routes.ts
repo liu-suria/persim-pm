@@ -17,7 +17,7 @@ import {
   allocateNextVersionNum,
   formatVersionedCode,
   parseBaseCodeAndVersion
-} from './page-code.js';
+} from '../../utils/page-code.js';
 import { resolveReviewActor } from '../review/auth.js';
 import { PAGE_SELECT, mapPageRow, type PageRow } from './requirement-model.js';
 import { workbenchActor } from '../../utils/actor.js';

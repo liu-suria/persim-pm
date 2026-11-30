@@ -258,3 +258,15 @@ test('order readers cannot acquire mutation commands through a transitive import
   assert.deepEqual(analyzeModules(files, [reader, commands]).violations,
     [access, reader].map(file => `Work-order reader loads mutation commands: ${file} -> ${commands}`));
 });
+
+test('draft persistence can consume requirement types without loading requirement workflows', () => {
+  const drafts = 'apps/server/src/modules/drafts/example.ts';
+  const requirement = 'apps/server/src/modules/requirements/example.ts';
+  const check = (source: string) => analyzeModules(new Map([
+    [drafts, source], [requirement, 'export const workflow = 1; export interface Input {}']
+  ]), [drafts]).violations;
+  assert.deepEqual(check("import type { Input } from '../requirements/example.js'; export type Draft = Input;"), []);
+  assert.deepEqual(check("export { workflow } from '../requirements/example.js';"), [
+    `Draft persistence depends on requirement workflows: ${drafts} -> ${requirement}`
+  ]);
+});

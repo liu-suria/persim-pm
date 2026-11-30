@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-export function normalizeCodePrefix(raw: string | null | undefined, fallbackKind?: string, fallbackCode?: string): string {
+function normalizeCodePrefix(raw: string | null | undefined, fallbackKind?: string, fallbackCode?: string): string {
   const cleaned = String(raw ?? '')
     .trim()
     .toUpperCase()
@@ -44,7 +44,7 @@ export function parseBaseCodeAndVersion(code: string): { baseCode: string; versi
   return { baseCode: trimmed, versionNum: null };
 }
 
-export function getEndpointPrefix(db: DatabaseSync, endpointId: string | null | undefined): string {
+function getEndpointPrefix(db: DatabaseSync, endpointId: string | null | undefined): string {
   if (!endpointId) return 'PG';
   const ep = db
     .prepare('SELECT code, kind, code_prefix FROM endpoints WHERE id = ?')
@@ -110,42 +110,4 @@ export function allocateNextVersionNum(
 
 export function formatVersionedCode(baseCode: string, versionNum: number): string {
   return `${baseCode.trim().toUpperCase()}-v${Math.max(1, Math.floor(versionNum))}`;
-}
-
-/**
- * Called when a page receives a subsequent milestone confirmation (milestone version >= 2).
- * Only bumps pages that participate in the versioned base_code scheme (base_code non-empty).
- */
-export function bumpPageVersionOnReconfirm(
-  db: DatabaseSync,
-  pageId: string,
-  ts: string
-): { bumped: boolean; code: string; versionNum: number } | null {
-  const page = db
-    .prepare('SELECT id, project_id, endpoint_id, code, base_code, version_num FROM pages WHERE id = ?')
-    .get(pageId) as
-    | { id: string; project_id: string; endpoint_id: string | null; code: string; base_code: string | null; version_num: number | null }
-    | undefined;
-  if (!page) return null;
-
-  let baseCode = (page.base_code ?? '').trim().toUpperCase();
-  if (!baseCode) {
-    const parsed = parseBaseCodeAndVersion(page.code);
-    if (parsed.versionNum !== null) {
-      baseCode = parsed.baseCode;
-    }
-  }
-  if (!baseCode) {
-    return { bumped: false, code: page.code, versionNum: Number(page.version_num ?? 1) };
-  }
-
-  const nextVer = allocateNextVersionNum(db, page.project_id, page.endpoint_id, baseCode);
-  const nextCode = formatVersionedCode(baseCode, nextVer);
-  db.prepare(
-    `UPDATE pages
-     SET base_code = ?, version_num = ?, code = ?, updated_at = ?
-     WHERE id = ?`
-  ).run(baseCode, nextVer, nextCode, ts, pageId);
-
-  return { bumped: true, code: nextCode, versionNum: nextVer };
 }

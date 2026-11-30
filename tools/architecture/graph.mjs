@@ -135,6 +135,8 @@ export function analyzeModules(sources, entries = entrypoints) {
       recorded.add(edgeKey);
       if (owner(file) !== owner(to) && spec !== '@persim/shared') violations.push(`Cross-workspace import ${file} -> ${to}`);
       const fromDomain = domainOf(file), toDomain = domainOf(to);
+      if (kind !== 'type' && fromDomain === 'drafts' && toDomain === 'requirements')
+        violations.push(`Draft persistence depends on requirement workflows: ${file} -> ${to}`);
       if (kind !== 'type' && fromDomain === 'templates' && toDomain === 'ui-library')
         violations.push(`Template primitives depend on the UI library consumer: ${file} -> ${to}`);
       if (kind !== 'type' && /\/(?:routes|[^/]+-routes)\.tsx?$/.test(to)) {
