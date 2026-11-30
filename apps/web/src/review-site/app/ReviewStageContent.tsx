@@ -125,6 +125,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
               versions={versions}
               requirements={scopedRequirements}
               pages={scopedPages}
+              requirementFlows={reviewData?.requirementFlows ?? []}
               milestones={milestones}
               contracts={contracts}
               hideStatus={hideStatus}
@@ -154,6 +155,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
                   endpoints={endpoints}
                   requirements={scopedRequirements}
                   pages={scopedPages}
+                  requirementFlows={reviewData?.requirementFlows ?? []}
                   milestones={milestones}
                   canChangeStatus={canChangeStatus}
                   isGuest={isGuest}

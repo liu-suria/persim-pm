@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type {
   PendingPin,
   ReviewAnnotation,
@@ -28,6 +28,8 @@ export interface FlowStoryboardCanvasProps {
   onSelectFlowId?: (flowId: string) => void;
   roleFilter?: PageChangeRole | 'all';
   viewLatestPreview?: boolean;
+  /** Product Asset Map mode (viewMode === 'pages'): hide diff role badges and colored diff borders */
+  assetMapMode?: boolean;
   annotations?: ReviewAnnotation[];
   pinMode?: boolean;
   onCapturePin?: (pin: PendingPin) => void;
@@ -59,6 +61,7 @@ export function FlowStoryboardCanvas({
   onSelectFlowId,
   roleFilter = 'all',
   viewLatestPreview = false,
+  assetMapMode = false,
   annotations = [],
   pinMode = false,
   onCapturePin,
@@ -78,6 +81,7 @@ export function FlowStoryboardCanvas({
   const [compareTargetPageId, setCompareTargetPageId] = useState<string>('');
   const [compareMode, setCompareMode] = useState<'side-by-side' | 'slider'>('side-by-side');
   const [sliderPct, setSliderPct] = useState<number>(50);
+  const stepRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   useEffect(() => {
     if (preferredFlowId && flows.some(f => f.id === preferredFlowId)) {
@@ -176,13 +180,15 @@ export function FlowStoryboardCanvas({
       });
     };
 
-    const bezelClass = isPreviewingNewer
-      ? 'border-[4px] border-sky-500 shadow-[0_8px_22px_rgba(14,165,233,0.18)]'
-      : role === 'new'
-        ? 'border-[4px] border-emerald-500 shadow-[0_8px_20px_rgba(16,185,129,0.12)]'
-        : role === 'modified'
-          ? 'border-[4px] border-dashed border-amber-500 shadow-[0_8px_20px_rgba(245,158,11,0.12)]'
-          : 'border-[3px] border-slate-300 shadow-[0_4px_12px_rgba(15,23,42,0.06)]';
+    const bezelClass = assetMapMode
+      ? 'border-[3px] border-slate-300/90 shadow-[0_6px_18px_rgba(15,23,42,0.08)]'
+      : isPreviewingNewer
+        ? 'border-[4px] border-sky-500 shadow-[0_8px_22px_rgba(14,165,233,0.18)]'
+        : role === 'new'
+          ? 'border-[4px] border-emerald-500 shadow-[0_8px_20px_rgba(16,185,129,0.12)]'
+          : role === 'modified'
+            ? 'border-[4px] border-dashed border-amber-500 shadow-[0_8px_20px_rgba(245,158,11,0.12)]'
+            : 'border-[3px] border-slate-300 shadow-[0_4px_12px_rgba(15,23,42,0.06)]';
 
     return (
       <div
@@ -200,9 +206,11 @@ export function FlowStoryboardCanvas({
               >
                 {indexLabel} {node.page.title}
               </span>
-              <span className={`shrink-0 rounded px-1 py-0.2 text-[9px] font-bold ${meta.badgeClass}`}>
-                {meta.shortLabel}
-              </span>
+              {!assetMapMode && (
+                <span className={`shrink-0 rounded px-1 py-0.2 text-[9px] font-bold ${meta.badgeClass}`}>
+                  {meta.shortLabel}
+                </span>
+              )}
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-1">
               <span className="font-mono text-[10px] font-semibold text-slate-500">{displayCode}</span>
@@ -354,7 +362,13 @@ export function FlowStoryboardCanvas({
             const activeBranch = hasBranches ? branches[currentBranchIdx] : null;
 
             return (
-              <div key={node.id} className="flex shrink-0 items-start">
+              <div
+                key={node.id}
+                ref={el => {
+                  stepRefs.current[node.id] = el;
+                }}
+                className="flex shrink-0 items-start"
+              >
                 <div className="flex shrink-0 flex-col items-center">
                   {renderPhoneFrame(node, CARD_W, CARD_H, MAIN_SCALE, `${idx + 1}.`)}
 
@@ -430,6 +444,32 @@ export function FlowStoryboardCanvas({
           })}
         </div>
       </div>
+
+      {/* P0.4: Step Quick-Jump Bar for long flows (>= 4 steps) */}
+      {activeFlow.nodes.length >= 4 && (
+        <div className="pointer-events-none sticky bottom-3 z-20 mx-auto -mt-10 mb-2 flex justify-center px-4">
+          <div className="pointer-events-auto inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-slate-200/90 bg-white/95 px-2 py-1 shadow-md backdrop-blur-xs">
+            <span className="shrink-0 pl-1 pr-1 text-[10px] font-semibold text-slate-400">步骤快跳</span>
+            {activeFlow.nodes.map((node, idx) => (
+              <button
+                key={node.id}
+                type="button"
+                title={`${idx + 1}. ${node.page.title} (${node.page.code})`}
+                onClick={() =>
+                  stepRefs.current[node.id]?.scrollIntoView({
+                    behavior: 'smooth',
+                    inline: 'center',
+                    block: 'nearest',
+                  })
+                }
+                className="inline-flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[10.5px] font-bold text-slate-600 transition hover:bg-slate-900 hover:text-white cursor-pointer"
+              >
+                {idx + 1}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Multi-Version Compare Modal (Side-by-Side & Slider) */}
       {compareNode && compareTarget && (

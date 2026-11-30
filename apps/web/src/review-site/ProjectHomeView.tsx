@@ -25,6 +25,7 @@ import type {
   ReviewMilestone,
   ReviewPage,
   ReviewRequirement,
+  ReviewRequirementFlow,
   ReviewVersion,
   ViewMode,
 } from './types';
@@ -41,6 +42,7 @@ interface ProjectHomeViewProps {
   versions: ReviewVersion[];
   requirements: ReviewRequirement[];
   pages: ReviewPage[];
+  requirementFlows?: ReviewRequirementFlow[];
   milestones: ReviewMilestone[];
   contracts: ReviewContract[];
   hideStatus?: boolean;
@@ -59,6 +61,7 @@ export function ProjectHomeView({
   versions,
   requirements,
   pages,
+  requirementFlows = [],
   milestones,
   contracts,
   hideStatus = false,
@@ -109,6 +112,17 @@ export function ProjectHomeView({
     }
     return Array.from(byKey.values());
   }, [pages]);
+
+  const flowStats = useMemo(() => {
+    const flowKeys = new Set<string>();
+    const flowEpIds = new Set<string>();
+    for (const f of requirementFlows) {
+      flowKeys.add(f.projectFlowId || `${f.endpointId || ''}:${f.title}`);
+      if (f.endpointId) flowEpIds.add(f.endpointId);
+    }
+    const nonFlowPages = uniqueLogicalPages.filter(p => !p.endpointId || !flowEpIds.has(p.endpointId)).length;
+    return { uniqueFlows: flowKeys.size, nonFlowPages };
+  }, [requirementFlows, uniqueLogicalPages]);
 
   // Global requirement stats for health strip
   const globalReqStats = useMemo(() => {
@@ -423,12 +437,16 @@ export function ProjectHomeView({
           >
             <div className="flex items-center justify-between">
               <b className="text-[14px] font-bold text-[#26323b] group-hover:text-[#c95d08]">
-                {uniqueLogicalPages.length} 个原型页面
+                {flowStats.uniqueFlows > 0
+                  ? `${flowStats.uniqueFlows} 条主流程${flowStats.nonFlowPages > 0 ? ` · ${flowStats.nonFlowPages} 页` : ''}`
+                  : `${uniqueLogicalPages.length} 个原型页面`}
               </b>
               <FileCode2 className="h-3.5 w-3.5 text-[#059669]" />
             </div>
             <small className="text-[12px] text-[#75818b]">
-              当前页面 · 共 {pages.length} 个需求页面迭代版本
+              {flowStats.uniqueFlows > 0
+                ? `共 ${uniqueLogicalPages.length} 个独立单屏 · ${pages.length} 个迭代版本`
+                : `当前页面 · 共 ${pages.length} 个需求页面迭代版本`}
             </small>
           </button>
 

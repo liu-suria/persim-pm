@@ -57,6 +57,7 @@ export function useReviewUrlState({
     const rawVer = (params.get('ver') ?? params.get('version') ?? '').trim();
     const rawReq = (params.get('req') ?? params.get('requirement') ?? '').trim();
     const rawPage = (params.get('page') ?? '').trim();
+    const rawFlow = (params.get('flow') ?? '').trim();
     const rawTab = (params.get('tab') ?? '').trim().toLowerCase();
     const validTab: RequirementTab =
       rawTab === 'prd' || rawTab === 'pages' ? (rawTab as RequirementTab) : 'overview';
@@ -92,7 +93,12 @@ export function useReviewUrlState({
               : matchedReq
                 ? 'requirements'
                 : 'pages';
-        return { mode: nextMode, target: { type: 'page', id: pg.id }, matched: true, isDeepLink: true };
+        return {
+          mode: nextMode,
+          target: { type: 'page', id: pg.id, ...(rawFlow ? { flowId: rawFlow } : {}) },
+          matched: true,
+          isDeepLink: true,
+        };
       }
     }
 
@@ -282,6 +288,7 @@ export function useReviewUrlState({
       sp.delete('req');
       sp.delete('requirement');
       sp.delete('page');
+      sp.delete('flow');
       sp.delete('tab');
 
       if (!isGuest) {
@@ -317,6 +324,9 @@ export function useReviewUrlState({
               .length
           : 0;
         sp.set('page', pg ? (sameCodeCount === 1 && pg.code ? pg.code : pg.id) : selection.id);
+        if (selection.flowId) {
+          sp.set('flow', selection.flowId);
+        }
       } else {
         prevSyncedPageIdRef.current = null;
         sp.delete('entry');
@@ -325,14 +335,14 @@ export function useReviewUrlState({
       const nextRelative = `${url.pathname}${sp.toString() ? `?${sp.toString()}` : ''}${url.hash}`;
       const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       if (nextRelative !== currentRelative) {
-        const targetKey = ['view', 'ver', 'req', 'page'].map(k => sp.get(k) ?? '').join('|');
+        const targetKey = ['view', 'ver', 'req', 'page', 'flow'].map(k => sp.get(k) ?? '').join('|');
         const isNavigation =
           !skipNextPushRef.current && lastTargetKeyRef.current !== null && lastTargetKeyRef.current !== targetKey;
         if (isNavigation) window.history.pushState(null, '', nextRelative);
         else window.history.replaceState(null, '', nextRelative);
         lastTargetKeyRef.current = targetKey;
       } else {
-        lastTargetKeyRef.current = ['view', 'ver', 'req', 'page'].map(k => sp.get(k) ?? '').join('|');
+        lastTargetKeyRef.current = ['view', 'ver', 'req', 'page', 'flow'].map(k => sp.get(k) ?? '').join('|');
       }
       skipNextPushRef.current = false;
     } catch {

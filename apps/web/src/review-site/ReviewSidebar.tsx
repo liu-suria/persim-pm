@@ -399,7 +399,7 @@ export function ReviewSidebar({
                 {versionCount}版
               </span>
             )}
-            {!hideStatus && (
+            {!hideStatus && viewMode !== 'pages' && (
               <ReviewStatusBadge status={pg.status} kind="page" theme="dark" compact />
             )}
           </div>
@@ -411,7 +411,7 @@ export function ReviewSidebar({
           <div className="truncate pl-[18px] text-[10px] text-[#8aa0b3]">{options.subtitle}</div>
         )}
       </button>
-      {statusAction(pg.title, e => openPageMenu(e, pg))}
+      {viewMode !== 'pages' && statusAction(pg.title, e => openPageMenu(e, pg))}
       </div>
     );
   };
@@ -967,7 +967,7 @@ export function ReviewSidebar({
               </select>
             )}
 
-            {!hideStatus && (viewMode === 'requirements' || viewMode === 'pages') && (
+            {!hideStatus && viewMode === 'requirements' && (
               <select
                 aria-label="按状态筛选"
                 value={filters.status}
@@ -1235,16 +1235,18 @@ export function ReviewSidebar({
             ) : (
               pageDirectory.map(group => {
                 const epFlows = requirementFlows.filter(f => f.endpointId === group.endpointId);
-                // Deduplicate by projectFlowId (show latest bound flow page per project flow)
-                const uniqueFlows: ReviewRequirementFlow[] = [];
-                const seenFlowKeys = new Set<string>();
-                for (let i = epFlows.length - 1; i >= 0; i--) {
-                  const fl = epFlows[i];
-                  const key = fl.projectFlowId || fl.id;
-                  if (seenFlowKeys.has(key)) continue;
-                  seenFlowKeys.add(key);
-                  uniqueFlows.unshift(fl);
+                // Deduplicate by projectFlowId: always pick the latest updated/created version per project flow, keeping display sortOrder
+                const latestByKey = new Map<string, ReviewRequirementFlow>();
+                for (const fl of epFlows) {
+                  const key = fl.projectFlowId || `${fl.endpointId || ''}:${fl.title}`;
+                  const prev = latestByKey.get(key);
+                  if (!prev || (fl.updatedAt || fl.createdAt || '') >= (prev.updatedAt || prev.createdAt || '')) {
+                    latestByKey.set(key, fl);
+                  }
                 }
+                const uniqueFlows = Array.from(latestByKey.values()).sort(
+                  (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (a.createdAt || '').localeCompare(b.createdAt || '')
+                );
 
                 return (
                   <div key={group.endpointId} className="border-b border-white/10 pb-1.5">
@@ -1295,32 +1297,6 @@ export function ReviewSidebar({
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center justify-between gap-1.5">
                                     <span className="truncate font-medium">{fl.title}</span>
-                                    {!hideStatus && (
-                                      <span className="shrink-0">
-                                        <ReviewStatusBadge
-                                          status={fl.reviewStatus || 'ready'}
-                                          kind="page"
-                                          theme="dark"
-                                          compact
-                                          subtle
-                                          interactive={canChangeStatus}
-                                          onClick={e => {
-                                            if (!canChangeStatus) return;
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            onOpenStatusMenu({
-                                              x: e.clientX,
-                                              y: e.clientY,
-                                              kind: 'flow',
-                                              id: fl.id,
-                                              code: fl.projectFlowCode || undefined,
-                                              title: fl.title,
-                                              currentStatus: fl.reviewStatus || 'ready',
-                                            });
-                                          }}
-                                        />
-                                      </span>
-                                    )}
                                   </div>
                                   <div className="mt-0.5 text-[10px] text-[#7f95a8]">
                                     {fl.nodes.length} 主步 · {totalScreens} 屏 · {fl.requirementCode}

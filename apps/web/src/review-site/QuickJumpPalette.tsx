@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { resolvePageEntryCodes } from '@persim/shared';
-import { CornerDownLeft, FileText, Layers, Search, Tag, X } from 'lucide-react';
+import { CornerDownLeft, FileText, GitBranch, Layers, Search, Tag, X } from 'lucide-react';
 import { normalizePageEntries } from './HistoryVersionCompareModal';
-import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewVersion } from './types';
+import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementFlow, ReviewVersion } from './types';
 
 interface QuickJumpItem {
-  kind: 'page' | 'requirement' | 'version';
+  kind: 'flow' | 'page' | 'requirement' | 'version';
   id: string;
+  firstPageId?: string;
   entryFile?: string;
   code: string;
   legacyCode?: string;
@@ -17,21 +18,25 @@ interface QuickJumpItem {
 
 export const QuickJumpPalette: React.FC<{
   open: boolean;
+  flows?: ReviewRequirementFlow[];
   pages: ReviewPage[];
   requirements: ReviewRequirement[];
   versions?: ReviewVersion[];
   endpoints: ReviewEndpoint[];
   onClose: () => void;
+  onSelectFlow?: (flowId: string, firstPageId: string) => void;
   onSelectPage: (pageId: string, entryFile?: string) => void;
   onSelectRequirement: (reqId: string) => void;
   onSelectVersion?: (versionId: string) => void;
 }> = ({
   open,
+  flows = [],
   pages,
   requirements,
   versions = [],
   endpoints,
   onClose,
+  onSelectFlow,
   onSelectPage,
   onSelectRequirement,
   onSelectVersion,
@@ -62,6 +67,36 @@ export const QuickJumpPalette: React.FC<{
   const results = useMemo<QuickJumpItem[]>(() => {
     const q = query.trim().toLowerCase();
     const items: Array<QuickJumpItem & { score: number }> = [];
+
+    if (onSelectFlow) {
+      for (const fl of flows) {
+        const firstPageId = fl.nodes[0]?.pageId;
+        if (!firstPageId) continue;
+        const code = (fl.projectFlowCode || '').toLowerCase();
+        const title = (fl.title || '').toLowerCase();
+        const desc = (fl.description || '').toLowerCase();
+        const epName = fl.endpointName || (fl.endpointId ? epMap.get(fl.endpointId) || '' : '');
+        const reqCode = (fl.requirementCode || '').toLowerCase();
+        let score = 0;
+        if (!q) score = 14;
+        else if (code && code === q) score = 104;
+        else if (code && code.startsWith(q)) score = 84;
+        else if (title.includes(q) || (code && code.includes(q))) score = 62;
+        else if (desc.includes(q) || epName.toLowerCase().includes(q) || reqCode.includes(q)) score = 36;
+        else continue;
+        const screenCount = fl.nodes.reduce((acc, n) => acc + 1 + n.branches.length, 0);
+        items.push({
+          kind: 'flow',
+          id: fl.id,
+          firstPageId,
+          code: fl.projectFlowCode || '主流程',
+          title: fl.title,
+          subtitle: [epName, `${fl.nodes.length} 主步 · ${screenCount} 屏`, fl.requirementCode].filter(Boolean).join(' · '),
+          badge: '主流程',
+          score,
+        });
+      }
+    }
 
     for (const p of pages) {
       const code = (p.code || '').toLowerCase();
@@ -182,7 +217,7 @@ export const QuickJumpPalette: React.FC<{
 
     items.sort((a, b) => b.score - a.score || a.code.localeCompare(b.code));
     return items.slice(0, 20);
-  }, [pages, requirements, versions, onSelectVersion, epMap, reqMap, query]);
+  }, [flows, onSelectFlow, pages, requirements, versions, onSelectVersion, epMap, reqMap, query]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -196,7 +231,8 @@ export const QuickJumpPalette: React.FC<{
 
   const commit = (item: QuickJumpItem | undefined) => {
     if (!item) return;
-    if (item.kind === 'page') onSelectPage(item.id, item.entryFile);
+    if (item.kind === 'flow' && item.firstPageId) onSelectFlow?.(item.id, item.firstPageId);
+    else if (item.kind === 'page') onSelectPage(item.id, item.entryFile);
     else if (item.kind === 'version') onSelectVersion?.(item.id);
     else onSelectRequirement(item.id);
     onClose();
@@ -238,7 +274,7 @@ export const QuickJumpPalette: React.FC<{
                 commit(results[activeIndex]);
               }
             }}
-            placeholder="输入版本号、页面编号（如 C-020-v1）、旧编号、页面名或需求号…"
+            placeholder="输入主流程名、页面编号（如 C-003-v1）、页面名、需求号或版本号…"
             className="min-w-0 flex-1 bg-transparent text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
           />
           <button aria-label="关闭" title="关闭"
@@ -272,20 +308,26 @@ export const QuickJumpPalette: React.FC<{
                 >
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                      item.kind === 'page'
+                      item.kind === 'flow'
                         ? isSelected
-                          ? 'bg-review-600 text-white'
-                          : 'bg-slate-100 text-slate-600'
-                        : item.kind === 'version'
+                          ? 'bg-slate-900 text-amber-300'
+                          : 'bg-slate-900/90 text-amber-300'
+                        : item.kind === 'page'
                           ? isSelected
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-emerald-50 text-emerald-700'
-                          : isSelected
-                            ? 'bg-amber-600 text-white'
-                            : 'bg-amber-50 text-amber-700'
+                            ? 'bg-review-600 text-white'
+                            : 'bg-slate-100 text-slate-600'
+                          : item.kind === 'version'
+                            ? isSelected
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-emerald-50 text-emerald-700'
+                            : isSelected
+                              ? 'bg-amber-600 text-white'
+                              : 'bg-amber-50 text-amber-700'
                     }`}
                   >
-                    {item.kind === 'page' ? (
+                    {item.kind === 'flow' ? (
+                      <GitBranch className="h-3.5 w-3.5" />
+                    ) : item.kind === 'page' ? (
                       <Layers className="h-3.5 w-3.5" />
                     ) : item.kind === 'version' ? (
                       <Tag className="h-3.5 w-3.5" />

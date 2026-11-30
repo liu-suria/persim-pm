@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Copy, Crosshair, Download, FileText, GitBranch } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, FileText, GitBranch, Link2 } from 'lucide-react';
 import { ReviewStatusBadge } from '../badges';
 import { CanvasViewControls } from './CanvasViewControls';
 import { ScreenNavStrip } from './ScreenNavStrip';
@@ -37,6 +37,12 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
     setMobileDisplay,
     activeRequirementFlow,
     activeFlowCounts,
+    flowLinearScreens,
+    activeFlowScreenIdx,
+    prevFlowScreen,
+    nextFlowScreen,
+    openSingleScreen,
+    onCopySuccess,
     flowRoleFilter,
     setFlowRoleFilter,
     flowViewLatest,
@@ -95,18 +101,47 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
         )}
 
         {isMobile && mobileDisplay === 'single' && activeRequirementFlow && (
-          <button
-            type="button"
-            onClick={() => setMobileDisplay('storyboard')}
-            className="inline-flex h-[28px] shrink-0 items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
-          >
-            <ArrowLeft className="h-3 w-3" />
-            <span>返回流程画板 ({activeRequirementFlow.projectFlowCode || activeRequirementFlow.title})</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileDisplay('storyboard')}
+              className="inline-flex h-[28px] shrink-0 items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 cursor-pointer"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              <span>返回流程画板 ({activeRequirementFlow.projectFlowCode || activeRequirementFlow.title})</span>
+            </button>
+            {flowLinearScreens.length > 1 && activeFlowScreenIdx >= 0 && (
+              <div className="inline-flex h-[28px] items-center rounded-[4px] border border-[#d5dde3] bg-white text-[11px] font-semibold text-[#34444e]">
+                <button
+                  type="button"
+                  disabled={!prevFlowScreen}
+                  onClick={() => prevFlowScreen && openSingleScreen(prevFlowScreen.pageId)}
+                  title={prevFlowScreen ? `上一屏：${prevFlowScreen.code} ${prevFlowScreen.title}（快捷键 ←）` : '已是第一屏'}
+                  aria-label="上一屏"
+                  className="inline-flex h-full items-center px-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <span className="border-x border-[#e2e8f0] px-2 font-mono text-[10.5px] text-slate-500">
+                  {activeFlowScreenIdx + 1}/{flowLinearScreens.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={!nextFlowScreen}
+                  onClick={() => nextFlowScreen && openSingleScreen(nextFlowScreen.pageId)}
+                  title={nextFlowScreen ? `下一屏：${nextFlowScreen.code} ${nextFlowScreen.title}（快捷键 →）` : '已是最后一屏'}
+                  aria-label="下一屏"
+                  className="inline-flex h-full items-center px-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
         )}
 
-        {/* 2. 状态（流程画板绑定主流程状态；PC端绑定单页状态；移动端单屏下钻不单独维护状态） */}
-        {!hideStatus && !(isMobile && mobileDisplay === 'single' && activeRequirementFlow) && (
+        {/* 2. 状态（按页面视图为产品资产全景图不展示状态；流程画板绑定主流程状态；PC端绑定单页状态） */}
+        {!hideStatus && !isPagesView && !(isMobile && mobileDisplay === 'single' && activeRequirementFlow) && (
           <>
             <div className="h-3.5 w-[1px] shrink-0 bg-[#dfe5e9]" />
             <div className="flex shrink-0 items-center gap-1.5">
@@ -201,11 +236,11 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
         )}
       </div>
 
-      {/* Right Group: 流程筛选(画板态) 或 目录(单屏/PC态) ｜ 标点 ｜ 视图切换 */}
+      {/* Right Group: 流程筛选(画板态) 或 目录(单屏/PC态) ｜ 分享流程 ｜ 标点 ｜ 视图切换 */}
       <div className="ml-auto flex min-w-0 items-center gap-2">
         {isFlowStoryboardActive && activeRequirementFlow ? (
           <div className="hidden items-center gap-1.5 lg:flex">
-            {activeFlowCounts.updatable > 0 && (
+            {!isPagesView && activeFlowCounts.updatable > 0 && (
               <div className="flex items-center rounded-md bg-sky-50 p-0.5 ring-1 ring-sky-200 text-[10.5px]">
                 <button
                   type="button"
@@ -227,6 +262,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
                 </button>
               </div>
             )}
+            {!isPagesView && (
             <div className="flex items-center gap-0.5 rounded-md bg-slate-100 p-0.5 text-[11px]">
               <button
                 type="button"
@@ -268,6 +304,28 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
                 复用 {activeFlowCounts.reused}
               </button>
             </div>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  const url = new URL(window.location.href);
+                  url.searchParams.set('flow', activeRequirementFlow.id);
+                  if (activeRequirementFlow.nodes[0]?.pageId) {
+                    url.searchParams.set('page', activeRequirementFlow.nodes[0].pageId);
+                  }
+                  void navigator.clipboard.writeText(url.toString());
+                  onCopySuccess(`已复制「${activeRequirementFlow.title}」直达链接`);
+                } catch {
+                  // ignore
+                }
+              }}
+              title="复制本条主流程的直达链接，发给同事或业务方直接打开该流程画板"
+              className="inline-flex h-[28px] shrink-0 items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-white px-2 text-[11px] font-medium text-[#34444e] transition hover:border-[#95a8b6] hover:bg-[#f8fafc] cursor-pointer"
+            >
+              <Link2 className="h-3.5 w-3.5 text-[#67757e]" />
+              <span>复制链接</span>
+            </button>
           </div>
         ) : (
           /* 目录 */

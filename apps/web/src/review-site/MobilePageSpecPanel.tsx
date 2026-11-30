@@ -88,6 +88,8 @@ export const MobilePageSpecPanel: React.FC<{
   activeFlowId?: string | null;
   onOpenFlowStoryboard?: (flowId: string) => void;
   pinnedAnnotations?: ReviewAnnotation[];
+  highlightedAnnotationId?: string | null;
+  onHoverAnnotation?: (id: string | null) => void;
   onOpenAnnotations?: () => void;
   relatedVersionCount?: number;
   onOpenVersionCompare?: () => void;
@@ -110,6 +112,8 @@ export const MobilePageSpecPanel: React.FC<{
   allPages = [],
   flowRules = [],
   pinnedAnnotations = [],
+  highlightedAnnotationId,
+  onHoverAnnotation,
   onOpenAnnotations,
   relatedVersionCount = 0,
   onOpenVersionCompare,
@@ -474,17 +478,60 @@ export const MobilePageSpecPanel: React.FC<{
             ))}
           </div>
 
-          {canEditSpec && !editing && (
-            <button
-              type="button"
-              onClick={() => setSpecDrawerOpen(true)}
-              className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-review-300 hover:bg-review-50 hover:text-review-700 transition cursor-pointer"
-              title="打开可视化单屏规格编辑器"
-            >
-              <Edit3 className="h-3 w-3" />
-              <span>编辑规格</span>
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {hasSpec && (
+              <button
+                type="button"
+                onClick={() => {
+                  const parts: string[] = [`# ${activeEntryCode || page?.code || ''} ${page?.title || ''}`.trim()];
+                  if (diffItems.length > 0) {
+                    parts.push(['## 本次改版要点', ...diffItems.map(d => `- [${d.tag}] ${d.text}`)].join('\n'));
+                  }
+                  if (copyItems.length > 0) {
+                    parts.push(['## 校验提示与文案', ...copyItems.map(c => `- **${c.trigger}**：${c.copyText}`)].join('\n'));
+                  }
+                  if (logicMd) {
+                    parts.push(`## 交互逻辑与页面说明\n${logicMd}`);
+                  }
+                  if (structuredNotifs.length > 0 || notifItems.length > 0) {
+                    parts.push(
+                      [
+                        '## 关联通知',
+                        ...structuredNotifs.map(n => `- [${n.channel}] ${n.triggerEvent}：${n.bodyTemplate || n.title}`),
+                        ...notifItems.map(n => `- [${n.channel}] ${n.trigger}：${n.content}`),
+                      ].join('\n')
+                    );
+                  }
+                  handleCopy(parts.join('\n\n'), 'spec-md');
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-review-300 hover:bg-review-50 hover:text-review-700 transition cursor-pointer"
+                title="一键复制本屏完整规格 Markdown（可直接贴给研发或 AI 助手）"
+              >
+                {copiedKey === 'spec-md' ? (
+                  <>
+                    <Check className="h-3 w-3 text-emerald-600" />
+                    <span className="text-emerald-700">已复制</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" />
+                    <span>复制规格</span>
+                  </>
+                )}
+              </button>
+            )}
+            {canEditSpec && !editing && (
+              <button
+                type="button"
+                onClick={() => setSpecDrawerOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-review-300 hover:bg-review-50 hover:text-review-700 transition cursor-pointer"
+                title="打开可视化单屏规格编辑器"
+              >
+                <Edit3 className="h-3 w-3" />
+                <span>编辑规格</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -999,7 +1046,13 @@ export const MobilePageSpecPanel: React.FC<{
                       key={ann.id}
                       type="button"
                       onClick={() => onOpenAnnotations?.()}
-                      className="flex w-full items-start gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-left transition hover:border-slate-200 hover:bg-white cursor-pointer"
+                      onMouseEnter={() => onHoverAnnotation?.(ann.id)}
+                      onMouseLeave={() => onHoverAnnotation?.(null)}
+                      className={`flex w-full items-start gap-2 rounded-xl border px-2.5 py-2 text-left transition cursor-pointer ${
+                        highlightedAnnotationId === ann.id
+                          ? 'border-rose-300 bg-rose-50/70 shadow-2xs'
+                          : 'border-slate-100 bg-slate-50/70 hover:border-slate-200 hover:bg-white'
+                      }`}
                     >
                       <span
                         className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${

@@ -224,11 +224,17 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
 
           <QuickJumpPalette
             open={quickJumpOpen}
+            flows={reviewData?.requirementFlows ?? []}
             pages={scopedPages}
             requirements={scopedRequirements}
             versions={versions}
             endpoints={endpoints}
             onClose={() => setQuickJumpOpen(false)}
+            onSelectFlow={(flowId, firstPageId) => {
+              setPageQueryParams('');
+              handleSelectTarget({ type: 'page', id: firstPageId, flowId });
+              triggerSidebarReveal();
+            }}
             onSelectPage={(pageId, entryFile) => {
               setPageQueryParams(entryFile ? `?entry=${encodeURIComponent(entryFile)}` : '');
               handleSelectTarget({ type: 'page', id: pageId });

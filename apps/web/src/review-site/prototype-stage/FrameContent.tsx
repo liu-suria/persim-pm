@@ -11,6 +11,7 @@ export function FrameContent({ m }: { m: PrototypeStageModel }) {
     frameContainerRef,
     currentEntry,
     pinnedAnnotations,
+    highlightedAnnotationId,
     renderUrl,
     handleCanvasClick,
   } = m;
@@ -22,18 +23,25 @@ export function FrameContent({ m }: { m: PrototypeStageModel }) {
 
         {!readOnly && pinnedAnnotations.length > 0 && (
           <div className="pointer-events-none absolute inset-0 z-10">
-            {pinnedAnnotations.map((ann, idx) => (
-              <button
-                key={ann.id}
-                type="button"
-                onClick={onOpenAnnotations}
-                title={`#${idx + 1} ${ann.authorName}: ${ann.content}`}
-                style={{ left: `${ann.xPct}%`, top: `${ann.yPct}%` }}
-                className="pointer-events-auto absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-review-600 text-[11px] font-bold text-white shadow-md transition hover:scale-110"
-              >
-                {idx + 1}
-              </button>
-            ))}
+            {pinnedAnnotations.map((ann, idx) => {
+              const highlighted = highlightedAnnotationId === ann.id;
+              return (
+                <button
+                  key={ann.id}
+                  type="button"
+                  onClick={onOpenAnnotations}
+                  title={`#${idx + 1} ${ann.authorName}: ${ann.content}`}
+                  style={{ left: `${ann.xPct}%`, top: `${ann.yPct}%` }}
+                  className={`pointer-events-auto absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[11px] font-bold text-white shadow-md transition ${
+                    highlighted
+                      ? 'z-30 scale-125 bg-rose-600 ring-4 ring-rose-400/60'
+                      : 'bg-review-600 hover:scale-110'
+                  }`}
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
           </div>
         )}
 

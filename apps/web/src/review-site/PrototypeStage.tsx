@@ -85,6 +85,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
                 onSelectFlowId={setActiveFlowId}
                 roleFilter={m.flowRoleFilter}
                 viewLatestPreview={m.flowViewLatest}
+                assetMapMode={m.viewMode === 'pages'}
                 annotations={allAnnotations}
                 pinMode={pinMode}
                 onCapturePin={onCapturePin}

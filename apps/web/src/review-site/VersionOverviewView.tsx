@@ -13,6 +13,7 @@ import type {
   ReviewMilestone,
   ReviewPage,
   ReviewRequirement,
+  ReviewRequirementFlow,
   ReviewVersion,
   StatusContextMenuState,
 } from './types';
@@ -22,6 +23,7 @@ interface VersionOverviewViewProps {
   endpoints: ReviewEndpoint[];
   requirements: ReviewRequirement[];
   pages: ReviewPage[];
+  requirementFlows?: ReviewRequirementFlow[];
   milestones: ReviewMilestone[];
   canChangeStatus: boolean;
   isGuest?: boolean;
@@ -36,6 +38,7 @@ export function VersionOverviewView({
   endpoints,
   requirements,
   pages,
+  requirementFlows = [],
   milestones,
   canChangeStatus,
   isGuest = false,
@@ -88,6 +91,17 @@ export function VersionOverviewView({
     () => pages.filter(pg => boundReqSet.has(pg.requirementId)),
     [boundReqSet, pages]
   );
+
+  const versionFlows = useMemo(
+    () => requirementFlows.filter(f => boundReqSet.has(f.requirementId)),
+    [boundReqSet, requirementFlows]
+  );
+
+  const versionNonFlowPageCount = useMemo(() => {
+    if (versionFlows.length === 0) return versionPages.length;
+    const flowEpIds = new Set(versionFlows.map(f => f.endpointId).filter(Boolean));
+    return versionPages.filter(pg => !pg.endpointId || !flowEpIds.has(pg.endpointId)).length;
+  }, [versionFlows, versionPages]);
 
   const pagesByReqId = useMemo(() => {
     const map = new Map<string, ReviewPage[]>();
@@ -250,8 +264,14 @@ export function VersionOverviewView({
               <div className="mt-0.5 text-xl font-bold text-[#202d3d]">{versionReqs.length}</div>
             </div>
             <div className="rounded-xl border border-[#e6ecf2] bg-[#f8fafc] px-4 py-2.5 text-center">
-              <div className="text-[11px] font-medium text-[#68768a]">涉及页面</div>
-              <div className="mt-0.5 text-xl font-bold text-[#202d3d]">{versionPages.length}</div>
+              <div className="text-[11px] font-medium text-[#68768a]">
+                {versionFlows.length > 0 ? '流程与页面' : '涉及页面'}
+              </div>
+              <div className="mt-0.5 text-xl font-bold text-[#202d3d]">
+                {versionFlows.length > 0
+                  ? `${versionFlows.length} 流程${versionNonFlowPageCount > 0 ? ` · ${versionNonFlowPageCount} 页` : ''}`
+                  : versionPages.length}
+              </div>
             </div>
             {!hideStatus && (
               <div className="rounded-xl border border-[#e6ecf2] bg-[#f8fafc] px-4 py-2.5 text-center">

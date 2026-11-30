@@ -32,6 +32,8 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
     setActiveFlowId,
     setMobileDisplay,
     pinnedAnnotations,
+    highlightedAnnotationId,
+    setHighlightedAnnotationId,
     onOpenAnnotations,
     relatedPageVersions,
     setVersionModalOpen,
@@ -112,6 +114,8 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
               setMobileDisplay('storyboard');
             }}
             pinnedAnnotations={pinnedAnnotations}
+            highlightedAnnotationId={highlightedAnnotationId}
+            onHoverAnnotation={setHighlightedAnnotationId}
             onOpenAnnotations={onOpenAnnotations}
             relatedVersionCount={relatedPageVersions?.length ?? 0}
             onOpenVersionCompare={() => setVersionModalOpen(true)}

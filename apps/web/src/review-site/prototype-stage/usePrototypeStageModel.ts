@@ -260,12 +260,12 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   );
 
   const [flowRoleFilter, setFlowRoleFilter] = useState<'all' | 'new' | 'modified' | 'reused'>('all');
-  const [flowViewLatest, setFlowViewLatest] = useState(false);
+  const [flowViewLatest, setFlowViewLatest] = useState(() => viewMode === 'pages');
 
   useEffect(() => {
     setFlowRoleFilter('all');
-    setFlowViewLatest(false);
-  }, [activeRequirementFlow?.id]);
+    setFlowViewLatest(viewMode === 'pages');
+  }, [activeRequirementFlow?.id, viewMode]);
 
   const activeFlowCounts = useMemo(() => {
     const out = { total: 0, new: 0, modified: 0, reused: 0, updatable: 0 };
@@ -280,16 +280,49 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     return out;
   }, [activeRequirementFlow]);
 
+  // Linear ordered screens in active flow for single-screen Prev/Next navigation
+  const flowLinearScreens = useMemo(() => {
+    if (!activeRequirementFlow) return [] as Array<{ pageId: string; code: string; title: string }>;
+    const list: Array<{ pageId: string; code: string; title: string }> = [];
+    const seen = new Set<string>();
+    const pushNode = (n: (typeof activeRequirementFlow.nodes)[number]) => {
+      const targetId = flowViewLatest && n.latestVersion ? n.latestVersion.pageId : n.pageId;
+      const targetCode = flowViewLatest && n.latestVersion ? n.latestVersion.code : n.page.code;
+      const targetTitle = flowViewLatest && n.latestVersion ? n.latestVersion.title : n.page.title;
+      if (!seen.has(targetId)) {
+        seen.add(targetId);
+        list.push({ pageId: targetId, code: targetCode, title: targetTitle });
+      }
+      for (const b of n.branches) pushNode(b);
+    };
+    for (const n of activeRequirementFlow.nodes) pushNode(n);
+    return list;
+  }, [activeRequirementFlow, flowViewLatest]);
+
+  const activeFlowScreenIdx = useMemo(
+    () => flowLinearScreens.findIndex(s => s.pageId === page.id),
+    [flowLinearScreens, page.id]
+  );
+  const prevFlowScreen = activeFlowScreenIdx > 0 ? flowLinearScreens[activeFlowScreenIdx - 1] : null;
+  const nextFlowScreen =
+    activeFlowScreenIdx >= 0 && activeFlowScreenIdx < flowLinearScreens.length - 1
+      ? flowLinearScreens[activeFlowScreenIdx + 1]
+      : null;
+
+  // P1.6: Hover-highlight pin between right spec panel and phone screen
+  const [highlightedAnnotationId, setHighlightedAnnotationId] = useState<string | null>(null);
+
   const displayScope = JSON.stringify([projectId,requirement?.id,page.endpointId ?? endpoint?.id]);
   const [displayChoice,setDisplayChoice] = useState<{scope:string;mode:'single'|'storyboard'} | null>(null);
   const mobileDisplay = displayChoice?.scope === displayScope ? displayChoice.mode : matchingRequirementFlows.length ? 'storyboard' : 'single';
   const setMobileDisplay = useCallback((mode:'single'|'storyboard') => setDisplayChoice({scope:displayScope,mode}),[displayScope]);
 
   useEffect(() => {
-    if (matchingRequirementFlows.length > 0) {
+    if (preferredFlowId && matchingRequirementFlows.length > 0) {
+      pendingSinglePageIdRef.current = null;
       setMobileDisplay('storyboard');
     }
-  }, [preferredFlowId, matchingRequirementFlows.length]);
+  }, [preferredFlowId, matchingRequirementFlows.length, setMobileDisplay]);
 
   const storyboardItems = useMemo<StoryboardItem[]>(() => {
     if (!isMobile) return [];
@@ -373,6 +406,20 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     }
   }, []);
 
+  // Track explicit drill-down from FlowStoryboardCanvas -> single screen so the page.id effect doesn't bounce back to storyboard
+  const pendingSinglePageIdRef = useRef<string | null>(null);
+
+  const openSingleScreen = useCallback(
+    (targetPageId: string) => {
+      pendingSinglePageIdRef.current = targetPageId;
+      setMobileDisplay('single');
+      if (targetPageId !== page.id) {
+        onSelectPage(targetPageId);
+      }
+    },
+    [page.id, onSelectPage, setMobileDisplay]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -408,11 +455,30 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
             syncEntryParamInUrl(target.file);
           }
         }
+      } else if (isMobile && mobileDisplay === 'single' && pageEntries.length <= 1 && activeRequirementFlow) {
+        if (e.key === 'ArrowRight' && nextFlowScreen) {
+          e.preventDefault();
+          openSingleScreen(nextFlowScreen.pageId);
+        } else if (e.key === 'ArrowLeft' && prevFlowScreen) {
+          e.preventDefault();
+          openSingleScreen(prevFlowScreen.pageId);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isMobile, mobileDisplay, pageEntries, activeEntryFile, desktopSpecDrawerOpen, syncEntryParamInUrl]);
+  }, [
+    isMobile,
+    mobileDisplay,
+    pageEntries,
+    activeEntryFile,
+    desktopSpecDrawerOpen,
+    syncEntryParamInUrl,
+    activeRequirementFlow,
+    prevFlowScreen,
+    nextFlowScreen,
+    openSingleScreen,
+  ]);
 
   useEffect(() => {
     if (!isMobile) return;
@@ -445,19 +511,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
 
   const navStripRef = useRef<HTMLDivElement | null>(null);
   const navRootRef = useRef<HTMLElement | null>(null);
-  // Track explicit drill-down from FlowStoryboardCanvas -> single screen so the page.id effect doesn't bounce back to storyboard
-  const pendingSinglePageIdRef = useRef<string | null>(null);
-
-  const openSingleScreen = useCallback(
-    (targetPageId: string) => {
-      pendingSinglePageIdRef.current = targetPageId;
-      setMobileDisplay('single');
-      if (targetPageId !== page.id) {
-        onSelectPage(targetPageId);
-      }
-    },
-    [page.id, onSelectPage]
-  );
 
   // Reset sub-view & mobile display mode whenever switching to a different page (always open primary view)
   useEffect(() => {
@@ -834,6 +887,12 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     setActiveFlowId,
     activeRequirementFlow,
     activeFlowCounts,
+    flowLinearScreens,
+    activeFlowScreenIdx,
+    prevFlowScreen,
+    nextFlowScreen,
+    highlightedAnnotationId,
+    setHighlightedAnnotationId,
     flowRoleFilter,
     setFlowRoleFilter,
     flowViewLatest,
