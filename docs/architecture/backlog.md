@@ -1,49 +1,21 @@
-# 优化任务池
+# Architecture Governance Backlog
 
-已完成的批次和验证结果见 [治理进度](progress.md)。以下事项在开发机源码到齐后按实际差异重新排序。
+Items prioritized for future autonomous refactoring passes (each must pass the Deletion Test and ship with caller migration + tests):
 
-- 对照开发机：以 a76059d 为参照，分别列出服务器优化提交与开发机增删改、重命名及测试变化；按功能确认语义重合后，在开发机候选分支逐个移植。没有共同 Git 祖先时先比较文件树，避免引入无关历史。
-- 复核候选：普通 JSON 客户端与手写错误读取的语义交集。先覆盖超时、服务端消息、Request ID、取消和鉴权变化；流式响应、304 与原始 HTTP 状态必须单独验证。
-- 复核候选：旧迭代模块、缓存失效事件、工具脚本与运行时动态依赖。静态无环检查仅覆盖生产 TypeScript 声明中的同步导入和再导出。
-- 产品待确认：直接构造 app 与正式入口在开发模式的身份认证默认值不同；调整将影响本地嵌入调用方。
-- 保留：UI 库 JSON 会校验数组或对象形状，通用 JSON 解析允许原始类型；备份容量与附件大小的单位、舍入和空值语义不同。
-- 高风险后续：升级脚本、事务边界、快照激活与 Worker 队列。仅在有历史夹具、失败恢复覆盖且能独立回滚时迁移。
+## High Value / Ready for Next Pass
+1. **Decompose `AnnotationDrawer.tsx` (1,016 LOC)**
+   - Extract `annotation-utils.ts` (`parsePinFromAnchor`, `normalizeReviewAnnotation`, `matchesSelection`) and migrate `useReviewSiteModel.ts` + `PrdReader.tsx` off importing from the drawer UI component.
+   - Extract `AnnotationComposerForm` sub-component to bring `AnnotationDrawer.tsx` well below 800 LOC and remove from `LEGACY_OVER_900_LOC`.
+2. **Decompose `DictionariesTab.tsx` (921 LOC) & `StatusConfigTab.tsx` (1,259 LOC)**
+   - Extract static color palettes / section definitions and individual config card editors where cohesive.
+3. **Server `resolveProject` Lookup Audit**
+   - 26 server files query `FROM projects WHERE (id = ? OR slug = ?)` with subtly different filters (some exclude `deleted_at IS NOT NULL`, some exclude `archived`, some allow archived read-only).
+   - Standardize onto `apps/server/src/utils/primitives.ts` helpers (`resolveActiveProject`, `resolveReadableProject`) after verifying exact 404/403 contracts per route.
+4. **Server JSON Parsing Helpers Consolidation**
+   - ~9 server modules define local `parseJsonStringArray` / `safeParseJson` helpers; converge identical ones into `apps/server/src/utils/primitives.ts` without changing malformed-JSON fallback semantics.
+5. **Retire `FlowRulesSection.tsx` Compatibility Stub**
+   - Once `v213-review-blockers.test.ts` is updated to test the current `PageSpecEditorDrawer` delete path directly, delete the remaining 42-line `FlowRulesSection.tsx` file completely.
 
-- 开发机到齐后核对工单相关分歧，重点查看内置规则内容、用户添加规则的入口、项目覆盖、工单接力与验收回执。使用同一工单输入复跑跨模型一致性测试，再逐批合并。
-
-- 已完成 220 项的逐条正文研究或相关材料对照。若开发机保有未安装的原件，优先用其来源和 SHA-256 校验 50 个只给仓库的条目，尤其是通知触发矩阵、审计日志规格、平台生态图与发布演示脚本。根据新证据调整既有规则。[研读记录](product-method-research.md)
-
-- 开发机联调时，用其配置的内置模型复验三条团队样例：近义重复、与现行规则冲突，以及带明确触发条件的新补充。现有回归使用本地模型夹具验证判定处理、人工确认与工单匹配。
-
-- 开发机联调使用团队已有的返工案例冻结输入，用实际配置的模型完成并评估交付。将研究单、规则派生版本以及已到期的需求回看纳入与开发机的功能对照。
-
-- 与开发机比对工单回执的版本字段、原有时区约定及项目规则审查入口；选一张团队已有的工单，用实际模型与负责人一起核对举证中的引文、交付差异和执行成本。
-
-- 开发机源码到齐后，逐项核对是否已有 Agent 名称约定、步骤认领入口、发布凭据和需求观察历史。以团队真实工单复核「输入不足」和「原要求遗漏」的判定是否一致。偏好由项目负责人按该类工作的样本设定。
-
-- 开发机联调时，用团队真实使用的聊天客户端分别验证 MCP 转录和离线回执。以同一问题编号核对问答、重复投递和范围变化的签发，再用一张实际返工单核对逐项继承是否符合负责人的预期。
-
-- 开发机到齐后，用一次真实的跨模型交接核对委派名和凭据的绑定方式，查验离线登记时间的解释与批量验收的逐单例外理由。
-- 开发机到齐后，用一张有分歧的真实需求验证两种模型的原窗口答复、离线共享补充和团队配置的 AI 对照，结合返工样本评估是否需要自动统计采纳结果。[需求竞稿](requirement-proposals.md)
-
-## 全系统评估后的产品迭代
-
-- 已交付规格包按验收条目冻结，以及需求总览贯通计划、正式评审和实际投放。下一阶段的候选工作包括指标口径与观察衔接、按对象汇总待办及审计检索。
-- 项目资料库第一版已在开发分支打通。用真实运营表、战略纪要和客户原话验证 10 个检索问题，记录人工复核耗时、漏检和错误出处。用团队实际模型抽测数据质量与成本。项目便携迁移需先确认跨实例接收方与私有资料二次授权，PDF/OCR 和多来源冲突整理按试点失败样本排期。[可行性方案](../PROJECT_KNOWLEDGE_PLAN.md)
-
-- 产品经理日常工作补充了 15 项候选，含使用场景、接入位置和评估口径，供负责人排序。02 已用示例纪要验证，下一步用团队提供的一份真实脱敏纪要观察哪些候选要改、会前是否仍需逐人核对。[功能建议清单](../PM_WORKFLOW_OPTIONS.md)
-
-- 交互实机补测：在有设备时复测 iOS Safari 的物理手势和高刷新率设备上的长 PRD 滚动，按帧时间和可撤销行为与 Chromium 记录对照。
-
-## 1.1.1 后的产品验证
-
-- 以团队真实投放核对需要安排观察、沿用已有轮次和明确跳过的比例，以及到期后能否找到需要的证据。
-- 记录团队是否依赖外部渠道逐条确认送达，再决定是否增加渠道回执。跨实例搬运私有资料仍需确定接收方授权与交接范围。
-
-## 1.2.0 合流后的治理任务
-
-本批已完成数据库升级、完整恢复、评审转单、文档导入、项目归档与模板导出、预算降级与巡检调度。系统设置的运行时直接 SQL 已集中，后续可按现存行数白名单逐个拆解文件。优先处理有明确变更请求和独立回归夹具的热点。新目录和新入口须随调用方一起迁移。
-
-## 1.2.4 稳定性验收
-
-本轮已处理 1.2.2 审查的 14 项、1.2.3 蓝图绑定与继承、从旧库启动、项目建盘失败及缓存一致性。后续只在有可证明的引用来源时考虑自动回收历史公开资源。当前保守保留这些文件，管理员可从清理回执查看数量。
+## Needs Product / Breaking-Change Decision (Deferred)
+- **Split `apps/server/src/db/migrations.ts` (1,804 LOC) & `schema.ts` (1,125 LOC)**: Low runtime risk if split by version era (`migrations/v1.ts`, `migrations/v2.ts`), but touch only when adding new schema versions to keep git blame clean.
+- **`apps/web/src/lib/api-types.ts` (1,234 LOC)**: Pure type definitions; consider splitting by domain (`api-types/review.ts`, `api-types/work-orders.ts`) only if shared contracts move to `@persim/shared`.

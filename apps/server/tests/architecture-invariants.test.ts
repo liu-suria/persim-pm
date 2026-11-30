@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 
@@ -104,5 +104,100 @@ test('architecture ratchet: no new direct system_settings SQL outside utils/syst
     violations,
     [],
     `Direct system_settings SQL outside utils/system-settings.ts:\n${violations.join('\n')}`
+  );
+});
+
+function findImportCycles(rootDir: string): string[][] {
+  const files = walkTsFiles(rootDir).filter(f => !f.endsWith('.d.ts'));
+  const fileSet = new Set(files);
+  const adj = new Map<string, string[]>();
+  const importRe = /(?:import|export)\s+[\s\S]*?\s+from\s+['"](\.[^'"]+)['"]/g;
+
+  for (const file of files) {
+    const src = readFileSync(file, 'utf8');
+    const edges = new Set<string>();
+    importRe.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = importRe.exec(src))) {
+      const base = resolve(dirname(file), m[1].replace(/\.js$/, ''));
+      const candidates = [
+        `${base}.ts`,
+        `${base}.tsx`,
+        join(base, 'index.ts'),
+        join(base, 'index.tsx'),
+        base
+      ];
+      const hit = candidates.find(c => fileSet.has(c));
+      if (hit && hit !== file) edges.add(hit);
+    }
+    adj.set(file, [...edges]);
+  }
+
+  let index = 0;
+  const indices = new Map<string, number>();
+  const lowlink = new Map<string, number>();
+  const onStack = new Set<string>();
+  const stack: string[] = [];
+  const sccs: string[][] = [];
+
+  function strongConnect(v: string) {
+    indices.set(v, index);
+    lowlink.set(v, index);
+    index++;
+    stack.push(v);
+    onStack.add(v);
+    for (const w of adj.get(v) ?? []) {
+      if (!indices.has(w)) {
+        strongConnect(w);
+        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
+      } else if (onStack.has(w)) {
+        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
+      }
+    }
+    if (lowlink.get(v) === indices.get(v)) {
+      const comp: string[] = [];
+      let w: string;
+      do {
+        w = stack.pop()!;
+        onStack.delete(w);
+        comp.push(relative(REPO_ROOT, w).replace(/\\/g, '/'));
+      } while (w !== v);
+      if (comp.length > 1) sccs.push(comp.sort());
+    }
+  }
+
+  for (const file of files) {
+    if (!indices.has(file)) strongConnect(file);
+  }
+  return sccs;
+}
+
+test('architecture ratchet: zero circular import dependencies across shared, web, and server', () => {
+  const roots = [
+    join(REPO_ROOT, 'packages/shared/src'),
+    join(REPO_ROOT, 'apps/web/src'),
+    join(REPO_ROOT, 'apps/server/src')
+  ];
+  const cycles = roots.flatMap(findImportCycles);
+  assert.deepEqual(
+    cycles,
+    [],
+    `Circular import dependencies detected:\n${cycles.map(c => `  - ${c.join(' <-> ')}`).join('\n')}`
+  );
+});
+
+test('architecture ratchet: notification channel labels have single source of truth in @persim/shared', () => {
+  const webFiles = walkTsFiles(join(REPO_ROOT, 'apps/web/src'));
+  const violations: string[] = [];
+  for (const file of webFiles) {
+    const src = readFileSync(file, 'utf8');
+    if (/\b(?:const|export\s+const)\s+NOTIFICATION_CHANNEL_LABELS\b/.test(src)) {
+      violations.push(relative(REPO_ROOT, file).replace(/\\/g, '/'));
+    }
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `Duplicate NOTIFICATION_CHANNEL_LABELS found in apps/web/src — import from @persim/shared:\n${violations.join('\n')}`
   );
 });
