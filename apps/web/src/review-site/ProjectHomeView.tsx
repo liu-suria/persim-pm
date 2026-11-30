@@ -13,6 +13,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { PriorityBadge, ReviewStatusBadge } from './badges';
+import { computeHomeFlowStats, computeUniqueLogicalPages } from './project-home-stats';
 import {
   formatShortDate,
   REVIEW_STATUSES,
@@ -96,33 +97,11 @@ export function ProjectHomeView({
     return defaultActiveVersion;
   }, [defaultActiveVersion, selectedVersionId, versions]);
 
-  // Unique logical pages (deduplicated by code across multi-requirement revisions)
-  const uniqueLogicalPages = useMemo(() => {
-    const byKey = new Map<string, ReviewPage>();
-    for (const pg of pages) {
-      const key = `${pg.endpointId ?? '__none__'}::${(pg.code || pg.title || pg.id).trim().toLowerCase()}`;
-      const prev = byKey.get(key);
-      if (!prev) {
-        byKey.set(key, pg);
-      } else {
-        const prevTime = new Date(prev.updatedAt || prev.confirmedAt || 0).getTime();
-        const nextTime = new Date(pg.updatedAt || pg.confirmedAt || 0).getTime();
-        if (nextTime >= prevTime) byKey.set(key, pg);
-      }
-    }
-    return Array.from(byKey.values());
-  }, [pages]);
-
-  const flowStats = useMemo(() => {
-    const flowKeys = new Set<string>();
-    const flowEpIds = new Set<string>();
-    for (const f of requirementFlows) {
-      flowKeys.add(f.projectFlowId || `${f.endpointId || ''}:${f.title}`);
-      if (f.endpointId) flowEpIds.add(f.endpointId);
-    }
-    const nonFlowPages = uniqueLogicalPages.filter(p => !p.endpointId || !flowEpIds.has(p.endpointId)).length;
-    return { uniqueFlows: flowKeys.size, nonFlowPages };
-  }, [requirementFlows, uniqueLogicalPages]);
+  const uniqueLogicalPages = useMemo(() => computeUniqueLogicalPages(pages), [pages]);
+  const flowStats = useMemo(
+    () => computeHomeFlowStats(requirementFlows, uniqueLogicalPages),
+    [requirementFlows, uniqueLogicalPages]
+  );
 
   // Global requirement stats for health strip
   const globalReqStats = useMemo(() => {

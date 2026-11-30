@@ -1,0 +1,115 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementFlow } from '../types';
+
+export function useFlowStageState(params: {
+  page: ReviewPage;
+  requirement: ReviewRequirement | null;
+  endpoint: ReviewEndpoint | null;
+  requirementFlows: ReviewRequirementFlow[];
+  preferredFlowId?: string;
+  viewMode: 'requirements' | 'pages' | 'version' | 'home';
+}) {
+  const { page, requirement, endpoint, requirementFlows, preferredFlowId, viewMode } = params;
+
+  const matchingRequirementFlows = useMemo(() => {
+    const preferred = preferredFlowId ? requirementFlows.find(f => f.id === preferredFlowId) : undefined;
+    const targetReqId = preferred?.requirementId ?? requirement?.id ?? page.requirementId;
+    if (!targetReqId) return [];
+    const reqFlows = requirementFlows.filter(f => f.requirementId === targetReqId);
+    const targetEpId = preferred?.endpointId ?? endpoint?.id ?? page.endpointId;
+    if (!targetEpId) return reqFlows;
+    const epFlows = reqFlows.filter(f => !f.endpointId || f.endpointId === targetEpId);
+    return epFlows.length > 0 ? epFlows : reqFlows;
+  }, [requirementFlows, preferredFlowId, requirement, endpoint, page.requirementId, page.endpointId]);
+
+  const [activeFlowId, setActiveFlowId] = useState<string>(() => {
+    if (preferredFlowId && matchingRequirementFlows.some(f => f.id === preferredFlowId)) {
+      return preferredFlowId;
+    }
+    const matched = matchingRequirementFlows.find(f =>
+      f.nodes.some(n => n.pageId === page.id || n.branches.some(b => b.pageId === page.id))
+    );
+    return matched?.id ?? matchingRequirementFlows[0]?.id ?? '';
+  });
+
+  useEffect(() => {
+    if (preferredFlowId && matchingRequirementFlows.some(f => f.id === preferredFlowId)) {
+      setActiveFlowId(preferredFlowId);
+    } else if (!matchingRequirementFlows.some(f => f.id === activeFlowId)) {
+      const matched = matchingRequirementFlows.find(f =>
+        f.nodes.some(n => n.pageId === page.id || n.branches.some(b => b.pageId === page.id))
+      );
+      setActiveFlowId(matched?.id ?? matchingRequirementFlows[0]?.id ?? '');
+    }
+  }, [preferredFlowId, matchingRequirementFlows, activeFlowId, page.id]);
+
+  const activeRequirementFlow = useMemo(
+    () => matchingRequirementFlows.find(f => f.id === activeFlowId) ?? matchingRequirementFlows[0] ?? null,
+    [matchingRequirementFlows, activeFlowId]
+  );
+
+  const [flowRoleFilter, setFlowRoleFilter] = useState<'all' | 'new' | 'modified' | 'reused'>('all');
+  const [flowViewLatest, setFlowViewLatest] = useState(() => viewMode === 'pages');
+
+  useEffect(() => {
+    setFlowRoleFilter('all');
+    setFlowViewLatest(viewMode === 'pages');
+  }, [activeRequirementFlow?.id, viewMode]);
+
+  const activeFlowCounts = useMemo(() => {
+    const out = { total: 0, new: 0, modified: 0, reused: 0, updatable: 0 };
+    if (!activeRequirementFlow) return out;
+    const visit = (n: (typeof activeRequirementFlow.nodes)[number]) => {
+      out.total += 1;
+      out[n.nodeRole] += 1;
+      if (n.latestVersion && n.latestVersion.pageId !== n.pageId) out.updatable += 1;
+      for (const b of n.branches) visit(b);
+    };
+    for (const n of activeRequirementFlow.nodes) visit(n);
+    return out;
+  }, [activeRequirementFlow]);
+
+  const flowLinearScreens = useMemo(() => {
+    if (!activeRequirementFlow) return [] as Array<{ pageId: string; code: string; title: string }>;
+    const list: Array<{ pageId: string; code: string; title: string }> = [];
+    const seen = new Set<string>();
+    const pushNode = (n: (typeof activeRequirementFlow.nodes)[number]) => {
+      const targetId = flowViewLatest && n.latestVersion ? n.latestVersion.pageId : n.pageId;
+      const targetCode = flowViewLatest && n.latestVersion ? n.latestVersion.code : n.page.code;
+      const targetTitle = flowViewLatest && n.latestVersion ? n.latestVersion.title : n.page.title;
+      if (!seen.has(targetId)) {
+        seen.add(targetId);
+        list.push({ pageId: targetId, code: targetCode, title: targetTitle });
+      }
+      for (const b of n.branches) pushNode(b);
+    };
+    for (const n of activeRequirementFlow.nodes) pushNode(n);
+    return list;
+  }, [activeRequirementFlow, flowViewLatest]);
+
+  const activeFlowScreenIdx = useMemo(
+    () => flowLinearScreens.findIndex(s => s.pageId === page.id),
+    [flowLinearScreens, page.id]
+  );
+  const prevFlowScreen = activeFlowScreenIdx > 0 ? flowLinearScreens[activeFlowScreenIdx - 1] : null;
+  const nextFlowScreen =
+    activeFlowScreenIdx >= 0 && activeFlowScreenIdx < flowLinearScreens.length - 1
+      ? flowLinearScreens[activeFlowScreenIdx + 1]
+      : null;
+
+  return {
+    matchingRequirementFlows,
+    activeFlowId,
+    setActiveFlowId,
+    activeRequirementFlow,
+    flowRoleFilter,
+    setFlowRoleFilter,
+    flowViewLatest,
+    setFlowViewLatest,
+    activeFlowCounts,
+    flowLinearScreens,
+    activeFlowScreenIdx,
+    prevFlowScreen,
+    nextFlowScreen,
+  };
+}
