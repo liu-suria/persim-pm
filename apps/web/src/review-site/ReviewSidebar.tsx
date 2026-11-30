@@ -3,6 +3,7 @@ import { smoothScroll } from '../motion';
 import { Collapse } from '../components/ui/motion';
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ChevronRight, ChevronsDownUp, Download, FileCode2, Folder, FolderOpen, GitBranch, Layers, Search, X } from 'lucide-react';
+import { compareRequirementListOrder } from '@persim/shared';
 import { ReviewStatusBadge } from './badges';
 import { normalizeReviewStatus, useReviewStatusConfig } from './statusConfig';
 import type {
@@ -303,11 +304,7 @@ export function ReviewSidebar({
         .filter((r): r is ReviewRequirement => Boolean(r));
       const boundReqs = allBoundReqs
         .filter(r => matchesReqSearch(r, pagesByReqId.get(r.id) ?? []))
-        .sort((a, b) => {
-          const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
-          if (pinDiff !== 0) return pinDiff;
-          return (b.code || '').localeCompare(a.code || '', 'en', { numeric: true, sensitivity: 'base' });
-        });
+        .sort(compareRequirementListOrder);
       if (q && boundReqs.length === 0 && !v.code.toLowerCase().includes(q) && !v.title.toLowerCase().includes(q)) {
         continue;
       }
@@ -349,11 +346,7 @@ export function ReviewSidebar({
         if (filters.priority !== 'all' && (r.priority ?? '').toLowerCase() !== filters.priority) return false;
         return matchesReqSearch(r, pagesByReqId.get(r.id) ?? []);
       })
-      .sort((a, b) => {
-        const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
-        if (pinDiff !== 0) return pinDiff;
-        return (b.code || '').localeCompare(a.code || '', 'en', { numeric: true, sensitivity: 'base' });
-      });
+      .sort(compareRequirementListOrder);
   }, [filters.priority, filters.status, pagesByReqId, q, requirements]);
 
   const renderPageRow = (

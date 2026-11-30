@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
+  compareRequirementListOrder,
   gradePrdMarkdown,
   type DraftPair,
   type EndpointItem,
@@ -402,11 +403,7 @@ export function useWorkspaceState({
         (r.code || '').toLowerCase().includes(q) ||
         (r.summary || '').toLowerCase().includes(q)
       );
-    }).sort((a, b) => {
-      const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
-      if (pinDiff !== 0) return pinDiff;
-      return (b.code || '').localeCompare(a.code || '', 'en', { numeric: true, sensitivity: 'base' });
-    });
+    }).sort(compareRequirementListOrder);
   }, [requirements, endpointFilter, statusFilter, searchQuery]);
 
   // Live CPO 9-State Grading (instant client-side via @persim/shared)

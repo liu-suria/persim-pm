@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeLineDiff, csvEscapeCell, plainTextPreview, visibleSearchText } from '../src/index.js';
+import { compareRequirementListOrder, computeLineDiff, csvEscapeCell, plainTextPreview, visibleSearchText } from '../src/index.js';
 
 test('computeLineDiff: detects additions, removals, unchanged lines, and line numbers', () => {
   const diff = computeLineDiff('a\nb\nc', 'a\nb2\nc\nd');
@@ -44,4 +44,19 @@ test('csvEscapeCell: neutralizes spreadsheet formula injection and escapes quote
   assert.equal(csvEscapeCell('-1+2'), '"\'-1+2"');
   assert.equal(csvEscapeCell('@evil'), '"\'@evil"');
   assert.equal(csvEscapeCell(null), '""');
+});
+
+test('requirement lists put pins first and sort codes naturally with stable case-insensitive ties', () => {
+  const rows = [
+    { id: 'first tie', code: 'r02' },
+    { id: 'pin two', code: 'R2', pinned: true },
+    { id: 'missing', code: null },
+    { id: 'ten', code: 'R10' },
+    { id: 'second tie', code: 'R2', pinned: false },
+    { id: 'pin ten', code: 'r10', pinned: true },
+  ];
+  assert.equal(compareRequirementListOrder(rows[0], rows[4]), 0);
+  assert.equal(compareRequirementListOrder({ code: 2 }, { code: '2' }), 0);
+  assert.deepEqual(rows.sort(compareRequirementListOrder).map(r => r.id),
+    ['pin ten', 'pin two', 'ten', 'first tie', 'second tie', 'missing']);
 });

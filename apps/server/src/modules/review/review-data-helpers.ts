@@ -1,5 +1,6 @@
 import { specInScope } from '../dev-collab/content-scope.js';
 import { reviewFlowRows, reviewLinkRows, reviewNotificationRows, visibleFlowRules, visibleNotifications, visiblePageLink } from '../page-graph/review-relations.js';
+import { compareRequirementListOrder } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
 import { type ContractRow, mapContractRow } from '../dev-collab/contract-service.js';
 import { mapFlowRuleRow } from '../page-graph/flow-rules.js';
@@ -204,14 +205,7 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
       previewSource: snapshot ? 'snapshot' : ms ? 'milestone' : draft ? 'draft' : 'empty',
       updatedAt: r.updated_at ?? r.updatedAt ?? ''
     };
-  }).sort((a, b) => {
-    const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
-    if (pinDiff !== 0) return pinDiff;
-    return String(b.code || '').localeCompare(String(a.code || ''), 'en', {
-      numeric: true,
-      sensitivity: 'base'
-    });
-  });
+  }).sort(compareRequirementListOrder);
 
   const pages = rawPages.map(pg => {
     const key = `page_html:${pg.id}`;

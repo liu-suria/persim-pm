@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OkIdResponse, RequirementPageRefCreateResponse, RequirementPageRefsResponse, RequirementResponse, RequirementsListResponse } from '@persim/shared';
 import { createRequirement, updateRequirement, type RequirementPatchTarget } from './requirement-commands.js';
 import { commandReply } from './command-reply.js';
-import type { RequirementStatus } from '@persim/shared';
+import { compareRequirementListOrder, type RequirementStatus } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
 import { getDraftPair } from '../drafts/service.js';
 import { listMilestones } from '../drafts/milestone-history.js';
@@ -56,11 +56,7 @@ export async function registerRequirementRoutes(
       .prepare(`${REQUIREMENT_SELECT} WHERE ${clauses.join(' AND ')} ORDER BY COALESCE(r.pinned, 0) DESC, r.code ASC, r.id ASC`)
       .all(...params) as unknown as RequirementRow[];
 
-    const mapped = rows.map(mapRequirementRow).sort((a, b) => {
-      const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
-      if (pinDiff !== 0) return pinDiff;
-      return (b.code || '').localeCompare(a.code || '', 'en', { numeric: true, sensitivity: 'base' });
-    });
+    const mapped = rows.map(mapRequirementRow).sort(compareRequirementListOrder);
 
     return { requirements: mapped } satisfies RequirementsListResponse;
   });
