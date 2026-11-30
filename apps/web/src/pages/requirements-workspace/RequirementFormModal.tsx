@@ -147,6 +147,8 @@ export function RequirementFormModal({
   // Bumped whenever the modal (re)opens for a requirement; an AI reply from an earlier session is dropped.
   const sessionRef = useRef(0);
   const aiSeqRef = useRef(0);
+  const savingSession = useRef<number | null>(null);
+  const saveAttempt = useRef(0);
   // Values the editor loaded, so a save only sends what the user actually changed.
   const initialRef = useRef<{
     fields: FieldSnapshot;
@@ -186,13 +188,15 @@ export function RequirementFormModal({
 
   // Reset form when opened
   useEffect(() => {
+    savingSession.current = null;
+    setBusy(false);
     if (!open) {
       setFreshCopy(null);
       autoTriggeredRef.current = false;
       sessionRef.current += 1;
       return;
     }
-    sessionRef.current += 1;
+    const session = ++sessionRef.current;
     statusTouchedRef.current = false;
     aiAppliedRef.current = new Map();
 
@@ -269,10 +273,13 @@ export function RequirementFormModal({
     setAiLoading(false);
     setAiActiveMode(null);
 
+    setCustomStatuses(null);
+    setCustomPriorities(null);
     if (resolvedProjectId) {
       api
         .getProjectStatusConfigs(resolvedProjectId)
         .then(res => {
+          if (session !== sessionRef.current) return;
           const list = res.statusConfigs.requirement ?? null;
           setCustomStatuses(list);
           // New requirements start in the project's own default status (a project may disable `draft`).
@@ -284,9 +291,10 @@ export function RequirementFormModal({
         .catch(() => {});
       api
         .getProjectDictionaries(resolvedProjectId)
-        .then(res => setCustomPriorities(res.dictionaries.priorities ?? null))
+        .then(res => { if (session === sessionRef.current) setCustomPriorities(res.dictionaries.priorities ?? null); })
         .catch(() => {});
     }
+    return () => { sessionRef.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-init per requirement id, not per refreshed object
   }, [open, isEdit, requirement?.id, freshCopy?.updatedAt, defaultEndpointId, resolvedProjectId]);
 
@@ -502,7 +510,9 @@ export function RequirementFormModal({
   }, [open, autoTriggerAiMode, requirement, defaultEndpointId, runBuiltinAi, onAutoTriggerConsumed]);
 
   const requestClose = useCallback(async () => {
-    if (busy) return;
+    if (savingSession.current !== null) return;
+    const session = sessionRef.current;
+    const attempt = saveAttempt.current;
     const initAll = initialRef.current;
     const init = initAll?.fields;
     const live = liveRef.current;
@@ -517,8 +527,11 @@ export function RequirementFormModal({
           meta.endpointIds.join('|') !== initAll.endpointIds.join('|')
         : statusTouchedRef.current || meta.priority !== 'p1' || meta.docMode !== 'prd' || meta.pinned ||
           meta.endpointIds.join('|') !== (defaultEndpointId || '') || openWorkOrderAfterCreate);
-    if (!dirty || await confirmMessage('放弃未保存的需求修改？关闭后无法恢复当前输入。', { confirmLabel: '放弃修改', danger: true })) onClose();
-  }, [aiIdea, busy, defaultEndpointId, openWorkOrderAfterCreate, onClose]);
+    if (dirty && !await confirmMessage('放弃未保存的需求修改？关闭后无法恢复当前输入。', {
+      confirmLabel: '放弃修改', danger: true,
+    })) return;
+    if (session === sessionRef.current && attempt === saveAttempt.current) onClose();
+  }, [aiIdea, defaultEndpointId, openWorkOrderAfterCreate, onClose]);
 
   // While open, ⌘/Ctrl+S saves this form (not the PRD behind it) and Esc closes it. Capture phase on
   // window runs before the workspace's own shortcut listener, and stopPropagation keeps it from firing.
@@ -606,10 +619,17 @@ export function RequirementFormModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (savingSession.current !== null) return;
     if (!title.trim()) {
       setError('需求标题不能为空');
       return;
     }
+    const session = sessionRef.current;
+    savingSession.current = session;
+    saveAttempt.current += 1;
+    aiSeqRef.current += 1;
+    setAiLoading(false);
+    setAiActiveMode(null);
     setBusy(true);
     setError(null);
     try {
@@ -656,6 +676,7 @@ export function RequirementFormModal({
           ...patch,
           expectedUpdatedAt: init?.updatedAt ?? requirement.updatedAt,
         });
+        if (session !== sessionRef.current) return;
         onSaved(updated);
         onClose();
       } else {
@@ -674,14 +695,19 @@ export function RequirementFormModal({
           endpointId: endpointIds[0] ?? null,
           endpointIds,
         });
+        if (session !== sessionRef.current) return;
         onSaved(created, { openWorkOrder: openWorkOrderAfterCreate });
         onClose();
       }
     } catch (err) {
+      if (session !== sessionRef.current) return;
       setError(err instanceof Error ? err.message : isEdit ? '更新需求失败' : '创建需求失败');
       setConflict(isEdit && (err as { status?: number })?.status === 409);
     } finally {
-      setBusy(false);
+      if (savingSession.current === session && sessionRef.current === session) {
+        savingSession.current = null;
+        setBusy(false);
+      }
     }
   };
 
@@ -696,6 +722,7 @@ export function RequirementFormModal({
         onSubmit={handleSubmit}
         className="relative w-full max-w-5xl rounded-2xl border border-line bg-white shadow-2xl max-h-[92vh] flex flex-col overflow-hidden"
       >
+        <fieldset disabled={busy} className="contents">
         {/* Top Brand-to-AI Gradient Accent Strip */}
         <div className="h-1 w-full shrink-0 bg-gradient-to-r from-[#d95d39] via-amber-500 to-indigo-500" />
 
@@ -1362,6 +1389,7 @@ export function RequirementFormModal({
             </Button>
           </div>
         </div>
+        </fieldset>
       </form>
     </div>
   );
