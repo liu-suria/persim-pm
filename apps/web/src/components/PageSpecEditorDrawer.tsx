@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   BookOpen,
@@ -27,6 +27,7 @@ import {
   type DiffNoteItem,
   type NotifNoteItem,
 } from '../lib/page-spec-sections';
+import { requestJson } from '../lib/api/client';
 import { api } from '../lib/api';
 import { confirmMessage, toast } from './ui/feedback';
 
@@ -39,6 +40,12 @@ export interface PageSpecTarget {
   changeNote?: string;
   changeItems?: PageChangeItem[];
   specMd?: string;
+}
+
+export interface SavedPageSpec {
+  pageId: string;
+  specMd: string;
+  changeItems: PageChangeItem[];
 }
 
 const CHANGE_TAGS = ['新增', '修改', '删除', '交互', '文案', '变更'];
@@ -59,7 +66,7 @@ export const PageSpecEditorDrawer: React.FC<{
   /** Enable "内置 AI 从原型生成说明" button (workbench context) */
   enableAiPolish?: boolean;
   onClose: () => void;
-  onSaved?: (result: { pageId: string; specMd: string; changeItems: PageChangeItem[] }) => void;
+  onSaved?: (result: SavedPageSpec) => void;
   onNotificationsChanged?: (pageId: string, next: PageNotificationRule[]) => void;
 }> = ({
   open,
@@ -75,6 +82,8 @@ export const PageSpecEditorDrawer: React.FC<{
 
   // Section 1: Structured 改版要点 (pages.change_items_json)
   const [baseChangeItems, setBaseChangeItems] = useState<PageChangeItem[]>([]);
+  const [baseSpecMd, setBaseSpecMd] = useState('');
+  const session = useRef(0);
   const [changeItems, setChangeItems] = useState<PageChangeItem[]>([]);
 
   // Section 2 & 3: Structured 校验文案 + 交互逻辑 (backed by pages.spec_md)
@@ -106,11 +115,13 @@ export const PageSpecEditorDrawer: React.FC<{
     setEditorMode('visual');
     setNotifComposerOpen(false);
 
-    const initialItems = (page.changeItems ?? []).map(it => ({ tag: it.tag || '修改', text: it.text || '' }));
+    const initialItems = page.changeItems ?? [];
+    setSaving(false);
     setBaseChangeItems(initialItems);
     setChangeItems(initialItems);
 
     const md = String(page.specMd ?? '');
+    setBaseSpecMd(md);
     setRawSpecMd(md);
     const parsed = parseSpecSections(md);
     setCopyItems(parsed.copyItems.map(c => ({ trigger: c.trigger, copyText: c.copyText })));
@@ -136,22 +147,27 @@ export const PageSpecEditorDrawer: React.FC<{
 
     return () => {
       cancelled = true;
+      session.current += 1;
     };
-  }, [open, projectId, page?.id, page?.specMd, page?.changeItems]);
+  }, [open, projectId, page?.id]);
+
+  const visualMarkdown = useMemo(() => composeSpecMarkdown({
+    copyItems, logicMd, diffItems: legacyMdDiffs, notifItems: legacyMdNotifs,
+  }), [copyItems, logicMd, legacyMdDiffs, legacyMdNotifs]);
+  const draft = useMemo(() => ({
+    specMd: editorMode === 'raw' ? rawSpecMd.trim() : visualMarkdown,
+    changeItems: changeItems.map(it => ({ ...it, tag: (it.tag || '变更').trim(), text: it.text.trim() }))
+      .filter(it => it.text.length > 0),
+  }), [changeItems, editorMode, rawSpecMd, visualMarkdown]);
+  const currentDraft = useRef(draft);
+  currentDraft.current = draft;
 
   if (!open || !page) return null;
 
   const switchMode = (nextMode: 'visual' | 'raw') => {
     if (nextMode === editorMode) return;
     if (nextMode === 'raw') {
-      setRawSpecMd(
-        composeSpecMarkdown({
-          copyItems,
-          logicMd,
-          diffItems: legacyMdDiffs,
-          notifItems: legacyMdNotifs,
-        })
-      );
+      setRawSpecMd(visualMarkdown);
     } else {
       const parsed = parseSpecSections(rawSpecMd);
       setCopyItems(parsed.copyItems.map(c => ({ trigger: c.trigger, copyText: c.copyText })));
@@ -166,17 +182,8 @@ export const PageSpecEditorDrawer: React.FC<{
     setAiPolishing(true);
     setError(null);
     try {
-      const currentSpecMd =
-        editorMode === 'raw'
-          ? rawSpecMd
-          : composeSpecMarkdown({
-              copyItems,
-              logicMd,
-              diffItems: legacyMdDiffs,
-              notifItems: legacyMdNotifs,
-            });
       const res = await api.polishPageSpec(projectId, page.id, {
-        currentSpecMd,
+        currentSpecMd: editorMode === 'raw' ? rawSpecMd : visualMarkdown,
         currentChangeNote: page.changeNote ?? '',
       });
       if (res.specMd) {
@@ -253,71 +260,33 @@ export const PageSpecEditorDrawer: React.FC<{
   };
 
   const handleSaveAll = async () => {
+    const startedIn = session.current;
     setSaving(true);
     setError(null);
     try {
-      const nextSpecMd =
-        editorMode === 'raw'
-          ? rawSpecMd.trim()
-          : composeSpecMarkdown({
-              copyItems,
-              logicMd,
-              diffItems: legacyMdDiffs,
-              notifItems: legacyMdNotifs,
-            });
-      const cleanedChangeItems = changeItems
-        .map(it => ({ tag: (it.tag || '变更').trim(), text: it.text.trim() }))
-        .filter(it => it.text.length > 0);
-
-      // 1. Save specMd
-      const specRes = await fetch(
+      const saved = await requestJson<{ specMd: string; changeItems: PageChangeItem[] }>(
         `/api/projects/${encodeURIComponent(projectId)}/review-pages/${encodeURIComponent(page.id)}/spec`,
-        {
-          method: 'PATCH',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ specMd: nextSpecMd }),
-        }
+        { method: 'PATCH', body: JSON.stringify({ ...draft, baseSpecMd, baseItems: baseChangeItems }) },
       );
-      if (!specRes.ok) {
-        const errBody = (await specRes.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(errBody?.error || `保存页面说明失败（HTTP ${specRes.status}）`);
+      if (session.current !== startedIn) return;
+      setBaseSpecMd(saved.specMd);
+      setBaseChangeItems(saved.changeItems);
+      onSaved?.({ pageId: page.id, specMd: saved.specMd, changeItems: saved.changeItems });
+      if (currentDraft.current === draft) {
+        toast('页面规格已保存', { tone: 'success' });
+        onClose();
+      } else {
+        toast('已保存提交时的规格。继续编辑的内容仍在草稿中。', { tone: 'success' });
       }
-
-      // 2. Save structured changeItems if changed
-      let savedChangeItems = baseChangeItems;
-      const itemsChanged = JSON.stringify(cleanedChangeItems) !== JSON.stringify(baseChangeItems);
-      if (itemsChanged) {
-        const itemsRes = await fetch(
-          `/api/projects/${encodeURIComponent(projectId)}/review-pages/${encodeURIComponent(page.id)}/change-items`,
-          {
-            method: 'PATCH',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ changeItems: cleanedChangeItems, baseItems: baseChangeItems }),
-          }
-        );
-        if (!itemsRes.ok) {
-          const errBody = (await itemsRes.json().catch(() => null)) as { error?: string } | null;
-          throw new Error(errBody?.error || `保存改版要点失败（HTTP ${itemsRes.status}）`);
-        }
-        const itemsData = (await itemsRes.json()) as { changeItems: PageChangeItem[] };
-        savedChangeItems = itemsData.changeItems;
-        setBaseChangeItems(savedChangeItems);
-      }
-
-      toast('单屏规格与文案已保存，评审站实时生效', { tone: 'success' });
-      onSaved?.({ pageId: page.id, specMd: nextSpecMd, changeItems: savedChangeItems });
-      onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '保存失败，请重试');
+      if (session.current === startedIn) setError(e instanceof Error ? e.message : '保存失败，请重试');
     } finally {
-      setSaving(false);
+      if (session.current === startedIn) setSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="ui-overlay ui-overlay-right fixed inset-0 z-50 flex justify-end">
       <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-[1px]" onClick={onClose} />
       <div className="relative z-10 flex h-full w-[580px] max-w-[94vw] flex-col border-l border-slate-200 bg-[#f7f8fa] shadow-2xl">
         {/* Drawer Header */}
@@ -330,7 +299,7 @@ export const PageSpecEditorDrawer: React.FC<{
               <h3 className="truncate text-sm font-bold text-slate-900">{page.title}</h3>
             </div>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              工作台与评审站共用同一份数据，保存后评审站单屏右侧实时生效
+              保存后可在工作台和实时预览中查看。发布后，正式评审站会展示本次更新。
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -694,7 +663,7 @@ export const PageSpecEditorDrawer: React.FC<{
 
         {/* Drawer Footer */}
         <div className="border-t border-slate-200 bg-white px-5 py-3">
-          {error && <div className="mb-2 text-xs text-rose-600">{error}</div>}
+          {error && <div role="alert" className="mb-2 text-xs text-rose-600">{error}</div>}
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"

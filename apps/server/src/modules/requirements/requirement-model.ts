@@ -1,3 +1,5 @@
+import { normalizeChangeItemAnchor, type PageChangeItem } from '@persim/shared';
+import { parseJsonArray } from '../../utils/primitives.js';
 import { loadPageEntries } from '../review/helpers.js';
 import type { FastifyInstance } from 'fastify';
 import type {
@@ -138,24 +140,17 @@ export function mapPageRow(
   legacyCode: string;
   changeRole: PageChangeRole;
   changeNote: string;
-  changeItems?: Array<{ tag: string; text: string }>;
+  changeItems?: PageChangeItem[];
   specMd: string;
   entries?: Array<{ code: string; title: string; file: string }>;
 } {
-  let changeItems: Array<{ tag: string; text: string }> = [];
-  if (typeof row.change_items_json === 'string' && row.change_items_json.trim()) {
-    try {
-      const parsed = JSON.parse(row.change_items_json);
-      if (Array.isArray(parsed)) {
-        changeItems = parsed
-          .filter((x): x is { tag?: string; text?: string } => Boolean(x && typeof x === 'object'))
-          .map(x => ({ tag: String(x.tag ?? '变更').trim() || '变更', text: String(x.text ?? '').trim() }))
-          .filter(x => x.text.length > 0);
-      }
-    } catch {
-      changeItems = [];
-    }
-  }
+  const changeItems = parseJsonArray<Partial<PageChangeItem>>(row.change_items_json)
+    .filter(item => item && typeof item === 'object')
+    .map(item => {
+      const anchor = normalizeChangeItemAnchor(item.anchor);
+      return { tag: String(item.tag ?? '变更').trim() || '变更', text: String(item.text ?? '').trim(), ...(anchor ? { anchor } : {}) };
+    })
+    .filter(item => item.text.length > 0);
   return {
     id: row.id,
     projectId: row.project_id,

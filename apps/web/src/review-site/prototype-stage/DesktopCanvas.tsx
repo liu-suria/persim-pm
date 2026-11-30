@@ -14,7 +14,6 @@ export function DesktopCanvas({ m }: { m: PrototypeStageModel }) {
     onOpenSpecialSpecs,
     canEditSpec,
     onSpecSaved,
-    onChangeItemsSaved,
     onSelectPage,
     desktopSpecDrawerOpen,
     setDesktopSpecDrawerOpen,
@@ -40,7 +39,6 @@ export function DesktopCanvas({ m }: { m: PrototypeStageModel }) {
             onOpenSpecialSpecs={onOpenSpecialSpecs}
             canEditSpec={canEditSpec}
             onSpecSaved={onSpecSaved}
-            onChangeItemsSaved={onChangeItemsSaved}
             onSelectPage={targetId => {
               setDesktopSpecDrawerOpen(false);
               onSelectPage(targetId);

@@ -14,7 +14,6 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
     onOpenSpecialSpecs,
     canEditSpec,
     onSpecSaved,
-    onChangeItemsSaved,
     onSelectPage,
     frameMode,
     rawOuterW,
@@ -108,7 +107,6 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
             onOpenSpecialSpecs={onOpenSpecialSpecs}
             canEditSpec={canEditSpec}
             onSpecSaved={onSpecSaved}
-            onChangeItemsSaved={onChangeItemsSaved}
             onSelectPage={onSelectPage}
           />
         )}

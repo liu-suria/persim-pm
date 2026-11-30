@@ -3,7 +3,7 @@ import { ReadError } from '../../components/ui/ReadError';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { openPrdReader } from '../prdLink';
-import type { RequirementTab, ReviewDataResponse } from '../types';
+import type { RequirementTab } from '../types';
 import type { ReviewSiteModel } from './useReviewSiteModel';
 
 // v2.7.13: the four stage views load on first use, so the review-site entry chunk stays small.
@@ -217,26 +217,10 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
             viewMode={effectiveViewMode}
             onOpenSpecialSpecs={!isGuest && reviewData?.specialSpecs?.length ? () => m.setSpecialSpecsOpen(true) : undefined}
             canEditSpec={canEditSpec}
-            onChangeItemsSaved={(savedPageId, next) =>
-              setReviewData(prev =>
-                prev ? { ...prev, pages: prev.pages.map(pg => (pg.id === savedPageId ? { ...pg, changeItems: next } : pg)) } : prev
-              )
-            }
-            onSpecSaved={(savedPageId, nextSpecMd) => {
-              setReviewData(prev => {
-                if (!prev) return prev;
-                const updated: ReviewDataResponse = {
-                  ...prev,
-                  pages: prev.pages.map(pg =>
-                    pg.id === savedPageId ? { ...pg, specMd: nextSpecMd } : pg
-                  ),
-                };
-                // (v2.13.4: a stale direct cache write under an old key was removed; the review cache module
-                // refreshes on the next load.)
-                return updated;
-              });
-              showToast('页面交互与文案说明已保存生效');
-            }}
+            onSpecSaved={({ pageId, specMd, changeItems }) => setReviewData(prev => prev ? {
+              ...prev,
+              pages: prev.pages.map(pg => pg.id === pageId ? { ...pg, specMd, changeItems } : pg),
+            } : prev)}
             annotations={pageAnnotations}
             allAnnotations={m.annotations}
             pinMode={pinMode}

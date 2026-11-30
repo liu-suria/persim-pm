@@ -15,14 +15,13 @@ import {
 } from 'lucide-react';
 import {
   getNotificationChannelLabel,
-  type PageChangeItem,
   type PageFlowRule,
   type PageNotificationRule,
 } from '@persim/shared';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { reviewRenderHref } from '../lib/review-links';
 import { PageHoverPreviewTrigger } from './PageHoverPreview';
-import { PageSpecEditorDrawer } from '../components/PageSpecEditorDrawer';
+import { PageSpecEditorDrawer, type SavedPageSpec } from '../components/PageSpecEditorDrawer';
 import {
   parseSpecSections,
   stripDuplicateLogicHeading,
@@ -49,8 +48,7 @@ export const MobilePageSpecPanel: React.FC<{
   onOpenSpecialSpecs?: () => void;
   asDrawer?: boolean;
   onCloseDrawer?: () => void;
-  onSpecSaved?: (pageId: string, nextSpecMd: string) => void;
-  onChangeItemsSaved?: (pageId: string, next: PageChangeItem[]) => void;
+  onSpecSaved?: (result: SavedPageSpec) => void;
   initialNotifications?: PageNotificationRule[];
   onNotificationsChanged?: (pageId: string, next: PageNotificationRule[]) => void;
   onSelectPage: (pageId: string) => void;
@@ -74,7 +72,6 @@ export const MobilePageSpecPanel: React.FC<{
   asDrawer = false,
   onCloseDrawer,
   onSpecSaved,
-  onChangeItemsSaved,
   initialNotifications,
   onNotificationsChanged,
   onSelectPage,
@@ -672,10 +669,7 @@ export const MobilePageSpecPanel: React.FC<{
       allPages={allPages}
       enableAiPolish={false}
       onClose={() => setSpecDrawerOpen(false)}
-      onSaved={({ pageId: savedId, specMd: nextSpec, changeItems: nextItems }) => {
-        onSpecSaved?.(savedId, nextSpec);
-        onChangeItemsSaved?.(savedId, nextItems);
-      }}
+      onSaved={onSpecSaved}
       onNotificationsChanged={(pid, next) => {
         setLocalNotifs(next);
         onNotificationsChanged?.(pid, next);

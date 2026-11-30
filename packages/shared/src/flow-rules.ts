@@ -80,6 +80,14 @@ export interface PageChangeItem {
   anchor?: { xPct: number; yPct: number } | null;
 }
 
+export function normalizeChangeItemAnchor(value: unknown): NonNullable<PageChangeItem['anchor']> | null {
+  if (!value || typeof value !== 'object' || !('xPct' in value) || !('yPct' in value)) return null;
+  const { xPct, yPct } = value;
+  return typeof xPct === 'number' && xPct >= 0 && xPct <= 100 && typeof yPct === 'number' && yPct >= 0 && yPct <= 100
+    ? { xPct, yPct }
+    : null;
+}
+
 export const EXTERNAL_ENTRY_OPTIONS: Array<{
   value: FlowExternalEntryType;
   label: string;

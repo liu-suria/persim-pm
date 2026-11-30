@@ -1,5 +1,6 @@
 import { reviewRenderHref } from '../../lib/review-links';
-import { resolvePageEntryCodes, type PageFlowRule, type PageNotificationRule, type PageChangeItem } from '@persim/shared';
+import type { SavedPageSpec } from '../../components/PageSpecEditorDrawer';
+import { resolvePageEntryCodes, type PageFlowRule, type PageNotificationRule } from '@persim/shared';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
 import {
   useCallback,
@@ -56,8 +57,7 @@ export interface PrototypeStageProps {
   viewMode?: 'requirements' | 'pages' | 'version' | 'home';
   onOpenSpecialSpecs?: () => void;
   canEditSpec?: boolean;
-  onSpecSaved?: (pageId: string, nextSpecMd: string) => void;
-  onChangeItemsSaved?: (pageId: string, next: PageChangeItem[]) => void;
+  onSpecSaved?: (result: SavedPageSpec) => void;
   annotations: ReviewAnnotation[];
   allAnnotations?: ReviewAnnotation[];
   pinMode: boolean;
@@ -101,7 +101,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   viewMode = 'requirements',
   canEditSpec = false,
   onSpecSaved,
-  onChangeItemsSaved,
   annotations,
   allAnnotations,
   pinMode,
@@ -763,7 +762,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     onOpenSpecialSpecs: props.onOpenSpecialSpecs,
     canEditSpec,
     onSpecSaved,
-    onChangeItemsSaved,
     pinMode,
     allAnnotations: allAnnotations ?? annotations,
     onCapturePin: props.onCapturePin,
