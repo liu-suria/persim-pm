@@ -7,7 +7,7 @@ import {
   extractRootTokenDefaults
 } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
-import { UiLibraryError } from './document.js';
+import { UiLibraryError } from '../templates/template-validation.js';
 import {
   type EndpointRow,
   type GapRow,

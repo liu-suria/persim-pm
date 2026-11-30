@@ -1,3 +1,4 @@
+import { UiLibraryError } from '../templates/template-validation.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -13,7 +14,7 @@ import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { persistEndpointStyleKit } from '../templates/endpoint-style-kits.js';
-import { UI_LIBRARY_LIMITS, UiLibraryError, normalizeComponent, normalizeScene, validateUiLibraryDocument } from './document.js';
+import { UI_LIBRARY_LIMITS, normalizeComponent, normalizeScene, validateUiLibraryDocument } from './document.js';
 import { starterFamilyForKind, starterItems } from './starter-kit.js';
 import {
   type EndpointRow,

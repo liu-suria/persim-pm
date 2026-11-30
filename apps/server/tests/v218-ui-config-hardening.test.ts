@@ -276,6 +276,8 @@ describe('UI configuration writes', () => {
       const args = { customCss: `@media screen { .sample { ${name} /**/ : inherit } }` };
       const rest = await request('PUT', path, args);
       assert.equal(rest.statusCode, 400, name);
+      const message = `customCss 不允许重定义受保护的配色变量 ${name}`;
+      assert.deepEqual(rest.json(), { error: message, issues: [{ path: 'customCss', message }] });
       const result = await call('update_endpoint_theme', args);
       assert.equal(result.ok, false, name);
       assert.match(result.data.error, new RegExp(name));

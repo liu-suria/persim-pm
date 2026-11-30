@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { buildDesignSystemMcpGuide, compileDesignSystemCss, resolveEndpointTokens, upgradeLegacyTokens, resolveStyleKitTokenPatch, type EndpointDesignTokens, type EndpointStyleKit } from './design-system.js';
-import { UiLibraryError, validateEndpointCustomCss } from '../ui-library/document.js';
+import { UiLibraryError, validateEndpointCustomCss } from './template-validation.js';
 import { runTransaction } from '../../db/connection.js';
 
 /**

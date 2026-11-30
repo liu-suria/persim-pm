@@ -9,7 +9,7 @@ import {
 } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { sha256 } from '../../utils/ids.js';
-import { UiLibraryError } from './document.js';
+import { UiLibraryError } from '../templates/template-validation.js';
 import {
   type EndpointRow,
   getLibrary,

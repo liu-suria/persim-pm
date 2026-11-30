@@ -1,4 +1,4 @@
-export { UiLibraryError } from './document.js';
+export { UiLibraryError } from '../templates/template-validation.js';
 export {
   type EndpointRow,
   loadEndpoint,

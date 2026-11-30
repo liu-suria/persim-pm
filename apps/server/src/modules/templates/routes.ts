@@ -5,7 +5,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, slugify } from '../../utils/ids.js';
 import { buildDesignSystemMcpGuide, compileDesignSystemCss, STYLE_PRESETS, type EndpointDesignTokens, type EndpointStyleKit } from './design-system.js';
 import { workbenchActor } from '../../utils/actor.js';
-import { UiLibraryError } from '../ui-library/document.js';
+import { UiLibraryError } from './template-validation.js';
 import { runTransaction } from '../../db/connection.js';
 import { BUILTIN_TEMPLATES } from './builtin-templates.js';
 import { loadProjectEndpointStyleKits, loadSingleEndpointStyleKit, persistEndpointStyleKit } from './endpoint-style-kits.js';
