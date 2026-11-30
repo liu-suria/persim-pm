@@ -57,6 +57,7 @@ it('review, delivery and developer handoff stay on confirmed A across later draf
     writeFileSync(join(folder, '../../logo.png'), 'IMAGE-' + v);
   };
   files('A');
+  const { flow } = await ok('POST', base + '/requirements/' + req + '/flows', { title: 'Customer journey', nodes: [{ pageId: page }] });
   await draft('requirement_prd', req, 'PRD-A');
   await confirm('requirement_prd', req);
   await confirm('page_html', page);
@@ -93,6 +94,14 @@ it('review, delivery and developer handoff stay on confirmed A across later draf
   assert.ok(!bundle.some(f => f.path === 'logo.png'), 'shared files are not repeated per page');
   const shared = response.json().sharedFiles as Array<{path:string; base64:string}>;
   assert.equal(Buffer.from(shared.find(f => f.path === 'logo.png')!.base64,'base64').toString(),'IMAGE-B');
+  const specResponse = await app.inject({ method: 'POST', url: '/dev-mcp', headers, payload: {
+    jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_requirement_spec', arguments: { requirementId: req } }
+  } });
+  assert.equal(specResponse.statusCode, 200);
+  const spec = JSON.parse(specResponse.json().result.content[0].text);
+  assert.deepEqual(spec.sharedFiles, shared);
+  assert.deepEqual(spec.requirementFlows.map((f: { id: string }) => f.id), [flow.id]);
+  assert.deepEqual(spec.requirement, handoff);
   assert.equal(handoff.milestone?.prdMarkdown, 'PRD-A');
   assert.equal((handoff.pages[0].milestone as {html:string}).html, '<main>HTML-A</main>');
 });

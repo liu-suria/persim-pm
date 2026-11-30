@@ -263,6 +263,8 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
               } else {
                 result = mcpToolResult({
                   snapshot: filtered.snapshot,
+                  sharedFiles: filtered.sharedFiles,
+                  requirementFlows: filtered.requirementFlows,
                   project: filtered.project,
                   requirement: filtered.confirmedRequirements[0],
                   endpoints: filtered.endpoints,

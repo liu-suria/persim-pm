@@ -25,7 +25,7 @@ export const DEV_MCP_TOOLS = [
   {
     name: 'get_requirement_spec',
     description:
-      'Fetch PRD markdown and prototype pages from the active confirmed release (confirmed milestones before release), published OpenAPI contracts, and open dev issues for a specific requirement (by ID or code like GM-008).',
+      'Fetch PRD markdown, requirement flows and prototype pages with their shared files from the active confirmed release (confirmed milestones before release), published OpenAPI contracts, and open dev issues for a specific requirement (by ID or code like GM-008).',
     inputSchema: {
       type: 'object',
       properties: {
