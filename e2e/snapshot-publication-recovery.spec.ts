@@ -137,6 +137,8 @@ test('a quota failure before POST can be retried; failure acknowledging success 
   request,
 }) => {
   const { id } = await (await request.post('/api/projects', { data: { name: '回执配额' } })).json();
+  const pageErrors: string[] = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
   await page.addInitScript(() => {
     const get = Storage.prototype.getItem;
     Storage.prototype.getItem = function (key) {
@@ -187,6 +189,7 @@ test('a quota failure before POST can be retried; failure acknowledging success 
   await page.evaluate(() => delete document.documentElement.dataset.quota);
   await receipt.getByRole('button', { name: '发起下一次发布' }).click();
   await expect(send).toBeEnabled();
+  expect(pageErrors).toEqual([]);
 });
 
 test('two simultaneous confirmations after the same preflight claim only one request', async ({
@@ -197,30 +200,43 @@ test('two simultaneous confirmations after the same preflight claim only one req
   const { id } = await (await request.post('/api/projects', { data: { name: '并发确认' } })).json();
   const url = '/?project=' + id + '&tab=delivery&sub=snapshots';
   const other = await context.newPage();
-  await Promise.all([page.goto(url), other.goto(url)]);
   const submit = (p: typeof page) => p.getByRole('button', { name: '发布已定稿内容并设为正式版' });
-  await Promise.all([
-    page.getByPlaceholder('例如：v2.1.0-评审定稿').fill('并发甲'),
-    other.getByPlaceholder('例如：v2.1.0-评审定稿').fill('并发乙'),
-  ]);
-  await Promise.all([expect(submit(page)).toBeEnabled(), expect(submit(other)).toBeEnabled()]);
-  let waiting = 0,
-    unblock!: () => void,
-    posts = 0;
-  const gate = new Promise<void>((resolve) => {
-    unblock = resolve;
-  });
-  await context.route('**/snapshots/preflight', async (route) => {
-    if (waiting >= 2) return route.continue();
-    if (++waiting === 2) unblock();
-    await gate;
-    await route.continue();
-  });
+  const preflightPath = '/api/projects/' + id + '/snapshots/preflight';
+  const tabs = [page, other];
+  for (const [index, tab] of tabs.entries()) {
+    // The initial catalogue read uses the same URL as the submit-time preflight.
+    await Promise.all([
+      tab.waitForResponse(response => new URL(response.url()).pathname === preflightPath && response.ok()),
+      tab.goto(url),
+    ]);
+    await expect(submit(tab)).toBeEnabled();
+    const field = tab.getByPlaceholder('例如：v2.1.0-评审定稿');
+    const label = index === 0 ? '并发甲' : '并发乙';
+    await field.fill(label);
+    await expect(field).toHaveValue(label);
+  }
+  let posts = 0;
   await context.route('**/snapshots?async=1', (route) => {
     posts++;
     return route.continue();
   });
-  await Promise.all([submit(page).click(), submit(other).click()]);
+
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  try {
+    for (const tab of tabs) {
+      await tab.route('**' + preflightPath, async route => {
+        await gate;
+        await route.continue();
+      }, { times: 1 });
+      await Promise.all([
+        tab.waitForRequest(req => new URL(req.url()).pathname === preflightPath),
+        submit(tab).click(),
+      ]);
+    }
+  } finally {
+    release();
+  }
   const status = (p: typeof page) => p.getByRole('region', { name: '本次发布结果' });
   // The losing tab can query before the winning POST arrives. Retrying that *same* ID is safe.
   for (const p of [page, other]) {

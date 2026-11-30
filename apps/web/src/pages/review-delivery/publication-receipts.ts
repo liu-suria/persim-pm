@@ -77,9 +77,10 @@ export async function findPublication(
         if (retired) {
           const read = store.get([scope, retired]);
           read.onsuccess = () => {
-            if (read.result?.imported) store.put({ scope, requestId: retired, imported: true });
-            else store.delete([scope, retired]);
-            choose();
+            const retirement = read.result?.imported
+              ? store.put({ scope, requestId: retired, imported: true })
+              : store.delete([scope, retired]);
+            retirement.onsuccess = choose;
           };
         } else choose();
       };
