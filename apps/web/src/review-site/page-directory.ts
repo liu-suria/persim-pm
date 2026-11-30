@@ -323,3 +323,13 @@ export function buildPageDirectory(
     tree: buildMenuTreeForEndpoint(group.endpointId, group.items),
   }));
 }
+
+export function groupPagesByRequirement(pages: ReviewPage[]) {
+  const map = new Map<string, ReviewPage[]>();
+  for (const page of pages) {
+    const group = map.get(page.requirementId);
+    if (group) group.push(page);
+    else map.set(page.requirementId, [page]);
+  }
+  return map;
+}

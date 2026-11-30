@@ -2,7 +2,7 @@ import { AnnotationClusterPanel } from './AnnotationClusterPanel';
 import { AnnotationCommentThread } from './AnnotationCommentThread';
 import { AnnotationComposerForm } from './AnnotationComposerForm';
 import {
-  ANNOTATION_CATEGORIES,
+  visibleReviewAnnotations, ANNOTATION_CATEGORIES,
   matchesSelection,
   normalizeReviewAnnotation,
   type AnnotationCategory,
@@ -206,20 +206,10 @@ export function AnnotationDrawer({
     return annotations;
   }, [annotations, currentTargetAnnotations, scopeTab, selection]);
 
-  const visibleAnnotations = useMemo(() => {
-    const list =
-      statusFilter === 'all'
-        ? scopeFiltered
-        : scopeFiltered.filter(a =>
-            statusFilter === 'open' ? a.status === 'open' : a.status === 'resolved'
-          );
-    // Show open first, newest first within each group
-    return [...list].sort((a, b) => {
-      if (a.status === 'open' && b.status !== 'open') return -1;
-      if (a.status !== 'open' && b.status === 'open') return 1;
-      return (b.createdAt || '').localeCompare(a.createdAt || '');
-    });
-  }, [scopeFiltered, statusFilter]);
+  const visibleAnnotations = useMemo(
+    () => visibleReviewAnnotations(scopeFiltered, statusFilter),
+    [scopeFiltered, statusFilter]
+  );
 
   const resolveAnnotationTarget = (ann: ReviewAnnotation): {
     label: string;

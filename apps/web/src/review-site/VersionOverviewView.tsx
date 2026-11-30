@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState, type MouseEvent } from 'react';
+import { groupPagesByRequirement } from './page-directory';
+import { reviewStatusMenuOpener } from './status-menu-event';
+import { useMemo, useRef, useState } from 'react';
 import { useSlidingIndicator } from '../components/ui/motion';
 import { Calendar, Check, ExternalLink, FileCode2, FileText, History, Layers, Link2, Tag } from 'lucide-react';
 import { PriorityBadge, ReviewStatusBadge } from './badges';
@@ -103,15 +105,7 @@ export function VersionOverviewView({
     return versionPages.filter(pg => !pg.endpointId || !flowEpIds.has(pg.endpointId)).length;
   }, [versionFlows, versionPages]);
 
-  const pagesByReqId = useMemo(() => {
-    const map = new Map<string, ReviewPage[]>();
-    for (const pg of versionPages) {
-      const arr = map.get(pg.requirementId) ?? [];
-      arr.push(pg);
-      map.set(pg.requirementId, arr);
-    }
-    return map;
-  }, [versionPages]);
+  const pagesByReqId = useMemo(() => groupPagesByRequirement(versionPages), [versionPages]);
 
   // Dev progress breakdown across pages (or requirements if no pages)
   const progressKind = versionPages.length > 0 ? 'page' : 'requirement';
@@ -158,50 +152,7 @@ export function VersionOverviewView({
     );
   }, [boundReqSet, milestones, versionPages]);
 
-  const openVersionStatusMenu = (e: MouseEvent) => {
-    if (!canChangeStatus) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onOpenStatusMenu({
-      x: e.clientX,
-      y: e.clientY,
-      kind: 'version',
-      id: version.id,
-      code: version.code,
-      title: version.title,
-      currentStatus: version.status,
-    });
-  };
-
-  const openReqStatusMenu = (e: MouseEvent, r: ReviewRequirement) => {
-    if (!canChangeStatus) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onOpenStatusMenu({
-      x: e.clientX,
-      y: e.clientY,
-      kind: 'requirement',
-      id: r.id,
-      code: r.code,
-      title: r.title,
-      currentStatus: r.status,
-    });
-  };
-
-  const openPageStatusMenu = (e: MouseEvent, pg: ReviewPage) => {
-    if (!canChangeStatus) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onOpenStatusMenu({
-      x: e.clientX,
-      y: e.clientY,
-      kind: 'page',
-      id: pg.id,
-      code: pg.code,
-      title: pg.title,
-      currentStatus: pg.status ?? 'ready',
-    });
-  };
+  const openStatus = reviewStatusMenuOpener(canChangeStatus, onOpenStatusMenu);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-5 py-6 sm:px-8">
@@ -232,7 +183,7 @@ export function VersionOverviewView({
                   status={version.status}
                   kind="version"
                   interactive={canChangeStatus}
-                  onClick={openVersionStatusMenu}
+                  onClick={e => openStatus(e, 'version', version)}
                 />
               )}
               {version.plannedDate && (
@@ -396,7 +347,7 @@ export function VersionOverviewView({
               return (
                 <div
                   key={r.id}
-                  onContextMenu={e => openReqStatusMenu(e, r)}
+                  onContextMenu={e => openStatus(e, 'requirement', r)}
                   className="rounded-2xl border border-[#dfe5ed] bg-white p-5 shadow-2xs transition hover:border-[#cbd5e1]"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -408,7 +359,7 @@ export function VersionOverviewView({
                           <ReviewStatusBadge
                             status={r.status}
                             interactive={canChangeStatus}
-                            onClick={e => openReqStatusMenu(e, r)}
+                            onClick={e => openStatus(e, 'requirement', r)}
                           />
                         )}
                         {epName && (
@@ -457,7 +408,7 @@ export function VersionOverviewView({
                             key={pg.id}
                             type="button"
                             onClick={() => onSelect({ type: 'page', id: pg.id })}
-                            onContextMenu={e => openPageStatusMenu(e, pg)}
+                            onContextMenu={e => openStatus(e, 'page', pg)}
                             className="group flex items-center justify-between gap-2 rounded-xl border border-[#e6ecf2] bg-[#f8fafc] px-3 py-2 text-left transition hover:border-[var(--review-brand)] hover:bg-review-50/60"
                           >
                             <div className="min-w-0">
@@ -478,7 +429,7 @@ export function VersionOverviewView({
                                   kind="page"
                                   compact
                                   interactive={canChangeStatus}
-                                  onClick={e => openPageStatusMenu(e, pg)}
+                                  onClick={e => openStatus(e, 'page', pg)}
                                 />
                               )}
                               <ExternalLink className="h-3 w-3 text-[#94a3b8] group-hover:text-[#b95400]" />

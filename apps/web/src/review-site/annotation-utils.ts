@@ -95,3 +95,12 @@ export function matchesSelection(ann: ReviewAnnotation, selection: SelectionTarg
     cleanAnchor === selection.id
   );
 }
+
+export function visibleReviewAnnotations(annotations: ReviewAnnotation[], status: 'all' | 'open' | 'resolved') {
+  const visible = status === 'all' ? [...annotations] : annotations.filter(a => a.status === status);
+  return visible.sort((a,b) => {
+    if (a.status === 'open' && b.status !== 'open') return -1;
+    if (a.status !== 'open' && b.status === 'open') return 1;
+    return (b.createdAt || '').localeCompare(a.createdAt || '');
+  });
+}

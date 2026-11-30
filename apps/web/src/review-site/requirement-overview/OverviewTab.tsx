@@ -120,20 +120,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                                           kind="page"
                                           compact
                                           interactive={canChangeStatus}
-                                          onClick={e => {
-                                            if (!canChangeStatus) return;
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            m.onOpenStatusMenu({
-                                              x: e.clientX,
-                                              y: e.clientY,
-                                              kind: 'flow',
-                                              id: fl.id,
-                                              code: fl.projectFlowCode || undefined,
-                                              title: fl.title,
-                                              currentStatus: fl.reviewStatus || 'ready',
-                                            });
-                                          }}
+                                          onClick={e => m.openStatus(e, 'flow', fl)}
                                         />
                                       )}
                                       <span

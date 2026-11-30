@@ -1,3 +1,4 @@
+import { reviewStatusMenuOpener } from '../status-menu-event';
 import { reviewRenderHref } from '../../lib/review-links';
 import type { SavedPageSpec } from '../../components/PageSpecEditorDrawer';
 import { resolvePageEntryCodes, type PageFlowRule, type PageNotificationRule } from '@persim/shared';
@@ -708,31 +709,11 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     });
   };
 
+  const openStatus = reviewStatusMenuOpener(canChangeStatus, onOpenStatusMenu);
+
   const openPageStatusMenu = (e: MouseEvent) => {
-    if (!canChangeStatus) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (isFlowStoryboardActive && activeRequirementFlow) {
-      onOpenStatusMenu({
-        x: e.clientX,
-        y: e.clientY,
-        kind: 'flow',
-        id: activeRequirementFlow.id,
-        code: activeRequirementFlow.projectFlowCode || undefined,
-        title: activeRequirementFlow.title,
-        currentStatus: activeRequirementFlow.reviewStatus || 'ready',
-      });
-      return;
-    }
-    onOpenStatusMenu({
-      x: e.clientX,
-      y: e.clientY,
-      kind: 'page',
-      id: page.id,
-      code: page.code,
-      title: page.title,
-      currentStatus: page.status ?? 'ready',
-    });
+    if (isFlowStoryboardActive && activeRequirementFlow) openStatus(e, 'flow', activeRequirementFlow);
+    else openStatus(e, 'page', page);
   };
 
   const isQuickSpec = requirement?.docMode === 'quick_spec';

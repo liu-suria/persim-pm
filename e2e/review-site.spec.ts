@@ -100,6 +100,18 @@ test.describe('review site requirements tree', () => {
     await expect(sidebar.locator(`[data-testid="review-req-group"][data-req-code="${owner.code}"]`)).toHaveAttribute('data-expanded', 'true');
     await expect(sidebar.locator('[data-testid="review-req-group"][data-expanded="true"]')).toHaveCount(1);
 
+    const group = sidebar.locator(`[data-req-code="${owner.code}"]`);
+    const deepLink = page.url();
+    await group.locator('button[aria-expanded]').click({ button: 'right' });
+    await expect(page.getByRole('menu', { name: '修改需求状态' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    const pageAction = group.getByRole('button', {name: /^修改.+的状态$/}).last();
+    await pageAction.focus();
+    await pageAction.press('Enter');
+    await expect(page.getByRole('menu', { name: '修改页面状态' })).toBeVisible();
+    expect(page.url()).toBe(deepLink);
+    await page.keyboard.press('Escape');
+
     // Opening another group closes the deep-linked one (one open at a time).
     const other = sidebar.locator('[data-testid="review-req-group"]').filter({ hasNot: page.locator(`[data-req-code="${owner.code}"]`) });
     const otherGroup = sidebar.locator(`[data-testid="review-req-group"]:not([data-req-code="${owner.code}"])`).first();

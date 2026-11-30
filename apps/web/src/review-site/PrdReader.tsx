@@ -34,7 +34,7 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { normalizeReviewAnnotation } from './annotation-utils';
+import { visibleReviewAnnotations, normalizeReviewAnnotation } from './annotation-utils';
 import { AnnotationCommentThread } from './AnnotationCommentThread';
 import { PriorityBadge, ReviewStatusBadge } from './badges';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -340,19 +340,10 @@ export function PrdReader({
     [requirementAnnotations]
   );
 
-  const visibleAnnotations = useMemo(() => {
-    const filtered =
-      statusFilter === 'all'
-        ? requirementAnnotations
-        : requirementAnnotations.filter((ann) =>
-            statusFilter === 'open' ? ann.status === 'open' : ann.status === 'resolved'
-          );
-    return [...filtered].sort((a, b) => {
-      if (a.status === 'open' && b.status !== 'open') return -1;
-      if (a.status !== 'open' && b.status === 'open') return 1;
-      return (b.createdAt || '').localeCompare(a.createdAt || '');
-    });
-  }, [requirementAnnotations, statusFilter]);
+  const visibleAnnotations = useMemo(
+    () => visibleReviewAnnotations(requirementAnnotations, statusFilter),
+    [requirementAnnotations, statusFilter]
+  );
 
   const handleArticleClickForPin = useCallback(
     (e: ReactMouseEvent<HTMLElement>) => {

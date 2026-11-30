@@ -96,12 +96,7 @@ export function PagesTab({ m }: { m: RequirementOverviewModel }) {
                         {!hideStatus && (
                           <td
                             className="px-4 py-3.5"
-                            onClick={e => {
-                              if (canChangeStatus) {
-                                e.stopPropagation();
-                                openPageMenu(e, pg);
-                              }
-                            }}
+                            onClick={e => openPageMenu(e, pg)}
                           >
                             <ReviewStatusBadge
                               status={pg.status}

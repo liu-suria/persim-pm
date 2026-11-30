@@ -1,3 +1,4 @@
+import { groupPagesByRequirement } from './page-directory';
 import { brandBadgeStyle } from '../lib/brand';
 import { useMemo, useState } from 'react';
 import {
@@ -117,15 +118,7 @@ export function ProjectHomeView({
   }, [getStatusDef, normalizeStatusKey, requirements]);
 
   // Pages grouped by requirementId
-  const pagesByReqId = useMemo(() => {
-    const map = new Map<string, ReviewPage[]>();
-    for (const pg of pages) {
-      const list = map.get(pg.requirementId) ?? [];
-      list.push(pg);
-      map.set(pg.requirementId, list);
-    }
-    return map;
-  }, [pages]);
+  const pagesByReqId = useMemo(() => groupPagesByRequirement(pages), [pages]);
 
   // Version mapping by requirementId
   const versionsByReqId = useMemo(() => {

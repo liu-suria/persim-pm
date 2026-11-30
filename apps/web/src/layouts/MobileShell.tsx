@@ -1,3 +1,4 @@
+import { filterSwitcherProjects } from './project-switcher';
 import { brandBadgeStyle } from '../lib/brand';
 import { livePreviewHref, reviewSiteHref } from '../lib/review-links';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -82,16 +83,7 @@ export function MobileShell({
   const [switcherQuery, setSwitcherQuery] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const filteredProjects = useMemo(() => {
-    const q = switcherQuery.trim().toLowerCase();
-    if (!q) return projects;
-    return projects.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.company || '').toLowerCase().includes(q) ||
-        (p.slug || '').toLowerCase().includes(q)
-    );
-  }, [projects, switcherQuery]);
+  const filteredProjects = useMemo(() => filterSwitcherProjects(projects, switcherQuery), [projects, switcherQuery]);
 
   const centerTitle =
     location.scope === 'central'

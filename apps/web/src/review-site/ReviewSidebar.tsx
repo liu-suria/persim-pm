@@ -1,3 +1,4 @@
+import { reviewStatusMenuOpener } from './status-menu-event';
 import { api } from '../lib/api';
 import { smoothScroll } from '../motion';
 import { Collapse } from '../components/ui/motion';
@@ -17,7 +18,7 @@ import type {
   StatusContextMenuState,
   ViewMode,
 } from './types';
-import { computeVersionProgress, getEndpointLabel, type EndpointPageDirectoryGroup, type PageMenuTreeNode, type SidebarFilters, type VersionProgressSummary } from './page-directory';
+import { groupPagesByRequirement, computeVersionProgress, getEndpointLabel, type EndpointPageDirectoryGroup, type PageMenuTreeNode, type SidebarFilters, type VersionProgressSummary } from './page-directory';
 
 interface ReviewSidebarProps {
   projectId?: string;
@@ -150,15 +151,7 @@ export function ReviewSidebar({
     return map;
   }, [requirements]);
 
-  const pagesByReqId = useMemo(() => {
-    const map = new Map<string, ReviewPage[]>();
-    for (const pg of pages) {
-      const list = map.get(pg.requirementId) ?? [];
-      list.push(pg);
-      map.set(pg.requirementId, list);
-    }
-    return map;
-  }, [pages]);
+  const pagesByReqId = useMemo(() => groupPagesByRequirement(pages), [pages]);
 
   const pageById = useMemo(() => {
     const map = new Map<string, ReviewPage>();
@@ -216,50 +209,7 @@ export function ReviewSidebar({
     onCloseMobile?.();
   };
 
-  const openVersionMenu = (e: MouseEvent, v: ReviewVersion) => {
-    if (!canChangeStatus) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onOpenStatusMenu({
-      x: e.clientX,
-      y: e.clientY,
-      kind: 'version',
-      id: v.id,
-      code: v.code,
-      title: v.title,
-      currentStatus: v.status,
-    });
-  };
-
-  const openReqMenu = (e: MouseEvent, r: ReviewRequirement) => {
-    if (!canChangeStatus) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onOpenStatusMenu({
-      x: e.clientX,
-      y: e.clientY,
-      kind: 'requirement',
-      id: r.id,
-      code: r.code,
-      title: r.title,
-      currentStatus: r.status,
-    });
-  };
-
-  const openPageMenu = (e: MouseEvent, pg: ReviewPage) => {
-    if (!canChangeStatus) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onOpenStatusMenu({
-      x: e.clientX,
-      y: e.clientY,
-      kind: 'page',
-      id: pg.id,
-      code: pg.code,
-      title: pg.title,
-      currentStatus: pg.status ?? 'ready',
-    });
-  };
+  const openStatus = reviewStatusMenuOpener(canChangeStatus, onOpenStatusMenu);
 
   const statusAction = (title: string, open: (event: MouseEvent<HTMLButtonElement>) => void) =>
     canChangeStatus && !hideStatus && (
@@ -369,7 +319,7 @@ export function ReviewSidebar({
         type="button"
         data-review-active={active ? 'true' : undefined}
         onClick={() => handleSelect({ type: 'page', id: pg.id })}
-        onContextMenu={e => openPageMenu(e, pg)}
+        onContextMenu={e => openStatus(e, 'page', pg)}
         style={options?.indentPx ? { paddingLeft: `${options.indentPx}px` } : undefined}
         title={pg.title}
         className={`group relative flex w-full flex-col gap-0.5 px-2.5 py-1.5 text-left transition ${
@@ -404,7 +354,7 @@ export function ReviewSidebar({
           <div className="truncate pl-[18px] text-[10px] text-[#8aa0b3]">{options.subtitle}</div>
         )}
       </button>
-      {viewMode !== 'pages' && statusAction(pg.title, e => openPageMenu(e, pg))}
+      {viewMode !== 'pages' && statusAction(pg.title, e => openStatus(e, 'page', pg))}
       </div>
     );
   };
@@ -516,20 +466,7 @@ export function ReviewSidebar({
                         handleSelect({ type: 'page', id: firstPageId, flowId: fl.id });
                       }
                     }}
-                    onContextMenu={e => {
-                      if (!canChangeStatus) return;
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onOpenStatusMenu({
-                        x: e.clientX,
-                        y: e.clientY,
-                        kind: 'flow',
-                        id: fl.id,
-                        code: fl.projectFlowCode || undefined,
-                        title: fl.title,
-                        currentStatus: fl.reviewStatus || 'ready',
-                      });
-                    }}
+                    onContextMenu={e => openStatus(e, 'flow', fl)}
                     title={canChangeStatus ? `${fl.description || fl.title}（右键修改流程状态）` : (fl.description || fl.title)}
                     className={`group/row flex w-full items-start gap-1.5 rounded-r-md px-2 py-1.5 text-left text-[12px] transition-colors ${
                       isSelectedFlow
@@ -554,20 +491,7 @@ export function ReviewSidebar({
                               compact
                               subtle
                               interactive={canChangeStatus}
-                              onClick={e => {
-                                if (!canChangeStatus) return;
-                                e.preventDefault();
-                                e.stopPropagation();
-                                onOpenStatusMenu({
-                                  x: e.clientX,
-                                  y: e.clientY,
-                                  kind: 'flow',
-                                  id: fl.id,
-                                  code: fl.projectFlowCode || undefined,
-                                  title: fl.title,
-                                  currentStatus: fl.reviewStatus || 'ready',
-                                });
-                              }}
+                              onClick={e => openStatus(e, 'flow', fl)}
                             />
                           </span>
                         )}
@@ -817,7 +741,7 @@ export function ReviewSidebar({
             <button
               type="button"
               onClick={() => handleSelect({ type: 'requirement', id: r.id, tab: 'overview' })}
-              onContextMenu={e => openReqMenu(e, r)}
+              onContextMenu={e => openStatus(e, 'requirement', r)}
               title={headerTitle}
               className={`flex min-w-0 flex-1 items-start ${hasBody ? 'pl-0 pr-3' : 'px-3'} py-2 text-left transition ${
                 active
@@ -827,7 +751,7 @@ export function ReviewSidebar({
             >
               {headerBody}
             </button>
-            {statusAction(r.title, e => openReqMenu(e, r))}
+            {statusAction(r.title, e => openStatus(e, 'requirement', r))}
           </div>
           {hasBody && !folded && <div id={bodyId}>{renderRequirementBody(r, epGroups, reqRefs)}</div>}
         </div>
@@ -886,7 +810,7 @@ export function ReviewSidebar({
                 handleSelect({ type: 'requirement', id: r.id, tab: 'overview' });
               }
             }}
-            onContextMenu={e => openReqMenu(e, r)}
+            onContextMenu={e => openStatus(e, 'requirement', r)}
             title={headerTitle}
             className={`flex min-w-0 flex-1 items-start py-2.5 pr-2.5 text-left outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--review-brand)] ${
               isHighlighted ? 'text-white' : 'text-[#eef3f8]'
@@ -894,7 +818,7 @@ export function ReviewSidebar({
           >
             {headerBody}
           </button>
-            {statusAction(r.title, e => openReqMenu(e, r))}
+            {statusAction(r.title, e => openStatus(e, 'requirement', r))}
         </div>
         <div
           id={bodyId}
@@ -1091,7 +1015,7 @@ export function ReviewSidebar({
                           handleSelect({ type: 'version', versionId: v.id });
                         }
                       }}
-                      onContextMenu={e => openVersionMenu(e, v)}
+                      onContextMenu={e => openStatus(e, 'version', v)}
                       title={
                         canChangeStatus
                           ? `${v.code} ${v.title}（点击展开或收起需求，可修改版本状态）`
@@ -1160,7 +1084,7 @@ export function ReviewSidebar({
                         </div>
                       )}
                     </button>
-                    {statusAction(v.title, e => openVersionMenu(e, v))}
+                    {statusAction(v.title, e => openStatus(e, 'version', v))}
                     <Collapse open={isExpanded} lazy>{() => (<div className="pt-0.5">
                         {reqs.length === 0 ? (
                           <div className="px-3 py-2.5 text-[11px] text-[#8fa3b4]">暂未绑定需求</div>

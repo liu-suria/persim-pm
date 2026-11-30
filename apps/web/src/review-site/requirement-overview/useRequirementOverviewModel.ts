@@ -1,3 +1,4 @@
+import { reviewStatusMenuOpener } from '../status-menu-event';
 import { copyText } from '../../lib/clipboard';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
@@ -385,35 +386,10 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
     }
   };
 
-  const openReqMenu = (e: MouseEvent) => {
-    if (!canChangeStatus) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onOpenStatusMenu({
-      x: e.clientX,
-      y: e.clientY,
-      kind: 'requirement',
-      id: requirement.id,
-      code: requirement.code,
-      title: requirement.title,
-      currentStatus: requirement.status,
-    });
-  };
+  const openStatus = reviewStatusMenuOpener(canChangeStatus, onOpenStatusMenu);
 
-  const openPageMenu = (e: MouseEvent, pg: ReviewPage) => {
-    if (!canChangeStatus) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onOpenStatusMenu({
-      x: e.clientX,
-      y: e.clientY,
-      kind: 'page',
-      id: pg.id,
-      code: pg.code,
-      title: pg.title,
-      currentStatus: pg.status ?? 'organizing',
-    });
-  };
+  const openReqMenu = (e: MouseEvent) => openStatus(e, 'requirement', requirement);
+  const openPageMenu = (e: MouseEvent, pg: ReviewPage) => openStatus(e, 'page', pg);
 
   return {
     requirement,
@@ -436,7 +412,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
     onDownloadPrd,
     onOpenAnnotations,
     onOpenContracts,
-    onOpenStatusMenu,
+    openStatus,
     onCopySuccess,
     copiedCode,
     setCopiedCode,
