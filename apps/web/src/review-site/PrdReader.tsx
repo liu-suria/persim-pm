@@ -34,7 +34,7 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { normalizeReviewAnnotation } from './AnnotationDrawer';
+import { normalizeReviewAnnotation } from './annotation-utils';
 import { AnnotationCommentThread } from './AnnotationCommentThread';
 import { PriorityBadge, ReviewStatusBadge } from './badges';
 import { MarkdownRenderer } from './MarkdownRenderer';

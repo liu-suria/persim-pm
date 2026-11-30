@@ -1,6 +1,15 @@
 import { AnnotationClusterPanel } from './AnnotationClusterPanel';
 import { AnnotationCommentThread } from './AnnotationCommentThread';
+import { AnnotationComposerForm } from './AnnotationComposerForm';
+import {
+  ANNOTATION_CATEGORIES,
+  matchesSelection,
+  normalizeReviewAnnotation,
+  type AnnotationCategory,
+} from './annotation-utils';
 import { formatMonthDayTime } from '../lib/format';
+
+export { normalizeReviewAnnotation } from './annotation-utils';
 import { type Dispatch, type SetStateAction, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowUpRight,
@@ -59,85 +68,6 @@ interface AnnotationDrawerProps {
   onNotify?: (msg: string, tone?: 'ok' | 'err') => void;
 }
 
-function parsePinFromAnchor(anchorText: string): { xPct: number; yPct: number } | null {
-  const m = anchorText.match(/pin:(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)/i);
-  if (!m) return null;
-  const xPct = Number(m[1]);
-  const yPct = Number(m[2]);
-  if (Number.isNaN(xPct) || Number.isNaN(yPct)) return null;
-  return { xPct, yPct };
-}
-
-function normalizeComment(raw: Record<string, unknown>): ReviewAnnotationComment {
-  return {
-    id: String(raw.id ?? ''),
-    annotationId: String(raw.annotationId ?? raw.annotation_id ?? ''),
-    projectId: String(raw.projectId ?? raw.project_id ?? ''),
-    authorName: String(raw.authorName ?? raw.author_name ?? '成员'),
-    authorRole: (raw.authorRole ?? raw.author_role ?? null) as string | null,
-    content: String(raw.content ?? ''),
-    createdAt: String(raw.createdAt ?? raw.created_at ?? ''),
-  };
-}
-
-export function normalizeReviewAnnotation(raw: Record<string, unknown>): ReviewAnnotation {
-  const targetType = String(raw.targetType ?? raw.target_type ?? 'page');
-  const pageId = (raw.pageId ?? raw.page_id ?? null) as string | null;
-  const workOrderId = (raw.workOrderId ?? raw.work_order_id ?? null) as string | null;
-  const targetId = (raw.targetId ?? raw.target_id ?? null) as string | null;
-  const anchorText = String(raw.anchorText ?? raw.anchor_text ?? '');
-  const rawX = raw.xPct ?? raw.x_pct;
-  const rawY = raw.yPct ?? raw.y_pct;
-  const parsedPin = parsePinFromAnchor(anchorText);
-  const xPct =
-    rawX !== null && rawX !== undefined && !Number.isNaN(Number(rawX))
-      ? Number(rawX)
-      : parsedPin?.xPct ?? null;
-  const yPct =
-    rawY !== null && rawY !== undefined && !Number.isNaN(Number(rawY))
-      ? Number(rawY)
-      : parsedPin?.yPct ?? null;
-  const rawComments = Array.isArray(raw.comments)
-    ? (raw.comments as Array<Record<string, unknown>>).map(normalizeComment)
-    : [];
-
-  return {
-    id: String(raw.id ?? ''),
-    projectId: String(raw.projectId ?? raw.project_id ?? ''),
-    pageId,
-    workOrderId,
-    targetType,
-    targetId: targetId ?? pageId ?? (anchorText || null),
-    category: String(raw.category ?? 'feedback'),
-    anchorText,
-    xPct,
-    yPct,
-    content: String(raw.content ?? ''),
-    status: String(raw.status ?? 'open'),
-    authorName: String(raw.authorName ?? raw.author_name ?? '评审人'),
-    authorRole: (raw.authorRole ?? raw.author_role ?? null) as string | null,
-    comments: rawComments,
-    createdAt: String(raw.createdAt ?? raw.created_at ?? ''),
-    updatedAt: (raw.updatedAt ?? raw.updated_at ?? null) as string | null,
-  };
-}
-
-function matchesSelection(ann: ReviewAnnotation, selection: SelectionTarget | null): boolean {
-  if (!selection) return true;
-  if (selection.type === 'page') {
-    return (
-      ann.pageId === selection.id ||
-      (ann.targetType === 'page' && ann.targetId === selection.id)
-    );
-  }
-  const cleanAnchor = (ann.anchorText ?? '').replace(/^requirement:/, '');
-  return (
-    (ann.targetType === 'requirement' &&
-      (ann.targetId === selection.id || cleanAnchor === selection.id)) ||
-    cleanAnchor === selection.id
-  );
-}
-
 const formatTime = formatMonthDayTime;
 
 function renderStatusPill(status: string) {
@@ -163,19 +93,6 @@ function renderStatusPill(status: string) {
     </span>
   );
 }
-
-type AnnotationCategory = 'feedback' | 'question' | 'blocker' | 'copy' | (string & {});
-
-const ANNOTATION_CATEGORIES: Array<{
-  id: AnnotationCategory;
-  label: string;
-  activeClass: string;
-}> = [
-  { id: 'feedback', label: '建议', activeClass: 'border-[#0f172a] bg-[#0f172a] text-white' },
-  { id: 'question', label: '问题', activeClass: 'border-sky-600 bg-sky-600 text-white' },
-  { id: 'blocker', label: '阻塞 Bug', activeClass: 'border-rose-600 bg-rose-600 text-white' },
-  { id: 'copy', label: '文案', activeClass: 'border-violet-600 bg-violet-600 text-white' },
-];
 
 export function AnnotationDrawer({
   open,
@@ -891,124 +808,26 @@ export function AnnotationDrawer({
         </div>
 
         {/* New Annotation Form */}
-        <form
+        <AnnotationComposerForm
+          selection={selection}
+          targetTitle={targetTitle}
+          targetCode={targetCode}
+          pendingPin={pendingPin}
+          onClearPendingPin={onClearPendingPin}
+          authorName={authorName}
+          onAuthorNameChange={setAuthorName}
+          category={category}
+          onCategoryChange={setCategory}
+          categoryItems={categoryItems}
+          content={content}
+          onContentChange={value => {
+            setContent(value);
+            if (submitError) setSubmitError(null);
+          }}
+          submitError={submitError}
+          submitting={submitting}
           onSubmit={handleSubmit}
-          className="border-t border-[#e2e8f0] bg-white px-4 py-3.5 space-y-2.5"
-        >
-          {/* Context Pill showing where this new annotation will attach */}
-          <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748b]">
-            <div className="flex items-center gap-1.5 min-w-0">
-              {selection ? (
-                <>
-                  {selection.type === 'page' ? (
-                    <Layers className="h-3.5 w-3.5 shrink-0 text-[#0284c7]" />
-                  ) : (
-                    <FileText className="h-3.5 w-3.5 shrink-0 text-[#7c3aed]" />
-                  )}
-                  <span className="truncate">
-                    提交到：{targetCode ? `${targetCode} · ` : ''}
-                    {targetTitle}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Globe className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
-                  <span>提交到：项目全局评论</span>
-                </>
-              )}
-            </div>
-            {pendingPin && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                <Crosshair className="h-2.5 w-2.5" />
-                {pendingPin.pageCode ? `${pendingPin.pageCode} ${pendingPin.pageTitle ?? ''} · ` : ''}
-                {Math.round(pendingPin.xPct)}%, {Math.round(pendingPin.yPct)}%
-                <button
-                  type="button"
-                  onClick={onClearPendingPin}
-                  className="ml-0.5 hover:text-amber-900"
-                  aria-label="清除坐标"
-                >
-                  ×
-                </button>
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={authorName}
-              onChange={e => setAuthorName(e.target.value)}
-              placeholder="署名"
-              className="w-28 shrink-0 rounded-lg border border-[#d6dee6] bg-[#f8fafc] px-2.5 py-1.5 text-xs text-[#0f172a] focus:border-[#0f172a] focus:bg-white focus:outline-none"
-            />
-            <span className="text-[11px] text-[#94a3b8]">提交后工单与 AI 助手自动可见</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {categoryItems.map(cat => {
-              const isSelected = category === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setCategory(cat.id)}
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
-                    isSelected
-                      ? cat.activeClass || 'shadow-2xs ring-1 ring-[#0f172a]/20'
-                      : 'border-[#d6dee6] bg-[#f8fafc] text-[#475569] hover:border-[#94a3b8] hover:text-[#0f172a]'
-                  }`}
-                  style={
-                    isSelected && cat.bgColor
-                      ? {
-                          backgroundColor: cat.borderColor || cat.textColor || '#0f172a',
-                          color: '#ffffff',
-                          borderColor: cat.borderColor || cat.textColor || '#0f172a',
-                        }
-                      : undefined
-                  }
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <textarea
-            rows={2}
-            value={content}
-            onChange={e => {
-              setContent(e.target.value);
-              if (submitError) setSubmitError(null);
-            }}
-            placeholder={
-              selection
-                ? '输入针对当前页面/需求的修改建议或评论...'
-                : '输入针对本项目的全局评论...'
-            }
-            className="w-full resize-none rounded-lg border border-[#d6dee6] bg-[#f8fafc] px-3 py-2 text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0f172a] focus:bg-white focus:outline-none"
-          />
-
-          {submitError && (
-            <div className="text-xs font-medium text-rose-600">{submitError}</div>
-          )}
-
-          <div className="flex items-center justify-end">
-            <button
-              type="submit"
-              disabled={submitting || !content.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-xs transition-opacity hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-45"
-              style={{ backgroundColor: 'var(--review-solid, #ab4429)' }}
-            >
-              {submitting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Send className="h-3.5 w-3.5" />
-              )}
-              发表评论
-            </button>
-          </div>
-        </form>
+        />
       </aside>
     </div>
   );

@@ -2,7 +2,7 @@ import { setFavicon } from '../../lib/favicon';
 import { toast as globalToast } from '../../components/ui/feedback';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { normalizeReviewAnnotation } from '../AnnotationDrawer';
+import { normalizeReviewAnnotation } from '../annotation-utils';
 import type { ReviewLogsTab } from '../ReviewLogsModal';
 import { openPrdReader } from '../prdLink';
 import { buildPageDirectory, comparePageVersionsDesc, scopePagesToRequirements, normalizePageDedupeKey, type SidebarFilters } from '../page-directory';
