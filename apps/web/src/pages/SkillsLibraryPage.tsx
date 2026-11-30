@@ -1,3 +1,4 @@
+import { useUnsavedChangesGuard } from '../components/UnsavedChangesProvider';
 import { useConfigAccess } from '../components/workbench-access';
 import { formatShortTimestamp } from "../lib/format";
 import { getPrdScoreMeta } from '../lib/prd-score';
@@ -7,7 +8,7 @@ import { PageContainer, PageHeader, SectionNav, type SectionNavGroup } from '../
 import { PrdDecisionSummary } from '../components/PrdDecisionSummary';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, BookOpen, Check, CheckCircle2, ChevronDown, Copy, Edit3, FileCode2, History, LayoutTemplate, Lightbulb, Loader2, MessageSquareText, Plus, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react';
-import { RuleProjectOverrideEditor } from './skills/RuleScopeControls';
+import { RuleProjectOverrideEditor, type OverrideDraft } from './skills/RuleScopeControls';
 import { TASK_RULE_SCENES, type ProjectSummary, gradePrdMarkdown } from '@persim/shared';
 import {
   api,
@@ -32,9 +33,25 @@ interface SkillsLibraryPageProps {
 }
 
 export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard, onNotify, target }: SkillsLibraryPageProps) {
+  const [overrideProjects, setOverrideProjects] = useState<Record<string, string>>({});
+  const [overrideDrafts, setOverrideDrafts] = useState<Record<string, OverrideDraft>>({});
+  function updateOverrideDraft(ruleId: string, projectId: string, text: string | null, expected?: string) {
+    const key = JSON.stringify([ruleId, projectId]);
+    setOverrideDrafts(previous => {
+      if (expected !== undefined && previous[key]?.text !== expected) return previous;
+      if (text !== null) return { ...previous, [key]: { projectId, text } };
+      if (!(key in previous)) return previous;
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  }
   const { isMobile } = useViewport();
   const { config: canEditRules } = useConfigAccess();
   const writableProjects = projects.filter(project => project.status !== 'archived');
+  useUnsavedChangesGuard('skills-project-rule-overrides',
+    canEditRules && Object.values(overrideDrafts).some(draft => writableProjects.some(p => p.id === draft.projectId)),
+    '项目规则覆盖');
   const canWriteRule = (rule: KnowledgeRuleItem) => canEditRules && (rule.projectId
     ? writableProjects.some(p => p.id === rule.projectId) : !projectOnly);
   // v2.14.1: a search hit / deep link can ask for a specific prompt (consumed once).
@@ -986,7 +1003,10 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
                           {previewText}
                         </p>
                         {expanded && rule.builtin && projects.length > 0 && <div onClick={e => e.stopPropagation()}>
-                          <RuleProjectOverrideEditor rule={rule} canEdit={canEditRules} projects={projects} ruleNames={ruleNames} />
+                          <RuleProjectOverrideEditor rule={rule} canEdit={canEditRules} projects={projects} ruleNames={ruleNames}
+                            projectId={overrideProjects[rule.id] ?? ''}
+                            onProjectChange={id => setOverrideProjects(prev => ({...prev, [rule.id]:id}))}
+                            drafts={overrideDrafts} onDraftChange={updateOverrideDraft} />
                         </div>}
                       </div>
 

@@ -5,6 +5,8 @@ import { RuleAnalysisPanel } from './RuleAnalysisPanel';
 import { Button } from '../../components/ui/Button';
 
 type ProjectChoice = { id: string; name: string; status?: string };
+export type OverrideDraft = { projectId: string; text: string };
+type DraftChange = (ruleId: string, projectId: string, text: string | null, expected?: string) => void;
 const field = 'rounded-lg border border-line bg-white px-2 py-1.5 text-xs';
 
 export function RuleSceneSelect({ value, onChange, defaultLabel = '全部任务' }: {
@@ -33,13 +35,15 @@ export function RuleProjectSelect({ projects, value, onChange, placeholder }: {
 // Read that project/rule only after its previous editor has finished writing.
 const pendingOverrideWrites = new Map<string, Promise<void>>();
 
-function OverrideFields({ projectId, rule, ruleNames, saving, setSaving, canWrite }: {
-  projectId: string; rule: KnowledgeRuleItem; ruleNames: Map<string, string>; saving: boolean; setSaving: (value: boolean) => void; canWrite: boolean;
+function OverrideFields({ projectId, rule, ruleNames, saving, setSaving, canWrite, draft, onDraftChange }: {
+  projectId: string; rule: KnowledgeRuleItem; ruleNames: Map<string, string>; saving: boolean; setSaving: (value: boolean) => void; canWrite: boolean; draft?: OverrideDraft; onDraftChange: DraftChange;
 }) {
   const inherited = { ruleId: rule.id, enabled: true, content: null };
   const [active, setActive] = useState<ProjectRuleOverride | null>(null);
   const [review, setReview] = useState<RuleReviewDraft | null>(null);
-  const [content, setContent] = useState('');
+  const serverText = review?.content ?? active?.content ?? '';
+  const content = draft?.text ?? serverText;
+  const editContent = (text: string) => onDraftChange(rule.id, projectId, text === serverText ? null : text);
   const writing = useRef(false);
   const writeKey = JSON.stringify([projectId, rule.id]);
   const releaseWrite = useRef<(() => void) | undefined>(undefined);
@@ -65,7 +69,6 @@ function OverrideFields({ projectId, rule, ruleNames, saving, setSaving, canWrit
       const draft = result.reviews.find(o => o.ruleId === rule.id) ?? null;
       setActive(override);
       setReview(draft);
-      setContent(draft?.content ?? override.content ?? '');
     }).catch(error => { if (current) { setMessage(String(error)); setReadFailed(true); } });
     return () => { current = false; };
   }, [projectId, rule.id, reload]);
@@ -78,11 +81,10 @@ function OverrideFields({ projectId, rule, ruleNames, saving, setSaving, canWrit
       const result = await api.saveProjectRuleOverride(projectId, value);
       if (result.review) {
         setReview(result.review);
-        setContent(result.review.content);
+        if (value.content !== null && draft) onDraftChange(rule.id, projectId, null, draft.text);
         setMessage('项目草稿已保存');
       } else {
         setActive(value);
-        setContent(value.content ?? '');
         setReview(null);
         setMessage(value.enabled ? '已恢复继承' : '此项目已停用');
       }
@@ -96,16 +98,21 @@ function OverrideFields({ projectId, rule, ruleNames, saving, setSaving, canWrit
       {canWrite && <>
       <label className="block">项目专用草稿
         <textarea className={field + ' block w-full'} value={content} placeholder={rule.content}
-          disabled={saving} onChange={e => setContent(e.target.value)} />
+          disabled={saving} onChange={e => editContent(e.target.value)} />
       </label>
+      {draft && review && <details><summary>已保存的项目草稿</summary><p className="whitespace-pre-wrap">{review.content}</p></details>}
+      {draft && <div className="flex flex-wrap items-center gap-2">
+        <span>当前为本页未保存的修改</span>
+        <Button size="xs" disabled={saving} onClick={() => onDraftChange(rule.id, projectId, null)}>撤销本地修改</Button>
+      </div>}
       <div className="flex flex-wrap gap-2">
-        <Button size="xs" disabled={saving || !content.trim() || content.trim() === review?.content}
+        <Button size="xs" disabled={saving || !content.trim() || !draft}
           onClick={() => void save({ ruleId: rule.id, enabled: true, content: content.trim() })}>保存项目草稿</Button>
         {rule.enabled && active.enabled && <Button size="xs" disabled={saving} onClick={() => void save({ ruleId: rule.id, enabled: false, content: null })}>在此项目停用</Button>}
         <Button size="xs" disabled={saving || (active.enabled && !active.content && !review)} onClick={() => void save(inherited)}>恢复继承</Button>
       </div>
-      {review && <RuleAnalysisPanel review={review} busy={saving} onBusy={changeBusy} dirty={content.trim() !== review.content}
-        confirmationLabel={rule.enabled ? '确认原文生效' : '确认项目设置'} ruleNames={ruleNames} overrideProject={projectId} onSuggestion={setContent} onReview={setReview}
+      {review && <RuleAnalysisPanel review={review} busy={saving} onBusy={changeBusy} dirty={Boolean(draft)}
+        confirmationLabel={rule.enabled ? '确认原文生效' : '确认项目设置'} ruleNames={ruleNames} overrideProject={projectId} onSuggestion={editContent} onReview={setReview}
         onConfirm={async () => {
           let result;
           try { result = await api.projectRuleOverrides(projectId); }
@@ -119,7 +126,6 @@ function OverrideFields({ projectId, rule, ruleNames, saving, setSaving, canWrit
           const current = result.overrides.find(o => o.ruleId === rule.id) ?? inherited;
           setActive(current);
           setReview(null);
-          setContent(current.content ?? '');
           setMessage(!rule.enabled ? '项目设置已确认，全局规则仍处于停用状态' : current.content ? '项目正文已确认生效' : '已恢复继承');
         }} />}
       </>}
@@ -129,13 +135,14 @@ function OverrideFields({ projectId, rule, ruleNames, saving, setSaving, canWrit
   </div>;
 }
 
-export function RuleProjectOverrideEditor({ rule, projects, ruleNames, canEdit }: {
+export function RuleProjectOverrideEditor({ rule, projects, ruleNames, canEdit, projectId, onProjectChange, drafts, onDraftChange }: {
   rule: KnowledgeRuleItem; projects: ProjectChoice[]; ruleNames: Map<string, string>; canEdit: boolean;
+  projectId: string; onProjectChange: (projectId:string) => void; drafts: Record<string, OverrideDraft>; onDraftChange: DraftChange;
 }) {
-  const [projectId, setProjectId] = useState('');
   const [saving, setSaving] = useState(false);
+  const available = projects.find(p => p.id === projectId);
   return <div className="mt-2 space-y-2">
-    <fieldset disabled={saving}><RuleProjectSelect projects={projects} value={projectId} onChange={setProjectId} placeholder="选择项目以调整此规则" /></fieldset>
-    {projectId && <OverrideFields key={projectId} canWrite={canEdit && projects.some(p => p.id === projectId && p.status !== 'archived')} saving={saving} setSaving={setSaving} projectId={projectId} rule={rule} ruleNames={ruleNames} />}
+    <fieldset disabled={saving}><RuleProjectSelect projects={projects} value={available ? projectId : ''} onChange={onProjectChange} placeholder="选择项目以调整此规则" /></fieldset>
+    {available && <OverrideFields key={projectId} canWrite={canEdit && available.status !== 'archived'} draft={drafts[JSON.stringify([rule.id, projectId])]} onDraftChange={onDraftChange} saving={saving} setSaving={setSaving} projectId={projectId} rule={rule} ruleNames={ruleNames} />}
   </div>;
 }
