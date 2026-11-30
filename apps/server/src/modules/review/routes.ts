@@ -384,6 +384,9 @@ export async function registerReviewRoutes(
         app.db
           .prepare('UPDATE requirement_flows SET review_status = ?, updated_at = ? WHERE id = ? AND project_id = ?')
           .run(status, ts, targetId, projectId);
+        app.db
+          .prepare('UPDATE projects SET review_rev = review_rev + 1, updated_at = ? WHERE id = ?')
+          .run(ts, projectId);
         logAudit(app.db, {
           projectId,
           actor: actorInfo.actor,

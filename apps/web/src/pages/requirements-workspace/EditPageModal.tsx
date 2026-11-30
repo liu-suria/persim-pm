@@ -380,10 +380,13 @@ export function EditPageModal({
               value={specMd}
               onChange={e => setSpecMd(e.target.value)}
               placeholder={
-                '## 校验与文案\n- 未选上门时间：「请选择预约服务时间」\n\n## 交互逻辑与规则\n- 点击提交订单前校验地址与服务时段'
+                '## 校验与文案\n- **未选上门时间**：请选择预约服务时间\n\n## 交互逻辑与页面说明\n- 点击提交订单前校验地址与服务时段'
               }
               className="w-full rounded-xl border border-stone-200 px-3 py-2 text-xs font-mono text-stone-800 focus:border-brand focus:outline-none"
             />
+            <p className="mt-1 text-[10.5px] text-stone-400">
+              提示：如需可视化逐条维护「改版要点」「校验提示文案」与「关联通知」，可直接使用页面卡片或流程画板节点上的「规格文案」抽屉。
+            </p>
           </div>
         </div>
 

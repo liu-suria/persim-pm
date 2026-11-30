@@ -1,5 +1,6 @@
 import { snapshotRows } from '../review/snapshot-rows.js';
 import { activeReviewSnapshot, snapshotDocument, snapshotFile } from '../review/snapshot-content.js';
+import { readReviewStoryboard } from '../review/storyboard.js';
 import type { ReleaseMilestone } from '../review/confirmed-release.js';
 import { runTransaction } from '../../db/connection.js';
 import { pageInScope, specInScope } from './content-scope.js';
@@ -612,6 +613,11 @@ export function buildConfirmedDevHandoff(db: DatabaseSync, projectId: string, to
         ({path, base64:snapshotFile(db, snapshot.id, 'assets/' + path)!.toString('base64')}))} : {}),
       standalonePages: [...confirmedPagesByReq].filter(([id]) => !reqRows.some(r => r.id === id)).flatMap(([,pages]) => pages)} : {}),
     confirmedRequirements,
+    requirementFlows: (() => {
+      const reqIdSet = new Set(confirmedRequirements.map(r => r.id));
+      const board = readReviewStoryboard(db, projectId, snapshot, allowed ?? null);
+      return board.requirementFlows.filter(f => !requirementFilter.trim() || reqIdSet.has(f.requirementId));
+    })(),
     publishedContracts: token?.canViewContracts === false ? [] : contractRows
       .filter(c => !allowed || !c.requirement_id || allowed.has(c.requirement_id)).map(mapContractRow),
     openIssues: token?.canViewDevIssues === false ? [] : issueRows

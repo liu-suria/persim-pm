@@ -328,6 +328,9 @@ export function PrototypeTab({ ws }: { ws: RequirementsWorkspace }) {
                     >
                       <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
                       <span>规格文案</span>
+                      {(Boolean(p.specMd?.trim()) || (p.changeItems?.length ?? 0) > 0) && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" title="已填写规格说明或改版要点" />
+                      )}
                     </Button>
 
                     <Button
