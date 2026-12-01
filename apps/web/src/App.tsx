@@ -43,9 +43,23 @@ export function App() {
       const { mode, projectId, guest } = parseSiteContextParams(window.location);
       const isInternalPreview = isInternalPreviewPath();
       if (mode === 'formal-review' || isInternalPreview) {
-        // Warm ReviewSiteApp + PrototypeStage chunks and review-data in parallel with site-context.
+        // Warm ReviewSiteApp + review-data in parallel with site-context.
+        // On deep links (?page=/flow=/guest), warm PrototypeStage right away; on Home landing,
+        // warm ProjectHomeView first and defer PrototypeStage to idle time so Home paints sooner.
         void import('./review-site/ReviewSiteApp');
-        void import('./review-site/PrototypeStage');
+        const sp = new URLSearchParams(window.location.search);
+        const wantsStageNow = Boolean(guest || sp.get('page') || sp.get('flow') || sp.get('view') === 'pages');
+        if (wantsStageNow) {
+          void import('./review-site/PrototypeStage');
+        } else {
+          void import('./review-site/ProjectHomeView');
+          const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+          if (typeof ric === 'function') {
+            ric(() => { void import('./review-site/PrototypeStage'); }, { timeout: 1500 });
+          } else {
+            window.setTimeout(() => { void import('./review-site/PrototypeStage'); }, 1200);
+          }
+        }
         if (projectId) prefetchReviewData(projectId, isInternalPreview);
       } else {
         void import('./WorkbenchApp');

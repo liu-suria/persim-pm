@@ -652,7 +652,11 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
       company: project.company,
       summary: project.summary,
       brandColor: project.brand_color,
-      logoUrl: project.logo_url,
+      // In lite=1 mode, skip large inline data-URI logos already delivered by /api/site-context.
+      logoUrl:
+        lite && typeof project.logo_url === 'string' && project.logo_url.startsWith('data:') && project.logo_url.length > 2048
+          ? null
+          : project.logo_url,
       publicDomain: project.public_domain,
       status: project.status,
       updatedAt: project.updated_at

@@ -4,7 +4,6 @@ import { ReadError } from '../components/ui/ReadError';
 import { reviewScrollbarCss } from '@persim/shared';
 import { lazy, Suspense, useCallback, useState, type CSSProperties } from 'react';
 import { AlertCircle, CheckCircle2, Lock, LogIn, RefreshCw } from 'lucide-react';
-import { ReviewLoginView } from './ReviewLoginView';
 import { WatermarkOverlay } from './WatermarkOverlay';
 import { ReviewStatusConfigProvider } from './statusConfig';
 import { ReviewMemberOverlays } from './app/ReviewMemberOverlays';
@@ -13,8 +12,9 @@ import { ReviewStageContent } from './app/ReviewStageContent';
 import { ReviewTopbar } from './app/ReviewTopbar';
 import { useReviewSiteModel, type ReviewSiteAppProps } from './app/useReviewSiteModel';
 
-// The standalone PRD reader tab (?prd=<id>) loads its own chunk.
+// The standalone PRD reader tab (?prd=<id>) and login screen load in their own chunks.
 const PrdReader = lazy(() => import('./PrdReader').then(m => ({ default: m.PrdReader })));
+const ReviewLoginView = lazy(() => import('./ReviewLoginView').then(m => ({ default: m.ReviewLoginView })));
 
 export type { SiteContextReview } from './types';
 
@@ -63,11 +63,13 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
   // Unauthenticated -> Member Login View; or Guest explicitly clicked "成员登录"
   if (!authenticated || (isGuest && guestMemberLoginOpen)) {
     return (
-      <ReviewLoginView
-        project={project}
-        onRefreshContext={isGuest ? handleMemberLoginFromGuest : onRefreshContext}
-        onContinuePreview={isGuest ? () => setGuestMemberLoginOpen(false) : undefined}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-stone-500">正在加载登录页...</div>}>
+        <ReviewLoginView
+          project={project}
+          onRefreshContext={isGuest ? handleMemberLoginFromGuest : onRefreshContext}
+          onContinuePreview={isGuest ? () => setGuestMemberLoginOpen(false) : undefined}
+        />
+      </Suspense>
     );
   }
 

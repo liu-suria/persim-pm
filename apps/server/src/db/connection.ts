@@ -18,6 +18,9 @@ export function openDatabase(dbPath: string): DatabaseSync {
     PRAGMA synchronous = NORMAL;
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;
+    PRAGMA temp_store = MEMORY;
+    PRAGMA cache_size = -16384;
+    PRAGMA mmap_size = 67108864;
   `);
   if (dbPath !== ':memory:') {
     try { reconcileRestoreResources(db,dbPath); } catch (err) { db.close(); throw err; }
