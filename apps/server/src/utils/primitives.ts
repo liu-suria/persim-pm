@@ -8,23 +8,34 @@ export { csvEscapeCell };
  * duplicated project lookup, JSON parsing, numeric clamping, and CSV escaping.
  */
 
-export interface ResolvedProjectRow {
+/** A `projects` row as stored. */
+export type ResolvedProjectRow = {
   id: string;
   slug: string;
   name: string;
-  status: string;
+  company: string;
+  summary: string;
+  brand_color: string;
+  logo_url: string | null;
+  public_domain: string | null;
   requirement_code_prefix: string;
+  status: string;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
   review_rev: number;
-}
+  time_zone: string;
+};
 
+/**
+ * The one way to turn a route or tool's project reference (ID or slug) into a project.
+ * Callers choose whether a project in the trash still counts; the architecture tests reject
+ * hand-written `id = ? OR slug = ?` lookups elsewhere.
+ */
 /** Resolves a non-deleted project by ID or slug. */
 export function resolveActiveProject(db: DatabaseSync, idOrSlug: string): ResolvedProjectRow | null {
   const row = db
-    .prepare(
-      `SELECT id, slug, name, status, review_rev, requirement_code_prefix
-       FROM projects
-       WHERE (id = ? OR slug = ?) AND deleted_at IS NULL`
-    )
+    .prepare('SELECT * FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
     .get(idOrSlug, idOrSlug) as ResolvedProjectRow | undefined;
   return row ?? null;
 }
@@ -32,11 +43,7 @@ export function resolveActiveProject(db: DatabaseSync, idOrSlug: string): Resolv
 /** Resolves any project (including soft-deleted) by ID or slug. */
 export function resolveAnyProject(db: DatabaseSync, idOrSlug: string): ResolvedProjectRow | null {
   const row = db
-    .prepare(
-      `SELECT id, slug, name, status, review_rev, requirement_code_prefix
-       FROM projects
-       WHERE id = ? OR slug = ?`
-    )
+    .prepare('SELECT * FROM projects WHERE id = ? OR slug = ?')
     .get(idOrSlug, idOrSlug) as ResolvedProjectRow | undefined;
   return row ?? null;
 }

@@ -16,6 +16,7 @@ import {
   SCOPED_LIST_ROUTES
 } from '../auth/project-scope.js';
 import { isGuardedPath, matchRoutePolicy, routedPath, type RoutePolicyMatch } from './route-policy.js';
+import { resolveAnyProject } from '../../utils/primitives.js';
 
 function readDevToken(request: FastifyRequest): string {
   const authHeader = String(request.headers.authorization ?? '').trim();
@@ -38,7 +39,7 @@ function resolvePolicyProjectId(db: DatabaseSync, hit: RoutePolicyMatch): string
   const row = (
     hit.policy.id === 'project-assets'
       ? db.prepare('SELECT id FROM projects WHERE slug = ?').get(hit.ref)
-      : db.prepare('SELECT id FROM projects WHERE id = ? OR slug = ?').get(hit.ref, hit.ref)
+      : resolveAnyProject(db, hit.ref)
   ) as { id: string } | undefined;
   return row?.id ?? null;
 }

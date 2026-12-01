@@ -9,6 +9,7 @@ import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js'
 import { isAnnotationWithinActorScope } from '../review/target-scope.js';
 import { pageInScope, workOrderInScope } from '../dev-collab/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
+import { resolveAnyProject } from '../../utils/primitives.js';
 
 /**
  * v2.7.14: one project-boundary check for every Product MCP tool call.
@@ -53,9 +54,7 @@ export function projectIdsReferencedByToolArgs(db: DatabaseSync, args: Record<st
 
   const projectRef = str(args.projectId);
   if (projectRef) {
-    const row = db.prepare('SELECT id FROM projects WHERE id = ? OR slug = ?').get(projectRef, projectRef) as
-      | { id: string }
-      | undefined;
+    const row = resolveAnyProject(db, projectRef);
     if (row) out.add(row.id);
   }
 

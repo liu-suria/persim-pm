@@ -18,6 +18,7 @@ import {
   type AnnotationCommentRow,
   type ConversionInput,
 } from './service.js';
+import { resolveAnyProject } from '../../utils/primitives.js';
 
 export async function registerAnnotationRoutes(app: FastifyInstance): Promise<void> {
   app.get<{
@@ -337,9 +338,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       status?: string;
     };
   }>('/api/projects/:id/annotations', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -417,9 +416,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       authorRole?: string;
     };
   }>('/api/projects/:id/annotations', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -520,9 +517,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       category?: string;
     };
   }>('/api/projects/:id/annotations/:annId', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -586,9 +581,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
   app.delete<{
     Params: { id: string; annId: string };
   }>('/api/projects/:id/annotations/:annId', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -620,9 +613,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
   app.get<{
     Params: { id: string; annId: string };
   }>('/api/projects/:id/annotations/:annId/comments', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -644,9 +635,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     Params: { id: string; annId: string };
     Body: { content?: string; authorName?: string; authorRole?: string };
   }>('/api/projects/:id/annotations/:annId/comments', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }

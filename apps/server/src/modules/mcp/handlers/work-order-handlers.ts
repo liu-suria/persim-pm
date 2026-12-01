@@ -27,6 +27,7 @@ import { acceptOrder, prepareAcceptance, submitOrder } from '../../work-orders/w
 import { readOrder } from '../../work-orders/order-access.js';
 import { createId, nowIso, sha256 } from '../../../utils/ids.js';
 import { transitionError } from '../../work-orders/status-machine.js';
+import { resolveAnyProject } from '../../../utils/primitives.js';
 
 export function handleRecordWorkOrderConversation(
   ctx: ProductToolContext,
@@ -414,11 +415,7 @@ export function handleListWorkOrders(
   if (!projectIdOrSlug) {
     return toolResult({ error: 'projectId is required' }, true);
   }
-  const project = db
-    .prepare('SELECT id, slug, name FROM projects WHERE id = ? OR slug = ?')
-    .get(projectIdOrSlug, projectIdOrSlug) as
-    | { id: string; slug: string; name: string }
-    | undefined;
+  const project = resolveAnyProject(db, projectIdOrSlug);
   if (!project) {
     return toolResult({ error: `Project not found: ${projectIdOrSlug}` }, true);
   }
@@ -445,7 +442,7 @@ export function handleListWorkOrders(
   }
 
   return toolResult({
-    project,
+    project: { id: project.id, slug: project.slug, name: project.name },
     workOrders: visible.map(row => mapOrderForReader(row, ctx.auth))
   });
 }

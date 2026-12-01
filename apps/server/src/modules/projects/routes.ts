@@ -17,6 +17,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { isWorkbenchHost, normalizeHostname } from '../isolation/host-guard.js';
+import { resolveAnyProject } from '../../utils/primitives.js';
 
 /** Another live project already serving this review domain (compared after host normalisation). */
 function reviewDomainOwner(db: FastifyInstance['db'], domain: string, exceptProjectId: string | null) {
@@ -459,11 +460,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     Params: { id: string };
     Querystring: { purge?: string; permanent?: string; deletedAt?: string };
   }>('/api/projects/:id', async (request, reply) => {
-    const existing = app.db
-      .prepare('SELECT id, slug, name FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as
-      | { id: string; slug: string; name: string }
-      | undefined;
+    const existing = resolveAnyProject(app.db, request.params.id);
     if (!existing) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -501,11 +498,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   });
 
   app.post<{ Params: { id: string } }>('/api/projects/:id/restore', async (request, reply) => {
-    const existing = app.db
-      .prepare('SELECT id, slug, name, public_domain, deleted_at FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as
-      | { id: string; slug: string; name: string; public_domain: string | null; deleted_at: string | null }
-      | undefined;
+    const existing = resolveAnyProject(app.db, request.params.id);
     if (!existing) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -535,11 +528,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   });
 
   app.delete<{ Params: { id: string }; Querystring: { deletedAt?: string } }>('/api/projects/:id/purge', async (request, reply) => {
-    const existing = app.db
-      .prepare('SELECT id, slug, name FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as
-      | { id: string; slug: string; name: string }
-      | undefined;
+    const existing = resolveAnyProject(app.db, request.params.id);
     if (!existing) {
       return reply.code(404).send({ error: 'Project not found' });
     }

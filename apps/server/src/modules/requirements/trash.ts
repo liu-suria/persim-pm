@@ -17,6 +17,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { resolveReviewActor } from '../review/auth.js';
 import { workbenchActor } from '../../utils/actor.js';
+import { resolveAnyProject } from '../../utils/primitives.js';
 
 /**
  * v2.7.14 (P1-7): requirement / page trash.
@@ -215,9 +216,7 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
 
   // ── Trash list ──────────────────────────────────────────────────────────────
   app.get<{ Params: { id: string } }>('/api/projects/:id/trash', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: 'Project not found' });
     const requirements = app.db
       .prepare(

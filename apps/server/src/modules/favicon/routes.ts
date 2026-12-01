@@ -85,11 +85,7 @@ export async function registerFaviconRoutes(app: FastifyInstance): Promise<void>
     let monogram: string | undefined;
 
     if (projectId) {
-      const project = app.db
-        .prepare('SELECT name, brand_color, logo_url FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-        .get(projectId, projectId) as
-        | { name: string; brand_color: string; logo_url: string | null }
-        | undefined;
+      const project = resolveActiveProject(app.db, projectId);
       if (project && mode === 'formal-review') {
         if (project.logo_url && sendLogoUrlIfValid(project.logo_url, reply)) {
           return reply;

@@ -5,6 +5,7 @@ import { syncPageLinksForPage } from '../../page-graph/flow-links.js';
 import type { FlowActionType, FlowExternalEntryType, FlowSourceType, PageFlowRule } from '@persim/shared';
 import { createId, sha256 } from '../../../utils/ids.js';
 import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
+import { resolveActiveProject } from '../../../utils/primitives.js';
 
 const VALID_EXTERNAL_TYPES: FlowExternalEntryType[] = [
   'qrcode',
@@ -92,9 +93,7 @@ export function handleListPageFlowRules(
 
   let projectId = '';
   if (rawProjectId) {
-    const proj = db
-      .prepare('SELECT id FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-      .get(rawProjectId, rawProjectId) as { id: string } | undefined;
+    const proj = resolveActiveProject(db, rawProjectId);
     if (!proj) {
       return toolResult({ error: `Project not found: ${rawProjectId}` }, true);
     }
@@ -218,9 +217,7 @@ export function handleUpsertPageFlowRules(
 
   const rawProjectId = typeof args.projectId === 'string' ? args.projectId.trim() : '';
   if (rawProjectId) {
-    const proj = db
-      .prepare('SELECT id FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-      .get(rawProjectId, rawProjectId) as { id: string } | undefined;
+    const proj = resolveActiveProject(db, rawProjectId);
     if (!proj) {
       return toolResult({ error: `Project not found: ${rawProjectId}` }, true);
     }

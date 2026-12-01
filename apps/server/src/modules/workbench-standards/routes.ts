@@ -5,6 +5,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 
 import { DEFAULT_WORKBENCH_STANDARDS, VALID_STANDARD_DIMENSIONS, ensureWorkbenchStandardsTable, listWorkbenchStandards, type WorkbenchStandardItem, type WorkbenchStandardDimension, type WorkbenchStandardRow } from './standards.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 
 export async function registerWorkbenchStandardsRoutes(app: FastifyInstance): Promise<void> {
   ensureWorkbenchStandardsTable(app.db);
@@ -66,11 +67,7 @@ export async function registerWorkbenchStandardsRoutes(app: FastifyInstance): Pr
   app.get<{ Params: { id: string } }>(
     '/api/projects/:id/effective-standards',
     async (request, reply) => {
-      const project = app.db
-        .prepare('SELECT id, slug, name FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-        .get(request.params.id, request.params.id) as
-        | { id: string; slug: string; name: string }
-        | undefined;
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
 
       const standards = listWorkbenchStandards(app.db);
@@ -85,7 +82,7 @@ export async function registerWorkbenchStandardsRoutes(app: FastifyInstance): Pr
       const counts = new Map(specCounts.map(row => [String(row.dimension), Number(row.cnt)]));
 
       return {
-        project,
+        project: { id: project.id, slug: project.slug, name: project.name },
         standards: standards.map(s => ({
           ...s,
           projectOverrideCount: counts.get(s.dimension) ?? 0,

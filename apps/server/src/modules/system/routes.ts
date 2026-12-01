@@ -42,6 +42,7 @@ import {
 } from '../project-config/permissions.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/guest-session.js';
 import { workbenchActor } from '../../utils/actor.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 
 interface SiteContextProjectRow {
   id: string;
@@ -727,12 +728,7 @@ export async function registerSystemRoutes(
         .get(hostMatched.id) as unknown as SiteContextProjectRow | undefined;
     } else if (request.query.mode === 'formal-review' && requestedProject) {
       const pid = requestedProject;
-      matchedProject = app.db
-        .prepare(
-          `SELECT id, slug, name, company, summary, brand_color, logo_url, public_domain
-           FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL`
-        )
-        .get(pid, pid) as unknown as SiteContextProjectRow | undefined;
+      matchedProject = resolveActiveProject(app.db, pid) ?? undefined;
     }
 
     if (!matchedProject && requestedProject && request.query.mode === 'formal-review') return reply.code(404).send({ error: '项目不存在' });

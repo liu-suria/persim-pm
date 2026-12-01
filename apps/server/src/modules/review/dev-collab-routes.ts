@@ -21,6 +21,7 @@ import {
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from './auth.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';
+import { resolveAnyProject } from '../../utils/primitives.js';
 
 export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   function tokenOwner(actor: ReturnType<typeof resolveReviewActor>): string {
@@ -55,9 +56,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     Params: { id: string };
     Querystring: { requirementId?: string; status?: string };
   }>('/api/projects/:id/review-dev-issues', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -101,9 +100,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       toTrack?: string;
     };
   }>('/api/projects/:id/review-dev-issues', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -189,9 +186,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       reply?: string;
     };
   }>('/api/projects/:id/review-dev-issues/:issueId', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -275,9 +270,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     Params: { id: string; contractId: string };
     Body: { role?: string; note?: string; specHash?: string; expectedVersion?: string };
   }>('/api/projects/:id/review-contracts/:contractId/ack', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -348,11 +341,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     Params: { id: string };
     Querystring: { requirementId?: string };
   }>('/api/projects/:id/review-dev-prompt', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id, name, public_domain FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as
-      | { id: string; name: string; public_domain: string | null }
-      | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -413,11 +402,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       track?: 'frontend' | 'backend' | 'fullstack';
     };
   }>('/api/projects/:id/review-dev-prompt', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id, slug, name, public_domain FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as
-      | { id: string; slug: string; name: string; public_domain: string | null }
-      | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -595,9 +580,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     Params: { id: string };
     Body: { requirementId?: string; reason?: string };
   }>('/api/projects/:id/review-dev-token/revoke', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -640,11 +623,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   app.get<{ Params: { id: string } }>(
     '/api/projects/:id/review-agent-guide',
     async (request, reply) => {
-      const project = app.db
-        .prepare('SELECT id, slug, name, public_domain FROM projects WHERE id = ? OR slug = ?')
-        .get(request.params.id, request.params.id) as
-        | { id: string; slug: string; name: string; public_domain: string | null }
-        | undefined;
+      const project = resolveAnyProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: 'Project not found' });
       }
@@ -700,11 +679,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   app.post<{ Params: { id: string } }>(
     '/api/projects/:id/review-agent-token/rotate',
     async (request, reply) => {
-      const project = app.db
-        .prepare('SELECT id, slug, name, public_domain FROM projects WHERE id = ? OR slug = ?')
-        .get(request.params.id, request.params.id) as
-        | { id: string; slug: string; name: string; public_domain: string | null }
-        | undefined;
+      const project = resolveAnyProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: 'Project not found' });
       }

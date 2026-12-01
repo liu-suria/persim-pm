@@ -6,6 +6,7 @@ import { activeReviewSnapshot, type Snapshot } from './snapshot-content.js';
 import { resolveReviewActor, resolveReviewPublicOrigin } from './auth.js';
 import { buildProtoSyncScript } from './proto-sync-script.js';
 import { buildSpecPackHtml } from './spec-pack.js';
+import { resolveAnyProject } from '../../utils/primitives.js';
 
 export function registerReviewExportRoutes(app: FastifyInstance, requireAuth: boolean): void {
   // 7. Self-contained Print-Ready Spec Pack HTML Export (supports optional ?requirementId= scope)
@@ -13,9 +14,7 @@ export function registerReviewExportRoutes(app: FastifyInstance, requireAuth: bo
     Params: { id: string };
     Querystring: { download?: string; requirementId?: string; expectedSnapshot?: string; archivedSnapshot?: string };
   }>('/api/projects/:id/export/spec-pack', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT * FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as Record<string, unknown> | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -77,11 +76,7 @@ export function registerReviewExportRoutes(app: FastifyInstance, requireAuth: bo
 
   // 7b. Downloadable zero-dependency local Spec & Prototype Sync CLI (proto-sync.mjs)
   app.get<{ Params: { id: string } }>('/api/projects/:id/proto-sync.mjs', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id, slug, name, public_domain FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as
-      | { id: string; slug: string; name: string; public_domain: string | null }
-      | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }

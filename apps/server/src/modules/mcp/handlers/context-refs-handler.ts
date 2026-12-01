@@ -10,6 +10,7 @@ import { projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/age
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import { getEndpointConsistencySummary } from '../../endpoints/consistency.js';
 import { safeParseJson, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
+import { resolveActiveProject } from '../../../utils/primitives.js';
 
 interface TargetPageRow {
   id: string;
@@ -304,11 +305,7 @@ export function handleGetProjectSpecs(
   if (!projectIdOrSlug) {
     return toolResult({ error: 'projectId is required' }, true);
   }
-  const project = db
-    .prepare('SELECT id, slug, name, company, summary FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-    .get(projectIdOrSlug, projectIdOrSlug) as
-    | { id: string; slug: string; name: string; company: string; summary: string }
-    | undefined;
+  const project = resolveActiveProject(db, projectIdOrSlug);
   if (!project) {
     return toolResult({ error: `Project not found: ${projectIdOrSlug}` }, true);
   }
@@ -388,7 +385,7 @@ export function handleGetProjectSpecs(
     (u) => !requestedEndpointId || u.endpointId === resolvedEndpointId
   );
   return toolResult({
-    project,
+    project: { id: project.id, slug: project.slug, name: project.name, company: project.company, summary: project.summary },
     uiKitGuide: SHARED_UI_KIT_GUIDE,
     // v2.15: endpoints with a published UI library build from it (get_ui_library); others use uiKitGuide.
     ...(uiLibraries.length ? { uiLibraryRules: UI_LIBRARY_AGENT_RULES, uiLibraries } : {}),

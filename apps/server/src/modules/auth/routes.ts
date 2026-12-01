@@ -23,6 +23,7 @@ import { createCredentialThrottle } from '../../utils/login-guard.js';
 import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/guest-session.js';
 import { envSetting } from '../../config/env.js';
+import { resolveAnyProject } from '../../utils/primitives.js';
 
 export function registerSessionLifecycle(app: FastifyInstance): void {
   initReviewCredentials(app.db);
@@ -366,7 +367,7 @@ export async function registerAccountRoutes(
   });
 
   app.post<{ Params: { id: string } }>('/api/projects/:id/review-logout', async (request, reply) => {
-    const project = app.db.prepare('SELECT id FROM projects WHERE id=? OR slug=?').get(request.params.id, request.params.id);
+    const project = resolveAnyProject(app.db, request.params.id);
     if (project) {
       for (const [name, verify] of [[MEMBER_COOKIE_NAME, verifyMemberCookie], [GUEST_COOKIE_NAME, verifyGuestCookie]] as const) {
         const raw = request.cookies[name];

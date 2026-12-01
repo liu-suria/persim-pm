@@ -19,6 +19,7 @@ import {
 } from '../../ui-library/service.js';
 import { SHARED_UI_KIT_GUIDE } from '../../templates/design-system.js';
 import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
+import { resolveActiveProject } from '../../../utils/primitives.js';
 
 const MAX_PACKAGE_BYTES = 8 * 1024 * 1024;
 
@@ -33,9 +34,7 @@ export function resolveProjectEndpointForMcp(
   const projectRef = String(args.projectId ?? '').trim();
   const endpointRef = String(args.endpoint ?? args.endpointId ?? '').trim();
   if (!projectRef || !endpointRef) return toolResult({ error: 'projectId and endpoint (id or code) are required' }, true);
-  const project = ctx.db
-    .prepare('SELECT id FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-    .get(projectRef, projectRef) as { id: string } | undefined;
+  const project = resolveActiveProject(ctx.db, projectRef);
   if (!project) return toolResult({ error: `Project not found: ${projectRef}` }, true);
   const ep = resolveProjectEndpoint(ctx.db, project.id, endpointRef);
   if (!ep) return toolResult({ error: '当前项目中找不到指定的业务端' }, true);

@@ -48,11 +48,10 @@ import {
   sanitizeProjectRiskFlags
 } from './risk-flags.js';
 import { projectScopeSql } from '../auth/project-scope.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 
 function resolveProjectId(app: FastifyInstance, idOrSlug: string): string | null {
-  const row = app.db
-    .prepare('SELECT id FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL')
-    .get(idOrSlug, idOrSlug) as { id: string } | undefined;
+  const row = resolveActiveProject(app.db, idOrSlug);
   return row?.id ?? null;
 }
 

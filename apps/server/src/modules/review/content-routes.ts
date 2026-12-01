@@ -12,6 +12,7 @@ import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-con
 import { previewBootstrap, sendPrototypeHtml } from '../isolation/prototype-runtime.js';
 import { endpointRenderCss, endpointRuntimeJs, fillPageIdentity, frozenPageIdentity, withLibraryRuntime } from '../ui-library/render.js';
 import { buildRenderedPageHtml, PAGE_ASSET_MIME } from './helpers.js';
+import { resolveAnyProject } from '../../utils/primitives.js';
 
 export function registerReviewContentRoutes(
   app: FastifyInstance,
@@ -23,9 +24,7 @@ export function registerReviewContentRoutes(
   app.get<{ Params: { id: string; pageId: string }; Querystring: { source?: string } }>(
     '/api/projects/:id/review-pages/:pageId/content',
     async (request, reply) => {
-      const project = app.db
-        .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-        .get(request.params.id, request.params.id) as { id: string } | undefined;
+      const project = resolveAnyProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
 
       let snapshot = activeReviewSnapshot(app.db, project.id);
@@ -108,9 +107,7 @@ export function registerReviewContentRoutes(
     Params: { id: string; pageId: string };
     Querystring: { entry?: string; source?: string; viewport?: string; bootstrap?: string };
   }>('/api/projects/:id/review-pages/:pageId/render', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id, slug FROM projects WHERE id = ? OR slug = ?')
-      .get(request.params.id, request.params.id) as { id: string; slug: string } | undefined;
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) return reply.code(404).type('text/plain').send('Project not found');
 
     let snapshot = activeReviewSnapshot(app.db, project.id);
@@ -290,9 +287,7 @@ export function registerReviewContentRoutes(
       if (!rel || rel === 'content' || rel === 'render' || rel.includes('..')) {
         return reply.code(404).send({ error: 'Not found' });
       }
-      const project = app.db
-        .prepare('SELECT id, slug FROM projects WHERE id = ? OR slug = ?')
-        .get(request.params.id, request.params.id) as { id: string; slug: string } | undefined;
+      const project = resolveAnyProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
 
       const snap = activeReviewSnapshot(app.db, project.id);
@@ -366,9 +361,7 @@ export function registerReviewContentRoutes(
   app.get<{ Params: { id: string; reqId: string }; Querystring: { source?: string } }>(
     '/api/projects/:id/review-requirements/:reqId/content',
     async (request, reply) => {
-      const project = app.db
-        .prepare('SELECT id FROM projects WHERE id = ? OR slug = ?')
-        .get(request.params.id, request.params.id) as { id: string } | undefined;
+      const project = resolveAnyProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
 
       let snapshot = activeReviewSnapshot(app.db, project.id);

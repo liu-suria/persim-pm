@@ -6,6 +6,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
 import { parseJsonArray as safeParseArray } from '../../utils/json.js';
 import { activeReviewSnapshot } from '../review/snapshot-content.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 
 export type ManualAudience = 'end_user' | 'ops' | 'internal';
 export type ManualVisibilityScope = 'project_all' | 'version_scoped' | 'internal_only';
@@ -214,9 +215,7 @@ function buildDeterministicManualChunks(
 
 export async function registerManualRoutes(app: FastifyInstance): Promise<void> {
   const resolveProject = (idOrSlug: string) =>
-    app.db.prepare('SELECT id, name FROM projects WHERE (id = ? OR slug = ?) AND deleted_at IS NULL').get(idOrSlug, idOrSlug) as
-      | { id: string; name: string }
-      | undefined;
+    resolveActiveProject(app.db, idOrSlug);
 
   app.get<{ Params: { id: string }; Querystring: { versionId?: string } }>(
     '/api/projects/:id/manuals',

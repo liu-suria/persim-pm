@@ -125,6 +125,18 @@ test('architecture ratchet: server configuration is read through config/env.ts',
   assert.deepEqual(violations, [], `Read settings with envSetting() from config/env.ts:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: project references resolve through utils/primitives', () => {
+  // Sixty routes and tools each wrote their own `id = ? OR slug = ?` query with their own column
+  // list and trash filter. resolveActiveProject / resolveAnyProject are the two allowed meanings.
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (rel === 'apps/server/src/utils/primitives.ts') continue;
+    if (/FROM\s+projects\b[^;`'"]*\bid\s*=\s*\?\s+OR\s+slug\s*=\s*\?/i.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Use resolveActiveProject or resolveAnyProject:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: browser JSON requests go through lib/api/client requestJson', () => {
   // Hand-rolled fetch + res.json() + error extraction lost the server's request ID on 5xx and the
   // status needed for auth decisions. Only responses with their own semantics may call fetch.
