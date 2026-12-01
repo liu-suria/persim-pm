@@ -2,7 +2,7 @@ import { reviewStatusMenuOpener } from './status-menu-event';
 import { smoothScroll } from '../motion';
 import { Collapse } from '../components/ui/motion';
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { ChevronRight, ChevronsDownUp, FileCode2, Folder, FolderOpen, GitBranch, Layers, Search, X } from 'lucide-react';
+import { ChevronRight, ChevronsDownUp, FileCode2, Folder, FolderOpen, GitBranch, Layers, Monitor, Search, Smartphone, X } from 'lucide-react';
 import { compareRequirementListOrder } from '@persim/shared';
 import { ReviewStatusBadge } from './badges';
 import { normalizeReviewStatus, useReviewStatusConfig } from './statusConfig';
@@ -430,13 +430,17 @@ export function ReviewSidebar({
     epGroups: Array<{ label: string; pages: ReviewPage[] }>,
     reqRefs: Array<{ ref: ReviewRequirementPageRef; page: ReviewPage }>
   ) => (
-    <div className="space-y-2 bg-[#121921] p-1.5">
-      {epGroups.map(eg => {
+    <div className="bg-[#131b23] py-1.5">
+      {epGroups.map((eg, egIdx) => {
         const epId = eg.pages[0]?.endpointId ?? null;
         const epMeta = epId ? endpoints.find(e => e.id === epId) : undefined;
-        const epDotColor =
-          epMeta?.brandColor?.trim() ||
-          (epMeta?.kind === 'desktop' ? '#38bdf8' : '#f59e0b');
+        const isDesktopEp = epMeta?.kind === 'desktop';
+        const EpIcon = isDesktopEp ? Monitor : Smartphone;
+        const epIconCls = isDesktopEp
+          ? 'text-sky-400'
+          : epMeta?.kind === 'miniprogram'
+            ? 'text-emerald-400'
+            : 'text-amber-400';
         const epFlows = requirementFlows.filter(
           f => f.requirementId === r.id && (epId ? f.endpointId === epId : !f.endpointId)
         );
@@ -452,21 +456,18 @@ export function ReviewSidebar({
         return (
           <div
             key={eg.label}
-            className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#161f29]"
+            className={egIdx > 0 ? 'mt-2 border-t border-white/[0.08] pt-2' : ''}
           >
-            <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[#1e2a37] px-2.5 py-1.5">
-              <span className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-semibold text-[#dde8f2]">
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full ring-2 ring-white/15"
-                  style={{ backgroundColor: epDotColor }}
-                />
+            <div className="flex items-center justify-between gap-2 px-3 pb-1 pt-0.5">
+              <span className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-semibold tracking-wide text-[#cbd8e6]">
+                <EpIcon className={`h-3.5 w-3.5 shrink-0 ${epIconCls}`} />
                 <span className="truncate">{eg.label}</span>
               </span>
-              <span className="shrink-0 rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-[9.5px] font-medium text-[#a9bccd]">
+              <span className="shrink-0 font-mono text-[10px] text-[#6d8398]">
                 {epFlows.length > 0 ? `${epFlows.length} 流程 · ${eg.pages.length} 页` : `${eg.pages.length} 页`}
               </span>
             </div>
-            <div className="py-1 pl-1.5 pr-1">
+            <div className="ml-3 border-l border-white/[0.08] pl-1 pr-1.5">
               {epFlows.map((fl, fIdx) => {
                 const firstPageId = fl.nodes[0]?.pageId;
                 const totalScreens = fl.nodes.reduce((acc, n) => acc + 1 + n.branches.length, 0);
@@ -720,12 +721,10 @@ export function ReviewSidebar({
 
     if (!collapsible) {
       const flatFrameCls = active
-        ? 'my-1.5 rounded-lg border border-[#f5aa5c]/70 bg-[#121921] shadow-[0_0_0_1px_rgba(245,170,92,0.16),0_4px_12px_rgba(0,0,0,0.3)]'
+        ? 'border-b border-white/[0.07] bg-[#1c2734] last:border-b-0'
         : containsSelection
-          ? 'my-1.5 rounded-lg border border-[#f5aa5c]/45 bg-[#121921] shadow-[0_2px_8px_rgba(0,0,0,0.25)]'
-          : !folded && hasBody
-            ? 'my-1.5 rounded-lg border border-white/[0.14] bg-[#121921]'
-            : 'my-1.5 rounded-lg border border-white/[0.08] bg-[#1b242f] hover:border-white/[0.15] hover:bg-[#222e3c]';
+          ? 'border-b border-white/[0.07] bg-[#17212c] last:border-b-0'
+          : 'border-b border-white/[0.06] bg-transparent last:border-b-0 hover:bg-white/[0.025]';
 
       return (
         <div
@@ -734,14 +733,14 @@ export function ReviewSidebar({
           data-req-code={r.code}
           data-review-active={active ? 'true' : undefined}
           data-expanded={folded ? 'false' : 'true'}
-          className={`overflow-hidden transition-[border-color,box-shadow,background-color] duration-[var(--dur-fast)] motion-reduce:transition-none ${flatFrameCls}`}
+          className={`overflow-hidden transition-colors duration-[var(--dur-fast)] motion-reduce:transition-none ${flatFrameCls}`}
         >
           <div
             className={`flex w-full items-stretch transition-colors ${
               !folded && hasBody
-                ? 'border-b border-white/[0.09] bg-[#253342]'
+                ? 'border-b border-white/[0.06] bg-[#1e2a36]'
                 : active
-                  ? 'bg-[#273545]'
+                  ? 'bg-[#212f3d]'
                   : ''
             }`}
           >
@@ -786,13 +785,9 @@ export function ReviewSidebar({
       );
     }
 
-    const groupFrameCls = active
-      ? 'mx-2.5 my-2 rounded-xl border border-[#f5aa5c]/75 bg-[#121921] shadow-[0_0_0_1px_rgba(245,170,92,0.18),0_8px_20px_rgba(0,0,0,0.38)]'
-      : containsSelection
-        ? 'mx-2.5 my-2 rounded-xl border border-[#f5aa5c]/50 bg-[#121921] shadow-[0_6px_16px_rgba(0,0,0,0.3)]'
-        : isExpanded
-          ? 'mx-2.5 my-2 rounded-xl border border-[#5f7b96]/70 bg-[#121921] shadow-[0_6px_16px_rgba(0,0,0,0.3)]'
-          : 'mx-2.5 my-1.5 rounded-xl border border-white/[0.09] bg-[#1c2632] hover:border-white/[0.17] hover:bg-[#222f3e]';
+    const groupFrameCls = active || isExpanded || containsSelection
+      ? 'mx-2.5 my-2 rounded-xl border border-white/[0.16] bg-[#131b23] shadow-[0_6px_18px_rgba(0,0,0,0.32)]'
+      : 'mx-2.5 my-1.5 rounded-xl border border-white/[0.06] bg-[#19232e] hover:border-white/[0.13] hover:bg-[#1f2b38]';
 
     return (
       <div
@@ -806,9 +801,9 @@ export function ReviewSidebar({
         <div
           className={`relative flex w-full items-stretch transition-colors duration-[var(--dur-fast)] motion-reduce:transition-none ${
             isExpanded
-              ? 'border-b border-white/[0.09] bg-gradient-to-b from-[#2b3b4c] to-[#243241] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+              ? 'border-b border-white/[0.08] bg-[#22303e]'
               : active
-                ? 'bg-[#273545]'
+                ? 'bg-[#22303e]'
                 : ''
           }`}
         >
@@ -1035,10 +1030,10 @@ export function ReviewSidebar({
                     key={v.id}
                     className={`mx-2.5 my-2.5 overflow-hidden rounded-xl border transition-[border-color,box-shadow,background-color] ${
                       isExpanded
-                        ? 'border-[#f5aa5c]/60 bg-[#0e141a] shadow-[0_10px_28px_rgba(0,0,0,0.45)]'
+                        ? 'border-white/[0.18] bg-[#131b23] shadow-[0_10px_28px_rgba(0,0,0,0.4)]'
                         : active
-                          ? 'border-[#f5aa5c]/65 bg-[#1d2834] shadow-[0_4px_14px_rgba(0,0,0,0.3)]'
-                          : 'border-white/[0.10] bg-[#1c2632] hover:border-white/[0.18] hover:bg-[#222f3e]'
+                          ? 'border-white/[0.20] bg-[#1d2834] shadow-[0_4px_14px_rgba(0,0,0,0.28)]'
+                          : 'border-white/[0.07] bg-[#19232e] hover:border-white/[0.14] hover:bg-[#1f2b38]'
                     }`}
                   >
                     {/* Level 1: Elevated Version Header (No heavy left stripe; clear contrast against deep sidebar canvas) */}
@@ -1134,7 +1129,7 @@ export function ReviewSidebar({
                       )}
                     </button>
                     {statusAction(v.title, e => openStatus(e, 'version', v))}
-                    <Collapse open={isExpanded} lazy>{() => (<div className="bg-[#0e141a] p-2">
+                    <Collapse open={isExpanded} lazy>{() => (<div className="bg-[#131b23]">
                         {reqs.length === 0 ? (
                           <div className="px-3 py-2.5 text-[11px] text-[#8fa3b4]">暂未绑定需求</div>
                         ) : (
