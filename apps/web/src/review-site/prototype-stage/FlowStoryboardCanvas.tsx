@@ -94,6 +94,7 @@ export function FlowStoryboardCanvas({
   const canvasScrollRef = useRef<HTMLDivElement | null>(null);
   const panStateRef = useRef<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null);
   const [activeBranchIdx, setActiveBranchIdx] = useState<Record<string, number>>({});
+  const [loadedSeqCount, setLoadedSeqCount] = useState(1);
   const [compareNode, setCompareNode] = useState<ReviewFlowNode | null>(null);
   const [compareTargetPageId, setCompareTargetPageId] = useState<string>('');
   const [compareMode, setCompareMode] = useState<'side-by-side' | 'slider'>('side-by-side');
@@ -188,6 +189,10 @@ export function FlowStoryboardCanvas({
     return resolveFlowGraphLinks(activeFlow, allProjectFlows?.length ? allProjectFlows : flows);
   }, [activeFlow, allProjectFlows, flows]);
 
+  useEffect(() => {
+    setLoadedSeqCount(1);
+  }, [activeFlow?.id]);
+
   // Anchor scroll to the target step when entering a flow on a non-first page (e.g. clicking an Upstream chip)
   useEffect(() => {
     if (!activeFlow) return;
@@ -260,7 +265,9 @@ export function FlowStoryboardCanvas({
     indexLabel: string,
     compactHeader?: boolean,
     headerExtra?: ReactNode,
-    eagerLoad?: boolean
+    eagerLoad?: boolean,
+    canLoad = true,
+    onReady?: () => void
   ) => {
     const role = node.nodeRole;
     const meta = CHANGE_ROLE_META[role];
@@ -417,6 +424,8 @@ export function FlowStoryboardCanvas({
               title={`${node.page.code} ${node.page.title}`}
               scale={frameScale}
               eager={eagerLoad}
+              canLoad={canLoad}
+              onReady={onReady}
             />
 
             {/* Storyboard interaction layer: allows drag-panning over phones + double-click to enter single-screen */}
@@ -553,7 +562,9 @@ export function FlowStoryboardCanvas({
                       }
                       onJumpToFlow={handleJumpToFlow}
                     />,
-                    idx < 4
+                    idx === 0,
+                    idx < loadedSeqCount,
+                    () => setLoadedSeqCount(prev => Math.max(prev, idx + 2))
                   )}
 
                   {/* Column-Anchored Branch Directly Underneath */}
@@ -601,7 +612,10 @@ export function FlowStoryboardCanvas({
                           branchH,
                           branchScale,
                           `${idx + 1}.${currentBranchIdx + 1}`,
-                          true
+                          true,
+                          undefined,
+                          false,
+                          loadedSeqCount > Math.min(idx + 2, activeFlow.nodes.length)
                         )}
                       </div>
                     </div>

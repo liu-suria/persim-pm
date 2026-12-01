@@ -9,43 +9,66 @@ export function LazyStoryboardFrame({
   title,
   scale,
   eager = false,
+  canLoad = true,
+  onReady,
 }: {
   src: string;
   title: string;
   scale: number;
   eager?: boolean;
+  /** Sequential wave gate: when false, waits for earlier screens to finish before starting network requests. */
+  canLoad?: boolean;
+  /** Called once when this screen finishes loading (or hits the queue-advance safety timeout). */
+  onReady?: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const [mounted, setMounted] = useState(eager);
+  const [inView, setInView] = useState(eager);
   const [loaded, setLoaded] = useState(false);
+  const readyFiredRef = useRef(false);
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
+
+  const mounted = canLoad && (eager || inView);
+
+  const notifyReady = () => {
+    if (readyFiredRef.current) return;
+    readyFiredRef.current = true;
+    onReadyRef.current?.();
+  };
 
   useEffect(() => {
     setLoaded(false);
+    readyFiredRef.current = false;
     if (!mounted) return;
-    // Reveal progressively so HTML+CSS first paint (~250ms) is never blocked by secondary deferred scripts.
-    const revealTimer = window.setTimeout(() => setLoaded(true), 220);
-    return () => window.clearTimeout(revealTimer);
+    // Queue safety timeout: never stall subsequent screens if one page is unusually slow.
+    const queueTimer = window.setTimeout(notifyReady, 1200);
+    // Reveal safety fallback: only reveal without onLoad if a subresource hangs > 2.5s.
+    const revealFallback = window.setTimeout(() => setLoaded(true), 2500);
+    return () => {
+      window.clearTimeout(queueTimer);
+      window.clearTimeout(revealFallback);
+    };
   }, [src, mounted]);
 
   useEffect(() => {
-    if (mounted) return;
+    if (inView) return;
     const el = hostRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
-      setMounted(true);
+      setInView(true);
       return;
     }
     const io = new IntersectionObserver(
       entries => {
         if (entries.some(e => e.isIntersecting)) {
-          setMounted(true);
+          setInView(true);
           io.disconnect();
         }
       },
-      { rootMargin: '80px 520px' }
+      { rootMargin: '80px 420px' }
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [mounted]);
+  }, [inView]);
 
   return (
     <div ref={hostRef} className="relative h-full w-full bg-white">
@@ -62,8 +85,11 @@ export function LazyStoryboardFrame({
           key={src}
           src={src}
           title={title}
-          onLoad={() => setLoaded(true)}
-          className={`pointer-events-none border-0 bg-white transition-opacity duration-200 ${
+          onLoad={() => {
+            setLoaded(true);
+            notifyReady();
+          }}
+          className={`pointer-events-none border-0 bg-white transition-opacity duration-150 ${
             loaded ? 'opacity-100' : 'opacity-0'
           }`}
           style={{
