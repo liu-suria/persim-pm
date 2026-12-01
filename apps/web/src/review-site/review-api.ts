@@ -70,11 +70,13 @@ export async function deleteReviewAnnotation(projectId: string, annotationId: st
   await requestJson(projectPath(projectId, `annotations/${enc(annotationId)}`), { method: 'DELETE' });
 }
 
+/** The annotation with its new reply; the server echoes it on success. */
 export async function postReviewReply(projectId: string, annotationId: string, content: string, authorName: string, authorRole: string) {
-  const result = await requestJson<{ annotation: Record<string, unknown> }>(
+  const result = await requestJson<AnnotationEnvelope>(
     projectPath(projectId, `annotations/${enc(annotationId)}/comments`),
     json('POST', { content, authorName, authorRole }),
   );
+  if (!result?.annotation) throw new Error('回复已提交，但服务端未返回最新评论，请刷新查看');
   return normalizeReviewAnnotation(result.annotation);
 }
 

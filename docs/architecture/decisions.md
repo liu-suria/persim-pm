@@ -73,7 +73,7 @@ CLI 和测试共用 `tools/architecture/graph.mjs`。使用 TypeScript 擦除后
 
 服务端六处模块级缓存原先各自维护最近使用顺序、淘汰和字节计数，其中一处在替换过期条目时重复扣减体积。`utils/bounded-cache.ts` 统一提供条目上限、总量上限、单项上限和按来源版本失效；架构测试拒绝新的模块级 `*cache* = new Map`。
 
-环境变量的名称与历史别名只登记在 `config/env.ts` 的 `ENV_ALIASES`，按优先级读取，空值跳过。只有 `src/config` 可以访问 `process.env`；发给研发本地运行的同步脚本正文是唯一例外，它在研发自己的机器上读取令牌。
+环境变量的名称与历史别名只登记在 `config/env.ts` 的 `ENV_ALIASES`，按优先级读取，空值跳过。服务入口先由 `resolveRuntimeConfig` 解析并把结果写回各名称，因此生产行为不变；跳过该入口的脚本和测试若同时设置新旧两个名称且取值不同，以新名称为准。只有 `src/config` 可以访问 `process.env`；发给研发本地运行的同步脚本正文是唯一例外，它在研发自己的机器上读取令牌。
 
 浏览器的普通 JSON 请求统一经 `requestJson`，由它附带凭据、解析响应并在 5xx 时带上请求编号。被多个视图共用的评审站接口集中在 `review-site/review-api.ts`，单处使用的接口在原地调用 `requestJson`，不再额外包一层转发。文件下载、原型 HTML 预取与探测、带 ETag 的评审数据保留各自的响应语义，在架构测试中逐项登记。
 

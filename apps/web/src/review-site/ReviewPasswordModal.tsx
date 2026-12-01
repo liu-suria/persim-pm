@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyRound, Loader2, X } from 'lucide-react';
 import { requestJson } from '../lib/api/client';
 
@@ -22,6 +22,15 @@ export function ReviewPasswordModal({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The modal stays mounted after its first open; typed passwords must not survive a close.
+  useEffect(() => {
+    if (open) return;
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setError(null);
+  }, [open]);
 
   if (!open) return null;
 
