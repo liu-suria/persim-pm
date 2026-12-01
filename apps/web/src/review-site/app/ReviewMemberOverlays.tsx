@@ -1,19 +1,19 @@
 import { lazy, Suspense } from 'react';
-import { AnnotationDrawer } from '../AnnotationDrawer';
-import { PersonalPushModal } from '../../components/PersonalPushModal';
-import { QuickJumpPalette } from '../QuickJumpPalette';
-import { SpecialSpecsModal } from '../SpecialSpecsModal';
 import { ReviewNotificationsDrawer } from '../ReviewNotificationsDrawer';
-import { ReviewPasswordModal } from '../ReviewPasswordModal';
-import { StatusMenu } from '../StatusMenu';
-import { SyncPagesStatusModal } from '../SyncPagesStatusModal';
 import type { ReviewSiteModel } from './useReviewSiteModel';
 
-// v2.7.6: heavy dialogs load on first open instead of with the review site bundle.
+// Heavy dialogs & drawers load on first open instead of with the initial review site bundle.
 const ContractsModal = lazy(() => import('../ContractsModal').then(m => ({ default: m.ContractsModal })));
 const ReviewLogsModal = lazy(() => import('../ReviewLogsModal').then(m => ({ default: m.ReviewLogsModal })));
 const DevCollabDrawer = lazy(() => import('../DevCollabDrawer').then(m => ({ default: m.DevCollabDrawer })));
 const AgentGuideModal = lazy(() => import('../AgentGuideModal').then(m => ({ default: m.AgentGuideModal })));
+const AnnotationDrawer = lazy(() => import('../AnnotationDrawer').then(m => ({ default: m.AnnotationDrawer })));
+const PersonalPushModal = lazy(() => import('../../components/PersonalPushModal').then(m => ({ default: m.PersonalPushModal })));
+const QuickJumpPalette = lazy(() => import('../QuickJumpPalette').then(m => ({ default: m.QuickJumpPalette })));
+const SpecialSpecsModal = lazy(() => import('../SpecialSpecsModal').then(m => ({ default: m.SpecialSpecsModal })));
+const ReviewPasswordModal = lazy(() => import('../ReviewPasswordModal').then(m => ({ default: m.ReviewPasswordModal })));
+const StatusMenu = lazy(() => import('../StatusMenu').then(m => ({ default: m.StatusMenu })));
+const SyncPagesStatusModal = lazy(() => import('../SyncPagesStatusModal').then(m => ({ default: m.SyncPagesStatusModal })));
 
 export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
   const {
@@ -84,22 +84,30 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
     <>
       {!isGuest && (
         <>
-          <StatusMenu
-            menu={canChangeStatus ? statusMenu : null}
-            allowedStatuses={statusMenu?.kind === 'version' ? allowedVersionStatuses : allowedReviewStatuses}
-            onClose={() => setStatusMenu(null)}
-            onSelectStatus={(status) => void handleSelectStatus(status)}
-          />
+          {canChangeStatus && statusMenu && (
+            <Suspense fallback={null}>
+              <StatusMenu
+                menu={statusMenu}
+                allowedStatuses={statusMenu.kind === 'version' ? allowedVersionStatuses : allowedReviewStatuses}
+                onClose={() => setStatusMenu(null)}
+                onSelectStatus={(status) => void handleSelectStatus(status)}
+              />
+            </Suspense>
+          )}
 
-          <SyncPagesStatusModal
-            pending={pendingStatusSync}
-            brandColor={brandColor}
-            submitting={statusSyncSubmitting}
-            onConfirm={(sync) => void handleConfirmStatusSync(sync)}
-            onCancel={() => {
-              if (!statusSyncSubmitting) setPendingStatusSync(null);
-            }}
-          />
+          {pendingStatusSync && (
+            <Suspense fallback={null}>
+              <SyncPagesStatusModal
+                pending={pendingStatusSync}
+                brandColor={brandColor}
+                submitting={statusSyncSubmitting}
+                onConfirm={(sync) => void handleConfirmStatusSync(sync)}
+                onCancel={() => {
+                  if (!statusSyncSubmitting) setPendingStatusSync(null);
+                }}
+              />
+            </Suspense>
+          )}
 
           {(contractsOpen) && (
             <Suspense fallback={null}>
@@ -159,39 +167,43 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             </Suspense>
           )}
 
-          <AnnotationDrawer
-            linkedId={m.linkedAnnotation}
-            canViewPrd={m.canViewPrd}
-            targetUnavailable={m.commentTargetUnavailable}
-            open={annotationsOpen}
-            onClose={() => setAnnotationsOpen(false)}
-            projectId={project.id}
-            brandColor={brandColor}
-            selection={drawerSelection}
-            targetTitle={drawerTargetTitle}
-            targetCode={drawerTargetCode}
-            requirements={scopedRequirements}
-            pages={scopedPages}
-            isGuest={isGuest}
-            defaultAuthorName={authorName}
-            authorRole={authorRole}
-            activeSnapshot={activeSnapshot}
-            pendingPin={pendingPin}
-            onClearPendingPin={() => setPendingPin(null)}
-            annotations={annotations} setAnnotations={setAnnotations}
-            loading={annotationsLoading} error={annotationsError} fetchAnnotations={fetchAnnotations}
-            onSelectTarget={(target, entryScope) => {
-              if (target.type === 'page') {
-                const flow = entryScope && reviewData?.requirementFlows?.find(f =>
-                  f.nodes.some(node => node.pageId === target.id) && (f.projectFlowCode || f.title) === entryScope);
-                setPageQueryParams(entryScope && !flow ? `?entry=${encodeURIComponent(entryScope)}` : '');
-                handleSelectTarget(flow ? { ...target, flowId: flow.id } : target);
-              } else {
-                handleSelectTarget(target);
-              }
-            }}
-            onNotify={showToast}
-          />
+          {annotationsOpen && (
+            <Suspense fallback={null}>
+              <AnnotationDrawer
+                linkedId={m.linkedAnnotation}
+                canViewPrd={m.canViewPrd}
+                targetUnavailable={m.commentTargetUnavailable}
+                open={annotationsOpen}
+                onClose={() => setAnnotationsOpen(false)}
+                projectId={project.id}
+                brandColor={brandColor}
+                selection={drawerSelection}
+                targetTitle={drawerTargetTitle}
+                targetCode={drawerTargetCode}
+                requirements={scopedRequirements}
+                pages={scopedPages}
+                isGuest={isGuest}
+                defaultAuthorName={authorName}
+                authorRole={authorRole}
+                activeSnapshot={activeSnapshot}
+                pendingPin={pendingPin}
+                onClearPendingPin={() => setPendingPin(null)}
+                annotations={annotations} setAnnotations={setAnnotations}
+                loading={annotationsLoading} error={annotationsError} fetchAnnotations={fetchAnnotations}
+                onSelectTarget={(target, entryScope) => {
+                  if (target.type === 'page') {
+                    const flow = entryScope && reviewData?.requirementFlows?.find(f =>
+                      f.nodes.some(node => node.pageId === target.id) && (f.projectFlowCode || f.title) === entryScope);
+                    setPageQueryParams(entryScope && !flow ? `?entry=${encodeURIComponent(entryScope)}` : '');
+                    handleSelectTarget(flow ? { ...target, flowId: flow.id } : target);
+                  } else {
+                    handleSelectTarget(target);
+                  }
+                }}
+                onNotify={showToast}
+              />
+            </Suspense>
+          )}
 
           <ReviewNotificationsDrawer
             open={notificationsOpen}
@@ -216,58 +228,74 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             </Suspense>
           )}
 
-          <PersonalPushModal
-            open={pushModalOpen}
-            onClose={() => setPushModalOpen(false)}
-            apiBase={`/api/projects/${encodeURIComponent(project.id)}/review-push-channel`}
-            brandColor={brandColor}
-            title="消息推送设置"
-            onNotify={showToast}
-          />
+          {pushModalOpen && (
+            <Suspense fallback={null}>
+              <PersonalPushModal
+                open={pushModalOpen}
+                onClose={() => setPushModalOpen(false)}
+                apiBase={`/api/projects/${encodeURIComponent(project.id)}/review-push-channel`}
+                brandColor={brandColor}
+                title="消息推送设置"
+                onNotify={showToast}
+              />
+            </Suspense>
+          )}
 
-          <ReviewPasswordModal
-            open={passwordModalOpen}
-            onClose={() => setPasswordModalOpen(false)}
-            projectId={project.id}
-            brandColor={brandColor}
-            onSuccess={(msg) => showToast(msg)}
-          />
+          {passwordModalOpen && (
+            <Suspense fallback={null}>
+              <ReviewPasswordModal
+                open={passwordModalOpen}
+                onClose={() => setPasswordModalOpen(false)}
+                projectId={project.id}
+                brandColor={brandColor}
+                onSuccess={(msg) => showToast(msg)}
+              />
+            </Suspense>
+          )}
 
-          <QuickJumpPalette
-            open={quickJumpOpen}
-            flows={reviewData?.requirementFlows ?? []}
-            pages={scopedPages}
-            requirements={scopedRequirements}
-            versions={versions}
-            endpoints={endpoints}
-            onClose={() => setQuickJumpOpen(false)}
-            onSelectFlow={(flowId, firstPageId) => {
-              setPageQueryParams('');
-              handleSelectTarget({ type: 'page', id: firstPageId, flowId });
-              triggerSidebarReveal();
-            }}
-            onSelectPage={(pageId, entryFile) => {
-              setPageQueryParams(entryFile ? `?entry=${encodeURIComponent(entryFile)}` : '');
-              handleSelectTarget({ type: 'page', id: pageId });
-              triggerSidebarReveal();
-            }}
-            onSelectRequirement={(reqId) => {
-              handleSelectTarget({ type: 'requirement', id: reqId, tab: 'overview' });
-              triggerSidebarReveal();
-            }}
-            onSelectVersion={(versionId) => {
-              setPageQueryParams('');
-              handleSelectTarget({ type: 'version', versionId });
-              triggerSidebarReveal();
-            }}
-          />
+          {quickJumpOpen && (
+            <Suspense fallback={null}>
+              <QuickJumpPalette
+                open={quickJumpOpen}
+                flows={reviewData?.requirementFlows ?? []}
+                pages={scopedPages}
+                requirements={scopedRequirements}
+                versions={versions}
+                endpoints={endpoints}
+                onClose={() => setQuickJumpOpen(false)}
+                onSelectFlow={(flowId, firstPageId) => {
+                  setPageQueryParams('');
+                  handleSelectTarget({ type: 'page', id: firstPageId, flowId });
+                  triggerSidebarReveal();
+                }}
+                onSelectPage={(pageId, entryFile) => {
+                  setPageQueryParams(entryFile ? `?entry=${encodeURIComponent(entryFile)}` : '');
+                  handleSelectTarget({ type: 'page', id: pageId });
+                  triggerSidebarReveal();
+                }}
+                onSelectRequirement={(reqId) => {
+                  handleSelectTarget({ type: 'requirement', id: reqId, tab: 'overview' });
+                  triggerSidebarReveal();
+                }}
+                onSelectVersion={(versionId) => {
+                  setPageQueryParams('');
+                  handleSelectTarget({ type: 'version', versionId });
+                  triggerSidebarReveal();
+                }}
+              />
+            </Suspense>
+          )}
 
-          <SpecialSpecsModal
-            open={specialSpecsOpen}
-            projectName={project.name}
-            specs={reviewData?.specialSpecs ?? []}
-            onClose={() => setSpecialSpecsOpen(false)}
-          />
+          {specialSpecsOpen && (
+            <Suspense fallback={null}>
+              <SpecialSpecsModal
+                open={specialSpecsOpen}
+                projectName={project.name}
+                specs={reviewData?.specialSpecs ?? []}
+                onClose={() => setSpecialSpecsOpen(false)}
+              />
+            </Suspense>
+          )}
         </>
       )}
     </>

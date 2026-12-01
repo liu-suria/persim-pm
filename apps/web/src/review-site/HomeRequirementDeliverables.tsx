@@ -1,8 +1,11 @@
 import { GitBranch } from 'lucide-react';
 import { ReviewStatusBadge } from './badges';
+import { prefetchPageRender } from './app/pageRenderPrefetch';
+import { reviewRenderHref } from '../lib/review-links';
 import type { MainSelection, ReviewPage, ReviewRequirementFlow, ViewMode } from './types';
 
 interface HomeRequirementDeliverablesProps {
+  projectId?: string;
   flows: ReviewRequirementFlow[];
   pages: ReviewPage[];
   hideStatus?: boolean;
@@ -10,11 +13,24 @@ interface HomeRequirementDeliverablesProps {
 }
 
 export function HomeRequirementDeliverables({
+  projectId,
   flows,
   pages,
   hideStatus = false,
   onNavigateMode,
 }: HomeRequirementDeliverablesProps) {
+  const warmPage = (pageId?: string, entryFile?: string, isMobile = true) => {
+    if (!projectId || !pageId) return;
+    const pg = pages.find(x => x.id === pageId);
+    const rev = pg ? `r2-${pg.confirmedVersion ?? 0}-${pg.updatedAt ?? ''}` : undefined;
+    prefetchPageRender(
+      reviewRenderHref(projectId, pageId, {
+        entryFile: entryFile || pg?.entryFile,
+        mobileViewport: isMobile,
+        rev: rev && rev !== 'r2-0-' ? rev : undefined,
+      })
+    );
+  };
   const flowCoveredPageIds = new Set<string>();
   for (const fl of flows) {
     for (const n of fl.nodes) {
@@ -35,6 +51,7 @@ export function HomeRequirementDeliverables({
             key={fl.id}
             type="button"
             disabled={!firstPageId}
+            onMouseEnter={() => warmPage(firstPageId, fl.nodes[0]?.page?.entryFile, true)}
             onClick={() => {
               if (firstPageId) {
                 onNavigateMode('requirements', {
@@ -69,6 +86,7 @@ export function HomeRequirementDeliverables({
         <button
           key={p.id}
           type="button"
+          onMouseEnter={() => warmPage(p.id, p.entryFile, false)}
           onClick={() =>
             onNavigateMode('requirements', {
               type: 'page',

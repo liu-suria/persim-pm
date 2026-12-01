@@ -851,6 +851,7 @@ export function ProjectHomeView({
 
                         {/* Clickable associated flow chips + standalone page pills (.home-update-pages) */}
                         <HomeRequirementDeliverables
+                          projectId={project.id}
                           flows={rFlows}
                           pages={rPages}
                           hideStatus={hideStatus}
