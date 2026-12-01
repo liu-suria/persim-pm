@@ -139,7 +139,7 @@ export function getRolePermissions(rawRole: string | null | undefined): RolePerm
           'done',
           'deprecated'
         ],
-        allowedVersionStatuses: ['planning', 'ready', 'published', 'done', 'deprecated'],
+        allowedVersionStatuses: ['planning', 'dev_ready', 'ready', 'published', 'deprecated'],
         canUseDevPrompt: true,
         promptMode: 'dev',
         defaultTrack: 'product',

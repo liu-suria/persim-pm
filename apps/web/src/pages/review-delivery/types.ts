@@ -11,10 +11,10 @@ export interface ShareDraft {
 
 export const VERSION_STATUS_OPTIONS: Array<{ value: string; label: string; cls: string }> = [
   { value: 'planning', label: '规划中', cls: 'bg-[#eee5fb] text-[#7048a8] border-[#d3bdf2]' },
+  { value: 'dev_ready', label: '可开发', cls: 'bg-[#d9f2f8] text-[#006579] border-[#99dfee]' },
   { value: 'in_progress', label: '开发中', cls: 'bg-[#245bd6] text-white border-[#1d4ed8]' },
   { value: 'ready', label: '待发布', cls: 'bg-[#ffedbd] text-[#814400] border-[#f5d07a]' },
   { value: 'published', label: '已发布', cls: 'bg-[#d7f2df] text-[#146335] border-[#86efac]' },
-  { value: 'done', label: '已完成', cls: 'bg-[#d9f2f8] text-[#006579] border-[#99dfee]' },
   { value: 'deprecated', label: '已废弃', cls: 'bg-[#f1f5f9] text-[#64748b] border-[#cbd5e1] line-through' },
 ];
 

@@ -22,10 +22,10 @@ export const BUILTIN_REVIEW_STATUS_KEYS = [
 
 export const BUILTIN_VERSION_STATUS_KEYS = [
   'planning',
+  'dev_ready',
   'in_progress',
   'ready',
   'published',
-  'done',
   'deprecated',
 ] as const;
 

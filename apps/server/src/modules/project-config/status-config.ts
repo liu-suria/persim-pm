@@ -218,6 +218,20 @@ const DEFAULT_VERSION_STATUS_ITEMS: StatusItemConfig[] = [
     isDefault: true
   },
   {
+    key: 'dev_ready',
+    label: '可开发',
+    shortLabel: '可开发',
+    mark: '◇',
+    bgColor: '#d9f2f8',
+    textColor: '#006579',
+    borderColor: '#8bcbd9',
+    barColor: '#0891b2',
+    darkTextColor: '#90dfec',
+    isFilled: false,
+    enabled: true,
+    isDefault: false
+  },
+  {
     key: 'in_progress',
     label: '开发中',
     shortLabel: '开发中',
@@ -255,20 +269,6 @@ const DEFAULT_VERSION_STATUS_ITEMS: StatusItemConfig[] = [
     borderColor: '#83c49b',
     barColor: '#16a34a',
     darkTextColor: '#a3e0b5',
-    isFilled: false,
-    enabled: true,
-    isDefault: false
-  },
-  {
-    key: 'done',
-    label: '已完成',
-    shortLabel: '已完成',
-    mark: '✓',
-    bgColor: '#d9f2f8',
-    textColor: '#006579',
-    borderColor: '#8bcbd9',
-    barColor: '#0891b2',
-    darkTextColor: '#90dfec',
     isFilled: false,
     enabled: true,
     isDefault: false

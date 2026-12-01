@@ -294,10 +294,10 @@ export const REVIEW_STATUSES: ReviewStatusDef[] = [
 
 export type VersionStatusKey =
   | 'planning'
+  | 'dev_ready'
   | 'in_progress'
   | 'ready'
   | 'published'
-  | 'done'
   | 'deprecated'
   | (string & {});
 
@@ -342,8 +342,25 @@ export const VERSION_STATUSES: VersionStatusDef[] = [
     darkBadgeClass: 'bg-[#eee5fb] text-[#7048a8] border-[#c9b0e9]',
   },
   {
-    key: 'in_progress',
+    key: 'dev_ready',
     index: 2,
+    label: '可开发',
+    shortLabel: '可开发',
+    mark: '◇',
+    dotColor: '#006579',
+    barColor: '#0891b2',
+    bgColor: '#d9f2f8',
+    textColor: '#006579',
+    borderColor: '#8bcbd9',
+    darkTextColor: '#90dfec',
+    isFilled: false,
+    isStrikethrough: false,
+    lightBadgeClass: 'bg-[#d9f2f8] text-[#006579] border-[#8bcbd9]',
+    darkBadgeClass: 'bg-[#d9f2f8] text-[#006579] border-[#8bcbd9]',
+  },
+  {
+    key: 'in_progress',
+    index: 3,
     label: '开发中',
     shortLabel: '开发中',
     mark: '↻',
@@ -360,7 +377,7 @@ export const VERSION_STATUSES: VersionStatusDef[] = [
   },
   {
     key: 'ready',
-    index: 3,
+    index: 4,
     label: '待发布',
     shortLabel: '待发布',
     mark: '↑',
@@ -377,7 +394,7 @@ export const VERSION_STATUSES: VersionStatusDef[] = [
   },
   {
     key: 'published',
-    index: 4,
+    index: 5,
     label: '已发布',
     shortLabel: '已发布',
     mark: '✓',
@@ -391,23 +408,6 @@ export const VERSION_STATUSES: VersionStatusDef[] = [
     isStrikethrough: false,
     lightBadgeClass: 'bg-[#d7f2df] text-[#146335] border-[#83c49b]',
     darkBadgeClass: 'bg-[#d7f2df] text-[#146335] border-[#83c49b]',
-  },
-  {
-    key: 'done',
-    index: 5,
-    label: '已完成',
-    shortLabel: '已完成',
-    mark: '✓',
-    dotColor: '#006579',
-    barColor: '#0891b2',
-    bgColor: '#d9f2f8',
-    textColor: '#006579',
-    borderColor: '#8bcbd9',
-    darkTextColor: '#90dfec',
-    isFilled: false,
-    isStrikethrough: false,
-    lightBadgeClass: 'bg-[#d9f2f8] text-[#006579] border-[#8bcbd9]',
-    darkBadgeClass: 'bg-[#d9f2f8] text-[#006579] border-[#8bcbd9]',
   },
   {
     key: 'deprecated',
@@ -502,9 +502,11 @@ function makeFallbackReviewDef(key: string): ReviewStatusDef {
 export function getVersionStatusDef(raw?: string | null): VersionStatusDef {
   const trimmed = (raw ?? 'planning').trim();
   if (!trimmed) return VERSION_STATUSES[0];
+  const lower = trimmed.toLowerCase();
+  const normalized = lower === 'done' || lower === 'completed' || lower === 'released' ? 'published' : trimmed;
   return (
-    VERSION_MAP.get(trimmed) ??
-    VERSION_MAP.get(trimmed.toLowerCase()) ?? {
+    VERSION_MAP.get(normalized) ??
+    VERSION_MAP.get(normalized.toLowerCase()) ?? {
       ...VERSION_STATUSES[0],
       key: trimmed,
       label: trimmed,
