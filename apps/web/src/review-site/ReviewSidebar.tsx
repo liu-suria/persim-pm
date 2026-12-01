@@ -710,12 +710,12 @@ export function ReviewSidebar({
 
     if (!collapsible) {
       const flatFrameCls = active
-        ? 'mx-0.5 my-1.5 rounded-lg border border-[#f5aa5c]/75 bg-[#161e26] shadow-[0_0_0_1px_rgba(245,170,92,0.18),0_4px_12px_rgba(0,0,0,0.25)]'
+        ? 'my-1.5 rounded-lg border border-[#f5aa5c]/70 bg-[#121921] shadow-[0_0_0_1px_rgba(245,170,92,0.16),0_4px_12px_rgba(0,0,0,0.3)]'
         : containsSelection
-          ? 'mx-0.5 my-1.5 rounded-lg border border-[#f5aa5c]/50 bg-[#161e26] shadow-[0_2px_8px_rgba(0,0,0,0.2)]'
+          ? 'my-1.5 rounded-lg border border-[#f5aa5c]/45 bg-[#121921] shadow-[0_2px_8px_rgba(0,0,0,0.25)]'
           : !folded && hasBody
-            ? 'mx-0.5 my-1.5 rounded-lg border border-white/[0.12] bg-[#161e26]'
-            : 'mx-0.5 my-1 rounded-lg border border-white/[0.07] bg-[#222d37] hover:bg-[#273440]';
+            ? 'my-1.5 rounded-lg border border-white/[0.14] bg-[#121921]'
+            : 'my-1.5 rounded-lg border border-white/[0.08] bg-[#1b242f] hover:border-white/[0.15] hover:bg-[#222e3c]';
 
       return (
         <div
@@ -729,9 +729,9 @@ export function ReviewSidebar({
           <div
             className={`flex w-full items-stretch transition-colors ${
               !folded && hasBody
-                ? 'border-b border-white/[0.08] bg-[#2a3846]'
+                ? 'border-b border-white/[0.09] bg-[#253342]'
                 : active
-                  ? 'bg-[#2c3b4a]'
+                  ? 'bg-[#273545]'
                   : ''
             }`}
           >
@@ -768,7 +768,7 @@ export function ReviewSidebar({
             {statusAction(r.title, e => openStatus(e, 'requirement', r))}
           </div>
           {hasBody && !folded && (
-            <div id={bodyId} className="bg-[#151d25] py-1">
+            <div id={bodyId} className="bg-[#121921] py-1">
               {renderRequirementBody(r, epGroups, reqRefs)}
             </div>
           )}
@@ -777,12 +777,12 @@ export function ReviewSidebar({
     }
 
     const groupFrameCls = active
-      ? 'mx-2 my-2 rounded-lg border border-[#f5aa5c]/80 bg-[#151d25] shadow-[0_0_0_1px_rgba(245,170,92,0.2),0_6px_16px_rgba(0,0,0,0.28)]'
+      ? 'mx-2.5 my-2 rounded-xl border border-[#f5aa5c]/75 bg-[#121921] shadow-[0_0_0_1px_rgba(245,170,92,0.18),0_8px_20px_rgba(0,0,0,0.38)]'
       : containsSelection
-        ? 'mx-2 my-2 rounded-lg border border-[#f5aa5c]/55 bg-[#151d25] shadow-[0_4px_12px_rgba(0,0,0,0.22)]'
+        ? 'mx-2.5 my-2 rounded-xl border border-[#f5aa5c]/50 bg-[#121921] shadow-[0_6px_16px_rgba(0,0,0,0.3)]'
         : isExpanded
-          ? 'mx-2 my-2 rounded-lg border border-[#5b748c]/70 bg-[#151d25] shadow-[0_4px_12px_rgba(0,0,0,0.22)]'
-          : 'mx-2 my-1.5 rounded-lg border border-white/[0.07] bg-[#222d37] hover:border-white/[0.14] hover:bg-[#273440]';
+          ? 'mx-2.5 my-2 rounded-xl border border-[#5f7b96]/70 bg-[#121921] shadow-[0_6px_16px_rgba(0,0,0,0.3)]'
+          : 'mx-2.5 my-1.5 rounded-xl border border-white/[0.09] bg-[#1c2632] hover:border-white/[0.17] hover:bg-[#222f3e]';
 
     return (
       <div
@@ -796,9 +796,9 @@ export function ReviewSidebar({
         <div
           className={`relative flex w-full items-stretch transition-colors duration-[var(--dur-fast)] motion-reduce:transition-none ${
             isExpanded
-              ? 'border-b border-white/[0.09] bg-[#2c3a48]'
+              ? 'border-b border-white/[0.09] bg-gradient-to-b from-[#2b3b4c] to-[#243241] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
               : active
-                ? 'bg-[#2c3a48]'
+                ? 'bg-[#273545]'
                 : ''
           }`}
         >
@@ -865,9 +865,9 @@ export function ReviewSidebar({
     filters.search.trim() !== '';
 
   return (
-    <div className="flex h-full w-full flex-col bg-[#26313b] text-[#e2e8ee] select-none">
+    <div className="flex h-full w-full flex-col bg-[#11171e] text-[#e2e8ee] select-none">
       {/* Sticky Filter Bar */}
-      <div className="shrink-0 space-y-2 border-b border-white/10 bg-[#1f2932] p-2.5">
+      <div className="shrink-0 space-y-2 border-b border-white/[0.08] bg-[#161e27] p-2.5">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8fa3b4]" />
           <input
@@ -875,7 +875,7 @@ export function ReviewSidebar({
             value={filters.search}
             onChange={e => onFiltersChange({ search: e.target.value })}
             placeholder={viewMode === 'pages' ? '搜索流程、页面编号或名称' : '搜索版本、需求、流程或页面'}
-            className="w-full rounded border border-[#657480] bg-[#34424e] py-1.5 pl-8 pr-7 text-[12px] text-white outline-none placeholder:text-[#94a3b8] focus:border-[#f5aa5c]"
+            className="w-full rounded-lg border border-white/[0.12] bg-[#1e2834] py-1.5 pl-8 pr-7 text-[12px] text-white outline-none placeholder:text-[#7f95a8] focus:border-[#f5aa5c]"
           />
           {filters.search && (
             <button aria-label="清空搜索" title="清空搜索"
@@ -1023,15 +1023,15 @@ export function ReviewSidebar({
                 return (
                   <div
                     key={v.id}
-                    className={`mx-2 my-2 overflow-hidden rounded-xl border transition-[border-color,box-shadow,background-color] ${
+                    className={`mx-2.5 my-2.5 overflow-hidden rounded-xl border transition-[border-color,box-shadow,background-color] ${
                       isExpanded
-                        ? 'border-[#f5aa5c]/45 bg-[#121a22] shadow-[0_6px_18px_rgba(0,0,0,0.3)]'
+                        ? 'border-[#f5aa5c]/60 bg-[#0e141a] shadow-[0_10px_28px_rgba(0,0,0,0.45)]'
                         : active
-                          ? 'border-[#ffda45]/60 bg-[#1a2530]'
-                          : 'border-white/[0.09] bg-[#1a2530] hover:border-white/[0.16]'
+                          ? 'border-[#f5aa5c]/65 bg-[#1d2834] shadow-[0_4px_14px_rgba(0,0,0,0.3)]'
+                          : 'border-white/[0.10] bg-[#1c2632] hover:border-white/[0.18] hover:bg-[#222f3e]'
                     }`}
                   >
-                    {/* Level 1: Distinct Deep Navy Collapsible Version Header (Collapsed by Default, Accordion) */}
+                    {/* Level 1: Elevated Version Header (No heavy left stripe; clear contrast against deep sidebar canvas) */}
                     <button
                       type="button"
                       data-review-active={active ? 'true' : undefined}
@@ -1052,21 +1052,27 @@ export function ReviewSidebar({
                           ? `${v.code} ${v.title}（点击展开或收起需求，可修改版本状态）`
                           : `${v.code} ${v.title}（点击展开/收起需求）`
                       }
-                      className={`flex w-full flex-col gap-1 border-l-[4px] px-3 py-2.5 text-left transition cursor-pointer ${
-                        active
-                          ? 'border-l-[#ffda45] bg-[#243342] text-white'
-                          : isExpanded
-                            ? 'border-l-[var(--review-brand)] border-b border-b-white/[0.09] bg-[#243240] text-white'
-                            : 'border-l-[var(--review-brand)] bg-[#1c2733] text-[#e2e8ee] hover:bg-[#233140]'
+                      className={`flex w-full flex-col gap-1.5 px-3 py-3 text-left transition cursor-pointer ${
+                        isExpanded
+                          ? 'border-b border-white/[0.10] bg-gradient-to-b from-[#2f3f52] to-[#263545] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                          : active
+                            ? 'bg-[#263545] text-white'
+                            : 'bg-transparent text-[#e2e8ee]'
                       }`}
                     >
                       <div className="flex w-full items-center justify-between gap-2">
                         <span className="flex min-w-0 items-center gap-1.5">
                           <ChevronRight
                             data-open={isExpanded}
-                            className={`ui-chevron h-3.5 w-3.5 shrink-0 ${isExpanded ? 'text-[#ffbe76]' : 'text-[#94a3b8]'}`}
+                            className={`ui-chevron h-3.5 w-3.5 shrink-0 ${isExpanded ? 'text-[#f5aa5c]' : 'text-[#8fa3b4]'}`}
                           />
-                          <span className="rounded bg-[var(--review-brand)]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#ffbe76]">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              isExpanded
+                                ? 'bg-[#f5aa5c]/20 text-[#ffd7a6] ring-1 ring-inset ring-[#f5aa5c]/40'
+                                : 'bg-white/[0.08] text-[#b7c7d6]'
+                            }`}
+                          >
                             版本
                           </span>
                           <span className="font-mono text-[14px] font-extrabold tracking-tight text-white">
@@ -1118,7 +1124,7 @@ export function ReviewSidebar({
                       )}
                     </button>
                     {statusAction(v.title, e => openStatus(e, 'version', v))}
-                    <Collapse open={isExpanded} lazy>{() => (<div className="bg-[#121a22] px-1.5 py-2">
+                    <Collapse open={isExpanded} lazy>{() => (<div className="bg-[#0e141a] p-2">
                         {reqs.length === 0 ? (
                           <div className="px-3 py-2.5 text-[11px] text-[#8fa3b4]">暂未绑定需求</div>
                         ) : (
