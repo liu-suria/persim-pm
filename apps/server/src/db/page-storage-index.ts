@@ -79,21 +79,29 @@ export function ensurePageSpecRevisionsAndFts(db: DatabaseSync): void {
   `);
 
   // Idempotent backfill for active pages not yet present in pages_fts
-  const missing = db.prepare(`
-    SELECT COUNT(*) AS cnt FROM pages p
-    WHERE p.deleted_at IS NULL
-      AND NOT EXISTS (SELECT 1 FROM pages_fts f WHERE f.page_id = p.id)
-  `).get() as { cnt: number };
+  indexMissingPages(db);
+}
 
-  if (missing.cnt > 0) {
-    db.exec(`
-      INSERT INTO pages_fts(page_id, project_id, code, title, menu_path, spec_md)
-      SELECT p.id, p.project_id, COALESCE(p.code,''), COALESCE(p.title,''), COALESCE(p.menu_path,''), COALESCE(p.spec_md,'')
-      FROM pages p
-      WHERE p.deleted_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM pages_fts f WHERE f.page_id = p.id);
-    `);
-  }
+const INDEX_MISSING_PAGES = `
+  INSERT INTO pages_fts(page_id, project_id, code, title, menu_path, spec_md)
+  SELECT p.id, p.project_id, COALESCE(p.code,''), COALESCE(p.title,''), COALESCE(p.menu_path,''), COALESCE(p.spec_md,'')
+  FROM pages p
+  WHERE p.deleted_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM pages_fts f WHERE f.page_id = p.id)`;
+
+function indexMissingPages(db: DatabaseSync): void {
+  db.exec(INDEX_MISSING_PAGES);
+}
+
+/**
+ * Rebuilds `pages_fts` from `pages` after rows were replaced without the sync triggers
+ * (database restore). The index is derived data and is never copied from a backup.
+ */
+export function rebuildPageSearchIndex(db: DatabaseSync): void {
+  const exists = db.prepare("SELECT 1 FROM pragma_table_list WHERE schema = 'main' AND name = 'pages_fts'").get();
+  if (!exists) return;
+  db.exec('DELETE FROM main.pages_fts');
+  indexMissingPages(db);
 }
 
 /**

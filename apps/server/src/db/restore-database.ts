@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { interruptActiveJobsInTx } from '../modules/jobs/service.js';
 import { switchRestoreResources, reconcileRestoreResources } from './restore-switch.js';
+import { rebuildPageSearchIndex } from './page-storage-index.js';
 
 export function applyStagedDatabase(
   db: DatabaseSync,
@@ -21,8 +22,10 @@ export function applyStagedDatabase(
     'outbound_webhook_deliveries'
   ]);
 
+  // Ordinary tables only: virtual tables (the FTS index) and their shadow tables are derived
+  // data that SQLite forbids writing directly; they are rebuilt after the copy.
   const destTables = (
-    db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all() as Array<{
+    db.prepare("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%'").all() as Array<{
       name: string;
     }>
   ).map((r) => r.name);
@@ -104,6 +107,8 @@ export function applyStagedDatabase(
           // ignore
         }
       }
+
+      rebuildPageSearchIndex(db);
 
       // Reinstall all triggers before committing
       for (const trig of existingTriggers) {

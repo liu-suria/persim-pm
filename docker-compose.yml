@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: persim-pm:1.2.9
+    image: persim-pm:1.2.10
     container_name: persim-pm
     restart: unless-stopped
     ports:

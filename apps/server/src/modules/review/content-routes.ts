@@ -351,13 +351,13 @@ export function registerReviewContentRoutes(
         return reply
           .code(304)
           .header('ETag', etag)
-          .header('Cache-Control', 'private, max-age=300, must-revalidate')
+          .header('Cache-Control', 'private, no-cache')
           .send();
       }
       return reply
         .header('Content-Type', PAGE_ASSET_MIME[ext] ?? 'application/octet-stream')
         .header('ETag', etag)
-        .header('Cache-Control', 'private, max-age=300, must-revalidate')
+        .header('Cache-Control', 'private, no-cache')
         .send(bytes);
     }
   );

@@ -582,20 +582,9 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
       const hash = loaded.hash ?? createHash('sha256').update(bytes).digest('hex');
       let cacheControl = projectAssetCacheControl(bundlePath, hash);
       if (!cacheControl) return reply.code(404).send({error:'资源内容与地址不符'});
-      // Snapshot assets are immutable; live images, fonts, shared assets & page bundles use long private caching inside the grant URL.
-      if (snap) {
-        cacheControl = 'private, max-age=86400, immutable';
-      } else if (cacheControl === 'private, no-cache') {
-        const fileName = path.split('/').pop() ?? '';
-        const isStaticMedia = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|mp4)$/i.test(fileName);
-        if (g.sharedOnly || isStaticMedia || /^review-shared-[a-f0-9]{64}\.(?:js|css)$/i.test(fileName)) {
-          cacheControl = 'private, max-age=3600, stale-while-revalidate=86400';
-        } else if (/\.(?:css|js|mjs|json)$/i.test(fileName)) {
-          cacheControl = g.draft
-            ? 'private, max-age=300, stale-while-revalidate=3600'
-            : 'private, max-age=3600, stale-while-revalidate=86400';
-        }
-      }
+      // Published snapshot assets never change at their URL. Live files can be edited behind the
+      // same grant URL, so they keep the revalidating policy above (an unchanged file is a 304).
+      if (snap) cacheControl = 'private, max-age=86400, immutable';
       reply
         .type(mime)
         .header('Referrer-Policy', 'no-referrer')

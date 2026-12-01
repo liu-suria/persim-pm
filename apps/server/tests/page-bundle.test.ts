@@ -436,5 +436,11 @@ it('retains the imported disk package on its first auxiliary-only edit', async (
 it('requires fresh authorization for each live review asset read', async () => {
   const res = await app.inject({ url:'/api/projects/'+project+'/review-pages/'+id+'/state.js' });
   assert.equal(res.statusCode,200,res.body);
-  assert.match(String(res.headers['cache-control']),/no-store/);
+  // Every use revalidates with the server, which re-runs the authorization above; an unchanged
+  // asset costs a 304. A max-age would let a revoked reader keep using the cached copy.
+  assert.match(String(res.headers['cache-control']),/no-store|no-cache/);
+  assert.doesNotMatch(String(res.headers['cache-control']),/max-age/);
+  const etag = String(res.headers.etag);
+  const again = await app.inject({ url:'/api/projects/'+project+'/review-pages/'+id+'/state.js', headers:{'if-none-match':etag} });
+  assert.equal(again.statusCode,304);
 });
