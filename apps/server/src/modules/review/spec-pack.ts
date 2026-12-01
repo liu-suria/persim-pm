@@ -4,7 +4,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { escapeHtml } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { matchRequirement, snapshotRows } from './snapshot-rows.js';
-import { snapshotConfirmedPrd, snapshotDocument, snapshotFile, type activeReviewSnapshot } from './snapshot-content.js';
+import { snapshotConfirmedPrd, snapshotDocument, snapshotFile } from './snapshot-content.js';
+import { type activeReviewSnapshot } from './snapshot-rows.js';
 
 type ReviewSnapshot = NonNullable<ReturnType<typeof activeReviewSnapshot>>;
 

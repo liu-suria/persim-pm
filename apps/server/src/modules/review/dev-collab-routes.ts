@@ -1,5 +1,5 @@
 import { snapshotRows } from './snapshot-rows.js';
-import { activeReviewSnapshot } from './snapshot-content.js';
+import { activeReviewSnapshot } from './snapshot-rows.js';
 import { mayIssueMemberToken } from '../dev-collab/token-access.js';
 import { canAccessIssue, canAccessReviewTarget, resolveReviewTargetActor } from './target-scope.js';
 import { ensureDevIssueCategory } from '../project-config/dictionaries.js';

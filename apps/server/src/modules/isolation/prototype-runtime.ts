@@ -25,7 +25,8 @@ import {
 import { legacyContentPath, projectAssetCacheControl, verifiedLegacyContent } from '../../utils/legacy-content.js';
 import { PAGE_ASSET_MIME } from '../review/helpers.js';
 import { BoundedCache } from '../../utils/bounded-cache.js';
-import { activeReviewSnapshot, snapshotFile } from '../review/snapshot-content.js';
+import { snapshotFile } from '../review/snapshot-content.js';
+import { activeReviewSnapshot } from '../review/snapshot-rows.js';
 import { isReviewAssetPath, resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { routedPath } from './route-policy.js';
 

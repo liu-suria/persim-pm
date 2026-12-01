@@ -4,6 +4,9 @@ import type { scanPageMarkupEdges } from '../page-graph/link-scan.js';
 import type { PageLinkDbRow } from '../page-graph/page-graph-types.js';
 import type { listProjectVersionsWithBindings } from '../versions/version-query.js';
 
+import type { DatabaseSync } from 'node:sqlite';
+import { BoundedCache } from '../../utils/bounded-cache.js';
+
 export type Row = Record<string, unknown>;
 
 /** Both developer and print handoffs accept a requirement ID or code, case-insensitively. */
@@ -199,4 +202,33 @@ export function snapshotRows(
     }
     return merged;
   });
+}
+
+/** Parsed manifests of active snapshots, per database connection and project. */
+const activeManifests = new WeakMap<DatabaseSync, BoundedCache<string, Manifest>>();
+
+/** The project's active review snapshot, or undefined when none is active. */
+export function activeReviewSnapshot(db: DatabaseSync, projectId: string): Snapshot | undefined {
+  let manifests = activeManifests.get(db);
+  if (!manifests) activeManifests.set(db, (manifests = new BoundedCache({ maxEntries: 16 })));
+  const row = db
+    .prepare(
+      "SELECT id,version_label,activated_at,note,manifest_rev FROM review_snapshots WHERE project_id=? AND status='active'"
+    )
+    .get(projectId);
+  if (!row) {
+    manifests.delete(projectId);
+    return undefined;
+  }
+  const id = String(row.id);
+  const manifest = manifests.getOrLoad(projectId, id + ':' + Number(row.manifest_rev), () => {
+    const data = db.prepare('SELECT manifest_json FROM review_snapshots WHERE id=?').get(id);
+    return JSON.parse(String(data?.manifest_json)) as Manifest;
+  });
+  return {
+    id, manifest,
+    versionLabel: String(row.version_label),
+    activatedAt: String(row.activated_at),
+    note: String(row.note ?? '')
+  };
 }

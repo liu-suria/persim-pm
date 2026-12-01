@@ -13,7 +13,7 @@ import { normalizeCanonicalKey } from './link-scan.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { registerFlowRuleRoutes } from './flow-rules-routes.js';
 import { pageSourceReader } from './page-scripts.js';
-import { activeReviewSnapshot } from '../review/snapshot-content.js';
+import { activeReviewSnapshot } from '../review/snapshot-rows.js';
 
 export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth: boolean, assetsRootDir: string): Promise<void> {
   // GET /api/projects/:id/page-graph

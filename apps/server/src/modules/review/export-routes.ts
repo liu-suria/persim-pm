@@ -2,7 +2,8 @@
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
 import type { FastifyInstance } from 'fastify';
 import { matchRequirement, snapshotRows } from './snapshot-rows.js';
-import { activeReviewSnapshot, type Snapshot } from './snapshot-content.js';
+import { type Snapshot } from './snapshot-content.js';
+import { activeReviewSnapshot } from './snapshot-rows.js';
 import { resolveReviewActor, resolveReviewPublicOrigin } from './auth.js';
 import { buildProtoSyncScript } from './proto-sync-script.js';
 import { buildSpecPackHtml } from './spec-pack.js';

@@ -5,7 +5,7 @@ import { activeReviewProject } from './review-credentials.js';
 import { MEMBER_SCOPE_TYPES, memberRoleEnabled, normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds } from '../project-config/permissions.js';
 import { resolveReviewActor } from './auth.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
-import { activeReviewSnapshot } from './snapshot-content.js';
+import { activeReviewSnapshot } from './snapshot-rows.js';
 
 export function requirementPublication(
   db: DatabaseSync, request: FastifyRequest, projectId: string, requirementId: string

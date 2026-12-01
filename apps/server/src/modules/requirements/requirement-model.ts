@@ -1,6 +1,6 @@
 import { normalizeChangeItemAnchor, type PageChangeItem } from '@persim/shared';
 import { parseJsonArray } from '../../utils/primitives.js';
-import { loadPageEntries } from '../review/helpers.js';
+import { loadPageEntries } from '../../utils/page-entries.js';
 import type { FastifyInstance } from 'fastify';
 import type {
   PageChangeRole,

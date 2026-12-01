@@ -27,7 +27,8 @@ import { registerPrototypeRuntime, tokenOnlyApi } from './modules/isolation/prot
 import { routedPath } from './modules/isolation/route-policy.js';
 import { registerHostIsolationGuard } from './modules/isolation/host-guard.js';
 import { snapshotRows } from './modules/review/snapshot-rows.js';
-import { activeReviewSnapshot, snapshotFile, pinAssetUrls } from './modules/review/snapshot-content.js';
+import { snapshotFile, pinAssetUrls } from './modules/review/snapshot-content.js';
+import { activeReviewSnapshot } from './modules/review/snapshot-rows.js';
 import { isPageFolderPath, mayReadLivePageFile, resolveReviewActor } from './modules/review/auth.js';
 import { isReviewAssetPath, resolveAssetsRootDir } from './utils/assets-root.js';
 

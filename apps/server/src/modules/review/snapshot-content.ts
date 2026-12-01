@@ -33,39 +33,6 @@ export function liveRequirementPageRefs(db: DatabaseSync, projectId: string): Re
 }
 
 // Each project's active release can serve hundreds of subrequests. Its catalog is immutable.
-const cachedManifest = new WeakMap<DatabaseSync, Map<string, { id: string; revision: number; manifest: Manifest }>>();
-export function activeReviewSnapshot(db: DatabaseSync, projectId: string): Snapshot | undefined {
-  const row = db
-    .prepare(
-      "SELECT id,version_label,activated_at,note,manifest_rev FROM review_snapshots WHERE project_id=? AND status='active'"
-    )
-    .get(projectId);
-  if (!row) {
-    cachedManifest.get(db)?.delete(projectId);
-    return undefined;
-  }
-  const id = String(row.id);
-  let byProject = cachedManifest.get(db);
-  if (!byProject) {
-    byProject = new Map();
-    cachedManifest.set(db, byProject);
-  }
-  let cached = byProject.get(projectId);
-  if (cached?.id !== id || cached.revision !== Number(row.manifest_rev)) {
-    const data = db.prepare('SELECT manifest_json FROM review_snapshots WHERE id=?').get(id);
-    cached = { id, revision: Number(row.manifest_rev), manifest: JSON.parse(String(data?.manifest_json)) as Manifest };
-  }
-  byProject.delete(projectId);
-  byProject.set(projectId, cached);
-  if (byProject.size > 16) byProject.delete(byProject.keys().next().value!);
-  return {
-    id, manifest: cached.manifest,
-    versionLabel: String(row.version_label),
-    activatedAt: String(row.activated_at),
-    note: String(row.note ?? '')
-  };
-}
-
 export function snapshotFile(db: DatabaseSync, id: string, path: string): Buffer | undefined {
   if (path.startsWith('assets/') && !isReviewAssetPath(path.slice('assets/'.length))) return undefined;
   const row = db

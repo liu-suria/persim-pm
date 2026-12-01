@@ -9,7 +9,8 @@ import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { runSchemaMigrations } from '../src/db/migrations.js';
 import { backfillSnapshotSummaries } from '../src/db/snapshot-summaries.js';
-import { activeReviewSnapshot, snapshotFile } from '../src/modules/review/snapshot-content.js';
+import { snapshotFile } from '../src/modules/review/snapshot-content.js';
+import { activeReviewSnapshot } from '../src/modules/review/snapshot-rows.js';
 import { computeReviewDataEtag } from '../src/modules/review/review-etag.js';
 
 describe('v2.14.5 performance and merge regressions', () => {

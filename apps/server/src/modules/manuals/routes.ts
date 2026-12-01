@@ -5,7 +5,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
 import { parseJsonArray as safeParseArray } from '../../utils/json.js';
-import { activeReviewSnapshot } from '../review/snapshot-content.js';
+import { activeReviewSnapshot } from '../review/snapshot-rows.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
 
 export type ManualAudience = 'end_user' | 'ops' | 'internal';

@@ -12,7 +12,7 @@ import { loadProjectStatusConfigs } from '../project-config/status-config.js';
 import { listProjectVersionsWithBindings } from '../versions/version-query.js';
 import type { GuestSessionPayload } from './guest-session.js';
 import type { EnrichedMemberPermissions, resolveReviewActor } from './auth.js';
-import { loadPageEntries } from './helpers.js';
+import { loadPageEntries } from '../../utils/page-entries.js';
 import { snapshotRows } from './snapshot-rows.js';
 import { liveRequirementPageRefs, snapshotDocument, type Snapshot } from './snapshot-content.js';
 

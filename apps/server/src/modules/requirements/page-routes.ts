@@ -1,4 +1,4 @@
-import { loadPageEntries } from '../review/helpers.js';
+import { loadPageEntries } from '../../utils/page-entries.js';
 import { runTransaction } from '../../db/connection.js';
 import { listPageSpecRevisions, restorePageSpecRevision, searchProjectPages } from '../../db/page-storage-index.js';
 import { resolveActiveProject } from '../../utils/primitives.js';

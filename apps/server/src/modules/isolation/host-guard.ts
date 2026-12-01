@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createRevisionCache } from '../../db/revisions.js';
 import { snapshotRows } from '../review/snapshot-rows.js';
-import { activeReviewSnapshot } from '../review/snapshot-content.js';
+import { activeReviewSnapshot } from '../review/snapshot-rows.js';
 import { requestHost, requestOrigin } from '../../utils/request-origin.js';
 import { isGuardedPath, matchRoutePolicy, routedPath } from './route-policy.js';
 import { envSetting } from '../../config/env.js';

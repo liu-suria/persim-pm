@@ -5,7 +5,8 @@ import { isWorkbenchHost, resolveReviewSiteProject } from '../isolation/host-gua
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
 import { resolveReviewActor } from './auth.js';
 import { snapshotRows } from './snapshot-rows.js';
-import { activeReviewSnapshot, type Snapshot } from './snapshot-content.js';
+import { type Snapshot } from './snapshot-content.js';
+import { activeReviewSnapshot } from './snapshot-rows.js';
 
 export function visibleReviewPages(db: DatabaseSync, projectId: string, snapshot: Snapshot | undefined, scope: Set<string> | null) {
   const rows = snapshot ? snapshotRows(snapshot, 'pages') : db.prepare(

@@ -15,7 +15,8 @@ import {
   type DraftLintResult
 } from '../drafts/lint.js';
 import { snapshotRows } from './snapshot-rows.js';
-import { activeReviewSnapshot, type Manifest } from './snapshot-content.js';
+import { type Manifest } from './snapshot-content.js';
+import { activeReviewSnapshot } from './snapshot-rows.js';
 import { canAccessReviewTarget, resolveReviewTargetActor } from './target-scope.js';
 import { type VerdictRow, resolveProject, safeParseJson } from './snapshot-manifest.js';
 import { workbenchActor } from '../../utils/actor.js';

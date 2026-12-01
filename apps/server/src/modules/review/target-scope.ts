@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import { resolveReviewActor } from './auth.js';
 import { snapshotRows } from './snapshot-rows.js';
-import { activeReviewSnapshot } from './snapshot-content.js';
+import { activeReviewSnapshot } from './snapshot-rows.js';
 
 export interface IssueScopeTarget {
   requirement_id: string | null;

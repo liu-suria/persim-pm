@@ -18,7 +18,7 @@ import {
   type RolePermissionSet
 } from '../project-config/permissions.js';
 import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
-import { loadPageEntries } from './helpers.js';
+import { loadPageEntries } from '../../utils/page-entries.js';
 
 export const VALID_REVIEW_STATUSES = ALL_REVIEW_STATUSES;
 
