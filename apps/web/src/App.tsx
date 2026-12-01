@@ -8,8 +8,10 @@ import { applySiteBrowserChrome } from './lib/favicon';
 import { isInternalPreviewPath, parseSiteContextParams } from './lib/router';
 import { prefetchReviewData } from './review-site/app/reviewDataPrefetch';
 import { UnsavedChangesProvider } from './components/UnsavedChangesProvider';
-import { AuthGate } from './components/AuthGate';
 
+const AuthGate = lazy(() =>
+  import('./components/AuthGate').then((m) => ({ default: m.AuthGate }))
+);
 const WorkbenchApp = lazy(() =>
   import('./WorkbenchApp').then((m) => ({ default: m.WorkbenchApp }))
 );
@@ -62,6 +64,7 @@ export function App() {
         }
         if (projectId) prefetchReviewData(projectId, isInternalPreview);
       } else {
+        void import('./components/AuthGate');
         void import('./WorkbenchApp');
       }
       const ctx = await api.getSiteContext({ mode, projectId, guest });
@@ -136,62 +139,70 @@ export function App() {
 
     if (isInternalPreviewPath() && !siteContext.authenticated) {
       return (
-        <AuthGate>
-          {({ user }) =>
-            user ? (
-              <InternalPreviewAuthBridge onAuthenticated={refreshSiteContext} />
-            ) : (
-              renderReviewSite({
-                ...siteContext,
-                authenticated: true,
-                authType: 'workbench',
-                member: {
-                  id: 'local',
-                  username: 'local',
-                  displayName: '本地工作台',
-                  role: 'admin',
-                  canViewPrd: true,
-                  canDownloadPrd: true,
-                  canViewStatus: true,
-                  canViewStatusLogs: true,
-                  canChangeStatus: true,
-                  canUseDevPrompt: true,
-                  canViewContracts: true,
-                  canViewDevIssues: true,
-                  scopeType: 'project',
-                  scopeIds: [],
-                },
-              })
-            )
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-canvas flex items-center justify-center">
+              <div className="text-xs text-stone-500">正在加载评审站...</div>
+            </div>
           }
-        </AuthGate>
+        >
+          <AuthGate>
+            {({ user }) =>
+              user ? (
+                <InternalPreviewAuthBridge onAuthenticated={refreshSiteContext} />
+              ) : (
+                renderReviewSite({
+                  ...siteContext,
+                  authenticated: true,
+                  authType: 'workbench',
+                  member: {
+                    id: 'local',
+                    username: 'local',
+                    displayName: '本地工作台',
+                    role: 'admin',
+                    canViewPrd: true,
+                    canDownloadPrd: true,
+                    canViewStatus: true,
+                    canViewStatusLogs: true,
+                    canChangeStatus: true,
+                    canUseDevPrompt: true,
+                    canViewContracts: true,
+                    canViewDevIssues: true,
+                    scopeType: 'project',
+                    scopeIds: [],
+                  },
+                })
+              )
+            }
+          </AuthGate>
+        </Suspense>
       );
     }
     return renderReviewSite(siteContext);
   }
 
   return (
-    <AuthGate>
-      {({ user, onLogout }) => (
-        <PrototypePrincipal.Provider value={'workbench:' + (user?.id ?? 'local')}>
-          <UnsavedChangesProvider>
-            <Suspense
-              fallback={
-                <div className="min-h-screen bg-canvas flex items-center justify-center">
-                  <div className="text-xs text-stone-500">正在加载工作台...</div>
-                </div>
-              }
-            >
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-canvas flex items-center justify-center">
+          <div className="text-xs text-stone-500">正在加载工作台...</div>
+        </div>
+      }
+    >
+      <AuthGate>
+        {({ user, onLogout }) => (
+          <PrototypePrincipal.Provider value={'workbench:' + (user?.id ?? 'local')}>
+            <UnsavedChangesProvider>
               <WorkbenchApp
                 user={user}
                 onLogout={onLogout}
                 systemSettings={systemSettings}
                 onSystemSettingsUpdated={setSystemSettings}
               />
-            </Suspense>
-          </UnsavedChangesProvider>
-        </PrototypePrincipal.Provider>
-      )}
-    </AuthGate>
+            </UnsavedChangesProvider>
+          </PrototypePrincipal.Provider>
+        )}
+      </AuthGate>
+    </Suspense>
   );
 }

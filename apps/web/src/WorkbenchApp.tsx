@@ -7,7 +7,6 @@ import { PageErrorBoundary, ReadError } from './components/ui/ReadError';
 import { pageMotionKey } from './types/nav';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectSummary, SiteMode } from '@persim/shared';
-import { ProjectPickerDialog } from './components/ProjectPickerDialog';
 import {
   api,
   ApiError,
@@ -27,9 +26,6 @@ import { useUnsavedChanges } from './components/UnsavedChangesProvider';
 import { useViewport } from './hooks/useViewport';
 import { DesktopShell } from './layouts/DesktopShell';
 import { MobileShell } from './layouts/MobileShell';
-import { CentralHomePage } from './pages/CentralHomePage';
-import { ProjectsListPage } from './pages/ProjectsListPage';
-import { ProjectOverviewPage } from './pages/ProjectOverviewPage';
 import type { AppLocation, CentralRoute, ProjectRoute } from './types/nav';
 
 const DEFAULT_SYSTEM_SETTINGS: SystemSettings = browserSiteSettings();
@@ -42,6 +38,10 @@ export function PageLoadingFallback() {
   );
 }
 
+const CentralHomePage = lazy(() => import('./pages/CentralHomePage').then((m) => ({ default: m.CentralHomePage })));
+const ProjectsListPage = lazy(() => import('./pages/ProjectsListPage').then((m) => ({ default: m.ProjectsListPage })));
+const ProjectOverviewPage = lazy(() => import('./pages/ProjectOverviewPage').then((m) => ({ default: m.ProjectOverviewPage })));
+const ProjectPickerDialog = lazy(() => import('./components/ProjectPickerDialog').then((m) => ({ default: m.ProjectPickerDialog })));
 const MaterialsPage=lazy(()=>import('./pages/materials/MaterialsPage').then(m=>({default:m.MaterialsPage})));
 const CommandPalette = lazy(() => import('./components/CommandPalette').then(m => ({ default: m.CommandPalette })));
 const ConnectAgentModal = lazy(() => import('./components/ConnectAgentModal').then(m => ({ default: m.ConnectAgentModal })));
@@ -797,14 +797,16 @@ export function WorkbenchApp({
       )}
 
       {pickProjectForWorkOrder && (
-        <ProjectPickerDialog
-          projects={projects}
-          onClose={() => setPickProjectForWorkOrder(false)}
-          onPick={(pid) => {
-            setPickProjectForWorkOrder(false);
-            openCreateWorkOrder(pid);
-          }}
-        />
+        <Suspense fallback={null}>
+          <ProjectPickerDialog
+            projects={projects}
+            onClose={() => setPickProjectForWorkOrder(false)}
+            onPick={(pid) => {
+              setPickProjectForWorkOrder(false);
+              openCreateWorkOrder(pid);
+            }}
+          />
+        </Suspense>
       )}
 
       {newProjectOpen && (

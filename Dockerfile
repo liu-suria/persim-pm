@@ -30,7 +30,10 @@ COPY packages/shared/package.json ./packages/shared/
 COPY apps/server/package.json ./apps/server/
 COPY apps/web/package.json ./apps/web/
 
-RUN npm ci --omit=dev --no-audit --no-fund && mkdir -p /data && chown -R node:node /data /app
+RUN npm ci --omit=dev --workspace @persim/server --workspace @persim/shared --include-workspace-root=false --no-audit --no-fund \
+  && npm cache clean --force \
+  && rm -rf /root/.npm /tmp/* \
+  && mkdir -p /data && chown -R node:node /data /app
 
 COPY --from=builder --chown=node:node /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder --chown=node:node /app/apps/server/dist ./apps/server/dist
