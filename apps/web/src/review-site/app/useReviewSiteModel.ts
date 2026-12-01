@@ -9,6 +9,7 @@ import { buildPageDirectory, comparePageVersionsDesc, scopePagesToRequirements, 
 import type { PendingStatusSync } from '../SyncPagesStatusModal';
 import { resolveBrandColor, type MainSelection, type PendingPin, type RelatedPageVersion, type ReviewAnnotation, type ReviewDataResponse, type ReviewPage, type ReviewRequirement, type SelectionTarget, type SiteContextReview, type StatusContextMenuState, type ViewMode } from '../types';
 import { clearReviewCaches, pruneStaleReviewCaches, readReviewCache, reviewCacheKey, writeReviewCache } from '../reviewCache';
+import { consumePrefetchedReviewData } from './reviewDataPrefetch';
 import { useReviewPermissions } from './useReviewPermissions';
 import { useReviewStatusChange } from './useReviewStatusChange';
 import { useReviewUrlState } from './useReviewUrlState';
@@ -193,17 +194,26 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     const cached = readReviewCache<ReviewDataResponse>(cacheKey);
     const cachedEtag: string | null = cached?.etag ?? null;
     const generation = ++reviewGeneration.current;
-    setReviewData(null);
-    setLoading(true);
+    // Stale-while-revalidate: render cached review data immediately on repeat visits while validating ETag in background.
+    if (cached?.data) {
+      setReviewData(cached.data);
+      setLoading(false);
+    } else {
+      setReviewData(null);
+      setLoading(true);
+    }
     setError(null);
     try {
       const headers: Record<string, string> = {};
       if (cachedEtag) headers['If-None-Match'] = cachedEtag;
       const sourceQuery = isInternalPreview ? '&source=live' : '';
-      const res = await fetch(`/api/projects/${encodeURIComponent(project.id)}/review-data?lite=1${sourceQuery}`, {
-        credentials: 'include',
-        headers,
-      });
+      const prefetched = !cachedEtag ? consumePrefetchedReviewData(project.id, isInternalPreview) : null;
+      const res =
+        (prefetched ? await prefetched : null) ??
+        (await fetch(`/api/projects/${encodeURIComponent(project.id)}/review-data?lite=1${sourceQuery}`, {
+          credentials: 'include',
+          headers,
+        }));
       if (generation !== reviewGeneration.current) return;
       if (res.status === 304 && cached && cachedEtag) {
         setReviewData(cached.data);

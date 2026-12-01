@@ -6,6 +6,7 @@ import type { SiteMode } from '@persim/shared';
 import { api, type SiteContext, type SystemSettings } from './lib/api';
 import { applySiteBrowserChrome } from './lib/favicon';
 import { isInternalPreviewPath, parseSiteContextParams } from './lib/router';
+import { prefetchReviewData } from './review-site/app/reviewDataPrefetch';
 import { UnsavedChangesProvider } from './components/UnsavedChangesProvider';
 import { AuthGate } from './components/AuthGate';
 import { PageLoadingFallback, WorkbenchApp } from './WorkbenchApp';
@@ -38,6 +39,13 @@ export function App() {
     const request = ++contextGeneration.current;
     try {
       const { mode, projectId, guest } = parseSiteContextParams(window.location);
+      const isInternalPreview = isInternalPreviewPath();
+      if (mode === 'formal-review' || isInternalPreview) {
+        // Warm ReviewSiteApp + PrototypeStage chunks and review-data in parallel with site-context.
+        void import('./review-site/ReviewSiteApp');
+        void import('./review-site/PrototypeStage');
+        if (projectId) prefetchReviewData(projectId, isInternalPreview);
+      }
       const ctx = await api.getSiteContext({ mode, projectId, guest });
       if (request !== contextGeneration.current) return;
       if (ctx.mode !== 'workbench' && ctx.mode !== 'formal-review') throw new Error('无法确认站点类型');
