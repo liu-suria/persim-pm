@@ -658,8 +658,11 @@ export function FlowStoryboardCanvas({
       {/* Multi-Version Compare Modal (Side-by-Side & Slider) */}
       {compareNode && compareTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
-          onClick={() => setCompareNode(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="页面版本对比"
+          className="ui-overlay ui-overlay-solo fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
+          onClick={e => { if (e.target === e.currentTarget) setCompareNode(null); }}
         >
           <div
             className="flex max-h-[92vh] w-full max-w-[920px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"

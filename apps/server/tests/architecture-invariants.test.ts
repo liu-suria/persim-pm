@@ -125,6 +125,21 @@ test('architecture ratchet: server configuration is read through config/env.ts',
   assert.deepEqual(violations, [], `Read settings with envSetting() from config/env.ts:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {
+  // overlay-behavior.ts gives every `.ui-overlay` Esc-to-close, focus return and the unsaved-input
+  // guard. A hand-made `fixed inset-0` scrim silently opts out of all three.
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
+    if (!file.endsWith('.tsx')) continue;
+    const src = readFileSync(file, 'utf8');
+    // A scrim inside a ui-overlay wrapper is that overlay's first child; a file with a scrim and no
+    // ui-overlay at all has built its own dialog.
+    const scrim = [...src.matchAll(/className="([^"]*\bfixed inset-0\b[^"]*)"/g)].find(m => /\bbg-/.test(m[1]));
+    if (scrim && !/\bui-overlay\b/.test(src)) violations.push(relative(REPO_ROOT, file).replace(/\\/g, '/') + ': ' + scrim[1]);
+  }
+  assert.deepEqual(violations, [], `Add ui-overlay (and a scrim click handler) to these overlays:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: server HTTP requests go through outbound.fetch', () => {
   // outbound.fetch pins DNS, refuses private/reserved destinations, caps response size and
   // applies the configured proxy. Each remaining raw fetch has a reason that outbound cannot serve.

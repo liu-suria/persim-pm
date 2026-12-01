@@ -193,7 +193,7 @@ export function TodosInboxCard({
 
   return (
     <section className="rounded-2xl border border-line bg-white overflow-hidden">
-      {answering?.workOrderId && <div role="dialog" aria-label="回答待拍板问题" className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4">
+      {answering?.workOrderId && <div role="dialog" aria-modal="true" aria-label="回答待拍板问题" className="ui-overlay ui-overlay-solo fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" onClick={e => { if (e.target === e.currentTarget) setAnswering(null); }}>
         <div className="w-full max-w-xl max-h-[85vh] overflow-auto rounded-xl bg-white p-5">
           <Button onClick={()=>setAnswering(null)}>关闭</Button>
           <OwnerDecisionPanel orderId={answering.workOrderId} questionId={answering.id}
