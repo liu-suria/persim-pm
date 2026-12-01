@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { nowIso } from '../utils/ids.js';
+import { listTables } from './connection.js';
 
 export const PERSIM_SCHEMA_VERSION = 111; // v1.0.11: AI usage logs & outbound webhooks
 
@@ -303,11 +304,7 @@ export function verifyPersimDatabaseBeforeWrite(dbPath: string): void {
   }
   const ro = new DatabaseSync(dbPath, { readOnly: true });
   try {
-    const tables = new Set(
-      (
-        ro.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>
-      ).map(r => r.name)
-    );
+    const tables = new Set(listTables(ro));
     if (tables.size === 0) return;
 
     if (tables.has('persim_meta')) {

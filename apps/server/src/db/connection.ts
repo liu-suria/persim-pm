@@ -69,9 +69,14 @@ export function getForeignKeysEnabled(db: DatabaseSync): boolean {
   return Number(row?.foreign_keys ?? 0) === 1;
 }
 
-export function listTables(db: DatabaseSync): string[] {
+/**
+ * Ordinary tables of a database (main schema or an attached one). Virtual tables such as the
+ * page search index, and their shadow tables, are derived data: they are rebuilt, never copied
+ * or required from a backup.
+ */
+export function listTables(db: DatabaseSync, schema = 'main'): string[] {
   const rows = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    .all() as Array<{ name: string }>;
+    .prepare("SELECT name FROM pragma_table_list WHERE schema = ? AND type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all(schema) as Array<{ name: string }>;
   return rows.map(r => r.name);
 }

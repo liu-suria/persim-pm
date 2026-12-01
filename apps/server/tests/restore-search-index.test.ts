@@ -42,3 +42,18 @@ test('database restore rebuilds page search from the restored pages', async () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('business table enumeration excludes the derived search index and its shadow tables', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { initSchema } = await import('../src/db/schema.js');
+  const { listTables } = await import('../src/db/connection.js');
+  const db = new DatabaseSync(':memory:');
+  try {
+    initSchema(db);
+    const tables = listTables(db);
+    assert.ok(tables.includes('pages') && tables.includes('page_spec_revisions'));
+    assert.deepEqual(tables.filter(name => name.startsWith('pages_fts')), []);
+  } finally {
+    db.close();
+  }
+});

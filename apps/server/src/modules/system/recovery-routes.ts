@@ -1,6 +1,6 @@
 import { rollingBackupsDirectory, AUTO_BACKUP_FILE_RE, companionDirectory } from '../../db/rolling-backup-layout.js';
 import { deleteSystemSetting, deleteSystemSettingsByPrefix } from '../../utils/system-settings.js';
-import { runTransaction } from '../../db/connection.js';
+import { listTables, runTransaction } from '../../db/connection.js';
 import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -124,10 +124,7 @@ export function registerRecoveryRoutes(app: FastifyInstance, dbPath?: string) {
           if (check?.integrity_check !== 'ok') {
             return reply.code(400).send({ error: `备份文件完整性校验失败：${check?.integrity_check ?? 'corrupted'}` });
           }
-          const initialRows = stagedDb
-            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-            .all() as Array<{ name: string }>;
-          const initialTables = initialRows.map((r) => r.name);
+          const initialTables = listTables(stagedDb);
           if (initialTables.includes('suria_redacted_export')) {
             return reply.code(400).send({
               error: '检测到脱敏导出快照（不含密码与密钥），为防止锁死管理员账号已拒绝直接还原，请使用完整备份快照'
@@ -191,10 +188,7 @@ export function registerRecoveryRoutes(app: FastifyInstance, dbPath?: string) {
                 .send({ error: '备份文件中缺少已启用且含有效 scrypt 凭证的管理员账号，已拒绝还原以防锁死系统' });
             }
           }
-          const migratedRows = stagedDb
-            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-            .all() as Array<{ name: string }>;
-          srcTables = migratedRows.map((r) => r.name);
+          srcTables = listTables(stagedDb);
         } finally {
           stagedDb.close();
         }

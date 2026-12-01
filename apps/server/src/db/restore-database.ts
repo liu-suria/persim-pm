@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { interruptActiveJobsInTx } from '../modules/jobs/service.js';
 import { switchRestoreResources, reconcileRestoreResources } from './restore-switch.js';
 import { rebuildPageSearchIndex } from './page-storage-index.js';
+import { listTables } from './connection.js';
 
 export function applyStagedDatabase(
   db: DatabaseSync,
@@ -22,13 +23,7 @@ export function applyStagedDatabase(
     'outbound_webhook_deliveries'
   ]);
 
-  // Ordinary tables only: virtual tables (the FTS index) and their shadow tables are derived
-  // data that SQLite forbids writing directly; they are rebuilt after the copy.
-  const destTables = (
-    db.prepare("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%'").all() as Array<{
-      name: string;
-    }>
-  ).map((r) => r.name);
+  const destTables = listTables(db);
   const destTableSet = new Set(destTables);
   const sharedTables = srcTables.filter((t) => destTableSet.has(t) && !EPHEMERAL_AUTH_TABLES.has(t));
   const escapedStaged = stagedPath.replace(/'/g, "''");
