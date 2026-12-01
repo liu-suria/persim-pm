@@ -104,6 +104,22 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
     (hasFlowNav || !isPagesView) &&
     toolbarWidth < estimatedSingleRowWidth;
 
+  const estimatedSubViewsSingleRowWidth = (() => {
+    if (!showSubViews || useTwoRowFlowBar) return 0;
+    let w = 280; // code + title
+    if (!hideStatus && !isPagesView) w += 82;
+    if (showPrd) w += 110;
+    if (!isMobile && breadcrumbSegments.length > 0) w += 220;
+    w += 240; // pin + spec + controls + padding
+    w += 84 + Math.max(2, navItems.length) * 86;
+    return w;
+  })();
+
+  const useTwoRowSubViewsBar =
+    showSubViews &&
+    !useTwoRowFlowBar &&
+    toolbarWidth < estimatedSubViewsSingleRowWidth;
+
   const handleUpstreamJump = (flow: NonNullable<typeof activeRequirementFlow>, targetPageId?: string) => {
     if (onSelectFlow) {
       onSelectFlow(flow, targetPageId);
@@ -360,8 +376,8 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
           </>
         )}
 
-        {/* 4. 子视图 */}
-        {showSubViews && (
+        {/* 4. 子视图（单行空间充足时放第一行；不够位置时自动降到第二行展示） */}
+        {showSubViews && !useTwoRowSubViewsBar && (
           <>
             <div className="h-3.5 w-[1px] shrink-0 bg-[#dfe5e9]" />
             <ScreenNavStrip m={m} />
@@ -486,6 +502,12 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
             )}
           </div>
           {flowFilterControls && <div className="ml-auto shrink-0">{flowFilterControls}</div>}
+        </div>
+      )}
+      {/* 管理后台 / 多子视图自适应第二行：第一行放不下时自动展开完整子视图条，避免挤压标题 */}
+      {useTwoRowSubViewsBar && (
+        <div className="flex min-h-[34px] items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/75 px-3.5 py-1">
+          <ScreenNavStrip m={m} />
         </div>
       )}
     </div>

@@ -35,20 +35,23 @@ export function normalizePageEntries(
   pageTitle: string
 ): ReviewPageEntry[] {
   const raw = rawEntries ?? [];
-  const rank = (label: string, code: string, file: string) => {
-    const sm = file.match(/screen-?(\d+)\.html?$/i);
+  const rank = (label: string, code: string, file: string, idx: number) => {
+    const f = file.split('/').pop()?.toLowerCase() ?? '';
+    const sm = f.match(/^screen-?(\d+)\.html?$/i);
     if (sm) return 100 + Number(sm[1]);
+    if (/^state-/i.test(f)) return 200 + idx;
     const c = code.toUpperCase();
-    if (label === pageTitle || /-(INDEX|LIST)$/.test(c) || /列表$/.test(label)) return 0;
-    if (/新建|新增|添加|创建/.test(label) || /-(CREATE|NEW|ADD)$/.test(c)) return 1;
-    if (/编辑|修改/.test(label) || /-EDIT$/.test(c)) return 2;
-    if (/详情|查看/.test(label) || /-(DETAIL|VIEW)$/.test(c)) return 3;
-    if (/弹窗/.test(label) || /-(DIALOG|DIALOGS|MODAL)S?$/.test(c)) return 4;
-    return 5;
+    // Canonical PC/admin sub-view order: 列表 -> 详情 -> 新增 -> 编辑 -> 配置/其他 -> 弹窗汇总
+    if (f === 'list.html' || f === 'index.html' || /(?:^|[-_])(INDEX|LIST|MAIN)$/.test(c) || /列表$/.test(label) || label === pageTitle) return 0;
+    if (f === 'detail.html' || f === 'view.html' || /(?:^|[-_])(DETAIL|VIEW)$/.test(c) || /详情|查看/.test(label)) return 1;
+    if (/^(?:create|new|add)\.html?$/.test(f) || /(?:^|[-_])(CREATE|NEW|ADD)$/.test(c) || /新建|新增|添加|创建/.test(label)) return 2;
+    if (/^edit\.html?$/.test(f) || /(?:^|[-_])EDIT$/.test(c) || /编辑|修改/.test(label)) return 3;
+    if (/^(?:dialog|dialogs|modal|modals|popup)\.html?$/.test(f) || /(?:^|[-_])(DIALOG|DIALOGS|MODAL|MODALS)$/.test(c) || /弹窗/.test(label)) return 5;
+    return 4;
   };
   const mapped = raw.map((e, idx) => {
     const label = extractEntryLastSegment(e.title) || e.code || e.file;
-    return { ...e, title: label, idx, r: rank(label, e.code || '', e.file || '') };
+    return { ...e, title: label, idx, r: rank(label, e.code || '', e.file || '', idx) };
   });
   mapped.sort((a, b) => a.r - b.r || a.idx - b.idx);
   // v2.14.1: a sub-screen's identity is its file, never its (shortened) title — 「线下 / 详情」 and
