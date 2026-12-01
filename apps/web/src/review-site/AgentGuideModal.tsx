@@ -76,7 +76,7 @@ export function AgentGuideModal({
       setGuide(data.guide);
       setTokenState(data.tokenState);
     } catch (err) {
-      if (generation === guideGeneration.current) setLoadError(err instanceof Error ? err.message : '指南读取失败');
+      if (generation === guideGeneration.current) setLoadError(err instanceof Error ? `指南读取失败：${err.message}` : '指南读取失败');
     } finally {
       if (generation === guideGeneration.current) setLoading(false);
     }

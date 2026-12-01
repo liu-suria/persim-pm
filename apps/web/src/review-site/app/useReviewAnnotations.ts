@@ -43,7 +43,7 @@ export function useReviewAnnotations(projectId: string, enabled: boolean) {
         authority.current = { generation: authority.current.generation + 1, denied: true };
         storeAnnotations([]);
       }
-      setError(err instanceof Error ? err.message : '加载评论失败');
+      setError(err instanceof Error ? `加载评论失败：${err.message}` : '加载评论失败');
     } finally {
       if (request === reads.current) setLoading(false);
     }

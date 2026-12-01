@@ -38,6 +38,7 @@ import {
   X,
 } from 'lucide-react';
 import { visibleReviewAnnotations, matchesSelection } from './annotation-utils';
+import { ApiError } from '../lib/api-types';
 import { createReviewAnnotation, fetchReviewRequirementContent, postReviewReply, updateReviewAnnotation } from './review-api';
 import { AnnotationCommentThread } from './AnnotationCommentThread';
 import { PriorityBadge, ReviewStatusBadge } from './badges';
@@ -158,7 +159,7 @@ export function PrdReader({
         }
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message || 'PRD 加载失败，请重试');
+        if (!controller.signal.aborted) setError(e instanceof ApiError ? `PRD 加载失败，请重试（${e.message}）` : e.message || 'PRD 加载失败，请重试');
       });
     return () => controller.abort();
   }, [projectId, requirement.id, attempt]);
@@ -474,7 +475,7 @@ export function PrdReader({
       await updateReviewAnnotation(projectId, ann.id, { status: nextStatus });
       setAnnotations(prev => prev.map(item => item.id === ann.id ? { ...item, status: nextStatus } : item));
     } catch (err) {
-      setStatusError(err instanceof Error ? err.message : '更新状态失败');
+      setStatusError(err instanceof Error ? `更新状态失败：${err.message}` : '更新状态失败');
     } finally {
       setBusyAnnotationId(null);
     }

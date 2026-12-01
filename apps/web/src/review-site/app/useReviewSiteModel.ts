@@ -472,7 +472,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
           };
         });
       } catch (err) {
-        if (!cancelled) setPrdFailure(err instanceof Error ? err.message : 'PRD 读取失败');
+        if (!cancelled) setPrdFailure(err instanceof Error ? `PRD 读取失败：${err.message}` : 'PRD 读取失败');
       }
     })();
     return () => {
@@ -630,7 +630,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     if(markdown===null) {
       try {
         markdown=(await fetchReviewRequirementContent(project.id, req.id, { live: isInternalPreview })).previewMarkdown ?? '';
-      } catch(error) { showToast(error instanceof Error ? error.message : '下载失败','err'); return; }
+      } catch(error) { showToast(error instanceof Error ? `无法读取 PRD：${error.message}` : '下载失败','err'); return; }
     }
     if(!markdown){showToast('暂无可下载的 PRD 正文');return;}
     const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });

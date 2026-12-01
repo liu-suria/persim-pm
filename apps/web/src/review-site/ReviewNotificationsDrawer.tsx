@@ -155,7 +155,7 @@ export function ReviewNotificationsDrawer({
         fetchSeqRef.current++;
         setInbox(prev => markInboxRead(prev, item.id));
       } catch (err) {
-        onNotify?.(err instanceof Error ? err.message : '标记已读失败，请重试', 'err');
+        onNotify?.(err instanceof Error ? `标记已读失败：${err.message}` : '标记已读失败，请重试', 'err');
       }
     }
 
