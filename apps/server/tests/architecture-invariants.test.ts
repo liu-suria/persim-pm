@@ -125,6 +125,29 @@ test('architecture ratchet: server configuration is read through config/env.ts',
   assert.deepEqual(violations, [], `Read settings with envSetting() from config/env.ts:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: server HTTP requests go through outbound.fetch', () => {
+  // outbound.fetch pins DNS, refuses private/reserved destinations, caps response size and
+  // applies the configured proxy. Each remaining raw fetch has a reason that outbound cannot serve.
+  const RAW_FETCH_ALLOWED = new Set([
+    'apps/server/src/utils/outbound.ts', // the transport itself
+    'apps/server/src/modules/domain-provisioning/routes.ts', // Caddy admin API on the same host (loopback)
+    // Public GitHub without a proxy: local proxies in fake-IP mode resolve github hosts into
+    // 198.18.0.0/15, which outbound rightly treats as reserved. Hosts are fixed to GitHub, HTTPS only,
+    // redirects refused; with a proxy configured it uses outbound.fetch.
+    'apps/server/src/modules/skills/github-importer.ts',
+    'apps/server/src/modules/review/guest-html.ts', // browser script text
+    'apps/server/src/modules/review/proto-sync-script.ts', // developer CLI script text
+    'apps/server/src/modules/mcp/connector-template.ts' // connector script text
+  ]);
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (RAW_FETCH_ALLOWED.has(rel)) continue;
+    if (/(?<![\w.])fetch\(/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Use outbound.fetch from utils/outbound.ts:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: project references resolve through utils/primitives', () => {
   // Sixty routes and tools each wrote their own `id = ? OR slug = ?` query with their own column
   // list and trash filter. resolveActiveProject / resolveAnyProject are the two allowed meanings.
