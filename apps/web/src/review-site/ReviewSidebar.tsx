@@ -430,9 +430,13 @@ export function ReviewSidebar({
     epGroups: Array<{ label: string; pages: ReviewPage[] }>,
     reqRefs: Array<{ ref: ReviewRequirementPageRef; page: ReviewPage }>
   ) => (
-    <div className="divide-y divide-white/[0.05] bg-[#1d2730] py-1">
+    <div className="space-y-2 bg-[#121921] p-1.5">
       {epGroups.map(eg => {
         const epId = eg.pages[0]?.endpointId ?? null;
+        const epMeta = epId ? endpoints.find(e => e.id === epId) : undefined;
+        const epDotColor =
+          epMeta?.brandColor?.trim() ||
+          (epMeta?.kind === 'desktop' ? '#38bdf8' : '#f59e0b');
         const epFlows = requirementFlows.filter(
           f => f.requirementId === r.id && (epId ? f.endpointId === epId : !f.endpointId)
         );
@@ -446,17 +450,23 @@ export function ReviewSidebar({
         const ungroupedPages = epFlows.length > 0 ? eg.pages.filter(pg => !flowPageIds.has(pg.id)) : eg.pages;
 
         return (
-          <div key={eg.label} className="py-0.5">
-            <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#7f95a8]">
-              <span className="flex items-center gap-1 truncate">
-                <Layers className="h-2.5 w-2.5 shrink-0 opacity-80" />
-                {eg.label}
+          <div
+            key={eg.label}
+            className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#161f29]"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[#1e2a37] px-2.5 py-1.5">
+              <span className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-semibold text-[#dde8f2]">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full ring-2 ring-white/15"
+                  style={{ backgroundColor: epDotColor }}
+                />
+                <span className="truncate">{eg.label}</span>
               </span>
-              <span className="font-mono text-[9.5px] opacity-75">
-                {epFlows.length > 0 ? `${epFlows.length} 流程 · ${eg.pages.length} 页` : eg.pages.length}
+              <span className="shrink-0 rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-[9.5px] font-medium text-[#a9bccd]">
+                {epFlows.length > 0 ? `${epFlows.length} 流程 · ${eg.pages.length} 页` : `${eg.pages.length} 页`}
               </span>
             </div>
-            <div className="ml-2 border-l border-white/10 pl-0.5">
+            <div className="py-1 pl-1.5 pr-1">
               {epFlows.map((fl, fIdx) => {
                 const firstPageId = fl.nodes[0]?.pageId;
                 const totalScreens = fl.nodes.reduce((acc, n) => acc + 1 + n.branches.length, 0);
