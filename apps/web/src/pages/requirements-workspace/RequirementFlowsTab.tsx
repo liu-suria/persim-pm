@@ -299,6 +299,7 @@ export function RequirementFlowsTab({
               key={active.id}
               base={reqBase}
               flow={active}
+              allFlows={data.flows}
               pages={data.pages}
               readonly={readonly}
               notify={onNotify}

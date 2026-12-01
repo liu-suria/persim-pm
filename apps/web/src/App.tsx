@@ -82,14 +82,7 @@ export function App() {
   // On workbench internal preview (/preview/:slug), require workbench AuthGate when unauthenticated
   // (never show project-member login on pm.example.com/preview/:slug).
   if (siteContext?.mode === 'formal-review') {
-    if (isInternalPreviewPath() && !siteContext.authenticated) {
-      return (
-        <AuthGate>
-          {() => <InternalPreviewAuthBridge onAuthenticated={refreshSiteContext} />}
-        </AuthGate>
-      );
-    }
-    return (
+    const renderReviewSite = (ctx: Extract<SiteContext, { mode: 'formal-review' }>) => (
       <Suspense
         fallback={
           <div className="min-h-screen bg-canvas flex items-center justify-center">
@@ -99,21 +92,56 @@ export function App() {
       >
         <PrototypePrincipal.Provider
           value={
-            siteContext.authType === 'workbench'
-              ? 'workbench:' + (siteContext.member?.id ?? 'local')
-              : siteContext.authType === 'member'
-                ? 'member:' + siteContext.member?.id
-                : 'guest:' + siteContext.guest?.linkId
+            ctx.authType === 'workbench'
+              ? 'workbench:' + (ctx.member?.id ?? 'local')
+              : ctx.authType === 'member'
+                ? 'member:' + ctx.member?.id
+                : 'guest:' + ctx.guest?.linkId
           }
         >
-        <ReviewSiteApp
-          key={JSON.stringify([siteContext.project.id, siteContext.authenticated, siteContext.authType, siteContext.member, siteContext.guest])}
-          initialContext={siteContext}
-          onRefreshContext={refreshSiteContext}
-        />
+          <ReviewSiteApp
+            key={JSON.stringify([ctx.project.id, ctx.authenticated, ctx.authType, ctx.member, ctx.guest])}
+            initialContext={ctx}
+            onRefreshContext={refreshSiteContext}
+          />
         </PrototypePrincipal.Provider>
       </Suspense>
     );
+
+    if (isInternalPreviewPath() && !siteContext.authenticated) {
+      return (
+        <AuthGate>
+          {({ user }) =>
+            user ? (
+              <InternalPreviewAuthBridge onAuthenticated={refreshSiteContext} />
+            ) : (
+              renderReviewSite({
+                ...siteContext,
+                authenticated: true,
+                authType: 'workbench',
+                member: {
+                  id: 'local',
+                  username: 'local',
+                  displayName: '本地工作台',
+                  role: 'admin',
+                  canViewPrd: true,
+                  canDownloadPrd: true,
+                  canViewStatus: true,
+                  canViewStatusLogs: true,
+                  canChangeStatus: true,
+                  canUseDevPrompt: true,
+                  canViewContracts: true,
+                  canViewDevIssues: true,
+                  scopeType: 'project',
+                  scopeIds: [],
+                },
+              })
+            )
+          }
+        </AuthGate>
+      );
+    }
+    return renderReviewSite(siteContext);
   }
 
   return (

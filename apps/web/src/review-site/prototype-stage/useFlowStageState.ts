@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementFlow } from '../types';
+import { partitionPageBranches, resolveFlowGraphLinks } from './flow-links';
+import type { StepNavItem, StoryboardZoom } from './FlowPortalCards';
 
 export function useFlowStageState(params: {
   page: ReviewPage;
@@ -10,6 +12,33 @@ export function useFlowStageState(params: {
   viewMode: 'requirements' | 'pages' | 'version' | 'home';
 }) {
   const { page, requirement, endpoint, requirementFlows, preferredFlowId, viewMode } = params;
+
+  const [storyboardZoom, setStoryboardZoomState] = useState<StoryboardZoom>(() => {
+    try {
+      const saved = localStorage.getItem('persim.storyboard.zoom');
+      if (saved === 'lg' || saved === 'md' || saved === 'sm') return saved;
+    } catch {
+      // ignore
+    }
+    return 'lg';
+  });
+
+  const setStoryboardZoom = useCallback((next: StoryboardZoom) => {
+    setStoryboardZoomState(next);
+    try {
+      localStorage.setItem('persim.storyboard.zoom', next);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const scrollToStepRef = useRef<((nodeId: string) => void) | null>(null);
+  const registerScrollToStep = useCallback((fn: ((nodeId: string) => void) | null) => {
+    scrollToStepRef.current = fn;
+  }, []);
+  const scrollToFlowStep = useCallback((nodeId: string) => {
+    scrollToStepRef.current?.(nodeId);
+  }, []);
 
   const matchingRequirementFlows = useMemo(() => {
     const preferred = preferredFlowId ? requirementFlows.find(f => f.id === preferredFlowId) : undefined;
@@ -59,6 +88,7 @@ export function useFlowStageState(params: {
     const out = { total: 0, new: 0, modified: 0, reused: 0, updatable: 0 };
     if (!activeRequirementFlow) return out;
     const visit = (n: (typeof activeRequirementFlow.nodes)[number]) => {
+      if (n.targetFlowId) return;
       out.total += 1;
       out[n.nodeRole] += 1;
       if (n.latestVersion && n.latestVersion.pageId !== n.pageId) out.updatable += 1;
@@ -73,6 +103,7 @@ export function useFlowStageState(params: {
     const list: Array<{ pageId: string; code: string; title: string }> = [];
     const seen = new Set<string>();
     const pushNode = (n: (typeof activeRequirementFlow.nodes)[number]) => {
+      if (n.targetFlowId) return;
       const targetId = flowViewLatest && n.latestVersion ? n.latestVersion.pageId : n.pageId;
       const targetCode = flowViewLatest && n.latestVersion ? n.latestVersion.code : n.page.code;
       const targetTitle = flowViewLatest && n.latestVersion ? n.latestVersion.title : n.page.title;
@@ -96,6 +127,31 @@ export function useFlowStageState(params: {
       ? flowLinearScreens[activeFlowScreenIdx + 1]
       : null;
 
+  const flowGraphLinks = useMemo(() => {
+    if (!activeRequirementFlow) {
+      return {
+        upstreamLinks: [],
+        jumpsByNodeId: new Map(),
+        trailingNextFlows: [],
+      };
+    }
+    return resolveFlowGraphLinks(activeRequirementFlow, requirementFlows);
+  }, [activeRequirementFlow, requirementFlows]);
+
+  const flowStepNavItems = useMemo<StepNavItem[]>(() => {
+    if (!activeRequirementFlow) return [];
+    const { jumpsByNodeId, trailingNextFlows } = flowGraphLinks;
+    return activeRequirementFlow.nodes.map((n, i) => ({
+      id: n.id,
+      code: n.page.code,
+      title: n.page.title,
+      hasBranches: partitionPageBranches(n).length > 0,
+      hasJumps:
+        (jumpsByNodeId.get(n.id)?.length ?? 0) > 0 ||
+        (i === activeRequirementFlow.nodes.length - 1 && trailingNextFlows.length > 0),
+    }));
+  }, [activeRequirementFlow, flowGraphLinks]);
+
   return {
     matchingRequirementFlows,
     activeFlowId,
@@ -110,5 +166,11 @@ export function useFlowStageState(params: {
     activeFlowScreenIdx,
     prevFlowScreen,
     nextFlowScreen,
+    storyboardZoom,
+    setStoryboardZoom,
+    registerScrollToStep,
+    scrollToFlowStep,
+    flowGraphLinks,
+    flowStepNavItems,
   };
 }

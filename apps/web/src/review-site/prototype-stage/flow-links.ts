@@ -1,0 +1,180 @@
+import type { ReviewFlowNode, ReviewRequirementFlow } from '../types';
+
+export interface ResolvedFlowJump {
+  id: string;
+  targetFlow: ReviewRequirementFlow;
+  triggerLabel: string;
+  source: 'explicit' | 'auto';
+  crossEndpoint: boolean;
+}
+
+export interface FlowUpstreamLink {
+  sourceFlow: ReviewRequirementFlow;
+  sourceNodeId: string;
+  sourcePageId: string;
+  sourceStepIndex: number;
+  sourcePageTitle: string;
+  sourcePageCode: string;
+  triggerLabel: string;
+  crossEndpoint: boolean;
+  source: 'explicit' | 'auto';
+}
+
+/**
+ * Pure flow-to-flow link resolver:
+ * 1. Explicit jumps configured on branch nodes (`branch.targetFlowId`)
+ * 2. Auto-discovered shared-page handoffs (another flow whose first step starts on this page)
+ * 3. Upstream flows that lead into `activeFlow`
+ */
+export function resolveFlowGraphLinks(
+  activeFlow: ReviewRequirementFlow,
+  allFlows: ReviewRequirementFlow[]
+): {
+  upstreamLinks: FlowUpstreamLink[];
+  jumpsByNodeId: Map<string, ResolvedFlowJump[]>;
+  trailingNextFlows: ResolvedFlowJump[];
+} {
+  // Flow-to-flow jumps are strictly scoped to the same endpoint (different apps do not navigate to each other).
+  const sameEndpointFlows = allFlows.filter(
+    f => !activeFlow.endpointId || !f.endpointId || f.endpointId === activeFlow.endpointId
+  );
+  const flowById = new Map(sameEndpointFlows.map(f => [f.id, f]));
+  const jumpsByNodeId = new Map<string, ResolvedFlowJump[]>();
+  const firstPageId = activeFlow.nodes[0]?.pageId ?? null;
+  const lastNode = activeFlow.nodes[activeFlow.nodes.length - 1] ?? null;
+
+  // 1. Outgoing jumps per main step (explicit + auto-discovered shared-page starts)
+  for (const node of activeFlow.nodes) {
+    const list: ResolvedFlowJump[] = [];
+    const seenTargetIds = new Set<string>();
+
+    // Explicit jumps on branch rows (branch.targetFlowId)
+    for (const br of node.branches) {
+      if (!br.targetFlowId || br.targetFlowId === activeFlow.id) continue;
+      const target = flowById.get(br.targetFlowId);
+      if (!target || seenTargetIds.has(target.id)) continue;
+      seenTargetIds.add(target.id);
+      list.push({
+        id: `exp:${br.id}`,
+        targetFlow: target,
+        triggerLabel: br.triggerLabel || '跳转流程',
+        source: 'explicit',
+        crossEndpoint: Boolean(
+          activeFlow.endpointId && target.endpointId && activeFlow.endpointId !== target.endpointId
+        ),
+      });
+    }
+
+    // Explicit jump directly on main node if present
+    if (node.targetFlowId && node.targetFlowId !== activeFlow.id) {
+      const target = flowById.get(node.targetFlowId);
+      if (target && !seenTargetIds.has(target.id)) {
+        seenTargetIds.add(target.id);
+        list.push({
+          id: `exp:${node.id}`,
+          targetFlow: target,
+          triggerLabel: '接续流程',
+          source: 'explicit',
+          crossEndpoint: Boolean(
+            activeFlow.endpointId && target.endpointId && activeFlow.endpointId !== target.endpointId
+          ),
+        });
+      }
+    }
+
+    // Auto-discovered shared-page handoff: any other same-endpoint flow starting on this step's page
+    for (const other of sameEndpointFlows) {
+      if (other.id === activeFlow.id || seenTargetIds.has(other.id)) continue;
+      const otherFirst = other.nodes[0];
+      if (!otherFirst || otherFirst.pageId !== node.pageId) continue;
+      seenTargetIds.add(other.id);
+      list.push({
+        id: `auto:${node.id}:${other.id}`,
+        targetFlow: other,
+        triggerLabel: other.nodes[1]?.triggerLabel || '同页进入',
+        source: 'auto',
+        crossEndpoint: Boolean(
+          activeFlow.endpointId && other.endpointId && activeFlow.endpointId !== other.endpointId
+        ),
+      });
+    }
+
+    if (list.length > 0) {
+      jumpsByNodeId.set(node.id, list);
+    }
+  }
+
+  // Promote ALL outgoing jumps on the LAST step into right-side dashed branch portals
+  // so they sit right beside the last phone frame, immediately visible above the fold!
+  let trailingNextFlows: ResolvedFlowJump[] = [];
+  if (lastNode) {
+    const lastJumps = jumpsByNodeId.get(lastNode.id) ?? [];
+    if (lastJumps.length > 0) {
+      trailingNextFlows = lastJumps;
+      jumpsByNodeId.delete(lastNode.id);
+    }
+  }
+
+  // 2. Upstream flows pointing into activeFlow (explicit or ending on activeFlow's first page)
+  const upstreamLinks: FlowUpstreamLink[] = [];
+  const seenUpstream = new Set<string>();
+  for (const other of sameEndpointFlows) {
+    if (other.id === activeFlow.id) continue;
+    const crossEndpoint = Boolean(
+      activeFlow.endpointId && other.endpointId && activeFlow.endpointId !== other.endpointId
+    );
+    let explicitHit: { node: ReviewFlowNode; index: number; triggerLabel: string } | null = null;
+    for (let i = 0; i < other.nodes.length; i++) {
+      const n = other.nodes[i];
+      if (n.targetFlowId === activeFlow.id) {
+        explicitHit = { node: n, index: i, triggerLabel: n.triggerLabel || '接续进入' };
+        break;
+      }
+      const hitBr = n.branches.find(b => b.targetFlowId === activeFlow.id);
+      if (hitBr) {
+        explicitHit = { node: n, index: i, triggerLabel: hitBr.triggerLabel || '跳转进入' };
+        break;
+      }
+    }
+    if (explicitHit) {
+      seenUpstream.add(other.id);
+      upstreamLinks.push({
+        sourceFlow: other,
+        sourceNodeId: explicitHit.node.id,
+        sourcePageId: explicitHit.node.pageId,
+        sourceStepIndex: explicitHit.index,
+        sourcePageTitle: explicitHit.node.page.title,
+        sourcePageCode: explicitHit.node.page.code,
+        triggerLabel: explicitHit.triggerLabel,
+        crossEndpoint,
+        source: 'explicit',
+      });
+      continue;
+    }
+    if (firstPageId && !seenUpstream.has(other.id)) {
+      const lastIdx = other.nodes.length - 1;
+      const otherLast = other.nodes[lastIdx];
+      if (otherLast && otherLast.pageId === firstPageId && other.nodes.length > 1) {
+        seenUpstream.add(other.id);
+        upstreamLinks.push({
+          sourceFlow: other,
+          sourceNodeId: otherLast.id,
+          sourcePageId: otherLast.pageId,
+          sourceStepIndex: lastIdx,
+          sourcePageTitle: otherLast.page.title,
+          sourcePageCode: otherLast.page.code,
+          triggerLabel: '同页衔接',
+          crossEndpoint,
+          source: 'auto',
+        });
+      }
+    }
+  }
+
+  return { upstreamLinks, jumpsByNodeId, trailingNextFlows };
+}
+
+/** Splits a step's branches into page-screen branches vs explicit flow-jump rows. */
+export function partitionPageBranches(node: ReviewFlowNode): ReviewFlowNode[] {
+  return node.branches.filter(b => !b.targetFlowId);
+}

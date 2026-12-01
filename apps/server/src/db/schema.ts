@@ -1124,6 +1124,7 @@ export function initSchema(db: DatabaseSync): void {
       parent_node_id TEXT REFERENCES requirement_flow_nodes(id) ON DELETE CASCADE,
       node_role TEXT NOT NULL DEFAULT 'reused' CHECK(node_role IN ('new', 'modified', 'reused')),
       trigger_label TEXT NOT NULL DEFAULT '',
+      target_flow_id TEXT,
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL

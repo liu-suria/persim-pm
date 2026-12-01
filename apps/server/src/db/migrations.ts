@@ -1761,6 +1761,14 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         db.exec("ALTER TABLE endpoints ADD COLUMN menu_paths_json TEXT NOT NULL DEFAULT '[]'");
       }
     }
+  },
+  {
+    version: '202612_v1_2_10_flow_node_target_flow',
+    apply(db) {
+      if (!hasColumn(db, 'requirement_flow_nodes', 'target_flow_id')) {
+        db.exec('ALTER TABLE requirement_flow_nodes ADD COLUMN target_flow_id TEXT');
+      }
+    }
   }
 ];
 

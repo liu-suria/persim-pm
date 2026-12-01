@@ -247,6 +247,12 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
               setPageQueryParams('');
               setSelection({ type: 'page', id: pageId });
             }}
+            onSelectFlow={(flow, targetPageId) => {
+              const resolvedPageId = targetPageId || flow.nodes[0]?.pageId;
+              if (!resolvedPageId) return;
+              setPageQueryParams('');
+              setSelection({ type: 'page', id: resolvedPageId, flowId: flow.id });
+            }}
             onOpenRequirementPrd={openPrdReader}
             onDownloadPrd={handleDownloadPrd}
             onOpenAnnotations={() => setAnnotationsOpen(true)}

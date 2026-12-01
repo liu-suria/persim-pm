@@ -73,6 +73,7 @@ export interface PrototypeStageProps {
   onTogglePinMode: (next: boolean) => void;
   onCapturePin: (pin: PendingPin) => void;
   onSelectPage: (pageId: string) => void;
+  onSelectFlow?: (flow: ReviewRequirementFlow, targetPageId?: string) => void;
   onOpenRequirementPrd: (requirementId: string) => void;
   onDownloadPrd: (requirement: ReviewRequirement) => void;
   onOpenAnnotations: () => void;
@@ -244,6 +245,12 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     activeFlowScreenIdx,
     prevFlowScreen,
     nextFlowScreen,
+    storyboardZoom,
+    setStoryboardZoom,
+    registerScrollToStep,
+    scrollToFlowStep,
+    flowGraphLinks,
+    flowStepNavItems,
   } = useFlowStageState({ page, requirement, endpoint, requirementFlows, preferredFlowId, viewMode });
 
   // P1.6: Hover-highlight pin between right spec panel and phone screen
@@ -360,6 +367,9 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
       } else if (!isMobile && e.key === 'Escape' && desktopSpecDrawerOpen) {
         e.preventDefault();
         setDesktopSpecDrawerOpen(false);
+      } else if (isMobile && mobileDisplay === 'single' && e.key === 'Escape' && !pinMode && activeRequirementFlow) {
+        e.preventDefault();
+        setMobileDisplay('storyboard');
       } else if (isMobile && mobileDisplay === 'single' && pageEntries.length > 1) {
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
           e.preventDefault();
@@ -395,6 +405,8 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     pageEntries,
     activeEntryFile,
     desktopSpecDrawerOpen,
+    pinMode,
+    setMobileDisplay,
     syncEntryParamInUrl,
     activeRequirementFlow,
     prevFlowScreen,
@@ -783,6 +795,13 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     activeFlowScreenIdx,
     prevFlowScreen,
     nextFlowScreen,
+    storyboardZoom,
+    setStoryboardZoom,
+    registerScrollToStep,
+    scrollToFlowStep,
+    flowGraphLinks,
+    flowStepNavItems,
+    onSelectFlow: props.onSelectFlow,
     highlightedAnnotationId,
     setHighlightedAnnotationId,
     flowRoleFilter,

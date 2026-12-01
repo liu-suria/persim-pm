@@ -1,9 +1,8 @@
 import { reviewStatusMenuOpener } from './status-menu-event';
-import { api } from '../lib/api';
 import { smoothScroll } from '../motion';
 import { Collapse } from '../components/ui/motion';
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { ChevronRight, ChevronsDownUp, Download, FileCode2, Folder, FolderOpen, GitBranch, Layers, Search, X } from 'lucide-react';
+import { ChevronRight, ChevronsDownUp, FileCode2, Folder, FolderOpen, GitBranch, Layers, Search, X } from 'lucide-react';
 import { compareRequirementListOrder } from '@persim/shared';
 import { ReviewStatusBadge } from './badges';
 import { normalizeReviewStatus, useReviewStatusConfig } from './statusConfig';
@@ -87,11 +86,15 @@ export function ReviewSidebar({
 
   useEffect(() => {
     setExpandedVersionId(null);
-    setExpandedReqId(null);
+    setExpandedReqId(
+      viewMode === 'requirements' && requirements.length > 0 && requirements.length <= 3
+        ? requirements[0].id
+        : null
+    );
     // v2.13: the URL restore can switch the view mode right after a deep link was applied; let the
     // deep-link effect below re-open the selected item instead of leaving everything collapsed.
     lastAppliedDeepLinkRef.current = 0;
-  }, [projectId, viewMode]);
+  }, [projectId, viewMode, requirements]);
 
   // Explicit deep links (?ver= / ?req= / ?page=) and QuickJump (Cmd+K) auto-expand only the
   // matching version & requirement and smoothly scroll the active row into view.
@@ -852,7 +855,7 @@ export function ReviewSidebar({
             type="text"
             value={filters.search}
             onChange={e => onFiltersChange({ search: e.target.value })}
-            placeholder={viewMode === 'pages' ? '搜索页面编号或名称' : '搜索版本、需求或页面'}
+            placeholder={viewMode === 'pages' ? '搜索流程、页面编号或名称' : '搜索版本、需求、流程或页面'}
             className="w-full rounded border border-[#657480] bg-[#34424e] py-1.5 pl-8 pr-7 text-[12px] text-white outline-none placeholder:text-[#94a3b8] focus:border-[#f5aa5c]"
           />
           {filters.search && (
@@ -1131,22 +1134,6 @@ export function ReviewSidebar({
 
         {viewMode === 'pages' && (
           <div className="pb-6">
-            {projectId && !isGuest && (
-              <div className="flex items-center justify-between border-b border-white/10 bg-[#1c262e] px-3 py-1.5 text-[11px]">
-                <span className="text-[#8fa3b4]">产品菜单目录</span>
-                <a
-                  href={api.menuBlueprintUrl(projectId, 'markdown', snapshotId)}
-                  download
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium text-[#f5aa5c] transition hover:bg-white/10 hover:text-white"
-                  title="导出 Markdown 格式的产品菜单清单"
-                >
-                  <Download className="h-3 w-3" />
-                  <span>导出菜单清单</span>
-                </a>
-              </div>
-            )}
             {pageDirectory.length === 0 ? (
               <div className="p-6 text-center text-xs text-[#94a3b8]">暂无匹配的页面</div>
             ) : (
@@ -1161,9 +1148,28 @@ export function ReviewSidebar({
                     latestByKey.set(key, fl);
                   }
                 }
-                const uniqueFlows = Array.from(latestByKey.values()).sort(
-                  (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (a.createdAt || '').localeCompare(b.createdAt || '')
-                );
+                const uniqueFlows = Array.from(latestByKey.values())
+                  .filter(fl => {
+                    if (!q) return true;
+                    const matchFlow =
+                      fl.title.toLowerCase().includes(q) ||
+                      (fl.projectFlowCode || '').toLowerCase().includes(q) ||
+                      (fl.description || '').toLowerCase().includes(q);
+                    if (matchFlow) return true;
+                    return fl.nodes.some(
+                      n =>
+                        n.page.code.toLowerCase().includes(q) ||
+                        n.page.title.toLowerCase().includes(q) ||
+                        n.branches.some(
+                          b =>
+                            !b.targetFlowId &&
+                            (b.page.code.toLowerCase().includes(q) || b.page.title.toLowerCase().includes(q))
+                        )
+                    );
+                  })
+                  .sort(
+                    (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (a.createdAt || '').localeCompare(b.createdAt || '')
+                  );
 
                 return (
                   <div key={group.endpointId} className="border-b border-white/10 pb-1.5">

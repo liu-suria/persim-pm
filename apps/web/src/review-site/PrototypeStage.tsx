@@ -80,9 +80,25 @@ export function PrototypeStage(props: PrototypeStageProps) {
             matchingRequirementFlows.length > 0 ? (
               <FlowStoryboardCanvas key={JSON.stringify([projectId,m.requirement?.id,m.page.endpointId])}
                 flows={matchingRequirementFlows}
+                allProjectFlows={props.requirementFlows ?? matchingRequirementFlows}
                 activePageId={page.id}
                 preferredFlowId={activeFlowId}
+                zoom={m.storyboardZoom}
+                registerScrollToStep={m.registerScrollToStep}
                 onSelectFlowId={setActiveFlowId}
+                onJumpToFlow={(targetFlow, targetPageId) => {
+                  if (props.onSelectFlow) {
+                    props.onSelectFlow(targetFlow, targetPageId);
+                    return;
+                  }
+                  setActiveFlowId(targetFlow.id);
+                  const isOtherEndpoint =
+                    Boolean(targetFlow.endpointId) && targetFlow.endpointId !== page.endpointId;
+                  const resolvedPageId = targetPageId || targetFlow.nodes[0]?.pageId;
+                  if (isOtherEndpoint && resolvedPageId) {
+                    onSelectPage?.(resolvedPageId);
+                  }
+                }}
                 roleFilter={m.flowRoleFilter}
                 viewLatestPreview={m.flowViewLatest}
                 assetMapMode={m.viewMode === 'pages'}

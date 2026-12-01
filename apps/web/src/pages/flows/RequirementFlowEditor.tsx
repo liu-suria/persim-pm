@@ -1,6 +1,6 @@
 import { createRequestId } from '../../lib/request-id';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, BookOpen, ExternalLink, GitBranch, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, CornerDownRight, ExternalLink, GitBranch, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
 import { ApiError } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
@@ -22,6 +22,7 @@ interface DraftBranch {
   pageId: string;
   nodeRole: PageChangeRole;
   triggerLabel: string;
+  targetFlowId?: string | null;
 }
 
 interface DraftNode {
@@ -29,6 +30,7 @@ interface DraftNode {
   pageId: string;
   nodeRole: PageChangeRole;
   triggerLabel: string;
+  targetFlowId?: string | null;
   branches: DraftBranch[];
 }
 
@@ -38,17 +40,20 @@ function toDraftNodes(nodes: ReviewFlowNode[]): DraftNode[] {
     pageId: n.pageId,
     nodeRole: n.nodeRole,
     triggerLabel: n.triggerLabel,
+    targetFlowId: n.targetFlowId ?? null,
     branches: n.branches.map((b) => ({
       id: b.id,
       pageId: b.pageId,
       nodeRole: b.nodeRole,
       triggerLabel: b.triggerLabel,
+      targetFlowId: b.targetFlowId ?? null,
     })),
   }));
 }
 
 export function RequirementFlowEditor({
   flow,
+  allFlows = [],
   pages,
   base,
   readonly,
@@ -61,6 +66,7 @@ export function RequirementFlowEditor({
   onDirty,
 }: {
   flow: ReviewRequirementFlow;
+  allFlows?: ReviewRequirementFlow[];
   pages: ProjectPageOption[];
   base: string;
   readonly: boolean;
@@ -362,107 +368,175 @@ export function RequirementFlowEditor({
                   </div>
                 </div>
 
-                {/* Column-Anchored Branches */}
+                {/* Column-Anchored Branches & Cross-Flow Jumps */}
                 <div className="mt-2 ml-6 space-y-1.5 border-l-2 border-indigo-200 pl-3">
-                  {node.branches.map((br, bIdx) => (
-                    <div key={br.id ?? `br-${bIdx}`} className="flex flex-wrap items-center gap-2">
-                      <GitBranch className="h-3 w-3 text-indigo-500" />
-                      <input
-                        type="text"
-                        aria-label="分支触发条件"
-                        value={br.triggerLabel}
-                        onChange={(e) => {
-                          const next = [...draftNodes];
-                          const branches = [...next[idx].branches];
-                          branches[bIdx] = { ...branches[bIdx], triggerLabel: e.target.value };
-                          next[idx] = { ...next[idx], branches };
-                          setDraftNodes(next);
-                        }}
-                        placeholder="分支条件（如：拒绝报价）"
-                        className="w-32 rounded border border-indigo-200 bg-white px-2 py-0.5 text-[11px]"
-                      />
-                      <select
-                        aria-label={'步骤 ' + (idx + 1) + ' 分支 ' + (bIdx + 1) + ' 的页面'}
-                        value={br.pageId}
-                        onChange={(e) => {
-                          const next = [...draftNodes];
-                          const branches = [...next[idx].branches];
-                          branches[bIdx] = { ...branches[bIdx], pageId: e.target.value };
-                          next[idx] = { ...next[idx], branches };
-                          setDraftNodes(next);
-                        }}
-                        className="min-w-[180px] flex-1 rounded border border-indigo-200 bg-white px-2 py-0.5 text-[11px]"
-                      >
-                        {!filteredPages.some((page) => page.id === br.pageId) && (
-                          <option value={br.pageId} disabled>
-                            原页面已不可选 · {pageById.get(br.pageId)?.title || br.pageId}
-                          </option>
+                  {node.branches.map((br, bIdx) => {
+                    const isFlowJump = Boolean(br.targetFlowId);
+                    const otherFlows = allFlows.filter(
+                      (f) => f.id !== flow.id && (!flow.endpointId || !f.endpointId || f.endpointId === flow.endpointId)
+                    );
+                    return (
+                      <div key={br.id ?? `br-${bIdx}`} className="flex flex-wrap items-center gap-2">
+                        {isFlowJump ? (
+                          <CornerDownRight className="h-3 w-3 text-violet-600" />
+                        ) : (
+                          <GitBranch className="h-3 w-3 text-indigo-500" />
                         )}
-                        {filteredPages.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.code} · {p.title}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label="分支变更类型"
-                        value={br.nodeRole}
-                        onChange={(e) => {
-                          const next = [...draftNodes];
-                          const branches = [...next[idx].branches];
-                          branches[bIdx] = {
-                            ...branches[bIdx],
-                            nodeRole: e.target.value as PageChangeRole,
-                          };
-                          next[idx] = { ...next[idx], branches };
-                          setDraftNodes(next);
-                        }}
-                        className="rounded border border-stone-200 bg-white px-1.5 py-0.5 text-[10.5px]"
-                      >
-                        <option value="new">新增</option>
-                        <option value="modified">改版</option>
-                        <option value="reused">复用</option>
-                      </select>
+                        <input
+                          type="text"
+                          aria-label={isFlowJump ? '跳转触发条件' : '分支触发条件'}
+                          value={br.triggerLabel}
+                          onChange={(e) => {
+                            const next = [...draftNodes];
+                            const branches = [...next[idx].branches];
+                            branches[bIdx] = { ...branches[bIdx], triggerLabel: e.target.value };
+                            next[idx] = { ...next[idx], branches };
+                            setDraftNodes(next);
+                          }}
+                          placeholder={isFlowJump ? '跳转条件（如：师傅到达 / 派单）' : '分支条件（如：拒绝报价）'}
+                          className={`w-36 rounded border bg-white px-2 py-0.5 text-[11px] ${
+                            isFlowJump ? 'border-violet-200' : 'border-indigo-200'
+                          }`}
+                        />
+                        {isFlowJump ? (
+                          <select
+                            aria-label={'步骤 ' + (idx + 1) + ' 跳转流程 ' + (bIdx + 1)}
+                            value={br.targetFlowId ?? ''}
+                            onChange={(e) => {
+                              const next = [...draftNodes];
+                              const branches = [...next[idx].branches];
+                              branches[bIdx] = { ...branches[bIdx], targetFlowId: e.target.value };
+                              next[idx] = { ...next[idx], branches };
+                              setDraftNodes(next);
+                            }}
+                            className="min-w-[200px] flex-1 rounded border border-violet-200 bg-violet-50/40 px-2 py-0.5 text-[11px] font-semibold text-violet-900"
+                          >
+                            {otherFlows.map((tf) => (
+                              <option key={tf.id} value={tf.id}>
+                                {tf.endpointName ? `[${tf.endpointName}] ` : ''}
+                                {tf.projectFlowCode ? `${tf.projectFlowCode} · ` : ''}
+                                {tf.title}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <>
+                            <select
+                              aria-label={'步骤 ' + (idx + 1) + ' 分支 ' + (bIdx + 1) + ' 的页面'}
+                              value={br.pageId}
+                              onChange={(e) => {
+                                const next = [...draftNodes];
+                                const branches = [...next[idx].branches];
+                                branches[bIdx] = { ...branches[bIdx], pageId: e.target.value };
+                                next[idx] = { ...next[idx], branches };
+                                setDraftNodes(next);
+                              }}
+                              className="min-w-[180px] flex-1 rounded border border-indigo-200 bg-white px-2 py-0.5 text-[11px]"
+                            >
+                              {!filteredPages.some((page) => page.id === br.pageId) && (
+                                <option value={br.pageId} disabled>
+                                  原页面已不可选 · {pageById.get(br.pageId)?.title || br.pageId}
+                                </option>
+                              )}
+                              {filteredPages.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.code} · {p.title}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              aria-label="分支变更类型"
+                              value={br.nodeRole}
+                              onChange={(e) => {
+                                const next = [...draftNodes];
+                                const branches = [...next[idx].branches];
+                                branches[bIdx] = {
+                                  ...branches[bIdx],
+                                  nodeRole: e.target.value as PageChangeRole,
+                                };
+                                next[idx] = { ...next[idx], branches };
+                                setDraftNodes(next);
+                              }}
+                              className="rounded border border-stone-200 bg-white px-1.5 py-0.5 text-[10.5px]"
+                            >
+                              <option value="new">新增</option>
+                              <option value="modified">改版</option>
+                              <option value="reused">复用</option>
+                            </select>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = [...draftNodes];
+                            next[idx] = {
+                              ...next[idx],
+                              branches: next[idx].branches.filter((_, i) => i !== bIdx),
+                            };
+                            setDraftNodes(next);
+                          }}
+                          className="rounded p-0.5 text-stone-400 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                  <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                    {filteredPages.length > 0 && (
                       <button
                         type="button"
                         onClick={() => {
                           const next = [...draftNodes];
                           next[idx] = {
                             ...next[idx],
-                            branches: next[idx].branches.filter((_, i) => i !== bIdx),
+                            branches: [
+                              ...next[idx].branches,
+                              {
+                                pageId: pg?.id ?? filteredPages[0].id,
+                                nodeRole: 'reused',
+                                triggerLabel: '异常分支',
+                              },
+                            ],
                           };
                           setDraftNodes(next);
                         }}
-                        className="rounded p-0.5 text-stone-400 hover:text-rose-600"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Plus className="h-3 w-3" />
+                        添加正下方分支
                       </button>
-                    </div>
-                  ))}
-                  {filteredPages.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = [...draftNodes];
-                        next[idx] = {
-                          ...next[idx],
-                          branches: [
-                            ...next[idx].branches,
-                            {
-                              pageId: pg?.id ?? filteredPages[0].id,
-                              nodeRole: 'reused',
-                              triggerLabel: '异常分支',
-                            },
-                          ],
-                        };
-                        setDraftNodes(next);
-                      }}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
-                    >
-                      <Plus className="h-3 w-3" />
-                      添加正下方分支
-                    </button>
-                  )}
+                    )}
+                    {allFlows.some((f) => f.id !== flow.id && (!flow.endpointId || !f.endpointId || f.endpointId === flow.endpointId)) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = allFlows.find(
+                            (f) => f.id !== flow.id && (!flow.endpointId || !f.endpointId || f.endpointId === flow.endpointId)
+                          );
+                          if (!target) return;
+                          const next = [...draftNodes];
+                          next[idx] = {
+                            ...next[idx],
+                            branches: [
+                              ...next[idx].branches,
+                              {
+                                pageId: node.pageId,
+                                nodeRole: 'reused',
+                                triggerLabel: '跳转流程',
+                                targetFlowId: target.id,
+                              },
+                            ],
+                          };
+                          setDraftNodes(next);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-600 hover:text-violet-800"
+                      >
+                        <CornerDownRight className="h-3 w-3" />
+                        添加跳转流程
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );

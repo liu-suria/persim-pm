@@ -2,7 +2,7 @@ import { groupPagesByRequirement } from './page-directory';
 import { reviewStatusMenuOpener } from './status-menu-event';
 import { useMemo, useRef, useState } from 'react';
 import { useSlidingIndicator } from '../components/ui/motion';
-import { Calendar, Check, ExternalLink, FileCode2, FileText, History, Layers, Link2, Tag } from 'lucide-react';
+import { Calendar, Check, ExternalLink, FileCode2, FileText, GitBranch, History, Layers, Link2, Tag } from 'lucide-react';
 import { PriorityBadge, ReviewStatusBadge } from './badges';
 import {
   formatReviewDate,
@@ -99,18 +99,38 @@ export function VersionOverviewView({
     [boundReqSet, requirementFlows]
   );
 
-  const versionNonFlowPageCount = useMemo(() => {
-    if (versionFlows.length === 0) return versionPages.length;
+  const versionNonFlowPages = useMemo(() => {
+    if (versionFlows.length === 0) return versionPages;
     const flowEpIds = new Set(versionFlows.map(f => f.endpointId).filter(Boolean));
-    return versionPages.filter(pg => !pg.endpointId || !flowEpIds.has(pg.endpointId)).length;
+    return versionPages.filter(pg => !pg.endpointId || !flowEpIds.has(pg.endpointId));
   }, [versionFlows, versionPages]);
+  const versionNonFlowPageCount = versionNonFlowPages.length;
 
   const pagesByReqId = useMemo(() => groupPagesByRequirement(versionPages), [versionPages]);
+  const flowsByReqId = useMemo(() => {
+    const map = new Map<string, ReviewRequirementFlow[]>();
+    for (const fl of versionFlows) {
+      const list = map.get(fl.requirementId) ?? [];
+      list.push(fl);
+      map.set(fl.requirementId, list);
+    }
+    return map;
+  }, [versionFlows]);
 
-  // Dev progress breakdown across pages (or requirements if no pages)
-  const progressKind = versionPages.length > 0 ? 'page' : 'requirement';
-  const progressItems = versionPages.length > 0 ? versionPages : versionReqs;
-  const activeStatusDefs = versionPages.length > 0 ? pageStatuses : requirementStatuses;
+  // Unified delivery progress: flows (flow.reviewStatus) + non-flow PC pages (page.status), matching top KPI!
+  const deliveryUnits = useMemo(() => {
+    if (versionFlows.length > 0) {
+      return [
+        ...versionFlows.map(f => ({ status: f.reviewStatus || 'ready' })),
+        ...versionNonFlowPages.map(p => ({ status: p.status })),
+      ];
+    }
+    return versionPages.length > 0 ? versionPages : versionReqs;
+  }, [versionFlows, versionNonFlowPages, versionPages, versionReqs]);
+
+  const progressKind = versionFlows.length > 0 || versionPages.length > 0 ? 'page' : 'requirement';
+  const progressItems = deliveryUnits;
+  const activeStatusDefs = progressKind === 'page' ? pageStatuses : requirementStatuses;
   const statusStats = useMemo(() => {
     const counts = new Map<string, number>();
     for (const item of progressItems) {
@@ -343,6 +363,12 @@ export function VersionOverviewView({
           <div className="space-y-4">
             {filteredReqs.map(r => {
               const rPages = pagesByReqId.get(r.id) ?? [];
+              const rFlows = flowsByReqId.get(r.id) ?? [];
+              const rFlowEpIds = new Set(rFlows.map(f => f.endpointId).filter(Boolean));
+              const rStandalonePages =
+                rFlows.length > 0
+                  ? rPages.filter(pg => !pg.endpointId || !rFlowEpIds.has(pg.endpointId))
+                  : rPages;
               const epName = r.endpointId ? endpointById.get(r.endpointId)?.name : null;
               return (
                 <div
@@ -399,9 +425,53 @@ export function VersionOverviewView({
                     )}
                   </div>
 
-                  {rPages.length > 0 && (
+                  {(rFlows.length > 0 || rStandalonePages.length > 0) && (
                     <div className="mt-4 grid gap-2 border-t border-[#edf1f5] pt-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {rPages.map(pg => {
+                      {rFlows.map(fl => {
+                        const firstPageId = fl.nodes[0]?.pageId;
+                        const flEp = fl.endpointName || (fl.endpointId ? endpointById.get(fl.endpointId)?.name : null);
+                        const screens = fl.nodes.reduce(
+                          (acc, n) => acc + 1 + n.branches.filter(b => !b.targetFlowId).length,
+                          0
+                        );
+                        return (
+                          <button
+                            key={fl.id}
+                            type="button"
+                            disabled={!firstPageId}
+                            onClick={() => {
+                              if (firstPageId) onSelect({ type: 'page', id: firstPageId, flowId: fl.id });
+                            }}
+                            onContextMenu={e => openStatus(e, 'flow', fl)}
+                            className="group flex items-center justify-between gap-2 rounded-xl border border-[#e6ecf2] bg-[#f8fafc] px-3 py-2 text-left transition hover:border-[var(--review-brand)] hover:bg-review-50/60 cursor-pointer disabled:opacity-50"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#202d3d] group-hover:text-[#b95400]">
+                                <GitBranch className="h-3.5 w-3.5 shrink-0 text-[#b95400]" />
+                                <span className="truncate">{fl.title}</span>
+                              </div>
+                              <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#68768a]">
+                                <span className="font-mono font-semibold">{fl.projectFlowCode || 'FLOW'}</span>
+                                {flEp && <span>· {flEp}</span>}
+                                <span>· {fl.nodes.length} 主步 / {screens} 屏</span>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {!hideStatus && (
+                                <ReviewStatusBadge
+                                  status={fl.reviewStatus || 'ready'}
+                                  kind="page"
+                                  compact
+                                  interactive={canChangeStatus}
+                                  onClick={e => openStatus(e, 'flow', fl)}
+                                />
+                              )}
+                              <ExternalLink className="h-3 w-3 text-[#94a3b8] group-hover:text-[#b95400]" />
+                            </div>
+                          </button>
+                        );
+                      })}
+                      {rStandalonePages.map(pg => {
                         const pgEp = pg.endpointId ? endpointById.get(pg.endpointId)?.name : null;
                         return (
                           <button
@@ -409,7 +479,7 @@ export function VersionOverviewView({
                             type="button"
                             onClick={() => onSelect({ type: 'page', id: pg.id })}
                             onContextMenu={e => openStatus(e, 'page', pg)}
-                            className="group flex items-center justify-between gap-2 rounded-xl border border-[#e6ecf2] bg-[#f8fafc] px-3 py-2 text-left transition hover:border-[var(--review-brand)] hover:bg-review-50/60"
+                            className="group flex items-center justify-between gap-2 rounded-xl border border-[#e6ecf2] bg-[#f8fafc] px-3 py-2 text-left transition hover:border-[var(--review-brand)] hover:bg-review-50/60 cursor-pointer"
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 text-xs font-semibold text-[#202d3d] group-hover:text-[#b95400]">

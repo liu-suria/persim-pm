@@ -18,6 +18,7 @@ export interface FlowNodeView {
   parentNodeId: string | null;
   nodeRole: FlowNodeRole;
   triggerLabel: string;
+  targetFlowId?: string | null;
   sortOrder: number;
   page: {
     id: string;

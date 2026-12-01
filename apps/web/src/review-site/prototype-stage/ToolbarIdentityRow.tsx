@@ -1,6 +1,8 @@
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, FileText, GitBranch, Link2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, FileText, GitBranch } from 'lucide-react';
 import { ReviewStatusBadge } from '../badges';
 import { CanvasViewControls } from './CanvasViewControls';
+import { FlowStepQuickJump, FlowUpstreamChips, FlowZoomToggle } from './FlowPortalCards';
 import { ScreenNavStrip } from './ScreenNavStrip';
 import type { PrototypeStageModel } from './usePrototypeStageModel';
 
@@ -42,22 +44,148 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
     prevFlowScreen,
     nextFlowScreen,
     openSingleScreen,
-    onCopySuccess,
     flowRoleFilter,
     setFlowRoleFilter,
     flowViewLatest,
     setFlowViewLatest,
     isFlowStoryboardActive,
+    storyboardZoom,
+    setStoryboardZoom,
+    scrollToFlowStep,
+    flowGraphLinks,
+    flowStepNavItems,
+    onSelectFlow,
+    setActiveFlowId,
   } = m;
 
   const isPagesView = viewMode === 'pages';
   const showPrd = !isPagesView && !readOnly && Boolean(requirement) && (showPrdToolbarBtn || showPrdDownloadBtn);
   const showSubViews = navItems.length > 1;
 
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const [toolbarWidth, setToolbarWidth] = useState<number>(1280);
+
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!el) return;
+    setToolbarWidth(el.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(entries => {
+      const w = entries[0]?.contentRect.width;
+      if (typeof w === 'number' && w > 0) setToolbarWidth(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const hasFlowNav =
+    isFlowStoryboardActive &&
+    Boolean(activeRequirementFlow) &&
+    (flowGraphLinks.upstreamLinks.length > 0 || flowStepNavItems.length >= 4);
+
+  const estimatedSingleRowWidth = (() => {
+    if (!isFlowStoryboardActive || !activeRequirementFlow) return 0;
+    let w = 320; // code + title + counts
+    if (!hideStatus && !isPagesView) w += 82;
+    if (showPrd) w += 108;
+    if (flowGraphLinks.upstreamLinks.length > 0) w += 98 * flowGraphLinks.upstreamLinks.length;
+    if (flowStepNavItems.length >= 4) w += 40 + 26 * flowStepNavItems.length;
+    if (!isPagesView) {
+      w += 230;
+      if (activeFlowCounts.updatable > 0) w += 155;
+    }
+    w += 300; // zoom + pin + single-screen toggle + padding
+    return w;
+  })();
+
+  const useTwoRowFlowBar =
+    isFlowStoryboardActive &&
+    Boolean(activeRequirementFlow) &&
+    (hasFlowNav || !isPagesView) &&
+    toolbarWidth < estimatedSingleRowWidth;
+
+  const handleUpstreamJump = (flow: NonNullable<typeof activeRequirementFlow>, targetPageId?: string) => {
+    if (onSelectFlow) {
+      onSelectFlow(flow, targetPageId);
+    } else {
+      setActiveFlowId(flow.id);
+    }
+  };
+
+  const flowFilterControls =
+    isFlowStoryboardActive && activeRequirementFlow && !isPagesView ? (
+      <div className="flex shrink-0 items-center gap-1.5">
+        {activeFlowCounts.updatable > 0 && (
+          <div className="flex items-center rounded-md bg-sky-50 p-0.5 ring-1 ring-sky-200 text-[10.5px]">
+            <button
+              type="button"
+              onClick={() => setFlowViewLatest(false)}
+              className={`rounded px-1.5 py-0.5 font-semibold transition-all cursor-pointer ${
+                !flowViewLatest ? 'bg-white text-slate-900 shadow-2xs' : 'text-sky-700 hover:text-sky-900'
+              }`}
+            >
+              本需求版
+            </button>
+            <button
+              type="button"
+              onClick={() => setFlowViewLatest(true)}
+              className={`rounded px-1.5 py-0.5 font-semibold transition-all cursor-pointer ${
+                flowViewLatest ? 'bg-sky-600 text-white shadow-2xs' : 'text-sky-700 hover:text-sky-900'
+              }`}
+            >
+              最新演进 ({activeFlowCounts.updatable})
+            </button>
+          </div>
+        )}
+        <div className="flex items-center gap-0.5 rounded-md bg-slate-100 p-0.5 text-[11px]">
+          <button
+            type="button"
+            onClick={() => setFlowRoleFilter('all')}
+            className={`rounded px-2 py-0.5 font-semibold cursor-pointer ${
+              flowRoleFilter === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            全部 {activeFlowCounts.total}
+          </button>
+          <button
+            type="button"
+            onClick={() => setFlowRoleFilter('new')}
+            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
+              flowRoleFilter === 'new' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-emerald-700/80 hover:text-emerald-800'
+            }`}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            新增 {activeFlowCounts.new}
+          </button>
+          <button
+            type="button"
+            onClick={() => setFlowRoleFilter('modified')}
+            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
+              flowRoleFilter === 'modified' ? 'bg-white text-amber-700 shadow-2xs' : 'text-amber-700/80 hover:text-amber-800'
+            }`}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+            改版 {activeFlowCounts.modified}
+          </button>
+          <button
+            type="button"
+            onClick={() => setFlowRoleFilter('reused')}
+            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
+              flowRoleFilter === 'reused' ? 'bg-white text-slate-700 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+            复用 {activeFlowCounts.reused}
+          </button>
+        </div>
+      </div>
+    ) : null;
+
   return (
-    <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 px-3.5 py-1.5">
-      {/* Left Group: 编号 ｜ 状态 ｜ PRD ｜ 子视图 */}
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+    <div ref={toolbarRef} className="flex w-full flex-col">
+      <div className="flex min-h-[44px] items-center justify-between gap-2 px-3.5 py-1.5">
+        {/* Left Group: 编号 ｜ 状态 ｜ PRD ｜ 子视图 (单行模式下附带上游与步骤快跳) */}
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
         {/* 1. 编号（泳道流程页展示流程编号如 F-C-01；单屏展示页面编号） */}
         <button
           type="button"
@@ -105,6 +233,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
             <button
               type="button"
               onClick={() => setMobileDisplay('storyboard')}
+              title="返回流程画板（快捷键 Esc）"
               className="inline-flex h-[28px] shrink-0 items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 cursor-pointer"
             >
               <ArrowLeft className="h-3 w-3" />
@@ -124,6 +253,9 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
                     <span className="truncate font-semibold text-slate-800">{prevFlowScreen.title}</span>
                   </button>
                 )}
+                <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-slate-500">
+                  {activeFlowScreenIdx + 1} / {flowLinearScreens.length}
+                </span>
                 {nextFlowScreen && (
                   <button
                     type="button"
@@ -235,98 +367,35 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
             <ScreenNavStrip m={m} />
           </>
         )}
+
+        {/* 单行模式：空间充足时直接把上游与步骤快跳放进第一行 */}
+        {isFlowStoryboardActive && activeRequirementFlow && !useTwoRowFlowBar && (
+          <>
+            {flowGraphLinks.upstreamLinks.length > 0 && (
+              <>
+                <div className="h-3.5 w-[1px] shrink-0 bg-[#dfe5e9]" />
+                <FlowUpstreamChips
+                  upstreamLinks={flowGraphLinks.upstreamLinks}
+                  onJumpToFlow={handleUpstreamJump}
+                />
+              </>
+            )}
+            {flowStepNavItems.length >= 4 && (
+              <>
+                <div className="h-3.5 w-[1px] shrink-0 bg-[#dfe5e9]" />
+                <FlowStepQuickJump steps={flowStepNavItems} onJumpToStep={scrollToFlowStep} />
+              </>
+            )}
+          </>
+        )}
       </div>
 
-      {/* Right Group: 流程筛选(画板态) 或 目录(单屏/PC态) ｜ 分享流程 ｜ 标点 ｜ 视图切换 */}
-      <div className="ml-auto flex min-w-0 items-center gap-2">
+      {/* Right Group: 流程筛选(单行态) ｜ 缩放 ｜ 标点 ｜ 视图切换 */}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         {isFlowStoryboardActive && activeRequirementFlow ? (
           <div className="hidden items-center gap-1.5 lg:flex">
-            {!isPagesView && activeFlowCounts.updatable > 0 && (
-              <div className="flex items-center rounded-md bg-sky-50 p-0.5 ring-1 ring-sky-200 text-[10.5px]">
-                <button
-                  type="button"
-                  onClick={() => setFlowViewLatest(false)}
-                  className={`rounded px-1.5 py-0.5 font-semibold transition-all cursor-pointer ${
-                    !flowViewLatest ? 'bg-white text-slate-900 shadow-2xs' : 'text-sky-700 hover:text-sky-900'
-                  }`}
-                >
-                  本需求版
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFlowViewLatest(true)}
-                  className={`rounded px-1.5 py-0.5 font-semibold transition-all cursor-pointer ${
-                    flowViewLatest ? 'bg-sky-600 text-white shadow-2xs' : 'text-sky-700 hover:text-sky-900'
-                  }`}
-                >
-                  最新演进 ({activeFlowCounts.updatable})
-                </button>
-              </div>
-            )}
-            {!isPagesView && (
-            <div className="flex items-center gap-0.5 rounded-md bg-slate-100 p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => setFlowRoleFilter('all')}
-                className={`rounded px-2 py-0.5 font-semibold cursor-pointer ${
-                  flowRoleFilter === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                全部 {activeFlowCounts.total}
-              </button>
-              <button
-                type="button"
-                onClick={() => setFlowRoleFilter('new')}
-                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
-                  flowRoleFilter === 'new' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-emerald-700/80 hover:text-emerald-800'
-                }`}
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                新增 {activeFlowCounts.new}
-              </button>
-              <button
-                type="button"
-                onClick={() => setFlowRoleFilter('modified')}
-                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
-                  flowRoleFilter === 'modified' ? 'bg-white text-amber-700 shadow-2xs' : 'text-amber-700/80 hover:text-amber-800'
-                }`}
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                改版 {activeFlowCounts.modified}
-              </button>
-              <button
-                type="button"
-                onClick={() => setFlowRoleFilter('reused')}
-                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
-                  flowRoleFilter === 'reused' ? 'bg-white text-slate-700 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                复用 {activeFlowCounts.reused}
-              </button>
-            </div>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                try {
-                  const url = new URL(window.location.href);
-                  url.searchParams.set('flow', activeRequirementFlow.id);
-                  if (activeRequirementFlow.nodes[0]?.pageId) {
-                    url.searchParams.set('page', activeRequirementFlow.nodes[0].pageId);
-                  }
-                  void navigator.clipboard.writeText(url.toString());
-                  onCopySuccess(`已复制「${activeRequirementFlow.title}」直达链接`);
-                } catch {
-                  // ignore
-                }
-              }}
-              title="复制本条主流程的直达链接，发给同事或业务方直接打开该流程画板"
-              className="inline-flex h-[28px] shrink-0 items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-white px-2 text-[11px] font-medium text-[#34444e] transition hover:border-[#95a8b6] hover:bg-[#f8fafc] cursor-pointer"
-            >
-              <Link2 className="h-3.5 w-3.5 text-[#67757e]" />
-              <span>复制链接</span>
-            </button>
+            {!useTwoRowFlowBar && flowFilterControls}
+            <FlowZoomToggle zoom={storyboardZoom} onZoomChange={setStoryboardZoom} />
           </div>
         ) : !isMobile ? (
           /* 目录（仅 PC 后台端展示；移动端以主流程为主视角，不在单屏重复展示目录） */
@@ -389,6 +458,28 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
         {/* 交互说明 (+ 流程泳道 / 历史版本 / 主视觉对比) */}
         <CanvasViewControls m={m} />
       </div>
+      </div>
+
+      {/* 双行自适应子栏：一行放不下时自动切换，左导航（上游 + 步骤快跳）、右筛选（全部/新增/改版/复用） */}
+      {useTwoRowFlowBar && activeRequirementFlow && (
+        <div className="flex min-h-[34px] items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/75 px-3.5 py-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {flowGraphLinks.upstreamLinks.length > 0 && (
+              <FlowUpstreamChips
+                upstreamLinks={flowGraphLinks.upstreamLinks}
+                onJumpToFlow={handleUpstreamJump}
+              />
+            )}
+            {flowGraphLinks.upstreamLinks.length > 0 && flowStepNavItems.length >= 4 && (
+              <div className="h-3.5 w-[1px] shrink-0 bg-slate-200" />
+            )}
+            {flowStepNavItems.length >= 4 && (
+              <FlowStepQuickJump steps={flowStepNavItems} onJumpToStep={scrollToFlowStep} />
+            )}
+          </div>
+          {flowFilterControls && <div className="ml-auto shrink-0">{flowFilterControls}</div>}
+        </div>
+      )}
     </div>
   );
 }

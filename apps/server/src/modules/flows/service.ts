@@ -9,12 +9,14 @@ export interface FlowNodeInput {
   pageId: string;
   nodeRole?: FlowNodeRole;
   triggerLabel?: string;
+  targetFlowId?: string | null;
   sortOrder?: number;
   branches?: Array<{
     id?: string;
     pageId: string;
     nodeRole?: FlowNodeRole;
     triggerLabel?: string;
+    targetFlowId?: string | null;
     sortOrder?: number;
   }>;
 }
@@ -89,7 +91,7 @@ export function listProjectFlows(
   const placeholders = flowIds.map(() => '?').join(',');
   const nodeRows = db
     .prepare(
-      `SELECT n.id, n.flow_id, n.page_id, n.parent_node_id, n.node_role, n.trigger_label, n.sort_order,
+      `SELECT n.id, n.flow_id, n.page_id, n.parent_node_id, n.node_role, n.trigger_label, n.target_flow_id, n.sort_order,
               p.code AS page_code, COALESCE(p.base_code, '') AS base_code,
               COALESCE(p.version_num, 1) AS version_num, p.title AS page_title,
               p.requirement_id AS page_req_id, p.endpoint_id AS page_endpoint_id,
@@ -108,6 +110,7 @@ export function listProjectFlows(
     parent_node_id: string | null;
     node_role: FlowNodeRole;
     trigger_label: string;
+    target_flow_id: string | null;
     sort_order: number;
     page_code: string;
     base_code: string;
@@ -216,6 +219,7 @@ export function listProjectFlows(
       parentNodeId: row.parent_node_id,
       nodeRole: normalizeNodeRole(row.node_role),
       triggerLabel: row.trigger_label,
+      targetFlowId: row.target_flow_id ?? null,
       sortOrder: Number(row.sort_order || 0),
       page: {
         id: row.page_id,
@@ -394,6 +398,7 @@ export function validateBoardNodes(value: unknown): asserts value is FlowNodeInp
     if (item.id !== undefined && typeof item.id !== 'string') invalidBoardInput('节点 id 必须是文本');
     if (item.nodeRole !== undefined && !['new','modified','reused'].includes(item.nodeRole)) invalidBoardInput('节点角色 nodeRole 无效');
     if (item.triggerLabel !== undefined && typeof item.triggerLabel !== 'string') invalidBoardInput('triggerLabel 必须是文本');
+    if (item.targetFlowId !== undefined && item.targetFlowId !== null && typeof item.targetFlowId !== 'string') invalidBoardInput('targetFlowId 必须是文本');
     boardSortOrder(item.sortOrder, 0);
     if (item.branches !== undefined && !Array.isArray(item.branches)) invalidBoardInput('branches 必须是数组');
     return item;
@@ -445,10 +450,25 @@ export function replaceFlowNodes(
     `SELECT p.id FROM pages p JOIN requirements r ON r.id=p.requirement_id AND r.project_id=p.project_id
      WHERE p.id=? AND p.project_id=? AND p.deleted_at IS NULL AND r.deleted_at IS NULL`
   );
+  const flowExistsStmt = db.prepare(
+    `SELECT id FROM requirement_flows WHERE id=? AND project_id=?`
+  );
+  const resolveTargetFlowId = (raw: string | null | undefined): string | null => {
+    const id = typeof raw === 'string' ? raw.trim() : '';
+    if (!id) return null;
+    if (id === flowId) {
+      throw Object.assign(new Error('流程不能跳转到自身'), { statusCode: 400 });
+    }
+    const target = flowExistsStmt.get(id, projectId) as { id: string } | undefined;
+    if (!target) {
+      throw Object.assign(new Error(`目标流程不存在或不属于当前项目：${id}`), { statusCode: 400 });
+    }
+    return target.id;
+  };
   const insertStmt = db.prepare(
     `INSERT INTO requirement_flow_nodes
-       (id, flow_id, page_id, parent_node_id, node_role, trigger_label, sort_order, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, flow_id, page_id, parent_node_id, node_role, trigger_label, target_flow_id, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
 
   db.prepare('DELETE FROM requirement_flow_nodes WHERE flow_id = ?').run(flowId);
@@ -466,6 +486,7 @@ export function replaceFlowNodes(
       null,
       normalizeNodeRole(node.nodeRole),
       String(node.triggerLabel ?? '').trim(),
+      resolveTargetFlowId(node.targetFlowId),
       Number.isFinite(node.sortOrder) ? Number(node.sortOrder) : idx,
       ts,
       ts
@@ -487,6 +508,7 @@ export function replaceFlowNodes(
         mainId,
         normalizeNodeRole(branch.nodeRole),
         String(branch.triggerLabel ?? '').trim(),
+        resolveTargetFlowId(branch.targetFlowId),
         Number.isFinite(branch.sortOrder) ? Number(branch.sortOrder) : bIdx,
         ts,
         ts

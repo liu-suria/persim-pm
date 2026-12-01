@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type {
   PendingPin,
   ReviewAnnotation,
@@ -20,12 +20,24 @@ import type {
   ReviewRequirementFlow,
 } from '../types';
 import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
+import { partitionPageBranches, resolveFlowGraphLinks } from './flow-links';
+import {
+  STORYBOARD_ZOOM_PRESETS,
+  StepInlineActionBadges,
+  TrailingFlowBranchPortals,
+  type StoryboardZoom,
+} from './FlowPortalCards';
 
 export interface FlowStoryboardCanvasProps {
   flows: ReviewRequirementFlow[];
+  /** All flows across the project (including other endpoints) for cross-flow & cross-endpoint links */
+  allProjectFlows?: ReviewRequirementFlow[];
   activePageId?: string;
   preferredFlowId?: string;
+  zoom?: StoryboardZoom;
+  registerScrollToStep?: (fn: ((nodeId: string) => void) | null) => void;
   onSelectFlowId?: (flowId: string) => void;
+  onJumpToFlow?: (targetFlow: ReviewRequirementFlow, targetPageId?: string) => void;
   roleFilter?: PageChangeRole | 'all';
   viewLatestPreview?: boolean;
   /** Product Asset Map mode (viewMode === 'pages'): hide diff role badges and colored diff borders */
@@ -40,12 +52,6 @@ export interface FlowStoryboardCanvasProps {
 
 const NATIVE_W = 390;
 const NATIVE_H = 844;
-const MAIN_SCALE = 0.68;
-const BRANCH_SCALE = 0.6;
-const CARD_W = Math.round(NATIVE_W * MAIN_SCALE);
-const CARD_H = Math.round(NATIVE_H * MAIN_SCALE);
-const BRANCH_W = Math.round(NATIVE_W * BRANCH_SCALE);
-const BRANCH_H = Math.round(NATIVE_H * BRANCH_SCALE);
 
 function flowContainsPage(flow: ReviewRequirementFlow, pageId?: string): boolean {
   if (!pageId) return false;
@@ -56,9 +62,13 @@ function flowContainsPage(flow: ReviewRequirementFlow, pageId?: string): boolean
 
 export function FlowStoryboardCanvas({
   flows,
+  allProjectFlows,
   activePageId,
   preferredFlowId,
+  zoom: zoomProp,
+  registerScrollToStep,
   onSelectFlowId,
+  onJumpToFlow,
   roleFilter = 'all',
   viewLatestPreview = false,
   assetMapMode = false,
@@ -76,12 +86,50 @@ export function FlowStoryboardCanvas({
   }, [flows, activePageId, preferredFlowId]);
 
   const [selectedFlowId, setSelectedFlowId] = useState<string>(defaultFlowId);
+  const zoom: StoryboardZoom = zoomProp ?? 'lg';
+  const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const [isPanning, setIsPanning] = useState(false);
+  const canvasScrollRef = useRef<HTMLDivElement | null>(null);
+  const panStateRef = useRef<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null);
   const [activeBranchIdx, setActiveBranchIdx] = useState<Record<string, number>>({});
   const [compareNode, setCompareNode] = useState<ReviewFlowNode | null>(null);
   const [compareTargetPageId, setCompareTargetPageId] = useState<string>('');
   const [compareMode, setCompareMode] = useState<'side-by-side' | 'slider'>('side-by-side');
   const [sliderPct, setSliderPct] = useState<number>(50);
   const stepRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const branchRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const pulseNodeHighlight = (nodeId: string) => {
+    setHighlightedNodeId(nodeId);
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedNodeId(prev => (prev === nodeId ? null : prev));
+    }, 1800);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!registerScrollToStep) return;
+    registerScrollToStep((nodeId: string) => {
+      const el = stepRefs.current[nodeId];
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      pulseNodeHighlight(nodeId);
+    });
+    return () => registerScrollToStep(null);
+  }, [registerScrollToStep]);
+
+  const { mainScale, branchScale } = STORYBOARD_ZOOM_PRESETS[zoom];
+  const cardW = Math.round(NATIVE_W * mainScale);
+  const cardH = Math.round(NATIVE_H * mainScale);
+  const branchW = Math.round(NATIVE_W * branchScale);
+  const branchH = Math.round(NATIVE_H * branchScale);
 
   useEffect(() => {
     if (preferredFlowId && flows.some(f => f.id === preferredFlowId)) {
@@ -102,10 +150,55 @@ export function FlowStoryboardCanvas({
     const arr: ReviewFlowNode[] = [];
     for (const m of activeFlow.nodes) {
       arr.push(m);
-      if (m.branches.length > 0) arr.push(...m.branches);
+      const pageBranches = partitionPageBranches(m);
+      if (pageBranches.length > 0) arr.push(...pageBranches);
     }
     return arr;
   }, [activeFlow]);
+
+  const { jumpsByNodeId, trailingNextFlows } = useMemo(() => {
+    if (!activeFlow) {
+      return {
+        jumpsByNodeId: new Map(),
+        trailingNextFlows: [],
+      };
+    }
+    return resolveFlowGraphLinks(activeFlow, allProjectFlows?.length ? allProjectFlows : flows);
+  }, [activeFlow, allProjectFlows, flows]);
+
+  // Anchor scroll to the target step when entering a flow on a non-first page (e.g. clicking an Upstream chip)
+  useEffect(() => {
+    if (!activeFlow) return;
+    if (!activePageId) {
+      canvasScrollRef.current?.scrollTo({ left: 0, top: 0 });
+      return;
+    }
+    const idx = activeFlow.nodes.findIndex(
+      n => n.pageId === activePageId || n.branches.some(b => !b.targetFlowId && b.pageId === activePageId)
+    );
+    if (idx > 0) {
+      const targetNode = activeFlow.nodes[idx];
+      const raf = requestAnimationFrame(() => {
+        stepRefs.current[targetNode.id]?.scrollIntoView({
+          behavior: 'smooth',
+          inline: 'center',
+          block: 'nearest',
+        });
+        pulseNodeHighlight(targetNode.id);
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+    canvasScrollRef.current?.scrollTo({ left: 0, top: 0 });
+  }, [activeFlow?.id, activePageId]);
+
+  const handleJumpToFlow = (targetFlow: ReviewRequirementFlow, targetPageId?: string) => {
+    if (onJumpToFlow) {
+      onJumpToFlow(targetFlow, targetPageId);
+      return;
+    }
+    setSelectedFlowId(targetFlow.id);
+    onSelectFlowId?.(targetFlow.id);
+  };
 
   const counts = useMemo(() => {
     let n = 0;
@@ -143,7 +236,8 @@ export function FlowStoryboardCanvas({
     frameH: number,
     frameScale: number,
     indexLabel: string,
-    compactHeader?: boolean
+    compactHeader?: boolean,
+    headerExtra?: ReactNode
   ) => {
     const role = node.nodeRole;
     const meta = CHANGE_ROLE_META[role];
@@ -195,70 +289,84 @@ export function FlowStoryboardCanvas({
         className={`flex shrink-0 flex-col transition-opacity ${dimmed ? 'opacity-25' : ''}`}
         style={{ width: frameW + 8 }}
       >
-        {/* Compact Card Header */}
-        <div className="mb-1 flex items-start justify-between gap-1 px-0.5">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1">
-              <span
-                className={`truncate font-bold text-slate-800 ${
-                  compactHeader ? 'text-[12px]' : 'text-[12.5px]'
-                }`}
-              >
-                {indexLabel} {node.page.title}
+        {/* Compact Card Header: Row 1 = full-width title; Row 2 = fixed-width code + role + actions. Whole area opens single-screen. */}
+        <div
+          onClick={() => onOpenSingle(node.pageId)}
+          title={`点击进入「${node.page.title}」单屏视图`}
+          className="group/hdr mb-1 flex cursor-pointer flex-col gap-0.5 rounded-lg px-1 py-0.5 transition hover:bg-slate-200/60"
+        >
+          <div
+            className={`truncate font-bold text-slate-800 transition group-hover/hdr:text-amber-700 ${
+              compactHeader ? 'text-[12px]' : 'text-[12.5px]'
+            }`}
+          >
+            {indexLabel} {node.page.title}
+          </div>
+          <div className="flex min-h-[20px] items-center justify-between gap-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-1">
+              <span className="shrink-0 font-mono text-[10px] font-semibold text-slate-500">
+                {displayCode}
               </span>
               {!assetMapMode && (
                 <span className={`shrink-0 rounded px-1 py-0.2 text-[9px] font-bold ${meta.badgeClass}`}>
                   {meta.shortLabel}
                 </span>
               )}
-            </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1">
-              <span className="font-mono text-[10px] font-semibold text-slate-500">{displayCode}</span>
               {node.latestVersion ? (
                 <button
                   type="button"
-                  onClick={() => openCompareModal(node, node.latestVersion)}
+                  onClick={e => {
+                    e.stopPropagation();
+                    openCompareModal(node, node.latestVersion);
+                  }}
                   className="inline-flex items-center gap-0.5 rounded bg-sky-50 px-1 py-0.5 text-[9.5px] font-bold text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
                   title={`该页面在 ${node.latestVersion.requirementCode}（${node.latestVersion.requirementTitle}）已演进至 v${node.latestVersion.versionNum}，点击对比`}
                 >
                   <ArrowUpRight className="h-2.5 w-2.5" />
                   <span>
-                    {node.latestVersion.requirementCode} 有 v{node.latestVersion.versionNum} · 对比
+                    {node.latestVersion.requirementCode} v{node.latestVersion.versionNum}
                   </span>
                 </button>
               ) : hasHistory ? (
                 <button
                   type="button"
-                  onClick={() => openCompareModal(node, node.previousVersion)}
+                  onClick={e => {
+                    e.stopPropagation();
+                    openCompareModal(node, node.previousVersion);
+                  }}
                   className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 py-0.5 text-[9.5px] font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200"
                   title="查看并对比该页面的历史版本"
                 >
                   <History className="h-2.5 w-2.5" />
-                  <span>版本链({node.versionChain.length}) · 对比</span>
+                  <span>版本链({node.versionChain.length})</span>
                 </button>
               ) : null}
             </div>
-          </div>
 
-          <div className="flex shrink-0 items-center gap-1">
-            {pagePins.length > 0 && (
+            <div
+              className="flex shrink-0 items-center gap-1"
+              onClick={e => e.stopPropagation()}
+            >
+              {headerExtra}
+              {pagePins.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAnnotations?.()}
+                  className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200 hover:bg-rose-100"
+                  title={`该页有 ${pagePins.length} 条打点评论，点击查看`}
+                >
+                  <MessageSquare className="h-2.5 w-2.5" />
+                  <span>{pagePins.length}</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => onOpenAnnotations?.()}
-                className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200 hover:bg-rose-100"
-                title={`该页有 ${pagePins.length} 条打点评论，点击查看`}
+                onClick={() => onOpenSingle(node.pageId)}
+                className="shrink-0 rounded px-1 py-0.5 text-[10.5px] font-semibold text-amber-700 hover:bg-amber-100/70"
               >
-                <MessageSquare className="h-2.5 w-2.5" />
-                <span>{pagePins.length}</span>
+                单屏
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onOpenSingle(node.pageId)}
-              className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-700 hover:bg-amber-50"
-            >
-              单屏
-            </button>
+            </div>
           </div>
         </div>
 
@@ -285,7 +393,7 @@ export function FlowStoryboardCanvas({
               key={displaySrc}
               src={displaySrc}
               title={`${node.page.code} ${node.page.title}`}
-              className={`border-0 bg-white ${pinMode ? 'pointer-events-none' : 'pointer-events-auto'}`}
+              className="pointer-events-none border-0 bg-white"
               style={{
                 width: NATIVE_W,
                 height: NATIVE_H,
@@ -293,6 +401,19 @@ export function FlowStoryboardCanvas({
                 transformOrigin: 'top left',
               }}
             />
+
+            {/* Storyboard interaction layer: allows drag-panning over phones + double-click to enter single-screen */}
+            {!pinMode && (
+              <div
+                onDoubleClick={() => onOpenSingle(node.pageId)}
+                title={`双击进入「${node.page.title}」单屏视图，按住拖动可平移画布`}
+                className="group/phone absolute inset-0 z-10 flex items-end justify-center pb-3 transition hover:bg-slate-900/[0.02]"
+              >
+                <span className="pointer-events-none rounded-full bg-slate-900/75 px-2.5 py-1 text-[10.5px] font-semibold text-white opacity-0 shadow-sm backdrop-blur-xs transition-opacity group-hover/phone:opacity-100">
+                  双击进入单屏
+                </span>
+              </div>
+            )}
 
             {/* Existing pins on this real page (synced 1:1 with single-screen view) */}
             {pagePins.map((pin, pIdx) => (
@@ -305,7 +426,7 @@ export function FlowStoryboardCanvas({
                 }}
                 title={`${pin.authorName}: ${pin.content}`}
                 style={{ left: `${pin.xPct}%`, top: `${pin.yPct}%` }}
-                className={`absolute z-10 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[9.5px] font-bold text-white shadow-md transition hover:scale-110 ${
+                className={`absolute z-20 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[9.5px] font-bold text-white shadow-md transition hover:scale-110 ${
                   pin.status === 'resolved' ? 'bg-emerald-500' : 'bg-rose-500'
                 }`}
               >
@@ -320,7 +441,7 @@ export function FlowStoryboardCanvas({
                 tabIndex={0}
                 onClick={handlePhonePinClick}
                 title={`点击在 ${displayCode} ${node.page.title} 上打点`}
-                className="absolute inset-0 z-20 cursor-crosshair bg-amber-400/[0.06] transition hover:bg-amber-400/[0.14]"
+                className="absolute inset-0 z-30 cursor-crosshair bg-amber-400/[0.06] transition hover:bg-amber-400/[0.14]"
               />
             )}
           </div>
@@ -340,7 +461,7 @@ export function FlowStoryboardCanvas({
   }, [compareNode, compareTargetPageId]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f5f6f8]">
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f5f6f8]">
       {/* Pin Mode Guidance Banner */}
       {pinMode && (
         <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-[11.5px] font-semibold text-amber-900">
@@ -349,12 +470,56 @@ export function FlowStoryboardCanvas({
         </div>
       )}
 
-      {/* Horizontal Column-Anchored Storyboard */}
-      <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
+      {/* Horizontal Column-Anchored Storyboard (click-drag or wheel to pan) */}
+      <div
+        ref={canvasScrollRef}
+        onWheel={e => {
+          const el = canvasScrollRef.current;
+          if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+          const noVerticalOverflow = el.scrollHeight <= el.clientHeight + 2;
+          if (e.shiftKey || noVerticalOverflow) {
+            el.scrollLeft += e.deltaY;
+          }
+        }}
+        onMouseDown={e => {
+          if (e.button !== 0 || pinMode) return;
+          const target = e.target as HTMLElement | null;
+          if (target?.closest('button, a, input, select, textarea, iframe, [role="button"]')) return;
+          const el = canvasScrollRef.current;
+          if (!el) return;
+          panStateRef.current = {
+            startX: e.clientX,
+            startY: e.clientY,
+            scrollLeft: el.scrollLeft,
+            scrollTop: el.scrollTop,
+          };
+          setIsPanning(true);
+        }}
+        onMouseMove={e => {
+          const pan = panStateRef.current;
+          const el = canvasScrollRef.current;
+          if (!pan || !el) return;
+          e.preventDefault();
+          el.scrollLeft = pan.scrollLeft - (e.clientX - pan.startX);
+          el.scrollTop = pan.scrollTop - (e.clientY - pan.startY);
+        }}
+        onMouseUp={() => {
+          panStateRef.current = null;
+          setIsPanning(false);
+        }}
+        onMouseLeave={() => {
+          panStateRef.current = null;
+          setIsPanning(false);
+        }}
+        className={`min-h-0 flex-1 overflow-auto px-5 py-4 ${
+          isPanning ? 'cursor-grabbing select-none' : 'cursor-grab'
+        }`}
+      >
         <div className="inline-flex items-start gap-0 pb-8">
           {activeFlow.nodes.map((node, idx) => {
-            const branches = node.branches;
+            const branches = partitionPageBranches(node);
             const hasBranches = branches.length > 0;
+            const stepJumps = jumpsByNodeId.get(node.id) ?? [];
             const currentBranchIdx = Math.min(
               activeBranchIdx[node.id] ?? 0,
               Math.max(0, branches.length - 1)
@@ -369,12 +534,42 @@ export function FlowStoryboardCanvas({
                 }}
                 className="flex shrink-0 items-start"
               >
-                <div className="flex shrink-0 flex-col items-center">
-                  {renderPhoneFrame(node, CARD_W, CARD_H, MAIN_SCALE, `${idx + 1}.`)}
+                <div
+                  className={`flex shrink-0 flex-col items-center transition-shadow ${
+                    highlightedNodeId === node.id
+                      ? 'rounded-[24px] ring-2 ring-violet-500 ring-offset-4 ring-offset-[#f5f6f8]'
+                      : ''
+                  }`}
+                >
+                  {renderPhoneFrame(
+                    node,
+                    cardW,
+                    cardH,
+                    mainScale,
+                    `${idx + 1}.`,
+                    false,
+                    <StepInlineActionBadges
+                      branches={branches}
+                      jumps={stepJumps}
+                      onScrollToBranches={() =>
+                        branchRefs.current[node.id]?.scrollIntoView({
+                          behavior: 'smooth',
+                          block: 'center',
+                          inline: 'center',
+                        })
+                      }
+                      onJumpToFlow={handleJumpToFlow}
+                    />
+                  )}
 
                   {/* Column-Anchored Branch Directly Underneath */}
                   {hasBranches && activeBranch && (
-                    <div className="mt-1.5 flex flex-col items-center">
+                    <div
+                      ref={el => {
+                        branchRefs.current[node.id] = el;
+                      }}
+                      className="mt-1.5 flex flex-col items-center"
+                    >
                       <div className="flex flex-col items-center">
                         <div className="h-4 w-[2px] bg-indigo-300" />
                         <div className="flex max-w-[260px] flex-wrap items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/90 px-2 py-1 shadow-xs">
@@ -408,9 +603,9 @@ export function FlowStoryboardCanvas({
                       <div className="rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/40 p-2">
                         {renderPhoneFrame(
                           activeBranch,
-                          BRANCH_W,
-                          BRANCH_H,
-                          BRANCH_SCALE,
+                          branchW,
+                          branchH,
+                          branchScale,
                           `${idx + 1}.${currentBranchIdx + 1}`,
                           true
                         )}
@@ -423,7 +618,7 @@ export function FlowStoryboardCanvas({
                 {idx < activeFlow.nodes.length - 1 && (
                   <div
                     className="flex shrink-0 flex-col items-center justify-center px-1"
-                    style={{ marginTop: Math.round(CARD_H * 0.45) + 28, width: 42 }}
+                    style={{ marginTop: Math.round(cardH * 0.45) + 28, width: 42 }}
                   >
                     <div className="flex items-center">
                       <div className="h-[2px] w-4 bg-slate-300" />
@@ -442,34 +637,15 @@ export function FlowStoryboardCanvas({
               </div>
             );
           })}
+
+          {/* Trailing Right-Side Dashed Branch Portals */}
+          <TrailingFlowBranchPortals
+            jumps={trailingNextFlows}
+            cardHeight={cardH}
+            onJumpToFlow={handleJumpToFlow}
+          />
         </div>
       </div>
-
-      {/* P0.4: Step Quick-Jump Bar for long flows (>= 4 steps) */}
-      {activeFlow.nodes.length >= 4 && (
-        <div className="pointer-events-none sticky bottom-3 z-20 mx-auto -mt-10 mb-2 flex justify-center px-4">
-          <div className="pointer-events-auto inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-slate-200/90 bg-white/95 px-2 py-1 shadow-md backdrop-blur-xs">
-            <span className="shrink-0 pl-1 pr-1 text-[10px] font-semibold text-slate-400">步骤快跳</span>
-            {activeFlow.nodes.map((node, idx) => (
-              <button
-                key={node.id}
-                type="button"
-                title={`${idx + 1}. ${node.page.title} (${node.page.code})`}
-                onClick={() =>
-                  stepRefs.current[node.id]?.scrollIntoView({
-                    behavior: 'smooth',
-                    inline: 'center',
-                    block: 'nearest',
-                  })
-                }
-                className="inline-flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[10.5px] font-bold text-slate-600 transition hover:bg-slate-900 hover:text-white cursor-pointer"
-              >
-                {idx + 1}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Multi-Version Compare Modal (Side-by-Side & Slider) */}
       {compareNode && compareTarget && (
