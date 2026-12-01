@@ -82,19 +82,28 @@ export function ReviewSidebar({
       return next;
     });
   const lastAppliedDeepLinkRef = useRef(0);
+  const autoExpandedInitialReqRef = useRef(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setExpandedVersionId(null);
-    setExpandedReqId(
-      viewMode === 'requirements' && requirements.length > 0 && requirements.length <= 3
-        ? requirements[0].id
-        : null
-    );
+    setExpandedReqId(null);
+    setFoldedReqIds(new Set());
     // v2.13: the URL restore can switch the view mode right after a deep link was applied; let the
     // deep-link effect below re-open the selected item instead of leaving everything collapsed.
     lastAppliedDeepLinkRef.current = 0;
-  }, [projectId, viewMode, requirements]);
+    autoExpandedInitialReqRef.current = false;
+  }, [projectId, snapshotId, viewMode]);
+
+  // Auto-expand the first requirement once when entering requirements mode with <= 3 items,
+  // without resetting user-expanded versions/requirements when requirement data updates (e.g. lazy PRD fetch).
+  useEffect(() => {
+    if (viewMode !== 'requirements' || autoExpandedInitialReqRef.current || requirements.length === 0) return;
+    autoExpandedInitialReqRef.current = true;
+    if (requirements.length <= 3) {
+      setExpandedReqId(prev => prev ?? requirements[0].id);
+    }
+  }, [viewMode, requirements]);
 
   // Explicit deep links (?ver= / ?req= / ?page=) and QuickJump (Cmd+K) auto-expand only the
   // matching version & requirement and smoothly scroll the active row into view.
@@ -574,6 +583,8 @@ export function ReviewSidebar({
     const hasBody = epGroups.length > 0 || reqRefs.length > 0;
     // While searching, show every match opened up (same as the version tree).
     const isExpanded = !collapsible || Boolean(q) || expandedReqId === r.id;
+    const folded = !collapsible && !q && foldedReqIds.has(r.id);
+    const isBodyOpen = collapsible ? isExpanded : !folded;
     const containsSelection =
       selection.type === 'page' &&
       (reqPages.some(pg => pg.id === selection.id) || reqRefs.some(x => x.page.id === selection.id));
@@ -659,17 +670,11 @@ export function ReviewSidebar({
                 v{r.confirmedVersion}
               </span>
             )}
-            {!collapsible && (
-              <span
-                data-testid="review-req-page-count"
-                className="shrink-0 font-mono text-[10px] tabular-nums text-[#768c9f]"
-              >
-                · {countSummaryLabel}
-              </span>
-            )}
           </div>
           {!hideStatus && (
-            <ReviewStatusBadge status={r.status} kind="requirement" theme="dark" compact subtle />
+            <span className="shrink-0">
+              <ReviewStatusBadge status={r.status} kind="requirement" theme="dark" compact subtle />
+            </span>
           )}
         </div>
 
@@ -682,32 +687,28 @@ export function ReviewSidebar({
           {r.title}
         </div>
 
-        {/* Row 3: Subtle footer hint & page count (only when collapsible) */}
-        {collapsible && (
-          <div className="flex items-center justify-between gap-2 text-[10px] leading-none text-[#768c9f]">
-            <span>
-              {pageCount === 0
-                ? '暂无关联页面'
-                : isExpanded
-                  ? '已展开关联页面'
-                  : '点击查看页面'}
-            </span>
-            <span
-              data-testid="review-req-page-count"
-              className={`shrink-0 font-mono tabular-nums transition-colors ${
-                isHighlighted ? 'text-[#a8bccf]' : 'text-[#768c9f]'
-              }`}
-            >
-              {countSummaryLabel}
-            </span>
-          </div>
-        )}
+        {/* Row 3: Subtle footer hint & page/flow count (unified 3-row layout for both version & requirements modes) */}
+        <div className="flex items-center justify-between gap-2 text-[10px] leading-none text-[#768c9f]">
+          <span className="truncate">
+            {pageCount === 0
+              ? '暂无关联页面'
+              : isBodyOpen
+                ? '已展开关联页面'
+                : '点击查看页面'}
+          </span>
+          <span
+            data-testid="review-req-page-count"
+            className={`shrink-0 font-mono tabular-nums transition-colors ${
+              isHighlighted ? 'text-[#a8bccf]' : 'text-[#768c9f]'
+            }`}
+          >
+            {countSummaryLabel}
+          </span>
+        </div>
       </div>
     );
 
     if (!collapsible) {
-      // Searching always shows matches opened up.
-      const folded = !q && foldedReqIds.has(r.id);
       const flatFrameCls = active
         ? 'mx-1.5 my-1.5 rounded-lg border border-[#f5aa5c]/80 bg-[#2a3845] shadow-[0_0_0_1px_rgba(245,170,92,0.22),0_4px_12px_rgba(0,0,0,0.22)]'
         : containsSelection
