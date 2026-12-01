@@ -4,13 +4,17 @@ export const prototypeAssetPath = '/__prototype-assets/';
 
 export interface PrototypeBootstrap {
   assetRoot: string;
+  sharedAssetRoot?: string;
   projectSlug: string;
   snapshotId?: string;
 }
 
 const WECHAT_SDK = 'https://res.wx.qq.com/open/js/jweixin-1.6.0.js';
-export function prototypePolicy(assetRoot = '', html = ''): string {
-  const scripts = ["'unsafe-inline'", assetRoot].filter(Boolean).join(' ');
+export function prototypePolicy(assetRoot = '', html = '', sharedAssetRoot = ''): string {
+  const roots = [assetRoot, sharedAssetRoot && sharedAssetRoot !== assetRoot ? sharedAssetRoot : '']
+    .filter(Boolean)
+    .join(' ');
+  const scripts = ["'unsafe-inline'", roots].filter(Boolean).join(' ');
   return [
     "default-src 'none'",
     "object-src 'none'",
@@ -18,11 +22,11 @@ export function prototypePolicy(assetRoot = '', html = ''): string {
     'base-uri ' + (assetRoot || "'none'"),
     'script-src ' + scripts + (html.includes(WECHAT_SDK) ? ' ' + WECHAT_SDK : ''),
     'style-src ' + scripts,
-    'img-src data: blob: https: ' + assetRoot,
-    'font-src data: ' + assetRoot,
-    'media-src data: blob: https: ' + assetRoot,
-    'frame-src data: blob: ' + assetRoot,
-    'connect-src ' + (assetRoot || "'none'"),
+    'img-src data: blob: https: ' + roots,
+    'font-src data: ' + roots,
+    'media-src data: blob: https: ' + roots,
+    'frame-src data: blob: ' + roots,
+    'connect-src ' + (roots || "'none'"),
     "worker-src 'none'"
   ].join('; ');
 }
@@ -165,12 +169,13 @@ export function rewritePrototypeAssetUrls(input: string, bootstrap: PrototypeBoo
   input = input.replaceAll(origin + prefix, prefix);
   if (bootstrap.snapshotId)
     input = input.replaceAll(prefix + '__review/' + bootstrap.snapshotId + '/', prefix);
-  return input.replaceAll(prefix, bootstrap.assetRoot + 'shared/');
+  const sharedBase = bootstrap.sharedAssetRoot ?? bootstrap.assetRoot;
+  return input.replaceAll(prefix, sharedBase + 'shared/');
 }
 
 export function isolatePrototypeDocument(raw: string, bootstrap?: PrototypeBootstrap, base?: string): string {
   const html = bootstrap ? rewritePrototypeAssetUrls(raw, bootstrap) : raw;
-  const policy = prototypePolicy(bootstrap?.assetRoot, html);
+  const policy = prototypePolicy(bootstrap?.assetRoot, html, bootstrap?.sharedAssetRoot);
   const baseTag = bootstrap
     ? '<base href="' + htmlAttribute(base ?? bootstrap.assetRoot + 'page/') + '">'
     : '';

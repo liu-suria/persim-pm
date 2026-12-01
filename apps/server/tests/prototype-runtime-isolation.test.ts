@@ -58,17 +58,18 @@ describe('isolated prototype runtime', () => {
     const bootstrap = await app.inject({ url: path + '?bootstrap=1', headers: { cookie: admin } });
     assert.equal(bootstrap.statusCode, 200);
     const asset = new URL(bootstrap.json().assetRoot).pathname;
+    const sharedAsset = new URL(bootstrap.json().sharedAssetRoot ?? bootstrap.json().assetRoot).pathname;
     const rendered = await app.inject({ url: path, headers: { cookie: admin } });
     assert.equal(rendered.statusCode, 200);
     assert.match(String(rendered.headers['content-security-policy']), /^sandbox allow-scripts /);
     assert.doesNotMatch(String(rendered.headers['content-security-policy']), /allow-same-origin/);
-    assert.ok(rendered.body.includes(asset + 'shared/style.css') && rendered.body.includes(asset + 'page/'));
+    assert.ok(rendered.body.includes(sharedAsset + 'shared/style.css') && rendered.body.includes(asset + 'page/'));
     assert.equal(
       (await app.inject({ url: asset + 'page/module.mjs', headers: { origin: 'null' } })).body,
       'export const value=7;'
     );
     assert.equal(
-      (await app.inject({ url: asset + 'shared/style.css', headers: { origin: 'null' } })).body,
+      (await app.inject({ url: sharedAsset + 'shared/style.css', headers: { origin: 'null' } })).body,
       'h1{color:green}'
     );
     const json = await app.inject({ url: asset + 'page/data.json', headers: { origin: 'null' } });
@@ -76,6 +77,8 @@ describe('isolated prototype runtime', () => {
     assert.equal(json.headers['access-control-allow-origin'], '*');
     assert.equal(json.headers['access-control-allow-credentials'], undefined);
     assert.equal((await app.inject({ url: asset + 'shared/pages/another-page/data.json' })).statusCode, 403);
+    assert.equal((await app.inject({ url: sharedAsset + 'shared/pages/' + id + '/data.json' })).statusCode, 403);
+    assert.equal((await app.inject({ url: sharedAsset + 'page/data.json' })).statusCode, 403);
     assert.equal(
       (await app.inject({ url: '/api/auth/session', headers: { origin: 'null', cookie: admin } })).statusCode,
       403

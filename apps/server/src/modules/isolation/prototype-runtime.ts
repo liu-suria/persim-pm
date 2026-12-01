@@ -46,6 +46,8 @@ interface Grant {
   slug: string;
   pageId: string;
   requirementId: string;
+  sharedOnly?: boolean;
+  sharedGrantId?: string;
   loginFingerprint?: string;
   memberVersion?: number;
   snapshotId?: string;
@@ -162,6 +164,7 @@ function mayRead(db: DatabaseSync, g: Grant): boolean {
           )
           .get(g.subject.id, g.projectId, now);
   if (!row) return false;
+  if (g.sharedOnly) return true;
   const ids = resolveMemberAllowedRequirementIds(
     db,
     g.projectId,
@@ -228,6 +231,53 @@ export function previewBootstrap(
       ])
     )
     .digest('hex');
+  const sharedKey = createHash('sha256')
+    .update(
+      JSON.stringify([
+        'shared',
+        subject.kind,
+        subject.id,
+        draftSessionId,
+        loginFingerprint,
+        origin,
+        project.id,
+        draft,
+        snapshotId,
+        confirmedOnly
+      ])
+    )
+    .digest('hex');
+  let sharedGrant = registry.grants.get(registry.keys.get(sharedKey) ?? '');
+  if (!sharedGrant || sharedGrant.expires <= Date.now()) {
+    for (const old of registry.grants.values()) {
+      if (old.expires <= Date.now() || registry.grants.size >= MAX_GRANTS) {
+        registry.keys.delete(old.key);
+        registry.grants.delete(old.id);
+      }
+    }
+    const sid = randomBytes(24).toString('base64url');
+    sharedGrant = {
+      id: sid,
+      key: sharedKey,
+      projectId: project.id,
+      slug: project.slug,
+      pageId: '',
+      requirementId: '',
+      sharedOnly: true,
+      draft,
+      snapshotId,
+      confirmedOnly,
+      subject,
+      draftSessionId,
+      loginFingerprint,
+      memberVersion: actor.memberSession?.version,
+      origin,
+      expires: Math.min(subject.until, Date.now() + GRANT_LIFETIME)
+    };
+    registry.grants.set(sid, sharedGrant);
+    registry.keys.set(sharedKey, sid);
+  }
+
   let grant = registry.grants.get(registry.keys.get(key) ?? '');
   if (!grant || grant.expires <= Date.now()) {
     for (const old of registry.grants.values()) {
@@ -244,6 +294,7 @@ export function previewBootstrap(
       slug: project.slug,
       pageId,
       requirementId,
+      sharedGrantId: sharedGrant.id,
       draft,
       snapshotId,
       confirmedOnly,
@@ -256,23 +307,30 @@ export function previewBootstrap(
     };
     registry.grants.set(id, grant);
     registry.keys.set(key, id);
+  } else if (grant.sharedGrantId !== sharedGrant.id) {
+    grant.sharedGrantId = sharedGrant.id;
   }
-  return { assetRoot: origin + prototypeAssetPath + grant.id + '/', projectSlug: project.slug, snapshotId };
+  return {
+    assetRoot: origin + prototypeAssetPath + grant.id + '/',
+    sharedAssetRoot: origin + prototypeAssetPath + sharedGrant.id + '/',
+    projectSlug: project.slug,
+    snapshotId
+  };
 }
 
-function protect(reply: FastifyReply, assetRoot = '', html = '', nested = false) {
+function protect(reply: FastifyReply, assetRoot = '', html = '', nested = false, sharedAssetRoot = '') {
   reply.header(
     'Content-Security-Policy',
     'sandbox ' +
       prototypeSandbox +
       (nested ? '; ' : "; frame-ancestors 'self'; ") +
-      prototypePolicy(assetRoot, html)
+      prototypePolicy(assetRoot, html, sharedAssetRoot)
   );
   reply.header('Referrer-Policy', 'no-referrer').header('X-Content-Type-Options', 'nosniff');
 }
 
 export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: PrototypeBootstrap) {
-  protect(reply, bootstrap.assetRoot, html);
+  protect(reply, bootstrap.assetRoot, html, false, bootstrap.sharedAssetRoot);
   return reply
     .type('text/html; charset=utf-8')
     .header('Cache-Control', 'no-store')
@@ -337,6 +395,7 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
       if (
         !isReviewAssetPath(path) ||
         path.startsWith('__review/') ||
+        (g.sharedOnly && (request.params.bucket !== 'shared' || isPageFolderPath(path))) ||
         (request.params.bucket === 'page' && /^(?:render|content)$/.test(path)) ||
         (request.params.bucket === 'shared' &&
           isPageFolderPath(path) &&
@@ -348,7 +407,7 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
       if (!mayRead(app.db, g)) return reply.code(403).send({ error: '原型会话已失效或范围已变更' });
       const relative = path.split('/').map(encodeURIComponent).join('/');
       const bundlePath = request.params.bucket === 'page' ? 'pages/' + g.pageId + '/' + path : path;
-      if (!snap) {
+      if (!snap && !g.sharedOnly) {
         const current = app.db
           .prepare('SELECT requirement_id FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL')
           .get(g.pageId, g.projectId);
@@ -380,14 +439,19 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
       if (!loaded) return reply.code(404).send({ error: '原型资源不存在' });
       const bytes = loaded.bytes;
       const mime = RESOURCE_MIME[extname(path).toLowerCase()] ?? 'application/octet-stream';
-      const bootstrap = {
+      const bootstrap: PrototypeBootstrap = {
         assetRoot: g.origin + prototypeAssetPath + g.id + '/',
+        sharedAssetRoot: g.origin + prototypeAssetPath + (g.sharedGrantId || g.id) + '/',
         projectSlug: g.slug,
         snapshotId: g.snapshotId
       };
       const hash = loaded.hash ?? createHash('sha256').update(bytes).digest('hex');
-      const cacheControl = projectAssetCacheControl(bundlePath,hash);
+      let cacheControl = projectAssetCacheControl(bundlePath, hash);
       if (!cacheControl) return reply.code(404).send({error:'资源内容与地址不符'});
+      // Content-hashed page-local bundles & project shared assets can safely use short private caching inside the grant URL.
+      if (cacheControl === 'private, no-cache' && (g.sharedOnly || /^review-shared-[a-f0-9]{64}\.(?:js|css)$/i.test(path.split('/').pop() ?? ''))) {
+        cacheControl = 'private, max-age=300';
+      }
       reply
         .type(mime)
         .header('Referrer-Policy', 'no-referrer')
@@ -395,7 +459,7 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
         .header('Cache-Control', cacheControl)
         .header('Access-Control-Allow-Origin', '*')
         .removeHeader('Access-Control-Allow-Credentials');
-      if (ACTIVE_DOCUMENT.test(mime)) protect(reply, bootstrap.assetRoot, bytes.toString(), true);
+      if (ACTIVE_DOCUMENT.test(mime)) protect(reply, bootstrap.assetRoot, bytes.toString(), true, bootstrap.sharedAssetRoot);
       const etag = '"' + g.id + '-' + hash + '"';
       reply.header('ETag', etag);
       if (request.headers['if-none-match'] === etag) return reply.code(304).send();
