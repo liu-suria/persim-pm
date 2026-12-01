@@ -100,6 +100,27 @@ export function FlowStoryboardCanvas({
   const stepRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const branchRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
+  useEffect(() => {
+    if (!isPanning) return;
+    const onMove = (e: globalThis.MouseEvent) => {
+      const pan = panStateRef.current;
+      const el = canvasScrollRef.current;
+      if (!pan || !el) return;
+      el.scrollLeft = pan.scrollLeft - (e.clientX - pan.startX);
+      el.scrollTop = pan.scrollTop - (e.clientY - pan.startY);
+    };
+    const onUp = () => {
+      panStateRef.current = null;
+      setIsPanning(false);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [isPanning]);
+
   const pulseNodeHighlight = (nodeId: string) => {
     setHighlightedNodeId(nodeId);
     if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
@@ -470,17 +491,9 @@ export function FlowStoryboardCanvas({
         </div>
       )}
 
-      {/* Horizontal Column-Anchored Storyboard (click-drag or wheel to pan) */}
+      {/* Horizontal Column-Anchored Storyboard (click-drag anywhere to pan; native wheel scroll) */}
       <div
         ref={canvasScrollRef}
-        onWheel={e => {
-          const el = canvasScrollRef.current;
-          if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-          const noVerticalOverflow = el.scrollHeight <= el.clientHeight + 2;
-          if (e.shiftKey || noVerticalOverflow) {
-            el.scrollLeft += e.deltaY;
-          }
-        }}
         onMouseDown={e => {
           if (e.button !== 0 || pinMode) return;
           const target = e.target as HTMLElement | null;
@@ -494,22 +507,6 @@ export function FlowStoryboardCanvas({
             scrollTop: el.scrollTop,
           };
           setIsPanning(true);
-        }}
-        onMouseMove={e => {
-          const pan = panStateRef.current;
-          const el = canvasScrollRef.current;
-          if (!pan || !el) return;
-          e.preventDefault();
-          el.scrollLeft = pan.scrollLeft - (e.clientX - pan.startX);
-          el.scrollTop = pan.scrollTop - (e.clientY - pan.startY);
-        }}
-        onMouseUp={() => {
-          panStateRef.current = null;
-          setIsPanning(false);
-        }}
-        onMouseLeave={() => {
-          panStateRef.current = null;
-          setIsPanning(false);
         }}
         className={`min-h-0 flex-1 overflow-auto px-5 py-4 ${
           isPanning ? 'cursor-grabbing select-none' : 'cursor-grab'

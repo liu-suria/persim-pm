@@ -73,7 +73,11 @@ export function PrototypeStage(props: PrototypeStageProps) {
       <div
         ref={scrollArea}
         data-prototype-scroll
-        className="min-h-0 flex-1 overflow-auto bg-[#f5f6f8]"
+        className={`min-h-0 flex-1 bg-[#f5f6f8] ${
+          isMobile && mobileDisplay === 'storyboard' && matchingRequirementFlows.length > 0
+            ? 'flex flex-col overflow-hidden'
+            : 'overflow-auto'
+        }`}
       >
         {isMobile ? (
           mobileDisplay === 'storyboard' ? (
