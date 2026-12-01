@@ -156,6 +156,13 @@ const frameRuntime = String.raw`(function () {
       port.postMessage({ok:false,error:String(err&&err.message||err),resolved:resolved});
     }
   });
+  function notifyDomReady(){
+    if(parent!==window) requestAnimationFrame(function(){
+      parent.postMessage({type:'suria:frame-dom-ready'},'*');
+    });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',notifyDomReady,{once:true});
+  else notifyDomReady();
 })();`;
 
 function htmlAttribute(value: string): string {

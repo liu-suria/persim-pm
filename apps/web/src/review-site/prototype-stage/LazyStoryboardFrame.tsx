@@ -22,6 +22,7 @@ export function LazyStoryboardFrame({
   onReady?: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [inView, setInView] = useState(eager);
   const [loaded, setLoaded] = useState(false);
   const readyFiredRef = useRef(false);
@@ -35,6 +36,22 @@ export function LazyStoryboardFrame({
     readyFiredRef.current = true;
     onReadyRef.current?.();
   };
+
+  useEffect(() => {
+    if (!mounted) return;
+    const onMessage = (e: MessageEvent) => {
+      if (
+        e.origin === 'null' &&
+        e.source === frameRef.current?.contentWindow &&
+        e.data?.type === 'suria:frame-dom-ready'
+      ) {
+        setLoaded(true);
+        notifyReady();
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [mounted, src]);
 
   useEffect(() => {
     setLoaded(false);
@@ -82,6 +99,7 @@ export function LazyStoryboardFrame({
       )}
       {mounted && (
         <IsolatedPrototypeFrame
+          ref={frameRef}
           key={src}
           src={src}
           title={title}

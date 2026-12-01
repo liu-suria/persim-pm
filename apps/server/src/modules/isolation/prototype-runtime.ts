@@ -118,7 +118,7 @@ function publicOrigin(request: FastifyRequest) {
   return new URL(requestOrigin(request)).origin;
 }
 
-const registries = new WeakMap<FastifyInstance, { grants: Map<string, Grant>; keys: Map<string, string> }>();
+const registries = new WeakMap<FastifyInstance, { grants: Map<string, Grant>; keys: Map<string, string>; assets: string }>();
 
 function issuingSubject(app: FastifyInstance, request: FastifyRequest, project: string): Subject {
   const actor = resolveReviewActor(app.db, request, project);
@@ -329,9 +329,60 @@ function protect(reply: FastifyReply, assetRoot = '', html = '', nested = false,
   reply.header('Referrer-Policy', 'no-referrer').header('X-Content-Type-Options', 'nosniff');
 }
 
+const MAX_INLINED_CSS_BYTES = 180 * 1024;
+
+function inlineSharedStylesheets(html: string, assetsDir: string | undefined, bootstrap: PrototypeBootstrap): string {
+  if (!assetsDir || bootstrap.snapshotId || !bootstrap.sharedAssetRoot) return html;
+  const prefix = bootstrap.sharedAssetRoot + 'shared/';
+  const projectRoot = resolve(assetsDir, bootstrap.projectSlug.replace(/[^a-zA-Z0-9_-]/g, ''));
+  let totalBytes = 0;
+
+  const loadCss = (relRaw: string, depth: number, seen: Set<string>): string | undefined => {
+    if (depth > 3) return undefined;
+    const rel = relRaw.split(/[?#]/)[0]?.replace(/^\/+/, '') ?? '';
+    if (!rel || seen.has(rel) || !isReviewAssetPath(rel) || isPageFolderPath(rel) || !rel.toLowerCase().endsWith('.css')) {
+      return undefined;
+    }
+    const loaded = readLocalCached(projectRoot, rel);
+    if (!loaded || totalBytes + loaded.bytes.length > MAX_INLINED_CSS_BYTES) return undefined;
+    seen.add(rel);
+    totalBytes += loaded.bytes.length;
+    let css = rewritePrototypeAssetUrls(loaded.bytes.toString('utf8'), bootstrap);
+    css = css.replace(/@import\s+(?:url\(\s*)?["']([^"']+)["']\s*\)?\s*;/gi, (full, target: string) => {
+      const clean = target.trim();
+      let subRel = '';
+      if (clean.startsWith(prefix)) subRel = clean.slice(prefix.length);
+      else if (clean.startsWith(`/project-assets/${bootstrap.projectSlug}/`)) {
+        subRel = clean.slice(`/project-assets/${bootstrap.projectSlug}/`.length);
+      }
+      if (!subRel) return full;
+      const inlined = loadCss(subRel, depth + 1, seen);
+      return inlined !== undefined ? inlined : full;
+    });
+    return css.replace(/<\/style>/gi, '<\\/style>');
+  };
+
+  return html.replace(/<link\b[^>]*>/gi, (tag) => {
+    if (!/\brel\s*=\s*["']stylesheet["']/i.test(tag)) return tag;
+    const hrefMatch = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag);
+    if (!hrefMatch) return tag;
+    const href = hrefMatch[1];
+    if (!href.startsWith(prefix)) return tag;
+    const rel = href.slice(prefix.length);
+    const css = loadCss(rel, 0, new Set());
+    if (css === undefined) return tag;
+    const safeHref = href.replace(/"/g, '&quot;');
+    return `<style data-inlined-src="${safeHref}">${css}</style>`;
+  });
+}
+
 export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: PrototypeBootstrap) {
   protect(reply, bootstrap.assetRoot, html, false, bootstrap.sharedAssetRoot);
-  const isolated = isolatePrototypeDocument(html, bootstrap);
+  const isolated = inlineSharedStylesheets(
+    isolatePrototypeDocument(html, bootstrap),
+    registries.get(reply.server)?.assets,
+    bootstrap
+  );
   const etag = '"' + createHash('sha256').update(isolated).digest('hex').slice(0, 24) + '"';
   const query = (reply.request.query ?? {}) as { rev?: string };
   const isVersioned = Boolean(bootstrap.snapshotId || (typeof query.rev === 'string' && query.rev.trim()));
@@ -353,7 +404,7 @@ export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: 
 export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
   const assets = resolveAssetsRootDir(dbPath);
   const grants = new Map<string, Grant>();
-  registries.set(app, { grants, keys: new Map() });
+  registries.set(app, { grants, keys: new Map(), assets });
   app.addHook('onRequest', async (request, reply) => {
     const src = request.headers.origin;
     const path = routedPath(request);
