@@ -5,6 +5,7 @@ import { ensureProposalReviewTables } from './proposal-review-schema.js';
 import { runSchemaMigrations } from './migrations.js';
 import { backfillSnapshotSummaries } from './snapshot-summaries.js';
 import { ensureRevisionTriggers } from './revisions.js';
+import { ensurePageSpecRevisionsAndFts } from './page-storage-index.js';
 import { ensurePersimV1Baseline } from './v1-extensions.js';
 
 export { runSchemaMigrations } from './migrations.js';
@@ -1146,6 +1147,7 @@ export function initSchema(db: DatabaseSync): void {
   // After migrations: table rebuilds drop triggers, so (re)create them last.
   ensurePersimV1Baseline(db);
   ensureRevisionTriggers(db);
+  ensurePageSpecRevisionsAndFts(db);
   ensureWorkbenchStandardsTable(db);
   backfillSnapshotSummaries(db);
 }

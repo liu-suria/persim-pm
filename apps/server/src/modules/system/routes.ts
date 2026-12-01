@@ -16,6 +16,7 @@ import {
 import { cleanupQueueStatus } from '../../db/cleanup-queue.js';
 import { cleanExpiredAttachments } from '../work-orders/attachment-files.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
+import { gcUnreferencedProjectBlobs } from '../../utils/project-assets.js';
 import { workbenchVersion } from '../../version.js';
 import type { DbHealthResponse, DbMaintenanceResponse, SystemDiagnosticsResponse, SystemProxyTestResponse, SystemSettingsResponse } from '@persim/shared';
 import { maskProxyUrl, outbound, readSystemProxyConfig, sanitizeProxyUrlForAudit, validateProxyUrl } from '../../utils/outbound.js';
@@ -124,6 +125,28 @@ export async function registerSystemRoutes(
       }
       ticks += 1;
       tick(ticks % 6 === 0);
+      if (ticks % 6 === 0) {
+        try {
+          const assetsRoot = resolveAssetsRootDir(dbPath);
+          const slugs = app.db
+            .prepare('SELECT slug FROM projects WHERE deleted_at IS NULL')
+            .all() as Array<{ slug: string }>;
+          for (const { slug } of slugs) {
+            if (!/^[a-zA-Z0-9_-]+$/.test(slug)) continue;
+            const gc = runTransaction(app.db, () =>
+              gcUnreferencedProjectBlobs(join(assetsRoot, slug), { dryRun: false })
+            );
+            if (gc.reclaimedBytes > 0) {
+              app.log.info(
+                { slug, orphans: gc.orphanFiles.length, reclaimedBytes: gc.reclaimedBytes },
+                'scheduled .cas blob gc reclaimed space'
+              );
+            }
+          }
+        } catch (err) {
+          app.log.error({ err }, 'scheduled .cas blob gc failed');
+        }
+      }
       // Scheduled cloud offsite backup check (v1.0.8)
       const cloudRead = tryReadOffsiteBackupConfig(app.db);
       const cloudCfg = cloudRead.config;

@@ -5,6 +5,7 @@ import { recordWorkOrderOutput } from '../work-orders/work-order-pipeline.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nextSequentialCode, nowIso } from '../../utils/ids.js';
+import { recordPageSpecRevision } from '../../db/page-storage-index.js';
 import { externalDraftPrecondition, readEditableDraft, saveWorkingDraft } from '../drafts/service.js';
 import { pageEndpointChangeError } from '../page-graph/page-endpoint.js';
 import { normalizeCanonicalKey, syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
@@ -186,6 +187,22 @@ export function updatePage(db: DatabaseSync, existing: PagePatchTarget, body: Pa
   if (!mcp && typeof body.baseCode === 'string') fields.base_code = body.baseCode.trim().toUpperCase();
 
   if (Object.keys(fields).length) {
+    if (fields.spec_md !== undefined) {
+      const prevSpecRow = db
+        .prepare('SELECT spec_md, change_items_json FROM pages WHERE id = ?')
+        .get(existing.id) as { spec_md?: string | null; change_items_json?: string | null } | undefined;
+      if (prevSpecRow) {
+        recordPageSpecRevision(db, {
+          projectId: existing.project_id,
+          pageId: existing.id,
+          previousSpecMd: prevSpecRow.spec_md ?? '',
+          previousChangeItemsJson: prevSpecRow.change_items_json ?? '[]',
+          nextSpecMd: String(fields.spec_md),
+          actor: mcp ? options.actor : options.actor || 'workbench',
+          note: mcp ? 'MCP 更新页面规格' : '工作台更新页面规格',
+        });
+      }
+    }
     const ts = mcp ? options.timestamp : nowIso();
     fields.updated_at = ts;
     const assignments = Object.keys(fields).map(column => `${column} = ?`).join(', ');

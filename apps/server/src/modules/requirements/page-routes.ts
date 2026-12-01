@@ -1,5 +1,7 @@
 import { loadPageEntries } from '../review/helpers.js';
 import { runTransaction } from '../../db/connection.js';
+import { listPageSpecRevisions, restorePageSpecRevision, searchProjectPages } from '../../db/page-storage-index.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { createPage, updatePage, type PagePatchTarget } from './page-commands.js';
 import { commandReply } from './command-reply.js';
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -434,5 +436,67 @@ export function registerPageRoutes(
   }));
 
   // v2.7.14: DELETE /api/pages/:id lives in ./trash.ts (soft delete into the project trash).
+
+  app.get<{
+    Params: { id: string; pageId: string };
+    Querystring: { limit?: string };
+  }>('/api/projects/:id/pages/:pageId/spec-revisions', async (request, reply) => {
+    const project = resolveActiveProject(app.db, request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (request.workbenchProjectScope && !request.workbenchProjectScope.has(project.id)) {
+      return reply.code(403).send({ error: '当前账号无权访问该项目' });
+    }
+    const page = app.db
+      .prepare('SELECT id FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
+      .get(request.params.pageId, project.id);
+    if (!page) return reply.code(404).send({ error: 'Page not found' });
+    const limit = request.query.limit ? Number(request.query.limit) : 20;
+    const revisions = listPageSpecRevisions(app.db, project.id, request.params.pageId, Number.isFinite(limit) ? limit : 20);
+    return { pageId: request.params.pageId, revisions };
+  });
+
+  app.post<{
+    Params: { id: string; pageId: string; revisionId: string };
+  }>('/api/projects/:id/pages/:pageId/spec-revisions/:revisionId/restore', async (request, reply) =>
+    runTransaction(app.db, () => {
+      const project = resolveActiveProject(app.db, request.params.id);
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (request.workbenchProjectScope && !request.workbenchProjectScope.has(project.id)) {
+        return reply.code(403).send({ error: '当前账号无权访问该项目' });
+      }
+      const actor = workbenchActor(request);
+      const restored = restorePageSpecRevision(
+        app.db,
+        project.id,
+        request.params.pageId,
+        request.params.revisionId,
+        actor
+      );
+      if (!restored) return reply.code(404).send({ error: 'Spec revision not found' });
+      logAudit(app.db, {
+        projectId: project.id,
+        actor,
+        action: 'page.spec_restored',
+        entityType: 'page',
+        entityId: request.params.pageId,
+        payload: { revisionId: request.params.revisionId },
+      });
+      return { ok: true, pageId: request.params.pageId, ...restored };
+    })
+  );
+
+  app.get<{
+    Params: { id: string };
+    Querystring: { q?: string; limit?: string };
+  }>('/api/projects/:id/search', async (request, reply) => {
+    const project = resolveActiveProject(app.db, request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (request.workbenchProjectScope && !request.workbenchProjectScope.has(project.id)) {
+      return reply.code(403).send({ error: '当前账号无权访问该项目' });
+    }
+    const q = String(request.query.q ?? '');
+    const limit = request.query.limit ? Number(request.query.limit) : 30;
+    return searchProjectPages(app.db, project.id, q, Number.isFinite(limit) ? limit : 30);
+  });
 
 }

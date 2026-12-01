@@ -4,6 +4,7 @@ import { runTransaction } from './connection.js';
 import { specKindToDimension } from './project-specs.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { ensurePageSpecRevisionsAndFts } from './page-storage-index.js';
 import { logAudit } from '../utils/crypto.js';
 import { nowIso } from '../utils/ids.js';
 
@@ -1768,6 +1769,12 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
       if (!hasColumn(db, 'requirement_flow_nodes', 'target_flow_id')) {
         db.exec('ALTER TABLE requirement_flow_nodes ADD COLUMN target_flow_id TEXT');
       }
+    }
+  },
+  {
+    version: '202612_v1_2_11_page_spec_revisions_and_fts',
+    apply(db) {
+      ensurePageSpecRevisionsAndFts(db);
     }
   }
 ];

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { normalizeChangeItemAnchor, type PageChangeItem } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
+import { recordPageSpecRevision } from '../../db/page-storage-index.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { resolveActiveProject, safeJsonParse } from '../../utils/primitives.js';
@@ -77,10 +78,21 @@ export function registerPageSpecRoutes(app: FastifyInstance) {
           }
         }
         const specMd = editSpec ? String(body.specMd ?? '').trim() : undefined;
+        const nextItemsJson = items ? JSON.stringify(items) : undefined;
+        recordPageSpecRevision(app.db, {
+          projectId: project.id,
+          pageId: page.id,
+          previousSpecMd: page.spec_md ?? '',
+          previousChangeItemsJson: page.change_items_json ?? '[]',
+          nextSpecMd: specMd,
+          nextChangeItemsJson: nextItemsJson,
+          actor: actor.actor || 'admin',
+          note: editSpec ? '评审站编辑页面规格' : '评审站编辑改版要点',
+        });
         const ts = nowIso();
         app.db.prepare(`UPDATE pages SET spec_md=COALESCE(?, spec_md),
           change_items_json=COALESCE(?, change_items_json), updated_at=? WHERE id=?`)
-          .run(specMd ?? null, items ? JSON.stringify(items) : null, ts, page.id);
+          .run(specMd ?? null, nextItemsJson ?? null, ts, page.id);
         app.db.prepare('UPDATE projects SET updated_at=? WHERE id=?').run(ts, project.id);
         const audit = { projectId: project.id, actor: actor.actor || 'admin', entityType: 'page', entityId: page.id };
         const identity = { code: page.code, title: page.title };
