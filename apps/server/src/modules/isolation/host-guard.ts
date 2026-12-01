@@ -7,6 +7,7 @@ import { snapshotRows } from '../review/snapshot-rows.js';
 import { activeReviewSnapshot } from '../review/snapshot-content.js';
 import { requestHost, requestOrigin } from '../../utils/request-origin.js';
 import { isGuardedPath, matchRoutePolicy, routedPath } from './route-policy.js';
+import { envSetting } from '../../config/env.js';
 
 export interface ReviewSiteProject {
   id: string;
@@ -34,7 +35,7 @@ export function normalizeHostname(raw: string | string[] | undefined | null): st
 
 function configuredWorkbenchUrl(db: DatabaseSync) {
   return getRawSystemSetting(db, 'workbenchUrl')?.trim() ||
-    getRawSystemSetting(db, 'workbench_url')?.trim() || process.env.SURIA_V2_PUBLIC_URL?.trim();
+    getRawSystemSetting(db, 'workbench_url')?.trim() || envSetting('publicUrl');
 }
 
 export function workbenchOrigin(db: DatabaseSync, request: FastifyRequest): string {

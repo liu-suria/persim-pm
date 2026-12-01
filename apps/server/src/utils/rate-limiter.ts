@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { routedPath } from '../modules/isolation/route-policy.js';
+import { envSwitch } from '../config/env.js';
 
 export interface RateLimitRule {
   id: string;
@@ -101,7 +102,7 @@ export function registerRateLimiting(app: FastifyInstance, rules?: RateLimitRule
   const limiter = createSlidingWindowLimiter(rules);
 
   app.addHook('preHandler', async (request: FastifyRequest, reply) => {
-    if (process.env.PERSIM_DISABLE_RATE_LIMIT === '1') return;
+    if (envSwitch('disableRateLimit')) return;
     const canonicalPath = routedPath(request);
     if (!canonicalPath) return;
     const actorKey = request.workbenchUser?.id ? `u:${request.workbenchUser.id}` : `ip:${request.ip || 'unknown'}`;

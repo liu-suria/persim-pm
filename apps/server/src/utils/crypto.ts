@@ -2,11 +2,12 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { createId, nowIso } from './ids.js';
+import { envSetting } from '../config/env.js';
 
 let cachedEphemeralSecret: string | null = null;
 
 export function getAppSecret(): string {
-  const envSecret = process.env.SURIA_V2_SECRET?.trim();
+  const envSecret = envSetting('secret');
   if (envSecret && envSecret.length >= 16) {
     return envSecret;
   }

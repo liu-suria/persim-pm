@@ -3,7 +3,7 @@ import { workbenchVersion } from './version.js';
 import { resolveTrustProxySetting } from './utils/request-origin.js';
 import { registerObservability, resolveRequestId } from './modules/observability/index.js';
 import { registerRateLimiting } from './utils/rate-limiter.js';
-import { resolveRequireAuthDefault } from './utils/startup-checks.js';
+import { resolveRequireAuthDefault } from './config/startup-checks.js';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, extname, join, posix, resolve } from 'node:path';

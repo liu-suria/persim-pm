@@ -29,9 +29,9 @@ const reviewDataCache = new BoundedCache<string, string>({
 
 export async function registerReviewRoutes(
   app: FastifyInstance,
-  options: { dbPath?: string; requireAuth?: boolean } = {}
+  options: { dbPath: string; requireAuth: boolean }
 ): Promise<void> {
-  const requireAuth = options.requireAuth ?? process.env.SURIA_V2_AUTH === '1';
+  const requireAuth = options.requireAuth;
   const assetsRootDir =
     resolveAssetsRootDir(options.dbPath);
 

@@ -6,9 +6,10 @@ import { createHmac } from 'node:crypto';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { nowIso } from '../../utils/ids.js';
+import { envSwitch } from '../../config/env.js';
 
 export async function validateOutboundUrl(rawUrl: string): Promise<URL> {
-  return (await outboundTarget(rawUrl, { httpsOnly: process.env.ALLOW_HTTP_PUSH !== '1' })).url;
+  return (await outboundTarget(rawUrl, { httpsOnly: !envSwitch('allowHttpPush') })).url;
 }
 
 export type PushChannelType =
@@ -310,7 +311,7 @@ export async function sendPushMessage(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(reqBody),
       signal: controller.signal
-    }, { httpsOnly: process.env.ALLOW_HTTP_PUSH !== '1' });
+    }, { httpsOnly: !envSwitch('allowHttpPush') });
     if (!res.ok) {
       return { ok: false, status: res.status, error: `推送失败 (HTTP ${res.status})` };
     }

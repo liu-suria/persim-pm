@@ -8,6 +8,7 @@ import { createId, nowIso } from '../../utils/ids.js';
 import { outbound, readSystemProxyConfig } from '../../utils/outbound.js';
 import { decryptSecretValue, encryptSecretValue } from '../../utils/secret-box.js';
 import { workbenchVersion } from '../../version.js';
+import { envSetting, isTestRuntime } from '../../config/env.js';
 
 export const WEBHOOK_EVENT_TYPES = [
   '*',
@@ -404,7 +405,7 @@ export async function registerWebhooksAndUpdateRoutes(app: FastifyInstance): Pro
       return updateCache.result;
     }
 
-    const repo = (process.env.PERSIM_RELEASE_REPO || 'liu-suria/persim-pm').trim();
+    const repo = envSetting('releaseRepo') ?? 'liu-suria/persim-pm';
     if (!/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/.test(repo)) {
       return {
         currentVersion: workbenchVersion,
@@ -545,7 +546,7 @@ export async function registerWebhooksAndUpdateRoutes(app: FastifyInstance): Pro
   });
 
   // Periodic background retry processor for pending webhook outbox deliveries
-  if (process.env.NODE_ENV !== 'test') {
+  if (!isTestRuntime()) {
     const retryTimer = setInterval(() => {
       void processPendingWebhookDeliveries(app.db, 10).catch(() => {});
     }, 60_000);

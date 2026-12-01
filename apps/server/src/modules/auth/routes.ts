@@ -22,6 +22,7 @@ import {
 import { createCredentialThrottle } from '../../utils/login-guard.js';
 import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/guest-session.js';
+import { envSetting } from '../../config/env.js';
 
 export function registerSessionLifecycle(app: FastifyInstance): void {
   initReviewCredentials(app.db);
@@ -81,7 +82,7 @@ export async function registerAccountRoutes(
 
     let setupDigest: string | undefined;
     if (options.requireAuth) {
-      const expected = process.env.SURIA_V2_SETUP_TOKEN;
+      const expected = envSetting('setupToken');
       const provided = request.headers['x-suria-setup-token'];
       const digest = (v: string) => createHash('sha256').update(v).digest();
       if (!expected || expected.length < 16 || typeof provided !== 'string' || !timingSafeEqual(digest(expected), digest(provided))) {

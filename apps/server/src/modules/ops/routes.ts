@@ -7,6 +7,7 @@ import { logAudit, signToken } from '../../utils/crypto.js';
 import { createId, sha256 } from '../../utils/ids.js';
 import { isSecureRequest, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { workbenchActor } from '../../utils/actor.js';
+import { envSetting } from '../../config/env.js';
 
 const OPS_ENTER_TTL_MS = 2 * 60 * 1000;
 
@@ -30,7 +31,7 @@ const DIAGNOSE_TABLES = [
 type DiagnoseTableName = (typeof DIAGNOSE_TABLES)[number];
 
 function verifyOpsSecret(request: FastifyRequest, reply: FastifyReply): boolean {
-  const configured = process.env.SURIA_V2_OPS_SECRET?.trim() ?? '';
+  const configured = envSetting('opsSecret') ?? '';
   if (configured.length < 16) {
     reply.code(503).send({ error: 'Ops API not configured' });
     return false;

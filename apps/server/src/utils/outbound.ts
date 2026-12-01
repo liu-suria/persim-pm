@@ -7,6 +7,7 @@ import tls from 'node:tls';
 import type { DatabaseSync } from 'node:sqlite';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { safeDecryptSecretValue } from './secret-box.js';
+import { envSetting } from '../config/env.js';
 
 const reserved = new BlockList();
 for (const [ip, bits] of [
@@ -102,14 +103,23 @@ function isReservedIp(ip: string): boolean {
   return family === 4 ? reserved.check(ip, 'ipv4') : !/^[23]/i.test(ip) || reserved.check(ip, 'ipv6');
 }
 
+/**
+ * Plain-HTTP model origins an operator explicitly authorized, mapped to their pinned IP
+ * (SURIA_V2_MODEL_TARGETS = {"http://host:port": "10.0.0.5"}). Throws on malformed JSON.
+ */
+export function modelTargetMap(): Record<string, unknown> | undefined {
+  const raw = envSetting('modelTargets');
+  return raw ? JSON.parse(raw) : undefined;
+}
+
 export async function outboundTarget(raw: string, policy: DestinationPolicy = {}) {
   const url = new URL(raw);
   if (!['https:', 'http:'].includes(url.protocol) || (policy.httpsOnly && url.protocol !== 'https:') || url.username || url.password)
     throw new Error('无效出站地址或协议');
   const host = url.hostname.replace(/^\[|\]$/g, '');
   let modelAddress: string | undefined;
-  if (policy.model && process.env.SURIA_V2_MODEL_TARGETS) {
-    const targets = JSON.parse(process.env.SURIA_V2_MODEL_TARGETS);
+  const targets = policy.model ? modelTargetMap() : undefined;
+  if (targets) {
     if (Object.hasOwn(targets, url.origin)) {
       const value = targets[url.origin];
       if (typeof value !== 'string' || !isIP(value) || (isIP(host) && value !== host)) throw new Error('无效的模型地址映射');

@@ -15,6 +15,7 @@ import { nowIso } from '../../utils/ids.js';
 import { normalizeHostname, setPendingReviewDomain, isWorkbenchHost } from '../isolation/host-guard.js';
 import { resolveSystemSettings } from '../system/site-settings.js';
 import { workbenchActor } from '../../utils/actor.js';
+import { envSetting, parsePort } from '../../config/env.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -148,24 +149,17 @@ export function renderCaddySitesFile(domains: string[], upstream: string): strin
 }
 
 function resolveDefaultUpstream(explicit?: string | null): string {
-  const override = (explicit ?? process.env.SURIA_V2_UPSTREAM ?? '').trim();
+  const override = explicit == null ? envSetting('upstream') : explicit.trim();
   if (override) return override;
-  const rawPort = (process.env.PERSIM_PORT ?? process.env.PORT ?? '').trim();
-  const portNum = Number(rawPort);
-  const port = Number.isInteger(portNum) && portNum > 0 && portNum <= 65535 ? portNum : 4200;
-  return `127.0.0.1:${port}`;
+  return `127.0.0.1:${parsePort(envSetting('port'))}`;
 }
 
 function defaultGetConfig(): DomainProvisioningConfig {
   return {
-    serverIp: (process.env.SURIA_V2_SERVER_IP ?? '').trim(),
-    caddySitesFile: (process.env.SURIA_V2_CADDY_SITES_FILE ?? '').trim(),
-    caddyMainConfig: (process.env.SURIA_V2_CADDY_MAIN_CONFIG ?? '').trim() || '/etc/caddy/Caddyfile',
-    caddyAdminUrl:
-      ((process.env.SURIA_V2_CADDY_ADMIN_URL ?? '').trim() || 'http://127.0.0.1:2019').replace(
-        /\/+$/,
-        ''
-      ),
+    serverIp: envSetting('serverIp') ?? '',
+    caddySitesFile: envSetting('caddySitesFile') ?? '',
+    caddyMainConfig: envSetting('caddyMainConfig') ?? '/etc/caddy/Caddyfile',
+    caddyAdminUrl: (envSetting('caddyAdminUrl') ?? 'http://127.0.0.1:2019').replace(/\/+$/, ''),
     upstream: resolveDefaultUpstream(),
     tlsMaxAttempts: DEFAULT_TLS_MAX_ATTEMPTS,
     tlsPollIntervalMs: DEFAULT_TLS_POLL_INTERVAL_MS,

@@ -209,7 +209,7 @@ it('B6 SQLite rejects competing active normalized host bindings', () => {
   assert.equal(app.db.prepare("SELECT public_domain FROM projects WHERE id='b'").get()?.public_domain, 'b.example.test');
 });
 it('A34 production preserves a damaged signing key and refuses startup', async t => {
-  const { ensurePersistentAppSecret } = await import('../src/utils/startup-checks.js');
+  const { ensurePersistentAppSecret } = await import('../src/config/startup-checks.js');
   const { mkdtempSync, readFileSync, writeFileSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');

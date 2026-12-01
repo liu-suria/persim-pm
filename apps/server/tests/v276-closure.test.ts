@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { resolveRequireAuthDefault, resolveSeedDemoDefault } from '../src/utils/startup-checks.js';
+import { resolveRequireAuthDefault, resolveSeedDemoDefault } from '../src/config/startup-checks.js';
 import { createLoginThrottle } from '../src/utils/login-guard.js';
 import { openDatabase } from '../src/db/connection.js';
 

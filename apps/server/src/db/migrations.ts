@@ -7,6 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { ensurePageSpecRevisionsAndFts } from './page-storage-index.js';
 import { logAudit } from '../utils/crypto.js';
 import { nowIso } from '../utils/ids.js';
+import { envSwitch } from '../config/env.js';
 
 export interface SchemaMigrationStep {
   version: string;
@@ -1803,7 +1804,7 @@ export function runSchemaMigrations(db: DatabaseSync): void {
     .prepare('SELECT version, checksum FROM schema_migrations')
     .all() as Array<{ version: string; checksum: string | null }>;
   const applied = new Map(appliedRows.map(r => [r.version, r.checksum]));
-  const force = process.env.SURIA_V2_FORCE_MIGRATIONS === '1';
+  const force = envSwitch('forceMigrations');
 
   const recordStmt = db.prepare(
     `INSERT INTO schema_migrations (version, applied_at, checksum) VALUES (?, ?, ?)

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { outbound } from '../../utils/outbound.js';
+import { envSetting } from '../../config/env.js';
 
 export const MAX_SKILL_MD_BYTES = 128 * 1024;
 export const MAX_REPO_SCAN_SKILLS = 150;
@@ -219,7 +220,7 @@ function buildPublicApiHeaders(): Record<string, string> {
   };
   // Only use an explicitly dedicated PERSIM_GITHUB_TOKEN (never ambient developer GITHUB_TOKEN),
   // and still enforce repoMeta.private !== true before scanning any tree.
-  const token = (process.env.PERSIM_GITHUB_TOKEN || '').trim();
+  const token = envSetting('githubToken') ?? '';
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }

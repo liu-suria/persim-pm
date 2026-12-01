@@ -1,4 +1,5 @@
 import { createHash, createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
+import { envSetting } from '../config/env.js';
 
 const ENVELOPE_PREFIX = 'enc:v1:';
 const HKDF_SALT = Buffer.from('persim-pm-at-rest-v1', 'utf8');
@@ -8,7 +9,7 @@ let cachedRawKey: string | undefined;
 let cachedDerivedKey: Buffer | null = null;
 
 function resolveMasterKey(): Buffer | null {
-  const raw = (process.env.PERSIM_MASTER_KEY || process.env.SURIA_V2_MASTER_KEY || '').trim();
+  const raw = envSetting('masterKey') ?? '';
   if (!raw) return null;
   if (cachedRawKey === raw && cachedDerivedKey) return cachedDerivedKey;
   cachedRawKey = raw;

@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import { DEFAULT_SITE_SETTINGS, type PublicSiteSettings } from '@persim/shared';
 import { requestHost, requestProto } from '../../utils/request-origin.js';
+import { envSetting } from '../../config/env.js';
 
 export function stripTrailingSlash(url: string): string {
   return url.replace(/\/+$/, '');
@@ -16,7 +17,7 @@ export function resolveSystemSettings(
 
   let workbenchUrl = (map.get('workbenchUrl') ?? map.get('workbench_url') ?? '').trim();
   if (!workbenchUrl) {
-    const envUrl = (process.env.SURIA_V2_PUBLIC_URL ?? '').trim();
+    const envUrl = envSetting('publicUrl') ?? '';
     if (envUrl) {
       workbenchUrl = stripTrailingSlash(envUrl);
     } else {

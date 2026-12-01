@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { firstEnv, isPlaceholderSecret } from '../config/env.js';
+import { envSetting, isPlaceholderSecret, isProductionRuntime, publishEnvSetting } from './env.js';
 
 /**
  * Without PERSIM_SECRET every restart minted a new HMAC key, logging every workbench user,
@@ -10,10 +10,9 @@ import { firstEnv, isPlaceholderSecret } from '../config/env.js';
  * single-host deployment is stable with zero config. An explicit env value always wins.
  */
 export function ensurePersistentAppSecret(dbPath: string | undefined | null): 'env' | 'file' | 'skipped' {
-  const env = firstEnv(process.env, 'PERSIM_SECRET', 'SESSION_SECRET', 'SURIA_V2_SECRET');
+  const env = envSetting('secret');
   if (env && !isPlaceholderSecret(env) && env.length >= 16) {
-    process.env.PERSIM_SECRET = env;
-    process.env.SURIA_V2_SECRET = env;
+    publishEnvSetting('secret', env);
     return 'env';
   }
   const unavailable = (): 'skipped' => {
@@ -44,8 +43,7 @@ export function ensurePersistentAppSecret(dbPath: string | undefined | null): 'e
     } catch {
       // best effort on filesystems without POSIX modes
     }
-    process.env.PERSIM_SECRET = secret;
-    process.env.SURIA_V2_SECRET = secret;
+    publishEnvSetting('secret', secret);
     return 'file';
   } catch {
     return unavailable();
@@ -57,18 +55,18 @@ export function ensurePersistentAppSecret(dbPath: string | undefined | null): 'e
  * 0/false explicitly allows anonymous mode (e.g. a trusted intranet or isolated test).
  */
 export function resolveRequireAuthDefault(env: NodeJS.ProcessEnv = process.env): boolean {
-  const raw = (firstEnv(env, 'PERSIM_AUTH', 'SURIA_V2_AUTH') ?? '').toLowerCase();
+  const raw = (envSetting('auth', env) ?? '').toLowerCase();
   if (raw === '1' || raw === 'true') return true;
   if (raw === '0' || raw === 'false') return false;
-  return env.NODE_ENV === 'production';
+  return isProductionRuntime(env);
 }
 
 /** Demo data only when explicitly enabled (or in non-production legacy callers). */
 export function resolveSeedDemoDefault(env: NodeJS.ProcessEnv = process.env): boolean {
-  const raw = (firstEnv(env, 'PERSIM_DEMO', 'SEED_DEMO') ?? '').toLowerCase();
+  const raw = (envSetting('demo', env) ?? '').toLowerCase();
   if (raw === 'true' || raw === '1') return true;
   if (raw === 'false' || raw === '0') return false;
-  return env.NODE_ENV !== 'production';
+  return !isProductionRuntime(env);
 }
 
 export interface StartupWarning {
@@ -81,7 +79,7 @@ export function collectStartupWarnings(
   env: NodeJS.ProcessEnv = process.env,
   overrides?: { requireAuth?: boolean }
 ): StartupWarning[] {
-  const production = env.NODE_ENV === 'production';
+  const production = isProductionRuntime(env);
   const out: StartupWarning[] = [];
   const effectiveRequireAuth = overrides?.requireAuth ?? resolveRequireAuthDefault(env);
   if (!effectiveRequireAuth) {
@@ -92,14 +90,14 @@ export function collectStartupWarnings(
         : '开发模式未开启工作台鉴权：所有工作台 API 可匿名读写（生产环境默认开启）。'
     });
   }
-  const secret = firstEnv(env, 'PERSIM_SECRET', 'SESSION_SECRET', 'SURIA_V2_SECRET') ?? '';
+  const secret = envSetting('secret', env) ?? '';
   if (secret.length < 16 || isPlaceholderSecret(secret)) {
     out.push({
       level: production ? 'error' : 'warn',
       message: '未配置有效 PERSIM_SECRET（≥16 位且不可用占位值）：Cookie 签名密钥为临时值，重启后全员掉线。'
     });
   }
-  const trust = (firstEnv(env, 'PERSIM_TRUST_PROXY', 'SURIA_V2_TRUST_PROXY') ?? '').toLowerCase();
+  const trust = (envSetting('trustProxy', env) ?? '').toLowerCase();
   if (trust === '1' || trust === 'true') {
     out.push({
       level: 'warn',

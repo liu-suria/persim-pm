@@ -49,12 +49,83 @@ export function firstEnv(env: NodeJS.ProcessEnv, ...keys: string[]): string | un
   return undefined;
 }
 
+/**
+ * The one table of environment variable names. Each setting lists its current name first and
+ * the historical aliases that existing deployments still use, in precedence order. Every
+ * server module reads configuration through `envSetting`; only this directory touches
+ * `process.env` (enforced by the architecture tests).
+ */
+export const ENV_ALIASES = {
+  secret: ['PERSIM_SECRET', 'SESSION_SECRET', 'SURIA_V2_SECRET'],
+  masterKey: ['PERSIM_MASTER_KEY', 'SURIA_V2_MASTER_KEY'],
+  setupToken: ['PERSIM_SETUP_TOKEN', 'SURIA_V2_SETUP_TOKEN'],
+  publicUrl: ['PERSIM_PUBLIC_URL', 'WORKBENCH_URL', 'SURIA_V2_PUBLIC_URL'],
+  opsSecret: ['PERSIM_OPS_SECRET', 'OPS_SECRET', 'SURIA_V2_OPS_SECRET'],
+  trustProxy: ['PERSIM_TRUST_PROXY', 'SURIA_V2_TRUST_PROXY'],
+  auth: ['PERSIM_AUTH', 'SURIA_V2_AUTH'],
+  demo: ['PERSIM_DEMO', 'SEED_DEMO'],
+  strictStartup: ['PERSIM_STRICT_STARTUP', 'SURIA_V2_STRICT_STARTUP'],
+  port: ['PERSIM_PORT', 'PORT'],
+  host: ['PERSIM_HOST', 'HOST'],
+  dbPath: ['PERSIM_DB_PATH', 'DB_PATH'],
+  staticDir: ['PERSIM_STATIC_DIR', 'STATIC_DIR'],
+  modelTargets: ['SURIA_V2_MODEL_TARGETS'],
+  forceMigrations: ['SURIA_V2_FORCE_MIGRATIONS'],
+  disableRateLimit: ['PERSIM_DISABLE_RATE_LIMIT'],
+  allowHttpPush: ['ALLOW_HTTP_PUSH'],
+  releaseRepo: ['PERSIM_RELEASE_REPO'],
+  githubToken: ['PERSIM_GITHUB_TOKEN'],
+  upstream: ['SURIA_V2_UPSTREAM'],
+  serverIp: ['SURIA_V2_SERVER_IP'],
+  caddySitesFile: ['SURIA_V2_CADDY_SITES_FILE'],
+  caddyMainConfig: ['SURIA_V2_CADDY_MAIN_CONFIG'],
+  caddyAdminUrl: ['SURIA_V2_CADDY_ADMIN_URL'],
+  backupIntervalHours: ['SURIA_V2_BACKUP_INTERVAL_HOURS'],
+  backupKeep: ['SURIA_V2_BACKUP_KEEP'],
+  backupCopyDir: ['SURIA_V2_BACKUP_COPY_DIR'],
+  nodeEnv: ['NODE_ENV']
+} as const satisfies Record<string, readonly string[]>;
+
+export type EnvSetting = keyof typeof ENV_ALIASES;
+
+/** First non-empty, trimmed value of the setting's names, read at call time. */
+export function envSetting(name: EnvSetting, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return firstEnv(env, ...ENV_ALIASES[name]);
+}
+
+/** True only for the literal value "1" (the established switch syntax for these flags). */
+export function envSwitch(name: EnvSetting, env: NodeJS.ProcessEnv = process.env): boolean {
+  return envSetting(name, env) === '1';
+}
+
+const DEFAULT_PORT = 4200;
+
+/** A TCP port from its raw setting, falling back to the default for missing or invalid input. */
+export function parsePort(raw: string | undefined): number {
+  const port = Number(raw ?? DEFAULT_PORT);
+  return Number.isInteger(port) && port > 0 && port <= 65535 ? port : DEFAULT_PORT;
+}
+
+export function isProductionRuntime(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NODE_ENV === 'production';
+}
+
+export function isTestRuntime(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NODE_ENV === 'test';
+}
+
+/** Records a resolved setting under all of its names so every reader agrees. */
+export function publishEnvSetting(name: EnvSetting, value: string, env: NodeJS.ProcessEnv = process.env): void {
+  for (const key of ENV_ALIASES[name]) if (key.startsWith('PERSIM_') || key.startsWith('SURIA_V2_')) env[key] = value;
+}
+
 /** Resolve aliases by source precedence: process.env first, then .env file. */
 function resolveLayered(
   env: NodeJS.ProcessEnv,
   dotenv: Record<string, string>,
-  ...keys: string[]
+  name: EnvSetting
 ): string | undefined {
+  const keys = ENV_ALIASES[name];
   const fromProc = firstEnv(env, ...keys);
   if (fromProc !== undefined) return fromProc;
   for (const key of keys) {
@@ -89,7 +160,7 @@ export interface PersimRuntimeConfig {
 export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): PersimRuntimeConfig {
   const dotenv = parseRootEnvFile(env);
 
-  const secret = resolveLayered(env, dotenv, 'PERSIM_SECRET', 'SESSION_SECRET', 'SURIA_V2_SECRET');
+  const secret = resolveLayered(env, dotenv, 'secret');
   if (secret) {
     if (isPlaceholderSecret(secret)) {
       throw new Error('拒绝启动：检测到公开占位签名密钥，请删除占位值或替换为随机强密钥（≥32 位）');
@@ -98,7 +169,7 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
     env.SURIA_V2_SECRET = secret;
   }
 
-  const masterKey = resolveLayered(env, dotenv, 'PERSIM_MASTER_KEY', 'SURIA_V2_MASTER_KEY');
+  const masterKey = resolveLayered(env, dotenv, 'masterKey');
   if (masterKey) {
     if (isPlaceholderSecret(masterKey)) {
       throw new Error('拒绝启动：PERSIM_MASTER_KEY 不能使用公开占位值');
@@ -107,7 +178,7 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
     env.SURIA_V2_MASTER_KEY = masterKey;
   }
 
-  const setupToken = resolveLayered(env, dotenv, 'PERSIM_SETUP_TOKEN', 'SURIA_V2_SETUP_TOKEN');
+  const setupToken = resolveLayered(env, dotenv, 'setupToken');
   if (setupToken) {
     if (isPlaceholderSecret(setupToken)) {
       throw new Error('拒绝启动：PERSIM_SETUP_TOKEN 不能使用公开占位值');
@@ -116,13 +187,13 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
     env.SURIA_V2_SETUP_TOKEN = setupToken;
   }
 
-  const publicUrl = resolveLayered(env, dotenv, 'PERSIM_PUBLIC_URL', 'WORKBENCH_URL', 'SURIA_V2_PUBLIC_URL');
+  const publicUrl = resolveLayered(env, dotenv, 'publicUrl');
   if (publicUrl) {
     env.PERSIM_PUBLIC_URL = publicUrl;
     env.SURIA_V2_PUBLIC_URL = publicUrl;
   }
 
-  const opsSecret = resolveLayered(env, dotenv, 'PERSIM_OPS_SECRET', 'OPS_SECRET', 'SURIA_V2_OPS_SECRET');
+  const opsSecret = resolveLayered(env, dotenv, 'opsSecret');
   if (opsSecret) {
     if (isPlaceholderSecret(opsSecret)) {
       throw new Error('拒绝启动：PERSIM_OPS_SECRET 不能使用公开占位值');
@@ -131,18 +202,17 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
     env.SURIA_V2_OPS_SECRET = opsSecret;
   }
 
-  const trustProxy = resolveLayered(env, dotenv, 'PERSIM_TRUST_PROXY', 'SURIA_V2_TRUST_PROXY');
+  const trustProxy = resolveLayered(env, dotenv, 'trustProxy');
   if (trustProxy !== undefined) {
     env.PERSIM_TRUST_PROXY = trustProxy;
     env.SURIA_V2_TRUST_PROXY = trustProxy;
   }
 
-  const rawPort = Number(resolveLayered(env, dotenv, 'PERSIM_PORT', 'PORT') ?? 4200);
-  const port = Number.isInteger(rawPort) && rawPort > 0 && rawPort <= 65535 ? rawPort : 4200;
+  const port = parsePort(resolveLayered(env, dotenv, 'port'));
   env.PERSIM_PORT = String(port);
-  const host = resolveLayered(env, dotenv, 'PERSIM_HOST', 'HOST') ?? '127.0.0.1';
+  const host = resolveLayered(env, dotenv, 'host') ?? '127.0.0.1';
 
-  const rawDbPath = resolveLayered(env, dotenv, 'PERSIM_DB_PATH', 'DB_PATH');
+  const rawDbPath = resolveLayered(env, dotenv, 'dbPath');
   let dbPath: string;
   if (rawDbPath) {
     dbPath = rawDbPath === ':memory:' || isAbsolute(rawDbPath) ? rawDbPath : resolve(REPO_ROOT, rawDbPath);
@@ -157,17 +227,17 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
     dbPath = hasLegacy && !hasNew ? legacyDefault : newDefault;
   }
 
-  const rawStaticDir = resolveLayered(env, dotenv, 'PERSIM_STATIC_DIR', 'STATIC_DIR');
+  const rawStaticDir = resolveLayered(env, dotenv, 'staticDir');
   const staticDir = rawStaticDir
     ? isAbsolute(rawStaticDir)
       ? rawStaticDir
       : resolve(REPO_ROOT, rawStaticDir)
     : resolve(REPO_ROOT, 'apps', 'web', 'dist');
 
-  const demoRaw = (resolveLayered(env, dotenv, 'PERSIM_DEMO', 'SEED_DEMO') ?? '').toLowerCase();
+  const demoRaw = (resolveLayered(env, dotenv, 'demo') ?? '').toLowerCase();
   const seedDemo = demoRaw === '1' || demoRaw === 'true';
 
-  const authRaw = (resolveLayered(env, dotenv, 'PERSIM_AUTH', 'SURIA_V2_AUTH') ?? '').toLowerCase();
+  const authRaw = (resolveLayered(env, dotenv, 'auth') ?? '').toLowerCase();
   const requireAuth =
     authRaw === '1' || authRaw === 'true'
       ? true
@@ -181,7 +251,7 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Pers
     env.SURIA_V2_AUTH = requireAuth ? '1' : '0';
   }
 
-  const strictStartup = resolveLayered(env, dotenv, 'PERSIM_STRICT_STARTUP', 'SURIA_V2_STRICT_STARTUP') === '1';
+  const strictStartup = resolveLayered(env, dotenv, 'strictStartup') === '1';
 
   return {
     port,

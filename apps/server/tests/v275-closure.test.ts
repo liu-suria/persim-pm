@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { createSessionCookieForUser, SESSION_COOKIE_NAME } from '../src/modules/auth/workbench-session.js';
 import { hashPassword } from '../src/utils/crypto.js';
-import { collectStartupWarnings } from '../src/utils/startup-checks.js';
+import { collectStartupWarnings } from '../src/config/startup-checks.js';
 import { runSchemaMigrations } from '../src/db/migrations.js';
 
 const HOST = 'v275.example.test';

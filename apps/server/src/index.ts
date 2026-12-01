@@ -1,8 +1,8 @@
 import { dirname } from 'node:path';
 import { createApp } from './app.js';
-import { resolveRuntimeConfig } from './config/env.js';
+import { isTestRuntime, resolveRuntimeConfig } from './config/env.js';
 import { verifyPersimDatabaseBeforeWrite } from './db/v1-extensions.js';
-import { collectStartupWarnings, ensurePersistentAppSecret } from './utils/startup-checks.js';
+import { collectStartupWarnings, ensurePersistentAppSecret } from './config/startup-checks.js';
 
 const cfg = resolveRuntimeConfig();
 verifyPersimDatabaseBeforeWrite(cfg.dbPath);
@@ -11,7 +11,7 @@ const secretSource = ensurePersistentAppSecret(cfg.dbPath);
 if (secretSource === 'file') {
   console.log('[persim-pm] PERSIM_SECRET not set; using persisted secret next to the database');
 }
-const startupWarnings = collectStartupWarnings(process.env, { requireAuth: cfg.requireAuth });
+const startupWarnings = collectStartupWarnings(undefined, { requireAuth: cfg.requireAuth });
 for (const w of startupWarnings) {
   const line = `[persim-pm] ${w.level === 'error' ? 'SECURITY' : 'WARN'}: ${w.message}`;
   if (w.level === 'error') console.error(line);
@@ -27,7 +27,7 @@ const app = await createApp({
   staticDir: cfg.staticDir,
   seedDemo: cfg.seedDemo,
   requireAuth: cfg.requireAuth,
-  logger: process.env.NODE_ENV !== 'test'
+  logger: !isTestRuntime()
 });
 
 let shuttingDown = false;

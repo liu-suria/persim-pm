@@ -91,9 +91,9 @@ function assertPrimaryTargets(db: DatabaseSync, projectId: string, requirementId
 
 export async function registerWorkOrderRoutes(
   app: FastifyInstance,
-  options?: { dbPath?: string }
+  options: { dbPath: string }
 ): Promise<void> {
-  const assetsRootDir = resolveAssetsRootDir(options?.dbPath ?? process.env.DB_PATH ?? 'data/suria-v2.db');
+  const assetsRootDir = resolveAssetsRootDir(options.dbPath);
   registerWorkflowActions(app);
   registerOrderRescope(app);
   registerDecisionRoutes(app);

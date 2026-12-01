@@ -6,12 +6,13 @@ import { lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { readRootFile } from '../utils/safe-file.js';
+import { envSetting } from '../config/env.js';
 
 const roots = ['assets','assets-private'] as const;
 const digest = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 
 function signingKey(dir: string) {
-  const secret = (process.env.PERSIM_SECRET ?? process.env.SESSION_SECRET ?? process.env.SURIA_V2_SECRET)?.trim();
+  const secret = envSetting('secret');
   if (secret && secret.length >= 16) return secret;
   return (
     readRootFile(dir, '.persim-secret')?.toString().trim() ||

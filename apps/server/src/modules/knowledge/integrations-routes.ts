@@ -1,4 +1,4 @@
-import { outbound, readSystemProxyConfig } from '../../utils/outbound.js';
+import { modelTargetMap, outbound, readSystemProxyConfig } from '../../utils/outbound.js';
 import type { FastifyInstance } from 'fastify';
 import type { IntegrationResponse, IntegrationTestResponse, IntegrationsListResponse, OkResponse } from '@persim/shared';
 import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
@@ -111,13 +111,11 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
         }
         if (parsedUrl.protocol === 'http:') {
           let isTrustedLocalTarget = false;
-          if (process.env.SURIA_V2_MODEL_TARGETS) {
-            try {
-              const targets = JSON.parse(process.env.SURIA_V2_MODEL_TARGETS);
-              isTrustedLocalTarget = Boolean(targets && Object.hasOwn(targets, parsedUrl.origin));
-            } catch {
-              isTrustedLocalTarget = false;
-            }
+          try {
+            const targets = modelTargetMap();
+            isTrustedLocalTarget = Boolean(targets && Object.hasOwn(targets, parsedUrl.origin));
+          } catch {
+            isTrustedLocalTarget = false;
           }
           if (!isTrustedLocalTarget) {
             return reply.code(400).send({

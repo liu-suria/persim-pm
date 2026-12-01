@@ -111,6 +111,20 @@ test('architecture ratchet: module-level server caches use utils/bounded-cache.t
   assert.deepEqual(violations, [], `Use BoundedCache for module-level caches:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: server configuration is read through config/env.ts', () => {
+  // Each module used to read its own alias of a setting (three precedence orders for the signing
+  // secret). ENV_ALIASES is now the one table; only src/config may touch process.env.
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (rel.startsWith('apps/server/src/config/')) continue;
+    // Source text of the standalone sync script handed to developers; it runs on their machine.
+    if (rel === 'apps/server/src/modules/review/proto-sync-script.ts') continue;
+    if (/\bprocess\.env\b/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Read settings with envSetting() from config/env.ts:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: notification channel labels have single source of truth in @persim/shared', () => {
   const webFiles = walkTsFiles(join(REPO_ROOT, 'apps/web/src'));
   const violations: string[] = [];

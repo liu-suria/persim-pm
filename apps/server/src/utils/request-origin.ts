@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify';
+import { envSetting } from '../config/env.js';
 
 /**
  * Proxy trust for X-Forwarded-* headers.
@@ -10,7 +11,7 @@ import type { FastifyRequest } from 'fastify';
  *   "0" | "false"    → never trust forwarded headers
  *   "10.0.0.0/8,..." → explicit address / CIDR list (proxy-addr syntax)
  */
-export function resolveTrustProxySetting(raw = process.env.SURIA_V2_TRUST_PROXY): boolean | string {
+export function resolveTrustProxySetting(raw = envSetting('trustProxy')): boolean | string {
   const v = String(raw ?? '').trim();
   if (!v) return 'loopback,linklocal,uniquelocal';
   if (v === '1' || v.toLowerCase() === 'true') return true;
