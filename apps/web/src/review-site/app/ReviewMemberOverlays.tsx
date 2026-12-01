@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import type { ReviewSiteModel } from './useReviewSiteModel';
 
 // Heavy dialogs & drawers load on first open instead of with the initial review site bundle.
@@ -14,6 +14,16 @@ const SpecialSpecsModal = lazy(() => import('../SpecialSpecsModal').then(m => ({
 const ReviewPasswordModal = lazy(() => import('../ReviewPasswordModal').then(m => ({ default: m.ReviewPasswordModal })));
 const StatusMenu = lazy(() => import('../StatusMenu').then(m => ({ default: m.StatusMenu })));
 const SyncPagesStatusModal = lazy(() => import('../SyncPagesStatusModal').then(m => ({ default: m.SyncPagesStatusModal })));
+
+/**
+ * Loads an overlay's code on first open, then keeps it mounted so a closed drawer or dialog
+ * keeps unsent input and thread state, as it did before the overlays were split into chunks.
+ */
+function useOpenedOnce(open: boolean): boolean {
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
+  return opened || open;
+}
 
 export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
   const {
@@ -80,6 +90,11 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
     handleSelectStatus,
     handleConfirmStatusSync,
   } = m;
+  const annotationsMounted = useOpenedOnce(annotationsOpen);
+  const pushModalMounted = useOpenedOnce(pushModalOpen);
+  const passwordModalMounted = useOpenedOnce(passwordModalOpen);
+  const quickJumpMounted = useOpenedOnce(quickJumpOpen);
+  const specialSpecsMounted = useOpenedOnce(specialSpecsOpen);
   return (
     <>
       {!isGuest && (
@@ -167,7 +182,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             </Suspense>
           )}
 
-          {annotationsOpen && (
+          {annotationsMounted && (
             <Suspense fallback={null}>
               <AnnotationDrawer
                 linkedId={m.linkedAnnotation}
@@ -232,7 +247,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             </Suspense>
           )}
 
-          {pushModalOpen && (
+          {pushModalMounted && (
             <Suspense fallback={null}>
               <PersonalPushModal
                 open={pushModalOpen}
@@ -245,7 +260,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             </Suspense>
           )}
 
-          {passwordModalOpen && (
+          {passwordModalMounted && (
             <Suspense fallback={null}>
               <ReviewPasswordModal
                 open={passwordModalOpen}
@@ -257,7 +272,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             </Suspense>
           )}
 
-          {quickJumpOpen && (
+          {quickJumpMounted && (
             <Suspense fallback={null}>
               <QuickJumpPalette
                 open={quickJumpOpen}
@@ -290,7 +305,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             </Suspense>
           )}
 
-          {specialSpecsOpen && (
+          {specialSpecsMounted && (
             <Suspense fallback={null}>
               <SpecialSpecsModal
                 open={specialSpecsOpen}

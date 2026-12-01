@@ -412,7 +412,7 @@ test('C13-C24 member count updates after submitting the short screen dialog', as
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(460);
   await dialog.getByPlaceholder('例如：client_wang').fill('test_member_count_' + Date.now());
-  await dialog.getByPlaceholder('至少 8 位').fill('TestFixture839!');
+  await dialog.getByPlaceholder('至少 4 位').fill('TestFixture839!');
   await dialog.getByRole('button', { name: '确认创建' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(nav).toContainText((before + 1) + ' 人');

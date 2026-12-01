@@ -197,7 +197,9 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     const cachedEtag: string | null = cached?.etag ?? null;
     const generation = ++reviewGeneration.current;
     // Stale-while-revalidate: render cached review data immediately on repeat visits while validating ETag in background.
-    if (cached?.data) {
+    // The standalone PRD reader waits for the server: it must never open a document the reader may have lost access to.
+    const showUnconfirmedCache = Boolean(cached?.data) && !new URLSearchParams(window.location.search).has('prd');
+    if (showUnconfirmedCache && cached?.data) {
       setReviewData(cached.data);
       setLoading(false);
     } else {
@@ -253,6 +255,8 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       writeReviewCache(cacheKey, res.headers.get('etag'), nextData);
     } catch (err) {
       if (generation === reviewGeneration.current) {
+        // A failed revalidation leaves cached data unconfirmed: withdraw it and offer a retry.
+        if (showUnconfirmedCache) setReviewData(null);
         setError(err instanceof Error ? err.message : '加载评审数据失败，请稍后重试');
       }
     } finally {

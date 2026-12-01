@@ -18,7 +18,7 @@ test('成员授权选项读取失败可就地重试，提交保留所选需求',
   await page.getByRole('button',{name:'新增成员账号'}).click();
   const username = 'limited';
   await page.getByPlaceholder('例如：client_wang').fill(username);
-  await page.getByPlaceholder('至少 8 位',{exact:true}).fill('Member-Scope-Planet-42');
+  await page.getByPlaceholder('至少 4 位',{exact:true}).fill('Member-Scope-Planet-42');
   const create = page.getByRole('button',{name:'确认创建'});
   await page.getByRole('button',{name:'按版本',exact:true}).click();
   await expect(page.getByRole('button',{name:'重新读取版本列表'})).toBeVisible();
