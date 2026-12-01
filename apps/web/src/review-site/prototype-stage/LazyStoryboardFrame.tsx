@@ -38,7 +38,7 @@ export function LazyStoryboardFrame({
   };
 
   useEffect(() => {
-    if (!mounted) return;
+    if (!mounted || loaded) return;
     const onMessage = (e: MessageEvent) => {
       if (
         e.origin === 'null' &&
@@ -51,7 +51,7 @@ export function LazyStoryboardFrame({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [mounted, src]);
+  }, [mounted, loaded, src]);
 
   useEffect(() => {
     setLoaded(false);

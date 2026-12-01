@@ -59,23 +59,48 @@ export function readReviewCache<T>(key: string): CachedReviewData<T> | null {
     const stored = window.localStorage.getItem(key);
     if (!stored) return null;
     const parsed = JSON.parse(stored) as { etag?: string; data?: T; ts?: number };
-    if (!parsed?.data || !parsed.ts || Date.now() - parsed.ts >= MAX_AGE_MS) return null;
+    if (!parsed?.data || !parsed.ts || Date.now() - parsed.ts >= MAX_AGE_MS) {
+      removeKey(key);
+      return null;
+    }
     return { etag: parsed.etag || null, data: parsed.data };
   } catch {
+    removeKey(key);
     return null;
   }
 }
 
 export function writeReviewCache<T>(key: string, etag: string | null | undefined, data: T): void {
+  const stored =
+    data && typeof data === 'object' && 'pageNotifications' in (data as object)
+      ? { ...(data as object), pageNotifications: undefined }
+      : data;
+  const serialized = JSON.stringify({ etag: etag || undefined, data: stored, ts: Date.now() });
   try {
-    // v2.13.4: page notifications may name pages a reader later loses access to. They are only shown from a
-    // fresh server response, never from this cache (the spec panel fetches them, server-filtered, instead).
-    const stored =
-      data && typeof data === 'object' && 'pageNotifications' in (data as object)
-        ? { ...(data as object), pageNotifications: undefined }
-        : data;
-    window.localStorage.setItem(key, JSON.stringify({ etag: etag || undefined, data: stored, ts: Date.now() }));
+    window.localStorage.setItem(key, serialized);
   } catch {
-    // ignore quota errors
+    // QuotaExceededError: evict older review-cache entries (oldest first) and retry once.
+    const candidates: Array<{ key: string; ts: number }> = [];
+    for (const k of listReviewCacheKeys()) {
+      if (k === key) continue;
+      let ts = 0;
+      try {
+        const raw = window.localStorage.getItem(k);
+        if (raw) ts = Number((JSON.parse(raw) as { ts?: number }).ts ?? 0);
+      } catch {
+        // corrupt entry — evict first
+      }
+      candidates.push({ key: k, ts });
+    }
+    candidates.sort((a, b) => a.ts - b.ts);
+    for (const c of candidates) {
+      removeKey(c.key);
+      try {
+        window.localStorage.setItem(key, serialized);
+        return;
+      } catch {
+        // keep evicting
+      }
+    }
   }
 }
