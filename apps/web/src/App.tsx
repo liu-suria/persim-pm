@@ -9,8 +9,10 @@ import { isInternalPreviewPath, parseSiteContextParams } from './lib/router';
 import { prefetchReviewData } from './review-site/app/reviewDataPrefetch';
 import { UnsavedChangesProvider } from './components/UnsavedChangesProvider';
 import { AuthGate } from './components/AuthGate';
-import { PageLoadingFallback, WorkbenchApp } from './WorkbenchApp';
 
+const WorkbenchApp = lazy(() =>
+  import('./WorkbenchApp').then((m) => ({ default: m.WorkbenchApp }))
+);
 const ReviewSiteApp = lazy(() =>
   import('./review-site/ReviewSiteApp').then((m) => ({ default: m.ReviewSiteApp }))
 );
@@ -45,6 +47,8 @@ export function App() {
         void import('./review-site/ReviewSiteApp');
         void import('./review-site/PrototypeStage');
         if (projectId) prefetchReviewData(projectId, isInternalPreview);
+      } else {
+        void import('./WorkbenchApp');
       }
       const ctx = await api.getSiteContext({ mode, projectId, guest });
       if (request !== contextGeneration.current) return;
@@ -157,12 +161,20 @@ export function App() {
       {({ user, onLogout }) => (
         <PrototypePrincipal.Provider value={'workbench:' + (user?.id ?? 'local')}>
           <UnsavedChangesProvider>
-            <WorkbenchApp
-              user={user}
-              onLogout={onLogout}
-              systemSettings={systemSettings}
-              onSystemSettingsUpdated={setSystemSettings}
-            />
+            <Suspense
+              fallback={
+                <div className="min-h-screen bg-canvas flex items-center justify-center">
+                  <div className="text-xs text-stone-500">正在加载工作台...</div>
+                </div>
+              }
+            >
+              <WorkbenchApp
+                user={user}
+                onLogout={onLogout}
+                systemSettings={systemSettings}
+                onSystemSettingsUpdated={setSystemSettings}
+              />
+            </Suspense>
           </UnsavedChangesProvider>
         </PrototypePrincipal.Provider>
       )}

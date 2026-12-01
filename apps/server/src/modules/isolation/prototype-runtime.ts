@@ -331,10 +331,16 @@ function protect(reply: FastifyReply, assetRoot = '', html = '', nested = false,
 
 export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: PrototypeBootstrap) {
   protect(reply, bootstrap.assetRoot, html, false, bootstrap.sharedAssetRoot);
-  return reply
-    .type('text/html; charset=utf-8')
-    .header('Cache-Control', 'no-store')
-    .send(isolatePrototypeDocument(html, bootstrap));
+  const isolated = isolatePrototypeDocument(html, bootstrap);
+  const etag = '"' + createHash('sha256').update(isolated).digest('hex').slice(0, 24) + '"';
+  reply
+    .header('ETag', etag)
+    .header('Cache-Control', 'private, max-age=30, must-revalidate')
+    .header('Vary', 'Cookie');
+  if (reply.request.headers['if-none-match'] === etag) {
+    return reply.code(304).send();
+  }
+  return reply.type('text/html; charset=utf-8').send(isolated);
 }
 
 export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
