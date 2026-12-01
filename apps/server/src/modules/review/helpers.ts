@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
 import { reviewScrollbarCss } from '@persim/shared';
 import { mobileNativeChromeCss, mobileNativeChromeScript } from './mobile-chrome.js';
 import { mobileViewport } from './mobile-viewport.js';
@@ -18,16 +20,41 @@ export const PAGE_ASSET_MIME: Record<string, string> = {
 
 export { REQUIREMENT_LIFECYCLE_MAP } from '../project-config/status-config.js';
 
+type PageEntryItem = { code: string; title: string; file: string; mirrorsMain?: boolean };
+const MAX_PAGE_ENTRIES_CACHE = 512;
+const pageEntriesCache = new Map<string, { mtimeMs: number; entries: PageEntryItem[] }>();
+
 export function loadPageEntries(
   assetsRootDir: string,
   projectSlug: string,
   pageId: string
-): Array<{ code: string; title: string; file: string; mirrorsMain?: boolean }> {
+): PageEntryItem[] {
+  if (!/^[\w-]+$/.test(projectSlug) || !/^[\w-]+$/.test(pageId)) return [];
+  const fullPath = join(assetsRootDir, projectSlug, 'pages', pageId, 'entries.json');
   try {
+    let mtimeMs: number;
+    try {
+      mtimeMs = statSync(fullPath).mtimeMs;
+    } catch {
+      pageEntriesCache.delete(fullPath);
+      return [];
+    }
+    const cached = pageEntriesCache.get(fullPath);
+    if (cached && cached.mtimeMs === mtimeMs) {
+      pageEntriesCache.delete(fullPath);
+      pageEntriesCache.set(fullPath, cached);
+      return cached.entries;
+    }
     const manifest = readPageFile(assetsRootDir, projectSlug, pageId, 'entries.json');
     if (!manifest) return [];
     const parsed = JSON.parse(manifest.toString('utf8'));
-    return Array.isArray(parsed) ? parsed : [];
+    const entries: PageEntryItem[] = Array.isArray(parsed) ? parsed : [];
+    if (pageEntriesCache.size >= MAX_PAGE_ENTRIES_CACHE) {
+      const oldest = pageEntriesCache.keys().next().value;
+      if (oldest) pageEntriesCache.delete(oldest);
+    }
+    pageEntriesCache.set(fullPath, { mtimeMs, entries });
+    return entries;
   } catch {
     return [];
   }
