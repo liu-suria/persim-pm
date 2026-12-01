@@ -103,6 +103,7 @@ export function LazyStoryboardFrame({
           key={src}
           src={src}
           title={title}
+          tabIndex={-1}
           onLoad={() => {
             setLoaded(true);
             notifyReady();
