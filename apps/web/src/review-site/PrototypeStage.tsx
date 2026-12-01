@@ -1,6 +1,4 @@
 import { lazy, Suspense } from 'react';
-import { HistoryVersionCompareModal } from './HistoryVersionCompareModal';
-import { MobileStoryboardView } from './MobileStoryboardView';
 import { DesktopCanvas } from './prototype-stage/DesktopCanvas';
 import { FlowStoryboardCanvas } from './prototype-stage/FlowStoryboardCanvas';
 import { MobileSingleStage } from './prototype-stage/MobileSingleStage';
@@ -10,6 +8,12 @@ import {
   type PrototypeStageProps,
 } from './prototype-stage/usePrototypeStageModel';
 
+const HistoryVersionCompareModal = lazy(() =>
+  import('./HistoryVersionCompareModal').then(mod => ({ default: mod.HistoryVersionCompareModal }))
+);
+const MobileStoryboardView = lazy(() =>
+  import('./MobileStoryboardView').then(mod => ({ default: mod.MobileStoryboardView }))
+);
 const HeroVariantCompareView = lazy(() =>
   import('./hero-variants/HeroVariantCompareView').then(mod => ({ default: mod.HeroVariantCompareView }))
 );
@@ -114,30 +118,32 @@ export function PrototypeStage(props: PrototypeStageProps) {
                 onOpenSingle={m.openSingleScreen}
               />
             ) : (
-              <MobileStoryboardView
-              title={
-                requirement
-                  ? `横向连拍 · ${requirement.code} ${requirement.title}`
-                  : `横向连拍 · ${endpoint?.name || '移动端'}`
-              }
-              subtitle={endpoint?.name ? `当前产品端：${endpoint.name}` : undefined}
-              items={storyboardItems}
-              pageLinks={pageLinks}
-              flowRules={flowRules}
-              activePageId={page.id}
-              buildPreviewUrl={(targetPage, entryFile) => buildPreviewUrl(targetPage.id, entryFile)}
-              onFocusPage={(targetPageId, entryFile) => {
-                setMobileDisplay('single');
-                if (targetPageId === page.id) {
-                  if (entryFile) {
-                    setActiveEntryFile(entryFile);
-                    syncEntryParamInUrl(entryFile);
+              <Suspense fallback={null}>
+                <MobileStoryboardView
+                  title={
+                    requirement
+                      ? `横向连拍 · ${requirement.code} ${requirement.title}`
+                      : `横向连拍 · ${endpoint?.name || '移动端'}`
                   }
-                } else {
-                  onSelectPage(targetPageId);
-                }
-              }}
-            />
+                  subtitle={endpoint?.name ? `当前产品端：${endpoint.name}` : undefined}
+                  items={storyboardItems}
+                  pageLinks={pageLinks}
+                  flowRules={flowRules}
+                  activePageId={page.id}
+                  buildPreviewUrl={(targetPage, entryFile) => buildPreviewUrl(targetPage.id, entryFile)}
+                  onFocusPage={(targetPageId, entryFile) => {
+                    setMobileDisplay('single');
+                    if (targetPageId === page.id) {
+                      if (entryFile) {
+                        setActiveEntryFile(entryFile);
+                        syncEntryParamInUrl(entryFile);
+                      }
+                    } else {
+                      onSelectPage(targetPageId);
+                    }
+                  }}
+                />
+              </Suspense>
             )
           ) : (
             <MobileSingleStage m={m} />
@@ -149,17 +155,21 @@ export function PrototypeStage(props: PrototypeStageProps) {
       </div>
 
       {/* Extracted Historical Versions & Side-by-Side Comparison Modal */}
-      <HistoryVersionCompareModal
-        open={versionModalOpen}
-        buildPreviewUrl={buildPreviewUrl}
-        page={page}
-        pageEntries={pageEntries}
-        activeEntryFile={activeEntryFile}
-        isMobile={isMobile}
-        relatedPageVersions={relatedPageVersions}
-        onSelectPageVersion={onSelectPageVersion}
-        onClose={() => setVersionModalOpen(false)}
-      />
+      {versionModalOpen && (
+        <Suspense fallback={null}>
+          <HistoryVersionCompareModal
+            open={versionModalOpen}
+            buildPreviewUrl={buildPreviewUrl}
+            page={page}
+            pageEntries={pageEntries}
+            activeEntryFile={activeEntryFile}
+            isMobile={isMobile}
+            relatedPageVersions={relatedPageVersions}
+            onSelectPageVersion={onSelectPageVersion}
+            onClose={() => setVersionModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {heroCompareOpen && heroVariants.length >= 2 && (
         <Suspense fallback={null}>

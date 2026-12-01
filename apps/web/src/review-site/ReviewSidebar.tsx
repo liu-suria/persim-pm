@@ -1,4 +1,6 @@
 import { reviewStatusMenuOpener } from './status-menu-event';
+import { prefetchPageRender } from './app/pageRenderPrefetch';
+import { reviewRenderHref } from '../lib/review-links';
 import { smoothScroll } from '../motion';
 import { Collapse } from '../components/ui/motion';
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
@@ -488,6 +490,19 @@ export function ReviewSidebar({
                       if (firstPageId) {
                         handleSelect({ type: 'page', id: firstPageId, flowId: fl.id });
                       }
+                    }}
+                    onMouseEnter={() => {
+                      if (!projectId || !firstPageId) return;
+                      const firstNode = fl.nodes[0];
+                      const pg = pages.find(p => p.id === firstPageId);
+                      const rev = pg ? `r2-${pg.confirmedVersion ?? 0}-${pg.updatedAt ?? ''}` : undefined;
+                      prefetchPageRender(
+                        reviewRenderHref(projectId, firstPageId, {
+                          entryFile: firstNode?.page?.entryFile || pg?.entryFile,
+                          mobileViewport: !isDesktopEp,
+                          rev: rev && rev !== 'r2-0-' ? rev : undefined,
+                        })
+                      );
                     }}
                     onContextMenu={e => openStatus(e, 'flow', fl)}
                     title={canChangeStatus ? `${fl.description || fl.title}（右键修改流程状态）` : (fl.description || fl.title)}
