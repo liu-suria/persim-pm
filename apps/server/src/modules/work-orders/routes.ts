@@ -1,3 +1,4 @@
+import { cleanExpiredAttachments } from './attachment-files.js';
 import { linkMeetingAction, meetingActionForOrder, targetAccess } from '../materials/library.js';
 import { registerProposalRoutes } from './proposal-routes.js';
 import { registerDecisionRoutes } from './decision-routes.js';
@@ -94,6 +95,18 @@ export async function registerWorkOrderRoutes(
   options: { dbPath: string }
 ): Promise<void> {
   const assetsRootDir = resolveAssetsRootDir(options.dbPath);
+  // Hourly removal of expired work-order attachments (file-backed databases only).
+  if (options.dbPath && options.dbPath !== ':memory:') {
+    const sweep = setInterval(() => {
+      try {
+        cleanExpiredAttachments(app.db, assetsRootDir);
+      } catch (err) {
+        app.log.error({ err }, 'attachment maintenance failed');
+      }
+    }, 60 * 60 * 1000);
+    sweep.unref();
+    app.addHook('onClose', async () => clearInterval(sweep));
+  }
   registerWorkflowActions(app);
   registerOrderRescope(app);
   registerDecisionRoutes(app);

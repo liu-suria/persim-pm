@@ -1,7 +1,7 @@
 import { readMeasurements, validSavedMeasurement, writeMeasurement } from './outcome-measurements.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { PastOutcomeResult, OutcomeOrderSource, OutcomeMeasurement } from '@persim/shared';
-import { canonicalTimeZone, localDate } from '../projects/time-zone.js';
+import { canonicalTimeZone, localDate } from '../../utils/time-zone.js';
 import { validImportedOutcome } from './outcome-validation.js';
 import { visibleOutcomeFollowUps } from './outcome-follow-ups.js';
 

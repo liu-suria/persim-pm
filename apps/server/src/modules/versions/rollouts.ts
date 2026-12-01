@@ -5,7 +5,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
-import { localDate } from '../projects/time-zone.js';
+import { localDate } from '../../utils/time-zone.js';
 import { resolveReviewActor } from '../review/auth.js';
 
 type Route = {

@@ -1,4 +1,4 @@
-import { ARCHIVED_MESSAGE, projectArchived } from '../projects/archive-status.js';
+import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
 import type { ProductMcpActor } from './handlers/shared.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { canAcceptWorkOrder, canPairDevice, toolResult } from './handlers/shared.js';

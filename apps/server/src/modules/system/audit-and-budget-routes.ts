@@ -1,4 +1,3 @@
-import { registerProjectArchive } from '../projects/archive-guard.js';
 import type { FastifyInstance } from 'fastify';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
@@ -7,9 +6,7 @@ import { setJsonSystemSetting } from '../../utils/system-settings.js';
 import { BUDGET_SETTING_KEY, computeMonthlyAiSpend, queueBudgetWarning, readAiBudgetConfig, validPricing, type AiBudgetConfig } from './ai-budget.js';
 export { computeMonthlyAiSpend, readAiBudgetConfig, type AiBudgetConfig, type AiModelPricing } from './ai-budget.js';
 
-export async function registerAuditArchiveAndBudgetRoutes(app: FastifyInstance): Promise<void> {
-  registerProjectArchive(app);
-
+export async function registerAuditAndBudgetRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/system/ai-budget', async () => {
     const config = readAiBudgetConfig(app.db);
     const spend = computeMonthlyAiSpend(app.db, config);

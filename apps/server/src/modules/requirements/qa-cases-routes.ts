@@ -10,7 +10,7 @@ import { normalizePlainParagraph } from '../builtin-ai/requirement-fields.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { readAcceptanceItems } from './acceptance-items.js';
 import { getDraftPair } from '../drafts/service.js';
-import { ARCHIVED_MESSAGE } from '../projects/archive-status.js';
+import { ARCHIVED_MESSAGE } from '../../utils/project-archive.js';
 
 const VALID_CATEGORIES = new Set(['functional', 'boundary', 'exception', 'permission']);
 const VALID_PRIORITIES = new Set(['p0', 'p1', 'p2']);

@@ -1,4 +1,4 @@
-import { canonicalTimeZone, DEFAULT_PROJECT_TIME_ZONE } from './time-zone.js';
+import { canonicalTimeZone, DEFAULT_PROJECT_TIME_ZONE } from '../../utils/time-zone.js';
 import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runTransaction } from '../../db/connection.js';

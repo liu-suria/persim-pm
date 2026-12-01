@@ -1,4 +1,4 @@
-import { ARCHIVED_MESSAGE, projectArchived } from '../projects/archive-status.js';
+import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
 import { findings } from '../materials/library.js';
 import { handleProposalTool } from './handlers/proposal-handlers.js';
 import { executionActor, executionViewer } from './handlers/shared.js';

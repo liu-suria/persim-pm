@@ -1,3 +1,4 @@
+import { parseEndpointTargetUsersJson } from '../../utils/json.js';
 /**
  * Extracts PRD sections intelligently when PRD exceeds budget, prioritising
  * background, goals, metrics, scope/non-goals, roles, flows, and acceptance criteria.
@@ -119,23 +120,6 @@ export function extractHtmlPageSummary(html: string, maxChars = 3600): string {
   if (visibleText) parts.push(`页面可见文本摘录：${visibleText}`);
 
   return parts.join('\n').slice(0, maxChars);
-}
-
-export function parseEndpointTargetUsersJson(raw: unknown): string[] {
-  if (Array.isArray(raw)) {
-    return raw.map(v => String(v ?? '').trim()).filter(Boolean);
-  }
-  if (typeof raw === 'string' && raw.trim()) {
-    try {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed.map(v => String(v ?? '').trim()).filter(Boolean);
-      }
-    } catch {
-      return raw.split(/[\n,，、;；]+/).map(s => s.trim()).filter(Boolean);
-    }
-  }
-  return [];
 }
 
 export function formatEndpointProfileBrief(ep: {

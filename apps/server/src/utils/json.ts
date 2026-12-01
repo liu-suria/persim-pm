@@ -40,3 +40,21 @@ export function parseJsonStringArray(raw: unknown): string[] {
     )
   );
 }
+
+/** A list stored as a JSON array or, in older rows, a delimited string (endpoint target users). */
+export function parseEndpointTargetUsersJson(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map(v => String(v ?? '').trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map(v => String(v ?? '').trim()).filter(Boolean);
+      }
+    } catch {
+      return raw.split(/[\n,，、;；]+/).map(s => s.trim()).filter(Boolean);
+    }
+  }
+  return [];
+}

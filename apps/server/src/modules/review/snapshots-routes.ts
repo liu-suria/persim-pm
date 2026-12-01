@@ -1,4 +1,4 @@
-import { ARCHIVED_MESSAGE, projectArchived } from '../projects/archive-status.js';
+import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
 import { createHash } from 'node:crypto';
 import { initializeMilestonePackages } from '../drafts/milestone-packages.js';
 import { upsertProjectReleaseLog } from '../drafts/milestones.js';

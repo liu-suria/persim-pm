@@ -7,7 +7,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { nowIso } from '../../utils/ids.js';
 import { visibleOutcomeFollowUps } from './outcome-follow-ups.js';
 import { validDate, validExpectation, validResult } from './outcome-validation.js';
-import { localDate, observationCalendar } from '../projects/time-zone.js';
+import { localDate, observationCalendar } from '../../utils/time-zone.js';
 import { resolveReviewActor } from '../review/auth.js';
 import { logAudit } from '../../utils/crypto.js';
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { runSchemaMigrations } from '../src/db/migrations.js';
-import { observationCalendar } from '../src/modules/projects/time-zone.js';
+import { observationCalendar } from '../src/utils/time-zone.js';
 
 test('next observation day follows daylight saving and fractional offsets', () => {
   for (const [zone, instant, today, next] of [
