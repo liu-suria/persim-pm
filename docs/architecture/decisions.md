@@ -78,3 +78,9 @@ CLI 和测试共用 `tools/architecture/graph.mjs`。使用 TypeScript 擦除后
 浏览器的普通 JSON 请求统一经 `requestJson`，由它附带凭据、解析响应并在 5xx 时带上请求编号。被多个视图共用的评审站接口集中在 `review-site/review-api.ts`，单处使用的接口在原地调用 `requestJson`，不再额外包一层转发。文件下载、原型 HTML 预取与探测、带 ETag 的评审数据保留各自的响应语义，在架构测试中逐项登记。
 
 业务表的列举只有 `db/connection.listTables` 一处，只返回普通表；搜索索引等虚拟表及其影子表属于派生数据，恢复与演练都不复制、不要求。
+
+## ADR-018 · auth 只拥有工作台身份，评审站身份归 review
+
+工作台账号、会话和项目范围被二十个领域使用。评审站成员与访客的凭据校验、Cookie 钩子和登录/退出原先分散在 auth 与 project-config，使 auth 反向依赖 review 与 project-config，所有指向 auth 的方向都进入目录级循环。评审站身份的读写、钩子和路由现由 review 拥有；钩子紧跟工作台会话生命周期安装，保持执行顺序，接口路径与路由策略不变。auth 因此只被依赖、不依赖业务目录。
+
+项目引用（ID 或短名）只通过 `resolveActiveProject`（排除回收站）与 `resolveAnyProject` 解析，返回完整的行类型。响应需要项目信息时显式列出字段，避免解析结果的列变化扩大对外契约。

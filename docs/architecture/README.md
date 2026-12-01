@@ -24,7 +24,7 @@ flowchart LR
 | 项目、需求、页面、工单及生命周期 | server/modules 下对应业务目录拥有写操作。SQLite 保存可编辑数据。工作台通过 HTTP、Agent 通过 MCP 提交操作 | server/tests 领域及跨项目隔离测试 |
 | 状态和字典 | shared/statuses 提供内置键与映射，project-config 保存项目自定义覆盖。工作台与评审页面读取合成结果 | custom-statuses、cascade 测试 |
 | 发布、预览、交付 | review 组装快照与清单，草稿由 drafts 管理，Worker 通过消息传入发布操作。正式访问绑定已激活快照，实时预览另有入口 | 快照历史、发布、回滚与 Worker 测试 |
-| 身份与权限 | auth 管理工作台会话，isolation 安装请求鉴权钩子并消费会话与路由策略，project-config 管理成员，review 管理访客。请求上下文和 SQLite 授权共同决定项目范围，浏览器缓存按访问者隔离 | route-policy-coverage、登录及评审测试 |
+| 身份与权限 | auth 管理工作台账号、会话与项目范围，不依赖任何业务目录；isolation 安装请求鉴权钩子并消费会话与路由策略；project-config 管理成员账号与角色；review 管理评审站成员与访客的登录、改密、退出及其 Cookie 校验（`review/member-session-routes`、`session-lifecycle`、`review-credentials`）。项目引用一律经 `utils/primitives` 的 `resolveActiveProject`/`resolveAnyProject` 解析。请求上下文和 SQLite 授权共同决定项目范围，浏览器缓存按访问者隔离 | route-policy-coverage、登录及评审测试 |
 | DB 和文件 | db/connection 拥有事务与提交后操作。schema、migrations 和 v1-extensions 处理历史结构，备份包含库及配套文件 | 历史数据库升级、恢复演练 |
 | API 与错误 | Fastify 注册 HTTP 端点，shared 中沉淀共用契约。web/lib/api/client 拥有普通 JSON 请求及错误映射。文件、流和条件请求有独立响应语义 | HTTP 注入、错误与 ETag 测试 |
 | 浏览器状态 | workbench-router 和评审 URL 状态拥有导航，编辑器拥有未保存输入。评审缓存依赖项目、身份、版本与 ETag；localStorage 另存视图偏好 | 前进后退、草稿保护、权限变化、304 |
@@ -56,7 +56,7 @@ flowchart LR
 
 | 目录 | 写入所有者、读取投影与跨域约束 |
 | --- | --- |
-| `auth`, `isolation`, `domain-provisioning`, `ops`, `favicon` | 工作台账号/会话与登录、按主机和路由选择身份、正式站域名绑定、运维交换码及站点图标。域名绑定同时涉及代理配置与数据库，失败路径有回滚测试。 |
+| `auth`, `isolation`, `domain-provisioning`, `ops`, `favicon` | 工作台账号/会话与登录（评审站身份在 review）、按主机和路由选择身份、正式站域名绑定、运维交换码及站点图标。域名绑定同时涉及代理配置与数据库，失败路径有回滚测试。 |
 | `projects`, `project-config`, `endpoints`, `lifecycle` | 项目及其归档状态、成员、状态字典、端与调研决策。便携包通过项目边界导入导出。被归档项目的写保护同时覆盖扁平与嵌套路由。 |
 | `intake`, `materials`, `knowledge`, `skills`, `prompts` | 原始诉求 → 有版本和来源的资料 → 经确认的知识与规则 → 按项目和阶段签发的简报。skills 提供来源导入和就绪度，规则生效权在 knowledge。 |
 | `requirements`, `drafts`, `flows`, `page-graph`, `versions`, `manuals` | 需求、验收用例、工作稿、流程、导航关系、版本/上线批次、使用手册。drafts 区分可编辑槽、确认决策、冻结附件、历史投影；work-orders 与 review 消费已确认事实。 |
