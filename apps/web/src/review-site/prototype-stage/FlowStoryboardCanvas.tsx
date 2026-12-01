@@ -86,7 +86,7 @@ function LazyStoryboardFrame({
           io.disconnect();
         }
       },
-      { rootMargin: '220px 420px' }
+      { rootMargin: '60px 260px' }
     );
     io.observe(el);
     return () => io.disconnect();
@@ -622,7 +622,7 @@ export function FlowStoryboardCanvas({
                       }
                       onJumpToFlow={handleJumpToFlow}
                     />,
-                    idx < 5
+                    idx < 3
                   )}
 
                   {/* Column-Anchored Branch Directly Underneath */}

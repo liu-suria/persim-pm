@@ -72,13 +72,44 @@ const RESOURCE_MIME: Record<string, string> = {
   '.mp4': 'video/mp4'
 };
 
-function localFile(projectRoot: string, relative: string): Buffer | undefined {
+const MAX_LOCAL_CACHE_ENTRIES = 256;
+const MAX_LOCAL_CACHE_BYTES = 24 * 1024 * 1024;
+const localFileCache = new Map<string, { mtimeMs: number; size: number; bytes: Buffer; hash: string }>();
+let localFileCacheBytes = 0;
+
+function readLocalCached(projectRoot: string, relative: string): { bytes: Buffer; hash: string } | undefined {
   const path = resolve(projectRoot, relative);
-  if (!path.startsWith(projectRoot + sep) || !existsSync(path) || !statSync(path).isFile()) return undefined;
+  if (!path.startsWith(projectRoot + sep) || !existsSync(path)) return undefined;
+  const st = statSync(path);
+  if (!st.isFile()) return undefined;
+  const hit = localFileCache.get(path);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
+    // Refresh LRU order
+    localFileCache.delete(path);
+    localFileCache.set(path, hit);
+    return { bytes: hit.bytes, hash: hit.hash };
+  }
   // Permit an explicitly mounted project directory but not links from the
   // requested bundle into another page or anywhere outside the project.
   if (realpathSync(path) !== resolve(realpathSync(projectRoot), relative)) return undefined;
-  return readFileSync(path);
+  const bytes = readFileSync(path);
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  if (bytes.length <= 2 * 1024 * 1024) {
+    if (hit) localFileCacheBytes -= hit.size;
+    while (
+      (localFileCache.size >= MAX_LOCAL_CACHE_ENTRIES || localFileCacheBytes + bytes.length > MAX_LOCAL_CACHE_BYTES) &&
+      localFileCache.size > 0
+    ) {
+      const oldestKey = localFileCache.keys().next().value;
+      if (!oldestKey) break;
+      const oldest = localFileCache.get(oldestKey);
+      localFileCache.delete(oldestKey);
+      if (oldest) localFileCacheBytes -= oldest.size;
+    }
+    localFileCache.set(path, { mtimeMs: st.mtimeMs, size: st.size, bytes, hash });
+    localFileCacheBytes += bytes.length;
+  }
+  return { bytes, hash };
 }
 
 function publicOrigin(request: FastifyRequest) {
@@ -330,21 +361,31 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
           return reply.code(404).header('Cache-Control', 'no-store').send({ error: '页面尚未定稿' });
       }
       const projectRoot = resolve(assets, g.slug.replace(/[^a-zA-Z0-9_-]/g, ''));
-      const read = (relative: string) =>
-        snap ? snapshotFile(app.db, snap.id, 'assets/' + relative) : localFile(projectRoot, relative);
-      let bytes = read(bundlePath);
-      if (!bytes) {
+      const read = (relative: string): { bytes: Buffer; hash?: string } | undefined => {
+        if (snap) {
+          const b = snapshotFile(app.db, snap.id, 'assets/' + relative);
+          return b ? { bytes: b } : undefined;
+        }
+        return readLocalCached(projectRoot, relative);
+      };
+      let loaded = read(bundlePath);
+      if (!loaded) {
         const alias = legacyContentPath(path);
-        if (alias) bytes = verifiedLegacyContent(alias, read(alias));
+        if (alias) {
+          const aliased = read(alias);
+          const verified = aliased ? verifiedLegacyContent(alias, aliased.bytes) : undefined;
+          if (verified) loaded = { bytes: verified, hash: aliased?.hash };
+        }
       }
-      if (!bytes) return reply.code(404).send({ error: '原型资源不存在' });
+      if (!loaded) return reply.code(404).send({ error: '原型资源不存在' });
+      const bytes = loaded.bytes;
       const mime = RESOURCE_MIME[extname(path).toLowerCase()] ?? 'application/octet-stream';
       const bootstrap = {
         assetRoot: g.origin + prototypeAssetPath + g.id + '/',
         projectSlug: g.slug,
         snapshotId: g.snapshotId
       };
-      const hash = createHash('sha256').update(bytes).digest('hex');
+      const hash = loaded.hash ?? createHash('sha256').update(bytes).digest('hex');
       const cacheControl = projectAssetCacheControl(bundlePath,hash);
       if (!cacheControl) return reply.code(404).send({error:'资源内容与地址不符'});
       reply
