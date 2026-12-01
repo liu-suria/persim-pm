@@ -1,4 +1,5 @@
 import { reviewScrollbarCss } from '@persim/shared';
+import { mobileNativeChromeCss, mobileNativeChromeScript } from './mobile-chrome.js';
 import { mobileViewport } from './mobile-viewport.js';
 import { readPageFile } from '../../utils/safe-file.js';
 import { escapeHtml } from '../../utils/crypto.js';
@@ -59,6 +60,7 @@ export function buildRenderedPageHtml(
     ? `<style data-suria-design-system="1">\n${endpointThemeCss.trim()}\n</style>`
     : '';
 
+  const isMiniProgramEndpoint = /^miniprogram$/i.test(String(mobile || '').trim());
   const isMobileEndpoint =
     mobile === true ||
     /^(?:mobile|miniprogram|h5)$/i.test(String(mobile || '').trim());
@@ -69,7 +71,8 @@ export function buildRenderedPageHtml(
 .flow.screen-root,#technician-repair-flow,#home-repair-flow,.flow-grid{display:block!important;margin:0!important;padding:0!important;width:100%!important;height:100%!important;}
 .item.screen-root,.flow-item{width:100%!important;min-width:100%!important;max-width:100%!important;height:100%!important;margin:0!important;padding:0!important;}
 .item.screen-root>.tag,.flow-item>.tag,.document-head,.page-flow-nav{display:none!important;}
-html body.page-toolbar-host[data-toolbar-area] .phone,html body.page-toolbar-host .phone,html body .phone.screen-phone,html body .flow-item>.phone,html body .item>.phone,html body section.phone,html body>main.phone,html body .device,html body section.recruit-phone{width:100%!important;min-width:100%!important;max-width:100%!important;height:100dvh!important;border:0!important;border-width:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important;}`
+html body.page-toolbar-host[data-toolbar-area] .phone,html body.page-toolbar-host .phone,html body .phone.screen-phone,html body .flow-item>.phone,html body .item>.phone,html body section.phone,html body>main.phone,html body .device,html body section.recruit-phone{width:100%!important;min-width:100%!important;max-width:100%!important;height:100dvh!important;border:0!important;border-width:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important;}
+${mobileNativeChromeCss()}`
     : '';
   const hideLegacyToolbarCss = `${useMobileFlattening ? mobileViewport : ''}<style data-suria-clean="1">
 ${reviewScrollbarCss}
@@ -137,6 +140,7 @@ function cleanLegacyDom(){
         });
       }
     }
+    ${useMobileFlattening ? mobileNativeChromeScript(isMiniProgramEndpoint) : ''}
   }catch(e){}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',cleanLegacyDom);else cleanLegacyDom();
