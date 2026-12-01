@@ -3,6 +3,7 @@ import { History, Loader2, RotateCcw, X } from 'lucide-react';
 import { api, type KnowledgeRuleItem, type RuleVersionItem } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { confirmMessage } from '../../components/ui/feedback';
+import { formatDateMinute } from '../../lib/format';
 
 interface RuleVersionHistoryModalProps {
   rule: KnowledgeRuleItem | null;
@@ -14,9 +15,7 @@ interface RuleVersionHistoryModalProps {
 
 function formatShortTime(iso: string): string {
   if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return Number.isNaN(new Date(iso).getTime()) ? iso.slice(0, 16) : formatDateMinute(iso);
 }
 
 export function RuleVersionHistoryModal({

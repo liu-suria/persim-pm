@@ -24,6 +24,7 @@ import { api, type TrashedProjectSummary } from '../lib/api';
 import { useConfigAccess } from '../components/workbench-access';
 import { Button } from '../components/ui/Button';
 import { SegmentedToggle } from '../components/ui/SegmentedToggle';
+import { formatDateMinute } from '../lib/format';
 
 type ProjectsViewMode = 'table' | 'cards';
 type ProjectsSortBy = 'recent' | 'requirements' | 'workOrders' | 'name';
@@ -49,11 +50,7 @@ interface ProjectsListPageProps {
 }
 
 function formatDeletedTime(iso?: string | null): string {
-  if (!iso) return '刚刚移入回收站';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return iso ? formatDateMinute(iso) : '刚刚移入回收站';
 }
 
 export function ProjectsListPage({

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getPrdScoreMeta } from '../src/lib/prd-score.js';
-import { formatAttachmentSize, formatMonthDayTime, formatShortTimestamp } from '../src/lib/format.js';
+import { formatAttachmentSize, formatDateMinute, formatMonthDayTime, formatShortTimestamp } from '../src/lib/format.js';
 import { endpointKindLabel, promptRoleLabel } from '../src/lib/labels.js';
 
 test('getPrdScoreMeta: classifies null, high, medium, and low scores', () => {
@@ -29,4 +29,13 @@ test('label mappers: translate known codes and fall back to custom codes', () =>
   assert.equal(promptRoleLabel('prd'), 'PRD 编写');
   assert.equal(promptRoleLabel('custom-role'), 'custom-role');
   assert.equal(promptRoleLabel(null), '');
+});
+
+test('timestamp formatters agree on missing and invalid input', () => {
+  assert.equal(formatShortTimestamp(null), '—');
+  assert.equal(formatShortTimestamp('not-a-date'), 'not-a-date');
+  assert.equal(formatShortTimestamp('2026-12-02T06:07:00Z'), formatMonthDayTime('2026-12-02T06:07:00Z'));
+  assert.equal(formatDateMinute('not-a-date'), 'not-a-date');
+  const local = new Date(2026, 11, 2, 9, 5);
+  assert.equal(formatDateMinute(local.toISOString()), '2026-12-02 09:05');
 });
