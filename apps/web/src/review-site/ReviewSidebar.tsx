@@ -710,10 +710,12 @@ export function ReviewSidebar({
 
     if (!collapsible) {
       const flatFrameCls = active
-        ? 'mx-1.5 my-1.5 rounded-lg border border-[#f5aa5c]/80 bg-[#2a3845] shadow-[0_0_0_1px_rgba(245,170,92,0.22),0_4px_12px_rgba(0,0,0,0.22)]'
+        ? 'mx-0.5 my-1.5 rounded-lg border border-[#f5aa5c]/75 bg-[#161e26] shadow-[0_0_0_1px_rgba(245,170,92,0.18),0_4px_12px_rgba(0,0,0,0.25)]'
         : containsSelection
-          ? 'mx-1.5 my-1.5 rounded-lg border border-[#f5aa5c]/55 bg-[#273440] shadow-[0_0_0_1px_rgba(245,170,92,0.12)]'
-          : 'border-b border-white/[0.08] bg-transparent';
+          ? 'mx-0.5 my-1.5 rounded-lg border border-[#f5aa5c]/50 bg-[#161e26] shadow-[0_2px_8px_rgba(0,0,0,0.2)]'
+          : !folded && hasBody
+            ? 'mx-0.5 my-1.5 rounded-lg border border-white/[0.12] bg-[#161e26]'
+            : 'mx-0.5 my-1 rounded-lg border border-white/[0.07] bg-[#222d37] hover:bg-[#273440]';
 
       return (
         <div
@@ -724,7 +726,15 @@ export function ReviewSidebar({
           data-expanded={folded ? 'false' : 'true'}
           className={`overflow-hidden transition-[border-color,box-shadow,background-color] duration-[var(--dur-fast)] motion-reduce:transition-none ${flatFrameCls}`}
         >
-          <div className="flex w-full items-stretch">
+          <div
+            className={`flex w-full items-stretch transition-colors ${
+              !folded && hasBody
+                ? 'border-b border-white/[0.08] bg-[#2a3846]'
+                : active
+                  ? 'bg-[#2c3b4a]'
+                  : ''
+            }`}
+          >
             {hasBody && (
               <button
                 type="button"
@@ -757,18 +767,22 @@ export function ReviewSidebar({
             </button>
             {statusAction(r.title, e => openStatus(e, 'requirement', r))}
           </div>
-          {hasBody && !folded && <div id={bodyId}>{renderRequirementBody(r, epGroups, reqRefs)}</div>}
+          {hasBody && !folded && (
+            <div id={bodyId} className="bg-[#151d25] py-1">
+              {renderRequirementBody(r, epGroups, reqRefs)}
+            </div>
+          )}
         </div>
       );
     }
 
     const groupFrameCls = active
-      ? 'mx-1.5 my-1.5 rounded-lg border border-[#f5aa5c]/80 bg-[#2a3845] shadow-[0_0_0_1px_rgba(245,170,92,0.22),0_4px_12px_rgba(0,0,0,0.22)]'
+      ? 'mx-2 my-2 rounded-lg border border-[#f5aa5c]/80 bg-[#151d25] shadow-[0_0_0_1px_rgba(245,170,92,0.2),0_6px_16px_rgba(0,0,0,0.28)]'
       : containsSelection
-        ? 'mx-1.5 my-1.5 rounded-lg border border-[#f5aa5c]/55 bg-[#273440] shadow-[0_0_0_1px_rgba(245,170,92,0.12)]'
+        ? 'mx-2 my-2 rounded-lg border border-[#f5aa5c]/55 bg-[#151d25] shadow-[0_4px_12px_rgba(0,0,0,0.22)]'
         : isExpanded
-          ? 'mx-1.5 my-1.5 rounded-lg border border-[#4f6478] bg-[#283542]'
-          : 'border-b border-white/[0.06] bg-transparent hover:bg-white/[0.03]';
+          ? 'mx-2 my-2 rounded-lg border border-[#5b748c]/70 bg-[#151d25] shadow-[0_4px_12px_rgba(0,0,0,0.22)]'
+          : 'mx-2 my-1.5 rounded-lg border border-white/[0.07] bg-[#222d37] hover:border-white/[0.14] hover:bg-[#273440]';
 
     return (
       <div
@@ -781,7 +795,11 @@ export function ReviewSidebar({
       >
         <div
           className={`relative flex w-full items-stretch transition-colors duration-[var(--dur-fast)] motion-reduce:transition-none ${
-            isExpanded ? 'border-b border-white/[0.07]' : ''
+            isExpanded
+              ? 'border-b border-white/[0.09] bg-[#2c3a48]'
+              : active
+                ? 'bg-[#2c3a48]'
+                : ''
           }`}
         >
           {/* Chevron: toggles the group without navigating. */}
@@ -1003,7 +1021,16 @@ export function ReviewSidebar({
                 const inProgressWidthPct =
                   progress.total > 0 ? (progress.inProgress / progress.total) * 100 : 0;
                 return (
-                  <div key={v.id} className="mb-1.5 border-b border-white/15 pb-1 last:border-b-0">
+                  <div
+                    key={v.id}
+                    className={`mx-2 my-2 overflow-hidden rounded-xl border transition-[border-color,box-shadow,background-color] ${
+                      isExpanded
+                        ? 'border-[#f5aa5c]/45 bg-[#121a22] shadow-[0_6px_18px_rgba(0,0,0,0.3)]'
+                        : active
+                          ? 'border-[#ffda45]/60 bg-[#1a2530]'
+                          : 'border-white/[0.09] bg-[#1a2530] hover:border-white/[0.16]'
+                    }`}
+                  >
                     {/* Level 1: Distinct Deep Navy Collapsible Version Header (Collapsed by Default, Accordion) */}
                     <button
                       type="button"
@@ -1027,8 +1054,10 @@ export function ReviewSidebar({
                       }
                       className={`flex w-full flex-col gap-1 border-l-[4px] px-3 py-2.5 text-left transition cursor-pointer ${
                         active
-                          ? 'border-l-[#ffda45] bg-[#101820] text-white'
-                          : 'border-l-[var(--review-brand)] bg-[#15202b] text-[#e2e8ee] hover:bg-[#1a2734]'
+                          ? 'border-l-[#ffda45] bg-[#243342] text-white'
+                          : isExpanded
+                            ? 'border-l-[var(--review-brand)] border-b border-b-white/[0.09] bg-[#243240] text-white'
+                            : 'border-l-[var(--review-brand)] bg-[#1c2733] text-[#e2e8ee] hover:bg-[#233140]'
                       }`}
                     >
                       <div className="flex w-full items-center justify-between gap-2">
@@ -1089,7 +1118,7 @@ export function ReviewSidebar({
                       )}
                     </button>
                     {statusAction(v.title, e => openStatus(e, 'version', v))}
-                    <Collapse open={isExpanded} lazy>{() => (<div className="pt-0.5">
+                    <Collapse open={isExpanded} lazy>{() => (<div className="bg-[#121a22] px-1.5 py-2">
                         {reqs.length === 0 ? (
                           <div className="px-3 py-2.5 text-[11px] text-[#8fa3b4]">暂未绑定需求</div>
                         ) : (

@@ -408,19 +408,57 @@ function inlineSharedStylesheets(html: string, assetsDir: string | undefined, bo
   });
 }
 
+const MAX_RENDERED_HTML_CACHE = 256;
+const MAX_RENDERED_HTML_BYTES = 24 * 1024 * 1024;
+const renderedHtmlCache = new Map<string, { isolated: string; etag: string; bytes: number }>();
+let renderedHtmlCacheBytes = 0;
+
 export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: PrototypeBootstrap) {
   protect(reply, bootstrap.assetRoot, html, false, bootstrap.sharedAssetRoot);
   const assetsDir = registries.get(reply.server)?.assets;
-  const isolated = inlineSmallSharedScripts(
-    inlineSharedStylesheets(
-      isolatePrototypeDocument(html, bootstrap),
+  const cacheKey = createHash('sha256')
+    .update(html)
+    .update('\0')
+    .update(bootstrap.assetRoot)
+    .update('\0')
+    .update(bootstrap.sharedAssetRoot ?? '')
+    .update('\0')
+    .update(bootstrap.snapshotId ?? '')
+    .digest('hex');
+
+  let entry = renderedHtmlCache.get(cacheKey);
+  if (entry) {
+    renderedHtmlCache.delete(cacheKey);
+    renderedHtmlCache.set(cacheKey, entry);
+  } else {
+    const isolated = inlineSmallSharedScripts(
+      inlineSharedStylesheets(
+        isolatePrototypeDocument(html, bootstrap),
+        assetsDir,
+        bootstrap
+      ),
       assetsDir,
       bootstrap
-    ),
-    assetsDir,
-    bootstrap
-  );
-  const etag = '"' + createHash('sha256').update(isolated).digest('hex').slice(0, 24) + '"';
+    );
+    const etag = '"' + createHash('sha256').update(isolated).digest('hex').slice(0, 24) + '"';
+    const bytes = Buffer.byteLength(isolated, 'utf8');
+    entry = { isolated, etag, bytes };
+    if (bytes <= 512 * 1024) {
+      while (
+        (renderedHtmlCache.size >= MAX_RENDERED_HTML_CACHE || renderedHtmlCacheBytes + bytes > MAX_RENDERED_HTML_BYTES) &&
+        renderedHtmlCache.size > 0
+      ) {
+        const oldestKey = renderedHtmlCache.keys().next().value;
+        if (!oldestKey) break;
+        const oldest = renderedHtmlCache.get(oldestKey);
+        renderedHtmlCache.delete(oldestKey);
+        if (oldest) renderedHtmlCacheBytes -= oldest.bytes;
+      }
+      renderedHtmlCache.set(cacheKey, entry);
+      renderedHtmlCacheBytes += bytes;
+    }
+  }
+  const { isolated, etag } = entry;
   // HTML embeds an in-memory grant token that resets on server restart; use ETag revalidation
   // so unchanged live sessions get instant 304 while restarts never serve stale grant URLs.
   reply

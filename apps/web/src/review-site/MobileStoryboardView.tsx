@@ -12,7 +12,7 @@ import {
   Sparkles,
   Wrench,
 } from 'lucide-react';
-import { IsolatedPrototypeFrame } from '../components/IsolatedPrototypeFrame';
+import { LazyStoryboardFrame } from './prototype-stage/LazyStoryboardFrame';
 import { normalizePageEntries } from './page-entry-alignment';
 import { useReviewStatusConfig } from './statusConfig';
 import type { ReviewPage, ReviewPageLink } from './types';
@@ -45,42 +45,24 @@ function StoryboardPhoneFrame({
   src,
   widthPx,
   dimmed,
+  eager,
+  canLoad,
+  onReady,
 }: {
   src: string;
   widthPx: number;
   dimmed?: boolean;
+  eager?: boolean;
+  canLoad?: boolean;
+  onReady?: () => void;
 }) {
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    const el = hostRef.current;
-    if (!el || mounted) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      setMounted(true);
-      return;
-    }
-    const io = new IntersectionObserver(
-      entries => {
-        if (entries.some(e => e.isIntersecting)) {
-          setMounted(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: '280px' }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [mounted]);
-
-  const rawWidth = 391;
-  const rawHeight = 850;
+  const rawWidth = 390;
+  const rawHeight = 844;
   const scale = widthPx / rawWidth;
   const heightPx = Math.round(rawHeight * scale);
 
   return (
     <div
-      ref={hostRef}
       className={`relative overflow-hidden rounded-[22px] border-[5px] bg-white shadow-sm transition-opacity ${
         dimmed
           ? 'border-dashed border-slate-300 opacity-75 hover:opacity-100'
@@ -88,32 +70,16 @@ function StoryboardPhoneFrame({
       }`}
       style={{ width: widthPx + 10, height: heightPx + 10 }}
     >
-      {mounted ? (
-        <div
-          className="relative overflow-hidden"
-          style={{ width: widthPx, height: heightPx }}
-        >
-          <div
-            style={{
-              width: rawWidth,
-              height: rawHeight,
-              transform: `scale(${scale})`,
-              transformOrigin: 'top left',
-            }}
-          >
-            <IsolatedPrototypeFrame
-              src={src}
-              title="Storyboard Preview"
-              tabIndex={-1}
-              className="block h-full w-full border-0 bg-white"
-            />
-          </div>
-        </div>
-      ) : (
-        <div className="flex h-full w-full items-center justify-center bg-slate-50 text-xs text-slate-400">
-          加载预览中…
-        </div>
-      )}
+      <div className="relative overflow-hidden" style={{ width: widthPx, height: heightPx }}>
+        <LazyStoryboardFrame
+          src={src}
+          title="Storyboard Preview"
+          scale={scale}
+          eager={eager}
+          canLoad={canLoad}
+          onReady={onReady}
+        />
+      </div>
     </div>
   );
 }
@@ -131,6 +97,11 @@ export const MobileStoryboardView: React.FC<MobileStoryboardViewProps> = ({
   const { dictionaries } = useReviewStatusConfig();
   const [devOnly, setDevOnly] = useState(false);
   const [cardWidth, setCardWidth] = useState<210 | 248 | 300>(248);
+  const [loadedSeqCount, setLoadedSeqCount] = useState(1);
+
+  useEffect(() => {
+    setLoadedSeqCount(1);
+  }, [title, items.length]);
 
   const roleMap = useMemo(() => {
     const map = new Map<
@@ -557,7 +528,14 @@ export const MobileStoryboardView: React.FC<MobileStoryboardViewProps> = ({
                           </div>
 
                           {/* Scaled Live Phone (Primary View Only) */}
-                          <StoryboardPhoneFrame src={previewUrl} widthPx={cardWidth} dimmed={isCtx} />
+                          <StoryboardPhoneFrame
+                            src={previewUrl}
+                            widthPx={cardWidth}
+                            dimmed={isCtx}
+                            eager={laneIdx === 0 && idx === 0}
+                            canLoad={laneIdx === 0 ? idx < loadedSeqCount : loadedSeqCount >= 2}
+                            onReady={() => setLoadedSeqCount(prev => Math.max(prev, idx === 0 ? 4 : idx + 2))}
+                          />
                         </div>
 
                         {/* Connector Arrow with Trigger & Condition */}
