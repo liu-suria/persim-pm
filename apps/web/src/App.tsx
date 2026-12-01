@@ -6,7 +6,7 @@ import type { SiteMode } from '@persim/shared';
 import { api, type SiteContext, type SystemSettings } from './lib/api';
 import { applySiteBrowserChrome } from './lib/favicon';
 import { isInternalPreviewPath, parseSiteContextParams } from './lib/router';
-import { prefetchReviewData } from './review-site/app/reviewDataPrefetch';
+import { discardPrefetchedReviewData, prefetchReviewData } from './review-site/app/reviewDataPrefetch';
 import { UnsavedChangesProvider } from './components/UnsavedChangesProvider';
 
 const AuthGate = lazy(() =>
@@ -41,6 +41,9 @@ export function App() {
   const contextGeneration = useRef(0);
   const refreshSiteContext = useCallback(async () => {
     const request = ++contextGeneration.current;
+    // A sign-in or sign-out refreshes the context; review data prefetched under the previous
+    // identity must never reach the next one.
+    discardPrefetchedReviewData();
     try {
       const { mode, projectId, guest } = parseSiteContextParams(window.location);
       const isInternalPreview = isInternalPreviewPath();

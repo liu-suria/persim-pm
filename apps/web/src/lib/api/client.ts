@@ -12,16 +12,19 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
   });
   const text = await res.text();
   let data: unknown = null;
+  let isJson = true;
   if (text) {
     try {
       data = JSON.parse(text);
     } catch {
       data = text;
+      isJson = false;
     }
   }
-  // A sign-in proxy or captive portal answers with an HTML page and status 200; that is not the
-  // API's answer, so the caller must not treat it as success (for example clearing a draft).
-  if (res.ok && /\btext\/html\b/i.test(res.headers.get('content-type') ?? '')) {
+  // A sign-in proxy or captive portal can answer with a page and status 200. Only a JSON body
+  // (or an empty one) is the API's answer; anything else must not be treated as success, for
+  // example by clearing a draft that was never saved.
+  if (res.ok && !isJson) {
     throw new ApiError('请求被登录页或代理拦截，未到达服务器，请刷新页面后重试', res.status);
   }
   if (!res.ok) {

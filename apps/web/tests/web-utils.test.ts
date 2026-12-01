@@ -41,6 +41,8 @@ test('every time display follows the four shared rules', () => {
   assert.equal(formatRelativeTime(new Date(now.getTime() - 3 * 3_600_000), '', now), '3 小时前');
   assert.equal(formatRelativeTime(new Date(now.getTime() - 3 * 86_400_000), '', now), '3 天前');
   assert.equal(formatRelativeTime(lastYear, '', now), '2025-01-03 18:30');
+  assert.equal(formatDate('2026-01-01'), '2026-01-01');
+  assert.equal(formatDate('2026-02-30'), '2026-02-30');
   for (const format of [formatTimestamp, formatDate, formatPreciseTime, formatRelativeTime]) {
     assert.equal(format(null), '');
     assert.equal(format(undefined, '—'), '—');
@@ -55,6 +57,10 @@ test('requestJson rejects an HTML page answered with status 200', async () => {
   globalThis.fetch = async () => new Response('<!doctype html><title>Sign in</title>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
   try {
     await assert.rejects(requestJson('/api/projects/p/annotations', { method: 'POST', body: '{}' }), (err: unknown) => err instanceof ApiError);
+    globalThis.fetch = async () => new Response('Please sign in', { status: 200, headers: { 'content-type': 'text/plain' } });
+    await assert.rejects(requestJson('/api/x'), (err: unknown) => err instanceof ApiError);
+    globalThis.fetch = async () => new Response(null, { status: 204 });
+    assert.equal(await requestJson('/api/x', { method: 'DELETE' }), null);
     globalThis.fetch = async () => Response.json({ annotation: { id: 'a' } });
     assert.deepEqual(await requestJson('/api/x'), { annotation: { id: 'a' } });
   } finally {

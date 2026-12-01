@@ -76,7 +76,7 @@ export function getForeignKeysEnabled(db: DatabaseSync): boolean {
  */
 export function listTables(db: DatabaseSync, schema = 'main'): string[] {
   const rows = db
-    .prepare("SELECT name FROM pragma_table_list WHERE schema = ? AND type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .prepare("SELECT name FROM pragma_table_list WHERE schema = ? AND type = 'table' AND substr(name, 1, 7) <> 'sqlite_' ORDER BY name")
     .all(schema) as Array<{ name: string }>;
   return rows.map(r => r.name);
 }

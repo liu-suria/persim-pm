@@ -40,3 +40,8 @@ export function consumePrefetchedReviewData(
   }
   return entry.promise;
 }
+
+/** Drops any in-flight prefetch, for example when the signed-in identity may have changed. */
+export function discardPrefetchedReviewData(): void {
+  inFlight = null;
+}

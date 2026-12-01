@@ -21,6 +21,13 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 function parse(input: TimeInput): Date | string | null {
   if (input === null || input === undefined || input === '') return null;
+  // A bare calendar date ("2026-01-01", e.g. a launch day) is a local day, not UTC midnight,
+  // which would show as the previous day west of Greenwich. Impossible days stay as given.
+  const day = typeof input === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(input) : null;
+  if (day) {
+    const local = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
+    return local.getMonth() === Number(day[2]) - 1 && local.getDate() === Number(day[3]) ? local : input as string;
+  }
   const d = input instanceof Date ? input : new Date(input);
   return Number.isNaN(d.getTime()) ? String(input) : d;
 }

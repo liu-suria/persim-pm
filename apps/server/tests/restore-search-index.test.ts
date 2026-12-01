@@ -65,10 +65,23 @@ test('a database file holding only a virtual table is refused, not initialised',
   const file = join(dir, 'notes.db');
   try {
     const foreign = new DatabaseSync(file);
-    foreign.exec("CREATE VIRTUAL TABLE notes USING fts5(body); INSERT INTO notes(body) VALUES ('keep me')");
+    // "sqliteNotes" also guards against LIKE 'sqlite_%' treating the underscore as a wildcard.
+    foreign.exec("CREATE VIRTUAL TABLE sqliteNotes USING fts5(body); INSERT INTO sqliteNotes(body) VALUES ('keep me')");
     foreign.close();
     assert.throws(() => verifyPersimDatabaseBeforeWrite(file), /拒绝打开非 Persim PM 数据库/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('internal sqlite_ tables are excluded by prefix, not by a LIKE wildcard', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { listTables } = await import('../src/db/connection.js');
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('CREATE TABLE sqliteNotes (id INTEGER PRIMARY KEY); CREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT)');
+    assert.deepEqual(listTables(db), ['sqliteNotes', 't']);
+  } finally {
+    db.close();
   }
 });
