@@ -19,6 +19,11 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
       data = text;
     }
   }
+  // A sign-in proxy or captive portal answers with an HTML page and status 200; that is not the
+  // API's answer, so the caller must not treat it as success (for example clearing a draft).
+  if (res.ok && /\btext\/html\b/i.test(res.headers.get('content-type') ?? '')) {
+    throw new ApiError('请求被登录页或代理拦截，未到达服务器，请刷新页面后重试', res.status);
+  }
   if (!res.ok) {
     const obj = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : undefined;
     const rawError = obj && typeof obj.error === 'string' ? obj.error.trim() : '';

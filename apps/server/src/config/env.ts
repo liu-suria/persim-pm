@@ -93,9 +93,18 @@ export function envSetting(name: EnvSetting, env: NodeJS.ProcessEnv = process.en
   return firstEnv(env, ...ENV_ALIASES[name]);
 }
 
-/** True only for the literal value "1" (the established switch syntax for these flags). */
+/**
+ * The value of the first name that is set at all, untouched. For settings where an empty or
+ * padded value already had a meaning (an empty backup interval disables backups).
+ */
+export function envRaw(name: EnvSetting, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  for (const key of ENV_ALIASES[name]) if (env[key] !== undefined) return env[key];
+  return undefined;
+}
+
+/** True only for the exact value "1" (the established switch syntax for these flags). */
 export function envSwitch(name: EnvSetting, env: NodeJS.ProcessEnv = process.env): boolean {
-  return envSetting(name, env) === '1';
+  return envRaw(name, env) === '1';
 }
 
 const DEFAULT_PORT = 4200;

@@ -304,8 +304,11 @@ export function verifyPersimDatabaseBeforeWrite(dbPath: string): void {
   }
   const ro = new DatabaseSync(dbPath, { readOnly: true });
   try {
+    // Empty means no schema objects at all: a file holding only virtual tables (or views,
+    // triggers) belongs to something else and must be rejected below, not initialised.
+    const objects = ro.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").get() as { n: number };
+    if (objects.n === 0) return;
     const tables = new Set(listTables(ro));
-    if (tables.size === 0) return;
 
     if (tables.has('persim_meta')) {
       const product = ro.prepare("SELECT value FROM persim_meta WHERE key='product'").get() as { value?: string } | undefined;

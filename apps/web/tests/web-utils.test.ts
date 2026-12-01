@@ -47,3 +47,17 @@ test('every time display follows the four shared rules', () => {
     assert.equal(format('not-a-date'), 'not-a-date');
   }
 });
+
+test('requestJson rejects an HTML page answered with status 200', async () => {
+  const { requestJson } = await import('../src/lib/api/client.js');
+  const { ApiError } = await import('../src/lib/api-types.js');
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response('<!doctype html><title>Sign in</title>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  try {
+    await assert.rejects(requestJson('/api/projects/p/annotations', { method: 'POST', body: '{}' }), (err: unknown) => err instanceof ApiError);
+    globalThis.fetch = async () => Response.json({ annotation: { id: 'a' } });
+    assert.deepEqual(await requestJson('/api/x'), { annotation: { id: 'a' } });
+  } finally {
+    globalThis.fetch = original;
+  }
+});

@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { initSchema } from './schema.js';
 import { getJournalMode, listTables } from './connection.js';
-import { envSetting } from '../config/env.js';
+import { envRaw } from '../config/env.js';
 
 export const databaseBackupInfo = {
   backupLabel: '数据库备份',
@@ -335,9 +335,10 @@ export interface BackupSchedule {
  */
 /** Reads the alias table in config/env.ts; `env` defaults to the process environment. */
 export function resolveBackupSchedule(env?: NodeJS.ProcessEnv): BackupSchedule {
-  const hours = Number(envSetting('backupIntervalHours', env) ?? 24);
-  const keep = Number(envSetting('backupKeep', env));
-  const copyDir = envSetting('backupCopyDir', env) ?? '';
+  // Raw values: an explicitly empty interval has always meant 0 (automatic backups off).
+  const hours = Number(envRaw('backupIntervalHours', env) ?? 24);
+  const keep = Number(envRaw('backupKeep', env));
+  const copyDir = String(envRaw('backupCopyDir', env) ?? '').trim();
   return {
     intervalHours: Number.isFinite(hours) && hours >= 0 ? hours : 24,
     keep: backupRetention(keep),

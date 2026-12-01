@@ -57,3 +57,18 @@ test('business table enumeration excludes the derived search index and its shado
     db.close();
   }
 });
+
+test('a database file holding only a virtual table is refused, not initialised', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { verifyPersimDatabaseBeforeWrite } = await import('../src/db/v1-extensions.js');
+  const dir = mkdtempSync(join(tmpdir(), 'foreign-fts-'));
+  const file = join(dir, 'notes.db');
+  try {
+    const foreign = new DatabaseSync(file);
+    foreign.exec("CREATE VIRTUAL TABLE notes USING fts5(body); INSERT INTO notes(body) VALUES ('keep me')");
+    foreign.close();
+    assert.throws(() => verifyPersimDatabaseBeforeWrite(file), /拒绝打开非 Persim PM 数据库/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
