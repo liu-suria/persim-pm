@@ -18,6 +18,8 @@ interface ReviewLoginViewProps {
 // ---------------------------------------------------------------------------
 
 import { reviewLoginPalette } from '../lib/brand';
+import { requestJson } from '../lib/api/client';
+import { ApiError } from '../lib/api-types';
 export { reviewLoginPalette } from '../lib/brand';
 
 export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }: ReviewLoginViewProps) {
@@ -71,27 +73,23 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
 
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(project.id)}/review-login`, {
+      await requestJson(`/api/projects/${encodeURIComponent(project.id)}/review-login`, {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: trimmedUser, password }),
       });
-
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-        if (res.status === 401) {
-          setInvalid('password');
-          passwordInput.current?.focus();
-        }
-        setError(data.error || data.message || (res.status === 401 ? '账号或密码错误，请核对后重试' : '暂时无法登录，请稍后重试'));
-        return;
-      }
-
       setPassword('');
       await onRefreshContext();
-    } catch {
-      setError('网络连接异常，请稍后重试');
+    } catch (err) {
+      if (!(err instanceof ApiError)) {
+        setError('网络连接异常，请稍后重试');
+        return;
+      }
+      if (err.status === 401) {
+        setInvalid('password');
+        passwordInput.current?.focus();
+      }
+      const serverExplained = typeof err.data?.error === 'string' || typeof err.data?.message === 'string';
+      setError(serverExplained ? err.message : err.status === 401 ? '账号或密码错误，请核对后重试' : '暂时无法登录，请稍后重试');
     } finally {
       setSubmitting(false);
     }

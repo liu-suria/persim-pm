@@ -30,6 +30,7 @@ import {
 import { requestJson } from '../lib/api/client';
 import { api } from '../lib/api';
 import { confirmMessage, toast } from './ui/feedback';
+import { createPageNotificationRule, deletePageNotificationRule, listPageNotificationRules } from '../lib/api/page-notifications';
 
 export interface PageSpecTarget {
   id: string;
@@ -131,12 +132,9 @@ export const PageSpecEditorDrawer: React.FC<{
 
     let cancelled = false;
     setLoadingNotifs(true);
-    fetch(`/api/projects/${encodeURIComponent(projectId)}/pages/${encodeURIComponent(page.id)}/notifications`, {
-      credentials: 'include',
-    })
-      .then(r => (r.ok ? r.json() : null))
-      .then((d: { notifications?: PageNotificationRule[] } | null) => {
-        if (!cancelled) setNotifs(d?.notifications ?? []);
+    listPageNotificationRules(projectId, page.id)
+      .then(rules => {
+        if (!cancelled) setNotifs(rules);
       })
       .catch(() => {
         if (!cancelled) setNotifs([]);
@@ -207,27 +205,17 @@ export const PageSpecEditorDrawer: React.FC<{
     if (!notifBody.trim() && !notifTitle.trim()) return;
     setSavingNotif(true);
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/pages/${encodeURIComponent(page.id)}/notifications`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            channel: notifChannel,
-            triggerEvent: notifTrigger.trim() || '操作成功',
-            title: notifTitle.trim(),
-            bodyTemplate: notifBody.trim(),
-            targetPageId: notifTargetPageId || null,
-          }),
-        }
-      );
-      if (!res.ok) throw new Error(`保存通知规则失败（HTTP ${res.status}）`);
-      const data = (await res.json()) as { notification: PageNotificationRule };
+      const notification = await createPageNotificationRule(projectId, page.id, {
+        channel: notifChannel,
+        triggerEvent: notifTrigger.trim() || '操作成功',
+        title: notifTitle.trim(),
+        bodyTemplate: notifBody.trim(),
+        targetPageId: notifTargetPageId || null,
+      });
       const tp = notifTargetPageId ? allPages.find(p => p.id === notifTargetPageId) : undefined;
       const next = [
         ...notifs,
-        { ...data.notification, targetPageCode: tp?.code, targetPageTitle: tp?.title },
+        { ...notification, targetPageCode: tp?.code, targetPageTitle: tp?.title },
       ];
       setNotifs(next);
       onNotificationsChanged?.(page.id, next);
@@ -246,11 +234,7 @@ export const PageSpecEditorDrawer: React.FC<{
   const handleDeleteNotif = async (notifId: string) => {
     if (!(await confirmMessage('删除这条通知规则？', { confirmLabel: '删除', danger: true }))) return;
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/pages/${encodeURIComponent(page.id)}/notifications/${encodeURIComponent(notifId)}`,
-        { method: 'DELETE', credentials: 'include' }
-      );
-      if (!res.ok) throw new Error(`删除失败（HTTP ${res.status}）`);
+      await deletePageNotificationRule(projectId, page.id, notifId);
       const next = notifs.filter(n => n.id !== notifId);
       setNotifs(next);
       onNotificationsChanged?.(page.id, next);

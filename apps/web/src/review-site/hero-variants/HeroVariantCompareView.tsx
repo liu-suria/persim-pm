@@ -4,6 +4,7 @@ import { Check, ExternalLink, Loader2, Palette, X } from 'lucide-react';
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
 import { formatReviewDate } from '../statusConfig';
 import type { ReviewPage } from '../types';
+import { createReviewAnnotation, listReviewAnnotationRecords } from '../review-api';
 import {
   buildStylePickContent,
   latestPickPerAuthor,
@@ -84,13 +85,7 @@ export function HeroVariantCompareView({
 
   const loadPicks = useCallback(async () => {
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/annotations?pageId=${encodeURIComponent(page.id)}`,
-        { credentials: 'include' }
-      );
-      if (!res.ok) return;
-      const data = (await res.json()) as { annotations?: Array<Record<string, unknown>> };
-      setPicks(parseStylePicks(data.annotations ?? []));
+      setPicks(parseStylePicks(await listReviewAnnotationRecords(projectId, { pageId: page.id })));
     } catch {
       // the comparison still works without the earlier picks
     } finally {
@@ -124,25 +119,16 @@ export function HeroVariantCompareView({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/annotations`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          targetType: 'page',
-          targetId: page.id,
-          pageId: page.id,
-          category: STYLE_PICK_CATEGORY,
-          entryName: selectedVariant.file,
-          content: buildStylePickContent(selectedVariant, comment),
-          authorName,
-          authorRole,
-        }),
+      await createReviewAnnotation(projectId, {
+        targetType: 'page',
+        targetId: page.id,
+        pageId: page.id,
+        category: STYLE_PICK_CATEGORY,
+        entryName: selectedVariant.file,
+        content: buildStylePickContent(selectedVariant, comment),
+        authorName,
+        authorRole,
       });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error || `提交失败（HTTP ${res.status}）`);
-      }
       setComment('');
       await loadPicks();
       onNotify(`已记录首选：${selectedVariant.label}`);

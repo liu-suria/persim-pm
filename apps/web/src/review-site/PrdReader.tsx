@@ -37,7 +37,8 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { visibleReviewAnnotations, matchesSelection, normalizeReviewAnnotation, postReviewReply } from './annotation-utils';
+import { visibleReviewAnnotations, matchesSelection } from './annotation-utils';
+import { createReviewAnnotation, fetchReviewRequirementContent, postReviewReply, updateReviewAnnotation } from './review-api';
 import { AnnotationCommentThread } from './AnnotationCommentThread';
 import { PriorityBadge, ReviewStatusBadge } from './badges';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -145,13 +146,8 @@ export function PrdReader({
     setMarkdown(null);
     const isInternalLive =
       !readOnly && typeof window !== 'undefined' && window.location.pathname.startsWith('/preview/');
-    fetch(
-      `/api/projects/${encodeURIComponent(projectId)}/review-requirements/${encodeURIComponent(requirement.id)}/content${isInternalLive ? '?source=live' : ''}`,
-      { signal: controller.signal, credentials: 'include' }
-    )
-      .then(async (r) => {
-        if (!r.ok) throw new Error('PRD 加载失败，请重试');
-        const data = await r.json();
+    fetchReviewRequirementContent(projectId, requirement.id, { live: isInternalLive, signal: controller.signal })
+      .then((data) => {
         if (data.previewMarkdown === null) throw new Error('当前账号无权阅读此 PRD');
         if (!controller.signal.aborted) {
           setMarkdown(
@@ -439,30 +435,19 @@ export function PrdReader({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/annotations`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          targetType: 'requirement',
-          targetId: requirement.id,
-          pageId: null,
-          anchorText: pendingPin?.anchorText || requirement.id,
-          xPct: 0,
-          yPct: pendingPin?.yPct ?? 0,
-          content: trimmed,
-          authorName: defaultAuthorName || '项目成员',
-          authorRole,
-          category,
-        }),
+      const created = await createReviewAnnotation(projectId, {
+        targetType: 'requirement',
+        targetId: requirement.id,
+        pageId: null,
+        anchorText: pendingPin?.anchorText || requirement.id,
+        xPct: 0,
+        yPct: pendingPin?.yPct ?? 0,
+        content: trimmed,
+        authorName: defaultAuthorName || '项目成员',
+        authorRole,
+        category,
       });
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || `发表评论失败 (${res.status})`);
-      }
-      const data = (await res.json()) as { annotation?: Record<string, unknown> };
-      if (data.annotation) {
-        const created = normalizeReviewAnnotation(data.annotation);
+      if (created) {
         setAnnotations(prev => [...prev.filter(item => item.id !== created.id), created]);
         setActivePinId(created.id);
       } else {
@@ -486,16 +471,7 @@ export function PrdReader({
     setBusyAnnotationId(ann.id);
     setStatusError('');
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(ann.id)}`,
-        {
-          method: 'PATCH',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: nextStatus }),
-        }
-      );
-      if (!res.ok) throw new Error(`更新状态失败 (${res.status})`);
+      await updateReviewAnnotation(projectId, ann.id, { status: nextStatus });
       setAnnotations(prev => prev.map(item => item.id === ann.id ? { ...item, status: nextStatus } : item));
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : '更新状态失败');

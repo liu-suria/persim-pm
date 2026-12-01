@@ -8,6 +8,7 @@ import {
   type VersionStatusKey,
 } from '../statusConfig';
 import type { ReviewDataResponse, StatusContextMenuState } from '../types';
+import { requestJson } from '../../lib/api/client';
 
 /** Right-click status changes (version / requirement / page), using the confirmed status and the page-sync prompt. */
 export function useReviewStatusChange({
@@ -75,22 +76,14 @@ export function useReviewStatusChange({
         payload.note = trimmedNote;
       }
 
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/review-status`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(errBody?.error || `状态更新失败（HTTP ${res.status}）`);
-      }
-
-      const data = (await res.json().catch(() => ({}))) as {
+      const data = (await requestJson<{
         reviewStatus?: string;
         syncedPageIds?: string[];
         syncedPageCount?: number;
-      };
+      } | null>(`/api/projects/${encodeURIComponent(projectId)}/review-status`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })) ?? {};
       nextStatus = (data.reviewStatus || nextStatus) as typeof nextStatus;
       logItem.afterStatus = nextStatus;
       if (!(target.kind === 'requirement' && syncMatchingPages)) {

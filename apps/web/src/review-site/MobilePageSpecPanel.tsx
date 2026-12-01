@@ -28,6 +28,7 @@ import {
   type DiffNoteItem,
 } from '../lib/page-spec-sections';
 import type { ReviewAnnotation, ReviewPage } from './types';
+import { listPageNotificationRules } from '../lib/api/page-notifications';
 
 export const MobilePageSpecPanel: React.FC<{
   projectId: string;
@@ -93,12 +94,9 @@ export const MobilePageSpecPanel: React.FC<{
       return;
     }
     let cancelled = false;
-    fetch(`/api/projects/${encodeURIComponent(projectId)}/pages/${encodeURIComponent(pageId)}/notifications`, {
-      credentials: 'include',
-    })
-      .then(r => (r.ok ? r.json() : null))
-      .then((d: { notifications?: PageNotificationRule[] } | null) => {
-        if (!cancelled) setLocalNotifs(d?.notifications ?? []);
+    listPageNotificationRules(projectId, pageId)
+      .then(rules => {
+        if (!cancelled) setLocalNotifs(rules);
       })
       .catch(() => {
         if (!cancelled) setLocalNotifs([]);

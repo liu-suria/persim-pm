@@ -13,6 +13,7 @@ import {
 import type { ProjectSummary } from '@persim/shared';
 import { MarkdownRenderer } from '../../review-site/MarkdownRenderer';
 import type { WorkbenchStandardDimension, WorkbenchStandardItem } from '../WorkbenchStandardsPage';
+import { requestJson } from '../../lib/api/client';
 
 const SpecsTab = lazy(() => import('./SpecsTab').then(m => ({ default: m.SpecsTab })));
 const DictionariesTab = lazy(() => import('./DictionariesTab').then(m => ({ default: m.DictionariesTab })));
@@ -48,11 +49,8 @@ export function UnifiedProjectStandardsTab({
 
   useEffect(() => {
     let alive = true;
-    fetch(`/api/projects/${encodeURIComponent(project.id)}/effective-standards`, {
-      credentials: 'include',
-    })
-      .then(r => (r.ok ? r.json() : null))
-      .then((data: { standards?: EffectiveStandardItem[] } | null) => {
+    requestJson<{ standards?: EffectiveStandardItem[] } | null>(`/api/projects/${encodeURIComponent(project.id)}/effective-standards`)
+      .then(data => {
         if (alive && data?.standards) setStandards(data.standards);
       })
       .catch(() => {});

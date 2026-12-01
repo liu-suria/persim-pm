@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type SetStateAction } from 'react';
-import { normalizeReviewAnnotation } from '../annotation-utils';
+import { ApiError } from '../../lib/api-types';
+import { listReviewAnnotations } from '../review-api';
 import type { ReviewAnnotation } from '../types';
 
 /** One authorized list for the review drawer, prototype pins and standalone document. */
@@ -32,21 +33,17 @@ export function useReviewAnnotations(projectId: string, enabled: boolean) {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/annotations`, { credentials: 'include' });
-      if (request !== reads.current) return;
-      if (!res.ok) {
-        if ([401, 403, 404].includes(res.status)) {
-          authority.current = { generation: authority.current.generation + 1, denied: true };
-          storeAnnotations([]);
-        }
-        throw new Error(`加载评论失败（HTTP ${res.status}）`);
-      }
-      const data: { annotations?: Record<string, unknown>[]; items?: Record<string, unknown>[] } = await res.json();
+      const loaded = await listReviewAnnotations(projectId);
       if (request !== reads.current) return;
       authority.current.denied = false;
-      if (writeAtStart === writes.current) storeAnnotations((data.annotations ?? data.items ?? []).map(normalizeReviewAnnotation));
+      if (writeAtStart === writes.current) storeAnnotations(loaded);
     } catch (err) {
-      if (request === reads.current) setError(err instanceof Error ? err.message : '加载评论失败');
+      if (request !== reads.current) return;
+      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
+        authority.current = { generation: authority.current.generation + 1, denied: true };
+        storeAnnotations([]);
+      }
+      setError(err instanceof Error ? err.message : '加载评论失败');
     } finally {
       if (request === reads.current) setLoading(false);
     }

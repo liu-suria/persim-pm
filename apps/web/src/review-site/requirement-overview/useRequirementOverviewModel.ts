@@ -17,6 +17,7 @@ import type {
   StatusContextMenuState,
 } from '../types';
 import { parsePrdInsights } from './parsePrdInsights';
+import { requestJson } from '../../lib/api/client';
 
 export interface RequirementOverviewViewProps {
   requirement: ReviewRequirement;
@@ -119,11 +120,9 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
     setDevNoteState(saved?.note ?? '');
     setDevFallbackPromptState(saved?.fallbackPrompt ?? '');
 
-    fetch(
-      `/api/projects/${encodeURIComponent(requirement.projectId)}/review-dev-prompt?requirementId=${encodeURIComponent(requirement.id)}`,
-      { credentials: 'include' }
+    requestJson<typeof devStatus>(
+      `/api/projects/${encodeURIComponent(requirement.projectId)}/review-dev-prompt?requirementId=${encodeURIComponent(requirement.id)}`
     )
-      .then(res => (res.ok ? res.json() : null))
       .then(data => {
         if (live && data && typeof data.enabled === 'boolean') {
           setDevStatus(data);
@@ -145,28 +144,19 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
     setDevNote('');
     setDevFallbackPrompt('');
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(requirement.projectId)}/review-dev-prompt`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            requirementId: requirement.id,
-            track: devStatus?.track ?? 'fullstack',
-          }),
-        }
-      );
-      const body = (await res.json().catch(() => ({}))) as {
+      const body = await requestJson<{
         prompt?: string;
         rawToken?: string;
         track?: 'frontend' | 'backend' | 'fullstack';
         activeTokenCount?: number;
-        error?: string;
-      };
-      if (!res.ok || !body.prompt) {
-        throw new Error(body.error || '生成开发提示词失败，请稍后重试');
-      }
+      }>(`/api/projects/${encodeURIComponent(requirement.projectId)}/review-dev-prompt`, {
+        method: 'POST',
+        body: JSON.stringify({
+          requirementId: requirement.id,
+          track: devStatus?.track ?? 'fullstack',
+        }),
+      });
+      if (!body?.prompt) throw new Error('生成开发提示词失败，请稍后重试');
 
       if (body.rawToken) setIssuedToken({ requirementId: requirement.id, value: body.rawToken });
       const finalPrompt = String(body.prompt);
@@ -214,26 +204,17 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
     setDevNote('');
     setDevFallbackPrompt('');
     try {
-      const res = await fetch(
+      const body = await requestJson<{ revoked?: number } | null>(
         `/api/projects/${encodeURIComponent(requirement.projectId)}/review-dev-token/revoke`,
         {
           method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             requirementId: requirement.id,
             reason: '需求页撤销',
           }),
         }
       );
-      const body = (await res.json().catch(() => ({}))) as {
-        revoked?: number;
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(body.error || '撤销令牌失败，请稍后重试');
-      }
-      const count = Number(body.revoked ?? 0);
+      const count = Number(body?.revoked ?? 0);
       setDevStatus(prev => (prev ? { ...prev, activeTokenCount: 0 } : prev));
       const msg = count > 0 ? `已撤销 ${count} 个个人开发令牌。` : '当前没有生效中的个人开发令牌。';
       setDevNote(msg);

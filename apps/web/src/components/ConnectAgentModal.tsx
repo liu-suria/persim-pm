@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { confirmMessage } from './ui/feedback';
 import { Button } from './ui/Button';
+import { requestJson } from '../lib/api/client';
+import { ApiError } from '../lib/api-types';
 
 interface PairingInspectResult {
   pairId: string;
@@ -50,6 +52,11 @@ const ROLE_LABELS: Record<string, string> = {
   dev: '研发',
   reviewer: '评审员',
 };
+
+/** The pairing protocol's machine-readable error code (e.g. `lookup_again`). */
+function pairingErrorCode(err: ApiError): string | undefined {
+  return typeof err.data?.error === 'string' ? err.data.error : undefined;
+}
 
 function translatePairingError(code?: string, status?: number): string {
   switch (code) {
@@ -105,10 +112,10 @@ export function ConnectAgentModal({
   const loadCredentials = useCallback(async () => {
     setLoadingCreds(true);
     try {
-      const res = await fetch('/api/device/credentials', { credentials: 'include' });
-      if (!res.ok) return;
-      const data = (await res.json()) as { credentials?: DeviceCredentialItem[] };
+      const data = await requestJson<{ credentials?: DeviceCredentialItem[] }>('/api/device/credentials');
       setCredentials(Array.isArray(data.credentials) ? data.credentials : []);
+    } catch {
+      // keep the previous list; the modal stays usable for pairing
     } finally {
       setLoadingCreds(false);
     }
@@ -146,20 +153,15 @@ export function ConnectAgentModal({
     setResultBanner(null);
     setInspected(null);
     try {
-      const res = await fetch('/api/device/authorize', {
+      const data = await requestJson<PairingInspectResult>('/api/device/authorize', {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'inspect', user_code: trimmed }),
       });
-      const data = (await res.json().catch(() => ({}))) as Partial<PairingInspectResult> & { error?: string };
-      if (!res.ok) {
-        setErrorText(translatePairingError(data.error, res.status));
-        return;
-      }
-      setInspected(data as PairingInspectResult);
-    } catch {
-      setErrorText('网络异常，无法核对短码，请稍后重试。');
+      setInspected(data);
+    } catch (err) {
+      setErrorText(err instanceof ApiError
+        ? translatePairingError(pairingErrorCode(err), err.status)
+        : '网络异常，无法核对短码，请稍后重试。');
     } finally {
       setInspecting(false);
     }
@@ -170,21 +172,21 @@ export function ConnectAgentModal({
     setDeciding(action);
     setErrorText(null);
     try {
-      const res = await fetch('/api/device/authorize', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action,
-          user_code: userCode.trim(),
-          pairId: inspected.pairId,
-          reviewToken: inspected.reviewToken,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { status?: string; error?: string };
-      if (!res.ok) {
-        setErrorText(translatePairingError(data.error, res.status));
-        if (data.error === 'lookup_again' || data.error === 'already_decided' || res.status === 401 || res.status === 403) {
+      try {
+        await requestJson('/api/device/authorize', {
+          method: 'POST',
+          body: JSON.stringify({
+            action,
+            user_code: userCode.trim(),
+            pairId: inspected.pairId,
+            reviewToken: inspected.reviewToken,
+          }),
+        });
+      } catch (err) {
+        if (!(err instanceof ApiError)) throw err;
+        const code = pairingErrorCode(err);
+        setErrorText(translatePairingError(code, err.status));
+        if (code === 'lookup_again' || code === 'already_decided' || err.status === 401 || err.status === 403) {
           setInspected(null);
         }
         return;
@@ -215,13 +217,7 @@ export function ConnectAgentModal({
     }
     setRevokingId(cred.keyId);
     try {
-      const res = await fetch(`/api/device/credentials/${encodeURIComponent(cred.keyId)}/revoke`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        throw new Error('断开设备失败');
-      }
+      await requestJson(`/api/device/credentials/${encodeURIComponent(cred.keyId)}/revoke`, { method: 'POST' });
       setCredentials((prev) =>
         prev.map((item) =>
           item.keyId === cred.keyId ? { ...item, revokedAt: new Date().toISOString() } : item

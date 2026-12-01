@@ -12,6 +12,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
+import { requestJson } from '../lib/api/client';
 
 interface RoleAgentGuide {
   role: string;
@@ -68,12 +69,9 @@ export function AgentGuideModal({
     setGuide(null);
     setLoading(true);
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/review-agent-guide`,
-        { credentials: 'include' }
+      const data = await requestJson<{ guide: RoleAgentGuide; tokenState: TokenState }>(
+        `/api/projects/${encodeURIComponent(projectId)}/review-agent-guide`
       );
-      if (!res.ok) throw new Error(`指南读取失败（HTTP ${res.status}）`);
-      const data = (await res.json()) as { guide: RoleAgentGuide; tokenState: TokenState };
       if (generation !== guideGeneration.current) return;
       setGuide(data.guide);
       setTokenState(data.tokenState);
@@ -97,21 +95,13 @@ export function AgentGuideModal({
     if (tokenState?.hasActiveToken && !(await confirmMessage('更换个人令牌？旧令牌将立即失效，已接入的客户端需要重新配置。', { confirmLabel: '更换令牌', danger: true }))) return;
     setRotating(true);
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/review-agent-token/rotate`,
-        { method: 'POST', credentials: 'include' }
-      );
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || `生成令牌失败 (${res.status})`);
-      }
-      const data = (await res.json()) as {
+      const data = await requestJson<{
         rawToken: string;
         tokenPrefix: string;
         track: string;
         createdAt: string;
         guide: RoleAgentGuide;
-      };
+      }>(`/api/projects/${encodeURIComponent(projectId)}/review-agent-token/rotate`, { method: 'POST' });
       setRawToken(data.rawToken);
       setGuide(data.guide);
       setTokenState({

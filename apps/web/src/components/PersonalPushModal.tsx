@@ -2,6 +2,7 @@ import { reviewLoginPalette } from '../lib/brand';
 import { useCallback, useEffect, useState } from 'react';
 import { BellRing, Loader2, Save, Send, X } from 'lucide-react';
 import { Button } from './ui/Button';
+import { requestJson } from '../lib/api/client';
 
 type PushChannelType =
   | 'feishu'
@@ -114,15 +115,10 @@ export function PersonalPushModal({
     setLoading(true);
     setFeedback(null);
     try {
-      const res = await fetch(apiBase, { credentials: 'include', signal });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || `加载推送配置失败 (${res.status})`);
-      }
-      const data = (await res.json()) as {
+      const data = await requestJson<{
         config?: PersonalPushConfig;
         channels?: Record<PushChannelType, PushChannelMeta>;
-      };
+      }>(apiBase, { signal });
       if (signal.aborted) return;
       if (data.config) setConfig(data.config);
       if (data.channels) setChannels(data.channels);
@@ -150,14 +146,11 @@ export function PersonalPushModal({
     let timer: ReturnType<typeof setTimeout>;
     async function refreshReceipt() {
       try {
-        const res = await fetch(apiBase, { credentials: 'include', signal: controller.signal });
-        if (res.ok) {
-          const data = await res.json() as {config: PersonalPushConfig};
-          if (!controller.signal.aborted) {
-            setConfig(previous => previous.lastBusinessDelivery === pending
-              ? { ...previous, lastBusinessDelivery: data.config.lastBusinessDelivery } : previous);
-            return;
-          }
+        const data = await requestJson<{config: PersonalPushConfig}>(apiBase, { signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setConfig(previous => previous.lastBusinessDelivery === pending
+            ? { ...previous, lastBusinessDelivery: data.config.lastBusinessDelivery } : previous);
+          return;
         }
       } catch { /* A transient read failure leaves the pending receipt visible. */ }
       if (!controller.signal.aborted) timer = setTimeout(refreshReceipt, 2500);
@@ -173,16 +166,7 @@ export function PersonalPushModal({
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch(apiBase, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(config),
-      });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || `保存失败 (${res.status})`);
-      }
+      await requestJson(apiBase, { method: 'PUT', body: JSON.stringify(config) });
       reportFeedback('消息推送设置已保存', 'ok');
       onClose();
     } catch (err) {
@@ -200,16 +184,11 @@ export function PersonalPushModal({
     setTesting(true);
     setFeedback(null);
     try {
-      const res = await fetch(`${apiBase}/test`, {
+      const data = await requestJson<{ ok?: boolean; error?: string }>(`${apiBase}/test`, {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(savedChannel ? {} : { ...config, enabled: true }),
       });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || `测试推送失败 (${res.status})`);
-      }
+      if (!data?.ok) throw new Error(data?.error || '测试推送失败');
       if (!savedChannel) setConfig((prev) => ({ ...prev, enabled: true }));
       reportFeedback('测试消息已发送！请检查您的飞书/企微/钉钉/手机通知', 'ok');
     } catch (err) {

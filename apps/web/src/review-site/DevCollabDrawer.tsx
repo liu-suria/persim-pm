@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { formatReviewDate, useReviewStatusConfig } from './statusConfig';
 import type { ReviewDevIssue, ReviewRequirement } from './types';
+import { requestJson } from '../lib/api/client';
 
 interface DevCollabDrawerProps {
   open: boolean;
@@ -182,17 +183,9 @@ export function DevCollabDrawer({
     setReadFailed(false);
     setError(null);
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/review-dev-issues`,
-        { credentials: 'include' }
+      const data = await requestJson<{ issues?: Array<Record<string, unknown>> }>(
+        `/api/projects/${encodeURIComponent(projectId)}/review-dev-issues`
       );
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error || `加载联调问题清单失败 (${res.status})`);
-      }
-      const data = (await res.json()) as {
-        issues?: Array<Record<string, unknown>>;
-      };
       setIssues((data.issues ?? []).map(normalizeIssue));
     } catch (err) {
       setReadFailed(true);
@@ -224,12 +217,10 @@ export function DevCollabDrawer({
     if (!newTitle.trim()) return;
     setSubmitting(true);
     try {
-      const res = await fetch(
+      const data = await requestJson<{ issue?: Record<string, unknown> }>(
         `/api/projects/${encodeURIComponent(projectId)}/review-dev-issues`,
         {
           method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             title: newTitle.trim(),
             description: newDesc.trim(),
@@ -240,11 +231,6 @@ export function DevCollabDrawer({
           }),
         }
       );
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error || `提交失败 (${res.status})`);
-      }
-      const data = (await res.json()) as { issue?: Record<string, unknown> };
       if (data.issue) {
         setIssues(prev => [normalizeIssue(data.issue!), ...prev]);
       } else {
@@ -268,12 +254,10 @@ export function DevCollabDrawer({
   ) => {
     setPatchingId(issue.id);
     try {
-      const res = await fetch(
+      const data = await requestJson<{ issue?: Record<string, unknown> }>(
         `/api/projects/${encodeURIComponent(projectId)}/review-dev-issues`,
         {
           method: 'PATCH',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: issue.id,
             status: patch.status,
@@ -287,11 +271,6 @@ export function DevCollabDrawer({
           }),
         }
       );
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error || `更新失败 (${res.status})`);
-      }
-      const data = (await res.json()) as { issue?: Record<string, unknown> };
       if (data.issue) {
         const updated = normalizeIssue(data.issue);
         setIssues(prev => prev.map(it => (it.id === updated.id ? updated : it)));

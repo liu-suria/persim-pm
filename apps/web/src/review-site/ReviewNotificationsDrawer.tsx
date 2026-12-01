@@ -15,20 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import type { MainSelection } from './types';
-
-export interface ReviewNotificationItem {
-  id: string;
-  projectId: string | null;
-  type: string;
-  title: string;
-  body: string;
-  targetTab?: string;
-  targetId?: string | null;
-  entityType?: string;
-  entityId?: string | null;
-  isRead: boolean;
-  createdAt: string;
-}
+import { listReviewNotifications, markAllReviewNotificationsRead, markReviewNotificationRead, type ReviewNotificationItem } from './review-api';
+import { ApiError } from '../lib/api-types';
 
 interface ReviewNotificationsDrawerProps {
   open: boolean;
@@ -119,22 +107,14 @@ export function ReviewNotificationsDrawer({
       setError(null);
     }
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/review-notifications?limit=60`,
-        { credentials: 'include' }
-      );
-      if (res.status === 401 || res.status === 403) {
-        authStoppedRef.current = true;
-      }
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || `加载消息通知失败 (${res.status})`);
+      let data: Awaited<ReturnType<typeof listReviewNotifications>>;
+      try {
+        data = await listReviewNotifications(projectId, 60);
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) authStoppedRef.current = true;
+        throw err;
       }
       authStoppedRef.current = false;
-      const data = (await res.json()) as {
-        items?: ReviewNotificationItem[];
-        unreadCount?: number;
-      };
       if (seq !== fetchSeqRef.current) return;
       const list = Array.isArray(data.items) ? data.items : [];
       const count = typeof data.unreadCount === 'number' ? data.unreadCount : list.filter(i => !i.isRead).length;
@@ -171,11 +151,7 @@ export function ReviewNotificationsDrawer({
   const handleMarkRead = async (item: ReviewNotificationItem) => {
     if (!item.isRead) {
       try {
-        const res = await fetch(
-          `/api/projects/${encodeURIComponent(projectId)}/review-notifications/${encodeURIComponent(item.id)}/read`,
-          { method: 'POST', credentials: 'include' }
-        );
-        if (!res.ok) throw new Error(`标记已读失败（HTTP ${res.status}），请重试`);
+        await markReviewNotificationRead(projectId, item.id);
         fetchSeqRef.current++;
         setInbox(prev => markInboxRead(prev, item.id));
       } catch (err) {
@@ -207,14 +183,7 @@ export function ReviewNotificationsDrawer({
     fetchSeqRef.current += 1;
     setMarkingAll(true);
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/review-notifications/read-all`,
-        { method: 'POST', credentials: 'include' }
-      );
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || `标记全部已读失败 (${res.status})`);
-      }
+      await markAllReviewNotificationsRead(projectId);
       fetchSeqRef.current++;
       setInbox(prev => ({ items: prev.items.map(i => ({ ...i, isRead: true })), unreadCount: 0 }));
       onNotify?.('已全部标为已读');

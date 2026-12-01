@@ -125,6 +125,30 @@ test('architecture ratchet: server configuration is read through config/env.ts',
   assert.deepEqual(violations, [], `Read settings with envSetting() from config/env.ts:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: browser JSON requests go through lib/api/client requestJson', () => {
+  // Hand-rolled fetch + res.json() + error extraction lost the server's request ID on 5xx and the
+  // status needed for auth decisions. Only responses with their own semantics may call fetch.
+  const OWN_RESPONSE_SEMANTICS = new Set([
+    'apps/web/src/lib/api/client.ts', // the JSON transport itself
+    'apps/web/src/lib/api/requirements-pages.ts', // menu blueprint text export
+    'apps/web/src/pages/review-delivery/SpecPackTab.tsx', // spec pack download
+    'apps/web/src/pages/project-settings/EndpointsTab.tsx', // UI library archive download
+    'apps/web/src/pages/project-settings/PortableExport.tsx', // portable project bundle download
+    'apps/web/src/components/IsolatedPrototypeFrame.tsx', // prototype HTML bootstrap
+    'apps/web/src/review-site/prototype-stage/useInnerPhoneShell.ts', // prototype shell probe
+    'apps/web/src/review-site/app/pageRenderPrefetch.ts', // low-priority HTML warm-up
+    'apps/web/src/review-site/app/reviewDataPrefetch.ts', // review data with ETag/304
+    'apps/web/src/review-site/app/useReviewSiteModel.ts' // review data with ETag/304
+  ]);
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (OWN_RESPONSE_SEMANTICS.has(rel)) continue;
+    if (/(?<![\w.])fetch\(/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Use requestJson (or a lib/api / review-api function):\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: notification channel labels have single source of truth in @persim/shared', () => {
   const webFiles = walkTsFiles(join(REPO_ROOT, 'apps/web/src'));
   const violations: string[] = [];

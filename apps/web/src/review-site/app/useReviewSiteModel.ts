@@ -9,6 +9,8 @@ import { buildPageDirectory, comparePageVersionsDesc, scopePagesToRequirements, 
 import type { PendingStatusSync } from '../SyncPagesStatusModal';
 import { resolveBrandColor, type MainSelection, type PendingPin, type RelatedPageVersion, type ReviewAnnotation, type ReviewDataResponse, type ReviewPage, type ReviewRequirement, type SelectionTarget, type SiteContextReview, type StatusContextMenuState, type ViewMode } from '../types';
 import { clearReviewCaches, pruneStaleReviewCaches, readReviewCache, reviewCacheKey, writeReviewCache } from '../reviewCache';
+import { fetchReviewRequirementContent } from '../review-api';
+import { requestJson } from '../../lib/api/client';
 import { consumePrefetchedReviewData } from './reviewDataPrefetch';
 import { useReviewPermissions } from './useReviewPermissions';
 import { useReviewStatusChange } from './useReviewStatusChange';
@@ -452,16 +454,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch(
-          `/api/projects/${encodeURIComponent(project.id)}/review-requirements/${encodeURIComponent(reqId)}/content${isInternalPreview ? '?source=live' : ''}`,
-          { credentials: 'include' }
-        );
-        if (cancelled) return;
-        if (!res.ok) throw new Error(`PRD 读取失败（HTTP ${res.status}）`);
-        const data = (await res.json()) as {
-          previewMarkdown?: string | null;
-          previewSource?: 'milestone' | 'draft' | 'empty' | 'snapshot';
-        };
+        const data = await fetchReviewRequirementContent(project.id, reqId, { live: isInternalPreview });
         if (cancelled) return;
         setReviewData(prev => {
           if (!prev) return prev;
@@ -636,9 +629,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     let markdown=req.previewMarkdown;
     if(markdown===null) {
       try {
-        const response=await fetch(`/api/projects/${encodeURIComponent(project.id)}/review-requirements/${encodeURIComponent(req.id)}/content${isInternalPreview ? '?source=live' : ''}`,{credentials:'include'});
-        if(!response.ok) throw new Error('无法读取 PRD，请重试');
-        markdown=(await response.json()).previewMarkdown ?? '';
+        markdown=(await fetchReviewRequirementContent(project.id, req.id, { live: isInternalPreview })).previewMarkdown ?? '';
       } catch(error) { showToast(error instanceof Error ? error.message : '下载失败','err'); return; }
     }
     if(!markdown){showToast('暂无可下载的 PRD 正文');return;}
@@ -669,10 +660,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
         authType === 'workbench'
           ? '/api/auth/logout'
           : `/api/projects/${encodeURIComponent(project.id)}/review-logout`;
-      await fetch(logoutUrl, {
-        method: 'POST',
-        credentials: 'include',
-      });
+      await requestJson(logoutUrl, { method: 'POST' });
     } catch {
       // ignore
     } finally {

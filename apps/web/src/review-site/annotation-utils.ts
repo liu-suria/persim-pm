@@ -1,4 +1,3 @@
-import { requestJson } from '../lib/api/client';
 import type {
   ReviewAnnotation,
   ReviewAnnotationComment,
@@ -84,14 +83,6 @@ export function normalizeReviewAnnotation(raw: Record<string, unknown>): ReviewA
     createdAt: String(raw.createdAt ?? raw.created_at ?? ''),
     updatedAt: (raw.updatedAt ?? raw.updated_at ?? null) as string | null,
   };
-}
-
-export async function postReviewReply(projectId: string, annotationId: string, content: string, authorName: string, authorRole: string) {
-  const result = await requestJson<{ annotation: Record<string, unknown> }>(
-    `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(annotationId)}/comments`,
-    { method: 'POST', body: JSON.stringify({ content, authorName, authorRole }) },
-  );
-  return normalizeReviewAnnotation(result.annotation);
 }
 
 export function matchesSelection(ann: ReviewAnnotation, selection: SelectionTarget | null): boolean {

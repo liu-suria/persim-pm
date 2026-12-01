@@ -5,13 +5,12 @@ import { AnnotationCommentThread } from './AnnotationCommentThread';
 import { AnnotationComposerForm } from './AnnotationComposerForm';
 import {
   visibleReviewAnnotations, ANNOTATION_CATEGORIES,
-  matchesSelection, postReviewReply, prototypePinScope,
-  normalizeReviewAnnotation,
+  matchesSelection, prototypePinScope,
   type AnnotationCategory,
 } from './annotation-utils';
+import { createReviewAnnotation, deleteReviewAnnotation, postReviewReply, updateReviewAnnotation } from './review-api';
 import { formatMonthDayTime } from '../lib/format';
 
-export { normalizeReviewAnnotation } from './annotation-utils';
 import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowUpRight,
@@ -293,7 +292,7 @@ export function AnnotationDrawer({
             : '';
 
       const payload = {
-        targetType: isPageTarget ? 'page' : isReq ? 'requirement' : 'project',
+        targetType: isPageTarget ? 'page' as const : isReq ? 'requirement' as const : 'project' as const,
         targetId: targetPageId ?? (selection ? selection.id : null),
         pageId: targetPageId,
         anchorText: pinAnchor,
@@ -305,24 +304,8 @@ export function AnnotationDrawer({
         category,
       };
 
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/annotations`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        }
-      );
-
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || `提交失败 (${res.status})`);
-      }
-
-      const data = (await res.json()) as { annotation?: Record<string, unknown> };
-      if (data.annotation) {
-        const created = normalizeReviewAnnotation(data.annotation);
+      const created = await createReviewAnnotation(projectId, payload);
+      if (created) {
         if (pendingPin && (created.xPct === null || created.xPct === 0)) {
           created.xPct = pendingPin.xPct;
           created.yPct = pendingPin.yPct;
@@ -351,22 +334,8 @@ export function AnnotationDrawer({
     const nextStatus = ann.status === 'resolved' ? 'open' : 'resolved';
     setBusyId(ann.id);
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(ann.id)}`,
-        {
-          method: 'PATCH',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: nextStatus }),
-        }
-      );
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || `更新状态失败 (${res.status})`);
-      }
-      const data = (await res.json()) as { annotation?: Record<string, unknown> };
-      if (data.annotation) {
-        const updated = normalizeReviewAnnotation(data.annotation);
+      const updated = await updateReviewAnnotation(projectId, ann.id, { status: nextStatus });
+      if (updated) {
         setAnnotations(prev => prev.map(item => (item.id === ann.id ? updated : item)));
       }
       onNotify?.(nextStatus === 'resolved' ? '已标记为完成' : '已重新打开');
@@ -382,22 +351,8 @@ export function AnnotationDrawer({
     if (!trimmed || busyId) return;
     setBusyId(ann.id);
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(ann.id)}`,
-        {
-          method: 'PATCH',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: trimmed }),
-        }
-      );
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || `修改失败 (${res.status})`);
-      }
-      const data = (await res.json()) as { annotation?: Record<string, unknown> };
-      if (data.annotation) {
-        const updated = normalizeReviewAnnotation(data.annotation);
+      const updated = await updateReviewAnnotation(projectId, ann.id, { content: trimmed });
+      if (updated) {
         setAnnotations(prev => prev.map(item => (item.id === ann.id ? updated : item)));
       }
       setEditingId(null);
@@ -414,17 +369,7 @@ export function AnnotationDrawer({
     if (isGuest || busyId) return;
     setBusyId(ann.id);
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(ann.id)}`,
-        {
-          method: 'DELETE',
-          credentials: 'include',
-        }
-      );
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || `删除失败 (${res.status})`);
-      }
+      await deleteReviewAnnotation(projectId, ann.id);
       setAnnotations(prev => prev.filter(item => item.id !== ann.id));
       setConfirmDeleteId(null);
       onNotify?.('评论已删除');

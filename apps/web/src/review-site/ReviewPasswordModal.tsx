@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { KeyRound, Loader2, X } from 'lucide-react';
+import { requestJson } from '../lib/api/client';
 
 interface ReviewPasswordModalProps {
   open: boolean;
@@ -41,16 +42,10 @@ export function ReviewPasswordModal({
     }
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/review-password`, {
+      await requestJson(`/api/projects/${encodeURIComponent(projectId)}/review-password`, {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword, newPassword }),
       });
-      if (!res.ok) {
-        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(errBody?.error || `修改密码失败 (${res.status})`);
-      }
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');

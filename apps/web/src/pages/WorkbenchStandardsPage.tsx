@@ -20,6 +20,7 @@ import { PageContainer, PageHeader } from '../components/ui/PageLayout';
 import { Button } from '../components/ui/Button';
 import { SegmentedToggle } from '../components/ui/SegmentedToggle';
 import { MarkdownRenderer } from '../review-site/MarkdownRenderer';
+import { requestJson } from '../lib/api/client';
 
 type EditorMode = 'edit' | 'split' | 'preview';
 
@@ -81,19 +82,17 @@ export async function writeWorkbenchStandard(
 ) {
   const reset = changes === 'reset';
   const path = `/api/workbench/standards/${encodeURIComponent(current.dimension)}`;
-  const res = await fetch(reset ? path + '/reset' : path, {
-    method: reset ? 'POST' : 'PUT',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...(reset ? {} : changes), expectedUpdatedAt: current.updatedAt }),
-  });
-  if (res.status === 428) throw new ApiError('缺少规范更新时间，请刷新页面后再保存。', res.status);
-  if (res.status === 409) throw new ApiError('该规范已被他人修改，请刷新后重试。', res.status);
-  if (!res.ok) {
-    const err = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new ApiError(err.error || `${reset ? '重置' : '保存'}失败 (${res.status})`, res.status);
+  try {
+    const data = await requestJson<{ standard: WorkbenchStandardItem }>(reset ? path + '/reset' : path, {
+      method: reset ? 'POST' : 'PUT',
+      body: JSON.stringify({ ...(reset ? {} : changes), expectedUpdatedAt: current.updatedAt }),
+    });
+    return data.standard;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 428) throw new ApiError('缺少规范更新时间，请刷新页面后再保存。', err.status);
+    if (err instanceof ApiError && err.status === 409) throw new ApiError('该规范已被他人修改，请刷新后重试。', err.status);
+    throw err;
   }
-  return ((await res.json()) as { standard: WorkbenchStandardItem }).standard;
 }
 
 export function WorkbenchStandardsPage({
@@ -116,9 +115,7 @@ export function WorkbenchStandardsPage({
   const loadStandards = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/workbench/standards', { credentials: 'include' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { standards: WorkbenchStandardItem[] };
+      const data = await requestJson<{ standards: WorkbenchStandardItem[] }>('/api/workbench/standards');
       setStandards(data.standards ?? []);
     } catch {
       onNotify('加载工作台通用规范失败', 'error');
