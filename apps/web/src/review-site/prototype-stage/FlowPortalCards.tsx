@@ -18,6 +18,7 @@ export interface StepNavItem {
   id: string;
   code: string;
   title: string;
+  nodeRole: 'new' | 'modified' | 'reused';
   hasBranches: boolean;
   hasJumps: boolean;
 }
@@ -56,12 +57,28 @@ export function FlowUpstreamChips({
 
 export function FlowStepQuickJump({
   steps,
+  showRoleColors = false,
   onJumpToStep,
 }: {
   steps: StepNavItem[];
+  showRoleColors?: boolean;
   onJumpToStep: (nodeId: string) => void;
 }) {
   if (steps.length < 4) return null;
+  const roleLabel = (role: StepNavItem['nodeRole']) =>
+    role === 'new' ? '新增' : role === 'modified' ? '改版' : '复用';
+  const stepTone = (role: StepNavItem['nodeRole']) => {
+    if (!showRoleColors) {
+      return 'bg-slate-100/90 text-slate-600 hover:bg-slate-900 hover:text-white';
+    }
+    if (role === 'new') {
+      return 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-600 hover:text-white hover:ring-emerald-600';
+    }
+    if (role === 'modified') {
+      return 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-300 hover:bg-amber-500 hover:text-white hover:ring-amber-500';
+    }
+    return 'bg-slate-100/90 text-slate-500 ring-1 ring-inset ring-slate-200/80 hover:bg-slate-700 hover:text-white hover:ring-slate-700';
+  };
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       <span className="shrink-0 text-[10.5px] font-semibold text-slate-400">步骤</span>
@@ -69,9 +86,9 @@ export function FlowStepQuickJump({
         <button
           key={step.id}
           type="button"
-          title={`${idx + 1}. ${step.title} (${step.code})${step.hasBranches ? ' · 含分支' : ''}${step.hasJumps ? ' · 含流程跳转' : ''}`}
+          title={`${idx + 1}. ${step.title} (${step.code})${showRoleColors ? ` · ${roleLabel(step.nodeRole)}` : ''}${step.hasBranches ? ' · 含分支' : ''}${step.hasJumps ? ' · 含流程跳转' : ''}`}
           onClick={() => onJumpToStep(step.id)}
-          className="relative inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-md bg-slate-100/90 px-1.5 font-mono text-[10.5px] font-bold text-slate-600 transition hover:bg-slate-900 hover:text-white cursor-pointer"
+          className={`relative inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-md px-1.5 font-mono text-[10.5px] font-bold transition cursor-pointer ${stepTone(step.nodeRole)}`}
         >
           {idx + 1}
           {(step.hasBranches || step.hasJumps) && (

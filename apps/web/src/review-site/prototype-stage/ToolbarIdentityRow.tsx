@@ -383,7 +383,11 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
             {flowStepNavItems.length >= 4 && (
               <>
                 <div className="h-3.5 w-[1px] shrink-0 bg-[#dfe5e9]" />
-                <FlowStepQuickJump steps={flowStepNavItems} onJumpToStep={scrollToFlowStep} />
+                <FlowStepQuickJump
+                  steps={flowStepNavItems}
+                  showRoleColors={!isPagesView}
+                  onJumpToStep={scrollToFlowStep}
+                />
               </>
             )}
           </>
@@ -474,7 +478,11 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
               <div className="h-3.5 w-[1px] shrink-0 bg-slate-200" />
             )}
             {flowStepNavItems.length >= 4 && (
-              <FlowStepQuickJump steps={flowStepNavItems} onJumpToStep={scrollToFlowStep} />
+              <FlowStepQuickJump
+                steps={flowStepNavItems}
+                showRoleColors={!isPagesView}
+                onJumpToStep={scrollToFlowStep}
+              />
             )}
           </div>
           {flowFilterControls && <div className="ml-auto shrink-0">{flowFilterControls}</div>}

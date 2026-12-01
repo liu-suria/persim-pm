@@ -145,6 +145,7 @@ export function useFlowStageState(params: {
       id: n.id,
       code: n.page.code,
       title: n.page.title,
+      nodeRole: n.nodeRole,
       hasBranches: partitionPageBranches(n).length > 0,
       hasJumps:
         (jumpsByNodeId.get(n.id)?.length ?? 0) > 0 ||
