@@ -1,8 +1,8 @@
 import { lazy, Suspense } from 'react';
-import { ReviewNotificationsDrawer } from '../ReviewNotificationsDrawer';
 import type { ReviewSiteModel } from './useReviewSiteModel';
 
 // Heavy dialogs & drawers load on first open instead of with the initial review site bundle.
+const ReviewNotificationsDrawer = lazy(() => import('../ReviewNotificationsDrawer').then(m => ({ default: m.ReviewNotificationsDrawer })));
 const ContractsModal = lazy(() => import('../ContractsModal').then(m => ({ default: m.ContractsModal })));
 const ReviewLogsModal = lazy(() => import('../ReviewLogsModal').then(m => ({ default: m.ReviewLogsModal })));
 const DevCollabDrawer = lazy(() => import('../DevCollabDrawer').then(m => ({ default: m.DevCollabDrawer })));
@@ -205,16 +205,20 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             </Suspense>
           )}
 
-          <ReviewNotificationsDrawer
-            open={notificationsOpen}
-            onClose={() => setNotificationsOpen(false)}
-            projectId={project.id}
-            brandColor={brandColor}
-            onUnreadCountChange={setUnreadNotificationsCount}
-            onNavigate={handleSelectTarget}
-            onOpenAnnotations={() => setAnnotationsOpen(true)}
-            onNotify={showToast}
-          />
+          {((Boolean(member) && member?.id !== 'local') || notificationsOpen) && (
+            <Suspense fallback={null}>
+              <ReviewNotificationsDrawer
+                open={notificationsOpen}
+                onClose={() => setNotificationsOpen(false)}
+                projectId={project.id}
+                brandColor={brandColor}
+                onUnreadCountChange={setUnreadNotificationsCount}
+                onNavigate={handleSelectTarget}
+                onOpenAnnotations={() => setAnnotationsOpen(true)}
+                onNotify={showToast}
+              />
+            </Suspense>
+          )}
 
           {(agentGuideOpen) && (
             <Suspense fallback={null}>

@@ -104,8 +104,10 @@ export function ReviewNotificationsDrawer({
 
   // Every load and every local "mark read" bumps this; a response only lands if nothing happened since.
   const fetchSeqRef = useRef(0);
+  const authStoppedRef = useRef(false);
   const fetchNotifications = useCallback(async (opts: { silent?: boolean } = {}) => {
     if (!projectId) return;
+    if (opts.silent && authStoppedRef.current) return;
     const seq = ++fetchSeqRef.current;
     if (!opts.silent) {
       setLoading(true);
@@ -116,10 +118,14 @@ export function ReviewNotificationsDrawer({
         `/api/projects/${encodeURIComponent(projectId)}/review-notifications?limit=60`,
         { credentials: 'include' }
       );
+      if (res.status === 401 || res.status === 403) {
+        authStoppedRef.current = true;
+      }
       if (!res.ok) {
         const errData = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(errData.error || `加载消息通知失败 (${res.status})`);
       }
+      authStoppedRef.current = false;
       const data = (await res.json()) as {
         items?: ReviewNotificationItem[];
         unreadCount?: number;
