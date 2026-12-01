@@ -3,7 +3,7 @@ import { prefetchPageRender } from './app/pageRenderPrefetch';
 import { reviewRenderHref } from '../lib/review-links';
 import { smoothScroll } from '../motion';
 import { Collapse } from '../components/ui/motion';
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ChevronRight, ChevronsDownUp, FileCode2, Folder, FolderOpen, GitBranch, Layers, Monitor, Search, Smartphone, X } from 'lucide-react';
 import { compareRequirementListOrder } from '@persim/shared';
 import { ReviewStatusBadge } from './badges';
@@ -197,7 +197,8 @@ export function ReviewSidebar({
     return map;
   }, [versions]);
 
-  const q = filters.search.trim().toLowerCase();
+  const deferredSearch = useDeferredValue(filters.search);
+  const q = deferredSearch.trim().toLowerCase();
 
   const matchesReqSearch = (r: ReviewRequirement, reqPages: ReviewPage[]): boolean => {
     if (!q) return true;
@@ -327,11 +328,25 @@ export function ReviewSidebar({
       options?.activeOverride ?? (selection.type === 'page' && selection.id === pg.id);
     const versionCount = options?.versionCount ?? 1;
     const menuPathTag = options?.menuPathTag?.trim();
+    const handleHoverPrefetch = () => {
+      if (!projectId) return;
+      const ep = endpointById.get(pg.endpointId ?? '');
+      const isDesktopEp = ep ? ep.kind === 'web' || ep.kind === 'desktop' || ep.kind === 'admin' : false;
+      const rev = `r2-${pg.confirmedVersion ?? 0}-${pg.updatedAt ?? ''}`;
+      prefetchPageRender(
+        reviewRenderHref(projectId, pg.id, {
+          entryFile: pg.entryFile,
+          mobileViewport: !isDesktopEp,
+          rev: rev !== 'r2-0-' ? rev : undefined,
+        })
+      );
+    };
     return (
       <div key={pg.id} className="flex items-center">
       <button
         type="button"
         data-review-active={active ? 'true' : undefined}
+        onMouseEnter={handleHoverPrefetch}
         onClick={() => handleSelect({ type: 'page', id: pg.id })}
         onContextMenu={e => openStatus(e, 'page', pg)}
         style={options?.indentPx ? { paddingLeft: `${options.indentPx}px` } : undefined}
@@ -494,7 +509,7 @@ export function ReviewSidebar({
                     onMouseEnter={() => {
                       if (!projectId || !firstPageId) return;
                       const firstNode = fl.nodes[0];
-                      const pg = pages.find(p => p.id === firstPageId);
+                      const pg = pageById.get(firstPageId);
                       const rev = pg ? `r2-${pg.confirmedVersion ?? 0}-${pg.updatedAt ?? ''}` : undefined;
                       prefetchPageRender(
                         reviewRenderHref(projectId, firstPageId, {
