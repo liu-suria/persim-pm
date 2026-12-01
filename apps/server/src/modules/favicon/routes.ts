@@ -1,6 +1,6 @@
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
-import { activeGuestSession, activeMemberSession } from '../auth/review-credentials.js';
+import { activeGuestSession, activeMemberSession } from '../review/review-credentials.js';
 import { GUEST_COOKIE_NAME } from '../review/guest-session.js';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';

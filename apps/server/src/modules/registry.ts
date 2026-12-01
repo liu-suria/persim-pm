@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { retireAuthOffCredentials } from './project-config/dev-token-routes.js';
 import { registerAccountRoutes, registerSessionLifecycle } from './auth/routes.js';
+import { registerReviewSessionLifecycle } from './review/session-lifecycle.js';
+import { registerReviewMemberSessionRoutes } from './review/member-session-routes.js';
 import { registerRequestAuthorization } from './isolation/request-authorization.js';
 import { registerSessionManagementRoutes } from './auth/sessions-routes.js';
 import { registerWorkbenchUserRoutes } from './auth/users-routes.js';
@@ -75,6 +77,7 @@ export async function registerCoreDomainModules(
 
   // 1. Platform Domain (Auth, System Ops, Governance, Webhooks, Jobs)
   registerSessionLifecycle(app);
+  registerReviewSessionLifecycle(app);
   if (requireAuth) registerRequestAuthorization(app);
   await registerAccountRoutes(app, { requireAuth });
   if (requireAuth) retireAuthOffCredentials(app.db);
@@ -96,6 +99,7 @@ export async function registerCoreDomainModules(
   await registerPortableProjectRoutes(app);
   await registerDomainProvisioningRoutes(app, { provisionDeps: domainProvisioningDeps });
   await registerProjectConfigRoutes(app);
+  registerReviewMemberSessionRoutes(app);
   await registerEndpointConsistencyRoutes(app);
   registerResearchDecisionRoutes(app);
   registerCriterionRoutes(app);

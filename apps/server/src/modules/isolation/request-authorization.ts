@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { extractBearerToken } from '../dev-collab/dev-auth.js';
 import { resolveDevToken } from '../dev-collab/token-access.js';
-import { checkDevCredentialProject, activeReviewProject, activeGuestSession, activeMemberSession } from '../auth/review-credentials.js';
+import { checkDevCredentialProject, activeReviewProject, activeGuestSession, activeMemberSession } from '../review/review-credentials.js';
 import { SESSION_COOKIE_NAME, resolveSessionUser } from '../auth/workbench-session.js';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import { GUEST_COOKIE_NAME } from '../review/guest-session.js';

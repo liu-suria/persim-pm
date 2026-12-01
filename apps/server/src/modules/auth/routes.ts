@@ -2,7 +2,6 @@ import { SESSION_COOKIE_NAME, resolveSessionUser, isSecureRequest, mapPublicUser
 import { runTransaction } from '../../db/connection.js';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { sha256 } from '../../utils/ids.js';
-import { activeGuestSession, activeMemberSession, initReviewCredentials, revokeReviewCookie } from './review-credentials.js';
 import type { TwoFactorSetupResponse, TwoFactorStatusResponse } from '@persim/shared';
 import type { AuthMeApiResponse, AuthUserResponse, OkResponse } from '@persim/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -20,25 +19,10 @@ import {
   verifyTotp
 } from '../../utils/totp.js';
 import { createCredentialThrottle } from '../../utils/login-guard.js';
-import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
-import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/guest-session.js';
 import { envSetting } from '../../config/env.js';
-import { resolveAnyProject } from '../../utils/primitives.js';
 
 export function registerSessionLifecycle(app: FastifyInstance): void {
-  initReviewCredentials(app.db);
   app.db.exec('CREATE TABLE IF NOT EXISTS used_setup_tokens (digest TEXT PRIMARY KEY)');
-  app.addHook('onRequest', async request => {
-    const cookies = request.cookies;
-    if (cookies[MEMBER_COOKIE_NAME] && !activeMemberSession(app.db, cookies[MEMBER_COOKIE_NAME])) delete cookies[MEMBER_COOKIE_NAME];
-    if (cookies[GUEST_COOKIE_NAME] && !activeGuestSession(app.db, cookies[GUEST_COOKIE_NAME])) delete cookies[GUEST_COOKIE_NAME];
-  });
-  app.addHook('preSerialization', async (request, _reply, payload) => {
-    if (request.routeOptions.url !== '/api/projects/:id/effective-standards' ||
-      (!request.reviewSiteProjectId && !request.cookies[MEMBER_COOKIE_NAME])) return payload;
-    const data = payload as { standards?: Array<{ dimension: string }> } | null;
-    return Array.isArray(data?.standards) ? { ...data, standards: data.standards.filter(s => s.dimension !== 'workflow_ai') } : payload;
-  });
   try {
     purgeExpiredSessions(app.db);
   } catch {
@@ -364,19 +348,5 @@ export async function registerAccountRoutes(
     attempt.success();
     logAudit(app.db, { actor: me.user.username, action: 'auth.2fa_disabled', entityType: 'user', entityId: me.user.id });
     return { ok: true, enabled: false };
-  });
-
-  app.post<{ Params: { id: string } }>('/api/projects/:id/review-logout', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
-    if (project) {
-      for (const [name, verify] of [[MEMBER_COOKIE_NAME, verifyMemberCookie], [GUEST_COOKIE_NAME, verifyGuestCookie]] as const) {
-        const raw = request.cookies[name];
-        const session = verify(raw, String(project.id));
-        if (raw && session) revokeReviewCookie(app.db, raw, session.exp);
-      }
-    }
-    reply.clearCookie(MEMBER_COOKIE_NAME, { path: '/' });
-    reply.clearCookie(GUEST_COOKIE_NAME, { path: '/' });
-    return { ok: true };
   });
 }

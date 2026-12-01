@@ -13,7 +13,7 @@ import { resolveDeviceCredential } from './device-pairing.js';
 import { withAuditCredential } from '../../utils/crypto.js';
 import { nowIso, sha256 } from '../../utils/ids.js';
 import { workbenchVersion } from '../../version.js';
-import { activeReviewProject } from '../auth/review-credentials.js';
+import { activeReviewProject } from '../review/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { withPageFileTransaction, type StagePageFiles } from '../drafts/page-files.js';

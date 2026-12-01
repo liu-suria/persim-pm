@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { posix } from 'node:path';
-import { activeMemberSession } from '../auth/review-credentials.js';
+import { activeMemberSession } from './review-credentials.js';
 import { requestHost, requestProto } from '../../utils/request-origin.js';
 import type { FastifyRequest } from 'fastify';
 import { GUEST_COOKIE_NAME, verifyGuestCookie, type GuestSessionPayload } from './guest-session.js';

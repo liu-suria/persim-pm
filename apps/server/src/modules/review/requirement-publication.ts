@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import type { RequirementOutcomeResponse } from '@persim/shared';
-import { activeReviewProject } from '../auth/review-credentials.js';
+import { activeReviewProject } from './review-credentials.js';
 import { MEMBER_SCOPE_TYPES, memberRoleEnabled, normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds } from '../project-config/permissions.js';
 import { resolveReviewActor } from './auth.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';

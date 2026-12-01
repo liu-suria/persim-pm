@@ -1,4 +1,4 @@
-import { activeReviewProject, cookieRevoked, memberSessionCurrent } from '../auth/review-credentials.js';
+import { activeReviewProject, cookieRevoked, memberSessionCurrent } from '../review/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { requestOrigin } from '../../utils/request-origin.js';

@@ -244,7 +244,7 @@ it('A35 ops issues and redeems only for enabled administrators', async t => {
   assert.equal((await call('GET', ticket.json().enterUrl, '')).statusCode, 401);
 });
 it('A11 legacy cookies survive idempotent upgrades until credentials rotate', async () => {
-  const { initReviewCredentials } = await import('../src/modules/auth/review-credentials.js');
+  const { initReviewCredentials } = await import('../src/modules/review/review-credentials.js');
   const { signToken } = await import('../src/utils/crypto.js');
   await member('fullstack');
   const old = 'suria_v2_member=' + signToken({ memberId: 'm', projectId: 'a', role: 'fullstack', username: 'alice', scopeType: 'project', scopeIds: [], exp: Date.now() + 60000 });
