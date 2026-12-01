@@ -330,6 +330,38 @@ function protect(reply: FastifyReply, assetRoot = '', html = '', nested = false,
 }
 
 const MAX_INLINED_CSS_BYTES = 180 * 1024;
+const MAX_INLINED_JS_PER_FILE = 25 * 1024;
+const MAX_INLINED_JS_TOTAL = 80 * 1024;
+
+function inlineSmallSharedScripts(html: string, assetsDir: string | undefined, bootstrap: PrototypeBootstrap): string {
+  if (!assetsDir || bootstrap.snapshotId || !bootstrap.sharedAssetRoot) return html;
+  const prefix = bootstrap.sharedAssetRoot + 'shared/';
+  const projectRoot = resolve(assetsDir, bootstrap.projectSlug.replace(/[^a-zA-Z0-9_-]/g, ''));
+  let totalBytes = 0;
+
+  return html.replace(/<script\b([^>]*)>\s*<\/script>/gi, (full, attrs: string) => {
+    if (/\b(?:async|defer|nomodule)\b/i.test(attrs)) return full;
+    const typeMatch = /\btype\s*=\s*["']([^"']+)["']/i.exec(attrs);
+    if (typeMatch && !/^(?:text|application)\/javascript$/i.test(typeMatch[1].trim())) return full;
+    const srcMatch = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attrs);
+    if (!srcMatch) return full;
+    const src = srcMatch[1];
+    if (!src.startsWith(prefix)) return full;
+    const rel = src.slice(prefix.length).split(/[?#]/)[0]?.replace(/^\/+/, '') ?? '';
+    if (!rel || !isReviewAssetPath(rel) || isPageFolderPath(rel) || !rel.toLowerCase().endsWith('.js')) return full;
+    const loaded = readLocalCached(projectRoot, rel);
+    if (!loaded || loaded.bytes.length > MAX_INLINED_JS_PER_FILE || totalBytes + loaded.bytes.length > MAX_INLINED_JS_TOTAL) {
+      return full;
+    }
+    const rawJs = loaded.bytes.toString('utf8');
+    // Scripts using document.currentScript.src to resolve sibling URLs must stay external.
+    if (rawJs.includes('currentScript')) return full;
+    totalBytes += loaded.bytes.length;
+    const js = rewritePrototypeAssetUrls(rawJs, bootstrap).replace(/<\/script/gi, '<\\/script');
+    const safeSrc = src.replace(/"/g, '&quot;');
+    return `<script data-inlined-src="${safeSrc}">${js}</script>`;
+  });
+}
 
 function inlineSharedStylesheets(html: string, assetsDir: string | undefined, bootstrap: PrototypeBootstrap): string {
   if (!assetsDir || bootstrap.snapshotId || !bootstrap.sharedAssetRoot) return html;
@@ -378,9 +410,14 @@ function inlineSharedStylesheets(html: string, assetsDir: string | undefined, bo
 
 export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: PrototypeBootstrap) {
   protect(reply, bootstrap.assetRoot, html, false, bootstrap.sharedAssetRoot);
-  const isolated = inlineSharedStylesheets(
-    isolatePrototypeDocument(html, bootstrap),
-    registries.get(reply.server)?.assets,
+  const assetsDir = registries.get(reply.server)?.assets;
+  const isolated = inlineSmallSharedScripts(
+    inlineSharedStylesheets(
+      isolatePrototypeDocument(html, bootstrap),
+      assetsDir,
+      bootstrap
+    ),
+    assetsDir,
     bootstrap
   );
   const etag = '"' + createHash('sha256').update(isolated).digest('hex').slice(0, 24) + '"';
