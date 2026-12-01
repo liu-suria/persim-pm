@@ -17,7 +17,8 @@ function inferSemanticSuffix(entry: SubViewEntryLike, index: number): string {
   if (/^(create|new|add)$/.test(fileBase) || /新建|新增|添加|创建/.test(title)) return 'CREATE';
   if (/^edit$/.test(fileBase) || /编辑|修改/.test(title)) return 'EDIT';
   if (/^(detail|view)$/.test(fileBase) || /详情|查看/.test(title)) return 'DETAIL';
-  if (/^(dialog|dialogs|modal|modals|popup)$/.test(fileBase) || /弹窗/.test(title)) return 'DIALOG';
+  if (/^(config|setting|settings)$/.test(fileBase) || /配置|设置/.test(title)) return 'CONFIG';
+  if (/^(dialog|dialogs|modal|modals|popup)$/.test(fileBase) || /弹窗/.test(title)) return 'DIALOGS';
   if (/^empty$/.test(fileBase) || /空态|无数据|无订单|暂无/.test(title)) return 'EMPTY';
   if (/^(error|fail|failed)$/.test(fileBase) || /异常|失败|报错/.test(title)) return 'ERROR';
   if (/^loading$/.test(fileBase) || /加载/.test(title)) return 'LOADING';
@@ -65,17 +66,25 @@ export function resolveEntrySubCode(
 
     // Already prefixed with `{pageCode}-...`
     if (upperRaw.startsWith(`${upperBase}-`)) {
-      const rest = rawCode.slice(base.length + 1).trim();
-      if (rest) return `${base}-${rest.toUpperCase()}`;
+      const rest = rawCode
+        .slice(base.length + 1)
+        .trim()
+        .replace(/^(?:[A-Za-z]{1,4}-(?:[A-Za-z]{1,3})?\d{1,4}(?:-v\d+)?-)+/i, '')
+        .replace(/^[-_]+|[-_]+$/g, '')
+        .toUpperCase();
+      if (rest) return `${base}-${rest}`;
     }
 
-    // Stored as a short suffix (e.g. `LIST`, `MAIN`, `DETAIL`, `EMPTY`, `S2`)
-    if (upperRaw !== upperBase && /^[A-Za-z0-9_-]{1,24}$/.test(rawCode)) {
-      const normalized = rawCode
-        .replace(/^[-_]+|[-_]+$/g, '')
-        .replace(/^screen[-_]?(\d+)$/i, 'S$1')
-        .toUpperCase();
-      if (normalized) return `${base}-${normalized}`;
+    // Strip any stale/duplicated page-code or legacy module-code prefixes
+    // (e.g. `OP-011-v1-NET-007-LIST` -> `LIST`, `SP-006-v1-OP-SP02-DETAIL` -> `DETAIL`, `M-050-v1-PWD-ERR` -> `PWD-ERR`)
+    const stripped = rawCode
+      .replace(/^(?:[A-Za-z]{1,4}-(?:[A-Za-z]{1,3})?\d{1,4}(?:-v\d+)?-)+/i, '')
+      .replace(/^[-_]+|[-_]+$/g, '')
+      .replace(/^screen[-_]?(\d+)$/i, 'S$1')
+      .toUpperCase();
+
+    if (stripped && stripped !== upperBase && /^[A-Z0-9_-]{1,16}$/.test(stripped)) {
+      return `${base}-${stripped}`;
     }
   }
 
