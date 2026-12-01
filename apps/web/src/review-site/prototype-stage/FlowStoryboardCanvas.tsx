@@ -564,7 +564,7 @@ export function FlowStoryboardCanvas({
                     />,
                     idx === 0,
                     idx < loadedSeqCount,
-                    () => setLoadedSeqCount(prev => Math.max(prev, idx + 2))
+                    () => setLoadedSeqCount(prev => Math.max(prev, idx === 0 ? 4 : idx + 2))
                   )}
 
                   {/* Column-Anchored Branch Directly Underneath */}

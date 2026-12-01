@@ -665,10 +665,28 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     });
   }, [annotations, pageEntries.length, displayCode, currentEntry?.code, currentEntry?.file, currentEntryIdx]);
 
+  const pageRevById = useMemo(() => {
+    const map = new Map<string, string>();
+    const add = (p?: { id: string; confirmedVersion?: number | null; updatedAt?: string | null } | null) => {
+      if (!p) return;
+      const rev = `${p.confirmedVersion ?? 0}-${p.updatedAt ?? ''}`;
+      if (rev !== '0-') map.set(p.id, rev);
+    };
+    add(page);
+    for (const p of allPages) add(p);
+    return map;
+  }, [allPages, page]);
+
   const buildPreviewUrl = useCallback(
     (pageId: string, entryFile?: string | null, mobileViewport = isMobile) =>
-      reviewRenderHref(projectId, pageId, { queryParams, entryFile, mobileViewport, draft: isInternalPreview }),
-    [isInternalPreview, isMobile, projectId, queryParams],
+      reviewRenderHref(projectId, pageId, {
+        queryParams,
+        entryFile,
+        mobileViewport,
+        draft: isInternalPreview,
+        rev: pageRevById.get(pageId),
+      }),
+    [isInternalPreview, isMobile, pageRevById, projectId, queryParams],
   );
   const buildRenderUrl = useCallback(
     (entryFile?: string, mobileViewport = isMobile && innerPhoneShellCount <= 1) => {
@@ -684,7 +702,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   );
 
   useInnerPhoneShell({
-    isMobile,
+    isMobile: isMobile && !isFlowStoryboardActive,
     isMobileScreenPage,
     page,
     pageEntries,

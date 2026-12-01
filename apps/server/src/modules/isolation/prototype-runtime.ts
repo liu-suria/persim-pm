@@ -35,7 +35,7 @@ export function tokenOnlyApi(path: string): boolean {
 }
 
 const MAX_GRANTS = 4096;
-const GRANT_LIFETIME = 2 * 60 * 60 * 1000;
+const GRANT_LIFETIME = 12 * 60 * 60 * 1000;
 const ACTIVE_DOCUMENT = /^(?:text\/html|application\/xhtml\+xml|image\/svg\+xml)/i;
 
 type Subject = { kind: 'member' | 'session' | 'guest' | 'local'; id: string; until: number };
@@ -74,8 +74,8 @@ const RESOURCE_MIME: Record<string, string> = {
   '.mp4': 'video/mp4'
 };
 
-const MAX_LOCAL_CACHE_ENTRIES = 256;
-const MAX_LOCAL_CACHE_BYTES = 24 * 1024 * 1024;
+const MAX_LOCAL_CACHE_ENTRIES = 1024;
+const MAX_LOCAL_CACHE_BYTES = 64 * 1024 * 1024;
 const localFileCache = new Map<string, { mtimeMs: number; size: number; bytes: Buffer; hash: string }>();
 let localFileCacheBytes = 0;
 
@@ -333,9 +333,16 @@ export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: 
   protect(reply, bootstrap.assetRoot, html, false, bootstrap.sharedAssetRoot);
   const isolated = isolatePrototypeDocument(html, bootstrap);
   const etag = '"' + createHash('sha256').update(isolated).digest('hex').slice(0, 24) + '"';
+  const query = (reply.request.query ?? {}) as { rev?: string };
+  const isVersioned = Boolean(bootstrap.snapshotId || (typeof query.rev === 'string' && query.rev.trim()));
+  const cacheControl = bootstrap.snapshotId
+    ? 'private, max-age=86400, immutable'
+    : isVersioned
+      ? 'private, max-age=3600, stale-while-revalidate=86400'
+      : 'private, max-age=60, must-revalidate';
   reply
     .header('ETag', etag)
-    .header('Cache-Control', 'private, max-age=30, must-revalidate')
+    .header('Cache-Control', cacheControl)
     .header('Vary', 'Cookie');
   if (reply.request.headers['if-none-match'] === etag) {
     return reply.code(304).send();
@@ -454,9 +461,19 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
       const hash = loaded.hash ?? createHash('sha256').update(bytes).digest('hex');
       let cacheControl = projectAssetCacheControl(bundlePath, hash);
       if (!cacheControl) return reply.code(404).send({error:'资源内容与地址不符'});
-      // Content-hashed page-local bundles & project shared assets can safely use short private caching inside the grant URL.
-      if (cacheControl === 'private, no-cache' && (g.sharedOnly || /^review-shared-[a-f0-9]{64}\.(?:js|css)$/i.test(path.split('/').pop() ?? ''))) {
-        cacheControl = 'private, max-age=300';
+      // Snapshot assets are immutable; live images, fonts, shared assets & page bundles use long private caching inside the grant URL.
+      if (snap) {
+        cacheControl = 'private, max-age=86400, immutable';
+      } else if (cacheControl === 'private, no-cache') {
+        const fileName = path.split('/').pop() ?? '';
+        const isStaticMedia = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|mp4)$/i.test(fileName);
+        if (g.sharedOnly || isStaticMedia || /^review-shared-[a-f0-9]{64}\.(?:js|css)$/i.test(fileName)) {
+          cacheControl = 'private, max-age=3600, stale-while-revalidate=86400';
+        } else if (/\.(?:css|js|mjs|json)$/i.test(fileName)) {
+          cacheControl = g.draft
+            ? 'private, max-age=300, stale-while-revalidate=3600'
+            : 'private, max-age=3600, stale-while-revalidate=86400';
+        }
       }
       reply
         .type(mime)
