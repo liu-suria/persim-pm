@@ -8,9 +8,9 @@ import { renderBriefLayout, type BriefLayout, type BriefSection } from './brief-
 import { readProjectRules, coveredByGuard } from '../knowledge/task-rules.js';
 import { listProjectSpecs } from '../../db/project-specs.js';
 import { workbenchStandardsForAgents } from '../workbench-standards/standards.js';
-import { untrustedMaterial, untrustedPolicy } from './untrusted.js';
+import { untrustedMaterial, untrustedPolicy } from '../../utils/untrusted-material.js';
 /** Work-order brief assembly: picks the prompt roles, knowledge rules and project specs an AI agent gets for a work order. */
-import { specInScope, pageInScope, type AgentContentScope } from '../dev-collab/content-scope.js';
+import { specInScope, pageInScope, type AgentContentScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ModelPersonaDialect, RiskFlagKey } from '@persim/shared';
 import { buildWorkOrderExecutionHeader, loadAskFirstPolicy } from '../ai-governance/model-dialects.js';

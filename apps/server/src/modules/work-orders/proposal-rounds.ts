@@ -10,9 +10,9 @@ import type {
 import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { agentSources } from '../intake/service.js';
-import { workOrderRequirementIds } from '../dev-collab/content-scope.js';
+import { workOrderRequirementIds } from '../auth/content-scope.js';
 import { workOrderReferenceText } from '../prompts/work-order-references.js';
-import { untrustedMaterial } from '../prompts/untrusted.js';
+import { untrustedMaterial } from '../../utils/untrusted-material.js';
 import { activeOrder, decisionsForOrder, textValue } from './owner-decisions.js';
 import { assertOrderAccess, readOrder, type OrderAccess } from './order-access.js';
 import { CommandError, ensureWorkOrderPipeline, type WorkOrderRow } from './work-order-pipeline.js';

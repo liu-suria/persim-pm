@@ -1,6 +1,6 @@
 import { Script, createContext } from 'node:vm';
 import { copyRevision, extractCopyTexts } from './page-copy.js';
-import { untrustedMaterial, untrustedPolicy } from '../prompts/untrusted.js';
+import { untrustedMaterial, untrustedPolicy } from '../../utils/untrusted-material.js';
 import { resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CustomLintGuardItem, DraftLintIssue } from '@persim/shared';

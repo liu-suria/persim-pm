@@ -1,4 +1,4 @@
-import { pageInScope } from '../../dev-collab/content-scope.js';
+import { pageInScope } from '../../auth/content-scope.js';
 import { createRequirement, updateRequirement, saveRequirementToolOutput, RequirementCommandError, type RequirementPatchTarget, type ProductCommandOptions } from '../../requirements/requirement-commands.js';
 import { createPage, updatePage, savePageToolOutput, type PagePatchTarget } from '../../requirements/page-commands.js';
 import { logAudit } from '../../../utils/crypto.js';

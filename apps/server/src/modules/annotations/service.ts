@@ -1,7 +1,7 @@
 import { issuePriority } from '../dev-collab/issue-priority.js';
 import { mapOrderForReader, formatAnnotationsChecklist, type AnnotationAnchorRow, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import { runTransaction } from '../../db/connection.js';
-import type { AgentContentScope } from '../dev-collab/content-scope.js';
+import type { AgentContentScope } from '../auth/content-scope.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { AnnotationsToWorkOrderResponse } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';

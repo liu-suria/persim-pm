@@ -1,7 +1,7 @@
 import { findings } from '../materials/library.js';
 import { signedMaterialIds, materialBriefSection } from '../materials/agent.js';
 import { decisionsForOrder, decisionText, signedAnswerIds } from '../work-orders/owner-decisions.js';
-import { untrustedMaterial } from './untrusted.js';
+import { untrustedMaterial } from '../../utils/untrusted-material.js';
 import { agentSources } from '../intake/service.js';
 import type { BriefLayout } from './brief-rule-sections.js';
 import { workOrderReferenceText, type ReferencePart } from './work-order-references.js';
@@ -9,7 +9,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import type { DatabaseSync } from 'node:sqlite';
 import { deliveryRuleScene, type TaskRuleScene, type ModelPersonaDialect } from '@persim/shared';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import type { AgentContentScope } from '../dev-collab/content-scope.js';
+import type { AgentContentScope } from '../auth/content-scope.js';
 import { projectGuardHints } from '../knowledge/task-rules.js';
 import { CommandError, describePipelineProgress, ensureWorkOrderPipeline, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import { assembleWorkOrderBrief, resolveWorkbenchOrigin, selectContextKnowledgeRules, type AssembledWorkOrderBrief } from './work-order-brief.js';

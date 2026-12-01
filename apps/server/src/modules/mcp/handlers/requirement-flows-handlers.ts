@@ -10,7 +10,7 @@ import {
   listProjectFlows,
   replaceFlowNodes
 } from '../../flows/service.js';
-import { pageInScope } from '../../dev-collab/content-scope.js';
+import { pageInScope } from '../../auth/content-scope.js';
 import { logAudit } from '../../../utils/crypto.js';
 import { recordWorkOrderOutput, type WorkOrderRow } from '../../work-orders/work-order-pipeline.js';
 import { checkExecutionWrite, activeTargetRequiresAttempt, recordStepWrite } from '../../work-orders/step-executions.js';

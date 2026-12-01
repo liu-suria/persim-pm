@@ -1,4 +1,4 @@
-import { untrustedMaterial, untrustedPolicy } from '../prompts/untrusted.js';
+import { untrustedMaterial, untrustedPolicy } from '../../utils/untrusted-material.js';
 import type { BuiltinLlmConfig } from './model-config.js';
 import { executeCompletion, withModelFallback } from './completion-request.js';
 import { decodeJsonAnswer, decodeTextAnswer } from './completion-response.js';

@@ -7,7 +7,7 @@ import { resolveDevToken } from '../dev-collab/token-access.js';
 import type { WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
 import { isAnnotationWithinActorScope } from '../review/target-scope.js';
-import { pageInScope, workOrderInScope } from '../dev-collab/content-scope.js';
+import { pageInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { resolveAnyProject } from '../../utils/primitives.js';
 

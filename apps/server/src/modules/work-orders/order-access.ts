@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
-import { workOrderInScope, type AgentContentScope } from '../dev-collab/content-scope.js';
+import { workOrderInScope, type AgentContentScope } from '../auth/content-scope.js';
 import { resolveReviewActor } from '../review/auth.js';
 import { CommandError, foreignWorkOrderReferences, WORK_ORDER_SELECT, type WorkOrderRow } from './work-order-pipeline.js';
 

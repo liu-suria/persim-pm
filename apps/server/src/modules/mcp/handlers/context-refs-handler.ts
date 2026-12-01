@@ -1,6 +1,6 @@
 import { previewTaskRules, readProjectRules } from '../../knowledge/task-rules.js';
 import { isTaskRuleScene } from '@persim/shared';
-import { specInScope } from '../../dev-collab/content-scope.js';
+import { specInScope } from '../../auth/content-scope.js';
 import { listProjectSpecs } from '../../../db/project-specs.js';
 import { workbenchStandardsForAgents } from '../../workbench-standards/standards.js';
 import { logAudit } from '../../../utils/crypto.js';

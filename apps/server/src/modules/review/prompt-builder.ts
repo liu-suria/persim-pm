@@ -1,5 +1,5 @@
 import { QA_BOUNDARY_CHECKLIST } from '@persim/shared';
-import { untrustedMaterial, untrustedPolicy } from '../prompts/untrusted.js';
+import { untrustedMaterial, untrustedPolicy } from '../../utils/untrusted-material.js';
 
 export interface ReviewPromptRequirement {
   id: string;

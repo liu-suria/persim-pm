@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { MEETING_ITEM_LABELS, type MaterialFinding } from '@persim/shared';
-import type { AgentContentScope } from '../dev-collab/content-scope.js';
-import { untrustedMaterial } from '../prompts/untrusted.js';
+import type { AgentContentScope } from '../auth/content-scope.js';
+import { untrustedMaterial } from '../../utils/untrusted-material.js';
 import { findings, pinIds } from './library.js';
 
 export function signedMaterialIds(db: DatabaseSync, project: string, order: string) {

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { CollaborationActivity } from '@persim/shared';
 import { projectScopeSql } from '../auth/project-scope.js';
-import { workOrderInScope } from '../dev-collab/content-scope.js';
+import { workOrderInScope } from '../auth/content-scope.js';
 import { decisionsForOrder, pendingDecisionTaskIds } from './owner-decisions.js';
 import { firstDecisionProgress } from './decision-progress.js';
 import { currentStepActivity } from './step-executions.js';

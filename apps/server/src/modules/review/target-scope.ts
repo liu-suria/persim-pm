@@ -1,4 +1,4 @@
-import { workOrderInScope } from '../dev-collab/content-scope.js';
+import { workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import { resolveReviewActor } from './auth.js';

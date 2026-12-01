@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { matchRequirement, type Row } from '../review/snapshot-rows.js';
-import { pageInScope, specInScope } from './content-scope.js';
+import { pageInScope, specInScope } from '../auth/content-scope.js';
 import { canAccessIssue } from '../review/target-scope.js';
 import type { DevIssueRow } from './contract-service.js';
 import type { AuthenticatedDevToken } from './dev-auth.js';

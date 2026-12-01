@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import { createId, nowIso } from '../../utils/ids.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
-import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../dev-collab/content-scope.js';
+import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../auth/content-scope.js';
 import { resolveReviewActor } from '../review/auth.js';
 import {
   CommandError,

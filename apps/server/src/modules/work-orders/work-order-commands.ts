@@ -15,7 +15,7 @@ import type { WorkOrderDeliveryKind, WorkOrderDeliveryReport, AcceptanceReceiptI
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { logAudit } from '../../utils/crypto.js';
 import { notifyWorkOrder } from './assignee-notification.js';
-import { pageInScope } from '../dev-collab/content-scope.js';
+import { pageInScope } from '../auth/content-scope.js';
 import { computeWorkOrderSiblingChecklist, updateWorkOrderSiblingChecks } from '../ai-governance/sibling-impact.js';
 import { assertOrderAccess, readOrder, type OrderAccess } from './order-access.js';
 import { actionBlock } from './status-machine.js';

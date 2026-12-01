@@ -4,7 +4,7 @@ import { runTransaction } from '../../db/connection.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { workOrderRequirementIds } from '../dev-collab/content-scope.js';
+import { workOrderRequirementIds } from '../auth/content-scope.js';
 import { createRequirement } from '../requirements/requirement-commands.js';
 import { assertOrderAccess, orderAccess, readOrder } from '../work-orders/order-access.js';
 import { CommandError, ensureWorkOrderPipeline } from '../work-orders/work-order-pipeline.js';

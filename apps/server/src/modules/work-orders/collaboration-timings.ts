@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { CollaborationTimings } from '@persim/shared';
-import type { AgentContentScope } from '../dev-collab/content-scope.js';
+import type { AgentContentScope } from '../auth/content-scope.js';
 import { decisionsForOrder } from './owner-decisions.js';
 import { firstDecisionProgress } from './decision-progress.js';
 import { effectiveDelegation, executions } from './step-executions.js';

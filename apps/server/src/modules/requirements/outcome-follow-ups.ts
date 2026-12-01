@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { RequirementOutcomeResponse } from '@persim/shared';
-import { workOrderInScope } from '../dev-collab/content-scope.js';
+import { workOrderInScope } from '../auth/content-scope.js';
 import { assertOrderAccess, readOrder, type OrderAccess } from '../work-orders/order-access.js';
 import { CommandError, foreignWorkOrderReferences, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 

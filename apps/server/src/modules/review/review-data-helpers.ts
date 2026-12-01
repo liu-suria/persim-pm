@@ -1,4 +1,4 @@
-import { specInScope } from '../dev-collab/content-scope.js';
+import { specInScope } from '../auth/content-scope.js';
 import { reviewFlowRows, reviewLinkRows, reviewNotificationRows, visibleFlowRules, visibleNotifications, visiblePageLink } from '../page-graph/review-relations.js';
 import { compareRequirementListOrder } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';

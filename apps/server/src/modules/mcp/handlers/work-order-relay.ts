@@ -14,7 +14,7 @@ import {
   type WorkOrderRow
 } from '../../work-orders/work-order-pipeline.js';
 import { projectGuardHints } from '../../knowledge/task-rules.js';
-import { pageInScope, specInScope } from '../../dev-collab/content-scope.js';
+import { pageInScope, specInScope } from '../../auth/content-scope.js';
 import { listProjectSpecs } from '../../../db/project-specs.js';
 import { workbenchStandardsForAgents } from '../../workbench-standards/standards.js';
 import { loadAskFirstPolicy, WORK_ORDER_INSTRUCTIONS } from '../../ai-governance/model-dialects.js';

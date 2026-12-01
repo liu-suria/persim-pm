@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { DecisionProgress } from '@persim/shared';
-import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../dev-collab/content-scope.js';
+import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../auth/content-scope.js';
 import { decisionsForOrder } from './owner-decisions.js';
 import { foreignWorkOrderReferences, type WorkOrderRow } from './work-order-pipeline.js';
 

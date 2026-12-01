@@ -17,9 +17,9 @@ import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { callBuiltinLlmJson } from '../builtin-ai/core.js';
 import { loadActiveLlmConfig, MISSING_LLM_ERROR } from '../builtin-ai/model-config.js';
 import { freezeBrief, liveBriefBasisHash } from '../prompts/brief-versions.js';
-import { untrustedMaterial, untrustedPolicy } from '../prompts/untrusted.js';
+import { untrustedMaterial, untrustedPolicy } from '../../utils/untrusted-material.js';
 import { confirmedScopePipeline } from './confirm-scope.js';
-import { workOrderRequirementIds } from '../dev-collab/content-scope.js';
+import { workOrderRequirementIds } from '../auth/content-scope.js';
 import {
   requireProposalRound,
   proposalRoundForReview,

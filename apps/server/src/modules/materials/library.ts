@@ -11,8 +11,8 @@ import type {
   MaterialSource,
   MaterialVersion
 } from '@persim/shared';
-import type { AgentContentScope } from '../dev-collab/content-scope.js';
-import { workOrderInScope } from '../dev-collab/content-scope.js';
+import type { AgentContentScope } from '../auth/content-scope.js';
+import { workOrderInScope } from '../auth/content-scope.js';
 import { foreignWorkOrderReferences, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { fail, field, materialFragments } from './fragments.js';

@@ -1,4 +1,4 @@
-import { pageInScope } from '../../dev-collab/content-scope.js';
+import { pageInScope } from '../../auth/content-scope.js';
 import { PRODUCT_TOOLS } from '../tools.js';
 import { checkRequirement, projectPage, deleteFlowRules, FlowError, mapFlowRuleRow, SELECT_FLOW_RULES_SQL, writeFlowRule, type FlowRuleRow } from '../../page-graph/flow-rules.js';
 import { syncPageLinksForPage } from '../../page-graph/flow-links.js';

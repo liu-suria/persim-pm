@@ -1,5 +1,5 @@
 import { runTransaction } from '../../db/connection.js';
-import { pageInScope } from './content-scope.js';
+import { pageInScope } from '../auth/content-scope.js';
 import { canAccessIssue } from '../review/target-scope.js';
 import { ensureDevIssueCategory } from '../project-config/dictionaries.js';
 import { applyReviewStatusChange, memberStatusDenial } from '../project-config/status-service.js';

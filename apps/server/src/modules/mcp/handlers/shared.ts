@@ -3,7 +3,7 @@ import { safeParseJson } from '../../../utils/json.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { StagePageFiles } from '../../drafts/page-files.js';
 
-import type { AgentContentScope } from '../../dev-collab/content-scope.js';
+import type { AgentContentScope } from '../../auth/content-scope.js';
 
 export interface ProductMcpActor extends AgentContentScope {
   agentLabel?: string;

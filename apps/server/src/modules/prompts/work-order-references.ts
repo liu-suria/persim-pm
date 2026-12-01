@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { AgentContentScope } from '../dev-collab/content-scope.js';
+import type { AgentContentScope } from '../auth/content-scope.js';
 import type { WorkOrderRow } from '../work-orders/work-order-pipeline.js';
-import { untrustedMaterial } from './untrusted.js';
+import { untrustedMaterial } from '../../utils/untrusted-material.js';
 
 function selectedIds(primary: string | null, json = '[]') {
   let linked: unknown;

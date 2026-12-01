@@ -13,7 +13,7 @@ import {
   type WorkOrderStepInstruction,
 } from '@persim/shared';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import { workOrderRequirementIds, workOrderInScope, type AgentContentScope } from '../dev-collab/content-scope.js';
+import { workOrderRequirementIds, workOrderInScope, type AgentContentScope } from '../auth/content-scope.js';
 import { declaredBrief } from '../prompts/brief-versions.js';
 import {
   CommandError,

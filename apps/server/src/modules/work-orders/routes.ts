@@ -11,7 +11,7 @@ import { freezeBrief } from '../prompts/brief-versions.js';
 import { proposeWorkOrderDelivery, type WorkOrderDeliveryReport } from '@persim/shared';
 import { isTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review/target-scope.js';
-import { workOrderInScope } from '../dev-collab/content-scope.js';
+import { workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
   OkIdResponse,

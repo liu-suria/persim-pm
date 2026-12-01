@@ -1,4 +1,4 @@
-import { releaseLogInScope, workOrderInScope } from '../dev-collab/content-scope.js';
+import { releaseLogInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
 import { snapshotRows } from '../review/snapshot-rows.js';

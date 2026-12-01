@@ -4,7 +4,7 @@ import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { callBuiltinLlmJson } from '../builtin-ai/core.js';
 import { loadActiveLlmConfig } from '../builtin-ai/model-config.js';
-import { untrustedPolicy } from '../prompts/untrusted.js';
+import { untrustedPolicy } from '../../utils/untrusted-material.js';
 import { fail } from './fragments.js';
 import { ANALYSIS_LEASE_MS, requireSource, saveCandidate, type Reader } from './library.js';
 
