@@ -6,7 +6,12 @@
  */
 export function mobileNativeChromeCss(): string {
   return `
-html body .phone>.status,html body .phone>.statusbar{
+html body.page-toolbar-host[data-toolbar-area] .phone>.status,
+html body.page-toolbar-host[data-toolbar-area] .phone>.statusbar,
+html body.page-toolbar-host[data-toolbar-area] .mini-app-shell>.mini-app-statusbar,
+html body .phone>.status,
+html body .phone>.statusbar,
+html body .mini-app-shell>.mini-app-statusbar{
   box-sizing:border-box!important;
   position:relative!important;
   display:flex!important;
@@ -15,24 +20,36 @@ html body .phone>.status,html body .phone>.statusbar{
   height:44px!important;
   min-height:44px!important;
   max-height:44px!important;
-  padding:12px 20px 0!important;
+  padding:10px 20px 6px!important;
   margin:0!important;
   background:#fff!important;
   color:#0f172a!important;
   border:0!important;
+  line-height:1!important;
+  overflow:visible!important;
   flex-shrink:0!important;
   user-select:none!important;
 }
+html body.page-toolbar-host[data-toolbar-area] .phone>.status::before,
+html body.page-toolbar-host[data-toolbar-area] .phone>.status::after,
+html body.page-toolbar-host[data-toolbar-area] .phone>.statusbar::before,
+html body.page-toolbar-host[data-toolbar-area] .phone>.statusbar::after,
+html body.page-toolbar-host[data-toolbar-area] .mini-app-shell>.mini-app-statusbar::before,
+html body.page-toolbar-host[data-toolbar-area] .mini-app-shell>.mini-app-statusbar::after,
 html body .phone>.status::before,html body .phone>.status::after,
-html body .phone>.statusbar::before,html body .phone>.statusbar::after{
+html body .phone>.statusbar::before,html body .phone>.statusbar::after,
+html body .mini-app-shell>.mini-app-statusbar::before,
+html body .mini-app-shell>.mini-app-statusbar::after{
   content:none!important;
   display:none!important;
 }
 .suria-ios-time{
+  display:inline-flex!important;
+  align-items:center!important;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif!important;
   font-size:14px!important;
   font-weight:600!important;
-  line-height:1!important;
+  line-height:18px!important;
   letter-spacing:-0.3px!important;
   color:#0f172a!important;
   font-variant-numeric:tabular-nums!important;
@@ -43,8 +60,8 @@ html body .phone>.statusbar::before,html body .phone>.statusbar::after{
   top:9px!important;
   left:50%!important;
   transform:translateX(-50%)!important;
-  width:94px!important;
-  height:24px!important;
+  width:92px!important;
+  height:22px!important;
   border-radius:999px!important;
   background:#0b0d11!important;
   box-shadow:inset 0 0 0 0.5px rgba(255,255,255,0.08)!important;
@@ -53,8 +70,8 @@ html body .phone>.statusbar::before,html body .phone>.statusbar::after{
 .suria-ios-island::after{
   content:""!important;
   position:absolute!important;
-  top:7px!important;
-  right:14px!important;
+  top:6px!important;
+  right:13px!important;
   width:10px!important;
   height:10px!important;
   border-radius:50%!important;
@@ -68,7 +85,10 @@ html body .phone>.statusbar::before,html body .phone>.statusbar::after{
   color:#0f172a!important;
   flex-shrink:0!important;
 }
-html body .phone>.nav{
+html body.page-toolbar-host[data-toolbar-area] .phone>.nav,
+html body.page-toolbar-host[data-toolbar-area] .mini-app-shell>.mini-app-navbar,
+html body .phone>.nav,
+html body .mini-app-shell>.mini-app-navbar{
   box-sizing:border-box!important;
   display:flex!important;
   align-items:center!important;
@@ -81,7 +101,9 @@ html body .phone>.nav{
   border-bottom:1px solid #eef2f6!important;
   flex-shrink:0!important;
 }
-html body .phone>.nav>strong{
+html body .phone>.nav>strong,
+html body .mini-app-shell>.mini-app-navbar>strong,
+html body .mini-app-shell>.mini-app-navbar .mini-app-title{
   position:absolute!important;
   left:50%!important;
   transform:translateX(-50%)!important;
@@ -103,7 +125,7 @@ html body .phone>.nav>strong{
   padding:0 9px!important;
   border-radius:999px!important;
   border:0.8px solid rgba(15,23,42,0.14)!important;
-  background:rgba(255,255,255,0.86)!important;
+  background:rgba(255,255,255,0.9)!important;
   box-sizing:border-box!important;
   flex-shrink:0!important;
   color:#0f172a!important;
@@ -165,21 +187,21 @@ export function mobileNativeChromeScript(forceMiniProgram: boolean): string {
   return `
 function enhanceMobileChrome(){
   try{
-    var phones=document.querySelectorAll('.phone');
-    if(!phones.length)return;
-    var isMini=${forceMiniProgram ? 'true' : 'false'}||/小程序/.test((document.body&&document.body.dataset&&document.body.dataset.toolbarArea)||'');
-    phones.forEach(function(phone){
-      var st=phone.querySelector(':scope>.status,:scope>.statusbar');
+    var shells=document.querySelectorAll('.phone,.mini-app-shell');
+    if(!shells.length)return;
+    var isMini=${forceMiniProgram ? 'true' : 'false'}||/小程序/.test((document.body&&document.body.dataset&&document.body.dataset.toolbarArea)||'')||Boolean(document.querySelector('.mini-app-shell'));
+    shells.forEach(function(shell){
+      var st=shell.querySelector(':scope>.status,:scope>.statusbar,:scope>.mini-app-statusbar');
       if(st&&st.getAttribute('data-suria-chrome')!=='1'){
         st.setAttribute('data-suria-chrome','1');
         st.innerHTML='<span class="suria-ios-time">9:41</span>'
           +'<span class="suria-ios-island" aria-hidden="true"></span>'
           +'<span class="suria-ios-icons">${signalSvg}${wifiSvg}${batterySvg}</span>';
       }
-      var nav=phone.querySelector(':scope>.nav');
+      var nav=shell.querySelector(':scope>.nav,:scope>.mini-app-navbar');
       if(nav&&isMini&&nav.getAttribute('data-suria-wx')!=='1'){
         nav.setAttribute('data-suria-wx','1');
-        var existingCap=nav.querySelector('.suria-wx-capsule,.wx-capsule,.capsule,[data-lucide="more-horizontal"]');
+        var existingCap=nav.querySelector('.suria-wx-capsule,.mini-app-capsule,.wx-capsule,.capsule,[data-lucide="more-horizontal"]');
         var cap=document.createElement('span');
         cap.className='suria-wx-capsule';
         cap.setAttribute('aria-hidden','true');
@@ -188,7 +210,7 @@ function enhanceMobileChrome(){
           existingCap.replaceWith(cap);
         }else{
           var last=nav.lastElementChild;
-          if(last&&last.tagName!=='STRONG'&&last!==nav.firstElementChild&&/^(I|SVG|SPAN|DIV)$/.test(last.tagName)&&!last.textContent.trim()){
+          if(last&&last.tagName!=='STRONG'&&last!==nav.firstElementChild&&!last.classList.contains('mini-app-title')){
             last.replaceWith(cap);
           }else{
             nav.appendChild(cap);
@@ -206,5 +228,6 @@ function enhanceMobileChrome(){
 }
 enhanceMobileChrome();
 setTimeout(enhanceMobileChrome,120);
+setTimeout(enhanceMobileChrome,400);
 `;
 }
