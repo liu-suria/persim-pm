@@ -6,6 +6,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { CustomLintGuardItem, DraftLintIssue } from '@persim/shared';
 import { readEditableDraft } from '../drafts/service.js';
 import { createId, nowIso } from '../../utils/ids.js';
+import { BoundedCache } from '../../utils/bounded-cache.js';
 
 const CATASTROPHIC_QUANTIFIER_RE = /\([^()]*[+*][^()]*\)\s*[+*?{]/;
 
@@ -18,7 +19,7 @@ const MATCH_BUDGET_MS = 150;
 // Only this fixed script executes in the VM. Each match, including legacy stored patterns,
 // has an interruptible deadline on the single server thread.
 const matchScript = new Script('regex.exec(content)');
-const regexCache = new Map<string, RegExp>();
+const regexCache = new BoundedCache<string, RegExp>({ maxEntries: 256 });
 
 function matchWithinBudget(regex: RegExp, content: string): RegExpExecArray | null {
   const context = createContext({ regex, content });
@@ -57,7 +58,6 @@ export function validateSafeLintRegex(
       error: `无效的正则表达式：${err instanceof Error ? err.message : String(err)}`
     };
   }
-  if (regexCache.size >= 256) regexCache.delete(regexCache.keys().next().value!);
   regexCache.set(pattern, regex);
   return { ok: true, regex };
 }

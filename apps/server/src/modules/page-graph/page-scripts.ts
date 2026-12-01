@@ -10,6 +10,7 @@
  */
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
+import { BoundedCache } from '../../utils/bounded-cache.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { readProjectAsset } from '../drafts/package-fingerprint.js';
 import { snapshotFile, type Snapshot } from '../review/snapshot-content.js';
@@ -34,26 +35,16 @@ export interface PageSourceReader {
   entryLinks(page: PageDbRow): PageEntryLinks | undefined;
 }
 
-const CACHE_LIMIT = 5000;
-const cache = new Map<string, { stamp: string; links: ExtractedLink[] }>();
+const cache = new BoundedCache<string, ExtractedLink[]>({ maxEntries: 5000 });
 
 /** A failed read (as opposed to a missing file) is not cached, so it is retried on the next request. */
 class ReadFailed extends Error {}
 
 function cached(key: string, stamp: string, load: () => string | undefined): ExtractedLink[] {
-  const hit = cache.get(key);
-  if (hit && hit.stamp === stamp) {
-    // Refresh recency (Map keeps insertion order; the oldest entry is evicted first).
-    cache.delete(key);
-    cache.set(key, hit);
-    return hit.links;
-  }
-  const text = load();
-  const links = text ? extractHtmlPageLinks(text) : [];
-  cache.delete(key);
-  cache.set(key, { stamp, links });
-  while (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
-  return links;
+  return cache.getOrLoad(key, stamp, () => {
+    const text = load();
+    return text ? extractHtmlPageLinks(text) : [];
+  });
 }
 
 /** Test hook: entries currently cached. */

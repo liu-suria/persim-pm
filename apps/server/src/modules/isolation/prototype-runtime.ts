@@ -24,6 +24,7 @@ import {
 } from '../project-config/permissions.js';
 import { legacyContentPath, projectAssetCacheControl, verifiedLegacyContent } from '../../utils/legacy-content.js';
 import { PAGE_ASSET_MIME } from '../review/helpers.js';
+import { BoundedCache } from '../../utils/bounded-cache.js';
 import { activeReviewSnapshot, snapshotFile } from '../review/snapshot-content.js';
 import { isReviewAssetPath, resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { routedPath } from './route-policy.js';
@@ -74,44 +75,27 @@ const RESOURCE_MIME: Record<string, string> = {
   '.mp4': 'video/mp4'
 };
 
-const MAX_LOCAL_CACHE_ENTRIES = 1024;
-const MAX_LOCAL_CACHE_BYTES = 64 * 1024 * 1024;
-const localFileCache = new Map<string, { mtimeMs: number; size: number; bytes: Buffer; hash: string }>();
-let localFileCacheBytes = 0;
+const localFileCache = new BoundedCache<string, { bytes: Buffer; hash: string }>({
+  maxEntries: 1024,
+  maxWeight: 64 * 1024 * 1024,
+  maxItemWeight: 2 * 1024 * 1024,
+  weigh: file => file.bytes.length
+});
 
 function readLocalCached(projectRoot: string, relative: string): { bytes: Buffer; hash: string } | undefined {
   const path = resolve(projectRoot, relative);
   if (!path.startsWith(projectRoot + sep) || !existsSync(path)) return undefined;
   const st = statSync(path);
   if (!st.isFile()) return undefined;
-  const hit = localFileCache.get(path);
-  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
-    // Refresh LRU order
-    localFileCache.delete(path);
-    localFileCache.set(path, hit);
-    return { bytes: hit.bytes, hash: hit.hash };
-  }
+  const stamp = st.mtimeMs + ':' + st.size;
+  const hit = localFileCache.get(path, stamp);
+  if (hit) return hit;
   // Permit an explicitly mounted project directory but not links from the
   // requested bundle into another page or anywhere outside the project.
   if (realpathSync(path) !== resolve(realpathSync(projectRoot), relative)) return undefined;
   const bytes = readFileSync(path);
   const hash = createHash('sha256').update(bytes).digest('hex');
-  if (bytes.length <= 2 * 1024 * 1024) {
-    if (hit) localFileCacheBytes -= hit.size;
-    while (
-      (localFileCache.size >= MAX_LOCAL_CACHE_ENTRIES || localFileCacheBytes + bytes.length > MAX_LOCAL_CACHE_BYTES) &&
-      localFileCache.size > 0
-    ) {
-      const oldestKey = localFileCache.keys().next().value;
-      if (!oldestKey) break;
-      const oldest = localFileCache.get(oldestKey);
-      localFileCache.delete(oldestKey);
-      if (oldest) localFileCacheBytes -= oldest.size;
-    }
-    localFileCache.set(path, { mtimeMs: st.mtimeMs, size: st.size, bytes, hash });
-    localFileCacheBytes += bytes.length;
-  }
-  return { bytes, hash };
+  return localFileCache.set(path, { bytes, hash }, stamp);
 }
 
 function publicOrigin(request: FastifyRequest) {
@@ -408,10 +392,12 @@ function inlineSharedStylesheets(html: string, assetsDir: string | undefined, bo
   });
 }
 
-const MAX_RENDERED_HTML_CACHE = 256;
-const MAX_RENDERED_HTML_BYTES = 24 * 1024 * 1024;
-const renderedHtmlCache = new Map<string, { isolated: string; etag: string; bytes: number }>();
-let renderedHtmlCacheBytes = 0;
+const renderedHtmlCache = new BoundedCache<string, { isolated: string; etag: string }>({
+  maxEntries: 256,
+  maxWeight: 24 * 1024 * 1024,
+  maxItemWeight: 512 * 1024,
+  weigh: entry => Buffer.byteLength(entry.isolated, 'utf8')
+});
 
 export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: PrototypeBootstrap) {
   protect(reply, bootstrap.assetRoot, html, false, bootstrap.sharedAssetRoot);
@@ -426,11 +412,7 @@ export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: 
     .update(bootstrap.snapshotId ?? '')
     .digest('hex');
 
-  let entry = renderedHtmlCache.get(cacheKey);
-  if (entry) {
-    renderedHtmlCache.delete(cacheKey);
-    renderedHtmlCache.set(cacheKey, entry);
-  } else {
+  const { isolated, etag } = renderedHtmlCache.getOrLoad(cacheKey, undefined, () => {
     const isolated = inlineSmallSharedScripts(
       inlineSharedStylesheets(
         isolatePrototypeDocument(html, bootstrap),
@@ -440,25 +422,8 @@ export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: 
       assetsDir,
       bootstrap
     );
-    const etag = '"' + createHash('sha256').update(isolated).digest('hex').slice(0, 24) + '"';
-    const bytes = Buffer.byteLength(isolated, 'utf8');
-    entry = { isolated, etag, bytes };
-    if (bytes <= 512 * 1024) {
-      while (
-        (renderedHtmlCache.size >= MAX_RENDERED_HTML_CACHE || renderedHtmlCacheBytes + bytes > MAX_RENDERED_HTML_BYTES) &&
-        renderedHtmlCache.size > 0
-      ) {
-        const oldestKey = renderedHtmlCache.keys().next().value;
-        if (!oldestKey) break;
-        const oldest = renderedHtmlCache.get(oldestKey);
-        renderedHtmlCache.delete(oldestKey);
-        if (oldest) renderedHtmlCacheBytes -= oldest.bytes;
-      }
-      renderedHtmlCache.set(cacheKey, entry);
-      renderedHtmlCacheBytes += bytes;
-    }
-  }
-  const { isolated, etag } = entry;
+    return { isolated, etag: '"' + createHash('sha256').update(isolated).digest('hex').slice(0, 24) + '"' };
+  });
   // HTML embeds an in-memory grant token that resets on server restart; use ETag revalidation
   // so unchanged live sessions get instant 304 while restarts never serve stale grant URLs.
   reply

@@ -5,6 +5,7 @@ import { mobileNativeChromeCss, mobileNativeChromeScript } from './mobile-chrome
 import { mobileViewport } from './mobile-viewport.js';
 import { readPageFile } from '../../utils/safe-file.js';
 import { escapeHtml } from '../../utils/crypto.js';
+import { BoundedCache } from '../../utils/bounded-cache.js';
 export const PAGE_ASSET_MIME: Record<string, string> = {
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
@@ -21,8 +22,7 @@ export const PAGE_ASSET_MIME: Record<string, string> = {
 export { REQUIREMENT_LIFECYCLE_MAP } from '../project-config/status-config.js';
 
 type PageEntryItem = { code: string; title: string; file: string; mirrorsMain?: boolean };
-const MAX_PAGE_ENTRIES_CACHE = 512;
-const pageEntriesCache = new Map<string, { mtimeMs: number; entries: PageEntryItem[] }>();
+const pageEntriesCache = new BoundedCache<string, PageEntryItem[]>({ maxEntries: 512 });
 
 export function loadPageEntries(
   assetsRootDir: string,
@@ -39,22 +39,12 @@ export function loadPageEntries(
       pageEntriesCache.delete(fullPath);
       return [];
     }
-    const cached = pageEntriesCache.get(fullPath);
-    if (cached && cached.mtimeMs === mtimeMs) {
-      pageEntriesCache.delete(fullPath);
-      pageEntriesCache.set(fullPath, cached);
-      return cached.entries;
-    }
+    const cached = pageEntriesCache.get(fullPath, mtimeMs);
+    if (cached) return cached;
     const manifest = readPageFile(assetsRootDir, projectSlug, pageId, 'entries.json');
     if (!manifest) return [];
     const parsed = JSON.parse(manifest.toString('utf8'));
-    const entries: PageEntryItem[] = Array.isArray(parsed) ? parsed : [];
-    if (pageEntriesCache.size >= MAX_PAGE_ENTRIES_CACHE) {
-      const oldest = pageEntriesCache.keys().next().value;
-      if (oldest) pageEntriesCache.delete(oldest);
-    }
-    pageEntriesCache.set(fullPath, { mtimeMs, entries });
-    return entries;
+    return pageEntriesCache.set(fullPath, Array.isArray(parsed) ? parsed : [], mtimeMs);
   } catch {
     return [];
   }

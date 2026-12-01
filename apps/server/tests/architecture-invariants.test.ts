@@ -98,6 +98,19 @@ test('architecture ratchet: no new direct system_settings SQL outside utils/syst
   );
 });
 
+test('architecture ratchet: module-level server caches use utils/bounded-cache.ts', () => {
+  // Hand-written Map caches each re-implemented recency and byte accounting (one double-counted
+  // the evicted size of a stale entry). Process-wide caches must be bounded by the one primitive.
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
+    const src = readFileSync(file, 'utf8');
+    for (const match of src.matchAll(/^(?:export\s+)?(?:const|let)\s+(\w*cache\w*)\s*(?::[^=\n]+)?=\s*new\s+Map\b/gim)) {
+      violations.push(relative(REPO_ROOT, file).replace(/\\/g, '/') + ' ' + match[1]);
+    }
+  }
+  assert.deepEqual(violations, [], `Use BoundedCache for module-level caches:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: notification channel labels have single source of truth in @persim/shared', () => {
   const webFiles = walkTsFiles(join(REPO_ROOT, 'apps/web/src'));
   const violations: string[] = [];

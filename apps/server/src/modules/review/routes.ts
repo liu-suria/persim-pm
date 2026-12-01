@@ -19,9 +19,13 @@ import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { registerPageSpecRoutes } from './page-spec-routes.js';
 import { registerReviewContentRoutes } from './content-routes.js';
 import { registerReviewExportRoutes } from './export-routes.js';
+import { BoundedCache } from '../../utils/bounded-cache.js';
 
-const MAX_REVIEW_DATA_CACHE = 32;
-const reviewDataCache = new Map<string, string>();
+const reviewDataCache = new BoundedCache<string, string>({
+  maxEntries: 32,
+  maxItemWeight: 4 * 1024 * 1024,
+  weigh: json => json.length
+});
 
 export async function registerReviewRoutes(
   app: FastifyInstance,
@@ -104,8 +108,6 @@ export async function registerReviewRoutes(
       const responseCacheKey = `${projectId}:${fastEtag}:${Number(rolePermissions.canViewStatus)}:${Number(Boolean(memberSession || guestSession))}`;
       const cachedJson = reviewDataCache.get(responseCacheKey);
       if (cachedJson !== undefined) {
-        reviewDataCache.delete(responseCacheKey);
-        reviewDataCache.set(responseCacheKey, cachedJson);
         return reply.type('application/json; charset=utf-8').send(cachedJson);
       }
 
@@ -148,13 +150,7 @@ export async function registerReviewRoutes(
         }
       }
       const serialized = JSON.stringify(payload);
-      if (serialized.length <= 4 * 1024 * 1024) {
-        if (reviewDataCache.size >= MAX_REVIEW_DATA_CACHE) {
-          const oldest = reviewDataCache.keys().next().value;
-          if (oldest) reviewDataCache.delete(oldest);
-        }
-        reviewDataCache.set(responseCacheKey, serialized);
-      }
+      reviewDataCache.set(responseCacheKey, serialized);
       return reply.type('application/json; charset=utf-8').send(serialized);
     }
   );
