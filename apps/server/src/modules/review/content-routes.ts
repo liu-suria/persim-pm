@@ -1,4 +1,5 @@
 /** Formal Review Site page / PRD content: lazy HTML, rendered page, page-local assets, PRD markdown. */
+import { createHash } from 'node:crypto';
 import { readReviewAsset } from '../../utils/assets-root.js';
 import { requestHost } from '../../utils/request-origin.js';
 import type { FastifyInstance } from 'fastify';
@@ -345,9 +346,18 @@ export function registerReviewContentRoutes(
       }
       if (!bytes) return reply.code(404).header('Cache-Control','no-store').send({error:'Page asset not found'});
       const ext = rel.slice(rel.lastIndexOf('.')).toLowerCase();
+      const etag = `W/"${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}"`;
+      if (request.headers['if-none-match'] === etag) {
+        return reply
+          .code(304)
+          .header('ETag', etag)
+          .header('Cache-Control', 'private, max-age=300, must-revalidate')
+          .send();
+      }
       return reply
         .header('Content-Type', PAGE_ASSET_MIME[ext] ?? 'application/octet-stream')
-        .header('Cache-Control', 'private, no-store')
+        .header('ETag', etag)
+        .header('Cache-Control', 'private, max-age=300, must-revalidate')
         .send(bytes);
     }
   );

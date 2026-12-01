@@ -53,6 +53,76 @@ export interface FlowStoryboardCanvasProps {
 const NATIVE_W = 390;
 const NATIVE_H = 844;
 
+function LazyStoryboardFrame({
+  src,
+  title,
+  scale,
+  eager = false,
+}: {
+  src: string;
+  title: string;
+  scale: number;
+  eager?: boolean;
+}) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [mounted, setMounted] = useState(eager);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    setLoaded(false);
+  }, [src]);
+
+  useEffect(() => {
+    if (mounted) return;
+    const el = hostRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setMounted(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      entries => {
+        if (entries.some(e => e.isIntersecting)) {
+          setMounted(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '220px 420px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [mounted]);
+
+  return (
+    <div ref={hostRef} className="relative h-full w-full bg-white">
+      {!loaded && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 bg-slate-50/90 p-4">
+          <div className="mx-auto h-3 w-20 animate-pulse rounded-full bg-slate-200/80" />
+          <div className="h-24 w-full animate-pulse rounded-xl bg-slate-200/60" />
+          <div className="h-16 w-full animate-pulse rounded-xl bg-slate-200/50" />
+          <div className="h-16 w-4/5 animate-pulse rounded-xl bg-slate-200/40" />
+        </div>
+      )}
+      {mounted && (
+        <IsolatedPrototypeFrame
+          key={src}
+          src={src}
+          title={title}
+          onLoad={() => setLoaded(true)}
+          className={`pointer-events-none border-0 bg-white transition-opacity duration-200 ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          }`}
+          style={{
+            width: NATIVE_W,
+            height: NATIVE_H,
+            transform: `scale(${scale})`,
+            transformOrigin: 'top left',
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 function flowContainsPage(flow: ReviewRequirementFlow, pageId?: string): boolean {
   if (!pageId) return false;
   return flow.nodes.some(
@@ -258,7 +328,8 @@ export function FlowStoryboardCanvas({
     frameScale: number,
     indexLabel: string,
     compactHeader?: boolean,
-    headerExtra?: ReactNode
+    headerExtra?: ReactNode,
+    eagerLoad?: boolean
   ) => {
     const role = node.nodeRole;
     const meta = CHANGE_ROLE_META[role];
@@ -410,17 +481,11 @@ export function FlowStoryboardCanvas({
             className={`relative overflow-hidden bg-white ${pinMode ? 'ring-2 ring-inset ring-amber-400/80' : ''}`}
             style={{ width: frameW, height: frameH }}
           >
-            <IsolatedPrototypeFrame
-              key={displaySrc}
+            <LazyStoryboardFrame
               src={displaySrc}
               title={`${node.page.code} ${node.page.title}`}
-              className="pointer-events-none border-0 bg-white"
-              style={{
-                width: NATIVE_W,
-                height: NATIVE_H,
-                transform: `scale(${frameScale})`,
-                transformOrigin: 'top left',
-              }}
+              scale={frameScale}
+              eager={eagerLoad}
             />
 
             {/* Storyboard interaction layer: allows drag-panning over phones + double-click to enter single-screen */}
@@ -556,7 +621,8 @@ export function FlowStoryboardCanvas({
                         })
                       }
                       onJumpToFlow={handleJumpToFlow}
-                    />
+                    />,
+                    idx < 5
                   )}
 
                   {/* Column-Anchored Branch Directly Underneath */}
