@@ -1,6 +1,9 @@
 import { browserSiteSettings } from '../../lib/review-links';
+
 import { confirmMessage } from '../../components/ui/feedback';
+
 import { useCallback, useEffect, useState } from 'react';
+
 import {
   Bot,
   Bell,
@@ -14,9 +17,12 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+
 import { api, type IntegrationItem, type IntegrationTestResult } from '../../lib/api';
-import { formatDateTime } from './format';
+
 import { Button } from '../../components/ui/Button';
+import { formatPreciseTime } from '../../lib/format';
+
 
 type IntegrationProvider = 'llm' | 'feishu' | 'bark' | 'mcp';
 
@@ -428,7 +434,7 @@ export function IntegrationsTab({
                   </div>
 
                   <div className="text-[10px] text-stone-400 shrink-0">
-                    更新于 {formatDateTime(item.updatedAt)}
+                    更新于 {formatPreciseTime(item.updatedAt, '—')}
                   </div>
                 </div>
               </div>

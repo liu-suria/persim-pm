@@ -1,8 +1,14 @@
 import { reviewLoginPalette } from '../lib/brand';
+
 import { useCallback, useEffect, useState } from 'react';
+
 import { BellRing, Loader2, Save, Send, X } from 'lucide-react';
+
 import { Button } from './ui/Button';
+
 import { requestJson } from '../lib/api/client';
+import { formatTimestamp } from '../lib/format';
+
 
 type PushChannelType =
   | 'feishu'
@@ -248,7 +254,7 @@ export function PersonalPushModal({
                   <p>{config.lastBusinessDelivery.status === 'accepted' ? '推送通道已接收' :
                     config.lastBusinessDelivery.status === 'failed' ? '投递失败，请检查推送配置后复测。' :
                     config.lastBusinessDelivery.status === 'unknown' ? '未能确认投递结果，可复测当前通道。' : '正在等待通道回执'}</p>
-                  <time dateTime={config.lastBusinessDelivery.attemptedAt}>{new Date(config.lastBusinessDelivery.attemptedAt).toLocaleString()}</time>
+                  <time dateTime={config.lastBusinessDelivery.attemptedAt}>{formatTimestamp(config.lastBusinessDelivery.attemptedAt)}</time>
                   {(config.lastBusinessDelivery.status === 'failed' || config.lastBusinessDelivery.status === 'unknown') && <div><Button size="xs" disabled={testing} onClick={() => void handleTest(true)}>复测已保存通道</Button></div>}
                 </div>
               ) : <p className="mt-1">暂无业务投递记录</p>}

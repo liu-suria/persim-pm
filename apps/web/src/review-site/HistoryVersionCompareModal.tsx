@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+
 import {
   ChevronLeft,
   ChevronRight,
@@ -8,9 +9,11 @@ import {
   History,
   X,
 } from 'lucide-react';
+
 import { IsolatedPrototypeFrame } from '../components/IsolatedPrototypeFrame';
+
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { formatReviewDate } from './statusConfig';
+
 import type { RelatedPageVersion, ReviewPage, ReviewPageEntry } from './types';
 
 import {
@@ -20,6 +23,8 @@ import {
   type AlignedScreenStatus,
   type AlignedVersionResult,
 } from './page-entry-alignment';
+import { formatTimestamp } from '../lib/format';
+
 export {
   alignVersionEntries,
   extractEntryLastSegment,
@@ -586,7 +591,7 @@ export function HistoryVersionCompareModal({
                 <div className="flex shrink-0 items-center gap-1.5">
                   {currentVersion.updatedAt && (
                     <span className="hidden text-[10.5px] text-slate-400 xl:inline">
-                      {formatReviewDate(currentVersion.updatedAt)}
+                      {formatTimestamp(currentVersion.updatedAt)}
                     </span>
                   )}
                   {hasLeftScreen && leftFrameUrl && (
@@ -675,7 +680,7 @@ export function HistoryVersionCompareModal({
                         <span className="font-mono">页面编号：{ver.code}</span>
                         <span>页面标题：{ver.title}</span>
                         {ver.updatedAt && (
-                          <span>更新时间：{formatReviewDate(ver.updatedAt)}</span>
+                          <span>更新时间：{formatTimestamp(ver.updatedAt)}</span>
                         )}
                       </div>
                     </div>

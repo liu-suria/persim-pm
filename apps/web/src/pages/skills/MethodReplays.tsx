@@ -1,14 +1,20 @@
 import { createRequestId } from '../../lib/request-id';
+
 import { useEffect, useRef, useState } from 'react';
+
 import type { ProjectSummary, ReplayAssessmentItem, ReplayIndex, ReplayRun, ReplaySample } from '@persim/shared';
 import { api, type WorkOrderItem } from '../../lib/api';
+
 import { requestJson } from '../../lib/api/client';
+
 import { copyText } from '../../lib/clipboard';
+
 import { Button } from '../../components/ui/Button';
+import { formatTimestamp } from '../../lib/format';
+
 
 const field = 'block w-full rounded-lg border border-line bg-white p-2 text-sm';
 const card = 'space-y-3 rounded-xl border border-line bg-white p-4';
-const date = (time: string) => new Date(time).toLocaleString();
 const errorText = (error: unknown) => error instanceof Error ? error.message : '操作失败';
 
 export function MethodReplays({ projects }: { projects: ProjectSummary[] }) {
@@ -78,7 +84,7 @@ function ProjectReplays({ projectId }: { projectId: string }) {
     {index && !index.samples.length && !index.canManage && <p>此项目还没有已冻结样例。</p>}
     {error && <p role="alert">{error}</p>}
     {index && index.samples.length > 0 && <label className="block text-sm">已冻结样例<select className={field} value={selected} onChange={e => setSelected(e.target.value)}>
-      {index.samples.map(s => <option key={s.id} value={s.id}>{s.title} · v{s.version} · {date(s.createdAt)}</option>)}
+      {index.samples.map(s => <option key={s.id} value={s.id}>{s.title} · v{s.version} · {formatTimestamp(s.createdAt)}</option>)}
     </select></label>}
     {selected && index && <SampleView key={selected} path={path + '/' + encodeURIComponent(selected)} models={index.models} canManage={index.canManage}
       onDerived={async id => { setIndex(await requestJson<ReplayIndex>(path)); setSelected(id); }} />}
@@ -129,9 +135,9 @@ function SampleView({ path, models, onDerived, canManage }: { canManage: boolean
   return <div className="space-y-4 text-sm">
     <div className={card}>
       <h3 className="font-semibold">{sample.title} · v{sample.version}</h3>
-      <p>{sample.createdBy} 冻结于 {date(sample.createdAt)}</p>
+      <p>{sample.createdBy} 冻结于 {formatTimestamp(sample.createdAt)}</p>
       {sample.receipt && <div className="rounded border border-line p-2"><strong>来源回执 · {{submit:'提交验收',return:'打回返工',accept:'验收通过'}[sample.receipt.kind]}</strong>
-        <p>{sample.receipt.actor} · {date(sample.receipt.at)} · 简报 v{sample.receipt.versionNumber}</p>
+        <p>{sample.receipt.actor} · {formatTimestamp(sample.receipt.at)} · 简报 v{sample.receipt.versionNumber}</p>
         {!!sample.receipt.decisionCriteria?.length && <p>负责人处理时的条件：{sample.receipt.decisionCriteria.join('；')}</p>}
         <p>提交编号 {sample.receipt.submissionId}</p>
         {sample.receipt.note && <p className="whitespace-pre-wrap">{sample.receipt.note}</p>}</div>}
@@ -159,7 +165,7 @@ function SampleView({ path, models, onDerived, canManage }: { canManage: boolean
     {message && <p role="status">{message}</p>}
     {finished.length > 0 && <div className={card}><h3 className="font-semibold">交付对比</h3>
       <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-xs">
-        <thead><tr><th className="p-2">验收条件</th>{finished.map(run => <th className="p-2" key={run.id}>v{run.version} · {run.model}<br/>{date(run.createdAt)}</th>)}</tr></thead>
+        <thead><tr><th className="p-2">验收条件</th>{finished.map(run => <th className="p-2" key={run.id}>v{run.version} · {run.model}<br/>{formatTimestamp(run.createdAt)}</th>)}</tr></thead>
         <tbody><tr className="border-t border-line"><th className="p-2">实际交付</th>{finished.map(run =>
           <td key={run.id} className="p-2 align-top"><details><summary>查看交付</summary>
             <pre className="max-h-80 min-w-56 overflow-auto whitespace-pre-wrap break-words">{run.delivery}</pre></details></td>)}</tr>{sample.criteria.map((c, i) => <tr className="border-t border-line" key={c}><th className="p-2">{c}</th>{finished.map(run => {
@@ -191,7 +197,7 @@ function RunReview({ run, criteria, path, refresh, canManage }: { canManage: boo
   }
   return <article className={card}>
     <h3 className="font-semibold">{run.model} · {run.source === 'receipt' ? '历史交付' : run.source === 'external' ? '外部录入' : '配置模型'}</h3>
-    <p>{date(run.createdAt)} · {run.createdBy} · {run.source === 'receipt' ? '提交人及交付按回执记录' : run.source === 'external' ? '生成参数由外部设置' : run.temperature == null ? '历史运行未记录温度' : '温度 ' + run.temperature}</p>
+    <p>{formatTimestamp(run.createdAt)} · {run.createdBy} · {run.source === 'receipt' ? '提交人及交付按回执记录' : run.source === 'external' ? '生成参数由外部设置' : run.temperature == null ? '历史运行未记录温度' : '温度 ' + run.temperature}</p>
     {run.status === 'complete' ? <>
       <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-canvas p-3">{run.delivery}</pre>
       {canManage && <Button onClick={() => setEditing(!editing)}>{editing ? '收起评估' : '逐项评估'}</Button>}
@@ -205,7 +211,7 @@ function RunReview({ run, criteria, path, refresh, canManage }: { canManage: boo
         <Button disabled={busy || items.some(i => !i.verdict || !i.reason.trim())} onClick={() => void save()}>保存人工评估</Button>
       </div>}
       {run.assessments.length > 0 && <details><summary>历次人工评估（{run.assessments.length}）</summary>{run.assessments.map((a, i) =>
-        <div key={i} className="my-2"><p>{a.reviewer} · {date(a.reviewedAt)}</p>
+        <div key={i} className="my-2"><p>{a.reviewer} · {formatTimestamp(a.reviewedAt)}</p>
           {a.items.map((item, j) => <p key={j}>{criteria[j]} · {item.verdict === 'pass' ? '通过' : '需修正'} · {item.reason}</p>)}</div>)}</details>}
     </> : <p>{run.status === 'failed' ? '运行失败：' + run.error : '已发起运行，等待交付'}</p>}
     {error && <p role="alert">{error}</p>}

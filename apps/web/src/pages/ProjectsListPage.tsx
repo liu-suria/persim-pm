@@ -1,10 +1,17 @@
 import { brandBadgeStyle } from '../lib/brand';
+
 import { confirmMessage } from '../components/ui/feedback';
+
 import { usePagedList } from '../components/ui/usePagedList';
+
 import { ReadError } from '../components/ui/ReadError';
+
 import { CountBadge, PageContainer, PageHeader } from '../components/ui/PageLayout';
+
 import { FolderOpen, LayoutGrid, List } from 'lucide-react';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
+
 import {
   AlertTriangle,
   Archive,
@@ -19,12 +26,17 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
+
 import type { ProjectSummary } from '@persim/shared';
 import { api, type TrashedProjectSummary } from '../lib/api';
+
 import { useConfigAccess } from '../components/workbench-access';
+
 import { Button } from '../components/ui/Button';
+
 import { SegmentedToggle } from '../components/ui/SegmentedToggle';
-import { formatDateMinute } from '../lib/format';
+import { formatTimestamp } from '../lib/format';
+
 
 type ProjectsViewMode = 'table' | 'cards';
 type ProjectsSortBy = 'recent' | 'requirements' | 'workOrders' | 'name';
@@ -47,10 +59,6 @@ interface ProjectsListPageProps {
   onProjectUpdated?: (project: ProjectSummary) => void;
   onProjectRestored?: (project: ProjectSummary) => void;
   onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;
-}
-
-function formatDeletedTime(iso?: string | null): string {
-  return iso ? formatDateMinute(iso) : '刚刚移入回收站';
 }
 
 export function ProjectsListPage({
@@ -335,7 +343,7 @@ export function ProjectsListPage({
                     <div className="flex items-center justify-between gap-2 text-[11px] text-stone-500 pt-2 border-t border-slate-100">
                       <span className="inline-flex items-center gap-1 text-stone-400">
                         <Clock className="w-3 h-3" />
-                        删除于 {formatDeletedTime(p.deletedAt ?? p.updatedAt)}
+                        删除于 {formatTimestamp(p.deletedAt ?? p.updatedAt, '刚刚移入回收站')}
                       </span>
                       <span>
                         {p.requirementCount ?? 0} 需求 · {p.pageCount ?? 0} 原型

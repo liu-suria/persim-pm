@@ -1,6 +1,9 @@
 import { groupPagesByRequirement } from './page-directory';
+
 import { brandBadgeStyle } from '../lib/brand';
+
 import { useMemo, useState } from 'react';
+
 import {
   ArrowRight,
   BookOpen,
@@ -13,14 +16,14 @@ import {
   Search,
   Tag,
 } from 'lucide-react';
+
 import { PriorityBadge, ReviewStatusBadge } from './badges';
+
 import { HomeRequirementDeliverables } from './HomeRequirementDeliverables';
+
 import { computeHomeFlowStats, computeUniqueLogicalPages } from './project-home-stats';
-import {
-  formatShortDate,
-  REVIEW_STATUSES,
-  useReviewStatusConfig,
-} from './statusConfig';
+
+import { REVIEW_STATUSES, useReviewStatusConfig } from './statusConfig';
 import type {
   MainSelection,
   ReviewContract,
@@ -32,6 +35,7 @@ import type {
   ReviewVersion,
   ViewMode,
 } from './types';
+import { formatDate } from '../lib/format';
 
 interface ProjectHomeViewProps {
   project: {
@@ -776,7 +780,7 @@ export function ProjectHomeView({
                   const rVersions = versionsByReqId.get(r.id) ?? [];
                   const latestMs = latestMilestoneByEntityId.get(r.id);
                   const dateText =
-                    formatShortDate(r.updatedAt || r.confirmedAt || latestMs?.confirmedAt) ||
+                    formatDate(r.updatedAt || r.confirmedAt || latestMs?.confirmedAt) ||
                     '最新定稿';
                   const summaryText =
                     r.summary?.trim() ||

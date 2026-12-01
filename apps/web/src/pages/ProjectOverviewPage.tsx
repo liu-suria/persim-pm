@@ -1,8 +1,13 @@
 import { brandBadgeStyle } from '../lib/brand';
+
 import { ProjectIntake } from '../components/ProjectIntake';
+
 import { getPrdScoreMeta } from '../lib/prd-score';
+
 import { plainTextPreview } from '@persim/shared';
+
 import { useEffect, useMemo, useState } from 'react';
+
 import {
   ArrowRight,
   CheckCircle2,
@@ -20,6 +25,7 @@ import {
   Tablet,
   Tag,
 } from 'lucide-react';
+
 import type { EndpointItem, PageItem, ProjectSummary, RequirementItem } from '@persim/shared';
 import {
   api,
@@ -28,12 +34,20 @@ import {
   type TodoInboxItem,
   type WorkOrderItem,
 } from '../lib/api';
+
 import { endpointKindLabel } from '../lib/labels';
+
 import { requestSettingsSection } from './project-settings/section-hint';
+
 import { PageContainer } from '../components/ui/PageLayout';
+
 import { TodosInboxCard } from '../components/TodosInboxCard';
+
 import { ProjectCharterCard } from '../components/lifecycle/ProjectCharterCard';
+
 import { Button } from '../components/ui/Button';
+import { formatDate } from '../lib/format';
+
 
 interface ProjectOverviewPageProps {
   project: ProjectSummary;
@@ -70,13 +84,6 @@ function pickLatestVersion(versions: ProjectVersionItem[]): ProjectVersionItem |
   // Only delivered versions count; a planning or in-progress version is not "the latest delivery".
   const published = versions.filter((v) => PUBLISHED_VERSION_STATUSES.has(v.status.toLowerCase()));
   return [...published].sort(sortByRecent)[0] ?? null;
-}
-
-function formatShortDate(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function ProjectOverviewPage({
@@ -697,8 +704,8 @@ export function ProjectOverviewPage({
               <div className="text-[11px] text-stone-500 leading-relaxed">
                 {latestVersion
                   ? `${latestVersion.title || '正式版本'}${
-                      formatShortDate(latestVersion.launchedDate || latestVersion.updatedAt)
-                        ? ` · ${formatShortDate(latestVersion.launchedDate || latestVersion.updatedAt)}`
+                      formatDate(latestVersion.launchedDate || latestVersion.updatedAt)
+                        ? ` · ${formatDate(latestVersion.launchedDate || latestVersion.updatedAt)}`
                         : ''
                     }`
                   : '定稿首个需求后，即可在「发布、分享与交付」中发布并生成对外评审快照。'}

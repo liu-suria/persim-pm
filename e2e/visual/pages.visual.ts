@@ -29,7 +29,7 @@ async function settle(page: Page) {
   await page.waitForTimeout(600);
   // Normalise time-dependent text (seed timestamps, "3 分钟前") so base vs head runs compare.
   await page.evaluate(() => {
-    const re = /\d{4}[/-]\d{1,2}[/-]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}|\b\d{1,2}:\d{2}\b|\d+\s*(?:秒|分钟|小时|天)前|刚刚/g;
+    const re = /\d{4}[/-]\d{1,2}[/-]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}|\d{2}-\d{2}\s+\d{1,2}:\d{2}|\b\d{1,2}:\d{2}\b|\d+\s*(?:秒|分钟|小时|天)前|刚刚/g;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const t = n.nodeValue ?? '';

@@ -1,7 +1,11 @@
 import { getPrdScoreMeta } from '../../lib/prd-score';
+
 import { Collapse } from '../../components/ui/motion';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
+
 import { PrdDecisionSummary } from '../../components/PrdDecisionSummary';
+
 import {
   AlertTriangle,
   CheckCircle2,
@@ -19,12 +23,19 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+
 import { api } from '../../lib/api';
+
 import { toast } from '../../components/ui/feedback';
+
 import { MarkdownRenderer } from '../../review-site/MarkdownRenderer';
+
 import { QaChecklistPanel } from '../../components/QaChecklistPanel';
+
 import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
+import { formatTimestamp } from '../../lib/format';
+
 
 /**
  * v2.7.20 PRD Tab:
@@ -296,7 +307,7 @@ export function PrdTab({ ws }: { ws: RequirementsWorkspace }) {
               {activeMilestone.confirmedAt && (
                 <span className="inline-flex items-center gap-1 text-emerald-700/80">
                   <Clock className="w-3 h-3" />
-                  {new Date(activeMilestone.confirmedAt).toLocaleString('zh-CN')}
+                  {formatTimestamp(activeMilestone.confirmedAt)}
                 </span>
               )}
               {activeMilestone.contentHash && (
@@ -319,7 +330,7 @@ export function PrdTab({ ws }: { ws: RequirementsWorkspace }) {
               <span className="font-semibold">手动微调模式</span>
               <span className="text-amber-700/80">
                 {prdDraft?.current
-                  ? `最近保存：${new Date(prdDraft.current.updatedAt).toLocaleString('zh-CN')}`
+                  ? `最近保存：${formatTimestamp(prdDraft.current.updatedAt)}`
                   : '尚未保存内容'}
                 {' · '}按 ⌘/Ctrl+S 快速保存
               </span>
@@ -367,7 +378,7 @@ export function PrdTab({ ws }: { ws: RequirementsWorkspace }) {
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-400 pt-0.5">
             <span>
               {prdDraft?.current
-                ? `最近更新于 ${new Date(prdDraft.current.updatedAt).toLocaleString('zh-CN')} · ${prdContent.length} 字符`
+                ? `最近更新于 ${formatTimestamp(prdDraft.current.updatedAt)} · ${prdContent.length} 字符`
                 : '暂无 PRD 正文，可通过「发起协作工单」生成或点「手动微调」撰写'}
             </span>
             {prdDraft?.previous && !isMobile && (

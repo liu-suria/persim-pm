@@ -1,10 +1,15 @@
-import { formatShortTimestamp } from "../../lib/format";
 import { ReadError } from '../../components/ui/ReadError';
+
 import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
+
 import { copyText as writeClipboard } from '../../lib/clipboard';
+
 import { useProjectDevTokens } from './useProjectDevTokens';
+
 import { confirmMessage } from '../../components/ui/feedback';
+
 import { useCallback, useEffect, useState } from 'react';
+
 import {
   AlertTriangle,
   ArrowRight,
@@ -25,7 +30,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+
 import { type ProjectSummary } from '@persim/shared';
+
 import {
   api,
   type DevTokenItem,
@@ -33,8 +40,12 @@ import {
   type ProjectSpecItem,
   type SystemSettings,
 } from '../../lib/api';
+
 import { TRACK_META, ModalFrame } from "./shared";
+
 import { Button } from '../../components/ui/Button';
+import { formatTimestamp } from '../../lib/format';
+
 
 function normalizePublicOrigin(raw?: string | null): string | null {
   if (!raw) return null;
@@ -673,8 +684,8 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "${w
                       <code className="font-mono text-stone-700 bg-canvas px-1.5 py-0.5 rounded border border-line">
                         {t.tokenPrefix}••••••••
                       </code>
-                      <span>创建于 {formatShortTimestamp(t.createdAt)}</span>
-                      {t.lastUsedAt && <span>最近使用 {formatShortTimestamp(t.lastUsedAt)}</span>}
+                      <span>创建于 {formatTimestamp(t.createdAt, '—')}</span>
+                      {t.lastUsedAt && <span>最近使用 {formatTimestamp(t.lastUsedAt, '—')}</span>}
                     </div>
                   </div>
 

@@ -1,7 +1,11 @@
 import { useMemo } from 'react';
+
 import { usePagedList } from '../../components/ui/usePagedList';
+
 import { plainTextPreview, WORK_ORDER_DELIVERY_LABELS } from '@persim/shared';
+
 import { CountBadge, PageContainer, PageHeader } from '../../components/ui/PageLayout';
+
 import {
   CheckCircle2,
   Clock,
@@ -15,11 +19,15 @@ import {
   ChevronRight,
   X,
 } from 'lucide-react';
+
 import type { PageItem, RequirementItem } from '@persim/shared';
 import type { WorkOrderItem } from '../../lib/api';
-import { LANE_META, STATUS_META, formatDateTime, getOrderPipeline } from './constants';
+import { LANE_META, STATUS_META, getOrderPipeline } from './constants';
 import { Button } from '../../components/ui/Button';
+
 import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
+import { formatTimestamp } from '../../lib/format';
+
 
 export type ListStatusFilter = 'all' | 'in_progress' | 'awaiting_review' | 'rework' | 'accepted';
 
@@ -495,7 +503,7 @@ export function WorkOrderListView({
                             title="最近更新时间"
                           >
                             <Clock className="w-3 h-3 shrink-0" />
-                            <span>{formatDateTime(order.updatedAt)}</span>
+                            <span>{formatTimestamp(order.updatedAt)}</span>
                           </span>
                         </div>
                       </div>

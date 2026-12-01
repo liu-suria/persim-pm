@@ -1,4 +1,4 @@
-import { formatMonthDayTime } from '../../lib/format';
+import { formatTimestamp } from '../../lib/format';
 
 export type ReviewTab = 'versions' | 'retro' | 'snapshots' | 'release-logs' | 'manual' | 'guest-links' | 'spec-pack';
 
@@ -25,9 +25,9 @@ export function normalizePublicOrigin(publicDomain?: string | null): string | nu
   return withProto.replace(/\/+$/, '');
 }
 
-/** Expiry display: no date means the link never expires. */
-export function formatDate(iso: string | null | undefined): string {
-  return iso ? formatMonthDayTime(iso) : '永久有效';
+/** A guest link's expiry; no date means the link never expires. */
+export function formatExpiry(iso: string | null | undefined): string {
+  return formatTimestamp(iso, '永久有效');
 }
 
 export function isGuestLinkExpired(link: { expiresAt?: string | null }, now: number) {

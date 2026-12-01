@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+
 import { Activity, Loader2, RefreshCw } from 'lucide-react';
+
 import { api, type AuditLogItem } from '../../lib/api';
-import { formatDateTime } from './format';
+
 import { Button } from '../../components/ui/Button';
+import { formatPreciseTime } from '../../lib/format';
+
 
 // ============================================================================
 // Tab 3: 系统审计日志 (audits)
@@ -128,7 +132,7 @@ export function AuditsTab({object}: {
                     </details>
                   </div>
                   <div className="text-[11px] font-mono text-stone-400 shrink-0">
-                    {formatDateTime(log.createdAt)}
+                    {formatPreciseTime(log.createdAt, '—')}
                   </div>
                 </div>
               );

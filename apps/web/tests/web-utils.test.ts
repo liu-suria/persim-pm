@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getPrdScoreMeta } from '../src/lib/prd-score.js';
-import { formatAttachmentSize, formatDateMinute, formatMonthDayTime, formatShortTimestamp } from '../src/lib/format.js';
+import { formatAttachmentSize, formatDate, formatPreciseTime, formatRelativeTime, formatTimestamp } from '../src/lib/format.js';
 import { endpointKindLabel, promptRoleLabel } from '../src/lib/labels.js';
 
 test('getPrdScoreMeta: classifies null, high, medium, and low scores', () => {
@@ -17,9 +17,6 @@ test('format utilities: format byte sizes and handle empty/invalid timestamps gr
   assert.equal(formatAttachmentSize(512), '512B');
   assert.equal(formatAttachmentSize(2048), '2.0KB');
   assert.equal(formatAttachmentSize(2 * 1024 * 1024), '2.0MB');
-  assert.equal(formatMonthDayTime(''), '');
-  assert.equal(formatMonthDayTime('not-a-date'), 'not-a-date');
-  assert.equal(formatShortTimestamp(null), '—');
 });
 
 test('label mappers: translate known codes and fall back to custom codes', () => {
@@ -31,11 +28,22 @@ test('label mappers: translate known codes and fall back to custom codes', () =>
   assert.equal(promptRoleLabel(null), '');
 });
 
-test('timestamp formatters agree on missing and invalid input', () => {
-  assert.equal(formatShortTimestamp(null), '—');
-  assert.equal(formatShortTimestamp('not-a-date'), 'not-a-date');
-  assert.equal(formatShortTimestamp('2026-12-02T06:07:00Z'), formatMonthDayTime('2026-12-02T06:07:00Z'));
-  assert.equal(formatDateMinute('not-a-date'), 'not-a-date');
-  const local = new Date(2026, 11, 2, 9, 5);
-  assert.equal(formatDateMinute(local.toISOString()), '2026-12-02 09:05');
+test('every time display follows the four shared rules', () => {
+  const now = new Date(2026, 11, 2, 12, 0, 0);
+  const sameYear = new Date(2026, 11, 2, 9, 5, 7);
+  const lastYear = new Date(2025, 0, 3, 18, 30, 0);
+  assert.equal(formatTimestamp(sameYear, '', now), '12-02 09:05');
+  assert.equal(formatTimestamp(lastYear.toISOString(), '', now), '2025-01-03 18:30');
+  assert.equal(formatDate(sameYear), '2026-12-02');
+  assert.equal(formatPreciseTime(sameYear), '2026-12-02 09:05:07');
+  assert.equal(formatRelativeTime(new Date(now.getTime() - 20_000), '', now), '刚刚');
+  assert.equal(formatRelativeTime(new Date(now.getTime() - 5 * 60_000), '', now), '5 分钟前');
+  assert.equal(formatRelativeTime(new Date(now.getTime() - 3 * 3_600_000), '', now), '3 小时前');
+  assert.equal(formatRelativeTime(new Date(now.getTime() - 3 * 86_400_000), '', now), '3 天前');
+  assert.equal(formatRelativeTime(lastYear, '', now), '2025-01-03 18:30');
+  for (const format of [formatTimestamp, formatDate, formatPreciseTime, formatRelativeTime]) {
+    assert.equal(format(null), '');
+    assert.equal(format(undefined, '—'), '—');
+    assert.equal(format('not-a-date'), 'not-a-date');
+  }
 });

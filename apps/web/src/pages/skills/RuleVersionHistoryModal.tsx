@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+
 import { History, Loader2, RotateCcw, X } from 'lucide-react';
+
 import { api, type KnowledgeRuleItem, type RuleVersionItem } from '../../lib/api';
+
 import { Button } from '../../components/ui/Button';
+
 import { confirmMessage } from '../../components/ui/feedback';
-import { formatDateMinute } from '../../lib/format';
+import { formatTimestamp } from '../../lib/format';
+
 
 interface RuleVersionHistoryModalProps {
   rule: KnowledgeRuleItem | null;
@@ -11,11 +16,6 @@ interface RuleVersionHistoryModalProps {
   onClose: () => void;
   onRuleUpdated: (updated: KnowledgeRuleItem) => void;
   onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;
-}
-
-function formatShortTime(iso: string): string {
-  if (!iso) return '';
-  return Number.isNaN(new Date(iso).getTime()) ? iso.slice(0, 16) : formatDateMinute(iso);
 }
 
 export function RuleVersionHistoryModal({
@@ -146,7 +146,7 @@ export function RuleVersionHistoryModal({
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-500">
                   <span>操作人：{ver.changedBy || 'pm'}</span>
-                  <span>时间：{formatShortTime(ver.createdAt)}</span>
+                  <span>时间：{formatTimestamp(ver.createdAt)}</span>
                   {ver.reason && <span>说明：{ver.reason}</span>}
                 </div>
                 <pre className="rounded-lg border border-line/80 bg-white p-3 text-[11px] font-mono text-stone-700 whitespace-pre-wrap break-words max-h-40 overflow-y-auto leading-relaxed">

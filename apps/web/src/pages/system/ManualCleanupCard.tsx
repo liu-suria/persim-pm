@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
+
 import { CheckCircle2, FolderX, RefreshCw, ShieldAlert } from 'lucide-react';
+
 import { api } from '../../lib/api';
+
 import { Button } from '../../components/ui/Button';
-import { formatDateTime } from './format';
+import { formatPreciseTime } from '../../lib/format';
+
 
 type CleanupStatusFilter = 'pending' | 'resolved' | 'all';
 type CleanupItem = Awaited<ReturnType<typeof api.listManualCleanup>>['items'][number];
@@ -176,7 +180,7 @@ export function ManualCleanupCard({
                       <span className="text-stone-400">来源：{item.sourceId}</span>
                     )}
                   </div>
-                  <span className="text-stone-400">登记于 {formatDateTime(item.recordedAt)}</span>
+                  <span className="text-stone-400">登记于 {formatPreciseTime(item.recordedAt, '—')}</span>
                 </div>
 
                 <div className="text-stone-600">原因：{item.reason || '自动回收未完成'}</div>
@@ -222,7 +226,7 @@ export function ManualCleanupCard({
                     </span>
                     {item.note && <span>记录：{item.note}</span>}
                     {item.resolvedBy && <span>处置人：{item.resolvedBy}</span>}
-                    {item.resolvedAt && <span>时间：{formatDateTime(item.resolvedAt)}</span>}
+                    {item.resolvedAt && <span>时间：{formatPreciseTime(item.resolvedAt, '—')}</span>}
                   </div>
                 )}
               </div>

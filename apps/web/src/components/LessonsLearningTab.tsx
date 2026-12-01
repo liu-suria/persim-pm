@@ -1,6 +1,7 @@
-import { formatShortTimestamp } from '../lib/format';
 import { buildPatternFromExample } from '@persim/shared';
+
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+
 import {
   CheckCircle2,
   Download,
@@ -12,14 +13,19 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+
 import type { ProjectSummary } from '@persim/shared';
 import { governanceApi } from './ai-governance/governanceApi';
+
 import {
   api,
   type WorkOrderLessonItem,
   type WorkOrderLessonStatus,
 } from '../lib/api';
+
 import { Button } from './ui/Button';
+import { formatTimestamp } from '../lib/format';
+
 
 interface LessonsLearningTabProps {
   onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -430,7 +436,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
 
                     <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-400 pt-0.5">
                       <span>记录人：{lesson.createdBy || '未记录'}</span>
-                      <span>时间：{formatShortTimestamp(lesson.createdAt)}</span>
+                      <span>时间：{formatTimestamp(lesson.createdAt, '—')}</span>
                       {lesson.adoptedRuleId && (
                         <span className="text-emerald-700 font-medium">
                           关联规则 ({lesson.adoptedRuleId})

@@ -1,8 +1,11 @@
 import { useViewport } from '../hooks/useViewport';
+
 import { brandBadgeStyle } from '../lib/brand';
+
 import { copyText } from '../lib/clipboard';
+
 import { smoothScroll } from '../motion';
-import { formatMonthDayTime } from '../lib/format';
+
 import {
   useCallback,
   useEffect,
@@ -15,6 +18,7 @@ import {
   type FormEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
+
 import {
   ArrowLeft,
   ArrowUp,
@@ -37,20 +41,29 @@ import {
   Send,
   X,
 } from 'lucide-react';
+
 import { visibleReviewAnnotations, matchesSelection } from './annotation-utils';
+
 import { ApiError } from '../lib/api-types';
+
 import { createReviewAnnotation, fetchReviewRequirementContent, postReviewReply, updateReviewAnnotation } from './review-api';
+
 import { AnnotationCommentThread } from './AnnotationCommentThread';
+
 import { PriorityBadge, ReviewStatusBadge } from './badges';
+
 import { MarkdownRenderer } from './MarkdownRenderer';
+
 import { WatermarkOverlay } from './WatermarkOverlay';
+
 import type { ReviewAnnotation, ReviewRequirement } from './types';
 import { type AnnotationCategory, ANNOTATION_CATEGORIES, getCategoryMeta, type FontSizePreset, type PendingPin, FONT_SIZE_PRESETS, extractHeadingFromAnchor, getDisplayAnchorText, computeReadingStats } from './prd-reader-helpers';
+import { formatTimestamp } from '../lib/format';
+
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 
 export { openPrdReader } from './prdLink';
 
-const formatTime = formatMonthDayTime;
 
 export interface PrdReaderProps {
   projectId: string;
@@ -906,7 +919,7 @@ export function PrdReader({
                   {requirement.updatedAt && (
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3.5 w-3.5 text-[#a8a29e]" />
-                      更新于 {formatTime(requirement.updatedAt)}
+                      更新于 {formatTimestamp(requirement.updatedAt)}
                     </span>
                   )}
                 </div>
@@ -1200,7 +1213,7 @@ export function PrdReader({
                           {ann.authorName}
                         </span>
                         <span className="flex shrink-0 items-center gap-2">
-                          {formatTime(ann.createdAt)}
+                          {formatTimestamp(ann.createdAt)}
                           {(!readOnly || (ann.comments?.length ?? 0) > 0) && (
                             <button
                               type="button"

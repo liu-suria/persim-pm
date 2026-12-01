@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { History, Loader2, Pencil, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import type { RequirementItem } from '@persim/shared';
 import { api, type ProjectMemberItem, type ProjectSpecItem } from '../../lib/api';
-import { formatDate, type NotifyFn } from './types';
+import { type NotifyFn } from './types';
+import { formatTimestamp } from '../../lib/format';
 import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
 import { ReadError } from '../../components/ui/ReadError';
 import { Button } from '../../components/ui/Button';
@@ -583,7 +584,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-stone-900">{title}</div>
                         <div className="text-[11px] text-stone-400 mt-0.5">
-                          {formatDate(publishedAt)}
+                          {formatTimestamp(publishedAt)}
                         </div>
                       </div>
                       {canEdit && <div className="flex items-center gap-1 shrink-0">

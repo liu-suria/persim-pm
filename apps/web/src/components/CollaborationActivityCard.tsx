@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+
 import { useWorkbenchRefresh } from '../hooks/useWorkbenchRefresh';
+
 import { COLLABORATION_STATES, type CollaborationActivity } from '@persim/shared';
+
 import { requestJson } from '../lib/api/client';
+import { formatTimestamp } from '../lib/format';
+
 
 export function CollaborationActivityCard() {
   const [rows, setRows] = useState<CollaborationActivity[] | null>(null);
@@ -80,7 +85,7 @@ export function CollaborationActivityCard() {
                   </strong>
                   <span className="block text-xs text-stone-600">
                     {r.projectName} · {COLLABORATION_STATES[r.state]}
-                    {r.agent && ' · ' + r.agent} · {r.at ? new Date(r.at).toLocaleString() : '历史派出时间未记录'}
+                    {r.agent && ' · ' + r.agent} · {r.at ? formatTimestamp(r.at) : '历史派出时间未记录'}
                   </span>
                 </a>
               </li>

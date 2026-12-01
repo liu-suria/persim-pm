@@ -1,8 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+
 import { Activity, ArrowLeft, BadgeCheck, Bell, BellRing, BookOpen, Bot, ChevronDown, Eye, History, KeyRound, Layers, LogOut, Menu, MessageSquareCode, MessageSquareText, RefreshCw, BookMarked, Search, X } from 'lucide-react';
+
 import type { ViewMode } from '../types';
 import { useSlidingIndicator } from '../../components/ui/motion';
+
 import type { ReviewSiteModel } from './useReviewSiteModel';
+import { formatTimestamp } from '../../lib/format';
 
 const ReviewLogsModal = lazy(() =>
   import('../ReviewLogsModal').then((m) => ({ default: m.ReviewLogsModal }))
@@ -185,7 +189,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                   `当前正式版：${activeSnapshot.versionLabel}`,
                   activeSnapshot.note ? `说明：${activeSnapshot.note}` : '',
                   activeSnapshot.activatedAt
-                    ? `冻结时间：${new Date(activeSnapshot.activatedAt).toLocaleString('zh-CN')}`
+                    ? `冻结时间：${formatTimestamp(activeSnapshot.activatedAt)}`
                     : '',
                   typeof activeSnapshot.requirementCount === 'number' ||
                   typeof activeSnapshot.pageCount === 'number'

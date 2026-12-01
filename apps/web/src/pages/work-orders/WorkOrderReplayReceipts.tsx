@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
+
 import { requestJson } from '../../lib/api/client';
+
 import { Button } from '../../components/ui/Button';
+import { formatTimestamp } from '../../lib/format';
+
 
 type Receipt = { submissionId:string|null; id:string; kind:'submit'|'return'|'accept'; actor:string; at:string; note:string; sampleId:string|null;
   versionNumber:number|null; hasDelivery:number|null };
@@ -38,7 +42,7 @@ export function WorkOrderReplayReceipts({projectId,orderId,updatedAt}:{projectId
   return <details className="space-y-2 rounded-xl border border-line p-3 text-sm" onToggle={e => setOpened(e.currentTarget.open)}>
     <summary className="cursor-pointer font-semibold">历史回执与模型回放</summary>
     {history?.receipts.map(r => <section key={r.id} className="space-y-1 border-t border-line pt-2">
-      <strong>{receiptLabels[r.kind]}</strong> · {new Date(r.at).toLocaleString()} · {r.actor}
+      <strong>{receiptLabels[r.kind]}</strong> · {formatTimestamp(r.at)} · {r.actor}
       {r.note && <p className="whitespace-pre-wrap">{r.note}</p>}
       {r.kind==='submit' && r.submissionId && <details onToggle={e=>{if(e.currentTarget.open) void showCriteria(r.id);}}>
         <summary className="cursor-pointer">查看逐项验收记录</summary>

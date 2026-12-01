@@ -1,5 +1,7 @@
 import { useEscapeKey } from '../hooks/useEscapeKey';
+
 import { useEffect, useMemo, useState } from 'react';
+
 import {
   Activity,
   ArrowLeft,
@@ -12,11 +14,10 @@ import {
   User,
   X,
 } from 'lucide-react';
+
 import { ReviewStatusBadge } from './badges';
-import {
-  formatReviewDate,
-  useReviewStatusConfig,
-} from './statusConfig';
+
+import { useReviewStatusConfig } from './statusConfig';
 import type {
   MainSelection,
   ReviewMilestone,
@@ -26,6 +27,7 @@ import type {
   ReviewUpdateRecord,
   ReviewVersion,
 } from './types';
+import { formatTimestamp } from '../lib/format';
 
 export type ReviewLogsTab = 'updates' | 'status';
 
@@ -385,7 +387,7 @@ export function ReviewLogsModal({
                     <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#869099]">
                       <time dateTime={log.publishedAt} className="inline-flex items-center gap-1 font-mono">
                         <Clock className="h-3 w-3 text-[#c97a35]" />
-                        {formatReviewDate(log.publishedAt)}
+                        {formatTimestamp(log.publishedAt)}
                       </time>
                       {log.id && (
                         <span className="font-mono text-[10.5px] text-[#a69b8f]">{log.id}</span>
@@ -506,7 +508,7 @@ export function ReviewLogsModal({
                       )}
                     </div>
                     <time dateTime={row.createdAt} className="font-mono text-[11px] text-[#869099]">
-                      {formatReviewDate(row.createdAt)}
+                      {formatTimestamp(row.createdAt)}
                     </time>
                   </div>
 

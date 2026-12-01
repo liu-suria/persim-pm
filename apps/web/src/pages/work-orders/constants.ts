@@ -107,11 +107,6 @@ export function circledIndex(idx: number): string {
   return CIRCLED_NUMS[idx] ?? String(idx + 1);
 }
 
-export function formatDateTime(value?: string | null): string {
-  if (!value) return '';
-  return new Date(value).toLocaleString('zh-CN');
-}
-
 export function getOrderPipeline(order: WorkOrderItem): WorkOrderPipeline {
   if (order.pipeline && Array.isArray(order.pipeline.tasks) && order.pipeline.tasks.length > 0) {
     return order.pipeline;

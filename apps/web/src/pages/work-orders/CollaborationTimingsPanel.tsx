@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
+
 import type { CollaborationTimings, DecisionProgress } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
+
 import { Button } from '../../components/ui/Button';
+import { formatPreciseTime } from '../../lib/format';
+
 
 function elapsed(from: string | null, to: string | null) {
   if (!from || !to) return '暂无间隔资料';
@@ -9,9 +13,6 @@ function elapsed(from: string | null, to: string | null) {
   if (seconds < 60) return seconds + ' 秒';
   if (seconds < 3600) return Math.floor(seconds / 60) + ' 分 ' + (seconds % 60) + ' 秒';
   return Math.floor(seconds / 3600) + ' 小时 ' + Math.floor((seconds % 3600) / 60) + ' 分';
-}
-function when(at: string) {
-  return new Date(at).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'medium' });
 }
 const labels: Record<DecisionProgress['kind'], string> = {
   write: '写入产物',
@@ -80,8 +81,8 @@ export function CollaborationTimingsPanel({ orderId, updatedAt }: { orderId: str
                     {a.task} · {a.agent}
                   </strong>
                   <p>
-                    派出 {a.assignedAt ? when(a.assignedAt) : '无时间资料'} · 认领{' '}
-                    {a.claimedAt ? when(a.claimedAt) : '尚无可见记录'}
+                    派出 {a.assignedAt ? formatPreciseTime(a.assignedAt) : '无时间资料'} · 认领{' '}
+                    {a.claimedAt ? formatPreciseTime(a.claimedAt) : '尚无可见记录'}
                   </p>
                   {a.claimedAt && (
                     <p>
@@ -99,12 +100,12 @@ export function CollaborationTimingsPanel({ orderId, updatedAt }: { orderId: str
                     {d.task} · {d.question}
                   </strong>
                   <p>
-                    提问 {when(d.askedAt)} · {d.askedBy}
+                    提问 {formatPreciseTime(d.askedAt)} · {d.askedBy}
                   </p>
                   {d.answeredAt ? (
                     <>
                       <p>
-                        答复 {when(d.answeredAt)} · {d.answeredBy} · {d.answer}
+                        答复 {formatPreciseTime(d.answeredAt)} · {d.answeredBy} · {d.answer}
                       </p>
                       <p>
                         提问到答复{' '}
@@ -115,7 +116,7 @@ export function CollaborationTimingsPanel({ orderId, updatedAt }: { orderId: str
                       {d.progress ? (
                         <>
                           <p>
-                            答复到首次有记录的进展 {elapsed(d.answeredAt, d.progress.at)} · {when(d.progress.at)}
+                            答复到首次有记录的进展 {elapsed(d.answeredAt, d.progress.at)} · {formatPreciseTime(d.progress.at)}
                           </p>
                           <p>
                             {labels[d.progress.kind]} · {d.progress.actor} ·{' '}

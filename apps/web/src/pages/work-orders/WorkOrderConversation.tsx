@@ -1,11 +1,17 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+
 import { RefreshCw, Send } from 'lucide-react';
+
 import { OFFLINE_DECISION_HEADER, type OwnerDecision } from '@persim/shared';
+
 import { api } from '../../lib/api';
+
 import { Button } from '../../components/ui/Button';
-import { formatDateTime } from './constants';
+
 import { OwnerDecisionPanel, parseOwnerReceipt } from './OwnerDecisionPanel';
+
 import type { WorkOrdersController } from './useWorkOrders';
+import { formatTimestamp } from '../../lib/format';
 
 const COMMENT_ROLE_LABELS: Record<string, string> = {
   pm: '产品',
@@ -195,7 +201,7 @@ export function WorkOrderConversation({
                     )}
                   </div>
                   <span className="text-[10px] text-stone-400 shrink-0">
-                    {formatDateTime(c.createdAt)}
+                    {formatTimestamp(c.createdAt)}
                   </span>
                 </div>
                 <p className="text-xs text-stone-700 leading-relaxed whitespace-pre-wrap">{c.content}</p>

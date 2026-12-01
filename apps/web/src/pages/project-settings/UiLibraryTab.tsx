@@ -1,8 +1,11 @@
-import { formatShortTimestamp } from "../../lib/format";
 import { useConfigAccess } from '../../components/workbench-access';
+
 import { navigateChoices } from '../../components/ui/choice-navigation';
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
 import { Download, FileUp, History, LayoutTemplate, Loader2, Plus, Rocket, Sparkles, Undo2, Zap } from 'lucide-react';
+
 import type {
   ProjectSummary,
   UiLibraryDetailResponse,
@@ -13,14 +16,24 @@ import type {
   UiLibraryItemRecord
 } from '@persim/shared';
 import { api, type PrototypeTemplateItem } from '../../lib/api';
+
 import { uiLibraryIssues } from '../../lib/api/ui-library';
+
 import { Button } from '../../components/ui/Button';
+
 import { Card } from '../../components/ui/Card';
+
 import { confirmMessage, promptAction } from '../../components/ui/feedback';
+
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
+
 import { ENDPOINT_KIND_META } from './shared';
+
 import { ItemEditor, draftFromItem, draftToPayload, newDraft, type ItemDraft } from './ui-library/ItemEditor';
+
 import { ImportDialog } from './ui-library/ImportDialog';
+import { formatTimestamp } from '../../lib/format';
+
 
 interface UiLibraryTabProps {
   project: ProjectSummary;
@@ -497,7 +510,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
                     <span className="font-mono font-semibold text-stone-800 w-10">v{v.version}</span>
                     <span className="flex-1 min-w-0 truncate text-stone-600">{v.note || '（没写说明）'}</span>
                     <span className="text-stone-400">
-                      {v.itemCount} 项 · {v.publishedBy} · {formatShortTimestamp(v.publishedAt)}
+                      {v.itemCount} 项 · {v.publishedBy} · {formatTimestamp(v.publishedAt, '—')}
                     </span>
                     <a className="text-stone-500 hover:text-stone-900" href={api.uiLibraryExportUrl(project.id, endpoint.id, v.version)} download>
                       导出

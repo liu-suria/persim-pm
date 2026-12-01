@@ -1,10 +1,14 @@
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+
 import { Check, ExternalLink, Loader2, Palette, X } from 'lucide-react';
+
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
-import { formatReviewDate } from '../statusConfig';
+
 import type { ReviewPage } from '../types';
 import { createReviewAnnotation, listReviewAnnotationRecords } from '../review-api';
+
 import {
   buildStylePickContent,
   latestPickPerAuthor,
@@ -13,6 +17,8 @@ import {
   type HeroVariant,
   type StylePick,
 } from './heroVariants';
+import { formatTimestamp } from '../../lib/format';
+
 
 export interface HeroVariantCompareViewProps {
   projectId: string;
@@ -318,7 +324,7 @@ export function HeroVariantCompareView({
                   {' 首选 '}
                   <span className="font-semibold text-[#b95400]">{variantByFile.get(pick.file)?.label ?? pick.file}</span>
                   {pick.comment ? `：${pick.comment}` : ''}
-                  <span className="ml-1.5 text-[#a3adb6]">{formatReviewDate(pick.createdAt)}</span>
+                  <span className="ml-1.5 text-[#a3adb6]">{formatTimestamp(pick.createdAt)}</span>
                 </li>
               ))}
             </ul>

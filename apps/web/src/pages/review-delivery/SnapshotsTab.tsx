@@ -24,7 +24,8 @@ import {
   type ReviewSnapshotItem,
   type ReviewSnapshotStatus,
 } from '../../lib/api';
-import { formatDate, type NotifyFn } from './types';
+import { type NotifyFn } from './types';
+import { formatTimestamp } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 
 import { useSnapshotPublication } from './use-snapshot-publication';
@@ -581,10 +582,10 @@ export function SnapshotsTab({
 
                       <div className="flex items-center gap-3 flex-wrap text-[11px] text-stone-400">
                         <span>创建人：{snap.createdBy}</span>
-                        <span>冻结于：{formatDate(snap.createdAt)}</span>
+                        <span>冻结于：{formatTimestamp(snap.createdAt)}</span>
                         {snap.activatedAt && (
                           <span className="text-emerald-600">
-                            启用时间：{formatDate(snap.activatedAt)}
+                            启用时间：{formatTimestamp(snap.activatedAt)}
                           </span>
                         )}
                       </div>

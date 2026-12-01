@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+
 import { requestJson } from '../lib/api/client';
+
 import { buildWorkbenchUrl } from '../lib/workbench-router';
+
 import { Button } from './ui/Button';
+
 import { useUnsavedChangesGuard } from './UnsavedChangesProvider';
+import { formatTimestamp } from '../lib/format';
+
 
 type Kind = 'requirement' | 'work_order';
 type Entry = {
@@ -193,7 +199,7 @@ export function ProjectIntake({ projectId }: { projectId: string }) {
         <article className="space-y-2 border-t border-line pt-3">
           <strong>{chosen.source}</strong>
           <blockquote className="whitespace-pre-wrap">{chosen.quote}</blockquote>
-          {chosen.history?.map(h=><p key={h.restoredAt+h.target}>原目标 {h.target} 在删除后于 {new Date(h.restoredAt).toLocaleString()} 转回待处理。</p>)}
+          {chosen.history?.map(h=><p key={h.restoredAt+h.target}>原目标 {h.target} 在删除后于 {formatTimestamp(h.restoredAt)} 转回待处理。</p>)}
           {chosen.targetDeleted && <div><p>原目标已删除，原话和办理记录已保留。</p>
             {chosen.canRecover && <Button size="xs" disabled={busy} onClick={()=>void save(async()=>{
               await send(url+'/'+chosen.id+'/recover',{kind:chosen.kind,target:chosen.target});

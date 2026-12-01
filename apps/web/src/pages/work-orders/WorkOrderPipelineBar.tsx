@@ -1,9 +1,13 @@
 import { useState } from 'react';
+
 import { ArrowRightCircle, Check, ChevronDown, Loader2 } from 'lucide-react';
+
 import type { RequirementItem } from '@persim/shared';
 import type { WorkOrderItem } from '../../lib/api';
-import { circledIndex, formatDateTime, getOrderPipeline } from './constants';
+import { circledIndex, getOrderPipeline } from './constants';
 import { Button } from '../../components/ui/Button';
+import { formatTimestamp } from '../../lib/format';
+
 
 export type StageActionType =
   | 'confirm_scope'
@@ -162,7 +166,7 @@ export function WorkOrderPipelineBar({
               <span className="text-amber-700 font-semibold">打回 {order.reworkCount} 轮</span>
             )}
             <span className="hidden sm:inline text-stone-400">
-              更新于 {formatDateTime(order.updatedAt)}
+              更新于 {formatTimestamp(order.updatedAt)}
             </span>
           </div>
         </div>

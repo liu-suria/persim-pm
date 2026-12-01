@@ -1,19 +1,16 @@
 import { getPrdScoreMeta } from '../../lib/prd-score';
+
 import { usePagedList } from '../../components/ui/usePagedList';
+
 import { useProjectReadonly } from '../../components/workbench-access';
+
 import type { CSSProperties, ReactNode } from 'react';
 import type { EndpointItem, RequirementItem, RequirementStatus, StatusItemConfig } from '@persim/shared';
 import { FileInput, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
-import { Button } from '../../components/ui/Button';
 
-function formatShortTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}-${md}`;
-}
+import { Button } from '../../components/ui/Button';
+import { formatTimestamp } from '../../lib/format';
+
 
 export const ALL_STATUS_FILTERS: Array<{ value: 'all' | RequirementStatus; label: string }> = [
   { value: 'all', label: '全部状态' },
@@ -213,9 +210,9 @@ export function RequirementListPane({
               onClick={() => onSelectRequirement(req.id)}
               title={
                 req.confirmedAt
-                  ? `最后定稿：${formatShortTime(req.confirmedAt)}`
+                  ? `最后定稿：${formatTimestamp(req.confirmedAt)}`
                   : req.updatedAt
-                    ? `最近更新：${formatShortTime(req.updatedAt)}`
+                    ? `最近更新：${formatTimestamp(req.updatedAt)}`
                     : req.title
               }
               className={`block text-left transition ${

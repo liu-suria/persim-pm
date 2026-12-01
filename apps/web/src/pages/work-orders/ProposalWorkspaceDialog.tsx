@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+
 import {
   formatProposalInvitation,
   parseProposalReceipt,
@@ -10,15 +11,22 @@ import {
   type ProposalWorkspace,
   type ProposalInvite,
 } from '@persim/shared';
+
 import { Button } from '../../components/ui/Button';
+
 import { ApiError } from '../../lib/api-types';
+
 import { requestJson } from '../../lib/api/client';
+
 import { copyText } from '../../lib/clipboard';
+
 import { ProposalReviewEditor, sourceKey, type SourceCard } from './ProposalReviewEditor';
+
 import { ProposalRoundSetup, proposalField } from './ProposalRoundSetup';
+import { formatTimestamp } from '../../lib/format';
+
 
 const statusLabel = { open: '征稿中', signed: '已签发', superseded: '已改题', closed: '已结束' };
-const localTime = (s: string) => new Date(s).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short' });
 type Tab = 'manuscripts' | 'review';
 function DraftHistory({ invite, deadline, closed }: { invite: ProposalInvite; deadline: string; closed: boolean }) {
   if (!invite.submissions.length)
@@ -39,7 +47,7 @@ function DraftHistory({ invite, deadline, closed }: { invite: ProposalInvite; de
           <details key={s.id} className="rounded border border-line bg-white p-2 text-xs">
             <summary className="cursor-pointer">
               第 {s.revision} 版 · {s.draft.model || '未填模型'} · {s.source === 'mcp' ? 'MCP 交稿' : '离线回执'} ·{' '}
-              {localTime(s.submittedAt)} {deadline && s.submittedAt > deadline && '· 迟交'}
+              {formatTimestamp(s.submittedAt)} {deadline && s.submittedAt > deadline && '· 迟交'}
             </summary>
             {s.draft.points.map((p, i) => (
               <div key={i} className="mt-2 border-l-2 border-line pl-2 whitespace-pre-wrap">
@@ -329,7 +337,7 @@ export function ProposalWorkspaceDialog({
                 <p className="text-xs text-stone-600">
                   {statusLabel[round.status]} · 已交 {round.invites.filter((i) => i.submissions.length).length}/
                   {round.invites.length}
-                  {round.deadline && ' · 截止 ' + localTime(round.deadline)}
+                  {round.deadline && ' · 截止 ' + formatTimestamp(round.deadline)}
                 </p>
                 {round.closeReason && <p className="mt-2 text-sm">结束原因　{round.closeReason}</p>}
                 {active && !accepting && (

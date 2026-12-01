@@ -1,5 +1,7 @@
 import { isDevIssueStatusOpen } from '@persim/shared';
+
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+
 import {
   CheckCircle2,
   Clock,
@@ -10,9 +12,12 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { formatReviewDate, useReviewStatusConfig } from './statusConfig';
+
+import { useReviewStatusConfig } from './statusConfig';
 import type { ReviewDevIssue, ReviewRequirement } from './types';
 import { requestJson } from '../lib/api/client';
+import { formatTimestamp } from '../lib/format';
+
 
 interface DevCollabDrawerProps {
   open: boolean;
@@ -522,7 +527,7 @@ export function DevCollabDrawer({
 
                     <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#94a3b8]">
                       <span>发起人：{issue.authorName}</span>
-                      <span>{formatReviewDate(issue.createdAt)}</span>
+                      <span>{formatTimestamp(issue.createdAt)}</span>
                     </div>
 
                     {/* Replies */}
@@ -537,7 +542,7 @@ export function DevCollabDrawer({
                               <span className="font-semibold text-[#334155]">
                                 {rep.authorName}
                               </span>
-                              <span>{formatReviewDate(rep.createdAt)}</span>
+                              <span>{formatTimestamp(rep.createdAt)}</span>
                             </div>
                             <p className="mt-1 whitespace-pre-wrap text-[#334155]">
                               {rep.content}

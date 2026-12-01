@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+
 import { Loader2, Send } from 'lucide-react';
-import { formatMonthDayTime } from '../lib/format';
+
 import type { ReviewAnnotation } from './types';
+import { formatTimestamp } from '../lib/format';
 
 type Comment = NonNullable<ReviewAnnotation['comments']>[number];
 
@@ -110,7 +112,7 @@ export function AnnotationCommentThread({
                       <span className="truncate">{c.authorName}</span>
                       {tag && <span className={`shrink-0 rounded px-1 py-0.2 text-[9px] font-semibold ${tag.cls}`}>{tag.label}</span>}
                     </span>
-                    <span className="shrink-0">{formatMonthDayTime(c.createdAt)}</span>
+                    <span className="shrink-0">{formatTimestamp(c.createdAt)}</span>
                   </div>
                   <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-[#1e293b]">{c.content}</p>
                 </div>

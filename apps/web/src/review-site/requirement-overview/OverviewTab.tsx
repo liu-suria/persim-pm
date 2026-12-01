@@ -1,9 +1,13 @@
 import { ArrowRight, BookOpen, Check, CheckCircle2, Clock, Copy, FileCode2, GitBranch, Layers, ListChecks, MessageSquareQuote, ShieldAlert, Sparkles, Users } from 'lucide-react';
+
 import { MarkdownRenderer, renderInline } from '../MarkdownRenderer';
+
 import { ReviewStatusBadge } from '../badges';
-import { formatReviewDate } from '../statusConfig';
+
 import { cleanBulletLine, excerptLines } from './parsePrdInsights';
+
 import type { RequirementOverviewModel } from './useRequirementOverviewModel';
+import { formatTimestamp } from '../../lib/format';
 
 export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
   const {
@@ -576,7 +580,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                             v{ms.version} · {ms.label || ms.entityType}
                           </span>
                           <span className="text-[10.5px] text-[#94a3b8]">
-                            {formatReviewDate(ms.confirmedAt)}
+                            {formatTimestamp(ms.confirmedAt)}
                           </span>
                         </div>
                         {ms.note && (

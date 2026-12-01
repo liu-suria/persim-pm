@@ -1,7 +1,11 @@
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
+
 import { PrototypeCompareSlider } from '../../components/PrototypeCompareSlider';
+
 import { DiffRows } from '../../components/DiffRows';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
+
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,11 +17,17 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+
 import { copyText } from '../../lib/clipboard';
+
 import { toast } from '../../components/ui/feedback';
+
 import { computeLineDiff, type DraftPair, type MilestoneItem } from '@persim/shared';
+
 import type { RequirementConsistencyResult } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { formatTimestamp } from '../../lib/format';
+
 
 export {
   EditRequirementModal,
@@ -166,7 +176,7 @@ export function VersionDiffModal({
         label: '改前上一版',
         content: previousDraft.content ?? '',
         meta: previousDraft.updatedAt
-          ? new Date(previousDraft.updatedAt).toLocaleString('zh-CN')
+          ? formatTimestamp(previousDraft.updatedAt)
           : '上一版记录',
       });
     }
@@ -175,7 +185,7 @@ export function VersionDiffModal({
         id: `milestone:${m.id}`,
         label: `里程碑 v${m.version}${m.label ? ` · ${m.label}` : ''}`,
         content: m.content ?? '',
-        meta: m.confirmedAt ? new Date(m.confirmedAt).toLocaleString('zh-CN') : `v${m.version}`,
+        meta: m.confirmedAt ? formatTimestamp(m.confirmedAt) : `v${m.version}`,
       });
     }
     opts.push({
@@ -202,7 +212,7 @@ export function VersionDiffModal({
         label: '改前上一版',
         content: previousDraft.content ?? '',
         meta: previousDraft.updatedAt
-          ? new Date(previousDraft.updatedAt).toLocaleString('zh-CN')
+          ? formatTimestamp(previousDraft.updatedAt)
           : '上一版记录',
       });
     }
@@ -211,7 +221,7 @@ export function VersionDiffModal({
         id: `milestone:${m.id}`,
         label: `里程碑 v${m.version}${m.label ? ` · ${m.label}` : ''}`,
         content: m.content ?? '',
-        meta: m.confirmedAt ? new Date(m.confirmedAt).toLocaleString('zh-CN') : `v${m.version}`,
+        meta: m.confirmedAt ? formatTimestamp(m.confirmedAt) : `v${m.version}`,
       });
     }
     return opts;

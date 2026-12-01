@@ -1,17 +1,12 @@
-/** v2.7.12 shared display formatters. */
-
-/** "11/24 14:07" style; returns the input unchanged when it is not a valid date. */
-export function formatMonthDayTime(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+/**
+ * The display rules for times and sizes. Every page formats a moment through one of these:
+ *   formatTimestamp     a point in time        "12-02 14:07" (other years: "2025-12-02 14:07")
+ *   formatDate          a calendar day         "2026-12-02"
+ *   formatPreciseTime   audit and diagnostics  "2026-12-02 14:07:05"
+ *   formatRelativeTime  recency in feeds       "刚刚" / "5 分钟前" / "3 天前", then formatTimestamp
+ * A missing value formats as `empty` (default ''); an unparseable one is shown as given.
+ * The architecture tests reject Date#toLocale*String and private time formatters elsewhere.
+ */
 
 export function formatAttachmentSize(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`;
@@ -19,15 +14,50 @@ export function formatAttachmentSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
 }
 
-/** Short timestamp used by workbench tables and metadata; an em dash when there is none. */
-export function formatShortTimestamp(iso?: string | null): string {
-  return iso ? formatMonthDayTime(iso) : '—';
+
+type TimeInput = string | number | Date | null | undefined;
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+function parse(input: TimeInput): Date | string | null {
+  if (input === null || input === undefined || input === '') return null;
+  const d = input instanceof Date ? input : new Date(input);
+  return Number.isNaN(d.getTime()) ? String(input) : d;
 }
 
-/** "2026-12-02 14:07" in local time; returns the input unchanged when it is not a valid date. */
-export function formatDateMinute(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+export function formatTimestamp(input: TimeInput, empty = '', now: Date = new Date()): string {
+  const d = parse(input);
+  if (d === null) return empty;
+  if (typeof d === 'string') return d;
+  const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm(d)}`;
+  return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}-${md}`;
+}
+
+export function formatDate(input: TimeInput, empty = ''): string {
+  const d = parse(input);
+  if (d === null) return empty;
+  return typeof d === 'string' ? d : ymd(d);
+}
+
+export function formatPreciseTime(input: TimeInput, empty = ''): string {
+  const d = parse(input);
+  if (d === null) return empty;
+  return typeof d === 'string' ? d : `${ymd(d)} ${hm(d)}:${pad(d.getSeconds())}`;
+}
+
+export function formatRelativeTime(input: TimeInput, empty = '', now: Date = new Date()): string {
+  const d = parse(input);
+  if (d === null) return empty;
+  if (typeof d === 'string') return d;
+  const mins = Math.floor((now.getTime() - d.getTime()) / 60000);
+  if (mins < 1) return '刚刚';
+  if (mins < 60) return `${mins} 分钟前`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} 小时前`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `${days} 天前`;
+  return formatTimestamp(d, empty, now);
 }

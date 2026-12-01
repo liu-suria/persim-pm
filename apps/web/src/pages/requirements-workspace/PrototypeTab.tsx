@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+
 import {
   AlertTriangle,
   BookOpen,
@@ -23,12 +24,19 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+
 import { RequirementPageRefsBar } from './RequirementPageRefsBar';
+
 import { ReadFailure } from './WorkspaceAlerts';
+
 import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
+
 import { PageSpecEditorDrawer, type PageSpecTarget } from '../../components/PageSpecEditorDrawer';
+
 import { api } from '../../lib/api';
+import { formatTimestamp } from '../../lib/format';
+
 
 /**
  * v2.7.20 Prototype Pages Tab:
@@ -268,7 +276,7 @@ export function PrototypeTab({ ws }: { ws: RequirementsWorkspace }) {
                       {p.updatedAt && (
                         <span className="inline-flex items-center gap-1 text-stone-400">
                           <Clock className="w-3 h-3" />
-                          <span>更新于 {new Date(p.updatedAt).toLocaleString('zh-CN')}</span>
+                          <span>更新于 {formatTimestamp(p.updatedAt)}</span>
                         </span>
                       )}
                     </div>
@@ -397,7 +405,7 @@ export function PrototypeTab({ ws }: { ws: RequirementsWorkspace }) {
                           <div className="text-xs text-stone-600 space-y-0.5">
                             <div className="font-semibold text-stone-800">
                               {pageDraft?.current
-                                ? `最近更新：${new Date(pageDraft.current.updatedAt).toLocaleString('zh-CN')}`
+                                ? `最近更新：${formatTimestamp(pageDraft.current.updatedAt)}`
                                 : '当前版本已定稿'}
                             </div>
                             <div className="text-[11px] text-stone-400">
@@ -485,7 +493,7 @@ export function PrototypeTab({ ws }: { ws: RequirementsWorkspace }) {
                                       {m.contentHash && <span>内容指纹 {m.contentHash.slice(0, 8)}</span>}
                                       <span>
                                         {m.confirmedAt
-                                          ? new Date(m.confirmedAt).toLocaleString('zh-CN')
+                                          ? formatTimestamp(m.confirmedAt)
                                           : '—'}
                                       </span>
                                     </div>

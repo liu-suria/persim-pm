@@ -1,7 +1,11 @@
 import { useWorkbenchRefresh } from '../hooks/useWorkbenchRefresh';
+
 import { OwnerDecisionPanel } from '../pages/work-orders/OwnerDecisionPanel';
+
 import { plainTextPreview } from '@persim/shared';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
+
 import {
   AlertTriangle,
   ArrowRight,
@@ -14,8 +18,12 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
+
 import { api, type TodoInboxItem, type TodosSummary } from '../lib/api';
+
 import { Button } from './ui/Button';
+import { formatRelativeTime } from '../lib/format';
+
 
 type TodoFilter = 'owner_decision' | 'all' | 'work_order_review' | 'work_order_scope' | 'annotation' | 'dev_issue' | 'review_verdict' | 'outcome_review';
 
@@ -78,21 +86,6 @@ const KIND_META: Record<
     icon: GitBranch,
   },
 };
-
-function formatShortTime(iso?: string): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const diffMs = Date.now() - d.getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return '刚刚';
-  if (mins < 60) return `${mins} 分钟前`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs} 小时前`;
-  const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days} 天前`;
-  return `${d.getMonth() + 1}/${d.getDate()}`;
-}
 
 export function TodosInboxCard({
   projectId,
@@ -288,7 +281,7 @@ export function TodosInboxCard({
           items.map((item) => {
             const meta =
               KIND_META[item.kind as Exclude<TodoFilter, 'all'>] ?? KIND_META.work_order_review;
-            const timeText = formatShortTime(item.updatedAt ?? item.createdAt);
+            const timeText = formatRelativeTime(item.updatedAt ?? item.createdAt);
             return (
               <div
                 key={`${item.kind}-${item.id}`}

@@ -1,7 +1,11 @@
 import { ApiError } from '../lib/api-types';
+
 import { useConfigAccess } from '../components/workbench-access';
+
 import { confirmMessage, toast } from '../components/ui/feedback';
+
 import { useEffect, useState } from 'react';
+
 import {
   BookMarked,
   BookOpenText,
@@ -16,11 +20,18 @@ import {
   Sparkles,
   SwatchBook,
 } from 'lucide-react';
+
 import { PageContainer, PageHeader } from '../components/ui/PageLayout';
+
 import { Button } from '../components/ui/Button';
+
 import { SegmentedToggle } from '../components/ui/SegmentedToggle';
+
 import { MarkdownRenderer } from '../review-site/MarkdownRenderer';
+
 import { requestJson } from '../lib/api/client';
+import { formatTimestamp } from '../lib/format';
+
 
 type EditorMode = 'edit' | 'split' | 'preview';
 
@@ -307,7 +318,7 @@ export function WorkbenchStandardsPage({
                     )}
                   </div>
                   <p className="text-[11px] text-stone-500">
-                    最近更新：{current.updatedBy} · {new Date(current.updatedAt).toLocaleString('zh-CN')}
+                    最近更新：{current.updatedBy} · {formatTimestamp(current.updatedAt)}
                   </p>
                 </div>
 

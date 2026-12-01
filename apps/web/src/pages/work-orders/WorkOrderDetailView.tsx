@@ -1,19 +1,34 @@
 import { ObjectAudit } from '../system/ObjectAudit';
+
 import { MaterialReferences } from '../materials/MaterialReferences';
+
 import { ProposalWorkspaceDialog } from './ProposalWorkspaceDialog';
+
 import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
+
 import { CollaborationTimingsPanel } from './CollaborationTimingsPanel';
+
 import { WorkOrderAcceptanceScope } from './WorkOrderAcceptanceScope';
+
 import { CriterionReviewPanel } from './CriterionReviewPanel';
+
 import { CaptureLessonModal } from './WorkOrderModals';
+
 import { WorkOrderConversation } from './WorkOrderConversation';
+
 import { OwnerDecisionPanel } from './OwnerDecisionPanel';
+
 import type { OwnerDecision } from '@persim/shared';
 import { IntakeSources } from '../../components/ProjectIntake';
+
 import { StepExecutionPanel } from './StepDelegation';
+
 import { ResearchDecision } from './ResearchDecision';
+
 import { WorkOrderReplayReceipts } from './WorkOrderReplayReceipts';
+
 import { plainTextPreview, WORK_ORDER_DELIVERY_LABELS } from '@persim/shared';
+
 import {
   ArrowLeft,
   Check,
@@ -35,27 +50,30 @@ import {
   MoreHorizontal,
   ChevronDown,
 } from 'lucide-react';
+
 import type { PageItem, WorkOrderAction } from '@persim/shared';
 import { useEffect, useRef, useState } from 'react';
+
 import type { WorkOrderStatus } from '../../lib/api';
 import { MarkdownRenderer } from '../../review-site/MarkdownRenderer';
-import {
-  FINAL_WORK_ORDER_STATUSES,
-  LANE_META,
-  MANUAL_STATUS_OPTIONS,
-  REVIEWABLE_WORK_ORDER_STATUSES,
-  STATUS_META,
-  formatDateTime,
-  getOrderPipeline,
-} from './constants';
+
+import { FINAL_WORK_ORDER_STATUSES, LANE_META, MANUAL_STATUS_OPTIONS, REVIEWABLE_WORK_ORDER_STATUSES, STATUS_META, getOrderPipeline } from './constants';
 import { WorkOrderGovernanceStrip } from '../../components/ai-governance/WorkOrderGovernanceStrip';
+
 import { WorkOrderAnnotationsCard } from './WorkOrderAnnotationsCard';
+
 import { WorkOrderAttachmentsCard } from './WorkOrderAttachmentsCard';
+
 import { WorkOrderPipelineBar, type StageActionType } from './WorkOrderPipelineBar';
+
 import { WorkOrderReport, WorkOrderScopeDialog } from './WorkOrderDelivery';
+
 import type { WorkOrdersController } from './useWorkOrders';
 import { WorkOrderFlowOutputs } from '../flows/WorkOrderFlowOutputs';
+
 import { Button } from '../../components/ui/Button';
+import { formatTimestamp } from '../../lib/format';
+
 
 /**
  * Detail view of one AI work order (3A Deliverable-First Cockpit):
@@ -785,7 +803,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                     </h3>
                     {prdUpdatedAt && (
                       <span className="text-[11px] text-stone-400 hidden sm:inline">
-                        · 更新于 {formatDateTime(prdUpdatedAt)}
+                        · 更新于 {formatTimestamp(prdUpdatedAt)}
                       </span>
                     )}
                   </div>

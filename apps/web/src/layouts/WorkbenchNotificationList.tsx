@@ -1,8 +1,9 @@
 import type { NotificationItem } from '../lib/api';
-import { formatMonthDayTime } from '../lib/format';
 import { ReadError } from '../components/ui/ReadError';
 
+
 import type { NotificationReadStatus } from '../lib/inbox';
+import { formatTimestamp } from '../lib/format';
 
 export function WorkbenchNotificationList({ items, status, onSelect, onRefresh }: {
   items: NotificationItem[];
@@ -21,7 +22,7 @@ export function WorkbenchNotificationList({ items, status, onSelect, onRefresh }
         <span className="min-w-0 flex-1 space-y-0.5">
           <span className="block text-xs font-semibold text-stone-900">{item.isRead ? '已读' : '未读'} · {item.title}</span>
           {item.body && <span className="line-clamp-2 text-[11px] leading-relaxed text-stone-500">{item.body}</span>}
-          <time dateTime={item.createdAt} className="block text-[10px] text-stone-500">{formatMonthDayTime(item.createdAt)}</time>
+          <time dateTime={item.createdAt} className="block text-[10px] text-stone-500">{formatTimestamp(item.createdAt)}</time>
         </span>
       </button>
     ))}

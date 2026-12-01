@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,9 +11,13 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
+
 import { api, type SystemDiagnostics } from '../../lib/api';
-import { formatDateTime, formatBytes } from './format';
+
+import { formatBytes } from './format';
 import { Button } from '../../components/ui/Button';
+import { formatPreciseTime } from '../../lib/format';
+
 
 export function SystemDiagnosticsCard({
   onNotify,
@@ -121,7 +126,7 @@ export function SystemDiagnosticsCard({
               <span>{diag.integrityOk ? '完整性校验：正常 (OK)' : `完整性异常：${diag.integrityMessage || 'FAILED'}`}</span>
             </span>
             <span className="text-[11px] text-stone-400 ml-auto font-mono">
-              巡检时间：{formatDateTime(diag.checkedAt)}
+              巡检时间：{formatPreciseTime(diag.checkedAt, '—')}
             </span>
           </div>
 

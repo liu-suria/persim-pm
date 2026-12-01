@@ -1,5 +1,7 @@
 import { useEscapeKey } from '../hooks/useEscapeKey';
+
 import { useEffect, useMemo, useState } from 'react';
+
 import {
   BookOpen,
   Check,
@@ -12,14 +14,16 @@ import {
   Search,
   X,
 } from 'lucide-react';
+
 import { api } from '../lib/api';
-import { formatReviewDate } from './statusConfig';
+
 import type {
   ReviewApiDocLink,
   ReviewContract,
   ReviewContractOperation,
   ReviewRequirement,
 } from './types';
+import { formatTimestamp } from '../lib/format';
 
 interface ContractsModalProps {
   open: boolean;
@@ -422,7 +426,7 @@ export function ContractsModal({
                             </div>
                             <p className="mt-0.5 text-[11px] text-[#69757e] flex flex-wrap items-center gap-2">
                               {activeContract.updatedAt && (
-                                <span>更新时间：{formatReviewDate(activeContract.updatedAt)}</span>
+                                <span>更新时间：{formatTimestamp(activeContract.updatedAt)}</span>
                               )}
                               {activeContract.acks && activeContract.acks.length > 0 && (
                                 <span className="text-emerald-700 font-medium">

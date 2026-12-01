@@ -1,17 +1,24 @@
 import { getDisplayAnchorText } from './prd-reader-helpers';
+
 import { openPrdReader } from './prdLink';
+
 import { AnnotationClusterPanel } from './AnnotationClusterPanel';
+
 import { AnnotationCommentThread } from './AnnotationCommentThread';
+
 import { AnnotationComposerForm } from './AnnotationComposerForm';
+
 import {
   visibleReviewAnnotations, ANNOTATION_CATEGORIES,
   matchesSelection, prototypePinScope,
   type AnnotationCategory,
 } from './annotation-utils';
+
 import { createReviewAnnotation, deleteReviewAnnotation, postReviewReply, updateReviewAnnotation } from './review-api';
-import { formatMonthDayTime } from '../lib/format';
+
 
 import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+
 import {
   ArrowUpRight,
   Check,
@@ -30,7 +37,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+
 import { useReviewStatusConfig } from './statusConfig';
+
 import type {
   MainSelection,
   PendingPin,
@@ -42,6 +51,8 @@ import type {
 } from './types';
 
 import { useLinkedItemFocus } from '../lib/focus-linked-item';
+import { formatTimestamp } from '../lib/format';
+
 
 interface AnnotationDrawerProps {
   linkedId?: string;
@@ -71,7 +82,6 @@ interface AnnotationDrawerProps {
   onNotify?: (msg: string, tone?: 'ok' | 'err') => void;
 }
 
-const formatTime = formatMonthDayTime;
 
 function renderStatusPill(status: string) {
   if (status === 'resolved') {
@@ -582,7 +592,7 @@ export function AnnotationDrawer({
                         </span>
                       )}
                     </div>
-                    <span className="shrink-0">{formatTime(ann.createdAt)}</span>
+                    <span className="shrink-0">{formatTimestamp(ann.createdAt)}</span>
                   </div>
 
                   {/* Content or Inline Edit */}

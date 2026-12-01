@@ -1,14 +1,15 @@
 import { confirmMessage } from '../../components/ui/feedback';
+
 import { useCallback, useEffect, useState } from 'react';
+
 import type { ProjectTrashResponse } from '@persim/shared';
 import { RotateCcw, Trash2, X } from 'lucide-react';
-import { api } from '../../lib/api';
-import { Button } from '../../components/ui/Button';
 
-function formatDeletedAt(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('zh-CN', { hour12: false });
-}
+import { api } from '../../lib/api';
+
+import { Button } from '../../components/ui/Button';
+import { formatTimestamp } from '../../lib/format';
+
 
 /**
  * v2.7.14: project-level trash for requirements and prototype pages. Deleting moves items here
@@ -128,7 +129,7 @@ export function ProjectTrashModal({
                           {r.title}
                         </div>
                         <div className="text-[11px] text-stone-500">
-                          {formatDeletedAt(r.deletedAt)} 删除 · 含 {r.pageCount} 个原型页
+                          {formatTimestamp(r.deletedAt)} 删除 · 含 {r.pageCount} 个原型页
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -167,7 +168,7 @@ export function ProjectTrashModal({
                           {p.title}
                         </div>
                         <div className="text-[11px] text-stone-500">
-                          {formatDeletedAt(p.deletedAt)} 删除 · 所属需求 {p.requirementCode} {p.requirementTitle}
+                          {formatTimestamp(p.deletedAt)} 删除 · 所属需求 {p.requirementCode} {p.requirementTitle}
                           {p.requirementDeleted ? '（需求也在回收站，需先恢复需求）' : ''}
                         </div>
                       </div>

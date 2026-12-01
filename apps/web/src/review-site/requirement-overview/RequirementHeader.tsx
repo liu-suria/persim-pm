@@ -1,10 +1,14 @@
 import { useRef, useState } from 'react';
+
 import { useSlidingIndicator } from '../../components/ui/motion';
+
 import { ArrowRight, Check, ExternalLink, Copy, Download, FileCode2, FileText, GitBranch, KeyRound, Link2, MessageSquareText, Sparkles, Terminal } from 'lucide-react';
+
 import { PriorityBadge, ReviewStatusBadge } from '../badges';
-import { formatReviewDate } from '../statusConfig';
+
 import type { RequirementTab } from '../types';
 import type { RequirementOverviewModel } from './useRequirementOverviewModel';
+import { formatTimestamp } from '../../lib/format';
 
 export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
   const tabsRef = useRef<HTMLElement>(null);
@@ -150,7 +154,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                   </span>
                   <span className="text-[#cbd5e1]">·</span>
                   <span>
-                    最近更新：{formatReviewDate(requirement.updatedAt || requirement.confirmedAt)}
+                    最近更新：{formatTimestamp(requirement.updatedAt || requirement.confirmedAt)}
                   </span>
                 </>
               )}

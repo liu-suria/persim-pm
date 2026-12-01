@@ -1,17 +1,25 @@
-import { formatShortTimestamp } from "../../lib/format";
 import { useConfigAccess } from '../../components/workbench-access';
+
 import { confirmMessage } from '../../components/ui/feedback';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
+
 import { Check, Edit3, Loader2, Trash2, UserPlus, Users } from 'lucide-react';
+
 import { type MemberRoleDictItem, type ProjectSummary } from '@persim/shared';
+
 import {
   api,
   type MemberScopeType,
   type ProjectMemberItem,
   type ProjectMemberRole,
 } from '../../lib/api';
+
 import { ROLE_LABELS, ROLE_SELECT_OPTIONS, ModalFrame } from "./shared";
+
 import { Button } from '../../components/ui/Button';
+import { formatTimestamp } from '../../lib/format';
+
 
 function useScopeOptions<T>(projectId: string, read: (id: string) => Promise<T[]>) {
   const [items, setItems] = useState<T[] | null>(null);
@@ -472,7 +480,7 @@ export function MembersTab({
                           />
                           <span>可下载 PRD</span>
                         </label>
-                        <span className="text-stone-400">创建于 {formatShortTimestamp(m.createdAt)}</span>
+                        <span className="text-stone-400">创建于 {formatTimestamp(m.createdAt, '—')}</span>
                       </div>
                     </div>
                   </div>

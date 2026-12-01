@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+
 import {
   AlertTriangle,
   Check,
@@ -11,11 +12,17 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+
 import type { RiskFlagKey } from '@persim/shared';
 import { Badge } from '../ui/Badge';
+
 import { Button } from '../ui/Button';
+
 import { CopyHumanizerModal } from './CopyHumanizerModal';
+
 import { governanceApi, type WorkOrderGovernanceState } from './governanceApi';
+import { formatTimestamp } from '../../lib/format';
+
 
 type PanelKey = 'breaker' | 'delivery' | 'settings' | 'siblings';
 
@@ -283,7 +290,7 @@ export function WorkOrderGovernanceStrip({
                 ))}
                 {state.humanDeliveryCard.submittedAt && (
                   <div className="text-[11px] text-stone-400 md:col-span-3">
-                    提交于 {new Date(state.humanDeliveryCard.submittedAt).toLocaleString('zh-CN')}
+                    提交于 {formatTimestamp(state.humanDeliveryCard.submittedAt)}
                   </div>
                 )}
               </div>

@@ -1,12 +1,19 @@
 import { createRequestId } from '../../lib/request-id';
+
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+
 import type { VersionRollout } from '@persim/shared';
 import type { ProjectVersionItem } from '../../lib/api';
 import { requestJson } from '../../lib/api/client';
+
 import { Button } from '../../components/ui/Button';
+
 import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
 
+
 import { RolloutObservation } from './RolloutObservation';
+import { formatTimestamp } from '../../lib/format';
+
 
 type RolloutIndex = {
   unverifiedDate: string | null;
@@ -109,7 +116,7 @@ export function VersionRollouts({
           {data?.rollouts.map((r) => (
             <div key={r.id} className="space-y-1 rounded-lg bg-canvas p-2">
               <p>
-                {new Date(r.releasedAt).toLocaleString()} · {r.recordedBy} · {r.coverage}
+                {formatTimestamp(r.releasedAt)} · {r.recordedBy} · {r.coverage}
               </p>
               <p>{r.requirements.map((item) => item.code + ' ' + item.title).join('、')}</p>
               <p className="whitespace-pre-wrap break-words">验证凭据 · {r.evidence}</p>

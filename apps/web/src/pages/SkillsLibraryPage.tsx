@@ -1,30 +1,52 @@
 import { useUnsavedChangesGuard } from '../components/UnsavedChangesProvider';
+
 import { useConfigAccess } from '../components/workbench-access';
-import { formatShortTimestamp } from "../lib/format";
+
 import { getPrdScoreMeta } from '../lib/prd-score';
+
 import { takeSkillsPromptHint } from './skills-hint';
+
 import { confirmMessage } from '../components/ui/feedback';
+
 import { PageContainer, PageHeader, SectionNav, type SectionNavGroup } from '../components/ui/PageLayout';
+
 import { PrdDecisionSummary } from '../components/PrdDecisionSummary';
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
 import { AlertTriangle, ArrowLeft, BookOpen, Check, CheckCircle2, ChevronDown, Copy, Edit3, FileCode2, History, LayoutTemplate, Lightbulb, Loader2, MessageSquareText, Plus, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react';
+
 import { RuleProjectOverrideEditor, type OverrideDraft } from './skills/RuleScopeControls';
+
 import { TASK_RULE_SCENES, type ProjectSummary, gradePrdMarkdown } from '@persim/shared';
+
 import {
   api,
   type KnowledgeRuleItem,
   type PromptTemplateItem,
 } from '../lib/api';
+
 import { usePromptPurge } from './skills/usePromptPurge';
+
 import { MethodReplays } from './skills/MethodReplays';
+
 import { RuleDraftEditor } from './skills/RuleDraftEditor';
+
 import { RuleVersionHistoryModal } from './skills/RuleVersionHistoryModal';
+
 import { LintGuardsAndDialectTab } from '../components/ai-governance/LintGuardsAndDialectTab';
+
 import { LessonsLearningTab } from '../components/LessonsLearningTab';
+
 import { PrototypeTemplatesTab } from '../components/PrototypeTemplatesTab';
+
 import { useViewport } from '../hooks/useViewport';
+
 import { Button } from '../components/ui/Button';
+
 import { SAMPLE_PRD, PROMPT_ROLES, resolvePromptRole, categoryBadge } from './skills-library/constants';
+import { formatTimestamp } from '../lib/format';
+
 interface SkillsLibraryPageProps {
   projects?: ProjectSummary[];
   projectOnly: boolean;
@@ -623,7 +645,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
                 </span>
               </div>
               <div className="text-[11px] text-stone-400 mt-0.5">
-                最近更新：{formatShortTimestamp(selectedPrompt.updatedAt)}
+                最近更新：{formatTimestamp(selectedPrompt.updatedAt, '—')}
                 {isPromptDirty && <span className="ml-2 text-brand font-semibold">· 有未保存修改</span>}
               </div>
             </div>

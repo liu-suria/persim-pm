@@ -125,6 +125,22 @@ test('architecture ratchet: server configuration is read through config/env.ts',
   assert.deepEqual(violations, [], `Read settings with envSetting() from config/env.ts:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: times are displayed through lib/format.ts', () => {
+  // About seventy displays used eight different formats. lib/format.ts owns the four rules
+  // (timestamp, date, precise time, relative time); numbers may still use toLocaleString.
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (rel === 'apps/web/src/lib/format.ts') continue;
+    const src = readFileSync(file, 'utf8');
+    if (/new Date\([^)]*\)\.toLocale|\.toLocale(Date|Time)String\(/.test(src)) violations.push(rel + ': Date#toLocale*String');
+    for (const m of src.matchAll(/^(?:export )?(?:function|const) ((?:format|fmt)\w*(?:Date|Time|Timestamp)\w*)\b/gm)) {
+      violations.push(rel + ': private formatter ' + m[1]);
+    }
+  }
+  assert.deepEqual(violations, [], `Use formatTimestamp, formatDate, formatPreciseTime or formatRelativeTime:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {
   // overlay-behavior.ts gives every `.ui-overlay` Esc-to-close, focus return and the unsaved-input
   // guard. A hand-made `fixed inset-0` scrim silently opts out of all three.

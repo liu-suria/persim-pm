@@ -11,7 +11,7 @@ import {
 import { Check, Copy, ExternalLink, Globe, Info, Link2, Loader2, Lock, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
 import type { ProjectSummary, RequirementItem } from '@persim/shared';
 import { api, type GuestLinkItem, type ProjectVersionItem } from '../../lib/api';
-import { isGuestLinkExpired, formatDate, normalizePublicOrigin, type NotifyFn, type ShareDraft } from './types';
+import { isGuestLinkExpired, formatExpiry, normalizePublicOrigin, type NotifyFn, type ShareDraft } from './types';
 import { Button } from '../../components/ui/Button';
 
 interface GuestLinksTabProps {
@@ -542,7 +542,7 @@ export function GuestLinksTab({
                         </div>
                         <div className="text-[11px] text-stone-500 flex items-center gap-3 flex-wrap">
                           <span>访问次数：{link.accessCount ?? 0} 次</span>
-                          <span>过期时间：{formatDate(link.expiresAt)}</span>
+                          <span>过期时间：{formatExpiry(link.expiresAt)}</span>
                         </div>
                       </div>
 

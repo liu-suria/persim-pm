@@ -1,6 +1,7 @@
 import { markInboxRead, type Inbox } from '../lib/inbox';
-import { formatMonthDayTime } from '../lib/format';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
+
 import {
   ArrowUpRight,
   Bell,
@@ -14,9 +15,13 @@ import {
   Rocket,
   X,
 } from 'lucide-react';
+
 import type { MainSelection } from './types';
 import { listReviewNotifications, markAllReviewNotificationsRead, markReviewNotificationRead, type ReviewNotificationItem } from './review-api';
+
 import { ApiError } from '../lib/api-types';
+import { formatTimestamp } from '../lib/format';
+
 
 interface ReviewNotificationsDrawerProps {
   open: boolean;
@@ -29,7 +34,6 @@ interface ReviewNotificationsDrawerProps {
   onNotify?: (msg: string, tone?: 'ok' | 'err') => void;
 }
 
-const formatTime = formatMonthDayTime;
 
 function getTypeMeta(type: string) {
   switch (type) {
@@ -353,7 +357,7 @@ export function ReviewNotificationsDrawer({
                       </span>
                     </div>
                     <span className="text-[10px] text-[#94a3b8]">
-                      {formatTime(item.createdAt)}
+                      {formatTimestamp(item.createdAt)}
                     </span>
                   </div>
                   <div className="flex items-start justify-between gap-2">

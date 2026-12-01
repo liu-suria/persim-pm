@@ -1,4 +1,5 @@
 import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react';
+
 import type { ReviewProjectStatusConfigs, ReviewStatusItemConfig } from './types';
 
 export type ReviewStatusKey =
@@ -738,30 +739,6 @@ const PRIORITY_MAP: Record<string, PriorityMeta> = {
 export function getPriorityMeta(raw?: string | null): PriorityMeta | null {
   const key = (raw ?? '').trim().toLowerCase();
   return PRIORITY_MAP[key] ?? null;
-}
-
-export function formatReviewDate(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-export function formatShortDate(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
 }
 
 export function isMobileEndpointKind(kind?: string | null, name?: string | null): boolean {

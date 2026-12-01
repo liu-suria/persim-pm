@@ -1,14 +1,16 @@
 import { groupPagesByRequirement } from './page-directory';
+
 import { reviewStatusMenuOpener } from './status-menu-event';
+
 import { useMemo, useRef, useState } from 'react';
+
 import { useSlidingIndicator } from '../components/ui/motion';
+
 import { Calendar, Check, ExternalLink, FileCode2, FileText, GitBranch, History, Layers, Link2, Tag } from 'lucide-react';
+
 import { PriorityBadge, ReviewStatusBadge } from './badges';
-import {
-  formatReviewDate,
-  formatShortDate,
-  useReviewStatusConfig,
-} from './statusConfig';
+
+import { useReviewStatusConfig } from './statusConfig';
 import type {
   MainSelection,
   ReviewEndpoint,
@@ -19,6 +21,7 @@ import type {
   ReviewVersion,
   StatusContextMenuState,
 } from './types';
+import { formatDate, formatTimestamp } from '../lib/format';
 
 interface VersionOverviewViewProps {
   version: ReviewVersion;
@@ -533,7 +536,7 @@ export function VersionOverviewView({
                     {ms.note && <span className="text-[#68768a]">· {ms.note}</span>}
                   </div>
                   <div className="text-[#68768a]">
-                    {ms.confirmedBy || '系统'} · {formatReviewDate(ms.confirmedAt) || formatShortDate(ms.confirmedAt)}
+                    {ms.confirmedBy || '系统'} · {formatTimestamp(ms.confirmedAt) || formatDate(ms.confirmedAt)}
                   </div>
                 </div>
               ))}
