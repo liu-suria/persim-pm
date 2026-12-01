@@ -384,16 +384,11 @@ export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: 
     bootstrap
   );
   const etag = '"' + createHash('sha256').update(isolated).digest('hex').slice(0, 24) + '"';
-  const query = (reply.request.query ?? {}) as { rev?: string };
-  const isVersioned = Boolean(bootstrap.snapshotId || (typeof query.rev === 'string' && query.rev.trim()));
-  const cacheControl = bootstrap.snapshotId
-    ? 'private, max-age=86400, immutable'
-    : isVersioned
-      ? 'private, max-age=3600, stale-while-revalidate=86400'
-      : 'private, max-age=60, must-revalidate';
+  // HTML embeds an in-memory grant token that resets on server restart; use ETag revalidation
+  // so unchanged live sessions get instant 304 while restarts never serve stale grant URLs.
   reply
     .header('ETag', etag)
-    .header('Cache-Control', cacheControl)
+    .header('Cache-Control', 'private, no-cache')
     .header('Vary', 'Cookie');
   if (reply.request.headers['if-none-match'] === etag) {
     return reply.code(304).send();

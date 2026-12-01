@@ -669,8 +669,8 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     const map = new Map<string, string>();
     const add = (p?: { id: string; confirmedVersion?: number | null; updatedAt?: string | null } | null) => {
       if (!p) return;
-      const rev = `${p.confirmedVersion ?? 0}-${p.updatedAt ?? ''}`;
-      if (rev !== '0-') map.set(p.id, rev);
+      const rev = `r2-${p.confirmedVersion ?? 0}-${p.updatedAt ?? ''}`;
+      if (rev !== 'r2-0-') map.set(p.id, rev);
     };
     add(page);
     for (const p of allPages) add(p);
