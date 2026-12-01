@@ -10,6 +10,145 @@ import { snapshotRows } from '../review/snapshot-rows.js';
 import { type Snapshot } from '../review/snapshot-content.js';
 import { buildMenuTreeForPages } from './menu-tree.js';
 
+interface FlowTransitionSource {
+  id: string;
+  requirementId: string;
+  updatedAt: string;
+  nodes: Array<{
+    id: string;
+    pageId: string;
+    parentNodeId: string | null;
+    triggerLabel: string;
+    targetFlowId: string | null;
+  }>;
+}
+
+function loadFlowTransitionLinks(
+  db: DatabaseSync,
+  projectId: string,
+  pageById: ReadonlyMap<string, PageDbRow>,
+  existingPagePairs: Set<string>,
+  snapshot?: Snapshot
+): PageLinkDbRow[] {
+  const flows: FlowTransitionSource[] = [];
+  if (snapshot) {
+    const frozenFlows = snapshot.manifest.catalog?.storyboard?.requirementFlows ?? [];
+    for (const f of frozenFlows) {
+      flows.push({
+        id: f.id,
+        requirementId: f.requirementId,
+        updatedAt: f.updatedAt ?? '',
+        nodes: (f.nodes ?? []).map((n: { id: string; pageId: string; parentNodeId?: string | null; triggerLabel?: string; targetFlowId?: string | null }) => ({
+          id: n.id,
+          pageId: n.pageId,
+          parentNodeId: n.parentNodeId ?? null,
+          triggerLabel: n.triggerLabel ?? '',
+          targetFlowId: n.targetFlowId ?? null
+        }))
+      });
+    }
+  } else {
+    const rows = db.prepare(
+      `SELECT f.id AS flow_id, f.requirement_id, f.updated_at AS flow_updated_at,
+              n.id AS node_id, n.page_id, n.parent_node_id, n.trigger_label, n.target_flow_id
+       FROM requirement_flow_nodes n
+       JOIN requirement_flows f ON f.id = n.flow_id
+       JOIN requirements r ON r.id = f.requirement_id AND r.deleted_at IS NULL
+       WHERE f.project_id = ?
+       ORDER BY f.sort_order ASC, f.created_at ASC, n.sort_order ASC, n.created_at ASC, n.id ASC`
+    ).all(projectId) as Array<{
+      flow_id: string;
+      requirement_id: string;
+      flow_updated_at: string;
+      node_id: string;
+      page_id: string;
+      parent_node_id: string | null;
+      trigger_label: string;
+      target_flow_id: string | null;
+    }>;
+    const byFlow = new Map<string, FlowTransitionSource>();
+    for (const row of rows) {
+      let entry = byFlow.get(row.flow_id);
+      if (!entry) {
+        entry = {
+          id: row.flow_id,
+          requirementId: row.requirement_id,
+          updatedAt: row.flow_updated_at ?? '',
+          nodes: []
+        };
+        byFlow.set(row.flow_id, entry);
+        flows.push(entry);
+      }
+      entry.nodes.push({
+        id: row.node_id,
+        pageId: row.page_id,
+        parentNodeId: row.parent_node_id ?? null,
+        triggerLabel: row.trigger_label ?? '',
+        targetFlowId: row.target_flow_id ?? null
+      });
+    }
+  }
+
+  const firstMainPageByFlow = new Map<string, string>();
+  for (const flow of flows) {
+    const firstMain = flow.nodes.find(n => !n.parentNodeId);
+    if (firstMain) firstMainPageByFlow.set(flow.id, firstMain.pageId);
+  }
+
+  const flowLinks: PageLinkDbRow[] = [];
+  for (const flow of flows) {
+    const nodeById = new Map(flow.nodes.map(n => [n.id, n]));
+    const mainNodes = flow.nodes.filter(n => !n.parentNodeId);
+    const branchNodes = flow.nodes.filter(n => Boolean(n.parentNodeId));
+    let idx = 0;
+
+    const pushEdge = (sourcePageId: string, targetPageId: string, triggerLabel: string) => {
+      if (!sourcePageId || !targetPageId || sourcePageId === targetPageId) return;
+      const srcPage = pageById.get(sourcePageId);
+      const tgtPage = pageById.get(targetPageId);
+      if (!srcPage || !tgtPage) return;
+      const pairKey = `${sourcePageId}>${targetPageId}`;
+      if (existingPagePairs.has(pairKey)) return;
+      existingPagePairs.add(pairKey);
+      flowLinks.push({
+        id: `flow_${flow.id}_${idx++}`,
+        project_id: projectId,
+        source_page_id: sourcePageId,
+        target_page_id: targetPageId,
+        target_canonical_key: tgtPage.canonical_key || normalizeCanonicalKey(tgtPage.code, tgtPage.title, tgtPage.endpoint_id),
+        target_code: tgtPage.code,
+        trigger_label: triggerLabel.trim(),
+        link_type: crossEndpoint(srcPage, tgtPage) ? 'cross_end' : 'same_end',
+        origin: 'flow_rule',
+        params_note: '',
+        requirement_id: flow.requirementId,
+        created_at: flow.updatedAt,
+        updated_at: flow.updatedAt
+      });
+    };
+
+    for (let i = 0; i < mainNodes.length - 1; i++) {
+      pushEdge(mainNodes[i]!.pageId, mainNodes[i + 1]!.pageId, mainNodes[i + 1]!.triggerLabel);
+    }
+    for (const branch of branchNodes) {
+      const parent = branch.parentNodeId ? nodeById.get(branch.parentNodeId) : undefined;
+      if (parent) {
+        pushEdge(parent.pageId, branch.pageId, branch.triggerLabel);
+      }
+    }
+    for (const node of flow.nodes) {
+      if (node.targetFlowId) {
+        const targetFirstPageId = firstMainPageByFlow.get(node.targetFlowId);
+        if (targetFirstPageId) {
+          pushEdge(node.pageId, targetFirstPageId, node.triggerLabel);
+        }
+      }
+    }
+  }
+
+  return flowLinks;
+}
+
 function readVisibleGraph(
   db: DatabaseSync,
   projectId: string,
@@ -105,7 +244,12 @@ function readVisibleGraph(
           .filter(l => !knownTargets.has(`${l.source_page_id}>${l.target_code.toLowerCase()}`));
       })
     : [];
-  const combinedLinks = [...storedLinks, ...fallbackLinks, ...entryLinks, ...scriptLinks].filter(l => visiblePageLink(l, authorizedIds, scope, ruleIds));
+  const baseLinks = [...storedLinks, ...fallbackLinks, ...entryLinks, ...scriptLinks];
+  const existingPagePairs = new Set(
+    baseLinks.filter(l => l.target_page_id).map(l => `${l.source_page_id}>${l.target_page_id}`)
+  );
+  const flowLinks = loadFlowTransitionLinks(db, projectId, pageById, existingPagePairs, snapshot);
+  const combinedLinks = [...baseLinks, ...flowLinks].filter(l => visiblePageLink(l, authorizedIds, scope, ruleIds));
 
   return { pages, authorizedIds, reqMap, endpointMap, links: combinedLinks };
 }

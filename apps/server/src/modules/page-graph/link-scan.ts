@@ -9,6 +9,10 @@ import {
   type ExtractedLink
 } from './page-graph-types.js';
 
+const SAME_PAGE_SUBVIEW_SLUGS = new Set([
+  'index', 'list', 'detail', 'view', 'create', 'new', 'add', 'edit', 'form', 'config', 'settings', 'dialog', 'dialogs', 'modal', 'modals'
+]);
+
 export function normalizeCanonicalKey(
   code: string,
   title: string,
@@ -302,6 +306,9 @@ export function syncAutoPageLinksForPage(
       if (target && target.id === sourcePage.id) {
         continue;
       }
+      if (!target && SAME_PAGE_SUBVIEW_SLUGS.has(item.targetCode.trim().toLowerCase())) {
+        continue;
+      }
       const targetPageId = target?.id ?? null;
       const targetCanonicalKey = target
         ? target.canonical_key || normalizeCanonicalKey(target.code, target.title, target.endpoint_id)
@@ -391,6 +398,7 @@ export function scanExtractedEdges(
     if (item.targetCode.toLowerCase() === page.code.trim().toLowerCase()) continue;
     const target = resolveTargetPage(item.targetCode, page, allProjectPages);
     if (target && target.id === page.id) continue;
+    if (!target && SAME_PAGE_SUBVIEW_SLUGS.has(item.targetCode.trim().toLowerCase())) continue;
     const targetCanonicalKey = target
       ? target.canonical_key || normalizeCanonicalKey(target.code, target.title, target.endpoint_id)
       : normalizeCanonicalKey(item.targetCode, '', page.endpoint_id);

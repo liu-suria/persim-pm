@@ -22,5 +22,8 @@ export function validateWorkbenchPassword(password: string, username?: string): 
 
 export function validateMemberPassword(password: string): string | null {
   if (typeof password !== 'string' || !password.trim()) return '密码不能为空';
-  return validateWorkbenchPassword(password);
+  const pwd = String(password);
+  if (pwd.length < 4) return '密码至少 4 位';
+  if (pwd.length > 128) return '密码不能超过 128 位';
+  return null;
 }

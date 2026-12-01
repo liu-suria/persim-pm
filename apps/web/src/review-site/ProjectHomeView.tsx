@@ -14,6 +14,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { PriorityBadge, ReviewStatusBadge } from './badges';
+import { HomeRequirementDeliverables } from './HomeRequirementDeliverables';
 import { computeHomeFlowStats, computeUniqueLogicalPages } from './project-home-stats';
 import {
   formatShortDate,
@@ -702,7 +703,8 @@ export function ProjectHomeView({
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-[15px] font-bold text-[#46535d]">需求更新记录</h2>
               <span className="text-[12px] text-[#68737e]">
-                展示 {timelineRecords.length} 条，共 {requirements.length} 项需求 · {pages.length} 个关联页面
+                展示 {timelineRecords.length} 条，共 {requirements.length} 项需求
+                {requirementFlows.length > 0 ? ` · ${requirementFlows.length} 条主流程` : ''} · {pages.length} 个关联页面
               </span>
             </div>
 
@@ -768,6 +770,9 @@ export function ProjectHomeView({
               <div className="divide-y divide-[#edf0f2]">
                 {timelineRecords.map(r => {
                   const rPages = pagesByReqId.get(r.id) ?? [];
+                  const rFlows = requirementFlows
+                    .filter(f => f.requirementId === r.id)
+                    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
                   const rVersions = versionsByReqId.get(r.id) ?? [];
                   const latestMs = latestMilestoneByEntityId.get(r.id);
                   const dateText =
@@ -844,39 +849,13 @@ export function ProjectHomeView({
                           </button>
                         </div>
 
-                        {/* Clickable associated page pills (.home-update-pages / .home-update-page) */}
-                        <div className="flex flex-wrap items-start gap-1.5 min-w-0">
-                          {rPages.length > 0 ? (
-                            rPages.map(p => (
-                              <button
-                                key={p.id}
-                                type="button"
-                                onClick={() =>
-                                  onNavigateMode('pages', {
-                                    type: 'page',
-                                    id: p.id,
-                                  })
-                                }
-                                className="inline-flex max-w-full items-center gap-1.5 rounded-[4px] border border-[#dfe6ea] bg-[#f8fafb] px-2 py-1 text-left text-[11px] leading-[1.3] text-[#5c6a73] transition hover:border-[#f0b46f] hover:bg-[#fffdf9] hover:text-[#202d3d]"
-                              >
-                                <b className="truncate font-semibold">
-                                  {p.code} · {p.title}
-                                </b>
-                                {!hideStatus && (
-                                  <ReviewStatusBadge
-                                    status={p.status}
-                                    kind="page"
-                                    compact
-                                  />
-                                )}
-                              </button>
-                            ))
-                          ) : (
-                            <span className="py-1 text-[11px] text-[#94a3b8]">
-                              暂无关联原型页面
-                            </span>
-                          )}
-                        </div>
+                        {/* Clickable associated flow chips + standalone page pills (.home-update-pages) */}
+                        <HomeRequirementDeliverables
+                          flows={rFlows}
+                          pages={rPages}
+                          hideStatus={hideStatus}
+                          onNavigateMode={onNavigateMode}
+                        />
 
                         {/* Summary / milestone note spanning full width */}
                         <p className="col-span-full m-0 text-[12px] leading-[1.5] text-[#71808b]">
