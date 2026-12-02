@@ -359,20 +359,13 @@ export async function registerDomainProvisioningRoutes(
     if (appClosed) return;
 
     // ------------------------------------------------------------------
-    // Step 2: Write Caddy Reverse Proxy Config & Hot Reload
+    // Step 2: Write Caddy Reverse Proxy Config & Hot Reload (or verify external proxy)
     // ------------------------------------------------------------------
     const caddyStep = getStep(job, 'caddy');
     caddyStep.status = 'running';
-    caddyStep.detail = '正在写入 Caddy 反向代理配置并热加载...';
-
-    if (!caddySitesFile) {
-      failJob(
-        job,
-        'caddy',
-        '未配置 SURIA_V2_CADDY_SITES_FILE 环境变量，无法自动写入 Caddy 反向代理配置'
-      );
-      return;
-    }
+    caddyStep.detail = caddySitesFile
+      ? '正在写入 Caddy 反向代理配置并热加载...'
+      : '未配置容器内 Caddy 文件路径，正在检测外部反向代理是否已就绪...';
 
     const stillAvailable = () => !isWorkbenchHost(app.db, job.domain) && app.db.prepare("SELECT 1 FROM projects WHERE id=? AND deleted_at IS NULL AND status='active'").get(job.projectId) &&
       !app.db.prepare('SELECT public_domain FROM projects WHERE id!=? AND deleted_at IS NULL AND public_domain IS NOT NULL').all(job.projectId)
@@ -382,53 +375,83 @@ export async function registerDomainProvisioningRoutes(
       return;
     }
     setPendingReviewDomain(app.db, { host: job.domain, projectId: job.projectId });
-    const hadPreviousFile = existsSync(caddySitesFile);
-    let previousFileContent: string;
-    try {
-      previousFileContent = hadPreviousFile ? readFileSync(caddySitesFile, 'utf8') : '';
-    } catch (error) {
-      failJob(job, 'caddy', '无法读取现有 Caddy 配置：' + formatError(error));
-      return;
-    }
 
-    const rollbackCaddy = async (reloadAfterRestore: boolean): Promise<void> => {
+    let rollbackCaddy = async (_reloadAfterRestore: boolean): Promise<void> => {};
+
+    if (!caddySitesFile) {
+      let externalProxyReady = false;
+      let probeErr = '外部反向代理不可达';
       try {
-        if (hadPreviousFile) {
-          mkdirSync(dirname(caddySitesFile), { recursive: true });
-          writeFileSync(caddySitesFile, previousFileContent, 'utf8');
-        } else if (existsSync(caddySitesFile)) {
-          rmSync(caddySitesFile, { force: true });
+        const res = await deps.httpsGet(`https://${job.domain}/api/health`, httpsTimeoutMs, serverIp ? [serverIp] : resolvedIps);
+        if (res.statusCode === 200) {
+          externalProxyReady = true;
+        } else {
+          probeErr = `HTTPS 探测返回 HTTP ${res.statusCode}`;
         }
-        if (reloadAfterRestore) {
-          const adapted = await deps.caddyAdapt(caddyMainConfig);
-          await deps.caddyLoad(caddyAdminUrl, adapted);
-        }
-      } catch (error) {
-        throw new Error('Caddy 回滚未完成：' + formatError(error));
+      } catch (err) {
+        probeErr = formatError(err);
       }
-    };
 
-    let loadAttempted = false;
-    try {
-      const existingDomains = listExistingProjectDomains(app.db, job.projectId);
-      const rendered = renderCaddySitesFile([...existingDomains, job.domain], upstream);
+      if (!externalProxyReady) {
+        failJob(
+          job,
+          'caddy',
+          `未配置 PERSIM_CADDY_SITES_FILE / SURIA_V2_CADDY_SITES_FILE 环境变量，且外部反向代理尚未就绪（${probeErr}），无法自动写入 Caddy 反向代理配置`
+        );
+        return;
+      }
 
-      mkdirSync(dirname(caddySitesFile), { recursive: true });
-      writeFileSync(caddySitesFile, rendered, 'utf8');
+      caddyStep.status = 'done';
+      caddyStep.detail = `检测到外部反向代理已就绪（${job.domain}），跳过自动写入 Caddy 配置`;
+    } else {
+      const hadPreviousFile = existsSync(caddySitesFile);
+      let previousFileContent: string;
+      try {
+        previousFileContent = hadPreviousFile ? readFileSync(caddySitesFile, 'utf8') : '';
+      } catch (error) {
+        failJob(job, 'caddy', '无法读取现有 Caddy 配置：' + formatError(error));
+        return;
+      }
 
-      const adaptedJson = await deps.caddyAdapt(caddyMainConfig);
-      loadAttempted = true;
-      await deps.caddyLoad(caddyAdminUrl, adaptedJson);
-    } catch (err) {
-      let reason = formatError(err);
-      try { await rollbackCaddy(loadAttempted); }
-      catch (rollbackError) { reason += '；' + formatError(rollbackError); }
-      failJob(job, 'caddy', 'Caddy 配置写入或热加载失败：' + reason);
-      return;
+      rollbackCaddy = async (reloadAfterRestore: boolean): Promise<void> => {
+        try {
+          if (hadPreviousFile) {
+            mkdirSync(dirname(caddySitesFile), { recursive: true });
+            writeFileSync(caddySitesFile, previousFileContent, 'utf8');
+          } else if (existsSync(caddySitesFile)) {
+            rmSync(caddySitesFile, { force: true });
+          }
+          if (reloadAfterRestore) {
+            const adapted = await deps.caddyAdapt(caddyMainConfig);
+            await deps.caddyLoad(caddyAdminUrl, adapted);
+          }
+        } catch (error) {
+          throw new Error('Caddy 回滚未完成：' + formatError(error));
+        }
+      };
+
+      let loadAttempted = false;
+      try {
+        const existingDomains = listExistingProjectDomains(app.db, job.projectId);
+        const rendered = renderCaddySitesFile([...existingDomains, job.domain], upstream);
+
+        mkdirSync(dirname(caddySitesFile), { recursive: true });
+        writeFileSync(caddySitesFile, rendered, 'utf8');
+
+        const adaptedJson = await deps.caddyAdapt(caddyMainConfig);
+        loadAttempted = true;
+        await deps.caddyLoad(caddyAdminUrl, adaptedJson);
+      } catch (err) {
+        let reason = formatError(err);
+        try { await rollbackCaddy(loadAttempted); }
+        catch (rollbackError) { reason += '；' + formatError(rollbackError); }
+        failJob(job, 'caddy', 'Caddy 配置写入或热加载失败：' + reason);
+        return;
+      }
+
+      caddyStep.status = 'done';
+      caddyStep.detail = `已写入 ${job.domain} 反向代理配置并完成 Caddy 热加载`;
     }
-
-    caddyStep.status = 'done';
-    caddyStep.detail = `已写入 ${job.domain} 反向代理配置并完成 Caddy 热加载`;
 
     if (appClosed) { await rollbackCaddy(true); return; }
 

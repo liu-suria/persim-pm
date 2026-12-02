@@ -38,6 +38,7 @@ export function App() {
   const [systemSettings, setSystemSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
 
   const [contextError, setContextError] = useState('');
+  const [needsWorkbenchLogin, setNeedsWorkbenchLogin] = useState(false);
   const contextGeneration = useRef(0);
   const refreshSiteContext = useCallback(async () => {
     const request = ++contextGeneration.current;
@@ -74,6 +75,7 @@ export function App() {
       if (request !== contextGeneration.current) return;
       if (ctx.mode !== 'workbench' && ctx.mode !== 'formal-review') throw new Error('无法确认站点类型');
       setContextError('');
+      setNeedsWorkbenchLogin(false);
       setSiteContext(ctx);
       if (ctx.mode === 'workbench') {
         setSystemSettings({
@@ -84,6 +86,14 @@ export function App() {
       }
     } catch (err) {
       if (request !== contextGeneration.current) return;
+      const errStatus = err && typeof err === 'object' && 'status' in err ? Number((err as { status?: unknown }).status) : 0;
+      if (isInternalPreviewPath() && errStatus === 401) {
+        setNeedsWorkbenchLogin(true);
+        setContextError('');
+        setSiteContext(null);
+        return;
+      }
+      setNeedsWorkbenchLogin(false);
       setContextError(err instanceof Error ? err.message : '无法读取站点信息');
       setSiteContext(null);
     } finally {
@@ -105,6 +115,22 @@ export function App() {
           <div className="text-xs text-stone-500">正在加载站点上下文...</div>
         </div>
       </div>
+    );
+  }
+
+  if (needsWorkbenchLogin) {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-canvas flex items-center justify-center">
+            <div className="text-xs text-stone-500">正在跳转登录...</div>
+          </div>
+        }
+      >
+        <AuthGate>
+          {() => <InternalPreviewAuthBridge onAuthenticated={refreshSiteContext} />}
+        </AuthGate>
+      </Suspense>
     );
   }
 
