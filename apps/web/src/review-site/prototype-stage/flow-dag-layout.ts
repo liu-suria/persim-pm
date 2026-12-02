@@ -784,13 +784,13 @@ export function computeOrthogonalEdgeGeometry(
     };
   }
 
-  // 3. Merge edge converging from side branch into lower target node
+  // 3. Merge edge converging from side branch into lower target node (shared horizontal T-bus = zero crossing!)
   if (edge.edgeType === 'merge') {
     const sx = srcMidX;
     const sy = src.y + src.height;
     const tx = dstMidX;
     const ty = dst.y - 2;
-    const busY = Math.max(sy + 18, ty - 24 - (siblingIndex % 2) * 8);
+    const busY = Math.max(sy + 20, ty - 28);
 
     const blocker = findBlockingObstacle(sx, sy, busY, allNodes, exclude);
     if (!blocker) {
@@ -806,10 +806,12 @@ export function computeOrthogonalEdgeGeometry(
               { x: tx, y: busY },
               { x: tx, y: ty },
             ];
+      const dx = tx - sx;
+      const labelOffset = Math.min(Math.abs(dx) * 0.45, 92) * Math.sign(dx);
       return {
         d: buildRoundedOrthogonalPath(pts, 5),
-        labelX: Math.abs(tx - sx) < 3 ? sx : sx + (tx - sx) * 0.42,
-        labelY: Math.abs(tx - sx) < 3 ? (sy + ty) / 2 : busY,
+        labelX: Math.abs(dx) < 3 ? sx : sx + labelOffset,
+        labelY: Math.abs(dx) < 3 ? (sy + ty) / 2 : busY - 14,
       };
     }
     const detourX = sx <= dstMidX ? blocker.x - 22 : blocker.x + blocker.width + 22;
