@@ -23,6 +23,7 @@ import type {
 } from './types';
 import { formatDate, formatTimestamp } from '../lib/format';
 import { copyText } from '../lib/clipboard';
+import { useFlash } from '../hooks/useFlash';
 
 interface VersionOverviewViewProps {
   version: ReviewVersion;
@@ -59,7 +60,7 @@ export function VersionOverviewView({
   const tabsRef = useRef<HTMLDivElement>(null);
   const tabIndicator = useSlidingIndicator(tabsRef, activeTab);
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedLink, flashCopiedLink, setCopiedLink] = useFlash(false);
 
   const handleCopyVersionLink = async () => {
     try {
@@ -72,8 +73,7 @@ export function VersionOverviewView({
       url.searchParams.set('view', 'version');
       url.searchParams.set('ver', version.code || version.id);
       if (!(await copyText(url.toString()))) throw new Error('复制失败');
-      setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 1800);
+      flashCopiedLink(true);
       onCopySuccess?.(`已复制版本直达链接：${version.code} ${version.title}`);
     } catch {
       onCopySuccess?.('复制链接失败，请手动复制地址栏链接');

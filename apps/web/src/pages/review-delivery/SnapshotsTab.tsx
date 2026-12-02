@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   Camera,
   Check,
-  CheckCircle2,
   ClipboardPaste,
   Copy,
   FileDiff,
@@ -30,6 +29,7 @@ import { Button } from '../../components/ui/Button';
 
 import { useSnapshotPublication } from './use-snapshot-publication';
 import { copyText } from '../../lib/clipboard';
+import { useFlash } from '../../hooks/useFlash';
 
 interface SnapshotsTabProps {
   currentUserId: string;
@@ -116,7 +116,7 @@ export function SnapshotsTab({
   // Auto-drafted changelog suggestion
   const [loadingChangelog, setLoadingChangelog] = useState(false);
   const [changelogDraft, setChangelogDraft] = useState<ChangelogSuggestionResult | null>(null);
-  const [copiedChangelog, setCopiedChangelog] = useState(false);
+  const [copiedChangelog, flashCopiedChangelog, setCopiedChangelog] = useFlash(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -286,9 +286,8 @@ export function SnapshotsTab({
     if (!text) return;
     try {
       if (!(await copyText(text))) throw new Error('复制失败');
-      setCopiedChangelog(true);
+      flashCopiedChangelog(true);
       onNotify('已复制更新日志草稿到剪贴板', 'success');
-      setTimeout(() => setCopiedChangelog(false), 1800);
     } catch {
       onNotify('复制失败，请手动选中复制', 'error');
     }

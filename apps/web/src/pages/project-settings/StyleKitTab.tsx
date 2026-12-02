@@ -21,6 +21,7 @@ import { Button } from '../../components/ui/Button';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { copyText } from '../../lib/clipboard';
+import { useFlash } from '../../hooks/useFlash';
 
 interface StyleKitTabProps {
   project: ProjectSummary;
@@ -37,7 +38,7 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
   const savingRequest = useRef(false);
   const [readError, setReadError] = useState('');
   const [readAttempt, retryRead] = useState(0);
-  const [copiedGuide, setCopiedGuide] = useState(false);
+  const [copiedGuide, flashCopiedGuide, setCopiedGuide] = useFlash(false);
 
   // Editable state for currently selected endpoint
   const [presetKey, setPresetKey] = useState('enterprise_admin');
@@ -164,9 +165,8 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
     if (!activeItem) return;
     try {
       if (!(await copyText(activeItem.mcpGuide))) throw new Error('复制失败');
-      setCopiedGuide(true);
+      flashCopiedGuide(true);
       onNotify('已复制本端 AI 标准组件规范速查表', 'success');
-      setTimeout(() => setCopiedGuide(false), 1800);
     } catch {
       onNotify('复制失败，请手动选中复制', 'error');
     }

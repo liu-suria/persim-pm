@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { requestJson } from '../lib/api/client';
 import { copyText } from '../lib/clipboard';
+import { useFlash } from '../hooks/useFlash';
 
 interface RoleAgentGuide {
   role: string;
@@ -60,7 +61,7 @@ export function AgentGuideModal({
   const [loading, setLoading] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [modeTab, setModeTab] = useState<'url' | 'json' | 'prompt'>('url');
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copiedKey, flashCopiedKey, setCopiedKey] = useFlash<string | null>(null);
 
   const guideGeneration = useRef(0);
   const loadGuide = useCallback(async () => {
@@ -123,9 +124,8 @@ export function AgentGuideModal({
   const handleCopy = async (key: string, text: string, label: string) => {
     try {
       if (!(await copyText(text))) throw new Error('复制失败');
-      setCopiedKey(key);
+      flashCopiedKey(key);
       onNotify?.(`已复制${label}`);
-      setTimeout(() => setCopiedKey(null), 1800);
     } catch {
       onNotify?.('复制失败，请手动选中复制', 'err');
     }

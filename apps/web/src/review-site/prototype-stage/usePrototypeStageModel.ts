@@ -33,6 +33,7 @@ import { detectHeroVariants, STYLE_PICK_CATEGORY } from '../hero-variants/heroVa
 import { useInnerPhoneShell } from './useInnerPhoneShell';
 import { useFlowStageState } from './useFlowStageState';
 import { copyText } from '../../lib/clipboard';
+import { useFlash } from '../../hooks/useFlash';
 
 /**
  * Module-level handoff flag that survives `<PrototypeStage key={activePage.id}>` remounts
@@ -302,7 +303,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     return items;
   }, [isMobile, siblingPages, page, endpoint, requirement, allPages, requirementPageRefs]);
 
-  const [copied, setCopied] = useState(false);
+  const [copied, flashCopied, setCopied] = useFlash(false);
   const [allMenuOpen, setAllMenuOpen] = useState(false);
   const frameContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollArea = useRef<HTMLDivElement | null>(null);
@@ -718,9 +719,8 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     const label = isFlowStoryboardActive ? '流程编号' : '页面编号';
     try {
       if (!(await copyText(codeText))) throw new Error('复制失败');
-      setCopied(true);
+      flashCopied(true);
       onCopySuccess(`已复制${label}：${codeText}`);
-      window.setTimeout(() => setCopied(false), 1600);
     } catch {
       onCopySuccess(`${label}：${codeText}`);
     }

@@ -5,6 +5,7 @@ import { api, type PromptTemplateItem } from '../../lib/api';
 import { resolvePromptRole } from '../skills-library/constants';
 import { usePromptPurge } from './usePromptPurge';
 import { copyText } from '../../lib/clipboard';
+import { useFlash } from '../../hooks/useFlash';
 
 type Notify = (message: string, tone?: 'success' | 'error' | 'info') => void;
 
@@ -37,7 +38,7 @@ export function usePromptLibrary({ onNotify, isMobile, promptHint }: {
   const [editContent, setEditContent] = useState('');
   const [savingPrompt, setSavingPrompt] = useState(false);
   const [togglingPromptId, setTogglingPromptId] = useState<string | null>(null);
-  const [copiedPromptId, setCopiedPromptId] = useState<string | null>(null);
+  const [copiedPromptId, flashCopiedPromptId, setCopiedPromptId] = useFlash<string | null>(null);
 
   // Create Prompt Modal
   const [createPromptOpen, setCreatePromptOpen] = useState(false);
@@ -279,9 +280,8 @@ export function usePromptLibrary({ onNotify, isMobile, promptHint }: {
   const handleCopyPromptContent = async (prompt: PromptTemplateItem) => {
     try {
       if (!(await copyText(editContent || prompt.content))) throw new Error('复制失败');
-      setCopiedPromptId(prompt.id);
+      flashCopiedPromptId(prompt.id);
       onNotify?.(`已复制提示词「${prompt.name}」正文`, 'success');
-      window.setTimeout(() => setCopiedPromptId((curr) => (curr === prompt.id ? null : curr)), 1800);
     } catch {
       onNotify?.('复制失败，请手动选中复制', 'error');
     }

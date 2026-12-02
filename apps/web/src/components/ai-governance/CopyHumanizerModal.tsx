@@ -4,6 +4,7 @@ import { Check, Copy, Loader2, MessageSquareQuote, Plus, Save, Sparkles, Trash2,
 import { governanceApi, type PageCopyBundle } from './governanceApi';
 import { Button } from '../ui/Button';
 import { copyText } from '../../lib/clipboard';
+import { useFlash } from '../../hooks/useFlash';
 
 export function CopyHumanizerModal({
   open,
@@ -22,7 +23,7 @@ export function CopyHumanizerModal({
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, flashCopied, setCopied] = useFlash(false);
   const [draftSpecMd, setDraftSpecMd] = useState('');
   const [replacements, setReplacements] = useState<Array<{ from: string; to: string }>>([]);
   const [saving, setSaving] = useState(false);
@@ -211,9 +212,8 @@ export function CopyHumanizerModal({
                       size="xs"
                       onClick={async () => {
                         if (!(await copyText(bundle.advisorPrompt))) throw new Error('复制失败');
-                        setCopied(true);
+                        flashCopied(true);
                         onNotify?.('已复制微文案审校单，发给外部顾问润色即可', 'success');
-                        window.setTimeout(() => setCopied(false), 1600);
                       }}
                     >
                       {copied ? <Check className="ui-check w-3 h-3" /> : <Copy className="w-3 h-3" />}

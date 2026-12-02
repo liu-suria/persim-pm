@@ -14,6 +14,7 @@ import { api, type GuestLinkItem, type ProjectVersionItem } from '../../lib/api'
 import { isGuestLinkExpired, formatExpiry, normalizePublicOrigin, type NotifyFn, type ShareDraft } from './types';
 import { Button } from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
+import { useFlash } from '../../hooks/useFlash';
 
 interface GuestLinksTabProps {
   /** v2.14.1: jump to 「发布正式版」 when nothing has been published yet. */
@@ -61,7 +62,7 @@ export function GuestLinksTab({
   const [watermarkText, setWatermarkText] = useState('项目内部预览 · 请勿外传');
   const [creatingLink, setCreatingLink] = useState(false);
   const [newlyCreatedLink, setNewlyCreatedLink] = useState<{ id: string; label: string; url: string } | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedId, flashCopiedId, setCopiedId] = useFlash<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
 
   const publicOrigin = useMemo(() => normalizePublicOrigin(project.publicDomain), [project.publicDomain]);
@@ -114,9 +115,8 @@ export function GuestLinksTab({
   const handleCopyUrl = async (id: string, url: string) => {
     try {
       if (!(await copyText(url))) throw new Error('复制失败');
-      setCopiedId(id);
+      flashCopiedId(id);
       onNotify('已复制客户分享链接', 'success');
-      window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 2000);
     } catch {
       onNotify('复制失败，请手动选中链接复制', 'error');
     }

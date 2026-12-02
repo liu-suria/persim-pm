@@ -268,6 +268,17 @@ test('architecture ratchet: server code logs through the app logger', () => {
   assert.deepEqual(violations, [], `Use request.log / app.log:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: brief confirmations use useFlash', () => {
+  // Seventeen "copied" ticks each cleared themselves with their own timer (1.5–2 s, some clearing a
+  // newer tick). useFlash owns the duration and only clears the value it showed.
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (/setTimeout\(\(\) => \{?\s*set(?:Copied|Flash)\w*\(/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Use useFlash (hooks/useFlash.ts):\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {
   // overlay-behavior.ts gives every `.ui-overlay` Esc-to-close, focus return and the unsaved-input
   // guard. A hand-made `fixed inset-0` scrim silently opts out of all three.

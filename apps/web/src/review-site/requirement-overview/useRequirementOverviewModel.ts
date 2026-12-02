@@ -19,6 +19,7 @@ import type {
 import { parsePrdInsights } from './parsePrdInsights';
 import { requestJson } from '../../lib/api/client';
 import { byNewestConfirmation } from '../../lib/milestones';
+import { useFlash } from '../../hooks/useFlash';
 
 export interface RequirementOverviewViewProps {
   requirement: ReviewRequirement;
@@ -80,7 +81,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
   onOpenStatusMenu,
   onCopySuccess,
   } = props;
-  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedCode, flashCopiedCode, setCopiedCode] = useFlash(false);
   const cachedPromptState = devPromptStateCache.get(requirement.id);
   const [devStatus, setDevStatus] = useState<{
     enabled: boolean;
@@ -310,15 +311,12 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
     [pagesWithSpec]
   );
 
-  const [copiedSpecKey, setCopiedSpecKey] = useState<string | null>(null);
+  const [copiedSpecKey, flashCopiedSpecKey, setCopiedSpecKey] = useFlash<string | null>(null);
   const handleCopySpecItem = async (text: string, key: string) => {
     try {
       if (!(await copyText(text))) throw new Error('复制失败');
-      setCopiedSpecKey(key);
+      flashCopiedSpecKey(key);
       onCopySuccess(`已复制文案：${text}`);
-      window.setTimeout(() => {
-        setCopiedSpecKey(prev => (prev === key ? null : prev));
-      }, 1600);
     } catch {
       onCopySuccess(`文案内容：${text}`);
     }
@@ -356,9 +354,8 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
   const handleCopyCode = async () => {
     try {
       if (!(await copyText(requirement.code))) throw new Error('复制失败');
-      setCopiedCode(true);
+      flashCopiedCode(true);
       onCopySuccess(`已复制需求编号：${requirement.code}`);
-      window.setTimeout(() => setCopiedCode(false), 1600);
     } catch {
       onCopySuccess(`需求编号：${requirement.code}`);
     }

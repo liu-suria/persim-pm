@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, Package, Terminal } from 'lucide-react';
 import type { RequirementItem } from '@persim/shared';
 import { api } from '../../lib/api';
+import { useFlash } from '../../hooks/useFlash';
 
 interface SpecPackTabProps {
   projectId: string;
@@ -14,7 +15,7 @@ interface SpecPackTabProps {
 
 export function SpecPackTab({ projectId, requirements = [], snapshotId, versionLabel, onRefresh }: SpecPackTabProps) {
   const [selectedReqId, setSelectedReqId] = useState<string>('');
-  const [copiedCmd, setCopiedCmd] = useState(false);
+  const [copiedCmd, flashCopiedCmd, setCopiedCmd] = useFlash(false);
   const command = useRef<HTMLElement>(null);
   const [copyError, setCopyError] = useState(false);
   const [pack, setPack] = useState<{ id: string; href: string; filename: string } | null>(null);
@@ -58,8 +59,7 @@ export function SpecPackTab({ projectId, requirements = [], snapshotId, versionL
   const handleCopyCmd = async () => {
     setCopyError(false);
     if (await copyText(syncCmd)) {
-      setCopiedCmd(true);
-      window.setTimeout(() => setCopiedCmd(false), 1800);
+      flashCopiedCmd(true);
     } else if (command.current) {
       const range = document.createRange();
       range.selectNodeContents(command.current);

@@ -45,6 +45,7 @@ import { TRACK_META, ModalFrame } from "./shared";
 
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
+import { useFlash } from '../../hooks/useFlash';
 
 
 function normalizePublicOrigin(raw?: string | null): string | null {
@@ -88,7 +89,7 @@ export function DevAccessTab({
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
   const [tokenLabel, setTokenLabel] = useState('');
   const [tokenTrack, setTokenTrack] = useState<DevTokenTrack>('fullstack');
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copiedKey, flashCopiedKey, setCopiedKey] = useFlash<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const loadRepos = useCallback(async () => {
@@ -109,9 +110,8 @@ export function DevAccessTab({
   const copyText = async (text: string, key: string, receiptId?: string) => {
     if (receiptId && !(await tokenAccess.verifyForCopy(receiptId))) return;
     if (await writeClipboard(text)) {
-      setCopiedKey(key);
+      flashCopiedKey(key);
       onNotify('已复制到剪贴板', 'success');
-      window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
     } else {
       onNotify('复制失败，请手动选中复制', 'error');
     }

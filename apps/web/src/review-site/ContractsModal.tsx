@@ -26,6 +26,7 @@ import type {
 import { formatTimestamp } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { saveTextFile } from '../lib/download';
+import { useFlash } from '../hooks/useFlash';
 
 interface ContractsModalProps {
   open: boolean;
@@ -101,7 +102,7 @@ export function ContractsModal({
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'ops' | 'raw'>('ops');
-  const [copiedId, setCopiedId] = useState<string>('');
+  const [copiedId, flashCopiedId, setCopiedId] = useFlash<string>('');
   const [ackingId, setAckingId] = useState<string>('');
 
   const reqById = useMemo(() => {
@@ -168,9 +169,8 @@ export function ContractsModal({
   const handleCopyText = async (key: string, text: string, label: string) => {
     try {
       if (!(await copyText(text))) throw new Error('复制失败');
-      setCopiedId(key);
+      flashCopiedId(key);
       onNotify?.(`已复制${label}`);
-      window.setTimeout(() => setCopiedId(''), 1600);
     } catch {
       onNotify?.('复制失败，请手动选择复制');
     }

@@ -39,6 +39,7 @@ import { TechStackNotesDialog } from './dev-collab/TechStackNotesDialog';
 import { useDevIssues } from './dev-collab/useDevIssues';
 import { Button } from '../components/ui/Button';
 import { copyText } from '../lib/clipboard';
+import { useFlash } from '../hooks/useFlash';
 
 interface DevCollabPageProps {
   project: ProjectSummary;
@@ -139,7 +140,7 @@ export function DevCollabPage({
   const [apiDocModalOpen, setApiDocModalOpen] = useState(false);
   const [editingApiDoc, setEditingApiDoc] = useState<ProjectSpecItem | null>(null);
   const [busyApiDocId, setBusyApiDocId] = useState<string | null>(null);
-  const [copiedDocId, setCopiedDocId] = useState<string>('');
+  const [copiedDocId, flashCopiedDocId, setCopiedDocId] = useFlash<string>('');
 
   // Optional dev-side tech stack notes per endpoint
   const [endpoints, setEndpoints] = useState<EndpointItem[]>([]);
@@ -259,9 +260,8 @@ export function DevCollabPage({
   const handleCopyDocUrl = async (id: string, url: string) => {
     try {
       if (!(await copyText(url))) throw new Error('复制失败');
-      setCopiedDocId(id);
+      flashCopiedDocId(id);
       onNotify('已复制接口文档地址', 'success');
-      window.setTimeout(() => setCopiedDocId(''), 1600);
     } catch {
       onNotify(url, 'info');
     }

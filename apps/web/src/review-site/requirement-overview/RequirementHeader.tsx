@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 
 import { useSlidingIndicator } from '../../components/ui/motion';
 
@@ -10,6 +10,7 @@ import type { RequirementTab } from '../types';
 import type { RequirementOverviewModel } from './useRequirementOverviewModel';
 import { formatTimestamp } from '../../lib/format';
 import { copyText } from '../../lib/clipboard';
+import { useFlash } from '../../hooks/useFlash';
 
 export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
   const tabsRef = useRef<HTMLElement>(null);
@@ -46,7 +47,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
     openReqMenu,
   } = m;
   const tabIndicator = useSlidingIndicator(tabsRef, activeTab);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedLink, flashCopiedLink, setCopiedLink] = useFlash(false);
 
   const handleCopyReqLink = async () => {
     try {
@@ -56,8 +57,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
       url.searchParams.set('view', 'requirements');
       url.searchParams.set('req', requirement.code || requirement.id);
       if (!(await copyText(url.toString()))) throw new Error('复制失败');
-      setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 1800);
+      flashCopiedLink(true);
       onCopySuccess?.(`已复制需求直达链接：${requirement.code} ${requirement.title}`);
     } catch {
       onCopySuccess?.('复制链接失败，请手动复制地址栏链接');

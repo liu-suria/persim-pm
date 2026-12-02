@@ -61,6 +61,7 @@ import { type AnnotationCategory, ANNOTATION_CATEGORIES, getCategoryMeta, type F
 import { formatTimestamp } from '../lib/format';
 import { saveTextFile } from '../lib/download';
 import { useStoredChoice } from '../lib/storage';
+import { useFlash } from '../hooks/useFlash';
 
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 
@@ -123,7 +124,7 @@ export function PrdReader({
   const [fontSize, handleSelectFontSize] = useStoredChoice<FontSizePreset>('suria_prd_font_size', ['sm', 'md', 'lg'], 'md');
 
   // Header actions & pinning state
-  const [copied, setCopied] = useState(false);
+  const [copied, flashCopied, setCopied] = useFlash(false);
   const [annotationsOpen, setAnnotationsOpen] = useState(false);
   const [pinMode, setPinMode] = useState(false);
   const [pendingPin, setPendingPin] = useState<PendingPin | null>(null);
@@ -279,8 +280,7 @@ export function PrdReader({
       setCopied(false);
       return;
     }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
+    flashCopied(true);
   };
 
   const handleDownload = () => {

@@ -33,6 +33,7 @@ import { EdgeStatesCard, FieldConstraintsCard } from './SpecStructuredCards';
 import type { ReviewAnnotation, ReviewPage } from './types';
 import { listPageNotificationRules } from '../lib/api/page-notifications';
 import { copyText } from '../lib/clipboard';
+import { useFlash } from '../hooks/useFlash';
 
 export const MobilePageSpecPanel: React.FC<{
   projectId: string;
@@ -81,7 +82,7 @@ export const MobilePageSpecPanel: React.FC<{
   onNotificationsChanged,
   onSelectPage,
 }) => {
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copiedKey, flashCopiedKey, setCopiedKey] = useFlash<string | null>(null);
   const [specDrawerOpen, setSpecDrawerOpen] = useState(false);
 
   // Structured page notifications (preloaded from review-data when available)
@@ -150,8 +151,7 @@ export const MobilePageSpecPanel: React.FC<{
   // The "copied" tick only appears when the text really reached the clipboard.
   const handleCopy = async (text: string, key: string) => {
     if (!(await copyText(text))) return;
-    setCopiedKey(key);
-    window.setTimeout(() => setCopiedKey(prev => (prev === key ? null : prev)), 1500);
+    flashCopiedKey(key);
   };
 
   const handleCopySpecMarkdown = () => {

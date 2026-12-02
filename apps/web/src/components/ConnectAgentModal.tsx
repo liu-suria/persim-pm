@@ -27,6 +27,7 @@ import { requestJson } from '../lib/api/client';
 import { ApiError } from '../lib/api-types';
 import { formatTimestamp } from '../lib/format';
 import { copyText } from '../lib/clipboard';
+import { useFlash } from '../hooks/useFlash';
 
 
 interface PairingInspectResult {
@@ -110,7 +111,7 @@ export function ConnectAgentModal({
   const [credentials, setCredentials] = useState<DeviceCredentialItem[]>([]);
   const [loadingCreds, setLoadingCreds] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copiedKey, flashCopiedKey, setCopiedKey] = useFlash<string | null>(null);
 
   const origin = (
     workbenchOrigin ||
@@ -144,9 +145,8 @@ export function ConnectAgentModal({
   const handleCopy = async (key: string, text: string, label: string) => {
     try {
       if (!(await copyText(text))) throw new Error('复制失败');
-      setCopiedKey(key);
+      flashCopiedKey(key);
       onNotify?.(`已复制${label}`, 'success');
-      window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1800);
     } catch {
       onNotify?.('复制失败，请手动选中复制', 'error');
     }
