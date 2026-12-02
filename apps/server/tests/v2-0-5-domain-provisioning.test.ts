@@ -556,4 +556,50 @@ describe('Suria PM v2.0.5 Automatic Formal Review Domain Provisioning Pipeline',
     // Restore empty file for cleanliness
     writeFileSync(caddySitesFile, '# Managed automatically by Suria PM v2.\n', 'utf8');
   });
+
+  it('11. binds through a reverse proxy outside the container when no Caddy file is configured', async () => {
+    resetMocks();
+    const created = await app.inject({ method: 'POST', url: '/api/projects', payload: { slug: 'proxied-' + Date.now(), name: 'Proxied' } });
+    const projectId = (created.json() as { id: string }).id;
+    mockConfig = { ...mockConfig, caddySitesFile: '' };
+    const before = readFileSync(caddySitesFile, 'utf8');
+    mockHttpsGet = async url => {
+      if (url === 'https://proxied.example.com/api/health') return { statusCode: 200, body: '{"ok":true}' };
+      if (url === 'https://proxied.example.com/api/site-context') {
+        const probe = await app.inject({ url: '/api/site-context', headers: { host: 'proxied.example.com' } });
+        return { statusCode: probe.statusCode, body: probe.body };
+      }
+      if (url === 'https://proxied.example.com/api/projects') return { statusCode: 404, body: '{}' };
+      return { statusCode: 404, body: '' };
+    };
+    const start = await app.inject({ method: 'POST', url: `/api/projects/${projectId}/domain/provision`, payload: { domain: 'proxied.example.com' } });
+    assert.equal(start.statusCode, 202);
+    const job = await waitForJobCompletion(app, projectId, (start.json() as ProvisionJob).jobId);
+    assert.equal(job.status, 'succeeded', job.error);
+    assert.equal(adaptCalls.length + loadCalls.length, 0, 'the external proxy is not touched');
+    assert.equal(readFileSync(caddySitesFile, 'utf8'), before);
+    assert.equal((await app.inject({ method: 'GET', url: `/api/projects/${projectId}` })).json().publicDomain, 'https://proxied.example.com');
+  });
+
+  it('12. without a Caddy file an unreachable or foreign proxy fails and binds nothing', async () => {
+    resetMocks();
+    const created = await app.inject({ method: 'POST', url: '/api/projects', payload: { slug: 'unproxied-' + Date.now(), name: 'Unproxied' } });
+    const projectId = (created.json() as { id: string }).id;
+    mockConfig = { ...mockConfig, caddySitesFile: '' };
+    for (const [domain, respond] of [
+      ['down.example.com', async () => { throw new Error('connect ECONNREFUSED'); }],
+      // Healthy, but serving another instance: the isolation check must refuse it.
+      ['foreign.example.com', async (url: string) => url.endsWith('/api/site-context')
+        ? { statusCode: 200, body: JSON.stringify({ mode: 'formal-review', project: { id: 'someone-else' } }) }
+        : { statusCode: url.endsWith('/api/projects') ? 404 : 200, body: '{}' }],
+    ] as const) {
+      mockHttpsGet = respond as typeof mockHttpsGet;
+      const start = await app.inject({ method: 'POST', url: `/api/projects/${projectId}/domain/provision`, payload: { domain } });
+      const job = await waitForJobCompletion(app, projectId, (start.json() as ProvisionJob).jobId);
+      assert.equal(job.status, 'failed', domain);
+      assert.equal((await app.inject({ method: 'GET', url: `/api/projects/${projectId}` })).json().publicDomain ?? null, null, domain);
+      const pending = await app.inject({ url: '/api/site-context', headers: { host: domain } });
+      assert.notEqual(pending.json()?.project?.id, projectId, 'no pending binding is left behind for ' + domain);
+    }
+  });
 });
