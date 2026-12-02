@@ -1777,6 +1777,15 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
     apply(db) {
       ensurePageSpecRevisionsAndFts(db);
     }
+  },
+  {
+    // New installs created project_flows with review_status; upgraded ones never received it.
+    version: '202612_v1_2_12_project_flow_review_status',
+    apply(db) {
+      if (!hasColumn(db, 'project_flows', 'review_status')) {
+        db.exec("ALTER TABLE project_flows ADD COLUMN review_status TEXT NOT NULL DEFAULT 'ready'");
+      }
+    }
   }
 ];
 
