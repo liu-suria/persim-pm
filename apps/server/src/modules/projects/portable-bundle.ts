@@ -69,12 +69,12 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       .all(projectId) as Array<Record<string, unknown>>;
 
     const requirements = app.db
-      .prepare('SELECT id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode, jtbd_json, pinned FROM requirements WHERE project_id = ? AND deleted_at IS NULL')
+      .prepare('SELECT id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode, jtbd_json, pinned, risk_flags_json FROM requirements WHERE project_id = ? AND deleted_at IS NULL')
       .all(projectId) as Array<Record<string, unknown>>;
     const liveReqIds = new Set(requirements.map((r) => String(r.id)));
 
     const pages = app.db
-      .prepare('SELECT id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, canonical_key, source_page_id FROM pages WHERE project_id = ? AND deleted_at IS NULL')
+      .prepare('SELECT id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, canonical_key, source_page_id, legacy_code, change_role, change_note, change_items_json FROM pages WHERE project_id = ? AND deleted_at IS NULL')
       .all(projectId) as Array<Record<string, unknown>>;
     const livePageIds = new Set(pages.filter((p) => liveReqIds.has(String(p.requirement_id))).map((p) => String(p.id)));
     const livePages = pages.filter((p) => livePageIds.has(String(p.id)));
@@ -339,8 +339,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           );
           app.db
             .prepare(
-              `INSERT INTO requirements (id, project_id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode, jtbd_json, pinned, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              `INSERT INTO requirements (id, project_id, endpoint_id, endpoint_ids_json, code, title, summary, status, review_status, priority, doc_mode, jtbd_json, pinned, risk_flags_json, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               newReqId,
@@ -356,6 +356,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               String(r.doc_mode ?? 'prd'),
               typeof r.jtbd_json === 'string' ? r.jtbd_json : null,
               r.pinned ? 1 : 0,
+              jsonArrayText(r.risk_flags_json),
               now,
               now
             );
@@ -390,8 +391,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           }
           app.db
             .prepare(
-              `INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, canonical_key, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              `INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, canonical_key, legacy_code, change_role, change_note, change_items_json, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               newPageId,
@@ -409,6 +410,10 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               isReusable,
               baseCode,
               mappedKey,
+              typeof p.legacy_code === 'string' ? p.legacy_code : '',
+              typeof p.change_role === 'string' && p.change_role.trim() ? p.change_role : 'new',
+              typeof p.change_note === 'string' ? p.change_note : '',
+              jsonArrayText(p.change_items_json),
               now,
               now
             );
@@ -579,4 +584,14 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       return reply.code(201).send({ ok: true, ...result });
     }
   );
+}
+
+/** A JSON array kept as text; anything else (missing, malformed, from an older bundle) is `[]`. */
+function jsonArrayText(value: unknown): string {
+  if (typeof value !== 'string') return '[]';
+  try {
+    return Array.isArray(JSON.parse(value)) ? value : '[]';
+  } catch {
+    return '[]';
+  }
 }

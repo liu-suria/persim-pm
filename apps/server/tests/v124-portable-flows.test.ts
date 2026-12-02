@@ -66,6 +66,8 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
     VALUES('jump',?,'pgb','reused',?,0,?,?)`).run(standalone.id, flow.id, at, at);
   // As if earlier versions had been deleted: the copy keeps the stored number.
   app.db.prepare('UPDATE requirement_flows SET version_no = 5 WHERE id = ?').run(flow.id);
+  app.db.prepare(`UPDATE pages SET change_role = 'modified', change_note = '改为国美红', change_items_json = '["按钮换色"]' WHERE id = 'pga'`).run();
+  app.db.prepare(`UPDATE requirements SET risk_flags_json = '["payment"]' WHERE id = 'a'`).run();
   const bundle = await request('GET', base + '/export/portable');
   // Every flow column travels with a copy unless it is listed here with a reason.
   const notCopied: Record<string, string[]> = {
@@ -73,7 +75,15 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
     requirement_flows: ['project_id'],
     requirement_flow_nodes: [],
   };
-  for (const [table, key] of [['project_flows', 'projectFlows'], ['requirement_flows', 'requirementFlows'], ['requirement_flow_nodes', 'flowNodes']] as const) {
+  const copyIsNew = ['project_id', 'created_at', 'updated_at'];
+  const liveOnly = ['deleted_at', 'deletion_batch'];
+  Object.assign(notCopied, {
+    // Confirmations belong to milestones, which a copy does not carry; the PRD score is re-graded.
+    requirements: [...copyIsNew, ...liveOnly, 'confirmed_version', 'confirmed_at', 'prd_score'],
+    // UI libraries are not part of the bundle, so their bindings cannot travel either.
+    pages: [...copyIsNew, ...liveOnly, 'confirmed_version', 'confirmed_at', 'ui_library_version', 'ui_components_json', 'ui_library_usage_json'],
+  });
+  for (const [table, key] of [['project_flows', 'projectFlows'], ['requirement_flows', 'requirementFlows'], ['requirement_flow_nodes', 'flowNodes'], ['requirements', 'requirements'], ['pages', 'pages']] as const) {
     const columns = (app.db.prepare('SELECT name FROM pragma_table_info(?)').all(table) as Array<{ name: string }>).map(c => c.name);
     const exported = Object.keys(bundle[key][0]);
     assert.deepEqual(columns.filter(c => !exported.includes(c) && !notCopied[table].includes(c)), [], table + ' columns missing from the portable bundle');
@@ -114,6 +124,8 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   );
   assert.equal(inherited.inheritedFromFlowId, board.id);
   assert.equal(board.flowVersionNum, 5);
+  assert.deepEqual({ ...app.db.prepare(`SELECT p.change_role, p.change_note, p.change_items_json, r.risk_flags_json FROM pages p JOIN requirements r ON r.id = p.requirement_id
+    WHERE p.project_id = ? AND p.code = 'a'`).get(copy.projectId) }, { change_role: 'modified', change_note: '改为国美红', change_items_json: '["按钮换色"]', risk_flags_json: '["payment"]' });
   const copiedJump = app.db.prepare(`SELECT n.target_flow_id FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id = n.flow_id
     WHERE f.project_id = ? AND n.target_flow_id IS NOT NULL`).get(copy.projectId) as { target_flow_id: string } | undefined;
   assert.equal(copiedJump?.target_flow_id, board.id, 'a jump into another flow points at the copied flow');
