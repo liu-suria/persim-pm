@@ -160,12 +160,14 @@ const SHIPPED_STANDARD_HASHES: Record<string, readonly string[]> = {
 export function upgradeShippedStandards(db: DatabaseSync, shippedHashes: Record<string, readonly string[]> = SHIPPED_STANDARD_HASHES): void {
   const ts = nowIso();
   for (const item of DEFAULT_WORKBENCH_STANDARDS) {
-    const row = db.prepare('SELECT markdown FROM workbench_standards WHERE dimension = ?').get(item.dimension) as { markdown: string } | undefined;
-    if (!row || row.markdown === item.markdown) continue;
+    const row = db.prepare('SELECT markdown, updated_by FROM workbench_standards WHERE dimension = ?').get(item.dimension) as { markdown: string; updated_by: string } | undefined;
+    // Any save through the settings page records its author, so a row last written by someone
+    // else (even a title-only edit) keeps its wording.
+    if (!row || row.updated_by !== 'system' || row.markdown === item.markdown) continue;
     if (!(shippedHashes[item.dimension] ?? []).includes(sha256(row.markdown))) continue;
     // Conditional on the text read above, so a concurrent edit is never overwritten.
     db.prepare(`UPDATE workbench_standards SET title = ?, summary = ?, markdown = ?, updated_by = 'system', updated_at = ?
-      WHERE dimension = ? AND markdown = ?`).run(item.title, item.summary, item.markdown, ts, item.dimension, row.markdown);
+      WHERE dimension = ? AND markdown = ? AND updated_by = 'system'`).run(item.title, item.summary, item.markdown, ts, item.dimension, row.markdown);
   }
 }
 

@@ -23,7 +23,7 @@ import type {
   ReviewRequirementFlow,
 } from '../types';
 import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
-import { partitionPageBranches, resolveFlowGraphLinks } from './flow-links';
+import { partitionPageBranches, resolveFlowGraphLinks, isNewestFlowVersion } from './flow-links';
 import {
   STORYBOARD_ZOOM_PRESETS,
   StepInlineActionBadges,
@@ -190,14 +190,10 @@ export function FlowStoryboardCanvas({
     }
     return resolveFlowGraphLinks(activeFlow, allProjectFlows?.length ? allProjectFlows : flows);
   }, [activeFlow, allProjectFlows, flows]);
-  // "Preview newer screens" belongs to the newest version of a main flow; an older version keeps
-  // showing its own screens so the picture matches the version code in the toolbar.
-  const previewNewerScreens = useMemo(() => {
-    if (!viewLatestPreview || !activeFlow?.projectFlowId) return viewLatestPreview;
-    const pool = allProjectFlows?.length ? allProjectFlows : flows;
-    const newest = Math.max(...pool.filter(f => f.projectFlowId === activeFlow.projectFlowId).map(f => f.flowVersionNum ?? 1));
-    return (activeFlow.flowVersionNum ?? 1) >= newest;
-  }, [viewLatestPreview, activeFlow, allProjectFlows, flows]);
+  const previewNewerScreens = useMemo(
+    () => viewLatestPreview && isNewestFlowVersion(activeFlow, allProjectFlows?.length ? allProjectFlows : flows),
+    [viewLatestPreview, activeFlow, allProjectFlows, flows]
+  );
 
   useEffect(() => {
     setLoadedSeqCount(1);

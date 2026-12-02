@@ -178,3 +178,20 @@ export function resolveFlowGraphLinks(
 export function partitionPageBranches(node: ReviewFlowNode): ReviewFlowNode[] {
   return node.branches.filter(b => !b.targetFlowId);
 }
+
+/** Every version of the main flow `flow` belongs to, oldest first. */
+export function flowVersionChain(flow: ReviewRequirementFlow, pool: ReviewRequirementFlow[]): ReviewRequirementFlow[] {
+  if (!flow.projectFlowId) return [];
+  return pool
+    .filter(f => f.projectFlowId === flow.projectFlowId)
+    .sort((a, b) => (a.flowVersionNum ?? 1) - (b.flowVersionNum ?? 1) || a.createdAt.localeCompare(b.createdAt));
+}
+
+/**
+ * "Show newer screens" only applies to the newest version of a main flow: an older version keeps
+ * its own screens so the picture matches its version code. Without a main flow it always applies.
+ */
+export function isNewestFlowVersion(flow: ReviewRequirementFlow | null | undefined, pool: ReviewRequirementFlow[]): boolean {
+  if (!flow?.projectFlowId) return true;
+  return flowVersionChain(flow, pool).at(-1)?.id === flow.id;
+}

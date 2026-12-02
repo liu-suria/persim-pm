@@ -95,9 +95,9 @@ export function parseSpecSections(specMd: string): ParsedPageSpec {
     } else if (section === 'notif') {
       if (line.trim()) notifLines.push(line.trim());
     } else if (section === 'field') {
-      if (line.trim()) fieldLines.push(line.trim());
+      if (line.trim()) fieldLines.push(line.trimEnd());
     } else if (section === 'edge') {
-      if (line.trim()) edgeLines.push(line.trim());
+      if (line.trim()) edgeLines.push(line.trimEnd());
     } else {
       logicLines.push(line);
     }
@@ -158,35 +158,47 @@ export function parseSpecSections(specMd: string): ParsedPageSpec {
   for (const l of fieldLines) {
     const cleaned = l.replace(/^[-*•\d.)]+\s*/, '').trim();
     if (!cleaned || /^\|?\s*-+\s*\|/.test(cleaned)) continue;
-    const pipeParts = cleaned.split(/\s*[|｜]\s*/).map(s => s.replace(/\*\*/g, '').trim()).filter(Boolean);
+    // Only the first two separators split columns, so a rule such as a regex `A|B` stays intact.
+    const pipeParts = splitColumns(cleaned, 3);
     if (pipeParts.length >= 3) {
-      const reqRaw = pipeParts[1];
-      const required = fieldRequirement(reqRaw, false);
       fieldItems.push({
-        field: pipeParts[0],
-        required,
-        rule: pipeParts.slice(2).join(' · '),
+        field: pipeParts[0].replace(/\*\*/g, '').trim(),
+        required: fieldRequirement(pipeParts[1].replace(/\*\*/g, ''), false),
+        rule: pipeParts[2],
         raw: cleaned,
       });
       continue;
     }
     const colonMatch = /^(.+?)[：:]\s*(.+)$/.exec(cleaned.replace(/\*\*/g, ''));
-    if (colonMatch) {
+    if (colonMatch && !(fieldItems.length > 0 && isWrappedLine(l))) {
       const field = colonMatch[1].trim();
       const body = colonMatch[2].trim();
       const required = fieldRequirement(body, true);
       const rule = body.replace(/^\[?(?:必填|必选|选填|可选|非必填)\]?[，,、\s：:]*/, '').trim() || body;
       fieldItems.push({ field, required, rule, raw: cleaned });
+      continue;
     }
+    // A wrapped line continues the item above it instead of being dropped.
+    const prev = fieldItems.at(-1);
+    if (prev && !isListItem(l)) prev.rule = `${prev.rule} ${cleaned}`;
+    else fieldItems.push({ field: '说明', required: 'rule', rule: cleaned.replace(/\*\*/g, ''), raw: cleaned });
   }
 
   const edgeItems: EdgeStateItem[] = [];
   for (const l of edgeLines) {
     const cleaned = l.replace(/^[-*•\d.)]+\s*/, '').replace(/\*\*/g, '').trim();
     if (!cleaned) continue;
-    const pipeParts = cleaned.split(/\s*[|｜]\s*/).map(s => s.trim()).filter(Boolean);
+    const prev = edgeItems.at(-1);
+    if (prev && (isWrappedLine(l) || (!isListItem(l) && !/[|｜：:]/.test(cleaned)))) {
+      prev.behavior = `${prev.behavior} ${cleaned}`;
+      continue;
+    }
+    // `场景：表现` wins when its colon comes before any pipe, so a pipe inside the behaviour stays.
+    const colonAt = cleaned.search(/[：:]/);
+    const pipeAt = cleaned.search(/[|｜]/);
+    const pipeParts = colonAt >= 0 && (pipeAt < 0 || colonAt < pipeAt) ? [] : splitColumns(cleaned, 2);
     if (pipeParts.length >= 2) {
-      edgeItems.push({ scene: pipeParts[0], behavior: pipeParts.slice(1).join(' · '), raw: cleaned });
+      edgeItems.push({ scene: pipeParts[0], behavior: pipeParts[1], raw: cleaned });
       continue;
     }
     const colonMatch = /^(.+?)[：:]\s*(.+)$/.exec(cleaned);
@@ -205,6 +217,30 @@ export function parseSpecSections(specMd: string): ParsedPageSpec {
     edgeItems,
     logicMd: logicLines.join('\n').trim(),
   };
+}
+
+function isListItem(line: string): boolean {
+  return /^\s*(?:[-*•]|\d+[.)])\s+/.test(line);
+}
+
+/** An indented line that is not itself a list item wraps the item above it. */
+function isWrappedLine(line: string): boolean {
+  return /^\s+/.test(line) && !isListItem(line);
+}
+
+/** Split a table-ish row into at most `max` columns; the last column keeps any further pipes. */
+function splitColumns(row: string, max: number): string[] {
+  const body = row.replace(/^[|｜]\s*/, '').replace(/\s*[|｜]\s*$/, '');
+  const parts: string[] = [];
+  let rest = body;
+  while (parts.length < max - 1) {
+    const m = /\s*[|｜]\s*/.exec(rest);
+    if (!m) break;
+    parts.push(rest.slice(0, m.index).trim());
+    rest = rest.slice(m.index + m[0].length);
+  }
+  parts.push(rest.trim());
+  return parts.filter(Boolean).length === parts.length ? parts : parts.filter(Boolean);
 }
 
 /**

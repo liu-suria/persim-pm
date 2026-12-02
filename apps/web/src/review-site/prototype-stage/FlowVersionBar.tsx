@@ -1,6 +1,7 @@
 import { History } from 'lucide-react';
 import { useMemo } from 'react';
 import type { ReviewRequirementFlow } from '../types';
+import { flowVersionChain } from './flow-links';
 
 export function FlowVersionBar({
   activeFlow,
@@ -13,15 +14,12 @@ export function FlowVersionBar({
   flows: ReviewRequirementFlow[];
   onSelectVersion: (target: ReviewRequirementFlow) => void;
 }) {
-  const flowVersionChain = useMemo(() => {
-    if (!activeFlow.projectFlowId) return [];
-    const pool = allProjectFlows && allProjectFlows.length > 0 ? allProjectFlows : flows;
-    return pool
-      .filter(f => f.projectFlowId === activeFlow.projectFlowId)
-      .sort((a, b) => (a.flowVersionNum ?? 1) - (b.flowVersionNum ?? 1) || a.createdAt.localeCompare(b.createdAt));
-  }, [activeFlow, allProjectFlows, flows]);
+  const versions = useMemo(
+    () => flowVersionChain(activeFlow, allProjectFlows && allProjectFlows.length > 0 ? allProjectFlows : flows),
+    [activeFlow, allProjectFlows, flows]
+  );
 
-  if (flowVersionChain.length <= 1) return null;
+  if (versions.length <= 1) return null;
 
   return (
     <div className="flex shrink-0 items-center gap-2 border-b border-slate-200/80 bg-[#f8fafc] px-4 py-1 text-[11px]">
@@ -30,9 +28,9 @@ export function FlowVersionBar({
         流程版本
       </span>
       <div className="inline-flex flex-wrap items-center gap-1">
-        {flowVersionChain.map((vf, idx) => {
+        {versions.map((vf, idx) => {
           const isCur = vf.id === activeFlow.id;
-          const isLatest = idx === flowVersionChain.length - 1;
+          const isLatest = idx === versions.length - 1;
           return (
             <button
               key={vf.id}

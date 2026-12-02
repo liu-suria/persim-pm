@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementFlow } from '../types';
-import { partitionPageBranches, resolveFlowGraphLinks } from './flow-links';
+import { isNewestFlowVersion, partitionPageBranches, resolveFlowGraphLinks } from './flow-links';
 import type { StepNavItem, StoryboardZoom } from './FlowPortalCards';
 
 export function useFlowStageState(params: {
@@ -102,11 +102,12 @@ export function useFlowStageState(params: {
     if (!activeRequirementFlow) return [] as Array<{ pageId: string; code: string; title: string }>;
     const list: Array<{ pageId: string; code: string; title: string }> = [];
     const seen = new Set<string>();
+    const showNewer = flowViewLatest && isNewestFlowVersion(activeRequirementFlow, requirementFlows);
     const pushNode = (n: (typeof activeRequirementFlow.nodes)[number]) => {
       if (n.targetFlowId) return;
-      const targetId = flowViewLatest && n.latestVersion ? n.latestVersion.pageId : n.pageId;
-      const targetCode = flowViewLatest && n.latestVersion ? n.latestVersion.code : n.page.code;
-      const targetTitle = flowViewLatest && n.latestVersion ? n.latestVersion.title : n.page.title;
+      const targetId = showNewer && n.latestVersion ? n.latestVersion.pageId : n.pageId;
+      const targetCode = showNewer && n.latestVersion ? n.latestVersion.code : n.page.code;
+      const targetTitle = showNewer && n.latestVersion ? n.latestVersion.title : n.page.title;
       if (!seen.has(targetId)) {
         seen.add(targetId);
         list.push({ pageId: targetId, code: targetCode, title: targetTitle });
@@ -115,7 +116,7 @@ export function useFlowStageState(params: {
     };
     for (const n of activeRequirementFlow.nodes) pushNode(n);
     return list;
-  }, [activeRequirementFlow, flowViewLatest]);
+  }, [activeRequirementFlow, flowViewLatest, requirementFlows]);
 
   const activeFlowScreenIdx = useMemo(
     () => flowLinearScreens.findIndex(s => s.pageId === page.id),

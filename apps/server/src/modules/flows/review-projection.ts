@@ -25,8 +25,12 @@ export function projectReviewFlows(
         branches: visibleNodes(n.branches) };
     });
   }
-  const requirementFlows = catalog.requirementFlows.filter(f => allowed(f.requirementId))
-    .map(f => ({ ...f, nodes: visibleNodes(f.nodes) }));
+  const kept = catalog.requirementFlows.filter(f => allowed(f.requirementId));
+  // A reader only learns how many versions of a flow they can actually open.
+  const versionsSeen = new Map<string, number>();
+  for (const f of kept) if (f.projectFlowId) versionsSeen.set(f.projectFlowId, (versionsSeen.get(f.projectFlowId) ?? 0) + 1);
+  const requirementFlows = kept.map(f => ({ ...f, nodes: visibleNodes(f.nodes),
+    flowVersionCount: f.projectFlowId ? versionsSeen.get(f.projectFlowId) ?? 1 : 1 }));
   const counts = new Map(requirementFlows.map(f => [f.id, f.nodes.reduce((sum,n) => sum + 1 + n.branches.length, 0)]));
   const projectFlows = catalog.projectFlows.map(b => ({
     id: b.id, code: b.code, title: b.title, endpointId: b.endpointId, endpointName: b.endpointName,

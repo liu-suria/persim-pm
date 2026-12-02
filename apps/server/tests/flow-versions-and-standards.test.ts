@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { flowVersionIndex, latestFlowVersionId } from '../src/modules/flows/service.js';
+import type { RequirementFlowView } from '@persim/shared';
+import { projectReviewFlows } from '../src/modules/flows/review-projection.js';
 import { DEFAULT_WORKBENCH_STANDARDS, upgradeShippedStandards } from '../src/modules/workbench-standards/standards.js';
 import { sha256 } from '../src/utils/ids.js';
 
@@ -41,14 +43,26 @@ test('built-in standards upgrade only while they still hold a shipped text', asy
   const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false, logger: false });
   try {
     const db = app.db;
-    const [first, second] = DEFAULT_WORKBENCH_STANDARDS;
+    const [first, second, third] = DEFAULT_WORKBENCH_STANDARDS;
     db.prepare('UPDATE workbench_standards SET markdown = ? WHERE dimension = ?').run('出厂旧版', first.dimension);
     db.prepare('UPDATE workbench_standards SET markdown = ? WHERE dimension = ?').run('团队改写过的规范', second.dimension);
-    upgradeShippedStandards(db, { [first.dimension]: [sha256('出厂旧版')], [second.dimension]: [sha256('另一版出厂文本')] });
+    // Only the title was edited through the settings page; the body is still a shipped text.
+    db.prepare(`UPDATE workbench_standards SET title = '团队标题', markdown = ?, updated_by = 'pm' WHERE dimension = ?`).run('出厂旧版', third.dimension);
+    upgradeShippedStandards(db, { [first.dimension]: [sha256('出厂旧版')], [second.dimension]: [sha256('另一版出厂文本')], [third.dimension]: [sha256('出厂旧版')] });
     const read = (d: string) => (db.prepare('SELECT markdown FROM workbench_standards WHERE dimension = ?').get(d) as { markdown: string }).markdown;
     assert.equal(read(first.dimension), first.markdown);
     assert.equal(read(second.dimension), '团队改写过的规范');
+    assert.equal(read(third.dimension), '出厂旧版');
   } finally {
     await app.close();
   }
+});
+
+test('a restricted reader only counts the flow versions they can open', () => {
+  const flow = (id: string, requirementId: string) => ({
+    id, requirementId, projectFlowId: 'pf1', flowVersionCount: 3, nodes: []
+  }) as unknown as RequirementFlowView;
+  const catalog = { requirementFlows: [flow('f1', 'r1'), flow('f2', 'r2'), flow('f3', 'r3')], projectFlows: [] };
+  const seen = projectReviewFlows(catalog, new Set(['r1', 'r3']));
+  assert.deepEqual(seen.requirementFlows.map(f => [f.id, f.flowVersionCount]), [['f1', 2], ['f3', 2]]);
 });
