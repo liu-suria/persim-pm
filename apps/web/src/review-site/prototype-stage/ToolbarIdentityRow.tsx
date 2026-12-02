@@ -60,7 +60,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
 
   const isPagesView = viewMode === 'pages';
   const showPrd = !isPagesView && !readOnly && Boolean(requirement) && (showPrdToolbarBtn || showPrdDownloadBtn);
-  const showSubViews = navItems.length > 1;
+  const showSubViews = navItems.length > 1 && !isFlowStoryboardActive;
 
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [toolbarWidth, setToolbarWidth] = useState<number>(1280);
