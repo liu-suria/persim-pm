@@ -106,3 +106,52 @@ test('主流程画布：可编辑成员添加入口框（连向首屏）与判�
   expect(JSON.stringify(flow)).toContain('是否已签收？');
   expect(labels.length).toBeGreaterThan(0);
 });
+
+test('主流程画布：选中入口框后手动连线到首屏，拖动保存坐标，重置排布清除坐标', async ({ page, request }) => {
+  const project = await post(request, '/api/projects', { name: '画布连线', slug: 'canvas-link-' + Date.now() });
+  const base = '/api/projects/' + project.id;
+  const req = await post(request, base + '/requirements', { title: '售后签收', initialPrdMarkdown: '# 售后签收' });
+  const endpoint = await post(request, base + '/endpoints', { name: '师傅端', kind: 'miniprogram', code: 'worker', codePrefix: 'W' });
+  const pg = await post(request, '/api/requirements/' + req.id + '/pages', { title: '接单列表', endpointId: endpoint.id });
+  const path = '/api/drafts/page_html/' + pg.id;
+  const draft = await (await request.get(path)).json();
+  expect((await request.put(path, { data: { content: '<html><body>接单</body></html>', expectedRevision: draft.revision } })).ok()).toBeTruthy();
+  const boards = base + '/requirements/' + req.id + '/flows';
+  await post(request, boards, { title: '签收流程', endpointId: endpoint.id, nodes: [{ pageId: pg.id }] });
+  await confirmAllAndPublish(request, project.id);
+  const password = 'Canvas-Linker-2468!';
+  await post(request, base + '/members', { username: 'canvas-linker', role: 'pm', password });
+  await post(page.request, base + '/review-login', { username: 'canvas-linker', password });
+  const savedFlow = async () => { const body = await (await request.get(boards)).json(); return JSON.stringify((body.flows ?? body)[0]); };
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?mode=formal-review&projectId=' + project.slug + '&view=requirements&req=' + req.id + '&page=' + pg.id);
+  await page.getByRole('button', { name: '+ 入口' }).click();
+  await page.getByPlaceholder('入口名称（如：首页 Banner / 服务包）').fill('消息推送');
+  await page.getByRole('button', { name: '添加到流程图' }).click();
+  const entry = page.getByTitle('消息推送', { exact: true });
+  await expect(entry).toBeVisible();
+
+  // Select the entry box, open its link editor and link it to the first screen with a condition.
+  await entry.click();
+  await page.getByRole('button', { name: '连线', exact: true }).click();
+  const targetSelect = page.getByLabel('目标节点');
+  const options = await targetSelect.locator('option').allTextContents();
+  const screenOption = options.find(o => o.includes('接单列表') || o.includes('W-001'));
+  expect(screenOption, options.join(' | ')).toBeTruthy();
+  await targetSelect.selectOption({ label: screenOption! });
+  await page.getByPlaceholder('条件（如：有 / 无）').fill('有新单');
+  await page.getByRole('button', { name: '添加连线' }).click();
+  await expect.poll(savedFlow).toContain('有新单');
+
+  // Drag the entry box: the new position is saved; resetting the layout clears it.
+  await page.getByRole('button', { name: '连线', exact: true }).click();
+  const box = (await entry.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 60, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => /"pos_?[xX]":\s*-?\d/.test(await savedFlow())).toBe(true);
+  await page.getByRole('button', { name: '重置排布' }).click();
+  await expect.poll(async () => /"pos_?[xX]":\s*-?\d/.test(await savedFlow())).toBe(false);
+});
