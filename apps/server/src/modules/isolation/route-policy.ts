@@ -42,6 +42,7 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'health', methods: ANY, pattern: /^\/api\/health$/, review: 'any', auth: 'public' },
   { id: 'favicon', methods: ANY, pattern: /^\/api\/favicon$/, review: 'any', auth: 'public' },
   { id: 'site-context', methods: ['GET'], pattern: /^\/api\/site-context$/, review: 'any', auth: 'public' },
+  { id: 'domain-challenge', methods: ['GET'], pattern: /^\/api\/domain-challenge$/, review: 'any', auth: 'public' },
   { id: 'skill-workbench', methods: ANY, pattern: /^\/api\/skills\/shishi-workbench\/SKILL\.md$/, review: false, auth: 'public' },
   { id: 'workbench-mcp-connector', methods: ['GET'], pattern: /^\/api\/workbench\/mcp-connector\.mjs$/, review: false, auth: 'public' },
   { id: 'device-pairing-public', methods: ['POST'], pattern: /^\/api\/device\/(?:start|exchange)$/, review: false, auth: 'public' },

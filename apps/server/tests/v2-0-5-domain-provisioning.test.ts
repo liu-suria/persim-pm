@@ -48,11 +48,17 @@ describe('Suria PM v2.0.5 Automatic Formal Review Domain Provisioning Pipeline',
   let mockCaddyAdapt: (mainConfig: string) => Promise<string>;
   let mockCaddyLoad: (adminUrl: string, adaptedJson: string) => Promise<void>;
   let mockHttpsGet: (url: string, timeoutMs: number) => Promise<HttpsGetResponse>;
+  let mockChallenge: ((url: string) => Promise<HttpsGetResponse>) | undefined;
+  async function realChallenge(url: string): Promise<HttpsGetResponse> {
+    const res = await app.inject({ url: '/api/domain-challenge', headers: { host: new URL(url).host } });
+    return { statusCode: res.statusCode, body: res.body };
+  }
 
   let adaptCalls: string[] = [];
   let loadCalls: Array<{ adminUrl: string; body: string }> = [];
 
   function resetMocks(): void {
+    mockChallenge = undefined;
     adaptCalls = [];
     loadCalls = [];
     mockConfig = {
@@ -105,7 +111,11 @@ describe('Suria PM v2.0.5 Automatic Formal Review Domain Provisioning Pipeline',
       resolveDns: domain => mockResolveDns(domain),
       caddyAdapt: mainConfig => mockCaddyAdapt(mainConfig),
       caddyLoad: (adminUrl, adaptedJson) => mockCaddyLoad(adminUrl, adaptedJson),
-      httpsGet: (url, timeoutMs) => mockHttpsGet(url, timeoutMs),
+      // A correctly proxied domain reaches this app, so the challenge is answered by the real route
+      // unless a test replaces it (another instance answering for the domain).
+      httpsGet: (url, timeoutMs) => url.endsWith('/api/domain-challenge')
+        ? (mockChallenge ?? realChallenge)(url)
+        : mockHttpsGet(url, timeoutMs),
       sleep: async () => {},
       now: () => mockNowMs
     };
@@ -601,5 +611,27 @@ describe('Suria PM v2.0.5 Automatic Formal Review Domain Provisioning Pipeline',
       const pending = await app.inject({ url: '/api/site-context', headers: { host: domain } });
       assert.notEqual(pending.json()?.project?.id, projectId, 'no pending binding is left behind for ' + domain);
     }
+  });
+
+  it('13. a copy of this instance answering for the domain cannot complete the binding', async () => {
+    resetMocks();
+    const created = await app.inject({ method: 'POST', url: '/api/projects', payload: { slug: 'cloned-' + Date.now(), name: 'Cloned' } });
+    const projectId = (created.json() as { id: string }).id;
+    mockConfig = { ...mockConfig, caddySitesFile: '' };
+    mockHttpsGet = async url => {
+      if (url.endsWith('/api/health')) return { statusCode: 200, body: '{}' };
+      // Everything an identical copy would also answer correctly.
+      if (url.endsWith('/api/site-context')) return { statusCode: 200, body: JSON.stringify({ mode: 'formal-review', project: { id: projectId } }) };
+      if (url.endsWith('/api/projects')) return { statusCode: 404, body: '{}' };
+      return { statusCode: 404, body: '' };
+    };
+    mockChallenge = async () => ({ statusCode: 200, body: JSON.stringify({ challenge: 'issued-by-another-instance' }) });
+    const start = await app.inject({ method: 'POST', url: `/api/projects/${projectId}/domain/provision`, payload: { domain: 'cloned.example.com' } });
+    const job = await waitForJobCompletion(app, projectId, (start.json() as ProvisionJob).jobId);
+    assert.equal(job.status, 'failed');
+    assert.match(job.error ?? '', /挑战码/);
+    assert.equal((await app.inject({ method: 'GET', url: `/api/projects/${projectId}` })).json().publicDomain ?? null, null);
+    // Outside a pending verification the challenge does not exist on any host.
+    assert.equal((await app.inject({ url: '/api/domain-challenge', headers: { host: 'cloned.example.com' } })).statusCode, 404);
   });
 });

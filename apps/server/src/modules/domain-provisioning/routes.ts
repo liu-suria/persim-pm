@@ -12,7 +12,8 @@ import type { FastifyInstance } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { normalizeHostname, setPendingReviewDomain, isWorkbenchHost } from '../isolation/host-guard.js';
+import { normalizeHostname, pendingDomainChallenge, setPendingReviewDomain, isWorkbenchHost } from '../isolation/host-guard.js';
+import { requestHost } from '../../utils/request-origin.js';
 import { resolveSystemSettings } from '../system/site-settings.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { envSetting, parsePort } from '../../config/env.js';
@@ -374,7 +375,8 @@ export async function registerDomainProvisioningRoutes(
       failJob(job, 'caddy', '目标项目已停用或域名已被占用');
       return;
     }
-    setPendingReviewDomain(app.db, { host: job.domain, projectId: job.projectId });
+    const challenge = randomBytes(24).toString('base64url');
+    setPendingReviewDomain(app.db, { host: job.domain, projectId: job.projectId, challenge });
 
     let rollbackCaddy = async (_reloadAfterRestore: boolean): Promise<void> => {};
 
@@ -515,6 +517,15 @@ export async function registerDomainProvisioningRoutes(
     const publicUrl = `https://${job.domain}`;
 
     try {
+      // The domain must reach this instance: only it knows the challenge issued for this job.
+      const challengeRes = await deps.httpsGet(`https://${job.domain}/api/domain-challenge`, httpsTimeoutMs, serverIp ? [serverIp] : resolvedIps);
+      let echoed: unknown;
+      try { echoed = challengeRes.statusCode === 200 ? (JSON.parse(challengeRes.body) as { challenge?: unknown }).challenge : undefined; }
+      catch { echoed = undefined; }
+      if (echoed !== challenge) {
+        throw new Error(`域名未指向本实例：/api/domain-challenge 返回 HTTP ${challengeRes.statusCode}，挑战码不匹配`);
+      }
+
       const ctxRes = await deps.httpsGet(`https://${job.domain}/api/site-context`, httpsTimeoutMs, serverIp ? [serverIp] : resolvedIps);
       if (ctxRes.statusCode !== 200) {
         throw new Error(`/api/site-context 返回 HTTP ${ctxRes.statusCode}（期望 200）`);
@@ -570,6 +581,14 @@ export async function registerDomainProvisioningRoutes(
   // --------------------------------------------------------------------
   // POST /api/projects/:id/domain/provision
   // --------------------------------------------------------------------
+  // Answered only on the host whose binding is being verified; anywhere else it does not exist.
+  app.get('/api/domain-challenge', async (request, reply) => {
+    const challenge = pendingDomainChallenge(app.db, requestHost(request));
+    reply.header('Cache-Control', 'no-store');
+    if (!challenge) return reply.code(404).send({ error: 'Not Found' });
+    return { challenge };
+  });
+
   app.post<{
     Params: { id: string };
     Body: { domain?: string };

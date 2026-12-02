@@ -62,11 +62,18 @@ export function rejectNonWorkbenchHost(db: DatabaseSync, request: FastifyRequest
   return false;
 }
 
-// A provisioner may probe only health and site-context until the proxy has passed verification.
-const pendingDomains = new WeakMap<DatabaseSync, { host: string; projectId: string }>();
-export function setPendingReviewDomain(db: DatabaseSync, binding?: { host: string; projectId: string }) {
+// A provisioner may probe only health, site-context and its challenge until the proxy has passed
+// verification. The challenge is a one-time secret held in this process only, so a domain that
+// echoes it back is served by this very instance, not a copy restored from the same backup.
+const pendingDomains = new WeakMap<DatabaseSync, { host: string; projectId: string; challenge?: string }>();
+export function setPendingReviewDomain(db: DatabaseSync, binding?: { host: string; projectId: string; challenge?: string }) {
   if (binding) pendingDomains.set(db, binding);
   else pendingDomains.delete(db);
+}
+/** The challenge of the binding pending for `host`, if any. */
+export function pendingDomainChallenge(db: DatabaseSync, host: string): string | null {
+  const binding = pendingDomains.get(db);
+  return binding && binding.host === normalizeHostname(host) ? binding.challenge ?? null : null;
 }
 function pendingProject(db: DatabaseSync, host: string) {
   const binding = pendingDomains.get(db);
@@ -155,7 +162,7 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
     // Every downstream handler (including self-authenticating routes) sees the same principal.
     delete request.cookies.suria_v2_session;
     request.reviewSiteProjectId = matched.id;
-    const probe = healthProbe || (routedPath(request) === '/api/site-context' && ['GET', 'HEAD'].includes(request.method));
+    const probe = healthProbe || (['/api/site-context', '/api/domain-challenge'].includes(routedPath(request)) && ['GET', 'HEAD'].includes(request.method));
     if (!probe && (matched.status !== 'active' || pendingDomains.get(app.db)?.host === normalizeHostname(requestHost(request)))) {
       return reply.code(404).send({ error: 'Not Found' });
     }

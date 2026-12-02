@@ -50,6 +50,7 @@
   "POST /api/device/credentials/:keyId/revoke -> device-pairing-workbench [admin,pm]",
   "POST /api/device/exchange -> device-pairing-public",
   "POST /api/device/start -> device-pairing-public",
+  "GET /api/domain-challenge -> domain-challenge",
   "GET /api/drafts/:entityType/:entityId -> workbench-project-collections",
   "PUT /api/drafts/:entityType/:entityId -> designer-draft [admin,pm,designer]",
   "POST /api/drafts/:entityType/:entityId/confirm -> workbench-project-collections [admin,pm]",
