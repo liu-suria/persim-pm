@@ -87,7 +87,8 @@ export function App() {
     } catch (err) {
       if (request !== contextGeneration.current) return;
       const errStatus = err && typeof err === 'object' && 'status' in err ? Number((err as { status?: unknown }).status) : 0;
-      if (isInternalPreviewPath() && errStatus === 401) {
+      // A guest link that no longer holds a session cannot be fixed by a workbench sign-in.
+      if (isInternalPreviewPath() && errStatus === 401 && !['1', 'true'].includes(parseSiteContextParams(window.location).guest ?? '')) {
         setNeedsWorkbenchLogin(true);
         setContextError('');
         setSiteContext(null);
@@ -166,7 +167,7 @@ export function App() {
       </Suspense>
     );
 
-    if (isInternalPreviewPath() && !siteContext.authenticated) {
+    if (isInternalPreviewPath() && !siteContext.authenticated && !siteContext.hostPinned) {
       return (
         <Suspense
           fallback={

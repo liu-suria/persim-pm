@@ -206,6 +206,8 @@ export interface SiteContextReview {
     publicDomain?: string | null;
   };
   authenticated: boolean;
+  /** Served on the project's own domain: workbench sign-in never applies there. */
+  hostPinned?: boolean;
   authType: 'workbench' | 'member' | 'guest' | null;
   member?: {
     id: string;

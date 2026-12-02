@@ -116,7 +116,9 @@ export function registerSiteContextRoutes(app: FastifyInstance): void {
             : null;
 
       if (app.authRequired && !hostMatched) {
-        if (!workbenchSession && !activeMember && !guest) return reply.code(401).send({ error: '请先登录' });
+        if (!workbenchSession && !activeMember && !guest) {
+          return reply.code(401).send({ error: isGuestQuery ? '访客链接已失效，请重新打开分享链接' : '请先登录' });
+        }
         const scope = workbenchSession && getWorkbenchProjectScope(app.db, workbenchSession.user);
         if (scope && !scope.has(matchedProject.id)) return reply.code(403).send({ error: '未授权的项目' });
       }
@@ -133,6 +135,8 @@ export function registerSiteContextRoutes(app: FastifyInstance): void {
           publicDomain: resolvedAuthType || !app.authRequired ? matchedProject.public_domain : null
         },
         authenticated: Boolean(workbenchSession || activeMember || guest),
+        // True on a project's own domain, where only member and guest sign-in exist.
+        hostPinned: Boolean(hostMatched),
         authType: resolvedAuthType,
         member: workbenchSession && activeRolePerms
           ? {
