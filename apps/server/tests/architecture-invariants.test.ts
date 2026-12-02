@@ -137,6 +137,31 @@ test('architecture ratchet: prototype asset roots come from utils/assets-root.ts
   assert.deepEqual(violations, [], `Use resolveAssetsRootDir:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: shared web layers do not import pages or the review site', () => {
+  // components, lib, hooks and layouts sit below the workbench pages and the review site; a shared
+  // component that imported a page constant or panel made the two depend on each other.
+  const violations: string[] = [];
+  for (const layer of ['components', 'lib', 'hooks', 'layouts']) {
+    for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src', layer))) {
+      const src = readFileSync(file, 'utf8');
+      for (const m of src.matchAll(/from '((?:\.\.\/)+)(pages|review-site)\//g)) {
+        violations.push(relative(REPO_ROOT, file).replace(/\\/g, '/') + ' -> ' + m[2]);
+      }
+    }
+  }
+  assert.deepEqual(violations, [], `Move the shared piece down or the importer up:\n${violations.join('\n')}`);
+});
+
+test('architecture ratchet: work-order status names come from @persim/shared', () => {
+  const violations: string[] = [];
+  for (const root of ['apps/web/src', 'apps/server/src']) {
+    for (const file of walkTsFiles(join(REPO_ROOT, root))) {
+      if (readFileSync(file, 'utf8').includes("'AI 执行中'")) violations.push(relative(REPO_ROOT, file).replace(/\\/g, '/'));
+    }
+  }
+  assert.deepEqual(violations, [], `Use workOrderStatusLabel / WORK_ORDER_STATUS_LABELS:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: times are displayed through lib/format.ts', () => {
   // About seventy displays used eight different formats. lib/format.ts owns the four rules
   // (timestamp, date, precise time, relative time); numbers may still use toLocaleString.

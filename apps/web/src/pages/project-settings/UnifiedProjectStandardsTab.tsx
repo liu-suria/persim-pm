@@ -11,7 +11,7 @@ import {
   SwatchBook,
 } from 'lucide-react';
 import type { ProjectSummary } from '@persim/shared';
-import { MarkdownRenderer } from '../../review-site/MarkdownRenderer';
+import { MarkdownRenderer } from '../../components/MarkdownRenderer';
 import type { WorkbenchStandardDimension, WorkbenchStandardItem } from '../WorkbenchStandardsPage';
 import { requestJson } from '../../lib/api/client';
 

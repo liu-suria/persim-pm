@@ -1,6 +1,6 @@
 import { useWorkbenchRefresh } from '../hooks/useWorkbenchRefresh';
 
-import { OwnerDecisionPanel } from '../pages/work-orders/OwnerDecisionPanel';
+import { OwnerDecisionPanel } from './work-orders/OwnerDecisionPanel';
 
 import { plainTextPreview } from '@persim/shared';
 
@@ -21,7 +21,7 @@ import {
 
 import { api, type TodoInboxItem, type TodosSummary } from '../lib/api';
 
-import { Button } from './ui/Button';
+import { Button } from '../components/ui/Button';
 import { formatRelativeTime } from '../lib/format';
 
 

@@ -33,12 +33,8 @@ import { sanitizeProjectRiskFlags } from '../ai-governance/risk-flags.js';
 import { notifyWorkOrder } from './assignee-notification.js';
 import { getDefaultProjectStatus } from '../project-config/status-config.js';
 import { getDefaultProjectPriority, isValidProjectPriority } from '../project-config/dictionaries.js';
-import {
-  actionBlock,
-  eventForManualStatus,
-  REVIEWABLE_WORK_ORDER_STATUSES,
-  transitionError,
-} from '../work-order-model/status-machine.js';
+import { actionBlock, eventForManualStatus, transitionError } from '../work-order-model/status-machine.js';
+import { REVIEWABLE_WORK_ORDER_STATUSES } from '@persim/shared';
 import {
   attachmentOwner,
   mayAccessAttachment,

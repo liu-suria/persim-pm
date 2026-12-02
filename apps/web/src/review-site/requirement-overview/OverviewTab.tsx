@@ -1,6 +1,6 @@
 import { ArrowRight, BookOpen, Check, CheckCircle2, Clock, Copy, FileCode2, GitBranch, Layers, ListChecks, MessageSquareQuote, ShieldAlert, Sparkles, Users } from 'lucide-react';
 
-import { MarkdownRenderer, renderInline } from '../MarkdownRenderer';
+import { MarkdownRenderer, renderInline } from '../../components/MarkdownRenderer';
 
 import { ReviewStatusBadge } from '../badges';
 

@@ -16,7 +16,6 @@ import { useReviewSiteModel, type ReviewSiteAppProps } from './app/useReviewSite
 const PrdReader = lazy(() => import('./PrdReader').then(m => ({ default: m.PrdReader })));
 const ReviewLoginView = lazy(() => import('./ReviewLoginView').then(m => ({ default: m.ReviewLoginView })));
 
-export type { SiteContextReview } from './types';
 
 // v2.7.13: state, data loading, URL sync, permissions and status changes live in
 // useReviewSiteModel and its hooks; this file only lays out the topbar, navigation, stage

@@ -18,7 +18,7 @@ import {
   type PageFlowRule,
   type PageNotificationRule,
 } from '@persim/shared';
-import { MarkdownRenderer } from './MarkdownRenderer';
+import { MarkdownRenderer } from '../components/MarkdownRenderer';
 import { reviewRenderHref } from '../lib/review-links';
 import { PageHoverPreviewTrigger } from './PageHoverPreview';
 import { PageSpecEditorDrawer, type SavedPageSpec } from '../components/PageSpecEditorDrawer';

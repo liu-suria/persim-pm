@@ -1,6 +1,7 @@
 export * from './types.js';
 export * from './risk-flags.js';
 export * from './issue-priority.js';
+export * from './work-order-status.js';
 export * from './plain-text.js';
 export * from './statuses.js';
 export * from './requirement-order.js';

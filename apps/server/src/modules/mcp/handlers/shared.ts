@@ -1,4 +1,4 @@
-import { isFinalWorkOrderStatus } from '../../work-order-model/status-machine.js';
+import { isFinalWorkOrderStatus } from '@persim/shared';
 import { safeParseJson } from '../../../utils/json.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { StagePageFiles } from '../../drafts/page-files.js';

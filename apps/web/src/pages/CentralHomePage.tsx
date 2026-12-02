@@ -14,7 +14,7 @@ import type { AuthUser, TodoInboxItem } from '../lib/api';
 import type { ProjectRoute } from '../types/nav';
 import { mapNotificationTabToRoute } from '../lib/workbench-router';
 import { useViewport } from '../hooks/useViewport';
-import { TodosInboxCard } from '../components/TodosInboxCard';
+import { TodosInboxCard } from './TodosInboxCard';
 import { Button } from '../components/ui/Button';
 
 interface CentralHomePageProps {

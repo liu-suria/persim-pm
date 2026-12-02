@@ -1,3 +1,4 @@
+import { workOrderStatusLabel } from '@persim/shared';
 import type {
   AnnotationCategory,
   WorkOrderBaselineTask,
@@ -6,31 +7,32 @@ import type {
   WorkOrderStatus,
 } from '../../lib/api';
 
-export const STATUS_META: Record<string, { label: string; cls: string }> = {
-  open: { label: '待处理', cls: 'bg-stone-100 text-stone-700' },
-  in_progress: { label: 'AI 执行中', cls: 'bg-sky-50 text-sky-700' },
-  // `submitted` is the legacy spelling of 待验收 (v2.7.14 no longer writes it).
-  submitted: { label: '待验收', cls: 'bg-amber-50 text-amber-700' },
-  awaiting_review: { label: '待验收', cls: 'bg-amber-50 text-amber-700' },
-  rework: { label: '返工中', cls: 'bg-rose-50 text-rose-700' },
-  accepted: { label: '已验收', cls: 'bg-emerald-50 text-emerald-700' },
-  resolved: { label: '已解决', cls: 'bg-emerald-50 text-emerald-700' },
-  closed: { label: '已关闭', cls: 'bg-stone-100 text-stone-500' },
+/** Status chips: names from @persim/shared, colours from the workbench. */
+const STATUS_CLASSES: Record<string, string> = {
+  open: 'bg-stone-100 text-stone-700',
+  in_progress: 'bg-sky-50 text-sky-700',
+  submitted: 'bg-amber-50 text-amber-700',
+  awaiting_review: 'bg-amber-50 text-amber-700',
+  rework: 'bg-rose-50 text-rose-700',
+  accepted: 'bg-emerald-50 text-emerald-700',
+  resolved: 'bg-emerald-50 text-emerald-700',
+  closed: 'bg-stone-100 text-stone-500',
 };
+export const STATUS_META: Record<string, { label: string; cls: string }> = Object.fromEntries(
+  Object.entries(STATUS_CLASSES).map(([status, cls]) => [status, { label: workOrderStatusLabel(status), cls }])
+);
 
 /**
  * v2.7.14: statuses a PM may set by hand. 已验收 only comes from 「通过验收」 (milestones, release
  * log, notifications); 返工 only from 「发起返工」. Accepted / closed orders are final.
  */
 export const MANUAL_STATUS_OPTIONS: Array<{ value: WorkOrderStatus; label: string }> = [
-  { value: 'open', label: '待处理' },
-  { value: 'in_progress', label: 'AI 执行中' },
-  { value: 'awaiting_review', label: '待验收' },
-  { value: 'closed', label: '已关闭' },
+  { value: 'open', label: workOrderStatusLabel('open') },
+  { value: 'in_progress', label: workOrderStatusLabel('in_progress') },
+  { value: 'awaiting_review', label: workOrderStatusLabel('awaiting_review') },
+  { value: 'closed', label: workOrderStatusLabel('closed') },
 ];
 
-export const FINAL_WORK_ORDER_STATUSES: ReadonlyArray<string> = ['accepted', 'resolved', 'closed'];
-export const REVIEWABLE_WORK_ORDER_STATUSES: ReadonlyArray<string> = ['awaiting_review', 'submitted'];
 
 export const CATEGORY_OPTIONS: Array<{ value: AnnotationCategory; label: string; badge: string }> = [
   { value: 'copy', label: '文案修改', badge: 'bg-violet-50 text-violet-700 border-violet-200' },

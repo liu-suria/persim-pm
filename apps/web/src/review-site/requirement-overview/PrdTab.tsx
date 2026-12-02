@@ -1,5 +1,5 @@
 import { ExternalLink, Lock } from 'lucide-react';
-import { MarkdownRenderer } from '../MarkdownRenderer';
+import { MarkdownRenderer } from '../../components/MarkdownRenderer';
 import { stripFrontmatter } from './parsePrdInsights';
 import type { RequirementOverviewModel } from './useRequirementOverviewModel';
 

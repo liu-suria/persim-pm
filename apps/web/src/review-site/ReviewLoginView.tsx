@@ -2,7 +2,8 @@ import { useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'r
 import { ArrowRight, Eye, EyeOff, Globe2, Link2, Loader2, Lock, User } from 'lucide-react';
 import { buildSiteFaviconSvg } from '@persim/shared';
 import { svgToDataUrl } from '../lib/favicon';
-import { resolveBrandColor, type SiteContextReview } from './types';
+import { resolveBrandColor } from './types';
+import type { SiteContextReview } from '../lib/api-types';
 
 interface ReviewLoginViewProps {
   project: SiteContextReview['project'];

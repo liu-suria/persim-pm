@@ -1,3 +1,4 @@
+import { isFinalWorkOrderStatus, isReviewableWorkOrderStatus } from '@persim/shared';
 import { useEffect, useState } from 'react';
 import {
   STEP_OUTCOMES,
@@ -187,7 +188,7 @@ export function StepExecutionPanel({
     setError('');
   }, [task?.id, task?.assignedAgent, latest?.id, latest?.state]);
   const stats = choices?.tasks.find((t) => t.id === taskId)?.agents ?? [];
-  const final = ['accepted', 'closed', 'resolved', 'submitted', 'awaiting_review'].includes(order.status);
+  const final = isFinalWorkOrderStatus(order.status) || isReviewableWorkOrderStatus(order.status);
   async function command(action: string, extra: Record<string, unknown> = {}) {
     if (!task || busy) return;
     setBusy(true);

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import type { ReviewDataResponse, SiteContextReview } from '../types';
+import type { ReviewDataResponse } from '../types';
+import type { SiteContextReview } from '../../lib/api-types';
 
 /** Review-site permissions: guests are strictly read-only (no PRD, no status changes). */
 export function useReviewPermissions({

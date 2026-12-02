@@ -52,7 +52,7 @@ import { AnnotationCommentThread } from './AnnotationCommentThread';
 
 import { PriorityBadge, ReviewStatusBadge } from './badges';
 
-import { MarkdownRenderer } from './MarkdownRenderer';
+import { MarkdownRenderer } from '../components/MarkdownRenderer';
 
 import { WatermarkOverlay } from './WatermarkOverlay';
 

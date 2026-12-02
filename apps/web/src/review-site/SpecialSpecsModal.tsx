@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BookMarked, X } from 'lucide-react';
-import { MarkdownRenderer } from './MarkdownRenderer';
+import { MarkdownRenderer } from '../components/MarkdownRenderer';
 import type { ReviewSpecialSpec } from './types';
 
 export const SpecialSpecsModal: React.FC<{

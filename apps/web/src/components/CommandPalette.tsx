@@ -1,3 +1,4 @@
+import { workOrderStatusLabel } from '@persim/shared';
 import { brandBadgeStyle } from '../lib/brand';
 import type { SearchKnowledgeRow, SearchRuleRow } from '@persim/shared';
 import { plainTextPreview } from '@persim/shared';
@@ -33,7 +34,6 @@ import {
 import type { GlobalSearchResult } from '../lib/api-types';
 import { ReadError } from './ui/ReadError';
 import { Button } from './ui/Button';
-import { STATUS_META as WORK_ORDER_STATUS_META } from '../pages/work-orders/constants';
 
 // v2.13: search results speak Chinese like the rest of the app, never raw enum keys.
 const TRACK_LABELS: Record<string, string> = { product: '产品', design: '设计', frontend: '前端', backend: '后端', qa: '测试' };
@@ -574,7 +574,7 @@ export function CommandPalette({
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-semibold truncate">{plainTextPreview(wo.title)}</div>
                         <div className="text-[11px] text-stone-500 truncate">
-                          协作工单{wo.projectName ? ` · ${wo.projectName}` : ''} · {WORK_ORDER_STATUS_META[wo.status]?.label ?? wo.status}
+                          协作工单{wo.projectName ? ` · ${wo.projectName}` : ''} · {workOrderStatusLabel(wo.status)}
                         </div>
                       </div>
                       <ArrowRight className={arrowCls} />

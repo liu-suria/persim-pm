@@ -27,7 +27,7 @@ import { Button } from '../components/ui/Button';
 
 import { SegmentedToggle } from '../components/ui/SegmentedToggle';
 
-import { MarkdownRenderer } from '../review-site/MarkdownRenderer';
+import { MarkdownRenderer } from '../components/MarkdownRenderer';
 
 import { requestJson } from '../lib/api/client';
 import { formatTimestamp } from '../lib/format';

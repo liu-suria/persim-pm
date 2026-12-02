@@ -55,9 +55,10 @@ import type { PageItem, WorkOrderAction } from '@persim/shared';
 import { useEffect, useRef, useState } from 'react';
 
 import type { WorkOrderStatus } from '../../lib/api';
-import { MarkdownRenderer } from '../../review-site/MarkdownRenderer';
+import { MarkdownRenderer } from '../../components/MarkdownRenderer';
 
-import { FINAL_WORK_ORDER_STATUSES, LANE_META, MANUAL_STATUS_OPTIONS, REVIEWABLE_WORK_ORDER_STATUSES, STATUS_META, getOrderPipeline } from './constants';
+import { LANE_META, MANUAL_STATUS_OPTIONS, STATUS_META, getOrderPipeline } from './constants';
+import { isFinalWorkOrderStatus, isReviewableWorkOrderStatus } from '@persim/shared';
 import { WorkOrderGovernanceStrip } from '../../components/ai-governance/WorkOrderGovernanceStrip';
 
 import { WorkOrderAnnotationsCard } from './WorkOrderAnnotationsCard';
@@ -219,8 +220,8 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
     selectedOrder.status === 'open' ||
     selectedOrder.status === 'in_progress' ||
     (!standalone && selectedOrder.status === 'awaiting_review');
-  const isFinal = FINAL_WORK_ORDER_STATUSES.includes(selectedOrder.status);
-  const isReviewable = REVIEWABLE_WORK_ORDER_STATUSES.includes(selectedOrder.status);
+  const isFinal = isFinalWorkOrderStatus(selectedOrder.status);
+  const isReviewable = isReviewableWorkOrderStatus(selectedOrder.status);
 
   const scope = pipeline.scope ?? {};
 

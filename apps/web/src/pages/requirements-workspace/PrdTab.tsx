@@ -28,7 +28,7 @@ import { api } from '../../lib/api';
 
 import { toast } from '../../components/ui/feedback';
 
-import { MarkdownRenderer } from '../../review-site/MarkdownRenderer';
+import { MarkdownRenderer } from '../../components/MarkdownRenderer';
 
 import { QaChecklistPanel } from '../../components/QaChecklistPanel';
 

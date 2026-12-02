@@ -41,7 +41,7 @@ import { requestSettingsSection } from './project-settings/section-hint';
 
 import { PageContainer } from '../components/ui/PageLayout';
 
-import { TodosInboxCard } from '../components/TodosInboxCard';
+import { TodosInboxCard } from './TodosInboxCard';
 
 import { ProjectCharterCard } from '../components/lifecycle/ProjectCharterCard';
 

@@ -1,4 +1,4 @@
-import type { WorkOrderAction } from '@persim/shared';
+import { isFinalWorkOrderStatus, REVIEWABLE_WORK_ORDER_STATUSES, workOrderStatusLabel, type WorkOrderAction } from '@persim/shared';
 
 export type WorkOrderEvent =
   /** scope / task / conversation updates while the work is going on */
@@ -13,28 +13,6 @@ export type WorkOrderEvent =
   | 'close'
   /** PM moves an unfinished order back to open / in progress */
   | 'resume';
-
-export const FINAL_WORK_ORDER_STATUSES: ReadonlySet<string> = new Set(['accepted', 'closed', 'resolved']);
-export const REVIEWABLE_WORK_ORDER_STATUSES: ReadonlySet<string> = new Set(['awaiting_review', 'submitted']);
-
-const LABELS: Record<string, string> = {
-  open: '待处理',
-  in_progress: 'AI 执行中',
-  submitted: '待验收',
-  awaiting_review: '待验收',
-  rework: '返工中',
-  accepted: '已验收',
-  resolved: '已解决',
-  closed: '已关闭'
-};
-
-export function workOrderStatusLabel(status: string): string {
-  return LABELS[status] ?? status;
-}
-
-export function isFinalWorkOrderStatus(status: string): boolean {
-  return FINAL_WORK_ORDER_STATUSES.has(status);
-}
 
 /** Returns a user-facing error when `event` is not allowed from `from`, otherwise null. */
 export function transitionError(from: string, event: WorkOrderEvent): string | null {

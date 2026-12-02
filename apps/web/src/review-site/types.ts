@@ -1,49 +1,6 @@
 import type { RequirementFlowView as ReviewRequirementFlow } from '@persim/shared';
 export type { FlowNodeView as ReviewFlowNode, FlowVersionRef as ReviewFlowVersionRef, RequirementFlowView as ReviewRequirementFlow } from '@persim/shared';
 
-export interface SiteContextReview {
-  mode: 'formal-review';
-  project: {
-    id: string;
-    slug: string;
-    name: string;
-    company?: string | null;
-    description?: string | null;
-    brandColor?: string | null;
-    brandLogoUrl?: string | null;
-    publicDomain?: string | null;
-  };
-  authenticated: boolean;
-  authType: 'workbench' | 'member' | 'guest' | null;
-  member?: {
-    id: string;
-    username: string;
-    displayName: string;
-    role: string;
-    canViewPrd?: boolean;
-    canDownloadPrd?: boolean;
-    canViewStatus?: boolean;
-    canViewStatusLogs?: boolean;
-    canChangeStatus?: boolean;
-    allowedReviewStatuses?: string[];
-    allowedVersionStatuses?: string[];
-    canUseDevPrompt?: boolean;
-    promptMode?: 'dev' | 'qa' | null;
-    canViewContracts?: boolean;
-    canViewDevIssues?: boolean;
-    scopeType?: 'project' | 'version' | 'requirement';
-    scopeIds?: string[];
-  } | null;
-  guest?: {
-    linkId: string;
-    watermark?: string | null;
-    allowPrdDownload?: boolean;
-    scopeType?: string;
-    scopeId?: string | null;
-    scopeIds?: string[];
-  } | null;
-}
-
 export interface ReviewEndpoint {
   id: string;
   projectId: string;

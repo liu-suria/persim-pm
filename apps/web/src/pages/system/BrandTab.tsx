@@ -1,6 +1,6 @@
 import { browserSiteSettings } from '../../lib/review-links';
 import { DEFAULT_SITE_SETTINGS, type ProjectSummary } from '@persim/shared';
-import { TwoFactorCard } from '../system/TwoFactorCard';
+import { TwoFactorCard } from './TwoFactorCard';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Globe, Link2, PlugZap, Save, XCircle } from 'lucide-react';
 import { api, type SystemSettings } from '../../lib/api';

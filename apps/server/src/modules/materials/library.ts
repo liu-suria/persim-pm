@@ -1,5 +1,5 @@
 import { MEETING_ITEM_LABELS } from '@persim/shared';
-import { workOrderStatusLabel } from '../work-order-model/status-machine.js';
+import { workOrderStatusLabel } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
   MaterialDetail,
