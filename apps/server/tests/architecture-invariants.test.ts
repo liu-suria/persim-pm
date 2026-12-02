@@ -246,6 +246,23 @@ test('architecture ratchet: server JSON with a fallback is parsed through utils/
   assert.deepEqual(violations, [], `Use safeJsonParse / parseJsonArray from utils/primitives.ts:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: server code logs through the app logger', () => {
+  // Request-time code logs with request.log / app.log so lines carry the request and level.
+  // console is for the process entry point, CLI tools and script templates shipped to clients.
+  const allowed = new Set([
+    'apps/server/src/index.ts',
+    'apps/server/src/modules/mcp/connector-template.ts',
+    'apps/server/src/modules/review/proto-sync-script.ts',
+  ]);
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (allowed.has(rel) || rel.startsWith('apps/server/src/cli/')) continue;
+    if (/\bconsole\.(?:log|info|warn|error|debug)\(/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Use request.log / app.log:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {
   // overlay-behavior.ts gives every `.ui-overlay` Esc-to-close, focus return and the unsaved-input
   // guard. A hand-made `fixed inset-0` scrim silently opts out of all three.
