@@ -29,6 +29,7 @@ import {
   serializeRequirementDefinition,
   splitTokens,
 } from './requirementDefinition';
+import { useElapsedSeconds } from '../../hooks/useElapsedSeconds';
 
 export const STATUS_META: Record<string, { label: string; cls: string }> = {
   idea: { label: '想法', cls: 'bg-violet-50 text-violet-700' },
@@ -123,8 +124,8 @@ export function RequirementFormModal({
   const [includeRules, setIncludeRules] = useState(true);
   const [includePages, setIncludePages] = useState(true);
   const [aiLoading, setAiLoading] = useState(false);
+  const aiElapsedSec = useElapsedSeconds(aiLoading);
   const [aiActiveMode, setAiActiveMode] = useState<RequirementAiMode | null>(null);
-  const [aiElapsedSec, setAiElapsedSec] = useState(0);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiModel, setAiModel] = useState<string | null>(null);
   const [aiChangedFields, setAiChangedFields] = useState<Set<EditableFieldKey>>(new Set());
@@ -160,18 +161,6 @@ export function RequirementFormModal({
   const metaRef = useRef({ status: status as string, priority, docMode, pinned, endpointIds });
   metaRef.current = { status, priority, docMode, pinned, endpointIds };
 
-  // Elapsed timer during AI call
-  useEffect(() => {
-    if (!aiLoading) {
-      setAiElapsedSec(0);
-      return;
-    }
-    const start = Date.now();
-    const id = window.setInterval(() => {
-      setAiElapsedSec(Math.max(1, Math.floor((Date.now() - start) / 1000)));
-    }, 500);
-    return () => window.clearInterval(id);
-  }, [aiLoading]);
 
   // Reset form when opened
   useEffect(() => {

@@ -17,6 +17,7 @@ import { useReviewPermissions } from './useReviewPermissions';
 import { useReviewStatusChange } from './useReviewStatusChange';
 import { useReviewUrlState } from './useReviewUrlState';
 import { saveTextFile } from '../../lib/download';
+import { useDismiss } from '../../hooks/useDismiss';
 
 export interface ReviewSiteAppProps {
   initialContext: SiteContextReview;
@@ -141,27 +142,10 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const topbarMenuRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!toolsMenuOpen && !accountMenuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (topbarMenuRef.current && !topbarMenuRef.current.contains(e.target as Node)) {
-        setToolsMenuOpen(false);
-        setAccountMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setToolsMenuOpen(false);
-        setAccountMenuOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [toolsMenuOpen, accountMenuOpen]);
+  useDismiss(topbarMenuRef, () => {
+    setToolsMenuOpen(false);
+    setAccountMenuOpen(false);
+  }, toolsMenuOpen || accountMenuOpen);
   const [pinMode, setPinMode] = useState(false);
   const [pendingPin, setPendingPin] = useState<PendingPin | null>(null);
   const { annotations, setAnnotations, annotationsLoading, annotationsError, fetchAnnotations, clearAnnotations } =

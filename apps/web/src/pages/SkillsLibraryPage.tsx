@@ -45,6 +45,7 @@ import { useViewport } from '../hooks/useViewport';
 import { Button } from '../components/ui/Button';
 
 import { SAMPLE_PRD, categoryBadge } from './skills-library/constants';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface SkillsLibraryPageProps {
   projects?: ProjectSummary[];
@@ -122,17 +123,10 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
     void loadRules();
   }, [loadRules]);
 
-  useEffect(() => {
-    if (!historyRule && !createPromptOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (createPromptOpen) setCreatePromptOpen(false);
-        else if (historyRule) setHistoryRule(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [historyRule, createPromptOpen]);
+  useEscapeKey(() => {
+    if (createPromptOpen) setCreatePromptOpen(false);
+    else if (historyRule) setHistoryRule(null);
+  }, Boolean(historyRule || createPromptOpen));
 
   const archivedRulesCount = rules.filter(r => !r.enabled && !r.review && !r.builtin && r.category === 'rule').length;
   const ruleNames = useMemo(() => new Map(rules.map(r => [r.id, r.title])), [rules]);

@@ -35,6 +35,7 @@ import { api, ApiError, type WorkOrderItem } from '../../lib/api';
 import { deriveWorkOrderTitle } from './constants';
 import { useDraftAttachments } from './useDraftAttachments';
 import { copyText } from '../../lib/clipboard';
+import { useElapsedSeconds } from '../../hooks/useElapsedSeconds';
 
 export interface CreateWorkOrderModalProps {
   open: boolean;
@@ -102,21 +103,11 @@ function WorkOrderDraft({
 
   // Built-in AI prompt polisher state
   const [polishing, setPolishing] = useState(false);
+  const polishElapsedSec = useElapsedSeconds(polishing);
   const [polishedModel, setPolishedModel] = useState<string | null>(null);
   const [originalGoalBeforePolish, setOriginalGoalBeforePolish] = useState<string | null>(null);
   const [polishError, setPolishError] = useState<string | null>(null);
-  const [polishElapsedSec, setPolishElapsedSec] = useState(0);
 
-  useEffect(() => {
-    if (!polishing) {
-      setPolishElapsedSec(0);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setPolishElapsedSec((s) => s + 1);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [polishing]);
 
   // Target requirement (single: either new or existing)
   const [targetReqId, setTargetReqId] = useState(defaultRequirementId ?? '');

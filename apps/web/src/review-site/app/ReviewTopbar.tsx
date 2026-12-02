@@ -7,6 +7,7 @@ import { useSlidingIndicator } from '../../components/ui/motion';
 
 import type { ReviewSiteModel } from './useReviewSiteModel';
 import { formatTimestamp } from '../../lib/format';
+import { useDismiss } from '../../hooks/useDismiss';
 
 const ReviewLogsModal = lazy(() =>
   import('../ReviewLogsModal').then((m) => ({ default: m.ReviewLogsModal }))
@@ -89,21 +90,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
   const [hoverPanel, setHoverPanel] = useState<'updates' | 'status' | 'specs' | null>(null);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const recordsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!recordsOpen) return;
-    const close = (e: MouseEvent) => {
-      if (recordsRef.current && !recordsRef.current.contains(e.target as Node)) setRecordsOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setRecordsOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [recordsOpen]);
+  useDismiss(recordsRef, () => setRecordsOpen(false), recordsOpen);
   const specialSpecs = reviewData?.specialSpecs ?? [];
   const hasRecordMenu = canViewStatusLogs || specialSpecs.length > 0;
   const recordsLabel = hasRecordMenu ? '记录与规范' : '更新日志';

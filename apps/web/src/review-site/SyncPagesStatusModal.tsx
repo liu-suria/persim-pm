@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
 import { ArrowRight, FileCode2, Layers, Loader2, X } from 'lucide-react';
 import { useReviewStatusConfig, type ReviewStatusKey } from './statusConfig';
 import type { ReviewPage, StatusContextMenuState } from './types';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 export interface PendingStatusSync {
   target: StatusContextMenuState;
@@ -27,16 +27,7 @@ export function SyncPagesStatusModal({
 }: SyncPagesStatusModalProps) {
   const { getStatusDef } = useReviewStatusConfig();
 
-  useEffect(() => {
-    if (!pending) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !submitting) {
-        onCancel();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pending, submitting, onCancel]);
+  useEscapeKey(() => { if (!submitting) onCancel(); }, Boolean(pending));
 
   if (!pending) return null;
 

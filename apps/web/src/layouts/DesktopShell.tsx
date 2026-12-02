@@ -40,6 +40,7 @@ import {
   type CentralRoute,
   type ProjectRoute, pageMotionKey } from '../types/nav';
 import { readStored, writeStored } from '../lib/storage';
+import { useDismiss } from '../hooks/useDismiss';
 
 
 const SIDEBAR_STORAGE_KEY = 'suria_pm_v2_sidebar_collapsed';
@@ -76,41 +77,9 @@ export function DesktopShell({
 
   useEffect(() => writeStored(SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0'), [collapsed]);
 
-  useEffect(() => {
-    if (!switcherOpen) return;
-    const onDocClick = (event: MouseEvent) => {
-      if (switcherRef.current && !switcherRef.current.contains(event.target as Node)) {
-        setSwitcherOpen(false);
-      }
-    };
-    const onEsc = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSwitcherOpen(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    document.addEventListener('keydown', onEsc);
-    return () => {
-      document.removeEventListener('mousedown', onDocClick);
-      document.removeEventListener('keydown', onEsc);
-    };
-  }, [switcherOpen]);
+  useDismiss(switcherRef, () => setSwitcherOpen(false), switcherOpen);
 
-  useEffect(() => {
-    if (!notifOpen) return;
-    const onDocClick = (event: MouseEvent) => {
-      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
-        setNotifOpen(false);
-      }
-    };
-    const onEsc = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setNotifOpen(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    document.addEventListener('keydown', onEsc);
-    return () => {
-      document.removeEventListener('mousedown', onDocClick);
-      document.removeEventListener('keydown', onEsc);
-    };
-  }, [notifOpen]);
+  useDismiss(notifRef, () => setNotifOpen(false), notifOpen);
 
   const filteredProjects = useMemo(() => filterSwitcherProjects(projects, switcherQuery), [projects, switcherQuery]);
 
