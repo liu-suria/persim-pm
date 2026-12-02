@@ -66,3 +66,43 @@ test('主流程画布：两屏流程在评审站以真机流程图呈现，可�
   await modes.getByRole('button', { name: '真机流程图' }).click();
   await expect(page.getByRole('button', { name: '+ 入口' })).toBeVisible();
 });
+
+test('主流程画布：可编辑成员添加入口框（连向首屏）与判断菱形，画布显示并保存到流程', async ({ page, request }) => {
+  const project = await post(request, '/api/projects', { name: '画布编辑', slug: 'canvas-edit-' + Date.now() });
+  const base = '/api/projects/' + project.id;
+  const req = await post(request, base + '/requirements', { title: '售后签收', initialPrdMarkdown: '# 售后签收' });
+  const endpoint = await post(request, base + '/endpoints', { name: '师傅端', kind: 'miniprogram', code: 'worker', codePrefix: 'W' });
+  const pg = await post(request, '/api/requirements/' + req.id + '/pages', { title: '接单列表', endpointId: endpoint.id });
+  const path = '/api/drafts/page_html/' + pg.id;
+  const draft = await (await request.get(path)).json();
+  expect((await request.put(path, { data: { content: '<html><body>接单</body></html>', expectedRevision: draft.revision } })).ok()).toBeTruthy();
+  const boards = base + '/requirements/' + req.id + '/flows';
+  await post(request, boards, { title: '签收流程', endpointId: endpoint.id, nodes: [{ pageId: pg.id }] });
+  await confirmAllAndPublish(request, project.id);
+  const password = 'Canvas-Editor-2468!';
+  await post(request, base + '/members', { username: 'canvas-editor', role: 'pm', password });
+  await post(page.request, base + '/review-login', { username: 'canvas-editor', password });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?mode=formal-review&projectId=' + project.slug + '&view=requirements&req=' + req.id + '&page=' + pg.id);
+  await page.getByRole('button', { name: '+ 入口' }).click();
+  await page.getByPlaceholder('入口名称（如：首页 Banner / 服务包）').fill('首页 Banner');
+  const target = page.locator('select').filter({ has: page.locator('option', { hasText: '暂不连线' }) });
+  const firstScreen = await target.locator('option').nth(1).getAttribute('value');
+  await target.selectOption(firstScreen!);
+  await page.getByRole('button', { name: '添加到流程图' }).click();
+  await expect(page.getByText('首页 Banner').first()).toBeVisible();
+
+  await page.getByRole('button', { name: '+ 判断 ◇' }).click();
+  await page.getByPlaceholder('判断问题（如：是否有默认地址？）').fill('是否已签收？');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('是否已签收？').first()).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: /失败|错误/ })).toHaveCount(0);
+
+  const flows = await (await request.get(boards)).json();
+  const flow = (flows.flows ?? flows)[0];
+  const labels = (flow.nodes ?? []).flatMap((n: { nodeLabel?: string; branches?: Array<{ nodeLabel?: string }> }) => [n.nodeLabel, ...(n.branches ?? []).map(b => b.nodeLabel)]);
+  expect(JSON.stringify(flow)).toContain('首页 Banner');
+  expect(JSON.stringify(flow)).toContain('是否已签收？');
+  expect(labels.length).toBeGreaterThan(0);
+});
