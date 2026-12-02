@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openCommandPalette } from './support/command-palette';
 
 const emptySearch = { projects: [], requirements: [], pages: [], milestones: [], workOrders: [], devIssues: [], prompts: [] };
 
@@ -15,7 +16,7 @@ test('搜索在失去权限、断线及恢复时只显示当前查询返回的�
   }));
   await page.goto('/?tab=projects');
   await expect(page.getByText(projectName).first()).toBeVisible();
-  await page.keyboard.press('Control+k');
+  await openCommandPalette(page);
   const palette = page.getByRole('dialog');
   const retry = palette.getByRole('button', { name: '重试' });
   await expect(palette.getByRole('alert')).toContainText('当前账号');

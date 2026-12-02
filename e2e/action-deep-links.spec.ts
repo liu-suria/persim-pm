@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
+import { openCommandPalette } from './support/command-palette';
 
 async function post(request:APIRequestContext,url:string,data:Record<string,unknown>) {
   const r=await request.post(url,{data});
@@ -19,8 +20,7 @@ test('搜索命中第二条结论，刷新后仍在同一行，失效和撤权�
   }
   await page.goto('/?tab=projects');
   await expect(page.getByRole('button',{name:'站内通知',exact:true})).toBeVisible();
-  await page.keyboard.press('Control+k');
-  await page.getByPlaceholder(/搜索项目、需求/).fill('乙的回访');
+  await (await openCommandPalette(page)).fill('乙的回访');
   await page.getByRole('button',{name:/乙的回访/}).click();
   const hit=page.getByRole('group',{name:'乙的回访',exact:true});
   await expect(hit).toBeFocused();

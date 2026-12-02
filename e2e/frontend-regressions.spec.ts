@@ -7,6 +7,7 @@ import { VersionDiffModal } from '../apps/web/src/pages/requirements-workspace/W
 import { VersionsTab } from '../apps/web/src/pages/review-delivery/VersionsTab';
 import { scopePagesToRequirements } from '../apps/web/src/review-site/page-directory';
 import type { ComponentProps } from 'react';
+import { openCommandPalette } from './support/command-palette';
 
 const project = '/?project=persim-demo&tab=';
 const noop = () => {};
@@ -269,8 +270,7 @@ test('C25-C28-C34 project menu, view switch and card support the keyboard', asyn
 test('C26 composing Enter leaves the command palette open', async ({ page }) => {
   await page.goto('/?tab=projects');
   await expect(page.getByRole('heading', { name: '全部项目' })).toBeVisible();
-  await page.keyboard.press('Control+k');
-  const input = page.getByPlaceholder(/搜索项目、需求/);
+  const input = await openCommandPalette(page);
   await expect(input).toBeVisible();
   await expect(page.locator('[data-palette-row]').first()).toBeVisible();
   await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
