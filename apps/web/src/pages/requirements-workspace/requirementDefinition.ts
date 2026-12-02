@@ -18,30 +18,72 @@ export const EMPTY_REQUIREMENT_DEFINITION: RequirementDefinition = {
   acceptance: [],
 };
 
+/** List fields typed as text: split on line breaks, commas, 、 and semicolons; keeps 1,000 whole. */
+export function splitTokens(text: string): string[] {
+  return text
+    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1\uE000')
+    .split(/[\n,，、;；]+/)
+    .map(s => s.replace(/\uE000/g, ',').trim())
+    .filter(Boolean);
+}
+
+/** Acceptance criteria typed as text: one per line, list markers removed. */
+export function splitLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map(s => s.replace(/^\s*(?:[-*•]|\d+[.、)])\s*/, '').trim())
+    .filter(Boolean);
+}
+
 function toStringList(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value.map((v) => String(v ?? '').trim()).filter(Boolean);
-  }
-  if (typeof value === 'string') {
-    return value
-      .split(/[\n,，、;；]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
-  return [];
+  if (Array.isArray(value)) return value.map((v) => String(v ?? '').trim()).filter(Boolean);
+  return typeof value === 'string' ? splitTokens(value) : [];
 }
 
 function toLineList(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value.map((v) => String(v ?? '').trim()).filter(Boolean);
-  }
-  if (typeof value === 'string') {
-    return value
-      .split(/\r?\n/)
-      .map((s) => s.replace(/^\s*(?:[-*•]|\d+[.、)])\s*/, '').trim())
-      .filter(Boolean);
-  }
-  return [];
+  if (Array.isArray(value)) return value.map((v) => String(v ?? '').trim()).filter(Boolean);
+  return typeof value === 'string' ? splitLines(value) : [];
+}
+
+/** The requirement form's text fields. */
+export type RequirementFormFields = {
+  title: string;
+  summary: string;
+  background: string;
+  goal: string;
+  targetUsersText: string;
+  metricsText: string;
+  inScope: string;
+  outOfScope: string;
+  acceptanceText: string;
+};
+
+/** The one mapping from a stored definition to the form's text fields (and its list separators). */
+export function definitionToFields(def: RequirementDefinition, title: string, summary: string): RequirementFormFields {
+  return {
+    title,
+    summary,
+    background: def.background,
+    goal: def.goal,
+    targetUsersText: def.targetUsers.join('、'),
+    metricsText: def.metrics.join('，'),
+    inScope: def.inScope,
+    outOfScope: def.outOfScope,
+    acceptanceText: def.acceptance.join('\n'),
+  };
+}
+
+/** The one mapping back from the form's text fields to a definition. */
+export function fieldsToDefinition(fields: Omit<RequirementFormFields, 'title' | 'summary'>): RequirementDefinition {
+  return {
+    background: fields.background.trim(),
+    goal: fields.goal.trim(),
+    targetUsers: splitTokens(fields.targetUsersText),
+    metrics: splitTokens(fields.metricsText),
+    inScope: fields.inScope.trim(),
+    outOfScope: fields.outOfScope.trim(),
+    acceptance: splitLines(fields.acceptanceText),
+  };
 }
 
 export function parseRequirementDefinition(

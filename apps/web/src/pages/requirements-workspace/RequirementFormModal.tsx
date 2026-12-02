@@ -22,8 +22,12 @@ import type {
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import {
+  EMPTY_REQUIREMENT_DEFINITION,
+  definitionToFields,
+  fieldsToDefinition,
   parseRequirementDefinition,
   serializeRequirementDefinition,
+  splitTokens,
 } from './requirementDefinition';
 
 export const STATUS_META: Record<string, { label: string; cls: string }> = {
@@ -65,21 +69,6 @@ export interface RequirementFormModalProps {
   onAutoTriggerConsumed?: () => void;
   onClose: () => void;
   onSaved: (saved: RequirementItem, opts?: { openWorkOrder?: boolean }) => void;
-}
-
-function splitTokens(text: string): string[] {
-  return text
-    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1\uE000')
-    .split(/[\n,，、;；]+/)
-    .map(s => s.replace(/\uE000/g, ',').trim())
-    .filter(Boolean);
-}
-
-function splitLines(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map(s => s.replace(/^\s*(?:[-*•]|\d+[.、)])\s*/, '').trim())
-    .filter(Boolean);
 }
 
 export function RequirementFormModal({
@@ -225,17 +214,7 @@ export function RequirementFormModal({
             : [];
       setEndpointIds(loadedEndpointIds);
       initialRef.current = {
-        fields: {
-          title: req.title,
-          summary: req.summary || '',
-          background: def.background,
-          goal: def.goal,
-          targetUsersText: def.targetUsers.join('、'),
-          metricsText: def.metrics.join('，'),
-          inScope: def.inScope,
-          outOfScope: def.outOfScope,
-          acceptanceText: def.acceptance.join('\n'),
-        },
+        fields: definitionToFields(def, req.title, req.summary || ''),
         status: (req.reviewStatus || req.status) as string,
         priority: req.priority || 'p1',
         docMode: req.docMode === 'quick_spec' ? 'quick_spec' : 'prd',
@@ -378,15 +357,7 @@ export function RequirementFormModal({
           summary: cur.summary.trim(),
           docMode: overrideFields?.docMode ?? docMode,
           endpointIds: overrideFields?.endpointIds ?? endpointIds,
-          currentDefinition: {
-            background: cur.background.trim(),
-            goal: cur.goal.trim(),
-            targetUsers: splitTokens(cur.targetUsersText),
-            metrics: splitTokens(cur.metricsText),
-            inScope: cur.inScope.trim(),
-            outOfScope: cur.outOfScope.trim(),
-            acceptance: splitLines(cur.acceptanceText),
-          },
+          currentDefinition: fieldsToDefinition(cur),
           includeSpecs,
           includeRules,
           includePages,
@@ -395,17 +366,11 @@ export function RequirementFormModal({
         if (stale()) return;
 
         const nextDef = res.definition;
-        const proposed: Partial<FieldSnapshot> = {
-          title: nextDef.suggestedTitle || undefined,
-          summary: nextDef.summary || undefined,
-          background: nextDef.background || undefined,
-          goal: nextDef.goal || undefined,
-          targetUsersText: nextDef.targetUsers.length > 0 ? nextDef.targetUsers.join('、') : undefined,
-          metricsText: nextDef.metrics.length > 0 ? nextDef.metrics.join('，') : undefined,
-          inScope: nextDef.inScope || undefined,
-          outOfScope: nextDef.outOfScope || undefined,
-          acceptanceText: nextDef.acceptance.length > 0 ? nextDef.acceptance.join('\n') : undefined,
-        };
+        // Empty suggestions leave the field as it is.
+        const proposed: Partial<FieldSnapshot> = Object.fromEntries(
+          Object.entries(definitionToFields(nextDef, nextDef.suggestedTitle || '', nextDef.summary || ''))
+            .map(([key, value]) => [key, value || undefined])
+        );
 
         setAiSnapshot(prev => prev ?? { ...cur });
 
@@ -497,15 +462,7 @@ export function RequirementFormModal({
       requirementId: requirement?.id,
       docMode: requirement?.docMode === 'quick_spec' ? 'quick_spec' : 'prd',
       endpointIds: epIds,
-      title: requirement?.title ?? '',
-      summary: requirement?.summary ?? '',
-      background: def?.background ?? '',
-      goal: def?.goal ?? '',
-      targetUsersText: def ? def.targetUsers.join('、') : '',
-      metricsText: def ? def.metrics.join('，') : '',
-      inScope: def?.inScope ?? '',
-      outOfScope: def?.outOfScope ?? '',
-      acceptanceText: def ? def.acceptance.join('\n') : '',
+      ...definitionToFields(def ?? EMPTY_REQUIREMENT_DEFINITION, requirement?.title ?? '', requirement?.summary ?? ''),
     });
     onAutoTriggerConsumed?.();
   }, [open, autoTriggerAiMode, requirement, defaultEndpointId, runBuiltinAi, onAutoTriggerConsumed]);
@@ -635,15 +592,7 @@ export function RequirementFormModal({
     setError(null);
     try {
       const jtbdJson = serializeRequirementDefinition(
-        {
-          background: background.trim(),
-          goal: goal.trim(),
-          metrics: splitTokens(metricsText),
-          targetUsers: splitTokens(targetUsersText),
-          inScope: inScope.trim(),
-          outOfScope: outOfScope.trim(),
-          acceptance: splitLines(acceptanceText),
-        },
+        fieldsToDefinition({ background, goal, targetUsersText, metricsText, inScope, outOfScope, acceptanceText }),
         // Merge into the copy the form was loaded from (it may be a newer copy loaded after a 409).
         isEdit ? (initialRef.current ? initialRef.current.jtbdJson : requirement?.jtbdJson) : null
       );
