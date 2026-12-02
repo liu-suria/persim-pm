@@ -251,7 +251,10 @@ export function FlowCanvas2D({
     const PORTAL_W = 280;
     const PORTAL_H_ROW = 104;
     const PORTAL_H_STACK = 88;
-    const lastPageLayout = [...layout.nodes].reverse().find(n => n.kind === 'page');
+    const lastPageLayout = [...layout.nodes]
+      .filter(n => n.kind === 'page')
+      .sort((a, b) => a.row - b.row || a.col - b.col)
+      .pop();
     const hasDownstreamMain = new Set(
       layout.edges.filter(e => e.edgeType === 'main').map(e => e.sourceNodeId)
     );
@@ -983,7 +986,10 @@ export function FlowCanvas2D({
                             : 'border-[2.5px] border-slate-300';
 
                     const entryHighlight = resolveEntryHighlight(node.nodeLabel);
-                    const lastPageLayout = [...layout.nodes].reverse().find(n => n.kind === 'page');
+                    const lastPageLayout = [...layout.nodes]
+      .filter(n => n.kind === 'page')
+      .sort((a, b) => a.row - b.row || a.col - b.col)
+      .pop();
                     const isLastPageNode = lastPageLayout?.node.id === node.id;
                     const cardJumps = [
                       ...(jumpsByNodeId?.get(node.id) ?? []),
@@ -1120,21 +1126,29 @@ export function FlowCanvas2D({
                                   : undefined
                               }
                             />
-                            {entryHighlight && (
-                              <div
-                                className="pointer-events-none absolute z-10 rounded-lg border-2 border-dashed border-rose-500 bg-transparent transition-all duration-150"
-                                style={{
-                                  ...(measuredEntryRects[node.id] ?? entryHighlight.style),
-                                  boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.44)',
-                                }}
-                              >
-                                <span className="absolute -top-5 left-0 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-600 px-2 py-0.5 text-[9px] font-bold text-white shadow-sm">
-                                  <span>入口</span>
-                                  <span className="opacity-75">·</span>
-                                  <span>{entryHighlight.caption}</span>
-                                </span>
-                              </div>
-                            )}
+                            {entryHighlight && (() => {
+                              const rect = measuredEntryRects[node.id] ?? entryHighlight.style;
+                              const alignRight = parseFloat(rect.left) > 45;
+                              return (
+                                <div
+                                  className="pointer-events-none absolute z-10 rounded-lg border-2 border-dashed border-rose-500 bg-transparent transition-all duration-150"
+                                  style={{
+                                    ...rect,
+                                    boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.44)',
+                                  }}
+                                >
+                                  <span
+                                    className={`absolute -top-5 ${
+                                      alignRight ? 'right-0' : 'left-0'
+                                    } inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-600 px-2 py-0.5 text-[9px] font-bold text-white shadow-sm`}
+                                  >
+                                    <span>入口</span>
+                                    <span className="opacity-75">·</span>
+                                    <span>{entryHighlight.caption}</span>
+                                  </span>
+                                </div>
+                              );
+                            })()}
                             {pagePins.map((pin, pIdx) => (
                               <button
                                 key={pin.id}
