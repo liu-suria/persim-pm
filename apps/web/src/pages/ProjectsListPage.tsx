@@ -36,6 +36,7 @@ import { Button } from '../components/ui/Button';
 
 import { SegmentedToggle } from '../components/ui/SegmentedToggle';
 import { formatTimestamp } from '../lib/format';
+import { useStoredChoice } from '../lib/storage';
 
 
 type ProjectsViewMode = 'table' | 'cards';
@@ -43,13 +44,6 @@ type ProjectsSortBy = 'recent' | 'requirements' | 'workOrders' | 'name';
 
 const VIEW_STORAGE_KEY = 'suria.projectsList.view';
 
-function readStoredViewMode(): ProjectsViewMode {
-  try {
-    return window.localStorage.getItem(VIEW_STORAGE_KEY) === 'cards' ? 'cards' : 'table';
-  } catch {
-    return 'table';
-  }
-}
 
 interface ProjectsListPageProps {
   loading: boolean;
@@ -73,7 +67,7 @@ export function ProjectsListPage({
   const { config: mayManage } = useConfigAccess();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'archived' | 'trash'>('all');
-  const [viewMode, setViewMode] = useState<ProjectsViewMode>(readStoredViewMode);
+  const [viewMode, changeViewMode] = useStoredChoice<ProjectsViewMode>(VIEW_STORAGE_KEY, ['table', 'cards'], 'table');
   const [sortBy, setSortBy] = useState<ProjectsSortBy>('recent');
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [trashedProjects, setTrashedProjects] = useState<TrashedProjectSummary[]>([]);
@@ -84,14 +78,7 @@ export function ProjectsListPage({
   const [confirmPurgeProject, setConfirmPurgeProject] = useState<TrashedProjectSummary | null>(null);
   const [purgeConfirmText, setPurgeConfirmText] = useState('');
 
-  const changeViewMode = (next: ProjectsViewMode) => {
-    setViewMode(next);
-    try {
-      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
-    } catch {
-      // ignore storage errors
-    }
-  };
+
 
   const loadTrash = useCallback(async () => {
     setLoadingTrash(true);

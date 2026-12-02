@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementFlow } from '../types';
 import { isNewestFlowVersion, partitionPageBranches, resolveFlowGraphLinks } from './flow-links';
 import type { StepNavItem, StoryboardZoom } from './FlowPortalCards';
+import { useStoredChoice } from '../../lib/storage';
 
 export function useFlowStageState(params: {
   page: ReviewPage;
@@ -13,24 +14,7 @@ export function useFlowStageState(params: {
 }) {
   const { page, requirement, endpoint, requirementFlows, preferredFlowId, viewMode } = params;
 
-  const [storyboardZoom, setStoryboardZoomState] = useState<StoryboardZoom>(() => {
-    try {
-      const saved = localStorage.getItem('persim.storyboard.zoom');
-      if (saved === 'lg' || saved === 'md' || saved === 'sm') return saved;
-    } catch {
-      // ignore
-    }
-    return 'lg';
-  });
-
-  const setStoryboardZoom = useCallback((next: StoryboardZoom) => {
-    setStoryboardZoomState(next);
-    try {
-      localStorage.setItem('persim.storyboard.zoom', next);
-    } catch {
-      // ignore
-    }
-  }, []);
+  const [storyboardZoom, setStoryboardZoom] = useStoredChoice<StoryboardZoom>('persim.storyboard.zoom', ['lg', 'md', 'sm'], 'lg');
 
   const scrollToStepRef = useRef<((nodeId: string) => void) | null>(null);
   const registerScrollToStep = useCallback((fn: ((nodeId: string) => void) | null) => {

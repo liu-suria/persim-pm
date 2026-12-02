@@ -1,4 +1,5 @@
 import { createRequestId } from '../../lib/request-id';
+import { readStored } from '../../lib/storage';
 import type { api } from '../../lib/api';
 
 export type PublishInput = Parameters<typeof api.createReviewSnapshotAsync>[1];
@@ -13,9 +14,9 @@ type Record = PublicationReceipt & {
 function previousReceipts(scope: string): PublicationReceipt[] {
   const key = 'persim:snapshot-request:' + scope;
   const values: PublicationReceipt[] = [];
-  for (const area of ['sessionStorage', 'localStorage'] as const) {
+  for (const area of ['session', 'local'] as const) {
     try {
-      const value = JSON.parse(window[area].getItem(key) ?? 'null') as PublicationReceipt | null;
+      const value = JSON.parse(readStored(key, area) ?? 'null') as PublicationReceipt | null;
       if (value && typeof value.input?.requestId === 'string' && typeof value.input.versionLabel === 'string')
         values.push(value);
     } catch {

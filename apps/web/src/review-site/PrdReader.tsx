@@ -60,6 +60,7 @@ import type { ReviewAnnotation, ReviewRequirement } from './types';
 import { type AnnotationCategory, ANNOTATION_CATEGORIES, getCategoryMeta, type FontSizePreset, type PendingPin, FONT_SIZE_PRESETS, extractHeadingFromAnchor, getDisplayAnchorText, computeReadingStats } from './prd-reader-helpers';
 import { formatTimestamp } from '../lib/format';
 import { saveTextFile } from '../lib/download';
+import { useStoredChoice } from '../lib/storage';
 
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 
@@ -119,15 +120,7 @@ export function PrdReader({
   const progressFill = useRef<HTMLDivElement>(null);
   const [readPercent, setReadPercent] = useState(0);
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const [fontSize, setFontSize] = useState<FontSizePreset>(() => {
-    try {
-      const saved = window.localStorage.getItem('suria_prd_font_size');
-      if (saved === 'sm' || saved === 'md' || saved === 'lg') return saved;
-    } catch {
-      // ignore
-    }
-    return 'md';
-  });
+  const [fontSize, handleSelectFontSize] = useStoredChoice<FontSizePreset>('suria_prd_font_size', ['sm', 'md', 'lg'], 'md');
 
   // Header actions & pinning state
   const [copied, setCopied] = useState(false);
@@ -145,14 +138,7 @@ export function PrdReader({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [busyAnnotationId, setBusyAnnotationId] = useState<string | null>(null);
 
-  const handleSelectFontSize = (preset: FontSizePreset) => {
-    setFontSize(preset);
-    try {
-      window.localStorage.setItem('suria_prd_font_size', preset);
-    } catch {
-      // ignore
-    }
-  };
+
 
   // Fetch PRD markdown
   useEffect(() => {

@@ -10,6 +10,7 @@ import {
   type IframeHTMLAttributes
 } from 'react';
 import { isolatePrototypeDocument, prototypeSandbox, type PrototypeBootstrap } from '@persim/shared';
+import { readStored, writeStored } from '../lib/storage';
 
 type Attributes = Omit<IframeHTMLAttributes<HTMLIFrameElement>, 'sandbox' | 'name'>;
 type StorageArea = 'localStorage' | 'sessionStorage';
@@ -17,7 +18,7 @@ type Entry = [string, string];
 
 function readState(area: StorageArea, key: string): Entry[] {
   try {
-    const entries: unknown = JSON.parse(window[area].getItem(key) ?? '[]');
+    const entries: unknown = JSON.parse(readStored(key, area === 'localStorage' ? 'local' : 'session') ?? '[]');
     return Array.isArray(entries)
       ? entries
           .filter(
@@ -123,7 +124,7 @@ export const IsolatedPrototypeFrame = forwardRef<HTMLIFrameElement, Attributes &
             else return;
           } else return;
           const serialized = JSON.stringify(Array.from(store));
-          if (serialized.length <= 524288) window[area as StorageArea].setItem(stateKey, serialized);
+          if (serialized.length <= 524288) writeStored(stateKey, serialized, area === 'localStorage' ? 'local' : 'session');
         } catch {
           /* Storage can be unavailable in a private browser. */
         }

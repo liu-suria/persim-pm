@@ -220,6 +220,19 @@ test('architecture ratchet: clipboard writes and file saves go through their hel
   assert.deepEqual(violations, [], `Use copyText / copyRichText (lib/clipboard.ts) and saveBlob / saveTextFile (lib/download.ts):\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: browser storage goes through lib/storage.ts', () => {
+  // Seven copies each guarded blocked storage on their own (remembered choices, page hints).
+  // The review-data cache owns its keys and its eviction, so it reads storage itself.
+  const owners = new Set(['apps/web/src/lib/storage.ts', 'apps/web/src/review-site/reviewCache.ts']);
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    // Access only (`localStorage.getItem`, `window.sessionStorage[...]`); area names in messages are fine.
+    if (!owners.has(rel) && /\b(?:localStorage|sessionStorage)\s*[.[]/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Use useStoredChoice / readStored / writeStored / passHint / takeHint:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {
   // overlay-behavior.ts gives every `.ui-overlay` Esc-to-close, focus return and the unsaved-input
   // guard. A hand-made `fixed inset-0` scrim silently opts out of all three.

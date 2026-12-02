@@ -16,7 +16,6 @@ import {
   FolderTree,
   GitBranch,
   GitFork,
-  Link2,
   Loader2,
   Monitor,
   Network,
@@ -31,7 +30,6 @@ import {
 import type { EndpointItem, ProjectSummary, RequirementItem } from '@persim/shared';
 import {
   api,
-  type PageGraphEdge,
   type PageGraphNode,
   type PageLinkType,
 } from '../lib/api';
@@ -44,6 +42,7 @@ import { usePageGraphView, type GraphSource } from './page-graph/usePageGraphVie
 import { ManualPageLinkEditor } from './page-graph/ManualPageLinkEditor';
 import { PageFlowDiagram } from './page-graph/PageFlowDiagram';
 import { filterGraphNodes, graphColumns, graphNeighbours, type HealthFilter } from './page-graph/graph-model';
+import { useStoredChoice } from '../lib/storage';
 
 interface PageGraphPageProps {
   project: ProjectSummary;
@@ -56,13 +55,6 @@ type GraphLayout = 'directory' | 'diagram';
 
 const LAYOUT_STORAGE_KEY = 'suria.pageGraph.layout';
 
-function readStoredLayout(): GraphLayout {
-  try {
-    return window.localStorage.getItem(LAYOUT_STORAGE_KEY) === 'diagram' ? 'diagram' : 'directory';
-  } catch {
-    return 'directory';
-  }
-}
 
 const LINK_TYPE_META: Record<PageLinkType, { label: string; cls: string }> = {
   same_end: { label: '页面跳转', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
@@ -103,15 +95,8 @@ export function PageGraphPage({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   // View: directory cards or link diagram; working drafts or the published version.
-  const [layout, setLayout] = useState<GraphLayout>(readStoredLayout);
-  const changeLayout = (next: GraphLayout) => {
-    setLayout(next);
-    try {
-      window.localStorage.setItem(LAYOUT_STORAGE_KEY, next);
-    } catch {
-      // remembering the view is a convenience only
-    }
-  };
+  const [layout, changeLayout] = useStoredChoice<GraphLayout>(LAYOUT_STORAGE_KEY, ['directory', 'diagram'], 'directory');
+
 
   const [deletingLinkId, setDeletingLinkId] = useState<string | null>(null);
 

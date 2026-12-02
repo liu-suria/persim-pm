@@ -39,6 +39,7 @@ import {
   PROJECT_ROUTE_LABELS,
   type CentralRoute,
   type ProjectRoute, pageMotionKey } from '../types/nav';
+import { readStored, writeStored } from '../lib/storage';
 
 
 const SIDEBAR_STORAGE_KEY = 'suria_pm_v2_sidebar_collapsed';
@@ -64,13 +65,7 @@ export function DesktopShell({
   onNotify,
   children,
 }: WorkbenchShellProps) {
-  const [collapsed, setCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [collapsed, setCollapsed] = useState<boolean>(() => readStored(SIDEBAR_STORAGE_KEY) === '1');
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [switcherQuery, setSwitcherQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
@@ -79,13 +74,7 @@ export function DesktopShell({
   const switcherRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0');
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [collapsed]);
+  useEffect(() => writeStored(SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0'), [collapsed]);
 
   useEffect(() => {
     if (!switcherOpen) return;
