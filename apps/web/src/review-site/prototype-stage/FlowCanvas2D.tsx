@@ -1,22 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Check,
-  Flag,
-  Link2,
-  Maximize2,
-  MessageSquare,
-  PanelRightClose,
-  PanelRightOpen,
-  Plus,
-  Trash2,
-  X,
-} from 'lucide-react';
-import type {
-  FlowEdgeType,
-  RequirementFlowEdge,
-} from '@persim/shared';
+import { ArrowUpRight, Maximize2, PanelRightOpen } from 'lucide-react';
+import type { FlowEdgeType, RequirementFlowEdge } from '@persim/shared';
 import type {
   PendingPin,
   ReviewAnnotation,
@@ -31,14 +15,19 @@ import {
   EDGE_STYLE_META,
   getFlowNodeKind,
   getFlowNodeLabel,
-  getFlowNodeShortRef,
-  snapToGrid,
   type FlowchartNodeLayout,
+  CANVAS_PHONE_W,
+  CANVAS_PHONE_SCALE,
+  CANVAS_PHONE_H,
 } from './flow-dag-layout';
-import { computeOrthogonalEdgeGeometry } from './flow-edge-routing';
+import { computeEdgeGeometries } from './flow-edge-routing';
+import { GlobalFlowNavigatorPane } from './GlobalFlowNavigatorPane';
+import { FlowNodeEditor } from './FlowNodeEditor';
+import { computePortalLayout } from './flow-portal-layout';
+import { useBackgroundPan, useNodeDrag, useViewportFocus } from './useCanvasPointer';
 import type { FlowNodeOverride } from './useFlowCanvasEditor';
 
-export interface FlowCanvas2DProps {
+interface FlowCanvas2DProps {
   flow: ReviewRequirementFlow;
   edges: RequirementFlowEdge[];
   nodeOverrides: Record<string, FlowNodeOverride>;
@@ -79,18 +68,7 @@ export interface FlowCanvas2DProps {
   onJumpToFlow?: (targetFlow: ReviewRequirementFlow, targetPageId?: string) => void;
 }
 
-const EDGE_TYPE_OPTIONS: Array<{ value: FlowEdgeType; label: string }> = [
-  { value: 'main', label: '主干 (↓)' },
-  { value: 'branch', label: '分支 (↳)' },
-  { value: 'merge', label: '合流 (↪)' },
-  { value: 'loop_back', label: '回环 (↺)' },
-];
 
-const NATIVE_PHONE_W = 390;
-const NATIVE_PHONE_H = 844;
-const CANVAS_PHONE_W = 340;
-const CANVAS_PHONE_SCALE = CANVAS_PHONE_W / NATIVE_PHONE_W;
-const CANVAS_PHONE_H = Math.round(NATIVE_PHONE_H * CANVAS_PHONE_SCALE);
 
 const ROLE_ACCENT_COLOR: Record<PageChangeRole, string> = {
   new: '#16a34a',
@@ -162,33 +140,17 @@ export function FlowCanvas2D({
   onJumpToFlow,
 }: FlowCanvas2DProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const [isPanning, setIsPanning] = useState(false);
-  const panRef = useRef<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null);
   const [rightPaneOpen, setRightPaneOpen] = useState(true);
 
   // Track last selected page node so clicking an entry/decision node doesn't blank the phone preview
   const [lastPageNodeId, setLastPageNodeId] = useState<string | null>(null);
 
-  // Live drag position override (distinguishes click vs drag via 4px threshold)
-  const [dragging, setDragging] = useState<{
-    nodeId: string;
-    startClientX: number;
-    startClientY: number;
-    originX: number;
-    originY: number;
-    curX: number;
-    curY: number;
-    moved: boolean;
-  } | null>(null);
 
   // Connect / Edge Editor form state
-  const [newTargetId, setNewTargetId] = useState<string>('');
-  const [newEdgeType, setNewEdgeType] = useState<FlowEdgeType>('branch');
-  const [newConditionLabel, setNewConditionLabel] = useState<string>('');
-  const [newTriggerLabel, setNewTriggerLabel] = useState<string>('');
-  const [labelDraft, setLabelDraft] = useState<string>('');
 
   const scale = zoomPct / 100;
+  const { isPanning, startPan } = useBackgroundPan(viewportRef);
+  const { dragging, startDrag: beginNodeDrag } = useNodeDrag(scale, onCommitNodePosition);
 
   const effectiveOverrides = useMemo(() => {
     if (!dragging || !dragging.moved) return nodeOverrides;
@@ -203,8 +165,6 @@ export function FlowCanvas2D({
   }, [nodeOverrides, dragging]);
 
   // Real-time viewport tracking so the right-side Global Module Map highlights where you are
-  const [visibleNodeIds, setVisibleNodeIds] = useState<Set<string>>(() => new Set());
-  const [viewportFocusNodeId, setViewportFocusNodeId] = useState<string | null>(null);
   const [measuredEntryRects, setMeasuredEntryRects] = useState<
     Record<string, { top: string; left: string; width: string; height: string }>
   >({});
@@ -222,194 +182,10 @@ export function FlowCanvas2D({
   );
 
   // Compute standalone Cross-Flow Portal Blocks connected by orthogonal dashed indigo arrows (zero overlap!)
-  const portalLayout = useMemo(() => {
-    const blocks: Array<{
-      key: string;
-      jump: ResolvedFlowJump;
-      sourceLabel?: string;
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      pathD: string;
-      labelX: number;
-      labelY: number;
-    }> = [];
-    let maxRight = layout.canvasWidth;
-    let maxBottom = layout.canvasHeight;
-    if (!onJumpToFlow) return { blocks, canvasWidth: maxRight, canvasHeight: maxBottom };
-
-    const PORTAL_W = 280;
-    const PORTAL_H_ROW = 104;
-    const PORTAL_H_STACK = 88;
-    const lastPageLayout = [...layout.nodes]
-      .filter(n => n.kind === 'page')
-      .sort((a, b) => a.row - b.row || a.col - b.col)
-      .pop();
-    const hasDownstreamMain = new Set(
-      layout.edges.filter(e => e.edgeType === 'main').map(e => e.sourceNodeId)
-    );
-
-    // Global 2D AABB occupied rectangles (all layout nodes + already-placed portal blocks)
-    // Guarantees mathematically ZERO overlap between any portal block and any card/portal!
-    const occupied: Array<{ left: number; top: number; right: number; bottom: number }> =
-      layout.nodes.map(n => ({
-        left: n.x - 16,
-        top: n.y - 16,
-        right: n.x + n.width + 16,
-        bottom: n.y + n.height + 16,
-      }));
-    const overlaps = (l: number, t: number, r: number, b: number) =>
-      occupied.find(o => l < o.right && r > o.left && t < o.bottom && b > o.top);
-
-    // Track rightmost X occupied on each layout row so right-side portals never overlap branch cards
-    const rowMaxRight = new Map<number, number>();
-    for (const n of layout.nodes) {
-      rowMaxRight.set(n.row, Math.max(rowMaxRight.get(n.row) ?? 0, n.x + n.width));
-    }
-
-    // Sort page & decision nodes left-to-right, top-to-bottom for deterministic, tidy placement
-    const sortedPortalHosts = [...layout.nodes]
-      .filter(n => n.kind === 'page' || n.kind === 'decision')
-      .sort((a, b) => a.row - b.row || a.x - b.x);
-
-    let belowGroupIdx = 0;
-    for (const item of sortedPortalHosts) {
-      const isLast = lastPageLayout?.node.id === item.node.id;
-      const rawJumps = [
-        ...(jumpsByNodeId?.get(item.node.id) ?? []),
-        ...(isLast ? (trailingNextFlows ?? []) : []),
-      ].filter(j => j.source === 'explicit');
-      const deduped = rawJumps.filter(
-        (j, idx, arr) => arr.findIndex(x => x.targetFlow.id === j.targetFlow.id) === idx
-      );
-      if (deduped.length === 0) continue;
-
-      const placeBelow = item.kind === 'decision' || isLast || !hasDownstreamMain.has(item.node.id);
-      if (placeBelow) {
-        // Pull line DOWN from bottom center of phone card into a non-overlapping horizontal row
-        const startX = Math.round(item.x + item.width / 2);
-        const startY = Math.round(item.y + item.height);
-        const busY = startY + 46 + (belowGroupIdx % 3) * 10;
-        const targetY = startY + 86;
-        belowGroupIdx += 1;
-        const gap = 24;
-        let cursorX = Math.max(24, item.x);
-        deduped.forEach(jump => {
-          let bx = cursorX;
-          const by = targetY;
-          // Slide right until guaranteed collision-free with all cards & earlier portal blocks
-          for (let guard = 0; guard < 40; guard++) {
-            const hit = overlaps(bx, by, bx + PORTAL_W, by + PORTAL_H_ROW);
-            if (!hit) break;
-            bx = Math.ceil(hit.right + gap);
-          }
-          occupied.push({
-            left: bx - 8,
-            top: by - 8,
-            right: bx + PORTAL_W + 8,
-            bottom: by + PORTAL_H_ROW + 8,
-          });
-          cursorX = bx + PORTAL_W + gap;
-          const endX = Math.round(bx + PORTAL_W / 2);
-          const pathD =
-            Math.abs(endX - startX) <= 2
-              ? `M ${startX} ${startY} L ${endX} ${by}`
-              : `M ${startX} ${startY} L ${startX} ${busY} L ${endX} ${busY} L ${endX} ${by}`;
-          blocks.push({
-            key: `portal:${item.node.id}:${jump.id}`,
-            jump,
-            x: bx,
-            y: by,
-            width: PORTAL_W,
-            height: PORTAL_H_ROW,
-            pathD,
-            labelX: Math.round((startX + endX) / 2),
-            labelY: busY,
-          });
-          maxRight = Math.max(maxRight, bx + PORTAL_W + 48);
-          maxBottom = Math.max(maxBottom, by + PORTAL_H_ROW + 56);
-        });
-      } else {
-        // Place portal stack right beside the REAL button's vertical center (measured via DOM getBoundingClientRect!)
-        // If a sibling card occupies the right slot on the same row, drop right below that sibling cleanly.
-        const rightEdge = rowMaxRight.get(item.row) ?? item.x + item.width;
-        const hasRightSiblings = rightEdge > item.x + item.width + 20;
-        const bx = item.x + item.width + 68;
-        const busX = bx - 30;
-        const gap = 16;
-        const phoneTopY = item.y + 34;
-
-        // Sort portals by their measured button Y ratio top-to-bottom so connectors never cross!
-        const orderedJumps = [...deduped].sort((a, b) => {
-          const ya = measuredPortalYs[`portal:${item.node.id}:${a.id}`] ?? 0.35;
-          const yb = measuredPortalYs[`portal:${item.node.id}:${b.id}`] ?? 0.35;
-          return ya - yb;
-        });
-
-        let cursorY = hasRightSiblings ? item.y + item.height + 36 : item.y + 32;
-        const dropY = Math.round(item.y + item.height + 24);
-
-        orderedJumps.forEach(jump => {
-          const pKey = `portal:${item.node.id}:${jump.id}`;
-          const yRatio = measuredPortalYs[pKey];
-          const anchorY =
-            !hasRightSiblings && yRatio != null
-              ? Math.round(phoneTopY + CANVAS_PHONE_H * yRatio)
-              : Math.round(item.y + Math.min(200, item.height * 0.3));
-
-          let by =
-            !hasRightSiblings && yRatio != null
-              ? Math.max(
-                  item.y + 28,
-                  Math.min(item.y + item.height - PORTAL_H_STACK, Math.round(anchorY - PORTAL_H_STACK / 2))
-                )
-              : cursorY;
-
-          for (let guard = 0; guard < 40; guard++) {
-            const hit = overlaps(bx, by, bx + PORTAL_W, by + PORTAL_H_STACK);
-            if (!hit) break;
-            by = Math.ceil(hit.bottom + gap);
-          }
-          occupied.push({
-            left: bx - 8,
-            top: by - 8,
-            right: bx + PORTAL_W + 8,
-            bottom: by + PORTAL_H_STACK + 8,
-          });
-          cursorY = Math.max(cursorY, by + PORTAL_H_STACK + gap);
-          const endY = Math.round(by + PORTAL_H_STACK / 2);
-
-          const startX = hasRightSiblings
-            ? Math.round(item.x + item.width - 36)
-            : Math.round(item.x + item.width);
-          const startY = hasRightSiblings ? Math.round(item.y + item.height) : anchorY;
-
-          const pathD = hasRightSiblings
-            ? `M ${startX} ${startY} L ${startX} ${dropY} L ${busX} ${dropY} L ${busX} ${endY} L ${bx} ${endY}`
-            : Math.abs(endY - startY) <= 4
-              ? `M ${startX} ${endY} L ${bx} ${endY}`
-              : `M ${startX} ${startY} L ${busX} ${startY} L ${busX} ${endY} L ${bx} ${endY}`;
-          blocks.push({
-            key: pKey,
-            jump,
-            sourceLabel: item.node.page ? `${item.node.page.code} ${item.node.page.title}` : '',
-            x: bx,
-            y: by,
-            width: PORTAL_W,
-            height: PORTAL_H_STACK,
-            pathD,
-            labelX: Math.round((startX + busX) / 2),
-            labelY: hasRightSiblings ? dropY : startY,
-          });
-          maxRight = Math.max(maxRight, bx + PORTAL_W + 48);
-          maxBottom = Math.max(maxBottom, by + PORTAL_H_STACK + 48);
-        });
-      }
-    }
-
-    return { blocks, canvasWidth: maxRight, canvasHeight: maxBottom };
-  }, [layout, jumpsByNodeId, trailingNextFlows, onJumpToFlow, measuredPortalYs]);
+  const portalLayout = useMemo(
+    () => computePortalLayout({ layout, jumpsByNodeId, trailingNextFlows, enabled: Boolean(onJumpToFlow), measuredPortalYs }),
+    [layout, jumpsByNodeId, trailingNextFlows, onJumpToFlow, measuredPortalYs],
+  );
 
   // Compact module-box layout for the Right Global Navigator Map
   const navLayout = useMemo(
@@ -423,58 +199,8 @@ export function FlowCanvas2D({
     [flow, edges]
   );
 
-  // Track which phone nodes are currently visible in the left canvas viewport
-  useEffect(() => {
-    const el = viewportRef.current;
-    if (!el) return;
-    let raf = 0;
-    const syncViewport = () => {
-      raf = 0;
-      const vLeft = el.scrollLeft / scale;
-      const vTop = el.scrollTop / scale;
-      const vRight = (el.scrollLeft + el.clientWidth) / scale;
-      const vBottom = (el.scrollTop + el.clientHeight) / scale;
-      const centerX = (vLeft + vRight) / 2;
-      const centerY = (vTop + vBottom) / 2;
 
-      const vis = new Set<string>();
-      let bestId: string | null = null;
-      let bestDist = Infinity;
-
-      for (const item of layout.nodes) {
-        const overlaps =
-          item.x + item.width > vLeft &&
-          item.x < vRight &&
-          item.y + item.height > vTop &&
-          item.y < vBottom;
-        if (overlaps) {
-          vis.add(item.node.id);
-          const dist = Math.hypot(
-            item.x + item.width / 2 - centerX,
-            item.y + item.height / 2 - centerY
-          );
-          if (dist < bestDist) {
-            bestDist = dist;
-            bestId = item.node.id;
-          }
-        }
-      }
-      setVisibleNodeIds(vis);
-      if (bestId) setViewportFocusNodeId(bestId);
-    };
-
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(syncViewport);
-    };
-    syncViewport();
-    el.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-      el.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, [layout.nodes, scale]);
+  const { visibleNodeIds, viewportFocusNodeId } = useViewportFocus(viewportRef, layout.nodes, scale);
 
   // Keep lastPageNodeId synced whenever a page node is selected or flow changes
   useEffect(() => {
@@ -489,70 +215,8 @@ export function FlowCanvas2D({
     }
   }, [selectedNodeId, layout.nodeMap, layout.nodes, lastPageNodeId]);
 
-  // Reset connect editor fields when opening for a node
-  useEffect(() => {
-    if (!connectEditorNodeId) return;
-    const item = layout.nodeMap.get(connectEditorNodeId);
-    if (!item) return;
-    const firstOther = layout.nodes.find(n => n.node.id !== connectEditorNodeId);
-    setNewTargetId(firstOther?.node.id ?? '');
-    setNewEdgeType(item.kind === 'decision' ? 'branch' : 'main');
-    setNewConditionLabel('');
-    setNewTriggerLabel('');
-    setLabelDraft(getFlowNodeLabel(item.node));
-  }, [connectEditorNodeId]);
 
-  // Background drag-to-pan
-  useEffect(() => {
-    if (!isPanning) return;
-    const onMove = (e: globalThis.MouseEvent) => {
-      const pan = panRef.current;
-      const el = viewportRef.current;
-      if (!pan || !el) return;
-      el.scrollLeft = pan.scrollLeft - (e.clientX - pan.startX);
-      el.scrollTop = pan.scrollTop - (e.clientY - pan.startY);
-    };
-    const onUp = () => {
-      panRef.current = null;
-      setIsPanning(false);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, [isPanning]);
 
-  // Live node dragging with 16px snap grid on mouseup
-  useEffect(() => {
-    if (!dragging) return;
-    const onMove = (e: globalThis.MouseEvent) => {
-      const dx = (e.clientX - dragging.startClientX) / scale;
-      const dy = (e.clientY - dragging.startClientY) / scale;
-      const moved = dragging.moved || Math.hypot(e.clientX - dragging.startClientX, e.clientY - dragging.startClientY) >= 5;
-      if (!moved) return;
-      const nextX = Math.max(16, Math.round(dragging.originX + dx));
-      const nextY = Math.max(16, Math.round(dragging.originY + dy));
-      setDragging(prev => (prev ? { ...prev, curX: nextX, curY: nextY, moved: true } : null));
-    };
-    const onUp = () => {
-      const wasMoved = dragging.moved;
-      const snappedX = Math.max(16, snapToGrid(dragging.curX, 16));
-      const snappedY = Math.max(16, snapToGrid(dragging.curY, 16));
-      const nodeId = dragging.nodeId;
-      setDragging(null);
-      if (wasMoved && (Math.abs(snappedX - dragging.originX) >= 4 || Math.abs(snappedY - dragging.originY) >= 4)) {
-        onCommitNodePosition(nodeId, snappedX, snappedY);
-      }
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, [dragging, scale, onCommitNodePosition]);
 
   // Fit-to-width when requested from toolbar
   useEffect(() => {
@@ -598,32 +262,9 @@ export function FlowCanvas2D({
     return map;
   }, [layout.edges]);
 
-  // Precompute edge geometries with sibling indices for clean bus spacing
-  const edgeGeometries = useMemo(() => {
-    const targetCount = new Map<string, number>();
-    return layout.edges.map(edge => {
-      const src = layout.nodeMap.get(edge.sourceNodeId);
-      const dst = layout.nodeMap.get(edge.targetNodeId);
-      if (!src || !dst) return null;
-      const sibIdx = targetCount.get(edge.targetNodeId) ?? 0;
-      targetCount.set(edge.targetNodeId, sibIdx + 1);
-      const geom = computeOrthogonalEdgeGeometry(edge, src, dst, layout.nodes, sibIdx);
-      return { edge, src, dst, geom };
-    }).filter((x): x is NonNullable<typeof x> => Boolean(x));
-  }, [layout.edges, layout.nodeMap, layout.nodes]);
+  const edgeGeometries = useMemo(() => computeEdgeGeometries(layout), [layout]);
 
-  const handleSaveEdge = () => {
-    if (!connectEditorNodeId || !newTargetId || connectEditorNodeId === newTargetId) return;
-    onAddEdge({
-      sourceNodeId: connectEditorNodeId,
-      targetNodeId: newTargetId,
-      edgeType: newEdgeType,
-      conditionLabel: newConditionLabel.trim(),
-      triggerLabel: newTriggerLabel.trim(),
-    });
-    setNewConditionLabel('');
-    setNewTriggerLabel('');
-  };
+
 
   // Resolve active page node for the Right Live Phone Preview Pane
   const activePreviewNodeLayout: FlowchartNodeLayout | null = useMemo(() => {
@@ -659,20 +300,7 @@ export function FlowCanvas2D({
           }
         }}
         onMouseDown={e => {
-          if (e.button !== 0 || dragging) return;
-          const target = e.target as HTMLElement | null;
-          if (target?.closest('button, a, input, select, textarea, [role="button"], [data-canvas-interactive]')) {
-            return;
-          }
-          const el = viewportRef.current;
-          if (!el) return;
-          panRef.current = {
-            startX: e.clientX,
-            startY: e.clientY,
-            scrollLeft: el.scrollLeft,
-            scrollTop: el.scrollTop,
-          };
-          setIsPanning(true);
+          if (!dragging) startPan(e);
         }}
         className={`relative min-h-0 min-w-0 flex-1 overflow-auto ${
           isPanning ? 'cursor-grabbing select-none' : 'cursor-grab'
@@ -840,16 +468,7 @@ export function FlowCanvas2D({
                 const target = e.target as HTMLElement | null;
                 if (target?.closest('button, input, select, textarea')) return;
                 e.stopPropagation();
-                setDragging({
-                  nodeId: node.id,
-                  startClientX: e.clientX,
-                  startClientY: e.clientY,
-                  originX: item.x,
-                  originY: item.y,
-                  curX: item.x,
-                  curY: item.y,
-                  moved: false,
-                });
+                beginNodeDrag(node.id, item.x, item.y, e);
               };
 
               const handleClick = (e: MouseEvent<HTMLDivElement>) => {
@@ -1181,192 +800,10 @@ export function FlowCanvas2D({
                     );
                   })()}
 
-                  {/* Inline Connect & Node Editor Popover */}
                   {isConnectOpen && canEditCanvas && (
-                    <div
-                      data-canvas-interactive
-                      onClick={e => e.stopPropagation()}
-                      onMouseDown={e => e.stopPropagation()}
-                      className="mt-2 w-[304px] rounded-xl border border-slate-200 bg-white p-3 text-[11px] shadow-xl"
-                    >
-                      <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5">
-                        <span className="truncate font-bold text-slate-800">
-                          {getFlowNodeShortRef(node)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onSetConnectEditorNodeId(null)}
-                          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-
-                      {/* Entry / Decision Label Editor + Delete */}
-                      {kind !== 'page' && (
-                        <div className="mb-2.5 space-y-1.5 rounded-lg bg-slate-50 p-2">
-                          <div className="text-[10px] font-semibold text-slate-500">
-                            {kind === 'decision' ? '判断条件文案' : '入口名称'}
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={labelDraft}
-                              onChange={e => setLabelDraft(e.target.value)}
-                              className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const trimmed = labelDraft.trim();
-                                if (trimmed) onRenameNodeLabel(node.id, trimmed);
-                              }}
-                              title="保存名称"
-                              className="inline-flex items-center gap-0.5 rounded-md bg-sky-600 px-2 py-1 text-[10.5px] font-semibold text-white hover:bg-sky-700"
-                            >
-                              <Check className="h-3 w-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onDeleteNode(node.id);
-                                onSetConnectEditorNodeId(null);
-                              }}
-                              title="删除该节点"
-                              className="inline-flex items-center rounded-md border border-rose-200 bg-white p-1 text-rose-600 hover:bg-rose-50"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Page Node Terminal Marker */}
-                      {kind === 'page' && (
-                        <div className="mb-2.5 flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5">
-                          <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-                            <Flag className="h-3 w-3 text-slate-500" />
-                            流程闭环终点
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => onToggleTerminal(node.id, !node.isTerminal)}
-                            className={`rounded-md px-2 py-0.5 text-[10.5px] font-semibold transition ${
-                              node.isTerminal
-                                ? 'bg-slate-800 text-white'
-                                : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
-                            }`}
-                          >
-                            {node.isTerminal ? '已设为终点' : '设为终点'}
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Existing Outgoing Edges */}
-                      {outgoing.length > 0 && (
-                        <div className="mb-2.5 space-y-1">
-                          <div className="text-[10px] font-semibold text-slate-400">当前发出连线</div>
-                          {outgoing.map(edge => {
-                            const target = layout.nodeMap.get(edge.targetNodeId);
-                            const style = EDGE_STYLE_META[edge.edgeType];
-                            return (
-                              <div
-                                key={edge.id}
-                                className="flex items-center justify-between gap-1.5 rounded-lg border border-slate-100 bg-slate-50/70 px-2 py-1"
-                              >
-                                <div className="min-w-0 flex-1 truncate">
-                                  <span
-                                    className="mr-1 inline-block rounded px-1 py-0.2 text-[9.5px] font-bold"
-                                    style={{
-                                      backgroundColor: style.pillBg,
-                                      color: style.pillText,
-                                    }}
-                                  >
-                                    {style.label}
-                                  </span>
-                                  <span className="font-medium text-slate-700">
-                                    → {target ? getFlowNodeShortRef(target.node) : edge.targetNodeId}
-                                  </span>
-                                  {edge.conditionLabel && (
-                                    <span className="ml-1 text-[10px] text-slate-400">
-                                      ({edge.conditionLabel})
-                                    </span>
-                                  )}
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => onDeleteEdge(edge.id)}
-                                  title="删除该连线"
-                                  className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* Add New Edge Form */}
-                      {layout.nodes.length > 1 && (
-                        <div className="space-y-1.5 border-t border-slate-100 pt-2">
-                          <div className="text-[10px] font-semibold text-slate-400">新增连线</div>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <select
-                              aria-label="目标节点"
-                              value={newTargetId}
-                              onChange={e => setNewTargetId(e.target.value)}
-                              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700"
-                            >
-                              {layout.nodes
-                                .filter(n => n.node.id !== node.id)
-                                .map(n => (
-                                  <option key={n.node.id} value={n.node.id}>
-                                    {getFlowNodeShortRef(n.node)}
-                                  </option>
-                                ))}
-                            </select>
-                            <select
-                              aria-label="连线类型"
-                              value={newEdgeType}
-                              onChange={e => setNewEdgeType(e.target.value as FlowEdgeType)}
-                              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700"
-                            >
-                              {EDGE_TYPE_OPTIONS.map(opt => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <input
-                              type="text"
-                              placeholder="条件（如：有 / 无）"
-                              value={newConditionLabel}
-                              onChange={e => setNewConditionLabel(e.target.value)}
-                              className="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-700"
-                            />
-                            <input
-                              type="text"
-                              placeholder="触发（如：点击提交）"
-                              value={newTriggerLabel}
-                              onChange={e => setNewTriggerLabel(e.target.value)}
-                              className="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-700"
-                            />
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleSaveEdge}
-                            disabled={!newTargetId || newTargetId === node.id}
-                            className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-sky-700 disabled:opacity-40"
-                          >
-                            <Plus className="h-3 w-3" />
-                            <span>添加连线</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                    <FlowNodeEditor node={node} kind={kind} nodes={layout.nodes} nodeMap={layout.nodeMap} outgoing={outgoing}
+                      onClose={() => onSetConnectEditorNodeId(null)} onRenameNodeLabel={onRenameNodeLabel} onDeleteNode={onDeleteNode}
+                      onToggleTerminal={onToggleTerminal} onAddEdge={onAddEdge} onDeleteEdge={onDeleteEdge} />
                   )}
                 </div>
               );
@@ -1452,359 +889,6 @@ export function FlowCanvas2D({
             onJumpToFlow={onJumpToFlow}
           />
         </aside>
-      )}
-    </div>
-  );
-}
-
-interface NavTreeRow {
-  node: ReviewFlowNode;
-  kind: 'page' | 'entry' | 'decision';
-  depth: number;
-  stepTag: string;
-  incomingCondition: string;
-  incomingEdgeType: FlowEdgeType | null;
-  mergeTargets: Array<{ targetRef: string; condition: string }>;
-}
-
-function GlobalFlowNavigatorPane({
-  navLayout,
-  activeNodeId,
-  visibleNodeIds,
-  selectedPageNode,
-  assetMapMode,
-  previewNewerScreens,
-  onJumpToNode,
-  onOpenSingle,
-  onCollapse,
-  jumpsByNodeId,
-  trailingNextFlows,
-  onJumpToFlow,
-}: {
-  navLayout: ReturnType<typeof computeFlowchartTBLayout>;
-  activeNodeId: string | null;
-  visibleNodeIds: Set<string>;
-  selectedPageNode: ReviewFlowNode | null;
-  assetMapMode: boolean;
-  previewNewerScreens: boolean;
-  onJumpToNode: (nodeId: string) => void;
-  onOpenSingle: (pageId: string) => void;
-  onCollapse: () => void;
-  jumpsByNodeId?: Map<string, ResolvedFlowJump[]>;
-  trailingNextFlows?: ResolvedFlowJump[];
-  onJumpToFlow?: (targetFlow: ReviewRequirementFlow, targetPageId?: string) => void;
-}) {
-  // Build a crisp, 1:1 native-scale vertical flow outline (zero horizontal clipping, zero tiny text!)
-  const rows = useMemo<NavTreeRow[]>(() => {
-    const outMain = new Map<string, RequirementFlowEdge[]>();
-    const outBranch = new Map<string, RequirementFlowEdge[]>();
-    const outMerge = new Map<string, RequirementFlowEdge[]>();
-    const inMainOrBranch = new Set<string>();
-
-    for (const e of navLayout.edges) {
-      if (e.edgeType === 'main') {
-        const l = outMain.get(e.sourceNodeId) ?? [];
-        l.push(e);
-        outMain.set(e.sourceNodeId, l);
-        inMainOrBranch.add(e.targetNodeId);
-      } else if (e.edgeType === 'branch') {
-        const l = outBranch.get(e.sourceNodeId) ?? [];
-        l.push(e);
-        outBranch.set(e.sourceNodeId, l);
-        inMainOrBranch.add(e.targetNodeId);
-      } else {
-        const l = outMerge.get(e.sourceNodeId) ?? [];
-        l.push(e);
-        outMerge.set(e.sourceNodeId, l);
-      }
-    }
-
-    const result: NavTreeRow[] = [];
-    const visited = new Set<string>();
-    let mainStepCounter = 0;
-
-    const visit = (
-      nodeId: string,
-      depth: number,
-      parentStepTag: string,
-      branchOrdinal: number,
-      incomingCondition: string,
-      incomingEdgeType: FlowEdgeType | null
-    ) => {
-      if (visited.has(nodeId)) return;
-      const item = navLayout.nodeMap.get(nodeId);
-      if (!item) return;
-      visited.add(nodeId);
-
-      let stepTag = '';
-      if (item.kind === 'page') {
-        if (depth === 0) {
-          mainStepCounter += 1;
-          stepTag = String(mainStepCounter);
-        } else {
-          const base = parentStepTag || String(Math.max(1, mainStepCounter));
-          stepTag = `${base}.${branchOrdinal}`;
-        }
-      }
-
-      const merges = (outMerge.get(nodeId) ?? []).map(me => {
-        const tgt = navLayout.nodeMap.get(me.targetNodeId);
-        return {
-          targetRef: tgt ? getFlowNodeLabel(tgt.node) : me.targetNodeId,
-          condition: [me.conditionLabel, me.triggerLabel].filter(Boolean).join(' · ') || '合流回主干',
-        };
-      });
-
-      result.push({
-        node: item.node,
-        kind: item.kind,
-        depth,
-        stepTag,
-        incomingCondition,
-        incomingEdgeType,
-        mergeTargets: merges,
-      });
-
-      // Side branches first (indented under current step)
-      const branchBase = stepTag || parentStepTag || String(Math.max(1, mainStepCounter));
-      (outBranch.get(nodeId) ?? []).forEach((be, idx) => {
-        const cond = [be.conditionLabel, be.triggerLabel].filter(Boolean).join(' · ');
-        visit(be.targetNodeId, Math.min(3, depth + 1), branchBase, idx + 1, cond, 'branch');
-      });
-      // Then continue down the main spine at same depth
-      for (const me of outMain.get(nodeId) ?? []) {
-        const cond = [me.conditionLabel, me.triggerLabel].filter(Boolean).join(' · ');
-        visit(me.targetNodeId, depth, parentStepTag, branchOrdinal, cond, 'main');
-      }
-    };
-
-    const roots = navLayout.nodes.filter(n => !inMainOrBranch.has(n.node.id));
-    for (const r of roots.length > 0 ? roots : navLayout.nodes.slice(0, 1)) {
-      visit(r.node.id, 0, '', 0, '', null);
-    }
-    for (const n of navLayout.nodes) {
-      if (!visited.has(n.node.id)) visit(n.node.id, 0, '', 0, '', null);
-    }
-    return result;
-  }, [navLayout]);
-
-  const pageNodesTotal = navLayout.nodes.filter(n => n.kind === 'page').length;
-  const visiblePageCount = navLayout.nodes.filter(n => n.kind === 'page' && visibleNodeIds.has(n.node.id)).length;
-
-  const rules =
-    selectedPageNode?.page?.specBullets && selectedPageNode.page.specBullets.length > 0
-      ? selectedPageNode.page.specBullets.slice(0, 3)
-      : selectedPageNode?.page?.changeNote
-        ? [selectedPageNode.page.changeNote]
-        : [];
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Slim Header */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3 py-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-sky-500" />
-            <h3 className="text-[12px] font-bold text-slate-900">全局流程导航</h3>
-            <span className="rounded bg-sky-50 px-1.5 py-0.2 text-[10px] font-semibold text-sky-700">
-              {visiblePageCount}/{pageNodesTotal}
-            </span>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onCollapse}
-          title="收起全局导航"
-          className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-        >
-          <PanelRightClose className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      {/* Crisp 1:1 Native-Scale Vertical Module Flow Outline */}
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#f8fafc] px-2.5 py-2.5">
-        <div className="space-y-1.5">
-          {rows.map(row => {
-            const { node, kind, depth, stepTag, incomingCondition, incomingEdgeType, mergeTargets } = row;
-            const isActive = node.id === activeNodeId;
-            const isVisible = visibleNodeIds.has(node.id);
-            const indentPx = depth * 14;
-
-            return (
-              <div key={node.id} style={{ paddingLeft: indentPx }}>
-                {/* Edge condition tag above card when present */}
-                {incomingCondition && (
-                  <div className="mb-1 flex items-center gap-1 pl-1.5 text-[10px] font-semibold text-sky-700">
-                    <span className="text-sky-400">{incomingEdgeType === 'branch' ? '↳' : '↓'}</span>
-                    <span className="truncate rounded bg-sky-50 px-1.5 py-0.2 ring-1 ring-sky-200/80">
-                      {incomingCondition}
-                    </span>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => onJumpToNode(node.id)}
-                  title={`点击定位：${getFlowNodeShortRef(node)}`}
-                  className={`group flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition ${
-                    kind === 'entry'
-                      ? isActive
-                        ? 'border-sky-500 bg-sky-50 ring-2 ring-sky-400/30'
-                        : 'border-slate-300 bg-slate-200/75 hover:border-sky-400'
-                      : kind === 'decision'
-                        ? isActive
-                          ? 'border-sky-600 bg-sky-50 ring-2 ring-sky-400/35'
-                          : 'border-sky-300 bg-white hover:border-sky-500'
-                        : isActive
-                          ? 'border-sky-600 bg-sky-50/80 shadow-xs ring-2 ring-sky-400/35'
-                          : isVisible
-                            ? 'border-sky-300 bg-white shadow-2xs'
-                            : 'border-slate-200/90 bg-white hover:border-sky-300'
-                  }`}
-                >
-                  {/* Kind / Status Marker */}
-                  {kind === 'entry' && (
-                    <span className="shrink-0 rounded bg-slate-500 px-1 py-0.5 text-[9px] font-bold text-white">
-                      入口
-                    </span>
-                  )}
-                  {kind === 'decision' && (
-                    <span className="shrink-0 text-[12px] font-bold leading-none text-sky-600">◇</span>
-                  )}
-                  {kind === 'page' && (
-                    <span
-                      title={depth === 0 ? `主流程第 ${stepTag} 步` : `第 ${depth + 1} 层分支 (${stepTag})`}
-                      className={`inline-flex h-5 min-w-[24px] shrink-0 items-center justify-center rounded-md px-1 font-mono text-[10px] font-bold ${
-                        depth === 0
-                          ? 'bg-slate-800 text-white'
-                          : depth === 1
-                            ? 'bg-sky-100 text-sky-800 ring-1 ring-sky-200'
-                            : 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200'
-                      }`}
-                    >
-                      {stepTag || '•'}
-                    </span>
-                  )}
-
-                  {/* Label + Code */}
-                  <div className="min-w-0 flex-1">
-                    {kind === 'page' && node.page ? (
-                      <>
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="truncate font-mono text-[10px] font-semibold text-slate-500">
-                            {previewNewerScreens && node.latestVersion ? node.latestVersion.code : node.page.code}
-                          </span>
-                          {isActive ? (
-                            <span className="shrink-0 rounded bg-sky-600 px-1.5 py-0.2 text-[9px] font-bold text-white">
-                              当前
-                            </span>
-                          ) : isVisible ? (
-                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400" title="当前视野内" />
-                          ) : null}
-                        </div>
-                        <div className="truncate text-[12px] font-bold text-slate-800 group-hover:text-sky-700">
-                          {node.page.title}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="truncate text-[11.5px] font-bold text-slate-800">
-                        {getFlowNodeLabel(node)}
-                      </div>
-                    )}
-                  </div>
-                </button>
-
-                {/* Merge-back hint chip */}
-                {mergeTargets.length > 0 && (
-                  <div className="mt-1 flex flex-wrap gap-1 pl-2">
-                    {mergeTargets.map((m, i) => (
-                      <span
-                        key={i}
-                        className="inline-flex max-w-full items-center gap-0.5 truncate rounded bg-emerald-50 px-1.5 py-0.2 text-[9.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80"
-                      >
-                        ↪ {m.condition} → {m.targetRef}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                {/* Outgoing Cross-Flow Jump Chips in Navigator */}
-                {onJumpToFlow && (jumpsByNodeId?.get(node.id)?.filter(j => j.source === 'explicit').length ?? 0) > 0 && (
-                  <div className="mt-1 flex flex-wrap gap-1 pl-2">
-                    {(jumpsByNodeId?.get(node.id) ?? [])
-                      .filter(j => j.source === 'explicit')
-                      .map(jump => (
-                      <button
-                        key={jump.id}
-                        type="button"
-                        onClick={() => onJumpToFlow(jump.targetFlow)}
-                        title={`跳转至 ${jump.targetFlow.projectFlowCode ?? ''} ${jump.targetFlow.title}`}
-                        className="inline-flex max-w-full items-center gap-0.5 truncate rounded bg-indigo-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-indigo-700 ring-1 ring-indigo-200/80 transition hover:bg-indigo-600 hover:text-white"
-                      >
-                        <ArrowUpRight className="h-2.5 w-2.5 shrink-0" />
-                        <span className="truncate">
-                          {jump.targetFlow.projectFlowCode ? `${jump.targetFlow.projectFlowCode} ` : ''}
-                          {jump.targetFlow.title}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          {/* Trailing Next-Flow Handoffs */}
-          {onJumpToFlow && (trailingNextFlows?.filter(j => j.source === 'explicit').length ?? 0) > 0 && (
-            <div className="mt-2 rounded-lg border border-indigo-200/80 bg-indigo-50/50 p-2">
-              <div className="mb-1 text-[10px] font-bold text-indigo-700">下游衔接流程</div>
-              <div className="space-y-1">
-                {trailingNextFlows!
-                  .filter(j => j.source === 'explicit')
-                  .map(jump => (
-                  <button
-                    key={jump.id}
-                    type="button"
-                    onClick={() => onJumpToFlow(jump.targetFlow)}
-                    className="flex w-full items-center justify-between gap-1.5 rounded-md border border-indigo-200/80 bg-white px-2 py-1 text-left text-[10.5px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white"
-                  >
-                    <span className="truncate">
-                      {jump.targetFlow.projectFlowCode ? `${jump.targetFlow.projectFlowCode} · ` : ''}
-                      {jump.targetFlow.title}
-                    </span>
-                    <ArrowUpRight className="h-3 w-3 shrink-0" />
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Bottom Compact Active Page Quick Card */}
-      {selectedPageNode?.page && selectedPageNode.pageId && (
-        <div className="shrink-0 border-t border-slate-200/80 bg-white px-3 py-2">
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="truncate text-[11.5px] font-bold text-slate-900">
-              {selectedPageNode.page.code} · {selectedPageNode.page.title}
-            </span>
-            <button
-              type="button"
-              onClick={() => onOpenSingle(selectedPageNode.pageId!)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-800"
-            >
-              <Maximize2 className="h-2.5 w-2.5" />
-              <span>精审</span>
-            </button>
-          </div>
-          {rules.length > 0 && (
-            <ul className="mt-1 space-y-0.5 text-[10px] leading-snug text-slate-500">
-              {rules.map((r, i) => (
-                <li key={i} className="truncate">· {r}</li>
-              ))}
-            </ul>
-          )}
-        </div>
       )}
     </div>
   );

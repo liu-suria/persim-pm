@@ -14,6 +14,13 @@ const PHONE_ENTRY_NODE_SIZE = { width: 220, height: 52 } as const;
 const PHONE_DECISION_NODE_SIZE = { width: 224, height: 80 } as const;
 const PHONE_PAGE_NODE_SIZE = { width: 356, height: 780 } as const;
 
+/** A live phone screen on the canvas: native iPhone viewport scaled down to the canvas width. */
+const NATIVE_PHONE_W = 390;
+const NATIVE_PHONE_H = 844;
+export const CANVAS_PHONE_W = 340;
+export const CANVAS_PHONE_SCALE = CANVAS_PHONE_W / NATIVE_PHONE_W;
+export const CANVAS_PHONE_H = Math.round(NATIVE_PHONE_H * CANVAS_PHONE_SCALE);
+
 type FlowchartRenderMode = 'compact' | 'phone';
 
 export interface FlowchartNodeLayout {
@@ -38,7 +45,7 @@ interface FlowchartLaneBand {
   height: number;
 }
 
-interface FlowchartLayoutResult {
+export interface FlowchartLayoutResult {
   nodes: FlowchartNodeLayout[];
   nodeMap: Map<string, FlowchartNodeLayout>;
   edges: RequirementFlowEdge[];

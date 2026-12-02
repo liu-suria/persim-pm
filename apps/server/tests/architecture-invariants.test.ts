@@ -26,8 +26,6 @@ function walkTsFiles(dir: string, out: string[] = []): string[] {
  * New files MUST stay <= 900 LOC; as legacy files are decomposed, remove them from this set.
  */
 const LEGACY_OVER_900_LOC = new Set([
-  // Flow Canvas 2.0 (merged while still in active development); split once it settles, see backlog.
-  'apps/web/src/review-site/prototype-stage/FlowCanvas2D.tsx',
   'apps/server/src/db/migrations.ts',
   'apps/server/src/db/schema.ts',
   'apps/web/src/lib/api-types.ts'
@@ -326,7 +324,6 @@ test('architecture ratchet: exports have a caller in another file', () => {
   // A cleanup found about 140 exports no other file used: dead helpers, a hint channel replaced by route
   // targets, unused shared constants and aliases, and file-internal values exported by habit. An export is
   // a promise to other modules; keep only real ones.
-  const SKIP = /prototype-stage\/(FlowCanvas2D|FlowPortalCards)\.tsx?$/;
   const roots = ['apps/web/src', 'packages/shared/src', 'apps/server/src', 'apps/web/tests', 'apps/server/tests', 'packages/shared/tests', 'e2e', 'tools']
     .map(dir => join(REPO_ROOT, dir));
   const scripts = (dir: string): string[] => existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String)
@@ -339,7 +336,7 @@ test('architecture ratchet: exports have a caller in another file', () => {
   const violations: string[] = [];
   for (const file of files) {
     const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
-    if (!/^(apps\/web\/src|packages\/shared\/src|apps\/server\/src)\//.test(rel) || SKIP.test(rel)) continue;
+    if (!/^(apps\/web\/src|packages\/shared\/src|apps\/server\/src)\//.test(rel)) continue;
     const src = readFileSync(file, 'utf8');
     for (const m of src.matchAll(/^export (?:async )?(function|const|interface|type|class) ([A-Za-z_$][\w$]*)/gm)) {
       const name = m[2];

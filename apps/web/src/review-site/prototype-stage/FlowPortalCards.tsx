@@ -104,38 +104,6 @@ export function FlowStepQuickJump({
   );
 }
 
-export function FlowZoomToggle({
-  zoom,
-  onZoomChange,
-}: {
-  zoom: StoryboardZoom;
-  onZoomChange: (zoom: StoryboardZoom) => void;
-}) {
-  return (
-    <div
-      className="flex h-[28px] shrink-0 items-center gap-0.5 rounded-[5px] bg-slate-100 p-0.5 text-[10.5px]"
-      role="group"
-      aria-label="画布缩放尺寸"
-      title="调整流程画布缩放尺寸"
-    >
-      {(['lg', 'md', 'sm'] as const).map(level => (
-        <button
-          key={level}
-          type="button"
-          onClick={() => onZoomChange(level)}
-          className={`h-[22px] rounded-[4px] px-2 font-semibold transition cursor-pointer ${
-            zoom === level
-              ? 'bg-white text-slate-900 shadow-2xs'
-              : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          {STORYBOARD_ZOOM_PRESETS[level].label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /**
  * Zero-extra-height inline action badges placed right beside the "单屏" button.
  * Keeps every phone frame strictly top-aligned while exposing branches & cross-flow exits above the fold.

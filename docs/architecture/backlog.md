@@ -7,7 +7,7 @@
 | `apps/web/src/pages/PageGraphPage.tsx` | 已降到 900 行以下并移出豁免名单：图谱模型、视图状态、手动连线、连线卡片、改版弹窗各有独立模块与测试。 |
 | `SkillsLibraryPage.tsx`、`DevCollabPage.tsx` | 两页已移出超大文件名单：提示词模板库与联调问题各自有独立模型与视图并有浏览器用例。规则审核与覆盖已验证切换、重开、角色边界及未保存正文的放弃和重试。提示词实际批量入口为清理停用的自定义模板，已覆盖丢失回执与重读。研发令牌交接位于项目设置，已验证撤销和项目切换。DevCollabPage 的联调问题已拆为独立模型与面板并有浏览器用例；契约与技术栈视图仍在页面内，改动时按同样方式先补用例再拆。 |
 | `CreateWorkOrderModal.tsx`、`RequirementFormModal.tsx` | 均已降到 900 行以下并移出豁免名单：参考选择、AI 助手、基础属性、附件区各有独立模块与测试。后续新增字段放入对应模块，不回填到弹窗本体。 |
-| Flow Canvas 2.0（`FlowCanvas2D.tsx`、`FlowStoryboardCanvas.tsx`、`flow-dag-layout.ts`、`flows/service.ts`） | 合入时仍在开发中，四个文件超过 900 行，暂列豁免名单。功能稳定后先补画布布局与节点交互的浏览器用例，再按布局计算、节点渲染、服务端 DAG 组装拆分并移出名单。 |
+| Flow Canvas 2.0 | 已拆分并移出豁免名单：布局与走线（`flow-dag-layout`、`flow-edge-routing`、`flow-portal-layout`）、服务端读写（`service`、`board-writes`、`flow-normalize`）、编辑命令（`useFlowCanvasEditor`）、指针交互（`useCanvasPointer`）、工具栏、节点编辑弹层、全局导航各有独立模块，评审、编辑、连线、拖动与重置由 `e2e/flow-canvas.spec.ts` 固定。 |
 | `ReviewSidebar.tsx`、`PrdReader.tsx` | 均已降到 900 行以下并移出豁免名单：列表规则、筛选栏、各类行、评论面板、章节目录各有独立模块与测试。 |
 | `apps/web/src/lib/api-types.ts` | 图谱响应已由同一份 shared DTO 约束生产者与工作台；2026-12-02 复核其余声明均为归一后的视图类型。新增响应类型时直接引用 shared 记录类型，仅在需要归一时另建视图类型。 |
 | `apps/server/src/db/schema.ts`、`migrations.ts` | 新建库与已发布数据库升级各有独立契约。历史迁移校验和、旧数据集及恢复演练是变更前置证据。本轮保留原历史。 |
@@ -33,7 +33,8 @@
 
 ## 待负责人确认
 
-- Flow Canvas 2.0 剩余一个超大组件 `FlowCanvas2D.tsx` 的拆分；`flow-dag-layout.ts`、`flows/service.ts`、`FlowStoryboardCanvas.tsx` 已拆分。它们仍在 `feat/flow-canvas-2.0` 上活跃开发，现在拆分会与该分支的后续提交大面积冲突；需负责人确认画布功能已稳定、可以冻结一段时间后再拆。画布评审站行为的浏览器用例已补（`e2e/flow-canvas.spec.ts`），加入口框与判断菱形、手动连线（带条件）、拖动保存坐标与重置排布的编辑用例也已补齐，拆分的前置条件只剩负责人确认。
+当前没有待确认事项。Flow Canvas 2.0 的文件均已拆到 900 行以下。
+
 
 已确认（2026-12-02）：项目自有域名在首次发布快照之前仍是成员的协作空间（仅限已登录且有权限的成员；评审页显示“尚未发布正式版本”），不改为只读已发布快照；评审站成员密码保持最短 4 位；时间显示统一为四条规则（lib/format.ts）；服务端领域边界按 ADR-019 拆分；回收站中的项目拒绝读写（ADR-020）。
 

@@ -1,5 +1,5 @@
 import type { RequirementFlowEdge } from '@persim/shared';
-import type { EdgeGeometry, FlowchartNodeLayout } from './flow-dag-layout';
+import type { EdgeGeometry, FlowchartLayoutResult, FlowchartNodeLayout } from './flow-dag-layout';
 
 /**
  * Edge routing for the Flow Canvas: crisp orthogonal paths with rounded corners that step around the
@@ -99,7 +99,7 @@ function findBlockingObstacle(
  * Computes crisp 90° orthogonal bus routes & non-overlapping pill label anchor positions
  * for classic ProcessOn/Visio top-to-bottom business flowcharts.
  */
-export function computeOrthogonalEdgeGeometry(
+function computeOrthogonalEdgeGeometry(
   edge: RequirementFlowEdge,
   src: FlowchartNodeLayout,
   dst: FlowchartNodeLayout,
@@ -433,4 +433,17 @@ export function computeOrthogonalEdgeGeometry(
     labelX: detourX,
     labelY: (sy + busY) / 2,
   };
+}
+
+/** Every drawable edge of a layout with its path; edges into the same node get spread apart (sibling index). */
+export function computeEdgeGeometries(layout: FlowchartLayoutResult) {
+  const targetCount = new Map<string, number>();
+  return layout.edges.map(edge => {
+    const src = layout.nodeMap.get(edge.sourceNodeId);
+    const dst = layout.nodeMap.get(edge.targetNodeId);
+    if (!src || !dst) return null;
+    const sibIdx = targetCount.get(edge.targetNodeId) ?? 0;
+    targetCount.set(edge.targetNodeId, sibIdx + 1);
+    return { edge, src, dst, geom: computeOrthogonalEdgeGeometry(edge, src, dst, layout.nodes, sibIdx) };
+  }).filter((x): x is NonNullable<typeof x> => Boolean(x));
 }
