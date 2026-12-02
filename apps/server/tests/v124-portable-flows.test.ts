@@ -64,6 +64,13 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   // A step of the standalone board that jumps into the checkout board.
   app.db.prepare(`INSERT INTO requirement_flow_nodes(id,flow_id,page_id,node_role,target_flow_id,sort_order,created_at,updated_at)
     VALUES('jump',?,'pgb','reused',?,0,?,?)`).run(standalone.id, flow.id, at, at);
+  // Flow Canvas 2.0: an entry node without a page, a vertical layout and an edge into the first step.
+  const firstStep = (app.db.prepare('SELECT id FROM requirement_flow_nodes WHERE flow_id = ? AND parent_node_id IS NULL ORDER BY sort_order LIMIT 1').get(flow.id) as { id: string }).id;
+  app.db.prepare(`INSERT INTO requirement_flow_nodes(id,flow_id,page_id,node_kind,node_label,node_role,lane_id,lane_label,pos_x,pos_y,is_terminal,sort_order,created_at,updated_at)
+    VALUES('entry1',?,NULL,'entry','扫码进入','reused','lane-c','顾客',12.5,40,0,-1,?,?)`).run(flow.id, at, at);
+  app.db.prepare(`INSERT INTO requirement_flow_edges(id,flow_id,source_node_id,target_node_id,edge_type,condition_label,trigger_label,sort_order,created_at,updated_at)
+    VALUES('edge1',?,'entry1',?,'main','已登录','扫码',0,?,?)`).run(flow.id, firstStep, at, at);
+  app.db.prepare("UPDATE requirement_flows SET layout_direction = 'vertical' WHERE id = ?").run(flow.id);
   // As if earlier versions had been deleted: the copy keeps the stored number.
   app.db.prepare('UPDATE requirement_flows SET version_no = 5 WHERE id = ?').run(flow.id);
   app.db.prepare(`UPDATE pages SET change_role = 'modified', change_note = '改为国美红', change_items_json = '[{"tag":"视觉","text":"按钮换色"}]' WHERE id = 'pga'`).run();
@@ -74,6 +81,7 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
     project_flows: ['project_id', 'review_status'], // review_status is unused on main flows
     requirement_flows: ['project_id'],
     requirement_flow_nodes: [],
+    requirement_flow_edges: [],
   };
   const copyIsNew = ['project_id', 'created_at', 'updated_at'];
   const liveOnly = ['deleted_at', 'deletion_batch'];
@@ -83,7 +91,7 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
     // UI libraries are not part of the bundle, so their bindings cannot travel either.
     pages: [...copyIsNew, ...liveOnly, 'confirmed_version', 'confirmed_at', 'ui_library_version', 'ui_components_json', 'ui_library_usage_json'],
   });
-  for (const [table, key] of [['project_flows', 'projectFlows'], ['requirement_flows', 'requirementFlows'], ['requirement_flow_nodes', 'flowNodes'], ['requirements', 'requirements'], ['pages', 'pages']] as const) {
+  for (const [table, key] of [['project_flows', 'projectFlows'], ['requirement_flows', 'requirementFlows'], ['requirement_flow_nodes', 'flowNodes'], ['requirement_flow_edges', 'flowEdges'], ['requirements', 'requirements'], ['pages', 'pages']] as const) {
     const columns = (app.db.prepare('SELECT name FROM pragma_table_info(?)').all(table) as Array<{ name: string }>).map(c => c.name);
     const exported = Object.keys(bundle[key][0]);
     assert.deepEqual(columns.filter(c => !exported.includes(c) && !notCopied[table].includes(c)), [], table + ' columns missing from the portable bundle');
@@ -102,9 +110,10 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   assert.notEqual(board.id, flow.id);
   assert.equal(bp.bindings[0].requirementFlowId, board.id);
   assert.equal(board.projectFlowId, bp.id);
-  assert.equal(board.nodes[0].page.canonicalKey, bp.endpointId + '::a');
-  const branch = board.nodes[0].branches[0];
-  assert.equal(branch.parentNodeId, board.nodes[0].id);
+  const pageNode = board.nodes.find((n: { page: unknown }) => n.page);
+  assert.equal(pageNode.page.canonicalKey, bp.endpointId + '::a');
+  const branch = pageNode.branches[0];
+  assert.equal(branch.parentNodeId, pageNode.id);
   assert.notEqual(branch.pageId, 'pgb');
   assert.equal(branch.page.requirementCode, 'b');
   assert.equal(branch.nodeRole, 'modified');
@@ -124,6 +133,12 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   );
   assert.equal(inherited.inheritedFromFlowId, board.id);
   assert.equal(board.flowVersionNum, 5);
+  const copiedEntry = app.db.prepare(`SELECT n.id, n.page_id, n.node_label, n.lane_label, n.pos_x, f.layout_direction FROM requirement_flow_nodes n
+    JOIN requirement_flows f ON f.id = n.flow_id WHERE f.project_id = ? AND n.node_kind = 'entry'`).get(copy.projectId) as Record<string, unknown> | undefined;
+  assert.deepEqual({ ...copiedEntry, id: undefined }, { id: undefined, page_id: null, node_label: '扫码进入', lane_label: '顾客', pos_x: 12.5, layout_direction: 'vertical' });
+  const copiedEdge = app.db.prepare(`SELECT e.source_node_id, e.condition_label FROM requirement_flow_edges e JOIN requirement_flows f ON f.id = e.flow_id
+    WHERE f.project_id = ?`).get(copy.projectId) as { source_node_id: string; condition_label: string } | undefined;
+  assert.deepEqual({ ...copiedEdge }, { source_node_id: copiedEntry!.id, condition_label: '已登录' });
   assert.deepEqual({ ...app.db.prepare(`SELECT p.change_role, p.change_note, p.change_items_json, r.risk_flags_json FROM pages p JOIN requirements r ON r.id = p.requirement_id
     WHERE p.project_id = ? AND p.code = 'a'`).get(copy.projectId) }, { change_role: 'modified', change_note: '改为国美红', change_items_json: '[{"tag":"视觉","text":"按钮换色"}]', risk_flags_json: '["financial"]' });
   const copiedJump = app.db.prepare(`SELECT n.target_flow_id FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id = n.flow_id
@@ -180,9 +195,9 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   assert.deepEqual(template.flowNodes, []);
   assert.equal(
     template.manifest.excluded.find((r: { label: string }) => r.label === '流程节点（含分支）').count,
-    3,
+    4,
   );
-  for (const key of ['projectFlows', 'requirementFlows', 'flowNodes']) delete bundle[key];
+  for (const key of ['projectFlows', 'requirementFlows', 'flowNodes', 'flowEdges']) delete bundle[key];
   const old = await request('POST', importUrl, { bundle }, 201);
   assert.deepEqual((await request('GET', '/api/projects/' + old.projectId + '/flows')).flows, []);
 });

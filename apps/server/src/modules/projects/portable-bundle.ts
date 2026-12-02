@@ -128,7 +128,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
     const bindingCount = flows.requirementFlows.filter(f => f.project_flow_id != null).length;
     const branchCount = flows.flowNodes.filter(n => n.parent_node_id != null).length;
     const bundle: PortableProjectBundle = {
-      ...(isTemplateMode ? { projectFlows: [], requirementFlows: [], flowNodes: [] } : flows),
+      ...(isTemplateMode ? { projectFlows: [], requirementFlows: [], flowNodes: [], flowEdges: [] } : flows),
       format: PORTABLE_BUNDLE_FORMAT,
       bundleMode: isTemplateMode ? 'template' : 'full',
       exportedAt: nowIso(),

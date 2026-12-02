@@ -7,7 +7,11 @@ export interface PortableFlows {
   projectFlows?: Row[];
   requirementFlows?: Row[];
   flowNodes?: Row[];
+  flowEdges?: Row[];
 }
+
+const NODE_KINDS = new Set(['page', 'entry', 'decision']);
+const EDGE_TYPES = new Set(['main', 'branch', 'merge', 'loop_back']);
 
 export function exportFlows(
   db: DatabaseSync,
@@ -22,20 +26,28 @@ export function exportFlows(
     .all(projectId);
   const requirementFlows = db
     .prepare(
-      'SELECT id, requirement_id, project_flow_id, endpoint_id, title, description, review_status, sort_order, version_no, created_at, updated_at FROM requirement_flows WHERE project_id=? ORDER BY sort_order, created_at, id',
+      'SELECT id, requirement_id, project_flow_id, endpoint_id, title, description, review_status, layout_direction, sort_order, version_no, created_at, updated_at FROM requirement_flows WHERE project_id=? ORDER BY sort_order, created_at, id',
     )
     .all(projectId)
     .filter((r) => liveReqs.has(String(r.requirement_id)));
   const liveFlows = new Set(requirementFlows.map((r) => r.id));
   const nodes = db
     .prepare(
-      'SELECT n.id, n.flow_id, n.page_id, n.parent_node_id, n.node_role, n.trigger_label, n.target_flow_id, n.sort_order, n.created_at, n.updated_at FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id=n.flow_id WHERE f.project_id=? ORDER BY n.sort_order, n.created_at, n.id',
+      'SELECT n.id, n.flow_id, n.page_id, n.parent_node_id, n.node_kind, n.node_label, n.node_role, n.trigger_label, n.target_flow_id, n.lane_id, n.lane_label, n.pos_x, n.pos_y, n.is_terminal, n.sort_order, n.created_at, n.updated_at FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id=n.flow_id WHERE f.project_id=? ORDER BY n.sort_order, n.created_at, n.id',
     )
     .all(projectId)
-    .filter((n) => liveFlows.has(n.flow_id) && livePages.has(String(n.page_id)));
+    // Entry and decision nodes carry no page; page nodes travel only with their page.
+    .filter((n) => liveFlows.has(n.flow_id) && (n.page_id === null || livePages.has(String(n.page_id))));
   const roots = new Set(nodes.filter((n) => n.parent_node_id === null).map((n) => n.id));
   const flowNodes = nodes.filter((n) => n.parent_node_id === null || roots.has(n.parent_node_id));
-  return { projectFlows, requirementFlows, flowNodes };
+  const kept = new Set(flowNodes.map((n) => n.id));
+  const flowEdges = db
+    .prepare(
+      'SELECT e.id, e.flow_id, e.source_node_id, e.target_node_id, e.edge_type, e.condition_label, e.trigger_label, e.sort_order, e.created_at, e.updated_at FROM requirement_flow_edges e JOIN requirement_flows f ON f.id=e.flow_id WHERE f.project_id=? ORDER BY e.sort_order, e.created_at, e.id',
+    )
+    .all(projectId)
+    .filter((e) => liveFlows.has(e.flow_id) && kept.has(e.source_node_id) && kept.has(e.target_node_id));
+  return { projectFlows, requirementFlows, flowNodes, flowEdges };
 }
 
 function invalid(): never {
@@ -51,6 +63,14 @@ function rows(value: unknown): Row[] {
 function text(value: unknown): string {
   if (typeof value !== 'string') invalid();
   return value;
+}
+
+function optionalText(value: unknown): string | null {
+  return value == null ? null : text(value);
+}
+
+function optionalNumber(value: unknown): number | null {
+  return value == null ? null : order(value);
 }
 
 function order(value: unknown): number {
@@ -120,7 +140,7 @@ export function importFlows(
   const projects = rows(bundle.projectFlows);
   const flows = rows(bundle.requirementFlows);
   const nodes = rows(bundle.flowNodes);
-  if (bundle.bundleMode === 'template' && (projects.length || flows.length || nodes.length)) invalid();
+  if (bundle.bundleMode === 'template' && (projects.length || flows.length || nodes.length || rows(bundle.flowEdges).length)) invalid();
   const blueprints = mapIds(projects, 'pf');
   const boards = mapIds(flows, 'flow');
   const steps = mapIds(nodes, 'fn');
@@ -141,7 +161,7 @@ export function importFlows(
     );
   }
   const insertFlow = db.prepare(
-    'INSERT INTO requirement_flows(id,project_id,requirement_id,project_flow_id,endpoint_id,title,description,review_status,sort_order,version_no,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+    'INSERT INTO requirement_flows(id,project_id,requirement_id,project_flow_id,endpoint_id,title,description,review_status,layout_direction,sort_order,version_no,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
   );
   const bindings = new Set<string>();
   const versions = assignVersionNumbers(flows, rows((bundle as { requirements?: unknown }).requirements ?? []));
@@ -162,6 +182,7 @@ export function importFlows(
       text(r.title),
       text(r.description),
       r.review_status == null ? 'ready' : text(r.review_status) || 'ready',
+      r.layout_direction === 'vertical' ? 'vertical' : 'horizontal',
       order(r.sort_order),
       // Copies keep their version numbers; bundles without them are numbered on insert.
       bp ? versions.get(text(r.id)) ?? null : null,
@@ -172,24 +193,54 @@ export function importFlows(
   const roots = nodes.filter((r) => r.parent_node_id === null);
   const parents = new Map(roots.map((r) => [r.id, r.flow_id]));
   const insertNode = db.prepare(
-    'INSERT INTO requirement_flow_nodes(id,flow_id,page_id,parent_node_id,node_role,trigger_label,target_flow_id,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
+    'INSERT INTO requirement_flow_nodes(id,flow_id,page_id,parent_node_id,node_kind,node_label,node_role,trigger_label,target_flow_id,lane_id,lane_label,pos_x,pos_y,is_terminal,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
   );
   for (const r of [...roots, ...nodes.filter((r) => r.parent_node_id !== null)]) {
     if (r.parent_node_id !== null && parents.get(r.parent_node_id) !== r.flow_id) invalid();
     const role = text(r.node_role);
     if (!['new', 'modified', 'reused'].includes(role)) invalid();
+    // Bundles from before Flow Canvas 2.0 hold page nodes only.
+    const kind = r.node_kind == null ? 'page' : text(r.node_kind);
+    if (!NODE_KINDS.has(kind)) invalid();
     insertNode.run(
       mapped(steps, r.id),
       mapped(boards, r.flow_id),
-      mapped(pages, r.page_id),
+      kind === 'page' || r.page_id != null ? mapped(pages, r.page_id) : null,
       r.parent_node_id === null ? null : mapped(steps, r.parent_node_id),
+      kind,
+      r.node_label == null ? '' : text(r.node_label),
       role,
       text(r.trigger_label),
       // A jump to a flow left out of the bundle (its requirement is in the trash) becomes a plain step.
       r.target_flow_id == null ? null : boards.get(text(r.target_flow_id)) ?? null,
+      optionalText(r.lane_id),
+      optionalText(r.lane_label),
+      optionalNumber(r.pos_x),
+      optionalNumber(r.pos_y),
+      r.is_terminal ? 1 : 0,
       order(r.sort_order),
       text(r.created_at),
       text(r.updated_at),
+    );
+  }
+  const edges = rows(bundle.flowEdges);
+  const insertEdge = db.prepare(
+    'INSERT INTO requirement_flow_edges(id,flow_id,source_node_id,target_node_id,edge_type,condition_label,trigger_label,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
+  );
+  for (const e of edges) {
+    const type = e.edge_type == null ? 'main' : text(e.edge_type);
+    if (!EDGE_TYPES.has(type)) invalid();
+    insertEdge.run(
+      createId('fe'),
+      mapped(boards, e.flow_id),
+      mapped(steps, e.source_node_id),
+      mapped(steps, e.target_node_id),
+      type,
+      e.condition_label == null ? '' : text(e.condition_label),
+      e.trigger_label == null ? '' : text(e.trigger_label),
+      order(e.sort_order),
+      text(e.created_at),
+      text(e.updated_at),
     );
   }
   return {
@@ -198,5 +249,6 @@ export function importFlows(
     flowNodes: nodes.length,
     flowBindings: bindings.size,
     flowBranches: nodes.length - roots.length,
+    flowEdges: edges.length,
   };
 }
