@@ -15,7 +15,7 @@ import { syncRestoredPageLinks } from '../page-graph/flow-links.js';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { resolveReviewActor } from '../review/auth.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { resolveAnyProject } from '../../utils/primitives.js';
 

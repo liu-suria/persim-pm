@@ -23,13 +23,13 @@ import { seedDemoIfEmpty } from './db/seed.js';
 import type { DomainProvisioningDeps } from './modules/domain-provisioning/routes.js';
 import { legacyContentPath, projectAssetCacheControl, verifiedLegacyContent } from './utils/legacy-content.js';
 import { recoverPageFileWrites } from './modules/drafts/page-files.js';
-import { registerPrototypeRuntime, tokenOnlyApi } from './modules/isolation/prototype-runtime.js';
+import { registerPrototypeRuntime, tokenOnlyApi } from './modules/review/prototype-runtime.js';
 import { routedPath } from './modules/isolation/route-policy.js';
 import { registerHostIsolationGuard } from './modules/isolation/host-guard.js';
-import { snapshotRows } from './modules/review/snapshot-rows.js';
-import { snapshotFile, pinAssetUrls } from './modules/review/snapshot-content.js';
-import { activeReviewSnapshot } from './modules/review/snapshot-rows.js';
-import { isPageFolderPath, mayReadLivePageFile, resolveReviewActor } from './modules/review/auth.js';
+import { snapshotRows } from './modules/review-access/snapshot-store.js';
+import { snapshotFile, pinAssetUrls } from './modules/review-access/snapshot-store.js';
+import { activeReviewSnapshot } from './modules/review-access/snapshot-store.js';
+import { isPageFolderPath, mayReadLivePageFile, resolveReviewActor } from './modules/review-access/review-actor.js';
 import { isReviewAssetPath, resolveAssetsRootDir } from './utils/assets-root.js';
 
 declare module 'fastify' {

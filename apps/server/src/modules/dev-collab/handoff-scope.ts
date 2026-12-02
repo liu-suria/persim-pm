@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { matchRequirement, type Row } from '../review/snapshot-rows.js';
+import { matchRequirement, type Row } from '../review-access/snapshot-store.js';
 import { pageInScope, specInScope } from '../auth/content-scope.js';
-import { canAccessIssue } from '../review/target-scope.js';
+import { canAccessIssue } from '../review-access/target-scope.js';
 import type { DevIssueRow } from './contract-service.js';
-import type { AuthenticatedDevToken } from './dev-auth.js';
+import type { AuthenticatedDevToken } from '../review-access/dev-auth.js';
 
 /** A requirement selector narrows the token grant; it never widens it. Old releases can contain standalone pages. */
 export function resolveHandoffScope(db: DatabaseSync, projectId: string, token: AuthenticatedDevToken | undefined,

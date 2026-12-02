@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveMemberAllowedRequirementIds } from '../src/modules/project-config/permissions.js';
-import { activeReviewSnapshot } from '../src/modules/review/snapshot-rows.js';
+import { activeReviewSnapshot } from '../src/modules/review-access/snapshot-store.js';
 import { createApp } from '../src/app.js';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 

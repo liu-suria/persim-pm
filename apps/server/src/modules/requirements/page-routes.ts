@@ -20,7 +20,7 @@ import {
   formatVersionedCode,
   parseBaseCodeAndVersion
 } from '../../utils/page-code.js';
-import { resolveReviewActor } from '../review/auth.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
 import { PAGE_SELECT, mapPageRow, type PageRow } from './requirement-model.js';
 import { workbenchActor } from '../../utils/actor.js';
 

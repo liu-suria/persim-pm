@@ -5,8 +5,8 @@ import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { getProjectNotificationRules } from '../notifications/rules.js';
-import type { RolePermissionSet } from './permissions.js';
-import { getProjectStatusLabel, isValidProjectStatus, isStatusAllowedForRole, lifecycleForReviewStatus } from './status-config.js';
+import type { RolePermissionSet } from '../project-config/permissions.js';
+import { getProjectStatusLabel, isValidProjectStatus, isStatusAllowedForRole, lifecycleForReviewStatus } from '../project-config/status-config.js';
 
 /**
  * Status domain service (v2.7.5): one write path for requirement / page review-status

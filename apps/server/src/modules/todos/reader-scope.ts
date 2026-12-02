@@ -1,8 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
-import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/guest-session.js';
-import { canAccessIssue, isAnnotationWithinActorScope, resolveReviewTargetActor } from '../review/target-scope.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
+import { canAccessIssue, isAnnotationWithinActorScope, resolveReviewTargetActor } from '../review-access/target-scope.js';
 import { workOrderInScope } from '../auth/content-scope.js';
 
 export function hiddenTodoTargets(db: DatabaseSync, request: FastifyRequest, projects: string[]) {

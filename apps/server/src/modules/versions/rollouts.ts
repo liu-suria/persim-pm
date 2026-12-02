@@ -6,7 +6,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { localDate } from '../../utils/time-zone.js';
-import { resolveReviewActor } from '../review/auth.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
 
 type Route = {
   Params: { id: string; versionId: string };

@@ -1,4 +1,4 @@
-import { activeReviewProject, cookieRevoked, memberSessionCurrent } from '../review/review-credentials.js';
+import { activeReviewProject, cookieRevoked, memberSessionCurrent } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { requestOrigin } from '../../utils/request-origin.js';
@@ -14,8 +14,8 @@ import {
   rewritePrototypeAssetUrls,
   type PrototypeBootstrap
 } from '@persim/shared';
-import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/guest-session.js';
-import { confirmedLivePageFile, isPageFolderPath, memberRoleMayViewDrafts, resolveReviewActor } from '../review/auth.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
+import { confirmedLivePageFile, isPageFolderPath, memberRoleMayViewDrafts, resolveReviewActor } from '../review-access/review-actor.js';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import {
   normalizeScopeType,
@@ -23,12 +23,12 @@ import {
   resolveMemberAllowedRequirementIds
 } from '../project-config/permissions.js';
 import { legacyContentPath, projectAssetCacheControl, verifiedLegacyContent } from '../../utils/legacy-content.js';
-import { PAGE_ASSET_MIME } from '../review/helpers.js';
+import { PAGE_ASSET_MIME } from './helpers.js';
 import { BoundedCache } from '../../utils/bounded-cache.js';
-import { snapshotFile } from '../review/snapshot-content.js';
-import { activeReviewSnapshot } from '../review/snapshot-rows.js';
+import { snapshotFile } from '../review-access/snapshot-store.js';
+import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { isReviewAssetPath, resolveAssetsRootDir } from '../../utils/assets-root.js';
-import { routedPath } from './route-policy.js';
+import { routedPath } from '../isolation/route-policy.js';
 
 const ADMIN_PATH = /^(?:\/api(?:\/|$)|\/(?:mcp|dev-mcp)(?:\?|$))/;
 // External developer clients use explicit bearer tokens, never an administrator cookie.

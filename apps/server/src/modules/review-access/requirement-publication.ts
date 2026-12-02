@@ -3,9 +3,9 @@ import type { FastifyRequest } from 'fastify';
 import type { RequirementOutcomeResponse } from '@persim/shared';
 import { activeReviewProject } from './review-credentials.js';
 import { MEMBER_SCOPE_TYPES, memberRoleEnabled, normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds } from '../project-config/permissions.js';
-import { resolveReviewActor } from './auth.js';
+import { resolveReviewActor } from './review-actor.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
-import { activeReviewSnapshot } from './snapshot-rows.js';
+import { activeReviewSnapshot } from './snapshot-store.js';
 
 export function requirementPublication(
   db: DatabaseSync, request: FastifyRequest, projectId: string, requirementId: string

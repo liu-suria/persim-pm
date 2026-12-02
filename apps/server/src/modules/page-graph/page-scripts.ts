@@ -13,7 +13,8 @@ import { join } from 'node:path';
 import { BoundedCache } from '../../utils/bounded-cache.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { readProjectAsset } from '../../utils/project-assets.js';
-import { snapshotFile, type Snapshot } from '../review/snapshot-content.js';
+import { type Snapshot } from '../review/snapshot-content.js';
+import { snapshotFile } from '../review-access/snapshot-store.js';
 import { extractHtmlPageLinks } from './link-scan.js';
 import type { ExtractedLink, PageDbRow } from './page-graph-types.js';
 

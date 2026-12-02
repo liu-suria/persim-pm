@@ -1,4 +1,3 @@
-import { getProjectNotificationRules, saveProjectNotificationRules } from '../notifications/rules.js';
 import type { StatusMigrateResponse, StatusRenameResponse, StatusUsageResponse } from '@persim/shared';
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import { runTransaction } from '../../db/connection.js';
@@ -58,7 +57,16 @@ import {
   verifyMemberCookie
 } from './config-shared.js';
 
-export async function registerStatusConfigRoutes(app: FastifyInstance): Promise<void> {
+/**
+ * Called inside the rename transaction so status-keyed data owned elsewhere (notification rules)
+ * follows the new key; throwing aborts the rename.
+ */
+export type StatusKeyRenamedHook = (db: DatabaseSync, projectId: string, from: string, to: string, fromStillUsed: boolean) => void;
+
+export async function registerStatusConfigRoutes(
+  app: FastifyInstance,
+  options: { onStatusKeyRenamed?: StatusKeyRenamedHook } = {}
+): Promise<void> {
   // ── 5. Customizable Status & Visual Style Configs ───────────────────────────
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/status-configs', async (request, reply) => {
@@ -247,17 +255,9 @@ export async function registerStatusConfigRoutes(app: FastifyInstance): Promise<
     const { table, column } = STATUS_COLUMNS[kind];
     const migrated = runTransaction(app.db, () => {
       saveProjectStatusConfigs(app.db, project.id, { [kind]: nextItems }, { manageTransaction: false });
-      const rules = getProjectNotificationRules(app.db, project.id);
-      if (Object.hasOwn(rules.statusRules, from)) {
-        const otherKinds = (['page', 'requirement', 'version'] as const).filter(k => k !== kind);
-        const previous = rules.statusRules[from];
-        if (Object.hasOwn(rules.statusRules, to) && JSON.stringify(rules.statusRules[to]) !== JSON.stringify(previous)) {
-          throw Object.assign(new Error('目标状态已有不同的通知规则'), { statusCode: 409 });
-        }
-        rules.statusRules[to] = previous;
-        if (!otherKinds.some(k => configs[k].some(item => item.key === from))) delete rules.statusRules[from];
-        saveProjectNotificationRules(app.db, project.id, rules);
-      }
+      const otherKinds = (['page', 'requirement', 'version'] as const).filter(k => k !== kind);
+      const fromStillUsed = otherKinds.some(k => configs[k].some(item => item.key === from));
+      options.onStatusKeyRenamed?.(app.db, project.id, from, to, fromStillUsed);
       const ts = nowIso();
       const res =
         kind === 'requirement'

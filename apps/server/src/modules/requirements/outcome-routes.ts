@@ -1,5 +1,5 @@
 import { readMeasurements, rolloutChoices, validSample, visibleRollout, writeMeasurement } from './outcome-measurements.js';
-import { requirementPublication } from '../review/requirement-publication.js';
+import { requirementPublication } from '../review-access/requirement-publication.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { RequirementOutcome, RequirementOutcomeResponse, RequirementOutcomeChange } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
@@ -8,7 +8,7 @@ import { nowIso } from '../../utils/ids.js';
 import { visibleOutcomeFollowUps } from './outcome-follow-ups.js';
 import { validDate, validExpectation, validResult } from './outcome-validation.js';
 import { localDate, observationCalendar } from '../../utils/time-zone.js';
-import { resolveReviewActor } from '../review/auth.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
 import { logAudit } from '../../utils/crypto.js';
 
 export function registerOutcomeRoutes(app: FastifyInstance) {

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { snapshotRows, type Snapshot } from '../review/snapshot-rows.js';
+import { snapshotRows, type Snapshot } from '../review-access/snapshot-store.js';
 import { SELECT_FLOW_RULES_SQL, type FlowRuleRow } from './flow-rules.js';
 import type { PageLinkDbRow } from './page-graph-types.js';
 

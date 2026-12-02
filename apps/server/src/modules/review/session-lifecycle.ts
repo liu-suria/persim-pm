@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
-import { GUEST_COOKIE_NAME } from './guest-session.js';
-import { activeGuestSession, activeMemberSession, initReviewCredentials } from './review-credentials.js';
+import { GUEST_COOKIE_NAME } from '../review-access/guest-session.js';
+import { activeGuestSession, activeMemberSession, initReviewCredentials } from '../review-access/review-credentials.js';
 
 /**
  * Review-site identities (project members and guest links): drops revoked or stale cookies

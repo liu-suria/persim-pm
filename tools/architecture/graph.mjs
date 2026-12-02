@@ -11,7 +11,7 @@ export const entrypoints = [
 ];
 
 const coreModules = new Set([
-  'auth/workbench-session', 'notifications/delivery', 'review/guest-session', 'review/snapshot-rows',
+  'auth/workbench-session', 'notifications/delivery', 'review-access/guest-session', 'review-access/snapshot-store',
   'prompts/work-order-brief', 'mcp/handlers/work-order-relay',
   'templates/endpoint-style-kits', 'versions/version-query', 'workbench-standards/standards',
 ].map(name => 'apps/server/src/modules/' + name + '.ts'));

@@ -7,7 +7,7 @@ import { normalizeScopeType, parseScopeIdsJson, resolveProjectRolePermissions } 
 import { resolveSystemSettings } from '../system/site-settings.js';
 import { requestHost } from '../../utils/request-origin.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
-import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
 
 interface SiteContextProjectRow {
   id: string;

@@ -1,12 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import { requestHost, requestOrigin } from '../../utils/request-origin.js';
-import { isWorkbenchHost, resolveReviewSiteProject } from '../isolation/host-guard.js';
-import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
-import { resolveReviewActor } from './auth.js';
-import { snapshotRows } from './snapshot-rows.js';
-import { type Snapshot } from './snapshot-content.js';
-import { activeReviewSnapshot } from './snapshot-rows.js';
+import { isWorkbenchHost, resolveReviewSiteProject } from './host-guard.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
+import { snapshotRows } from '../review-access/snapshot-store.js';
+import { type Snapshot } from '../review/snapshot-content.js';
+import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 
 export function visibleReviewPages(db: DatabaseSync, projectId: string, snapshot: Snapshot | undefined, scope: Set<string> | null) {
   const rows = snapshot ? snapshotRows(snapshot, 'pages') : db.prepare(

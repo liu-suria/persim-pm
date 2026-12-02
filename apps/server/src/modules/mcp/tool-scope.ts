@@ -2,11 +2,11 @@ import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.j
 import type { ProductMcpActor } from './handlers/shared.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { canAcceptWorkOrder, canPairDevice, toolResult } from './handlers/shared.js';
-import { extractBearerToken } from '../dev-collab/dev-auth.js';
-import { resolveDevToken } from '../dev-collab/token-access.js';
+import { extractBearerToken } from '../review-access/dev-auth.js';
+import { resolveDevToken } from '../review-access/token-access.js';
 import type { WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
-import { isAnnotationWithinActorScope } from '../review/target-scope.js';
+import { isAnnotationWithinActorScope } from '../review-access/target-scope.js';
 import { pageInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { resolveAnyProject } from '../../utils/primitives.js';

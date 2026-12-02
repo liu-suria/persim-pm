@@ -9,7 +9,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
-import { annotationRequirementId, canAccessReviewTarget, isAnnotationWithinActorScope, resolveReviewTargetActor } from '../review/target-scope.js';
+import { annotationRequirementId, canAccessReviewTarget, isAnnotationWithinActorScope, resolveReviewTargetActor } from '../review-access/target-scope.js';
 import { workbenchActor } from '../../utils/actor.js';
 
 export const VALID_ANNOTATION_STATUSES = ['open', 'resolved', 'dismissed'] as const;

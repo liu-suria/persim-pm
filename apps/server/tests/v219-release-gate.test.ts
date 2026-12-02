@@ -11,7 +11,7 @@ import { runTransaction } from '../src/db/connection.js';
 import { confirmMilestoneInTx } from '../src/modules/drafts/milestones.js';
 import { saveWorkingDraft } from '../src/modules/drafts/service.js';
 import { resolveMemberAllowedRequirementIds } from '../src/modules/project-config/permissions.js';
-import { activeReviewSnapshot } from '../src/modules/review/snapshot-rows.js';
+import { activeReviewSnapshot } from '../src/modules/review-access/snapshot-store.js';
 
 // v2.19.0 pre-release gate: one regression per blocking finding.
 describe('v2.19.0 release gate', () => {

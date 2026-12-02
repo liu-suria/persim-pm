@@ -1,8 +1,8 @@
 import { runTransaction } from '../../db/connection.js';
 import { pageInScope } from '../auth/content-scope.js';
-import { canAccessIssue } from '../review/target-scope.js';
+import { canAccessIssue } from '../review-access/target-scope.js';
 import { ensureDevIssueCategory } from '../project-config/dictionaries.js';
-import { applyReviewStatusChange, memberStatusDenial } from '../project-config/status-service.js';
+import { applyReviewStatusChange, memberStatusDenial } from '../requirements/status-service.js';
 import { isValidDevIssueCategory, isValidDevIssueStatus } from '../project-config/dictionaries.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
@@ -10,7 +10,7 @@ import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { isValidProjectStatus } from '../project-config/status-config.js';
 import { evaluateContractAlignmentAndDiff, mapContractRow, mapDevIssueRow, parseOpenApiSpec, serializeContractSummaryPayload, savePublishedContractAck, VALID_CONTRACT_STATUSES, type ContractRow, type DevIssueRow } from './contract-service.js';
-import type { AuthenticatedDevToken } from './dev-auth.js';
+import type { AuthenticatedDevToken } from '../review-access/dev-auth.js';
 
 export function publishProjectContract(
   db: DatabaseSync,

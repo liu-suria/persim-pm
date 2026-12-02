@@ -1,9 +1,9 @@
-import { annotationRequirementSql } from '../review/target-scope.js';
+import { annotationRequirementSql } from '../review-access/target-scope.js';
 import { hiddenTodoTargets } from './reader-scope.js';
 import { readTodoPage, issueWindow, finishTodoPage } from './paging.js';
 import { issuePriority } from '@persim/shared';
 import { decisionsForOrder } from '../work-orders/owner-decisions.js';
-import { resolveReviewActor } from '../review/auth.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
 import { localDate } from '../../utils/time-zone.js';
 import { nowIso } from '../../utils/ids.js';
 import { projectScopeSql } from '../auth/project-scope.js';

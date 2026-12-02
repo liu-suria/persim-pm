@@ -7,7 +7,7 @@ import {
   type RequirementDbRow
 } from './page-graph-types.js';
 import { normalizeCanonicalKey } from './link-scan.js';
-import { snapshotRows } from '../review/snapshot-rows.js';
+import { snapshotRows } from '../review-access/snapshot-store.js';
 import { type Snapshot } from '../review/snapshot-content.js';
 
 export function insertIntoMenuTree(

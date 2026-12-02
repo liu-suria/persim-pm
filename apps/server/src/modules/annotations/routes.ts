@@ -4,7 +4,7 @@ import type { AnnotationCommentCreateResponse, AnnotationDeleteResponse, Annotat
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
-import { annotationRequirementId, canAccessReviewTarget, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review/target-scope.js';
+import { annotationRequirementId, canAccessReviewTarget, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
 import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 import {

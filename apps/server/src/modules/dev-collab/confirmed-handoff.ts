@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { AuthenticatedDevToken } from './dev-auth.js';
+import type { AuthenticatedDevToken } from '../review-access/dev-auth.js';
 import { readHandoffRelease } from './handoff-release.js';
 import { listProjectSpecs } from '../../db/project-specs.js';
 import { workbenchStandardsForAgents } from '../workbench-standards/standards.js';

@@ -1,15 +1,15 @@
 import { releaseLogInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
-import { snapshotRows } from '../review/snapshot-rows.js';
-import { activeReviewSnapshot } from '../review/snapshot-rows.js';
+import { snapshotRows } from '../review-access/snapshot-store.js';
+import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import {
   canAccessIssue,
   canAccessReviewTarget,
   isAnnotationWithinActorScope,
   type AnnotationScopeTarget,
   type IssueScopeTarget
-} from '../review/target-scope.js';
+} from '../review-access/target-scope.js';
 
 export interface NotificationAudience {
   type: string;

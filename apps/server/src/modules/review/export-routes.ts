@@ -1,10 +1,10 @@
 /** Review exports: print-ready spec pack and the proto-sync CLI download. */
-import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
 import type { FastifyInstance } from 'fastify';
-import { matchRequirement, snapshotRows } from './snapshot-rows.js';
+import { matchRequirement, snapshotRows } from '../review-access/snapshot-store.js';
 import { type Snapshot } from './snapshot-content.js';
-import { activeReviewSnapshot } from './snapshot-rows.js';
-import { resolveReviewActor, resolveReviewPublicOrigin } from './auth.js';
+import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
+import { resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildProtoSyncScript } from './proto-sync-script.js';
 import { buildSpecPackHtml } from './spec-pack.js';
 import { resolveAnyProject } from '../../utils/primitives.js';

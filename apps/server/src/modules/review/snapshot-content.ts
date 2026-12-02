@@ -15,64 +15,10 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { listProjectVersionsWithBindings } from '../versions/version-query.js';
 import { endpointRenderCss, endpointRuntimeJs } from '../ui-library/render.js';
-import type { FrozenCatalog, Manifest, RequirementPageRefRow, Row, Snapshot, SnapshotItem } from './snapshot-rows.js';
+import type { FrozenCatalog, Manifest, RequirementPageRefRow, Row, Snapshot, SnapshotItem } from '../review-access/snapshot-store.js';
+import { liveRequirementPageRefs } from '../review-access/snapshot-store.js';
 
 export type { FrozenCatalog, Manifest, RequirementPageRefRow, Row, Snapshot, SnapshotItem };
-
-export function liveRequirementPageRefs(db: DatabaseSync, projectId: string): RequirementPageRefRow[] {
-  return db
-    .prepare(
-      `SELECT id, project_id, requirement_id, page_id, role, note, sort_order, created_at
-       FROM requirement_page_refs ref
-       WHERE project_id = ?
-         AND EXISTS (SELECT 1 FROM requirements r WHERE r.id=ref.requirement_id AND r.project_id=ref.project_id AND r.deleted_at IS NULL)
-         AND EXISTS (SELECT 1 FROM pages p WHERE p.id=ref.page_id AND p.project_id=ref.project_id AND p.deleted_at IS NULL)
-       ORDER BY sort_order ASC, created_at ASC`
-    )
-    .all(projectId) as unknown as RequirementPageRefRow[];
-}
-
-// Each project's active release can serve hundreds of subrequests. Its catalog is immutable.
-export function snapshotFile(db: DatabaseSync, id: string, path: string): Buffer | undefined {
-  if (path.startsWith('assets/') && !isReviewAssetPath(path.slice('assets/'.length))) return undefined;
-  const row = db
-    .prepare(
-      `SELECT b.bytes FROM review_snapshot_files f JOIN review_content_blobs b ON b.hash=f.hash
-    WHERE f.snapshot_id=? AND f.path=?`
-    )
-    .get(id, path);
-  return row ? Buffer.from(row.bytes as Uint8Array) : undefined;
-}
-
-/** The confirmed PRD text frozen with the snapshot (snapshots from v2.18.2 on); null if not frozen. */
-export function snapshotConfirmedPrd(db: DatabaseSync, snap: Snapshot, requirementId: string): string | null {
-  if (!snap.manifest.catalog) return null;
-  return snapshotFile(db, snap.id, `documents/requirements-confirmed/${requirementId}`)?.toString() ?? null;
-}
-
-export function snapshotDocument(
-  db: DatabaseSync,
-  projectId: string,
-  snap: Snapshot,
-  kind: 'pages' | 'requirements',
-  id: string
-): string {
-  if (snap.manifest.catalog) return snapshotFile(db, snap.id, `documents/${kind}/${id}`)?.toString() ?? '';
-  // Legacy manifests retained hashes, not bundles. Only return verifiable original text.
-  const item = snap.manifest[kind].find((entry) => entry.id === id);
-  if (!item?.contentHash) return '';
-  const type = kind === 'pages' ? 'page_html' : 'requirement_prd';
-  const args = [projectId, type, id, item.contentHash];
-  const row = db
-    .prepare(
-      `SELECT content FROM milestones WHERE project_id=? AND entity_type=? AND entity_id=? AND content_hash=?
-    UNION ALL SELECT content FROM working_drafts WHERE project_id=? AND entity_type=? AND entity_id=? AND content_hash=? LIMIT 1`
-    )
-    .get(...args, ...args);
-  if (!row)
-    throw Object.assign(new Error('旧快照的原始内容已不可验证，请重新发布完整快照'), { statusCode: 409 });
-  return String(row.content);
-}
 
 function captureConflict() {
   return Object.assign(new Error('冻结期间资源已变更，请重新生成快照'), { statusCode: 409 });
@@ -318,11 +264,3 @@ export function captureSharedProjectFiles(assetsRootDir: string, slug: string, c
 }
 
 // A release-specific base also pins relative CSS imports, scripts and images.
-// Leave fragment-only and application navigation links under the existing review bridge.
-export function pinAssetUrls(text: string, slug: string, id: string, htmlBase = false): string {
-  const prefix = '/project-assets/' + slug + '/';
-  const pinned = text.replaceAll(prefix, prefix + '__review/' + id + '/');
-  if (!htmlBase) return pinned;
-  const base = '<base href="./__review/' + encodeURIComponent(id) + '/">';
-  return /<head[^>]*>/i.test(pinned) ? pinned.replace(/<head[^>]*>/i, (tag) => tag + base) : base + pinned;
-}

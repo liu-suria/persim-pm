@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { resolveActiveProject } from '../../utils/primitives.js';
-import { canAccessReviewTarget, isAnnotationWithinActorScope, resolveReviewTargetActor, annotationRequirementSql } from '../review/target-scope.js';
-import { GUEST_COOKIE_NAME } from '../review/guest-session.js';
+import { canAccessReviewTarget, isAnnotationWithinActorScope, resolveReviewTargetActor, annotationRequirementSql } from '../review-access/target-scope.js';
+import { GUEST_COOKIE_NAME } from '../review-access/guest-session.js';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
 import { convertAnnotationSelection } from './service.js';

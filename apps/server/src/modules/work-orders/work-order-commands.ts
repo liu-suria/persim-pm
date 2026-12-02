@@ -5,7 +5,7 @@ import { checkCriterionAcceptance, recordCriterionSubmission } from './criterion
 import { ensureReadyForSubmission } from './step-executions.js';
 import { recordReplayDecision, recordReplaySubmission } from './replay-receipts.js';
 import { briefAlignment, declaredBrief } from '../prompts/brief-versions.js';
-import { annotationRequirementId, isAnnotationWithinActorScope } from '../review/target-scope.js';
+import { annotationRequirementId, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';

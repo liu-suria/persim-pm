@@ -1,7 +1,7 @@
-import { snapshotRows } from './snapshot-rows.js';
-import { activeReviewSnapshot } from './snapshot-rows.js';
+import { snapshotRows } from '../review-access/snapshot-store.js';
+import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { mayIssueMemberToken } from '../project-config/permissions.js';
-import { canAccessIssue, canAccessReviewTarget, resolveReviewTargetActor } from './target-scope.js';
+import { canAccessIssue, canAccessReviewTarget, resolveReviewTargetActor } from '../review-access/target-scope.js';
 import { ensureDevIssueCategory } from '../project-config/dictionaries.js';
 import { listEnabledProjectStatuses } from '../project-config/status-config.js';
 import { isValidDevIssueStatus } from '../project-config/dictionaries.js';
@@ -19,7 +19,7 @@ import {
   VALID_ISSUE_STATUSES
 } from '../dev-collab/contract-service.js';
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
-import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from './auth.js';
+import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';
 import { resolveAnyProject } from '../../utils/primitives.js';
 

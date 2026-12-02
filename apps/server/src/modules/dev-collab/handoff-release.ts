@@ -1,10 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { AuthenticatedDevToken } from './dev-auth.js';
+import type { AuthenticatedDevToken } from '../review-access/dev-auth.js';
 import { resolveHandoffScope } from './handoff-scope.js';
-import { snapshotRows } from '../review/snapshot-rows.js';
-import { snapshotDocument, snapshotFile } from '../review/snapshot-content.js';
-import { activeReviewSnapshot } from '../review/snapshot-rows.js';
-import { readReviewStoryboard } from '../review/storyboard.js';
+import { snapshotRows } from '../review-access/snapshot-store.js';
+import { snapshotDocument, snapshotFile } from '../review-access/snapshot-store.js';
+import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
+import { readReviewStoryboard } from '../flows/storyboard.js';
 import type { ReleaseMilestone } from '../review/confirmed-release.js';
 import { activeProjectRiskFlags, projectRiskFlagMeta } from '../ai-governance/risk-flags.js';
 

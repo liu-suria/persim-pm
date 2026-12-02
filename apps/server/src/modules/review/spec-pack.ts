@@ -3,9 +3,9 @@ import type { PublishedAcceptanceItem } from '../requirements/acceptance-items.j
 import type { DatabaseSync } from 'node:sqlite';
 import { escapeHtml } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { matchRequirement, snapshotRows } from './snapshot-rows.js';
-import { snapshotConfirmedPrd, snapshotDocument, snapshotFile } from './snapshot-content.js';
-import { type activeReviewSnapshot } from './snapshot-rows.js';
+import { matchRequirement, snapshotRows } from '../review-access/snapshot-store.js';
+import { snapshotConfirmedPrd, snapshotDocument, snapshotFile } from '../review-access/snapshot-store.js';
+import { type activeReviewSnapshot } from '../review-access/snapshot-store.js';
 
 type ReviewSnapshot = NonNullable<ReturnType<typeof activeReviewSnapshot>>;
 

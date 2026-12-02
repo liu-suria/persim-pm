@@ -4,17 +4,18 @@ import { compareRequirementListOrder } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
 import { type ContractRow, mapContractRow } from '../dev-collab/contract-service.js';
 import { mapFlowRuleRow } from '../page-graph/flow-rules.js';
-import { readReviewStoryboard } from './storyboard.js';
-import { visibleReviewPages } from './visible-pages.js';
+import { readReviewStoryboard } from '../flows/storyboard.js';
+import { visibleReviewPages } from '../isolation/visible-pages.js';
 import { listWorkbenchStandards } from '../workbench-standards/standards.js';
 import { loadProjectDictionaries } from '../project-config/dictionaries.js';
 import { loadProjectStatusConfigs } from '../project-config/status-config.js';
 import { listProjectVersionsWithBindings } from '../versions/version-query.js';
-import type { GuestSessionPayload } from './guest-session.js';
-import type { EnrichedMemberPermissions, resolveReviewActor } from './auth.js';
+import type { GuestSessionPayload } from '../review-access/guest-session.js';
+import type { EnrichedMemberPermissions, resolveReviewActor } from '../review-access/review-actor.js';
 import { loadPageEntries } from '../../utils/page-entries.js';
-import { snapshotRows } from './snapshot-rows.js';
-import { liveRequirementPageRefs, snapshotDocument, type Snapshot } from './snapshot-content.js';
+import { snapshotRows } from '../review-access/snapshot-store.js';
+import { type Snapshot } from './snapshot-content.js';
+import { liveRequirementPageRefs, snapshotDocument } from '../review-access/snapshot-store.js';
 
 export interface AssembleReviewDataParams {
   app: FastifyInstance;

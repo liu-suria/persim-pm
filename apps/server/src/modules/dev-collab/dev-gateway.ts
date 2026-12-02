@@ -1,7 +1,7 @@
 import { workbenchVersion } from '../../version.js';
 import type { FastifyInstance } from 'fastify';
 import { ackProjectContract, createProjectDevIssue, listProjectDevIssues, publishProjectContract, reportEntityDevProgress, updateEntityDevStatus, updateProjectDevIssue } from './dev-gateway-service.js';
-import { authenticateDevToken } from './dev-auth.js';
+import { authenticateDevToken } from '../review-access/dev-auth.js';
 import { DEV_MCP_TOOLS, type JsonRpcRequest, mcpToolResult } from './dev-mcp-protocol.js';
 import { buildConfirmedDevHandoff } from './confirmed-handoff.js';
 

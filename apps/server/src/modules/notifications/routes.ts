@@ -1,7 +1,7 @@
 import { createNotification, mapNotificationRow, parseMemberIdsJson, type NotificationRow } from './delivery.js';
 import { parseJsonOr } from '../../utils/json.js';
 import { runTransaction } from '../../db/connection.js';
-import { annotationRequirementId } from '../review/target-scope.js';
+import { annotationRequirementId } from '../review-access/target-scope.js';
 import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
 import { assertWorkbenchProjectAccess, projectScopeSql } from '../auth/project-scope.js';
 import type { DatabaseSync } from 'node:sqlite';

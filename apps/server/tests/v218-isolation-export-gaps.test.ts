@@ -9,8 +9,8 @@ import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { withPageFileTransaction } from '../src/modules/drafts/page-files.js';
 import { resolveReviewSiteProject } from '../src/modules/isolation/host-guard.js';
-import { isMainEntryFile } from '../src/modules/review/auth.js';
-import { snapshotRows } from '../src/modules/review/snapshot-rows.js';
+import { isMainEntryFile } from '../src/modules/review-access/review-actor.js';
+import { snapshotRows } from '../src/modules/review-access/snapshot-store.js';
 
 describe('v2.18 isolation and exports', () => {
   let app: FastifyInstance, root: string;

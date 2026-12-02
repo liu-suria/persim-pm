@@ -5,15 +5,15 @@ import type { FastifyInstance } from 'fastify';
 import { PAGE_LINK_KINDS, type MenuPathsListResponse, type OkIdResponse, type PageGraphResponse, type PageLinkCreateResponse, type PageLinkKind } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
-import { reviewReadContext } from '../review/visible-pages.js';
-import { canViewUnconfirmedDrafts } from '../review/auth.js';
+import { reviewReadContext } from '../isolation/visible-pages.js';
+import { canViewUnconfirmedDrafts } from '../review-access/review-actor.js';
 import { buildMenuBlueprint } from './menu-tree.js';
 import { buildProjectPageGraph, getPageLineageAndImpact } from './graph-queries.js';
 import { normalizeCanonicalKey } from './link-scan.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { registerFlowRuleRoutes } from './flow-rules-routes.js';
 import { pageSourceReader } from './page-scripts.js';
-import { activeReviewSnapshot } from '../review/snapshot-rows.js';
+import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 
 export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth: boolean, assetsRootDir: string): Promise<void> {
   // GET /api/projects/:id/page-graph

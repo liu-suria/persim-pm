@@ -8,9 +8,9 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { gcUnreferencedProjectBlobs } from '../../utils/project-assets.js';
 import { upgradeFlowNode, type UpgradeInput } from './upgrade-node.js';
-import { resolveReviewActor } from '../review/auth.js';
-import { readReviewStoryboard } from '../review/storyboard.js';
-import { reviewReadContext } from '../review/visible-pages.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
+import { readReviewStoryboard } from './storyboard.js';
+import { reviewReadContext } from '../isolation/visible-pages.js';
 import {
   checkBoardEndpoint,
   blueprintCode,

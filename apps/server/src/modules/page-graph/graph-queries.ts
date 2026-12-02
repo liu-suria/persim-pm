@@ -6,7 +6,7 @@ import { normalizeCanonicalKey, loadUnsyncedHtmlEdges, resolveTargetPage, scanEx
 import type { PageSourceReader } from './page-scripts.js';
 import { crossEndpoint } from './page-endpoint.js';
 import { reviewLinkRows, reviewFlowRows, visibleFlowRules, visiblePageLink } from './review-relations.js';
-import { snapshotRows } from '../review/snapshot-rows.js';
+import { snapshotRows } from '../review-access/snapshot-store.js';
 import { type Snapshot } from '../review/snapshot-content.js';
 import { buildMenuTreeForPages } from './menu-tree.js';
 

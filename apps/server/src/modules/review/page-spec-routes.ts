@@ -6,7 +6,7 @@ import { recordPageSpecRevision } from '../../db/page-storage-index.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { resolveActiveProject, safeJsonParse } from '../../utils/primitives.js';
-import { resolveReviewActor } from './auth.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
 
 interface EditRequest {
   Params: { id: string; pageId: string };

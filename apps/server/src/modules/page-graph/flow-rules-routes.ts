@@ -3,11 +3,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { CreateFlowRuleSchema, UpdateFlowRuleSchema } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso } from '../../utils/ids.js';
-import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review/guest-session.js';
-import { resolveReviewActor } from '../review/auth.js';
-import { snapshotRows } from '../review/snapshot-rows.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
+import { snapshotRows } from '../review-access/snapshot-store.js';
 import { reviewFlowRows, reviewNotificationRows, visibleFlowRules, visibleNotifications } from './review-relations.js';
-import { reviewReadContext, visibleReviewPages } from '../review/visible-pages.js';
+import { reviewReadContext, visibleReviewPages } from '../isolation/visible-pages.js';
 import { CascadeConflict, checkRelatedPage, checkRequirement, deleteFlowRules, FlowError, mapFlowRuleRow, projectPage,
   readFlowRule, writeFlowRule } from './flow-rules.js';
 

@@ -4,7 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import { createId, nowIso } from '../../utils/ids.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../auth/content-scope.js';
-import { resolveReviewActor } from '../review/auth.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
 import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 
 export type TargetKind = 'requirement' | 'work_order';

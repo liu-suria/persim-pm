@@ -12,7 +12,7 @@ import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
 import { captureSharedProjectFiles, RetiredPageDependency } from './snapshot-content.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
-import { resolveReviewActor } from './auth.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
 import {
   type SnapshotRow,
   type SnapshotListRow,

@@ -1,9 +1,9 @@
 import { workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
-import { resolveReviewActor } from './auth.js';
-import { snapshotRows } from './snapshot-rows.js';
-import { activeReviewSnapshot } from './snapshot-rows.js';
+import { resolveReviewActor } from './review-actor.js';
+import { snapshotRows } from './snapshot-store.js';
+import { activeReviewSnapshot } from './snapshot-store.js';
 
 export interface IssueScopeTarget {
   requirement_id: string | null;

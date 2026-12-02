@@ -15,8 +15,8 @@ import {
   type ProjectMemberRow
 } from '../project-config/config-shared.js';
 import { memberRoleEnabled } from '../project-config/permissions.js';
-import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
-import { activeMemberSession, activeReviewProject, revokeReviewCookie } from './review-credentials.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
+import { activeMemberSession, activeReviewProject, revokeReviewCookie } from '../review-access/review-credentials.js';
 
 /** A project member signs in to the review site, changes their password, or signs out (members and guests). */
 export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {

@@ -14,10 +14,10 @@ import {
   type DraftLintIssue,
   type DraftLintResult
 } from '../drafts/lint.js';
-import { snapshotRows } from './snapshot-rows.js';
+import { snapshotRows } from '../review-access/snapshot-store.js';
 import { type Manifest } from './snapshot-content.js';
-import { activeReviewSnapshot } from './snapshot-rows.js';
-import { canAccessReviewTarget, resolveReviewTargetActor } from './target-scope.js';
+import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
+import { canAccessReviewTarget, resolveReviewTargetActor } from '../review-access/target-scope.js';
 import { type VerdictRow, resolveProject, safeParseJson } from './snapshot-manifest.js';
 import { workbenchActor } from '../../utils/actor.js';
 

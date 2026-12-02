@@ -215,3 +215,20 @@ export function resolveTargetMemberIdsByRoles(
   }
   return ids;
 }
+
+/**
+ * A project status key was renamed: its notification rule moves to the new key (kept under the
+ * old key too while another status kind still uses it). A different rule already on the new key
+ * is a conflict.
+ */
+export function renameStatusNotificationRule(db: DatabaseSync, projectId: string, from: string, to: string, fromStillUsed: boolean): void {
+  const rules = getProjectNotificationRules(db, projectId);
+  if (!Object.hasOwn(rules.statusRules, from)) return;
+  const previous = rules.statusRules[from];
+  if (Object.hasOwn(rules.statusRules, to) && JSON.stringify(rules.statusRules[to]) !== JSON.stringify(previous)) {
+    throw Object.assign(new Error('目标状态已有不同的通知规则'), { statusCode: 409 });
+  }
+  rules.statusRules[to] = previous;
+  if (!fromStillUsed) delete rules.statusRules[from];
+  saveProjectNotificationRules(db, projectId, rules);
+}

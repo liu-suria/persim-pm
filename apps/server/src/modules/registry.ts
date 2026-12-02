@@ -27,6 +27,7 @@ import {
   registerDomainProvisioningRoutes
 } from './domain-provisioning/routes.js';
 import { registerProjectConfigRoutes } from './project-config/routes.js';
+import { renameStatusNotificationRule } from './notifications/rules.js';
 import { registerEndpointConsistencyRoutes } from './endpoints/consistency-routes.js';
 import { registerLifecycleRoutes } from './lifecycle/routes.js';
 import { registerRequirementRoutes } from './requirements/routes.js';
@@ -104,7 +105,7 @@ export async function registerCoreDomainModules(
   await registerProjectRoutes(app);
   await registerPortableProjectRoutes(app);
   await registerDomainProvisioningRoutes(app, { provisionDeps: domainProvisioningDeps });
-  await registerProjectConfigRoutes(app);
+  await registerProjectConfigRoutes(app, { onStatusKeyRenamed: renameStatusNotificationRule });
   registerReviewMemberSessionRoutes(app);
   await registerEndpointConsistencyRoutes(app);
   registerResearchDecisionRoutes(app);

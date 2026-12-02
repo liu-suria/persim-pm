@@ -9,18 +9,18 @@ import { FlowError } from '../page-graph/flow-rules.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
-import { resolveDevToken } from '../dev-collab/token-access.js';
+import { resolveDevToken } from '../review-access/token-access.js';
 import { resolveDeviceCredential } from './device-pairing.js';
 import { withAuditCredential } from '../../utils/crypto.js';
 import { nowIso, sha256 } from '../../utils/ids.js';
 import { workbenchVersion } from '../../version.js';
-import { activeReviewProject } from '../review/review-credentials.js';
+import { activeReviewProject } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { withPageFileTransaction, type StagePageFiles } from '../drafts/page-files.js';
 import { ensureWorkOrderPipeline, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 
-import { resolveReviewActor } from '../review/auth.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
 import { DraftError } from '../drafts/draft-error.js';
 import { handleExtractPageCopyBundle } from './handlers/ai-governance-handlers.js';
 import {

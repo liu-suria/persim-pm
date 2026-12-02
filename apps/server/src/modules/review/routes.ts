@@ -1,15 +1,15 @@
 import type { FastifyInstance } from 'fastify';
-import { reviewReadContext } from './visible-pages.js';
+import { reviewReadContext } from '../isolation/visible-pages.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { getProjectStatusLabel, isStatusAllowedForRole, isValidProjectStatus } from '../project-config/status-config.js';
-import { applyReviewStatusChange, memberStatusDenial } from '../project-config/status-service.js';
+import { applyReviewStatusChange, memberStatusDenial } from '../requirements/status-service.js';
 import {
   canViewUnconfirmedDrafts,
   resolveReviewActor,
   VALID_REVIEW_STATUSES
-} from './auth.js';
+} from '../review-access/review-actor.js';
 import { registerReviewDevCollabRoutes } from './dev-collab-routes.js';
 import { registerGuestRoutes } from './guest-routes.js';
 import { assembleReviewDataPayload } from './review-data-helpers.js';

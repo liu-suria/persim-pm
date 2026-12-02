@@ -3,8 +3,8 @@ export { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.j
 import type { FastifyInstance } from 'fastify';
 import { projectIdForPath, projectIdsForRequestRefs } from '../auth/project-scope.js';
 import { routedPath } from '../isolation/route-policy.js';
-import { extractBearerToken } from '../dev-collab/dev-auth.js';
-import { resolveDevToken } from '../dev-collab/token-access.js';
+import { extractBearerToken } from '../review-access/dev-auth.js';
+import { resolveDevToken } from '../review-access/token-access.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
