@@ -12,7 +12,7 @@ export const PAGE_NODE_SIZE = { width: 210, height: 56 } as const;
 
 export const PHONE_ENTRY_NODE_SIZE = { width: 188, height: 48 } as const;
 export const PHONE_DECISION_NODE_SIZE = { width: 196, height: 72 } as const;
-export const PHONE_PAGE_NODE_SIZE = { width: 224, height: 492 } as const;
+export const PHONE_PAGE_NODE_SIZE = { width: 248, height: 550 } as const;
 
 export type FlowchartRenderMode = 'compact' | 'phone';
 
@@ -230,8 +230,8 @@ function buildIndexLabels(roots: ReviewFlowNode[]): Map<string, string> {
 
 const COL_STEP = 256;
 const ROW_STEP = 114;
-const CANVAS_PAD_X = 72;
-const CANVAS_PAD_Y = 52;
+const CANVAS_PAD_X = 24;
+const CANVAS_PAD_Y = 28;
 const LANE_HEADER_H = 32;
 const LANE_PAD = 18;
 
@@ -260,7 +260,7 @@ export function computeFlowchartTBLayout(params: {
   mode?: FlowchartRenderMode;
 }): FlowchartLayoutResult {
   const { flow, edgesOverride, nodeOverrides, ignoreManualPositions, mode = 'compact' } = params;
-  const colStep = mode === 'phone' ? 344 : 244;
+  const colStep = mode === 'phone' ? 368 : 244;
   const rowGap = mode === 'phone' ? 84 : 46;
   const padX = mode === 'phone' ? CANVAS_PAD_X : 28;
   const padY = mode === 'phone' ? CANVAS_PAD_Y : 28;

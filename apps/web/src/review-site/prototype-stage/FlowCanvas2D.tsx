@@ -92,7 +92,7 @@ const EDGE_TYPE_OPTIONS: Array<{ value: FlowEdgeType; label: string }> = [
 
 const NATIVE_PHONE_W = 390;
 const NATIVE_PHONE_H = 844;
-const CANVAS_PHONE_W = 208;
+const CANVAS_PHONE_W = 232;
 const CANVAS_PHONE_SCALE = CANVAS_PHONE_W / NATIVE_PHONE_W;
 const CANVAS_PHONE_H = Math.round(NATIVE_PHONE_H * CANVAS_PHONE_SCALE);
 
@@ -460,9 +460,9 @@ export function FlowCanvas2D({
           backgroundSize: '20px 20px',
         }}
       >
-        {/* Scaled Canvas Container (centered horizontally when narrower than viewport) */}
+        {/* Scaled Canvas Container (left-aligned with subtle margin) */}
         <div
-          className="relative mx-auto"
+          className="relative"
           style={{
             width: Math.round(layout.canvasWidth * scale),
             height: Math.round(layout.canvasHeight * scale),
