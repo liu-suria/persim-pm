@@ -7,8 +7,8 @@ import {
   submitProposal,
   type ProposalContext,
 } from '../../work-orders/proposal-rounds.js';
-import { assertOrderAccess, readOrder } from '../../work-orders/order-access.js';
-import { ensureWorkOrderPipeline } from '../../work-orders/work-order-pipeline.js';
+import { assertOrderAccess, readOrder } from '../../work-order-model/order-access.js';
+import { ensureWorkOrderPipeline } from '../../work-order-model/work-order-pipeline.js';
 import { executionActor, toolResult, type ProductToolContext } from './shared.js';
 
 export function handleProposalTool(ctx: ProductToolContext, name: string, args: Record<string, unknown>) {

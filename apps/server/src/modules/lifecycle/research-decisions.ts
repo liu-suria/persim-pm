@@ -7,8 +7,8 @@ import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { workOrderRequirementIds } from '../auth/content-scope.js';
 import { createRequirement } from '../requirements/requirement-commands.js';
-import { assertOrderAccess, orderAccess, readOrder } from '../work-orders/order-access.js';
-import { ensureWorkOrderPipeline } from '../work-orders/work-order-pipeline.js';
+import { assertOrderAccess, orderAccess, readOrder } from '../work-order-model/order-access.js';
+import { ensureWorkOrderPipeline } from '../work-order-model/work-order-pipeline.js';
 
 export function registerResearchDecisionRoutes(app: FastifyInstance) {
   const db = app.db;

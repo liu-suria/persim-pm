@@ -4,7 +4,7 @@ import type { AgentContentScope } from '../auth/content-scope.js';
 import { decisionsForOrder } from './owner-decisions.js';
 import { firstDecisionProgress } from './decision-progress.js';
 import { effectiveDelegation, executions } from './step-executions.js';
-import type { WorkOrderRow } from './work-order-pipeline.js';
+import type { WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 export function collaborationTimings(
   db: DatabaseSync,

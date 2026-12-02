@@ -1,5 +1,5 @@
 import { MEETING_ITEM_LABELS } from '@persim/shared';
-import { workOrderStatusLabel } from '../work-orders/status-machine.js';
+import { workOrderStatusLabel } from '../work-order-model/status-machine.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
   MaterialDetail,
@@ -13,7 +13,7 @@ import type {
 } from '@persim/shared';
 import type { AgentContentScope } from '../auth/content-scope.js';
 import { workOrderInScope } from '../auth/content-scope.js';
-import { foreignWorkOrderReferences, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
+import { foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { fail, field, materialFragments } from './fragments.js';
 

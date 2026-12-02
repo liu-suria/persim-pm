@@ -23,7 +23,7 @@ import { loadProjectDictionaries } from '../../project-config/dictionaries.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../../templates/design-system.js';
 import { buildUiLibraryPromptBlock, formatPageLibraryUsage, pageLibraryUsage, projectUiLibraries, workOrderEndpointIds } from '../../ui-library/agent-guide.js';
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
-import { standaloneGuidance, describePipelineProgress, ensureWorkOrderPipeline, type WorkOrderPhase, type WorkOrderPipeline, type WorkOrderRow } from '../work-order-pipeline.js';
+import { standaloneGuidance, describePipelineProgress, ensureWorkOrderPipeline, type WorkOrderPhase, type WorkOrderPipeline, type WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';
 import { VALID_PROMPT_ROLES, type PromptRole, type PromptTemplateRow } from '../../prompts/prompt-model.js';
 
 export const editDraftGuidance = '关联清单供核对，范围外变更需另行授权。修改已有草稿前调用 get_working_draft，基于返回正文编辑，并在保存时传入 expectedRevision 和本次 workOrderId。遇到 409 请重读、合并并重新核对。';

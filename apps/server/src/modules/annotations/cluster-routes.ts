@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { resolveActiveProject } from '../../utils/primitives.js';
 import { canAccessReviewTarget, isAnnotationWithinActorScope, annotationRequirementSql } from '../review-access/target-scope.js';
-import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
+import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
 import { resolveAnnotationManager } from './service.js';
 
 type AnnotationClusterRow = AnnotationAnchorRow & {

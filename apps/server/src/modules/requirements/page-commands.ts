@@ -1,7 +1,7 @@
 import { runTransaction } from '../../db/connection.js';
 import type { StagePageFiles } from '../drafts/page-files.js';
 import { lintPageHtmlDraft } from '../drafts/lint.js';
-import { recordWorkOrderOutput } from '../work-orders/work-order-pipeline.js';
+import { recordWorkOrderOutput } from '../work-order-model/work-order-pipeline.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nextSequentialCode, nowIso } from '../../utils/ids.js';

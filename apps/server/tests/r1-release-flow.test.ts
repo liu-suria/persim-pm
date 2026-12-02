@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, beforeEach, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { recordWorkOrderOutput } from '../src/modules/work-orders/work-order-pipeline.js';
+import { recordWorkOrderOutput } from '../src/modules/work-order-model/work-order-pipeline.js';
 import { saveProjectStatusConfigs, loadProjectStatusConfigs } from '../src/modules/project-config/status-config.js';
 import { getOpenDevIssueStatuses } from '../src/modules/project-config/dictionaries.js';
 import { runTransaction } from '../src/db/connection.js';

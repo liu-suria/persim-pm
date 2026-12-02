@@ -1,7 +1,3 @@
 {
-  "intake": ["work-orders"],
-  "knowledge": ["work-orders"],
-  "materials": ["intake", "work-orders"],
-  "requirements": ["work-orders"],
-  "work-orders": ["intake", "knowledge", "materials", "requirements"]
+
 }

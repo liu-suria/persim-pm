@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { delegationChoices } from '../src/modules/work-orders/step-executions.js';
-import { buildDefaultPipeline, selectDeliveryKind } from '../src/modules/work-orders/work-order-pipeline.js';
+import { buildDefaultPipeline, selectDeliveryKind } from '../src/modules/work-order-model/work-order-pipeline.js';
 import { createApp } from '../src/app.js';
 import { executeProductTool } from '../src/modules/mcp/server.js';
 import type { WorkOrderExecutionView } from '@persim/shared';

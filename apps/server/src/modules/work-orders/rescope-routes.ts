@@ -8,9 +8,9 @@ import { workbenchActor } from '../../utils/actor.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { runTransaction } from '../../db/connection.js';
 import { isValidProjectStatus } from '../project-config/status-config.js';
-import { REVIEWABLE_WORK_ORDER_STATUSES, transitionError } from './status-machine.js';
-import { WORK_ORDER_SELECT, type WorkOrderRow, ensureWorkOrderPipeline, mapOrderForReader } from './work-order-pipeline.js';
-import { orderAccess, assertOrderAccess } from './order-access.js';
+import { REVIEWABLE_WORK_ORDER_STATUSES, transitionError } from '../work-order-model/status-machine.js';
+import { WORK_ORDER_SELECT, type WorkOrderRow, ensureWorkOrderPipeline, mapOrderForReader } from '../work-order-model/work-order-pipeline.js';
+import { orderAccess, assertOrderAccess } from '../work-order-model/order-access.js';
 import { pageScope } from './page-scope.js';
 
 export function registerOrderRescope(app: FastifyInstance) {

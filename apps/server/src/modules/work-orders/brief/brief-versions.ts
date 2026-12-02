@@ -12,7 +12,7 @@ import { deliveryRuleScene, type TaskRuleScene, type ModelPersonaDialect } from 
 import { createId, nowIso, sha256 } from '../../../utils/ids.js';
 import type { AgentContentScope } from '../../auth/content-scope.js';
 import { projectGuardHints } from '../../knowledge/task-rules.js';
-import { describePipelineProgress, ensureWorkOrderPipeline, type WorkOrderRow } from '../work-order-pipeline.js';
+import { describePipelineProgress, ensureWorkOrderPipeline, type WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';
 import { assembleWorkOrderBrief, resolveWorkbenchOrigin, selectContextKnowledgeRules, type AssembledWorkOrderBrief } from './work-order-brief.js';
 
 type Version = { id: string; number: number };

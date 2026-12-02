@@ -2,7 +2,7 @@ import { CommandError } from '../../utils/command.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { assertNoPendingDecision } from './owner-decisions.js';
 import { ensureStepsClosed } from './step-executions.js';
-import { ensureWorkOrderPipeline, selectDeliveryKind, type WorkOrderRow, type WorkOrderScope } from './work-order-pipeline.js';
+import { ensureWorkOrderPipeline, selectDeliveryKind, type WorkOrderRow, type WorkOrderScope } from '../work-order-model/work-order-pipeline.js';
 
 export function assertNoActiveProposal(db: DatabaseSync, orderId: string) {
   if (db.prepare("SELECT 1 FROM proposal_rounds WHERE work_order_id=? AND state='active'").get(orderId))

@@ -194,7 +194,7 @@ export function analyzeModules(sources, entries = entrypoints) {
   for (const entry of entries) if (!sources.has(entry)) violations.push('Missing production entry: ' + entry);
   const commands = 'apps/server/src/modules/work-orders/work-order-commands.ts';
   const orderReaders = [
-    'work-orders/order-access', 'knowledge/method-replays',
+    'work-order-model/order-access', 'rule-evaluation/method-replays',
     'knowledge/rule-case-evidence', 'requirements/outcome-follow-ups',
   ].map(name => 'apps/server/src/modules/' + name + '.ts');
   for (const reader of orderReaders) {

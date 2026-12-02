@@ -2,7 +2,7 @@ import { createNotification, mapNotificationRow, parseMemberIdsJson, type Notifi
 import { parseJsonOr } from '../../utils/json.js';
 import { runTransaction } from '../../db/connection.js';
 import { annotationRequirementId } from '../review-access/target-scope.js';
-import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
+import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
 import { assertWorkbenchProjectAccess, projectScopeSql } from '../auth/project-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { NotificationsListResponse, NotificationsReadAllResponse, OkIdResponse } from '@persim/shared';

@@ -7,7 +7,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { CONTRACT_EDITORS } from '../auth/workbench-roles.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { createNotification } from '../notifications/delivery.js';
-import { WORK_ORDER_SELECT, mapWorkOrderRow, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
+import { WORK_ORDER_SELECT, mapWorkOrderRow, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 import {
   VALID_CONTRACT_STATUSES,

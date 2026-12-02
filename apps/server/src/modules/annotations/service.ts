@@ -1,4 +1,4 @@
-import { type AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
+import { type AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
 import type { AgentContentScope } from '../auth/content-scope.js';
 import type { FastifyRequest } from 'fastify';
 import { GUEST_COOKIE_NAME } from '../review-access/guest-session.js';

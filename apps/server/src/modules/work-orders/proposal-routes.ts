@@ -5,7 +5,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { requestOrigin } from '../../utils/request-origin.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
-import { assertOrderAccess, orderAccess, readOrder } from './order-access.js';
+import { assertOrderAccess, orderAccess, readOrder } from '../work-order-model/order-access.js';
 import {
   addProposalInvite,
   clarifyProposalRound,

@@ -374,16 +374,16 @@ test('duplicate inventory reports matching blocks across distinct files and pres
 
 test('order readers cannot acquire mutation commands through a transitive import', () => {
   const root = 'apps/server/src/modules/';
-  const reader = root + 'knowledge/method-replays.ts';
-  const access = root + 'work-orders/order-access.ts';
+  const reader = root + 'rule-evaluation/method-replays.ts';
+  const access = root + 'work-order-model/order-access.ts';
   const commands = root + 'work-orders/work-order-commands.ts';
   const files = new Map([
-    [reader, "export { read } from '../work-orders/order-access.js';"],
-    [access, "import type { Order } from './work-order-commands.js'; export function read(): Order { return {}; }"],
+    [reader, "export { read } from '../work-order-model/order-access.js';"],
+    [access, "import type { Order } from '../work-orders/work-order-commands.js'; export function read(): Order { return {}; }"],
     [commands, 'export interface Order {} export function mutate() {}'],
   ]);
   assert.deepEqual(analyzeModules(files, [reader, commands]).violations, []);
-  files.set(access, "export { mutate as read } from './work-order-commands.js';");
+  files.set(access, "export { mutate as read } from '../work-orders/work-order-commands.js';");
   assert.deepEqual(analyzeModules(files, [reader, commands]).violations,
     [access, reader].map(file => `Work-order reader loads mutation commands: ${file} -> ${commands}`));
 });

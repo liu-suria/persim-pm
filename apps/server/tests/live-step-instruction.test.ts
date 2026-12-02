@@ -104,7 +104,7 @@ test('a later delegation block suppresses an unexecutable claim until the owner 
 
 test('a scoped delegate is not handed an inaccessible archived brief as the executable claim', async (t) => {
   const { executions } = await import('../src/modules/work-orders/step-executions.js');
-  const { readOrder } = await import('../src/modules/work-orders/order-access.js');
+  const { readOrder } = await import('../src/modules/work-order-model/order-access.js');
   const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false });
   t.after(() => app.close());
   const post = async (url: string, payload: Record<string, unknown>) => {

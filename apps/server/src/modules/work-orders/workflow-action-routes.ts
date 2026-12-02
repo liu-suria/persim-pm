@@ -10,10 +10,10 @@ import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { createId, nowIso } from '../../utils/ids.js';
-import { REVIEWABLE_WORK_ORDER_STATUSES, transitionError } from './status-machine.js';
-import { WORK_ORDER_SELECT, type WorkOrderRow, type WorkOrderScope, type WorkOrderStatus, type WorkOrderTaskStatus, ensureWorkOrderPipeline, mapOrderForReader } from './work-order-pipeline.js';
+import { REVIEWABLE_WORK_ORDER_STATUSES, transitionError } from '../work-order-model/status-machine.js';
+import { WORK_ORDER_SELECT, type WorkOrderRow, type WorkOrderScope, type WorkOrderStatus, type WorkOrderTaskStatus, ensureWorkOrderPipeline, mapOrderForReader } from '../work-order-model/work-order-pipeline.js';
 import { acceptancePreview, assertAcceptanceAccess, acceptOrder, prepareAcceptance, reopenOrder, returnOrder, submitOrder } from './work-order-commands.js';
-import { orderAccess, assertOrderAccess, readOrder } from './order-access.js';
+import { orderAccess, assertOrderAccess, readOrder } from '../work-order-model/order-access.js';
 
 export function registerWorkflowActions(app: FastifyInstance) {
   // 1.9-style Stage & Baseline Task Action Endpoint

@@ -2,8 +2,8 @@ import { CommandError } from '../../utils/command.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { RequirementOutcomeResponse } from '@persim/shared';
 import { workOrderInScope } from '../auth/content-scope.js';
-import { assertOrderAccess, readOrder, type OrderAccess } from '../work-orders/order-access.js';
-import { foreignWorkOrderReferences, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
+import { assertOrderAccess, readOrder, type OrderAccess } from '../work-order-model/order-access.js';
+import { foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 export function visibleOutcomeFollowUps(db: DatabaseSync, projectId: string, requirementId: string, allowed: Set<string> | null): RequirementOutcomeResponse['followUps'] {
   const rows = db.prepare(`SELECT wo.*,f.outcome_revision FROM work_orders wo

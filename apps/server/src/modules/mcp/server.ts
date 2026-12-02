@@ -18,7 +18,7 @@ import { activeReviewProject } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { withPageFileTransaction, type StagePageFiles } from '../drafts/page-files.js';
-import { ensureWorkOrderPipeline, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
+import { ensureWorkOrderPipeline, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 import { resolveReviewActor } from '../review-access/review-actor.js';
 import { DraftError } from '../drafts/draft-error.js';

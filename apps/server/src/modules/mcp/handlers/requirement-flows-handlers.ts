@@ -12,7 +12,7 @@ import {
 } from '../../flows/service.js';
 import { pageInScope } from '../../auth/content-scope.js';
 import { logAudit } from '../../../utils/crypto.js';
-import { recordWorkOrderOutput, type WorkOrderRow } from '../../work-orders/work-order-pipeline.js';
+import { recordWorkOrderOutput, type WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';
 import { checkExecutionWrite, activeTargetRequiresAttempt, recordStepWrite } from '../../work-orders/step-executions.js';
 import { executionActor, workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 

@@ -5,7 +5,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { annotationRequirementId, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
-import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
+import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { VALID_ANNOTATION_STATUSES, loadAnnotationCommentsMap, mapAnnotationCommentRow, mapAnnotationRow, mapAnnotationRowsWithComments, visibleAnnotation, type AnnotationCommentRow } from './service.js';
 import { resolveAnyProject } from '../../utils/primitives.js';

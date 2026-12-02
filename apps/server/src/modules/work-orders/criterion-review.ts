@@ -5,7 +5,7 @@ import type { CriterionEvidence, CriterionReview, CriterionReviewItem, Submissio
 import { createId, sha256 } from '../../utils/ids.js';
 import { workOrderInScope, type AgentContentScope } from '../auth/content-scope.js';
 import { briefCriteria } from './brief/brief-versions.js';
-import { acceptanceScope, type WorkOrderRow } from './work-order-pipeline.js';
+import { acceptanceScope, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 interface Row {
   structured: number;

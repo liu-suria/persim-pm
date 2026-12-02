@@ -27,8 +27,8 @@ import {
   visibleOrDeny,
   type ProposalContext,
 } from './proposal-rounds.js';
-import { readOrder } from './order-access.js';
-import { ensureWorkOrderPipeline } from './work-order-pipeline.js';
+import { readOrder } from '../work-order-model/order-access.js';
+import { ensureWorkOrderPipeline } from '../work-order-model/work-order-pipeline.js';
 
 interface Stored {
   revision: number;

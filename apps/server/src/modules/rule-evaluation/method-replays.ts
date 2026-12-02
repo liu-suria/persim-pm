@@ -6,7 +6,7 @@ import { assembleWorkOrderBrief, selectContextKnowledgeRules } from '../work-ord
 import { untrustedMaterial } from '../../utils/untrusted-material.js';
 import { callBuiltinLlmText, freezeBuiltinTextInput, type FrozenTextInput } from '../builtin-ai/core.js';
 import { listActiveLlmConfigs } from '../builtin-ai/model-config.js';
-import { assertOrderAccess, orderAccess, readOrder } from '../work-orders/order-access.js';
+import { assertOrderAccess, orderAccess, readOrder } from '../work-order-model/order-access.js';
 import { requestOrigin } from '../../utils/request-origin.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { createId, nowIso } from '../../utils/ids.js';

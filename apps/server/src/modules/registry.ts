@@ -42,6 +42,7 @@ import { registerTodoRoutes } from './todos/routes.js';
 import { registerVersionRoutes } from './versions/routes.js';
 import { registerManualRoutes } from './manuals/routes.js';
 import { registerMaterialsRoutes } from './materials/routes.js';
+import { registerMethodReplayRoutes } from './rule-evaluation/method-replays.js';
 import { registerKnowledgeRoutes } from './knowledge/routes.js';
 import { registerPromptRoutes } from './prompts/routes.js';
 import { registerWorkOrderBriefRoutes } from './work-orders/brief/brief-routes.js';
@@ -116,6 +117,7 @@ export async function registerCoreDomainModules(
 
   // Project knowledge, source materials, effective product rules and prototype templates
   await registerKnowledgeRoutes(app);
+  registerMethodReplayRoutes(app);
   registerMaterialsRoutes(app);
   await registerPromptRoutes(app);
   registerWorkOrderBriefRoutes(app);

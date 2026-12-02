@@ -5,7 +5,7 @@ import { createId, nowIso } from '../../utils/ids.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../auth/content-scope.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
-import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
+import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 export type TargetKind = 'requirement' | 'work_order';
 export type IntakeRow = {

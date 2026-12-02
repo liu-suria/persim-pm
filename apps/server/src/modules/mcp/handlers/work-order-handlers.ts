@@ -9,16 +9,16 @@ import {
   type ProductToolResult
 } from './shared.js';
 import { conversationStepOwner, recordDecisionProgress } from '../../work-orders/decision-progress.js';
-import { selectDeliveryKind, mapOrderForReader, WORK_ORDER_SELECT, ensureWorkOrderPipeline, type AnnotationAnchorRow, type WorkOrderRow, type WorkOrderTaskStatus } from '../../work-orders/work-order-pipeline.js';
+import { selectDeliveryKind, mapOrderForReader, WORK_ORDER_SELECT, ensureWorkOrderPipeline, type AnnotationAnchorRow, type WorkOrderRow, type WorkOrderTaskStatus } from '../../work-order-model/work-order-pipeline.js';
 import { activeOrder, answerDecision, askDecision, assertNoPendingDecision, requireDecision, textValue } from '../../work-orders/owner-decisions.js';
 import { ensureStepsClosed } from '../../work-orders/step-executions.js';
 import { freezeBrief, readBrief } from '../../work-orders/brief/brief-versions.js';
 import { logAudit } from '../../../utils/crypto.js';
 import { workOrderInScope } from '../../auth/content-scope.js';
 import { acceptOrder, prepareAcceptance, submitOrder } from '../../work-orders/work-order-commands.js';
-import { readOrder } from '../../work-orders/order-access.js';
+import { readOrder } from '../../work-order-model/order-access.js';
 import { createId, nowIso, sha256 } from '../../../utils/ids.js';
-import { transitionError } from '../../work-orders/status-machine.js';
+import { transitionError } from '../../work-order-model/status-machine.js';
 import { resolveAnyProject } from '../../../utils/primitives.js';
 
 export function handleRecordWorkOrderConversation(

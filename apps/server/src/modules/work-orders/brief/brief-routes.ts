@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ModelPersonaDialect, WorkOrderBriefResponse } from '@persim/shared';
 import { requestHost, requestOrigin } from '../../../utils/request-origin.js';
 import { handoffChanges } from '../handoff-changes.js';
-import { readRequestedOrder } from '../order-access.js';
+import { readRequestedOrder } from '../../work-order-model/order-access.js';
 import { executions } from '../step-executions.js';
 import { readBrief } from './brief-versions.js';
 

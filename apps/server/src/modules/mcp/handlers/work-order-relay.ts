@@ -12,7 +12,7 @@ import {
   describePipelineProgress,
   ensureWorkOrderPipeline,
   type WorkOrderRow
-} from '../../work-orders/work-order-pipeline.js';
+} from '../../work-order-model/work-order-pipeline.js';
 import { projectGuardHints } from '../../knowledge/task-rules.js';
 import { pageInScope, specInScope } from '../../auth/content-scope.js';
 import { listProjectSpecs } from '../../../db/project-specs.js';

@@ -16,9 +16,9 @@ import { logAudit } from '../../utils/crypto.js';
 import { notifyWorkOrder } from './assignee-notification.js';
 import { pageInScope } from '../auth/content-scope.js';
 import { computeWorkOrderSiblingChecklist, updateWorkOrderSiblingChecks } from '../ai-governance/sibling-impact.js';
-import { assertOrderAccess, readOrder, type OrderAccess } from './order-access.js';
-import { actionBlock } from './status-machine.js';
-import { acceptanceScope, buildDefaultPipeline, ensureWorkOrderPipeline, formatAnnotationsChecklist, mapOrderForReader, openAnnotationsBlockingAccept, type AnnotationAnchorRow, type WorkOrderRow } from './work-order-pipeline.js';
+import { assertOrderAccess, readOrder, type OrderAccess } from '../work-order-model/order-access.js';
+import { actionBlock } from '../work-order-model/status-machine.js';
+import { acceptanceScope, buildDefaultPipeline, ensureWorkOrderPipeline, formatAnnotationsChecklist, mapOrderForReader, openAnnotationsBlockingAccept, type AnnotationAnchorRow, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 import { confirmMilestoneInTx } from '../drafts/milestones.js';
 import { readEditableDraft } from '../drafts/service.js';
 

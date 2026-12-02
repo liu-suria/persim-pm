@@ -1,5 +1,5 @@
 import { lintPrdMarkdownDraft } from '../drafts/lint.js';
-import { recordWorkOrderOutput, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
+import { recordWorkOrderOutput, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';

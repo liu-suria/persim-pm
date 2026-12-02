@@ -38,16 +38,16 @@ import {
   eventForManualStatus,
   REVIEWABLE_WORK_ORDER_STATUSES,
   transitionError,
-} from './status-machine.js';
+} from '../work-order-model/status-machine.js';
 import {
   attachmentOwner,
   mayAccessAttachment,
   registerWorkOrderAttachmentsAndPolishRoutes,
 } from './attachments-and-polish.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
-import { type AnnotationAnchorRow, VALID_WORK_ORDER_STATUSES, WORK_ORDER_SELECT, type WorkOrderOutputItem, type WorkOrderPipeline, type WorkOrderRow, type WorkOrderStatus, assertOutputProject, foreignWorkOrderReferences, normalizeWorkOrderLane, selectDeliveryKind, scopePageBaseline, buildDefaultPipeline, ensureWorkOrderPipeline, mapOrderForReader, syncPipelinePhase } from './work-order-pipeline.js';
+import { type AnnotationAnchorRow, VALID_WORK_ORDER_STATUSES, WORK_ORDER_SELECT, type WorkOrderOutputItem, type WorkOrderPipeline, type WorkOrderRow, type WorkOrderStatus, assertOutputProject, foreignWorkOrderReferences, normalizeWorkOrderLane, selectDeliveryKind, scopePageBaseline, buildDefaultPipeline, ensureWorkOrderPipeline, mapOrderForReader, syncPipelinePhase } from '../work-order-model/work-order-pipeline.js';
 import { assertAcceptanceAccess, acceptOrder, returnOrder, submitOrder } from './work-order-commands.js';
-import { orderAccess, assertOrderAccess, readOrder } from './order-access.js';
+import { orderAccess, assertOrderAccess, readOrder } from '../work-order-model/order-access.js';
 import { prepareOutcomeFollowUp } from '../requirements/outcome-follow-ups.js';
 import { removeDeletedAttachmentFiles } from './attachment-files.js';
 import { registerWorkflowActions } from './workflow-action-routes.js';

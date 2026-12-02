@@ -5,7 +5,7 @@ import { handoffBasis } from './brief/brief-versions.js';
 import { untrustedMaterial } from '../../utils/untrusted-material.js';
 import { handoffEvidenceGaps } from './criterion-review.js';
 import { decisionsForOrder } from './owner-decisions.js';
-import type { WorkOrderRow } from './work-order-pipeline.js';
+import type { WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 type Step = WorkOrderExecutionView['tasks'][number];
 

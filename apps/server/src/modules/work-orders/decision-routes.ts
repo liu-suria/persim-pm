@@ -7,8 +7,8 @@ import { requestOrigin } from '../../utils/request-origin.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { workOrderInScope } from '../auth/content-scope.js';
 import { freezeBrief } from './brief/brief-versions.js';
-import { assertOrderAccess, orderAccess } from './order-access.js';
-import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from './work-order-pipeline.js';
+import { assertOrderAccess, orderAccess } from '../work-order-model/order-access.js';
+import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 import {
   acceptanceRevision,
   activeOrder,

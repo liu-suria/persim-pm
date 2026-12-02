@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { SubmissionReceipt } from '@persim/shared';
 import { createId } from '../../utils/ids.js';
-import { ensureWorkOrderPipeline, type WorkOrderRow } from './work-order-pipeline.js';
+import { ensureWorkOrderPipeline, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 // Only the delivery targets belonging to this project are copied. Never infer an old submission from today's drafts.
 function deliveryArtifacts(db: DatabaseSync, wo: WorkOrderRow) {

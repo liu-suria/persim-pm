@@ -15,8 +15,8 @@ import { workOrderRequirementIds } from '../auth/content-scope.js';
 import { workOrderReferenceText } from './brief/work-order-references.js';
 import { untrustedMaterial } from '../../utils/untrusted-material.js';
 import { activeOrder, decisionsForOrder, textValue } from './owner-decisions.js';
-import { assertOrderAccess, readOrder, type OrderAccess } from './order-access.js';
-import { ensureWorkOrderPipeline, type WorkOrderRow } from './work-order-pipeline.js';
+import { assertOrderAccess, readOrder, type OrderAccess } from '../work-order-model/order-access.js';
+import { ensureWorkOrderPipeline, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 export interface ProposalContext {
   db: DatabaseSync;

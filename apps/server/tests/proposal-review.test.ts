@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.js';
 import { ensureProposalReviewTables } from '../src/db/proposal-review-schema.js';
-import { readOrder } from '../src/modules/work-orders/order-access.js';
+import { readOrder } from '../src/modules/work-order-model/order-access.js';
 import { openProposalRound, submitProposal } from '../src/modules/work-orders/proposal-rounds.js';
 import {
   getProposalReview,

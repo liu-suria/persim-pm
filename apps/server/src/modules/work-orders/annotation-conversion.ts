@@ -8,7 +8,7 @@ import { resolveActiveProject } from '../../utils/primitives.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { mapAnnotationRowsWithComments, resolveAnnotationManager } from '../annotations/service.js';
 import { annotationRequirementId, canAccessReviewTarget, isAnnotationWithinActorScope, resolveReviewTargetActor } from '../review-access/target-scope.js';
-import { formatAnnotationsChecklist, mapOrderForReader, type AnnotationAnchorRow, type WorkOrderRow } from './work-order-pipeline.js';
+import { formatAnnotationsChecklist, mapOrderForReader, type AnnotationAnchorRow, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 /**
  * Review comments become a work order, or join an existing one, in one transaction. The routes keep

@@ -6,9 +6,9 @@ import { createId, nowIso } from '../../utils/ids.js';
 import { recommendModelPersona } from '../ai-governance/model-dialects.js';
 import { activeProjectRiskFlags, listProjectRiskFlags, projectRiskFlagMeta, sanitizeProjectRiskFlags } from '../ai-governance/risk-flags.js';
 import { computeWorkOrderSiblingChecklist, updateWorkOrderSiblingChecks } from '../ai-governance/sibling-impact.js';
-import { readOrder, readRequestedOrder } from './order-access.js';
+import { readOrder, readRequestedOrder } from '../work-order-model/order-access.js';
 import { assertSiblingCheckAccess, submitOrder } from './work-order-commands.js';
-import { ensureWorkOrderPipeline } from './work-order-pipeline.js';
+import { ensureWorkOrderPipeline } from '../work-order-model/work-order-pipeline.js';
 
 /**
  * A work order's governance state: model persona, risk flags, sibling-impact checklist, rework

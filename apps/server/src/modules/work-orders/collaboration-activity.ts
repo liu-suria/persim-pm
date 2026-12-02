@@ -5,8 +5,8 @@ import { workOrderInScope } from '../auth/content-scope.js';
 import { decisionsForOrder, pendingDecisionTaskIds } from './owner-decisions.js';
 import { firstDecisionProgress } from './decision-progress.js';
 import { currentStepActivity } from './step-executions.js';
-import { orderAccess, type OrderAccess } from './order-access.js';
-import { foreignWorkOrderReferences, type WorkOrderRow } from './work-order-pipeline.js';
+import { orderAccess, type OrderAccess } from '../work-order-model/order-access.js';
+import { foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 export function registerCollaborationActivity(app: FastifyInstance) {
   app.get('/api/workbench/collaboration-activity', (request) => {

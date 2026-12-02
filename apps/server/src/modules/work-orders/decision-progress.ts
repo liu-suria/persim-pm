@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { DecisionProgress } from '@persim/shared';
 import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../auth/content-scope.js';
 import { decisionsForOrder } from './owner-decisions.js';
-import { foreignWorkOrderReferences, type WorkOrderRow } from './work-order-pipeline.js';
+import { foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 type EvidenceScope = { requirements: string[]; wide: boolean; prd: boolean };
 function canRead(scope: EvidenceScope, access: AgentContentScope) {

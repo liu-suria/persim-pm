@@ -3,8 +3,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { OwnerDecision } from '@persim/shared';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../auth/content-scope.js';
-import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from './work-order-pipeline.js';
-import { transitionError, REVIEWABLE_WORK_ORDER_STATUSES } from './status-machine.js';
+import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
+import { transitionError, REVIEWABLE_WORK_ORDER_STATUSES } from '../work-order-model/status-machine.js';
 import { untrustedMaterial } from '../../utils/untrusted-material.js';
 
 interface Visibility {
