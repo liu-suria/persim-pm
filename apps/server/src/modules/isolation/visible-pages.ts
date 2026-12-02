@@ -32,10 +32,5 @@ export function reviewReadContext(db: DatabaseSync, request: FastifyRequest, pro
     snapshot = undefined;
     actorInfo = resolveReviewActor(db, request, projectId);
   }
-  // A project's own domain only ever serves the published snapshot: before the first release it
-  // shows nothing, whoever is signed in there.
-  if (!snapshot && (request.reviewSiteProjectId || resolveReviewSiteProject(db, requestHost(request)))) {
-    actorInfo = { ...actorInfo, allowedRequirementIds: new Set<string>() };
-  }
   return { snapshot, actorInfo, guestSession };
 }
