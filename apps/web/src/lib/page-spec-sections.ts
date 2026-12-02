@@ -43,6 +43,13 @@ export function stripDuplicateLogicHeading(md: string): string {
     .trim();
 }
 
+/** 选填 wins over 必填 because 非必填 contains 必填; `leading` only reads a label at the start. */
+function fieldRequirement(text: string, leading: boolean): FieldConstraintItem['required'] {
+  const optional = leading ? /^\[?(?:非必填|选填|可选)\]?/ : /非必填|选填|可选/;
+  const required = leading ? /^\[?(?:必填|必选)\]?/ : /必填|必选/;
+  return optional.test(text) ? 'optional' : required.test(text) ? 'required' : 'rule';
+}
+
 export function parseSpecSections(specMd: string): ParsedPageSpec {
   const raw = String(specMd ?? '').trim();
   if (!raw) return { copyItems: [], diffItems: [], notifItems: [], fieldItems: [], edgeItems: [], logicMd: '' };
@@ -154,11 +161,7 @@ export function parseSpecSections(specMd: string): ParsedPageSpec {
     const pipeParts = cleaned.split(/\s*[|｜]\s*/).map(s => s.replace(/\*\*/g, '').trim()).filter(Boolean);
     if (pipeParts.length >= 3) {
       const reqRaw = pipeParts[1];
-      const required: FieldConstraintItem['required'] = /必填|必选/.test(reqRaw)
-        ? 'required'
-        : /选填|可选|非必填/.test(reqRaw)
-          ? 'optional'
-          : 'rule';
+      const required = fieldRequirement(reqRaw, false);
       fieldItems.push({
         field: pipeParts[0],
         required,
@@ -171,11 +174,7 @@ export function parseSpecSections(specMd: string): ParsedPageSpec {
     if (colonMatch) {
       const field = colonMatch[1].trim();
       const body = colonMatch[2].trim();
-      const required: FieldConstraintItem['required'] = /^\[?必填\]?|^必选/.test(body)
-        ? 'required'
-        : /^\[?选填\]?|^可选|^非必填/.test(body)
-          ? 'optional'
-          : 'rule';
+      const required = fieldRequirement(body, true);
       const rule = body.replace(/^\[?(?:必填|必选|选填|可选|非必填)\]?[，,、\s：:]*/, '').trim() || body;
       fieldItems.push({ field, required, rule, raw: cleaned });
     }
@@ -225,7 +224,7 @@ export function composeSpecMarkdown(input: {
   const validDiffs = (input.diffItems ?? []).filter(d => d.text.trim());
   if (validDiffs.length > 0) {
     blocks.push(
-      ['## 本次改动', ...validDiffs.map(d => `- **[${d.tag.trim() || '变更'}]**：${d.text.trim()}`)].join('\n')
+      ['## 本次改版要点', ...validDiffs.map(d => `- **[${d.tag.trim() || '变更'}]**：${d.text.trim()}`)].join('\n')
     );
   }
 
@@ -242,11 +241,18 @@ export function composeSpecMarkdown(input: {
     );
   }
 
+  const validEdges = (input.edgeItems ?? []).filter(e => e.behavior.trim());
+  if (validEdges.length > 0) {
+    blocks.push(
+      ['## 状态与异常边界', ...validEdges.map(e => `- **${e.scene.trim() || '边界处理'}**：${e.behavior.trim()}`)].join('\n')
+    );
+  }
+
   const validCopies = input.copyItems.filter(c => c.copyText.trim());
   if (validCopies.length > 0) {
     blocks.push(
       [
-        '## 校验与文案',
+        '## 校验提示与文案',
         ...validCopies.map(c => `- **${c.trigger.trim() || '提示文案'}**：${c.copyText.trim()}`),
       ].join('\n')
     );
@@ -267,7 +273,7 @@ export function composeSpecMarkdown(input: {
   const cleanLogic = stripDuplicateLogicHeading(input.logicMd ?? '');
   if (cleanLogic) {
     const startsWithHeading = /^#{1,3}\s+/.test(cleanLogic);
-    blocks.push(startsWithHeading ? cleanLogic : `## 交互逻辑与页面说明\n${cleanLogic}`);
+    blocks.push(startsWithHeading ? cleanLogic : `## 业务与交互规则\n${cleanLogic}`);
   }
 
   return blocks.join('\n\n').trim();

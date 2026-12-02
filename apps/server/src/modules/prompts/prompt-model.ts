@@ -70,6 +70,8 @@ export function upgradeBuiltinPrompt(db: DatabaseSync, id: string, content: stri
   const expected = priorContentHashes[id];
   const allowed = Array.isArray(expected) ? expected : expected ? [expected] : [];
   if (previous && previous.content !== content && allowed.includes(sha256(String(previous.content)))) {
-    db.prepare('UPDATE prompt_templates SET content=?, version=version+1, updated_at=? WHERE id=?').run(content, now, id);
+    // Conditional on the text just verified, so an edit saved meanwhile is never overwritten.
+    db.prepare('UPDATE prompt_templates SET content=?, version=version+1, updated_at=? WHERE id=? AND content=?')
+      .run(content, now, id, String(previous.content));
   }
 }

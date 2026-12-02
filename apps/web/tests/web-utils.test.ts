@@ -67,3 +67,28 @@ test('requestJson rejects an HTML page answered with status 200', async () => {
     globalThis.fetch = original;
   }
 });
+
+test('page specs keep field constraints and edge states through a visual save', async () => {
+  const { composeSpecMarkdown, parseSpecSections } = await import('../src/lib/page-spec-sections.js');
+  const md = [
+    '## 字段约束与输入规则',
+    '- **手机号** | 必填 | 11 位数字',
+    '- **备注** | 非必填 | 不超过 200 字',
+    '- **门牌号**：选填，最多 20 字',
+    '## 状态与异常边界',
+    '- **空态**：展示「暂无订单」与新建入口',
+    '- 超出服务范围 | 提示更换地址',
+    '## 校验提示与文案',
+    '- **手机号格式错误**：请输入 11 位手机号',
+  ].join('\n');
+  const parsed = parseSpecSections(md);
+  assert.deepEqual(parsed.fieldItems.map(f => [f.field, f.required]), [['手机号', 'required'], ['备注', 'optional'], ['门牌号', 'optional']]);
+  assert.equal(parsed.edgeItems.length, 2);
+  const saved = composeSpecMarkdown({ copyItems: parsed.copyItems, logicMd: parsed.logicMd, diffItems: parsed.diffItems,
+    notifItems: parsed.notifItems, fieldItems: parsed.fieldItems, edgeItems: parsed.edgeItems });
+  const again = parseSpecSections(saved);
+  assert.deepEqual(again.fieldItems.map(f => [f.field, f.required, f.rule]), parsed.fieldItems.map(f => [f.field, f.required, f.rule]));
+  assert.deepEqual(again.edgeItems.map(e => [e.scene, e.behavior]), parsed.edgeItems.map(e => [e.scene, e.behavior]));
+  assert.equal(composeSpecMarkdown({ copyItems: again.copyItems, logicMd: again.logicMd, diffItems: again.diffItems,
+    notifItems: again.notifItems, fieldItems: again.fieldItems, edgeItems: again.edgeItems }), saved);
+});

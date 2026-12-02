@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { nowIso } from '../../utils/ids.js';
+import { nowIso, sha256 } from '../../utils/ids.js';
 
 export type WorkbenchStandardDimension =
   | 'language_fields'
@@ -137,6 +137,35 @@ export function ensureWorkbenchStandardsTable(db: DatabaseSync): void {
     for (const item of DEFAULT_WORKBENCH_STANDARDS) {
       stmt.run(item.dimension, item.title, item.summary, item.markdown, ts);
     }
+  }
+  upgradeShippedStandards(db);
+}
+
+/**
+ * sha256 of every markdown text a release shipped for each dimension. A row still holding one of
+ * them was never edited, so it follows the current default; an edited row is left alone. Add the
+ * outgoing hash here whenever a default's markdown changes.
+ */
+const SHIPPED_STANDARD_HASHES: Record<string, readonly string[]> = {
+  language_fields: ['0cd6bacaeca47bf131d2b2f1db19cc3bd3c437d64b3c9424f65d2dc8c31021c6'],
+  interaction_rules: ['9d63432d4bdaf83643a0d5768a66215423613732ca606a63c3fa9d32ebace628'],
+  visual_components: [
+    'f1da8365040689427d34349f57380b6fac8e03aae10bb3b23d67289fea753a9f',
+    '06bb676629284fd2b59d60a5df82844db1d1597d7affae4c002254e65c499f1a',
+    '92e4c4f2f4a272c6cf8dd46ae8d35bb76a51faffce3e78d23ee169f52833a7a0'
+  ],
+  workflow_ai: ['583f072b0ae75b3ee415ff4e2a2392f0c9aedc19a0f157dea9c2e47f3a90361e']
+};
+
+export function upgradeShippedStandards(db: DatabaseSync, shippedHashes: Record<string, readonly string[]> = SHIPPED_STANDARD_HASHES): void {
+  const ts = nowIso();
+  for (const item of DEFAULT_WORKBENCH_STANDARDS) {
+    const row = db.prepare('SELECT markdown FROM workbench_standards WHERE dimension = ?').get(item.dimension) as { markdown: string } | undefined;
+    if (!row || row.markdown === item.markdown) continue;
+    if (!(shippedHashes[item.dimension] ?? []).includes(sha256(row.markdown))) continue;
+    // Conditional on the text read above, so a concurrent edit is never overwritten.
+    db.prepare(`UPDATE workbench_standards SET title = ?, summary = ?, markdown = ?, updated_by = 'system', updated_at = ?
+      WHERE dimension = ? AND markdown = ?`).run(item.title, item.summary, item.markdown, ts, item.dimension, row.markdown);
   }
 }
 

@@ -23,6 +23,7 @@ import { reviewRenderHref } from '../lib/review-links';
 import { PageHoverPreviewTrigger } from './PageHoverPreview';
 import { PageSpecEditorDrawer, type SavedPageSpec } from '../components/PageSpecEditorDrawer';
 import {
+  composeSpecMarkdown,
   parseSpecSections,
   stripDuplicateLogicHeading,
   type DiffNoteItem,
@@ -155,38 +156,19 @@ export const MobilePageSpecPanel: React.FC<{
   };
 
   const handleCopySpecMarkdown = () => {
-    const parts: string[] = [`# ${activeEntryCode || page?.code || ''} ${page?.title || ''}`.trim()];
-    if (diffItems.length > 0) {
-      parts.push(['## 本次改版要点', ...diffItems.map(d => `- [${d.tag}] ${d.text}`)].join('\n'));
-    }
-    if (fieldItems.length > 0) {
-      parts.push([
-        '## 字段约束与输入规则',
-        ...fieldItems.map(f => {
-          const req = f.required === 'required' ? '必填' : f.required === 'optional' ? '选填' : '规则';
-          return `- **${f.field}** | ${req} | ${f.rule}`;
-        }),
-      ].join('\n'));
-    }
-    if (copyItems.length > 0) {
-      parts.push(['## 校验提示与文案', ...copyItems.map(c => `- **${c.trigger}**：${c.copyText}`)].join('\n'));
-    }
-    if (edgeItems.length > 0) {
-      parts.push(['## 状态与异常边界', ...edgeItems.map(e => `- **${e.scene}**：${e.behavior}`)].join('\n'));
-    }
-    if (logicMd) {
-      parts.push(`## 业务与交互规则\n${logicMd}`);
-    }
-    if (structuredNotifs.length > 0 || notifItems.length > 0) {
-      parts.push(
-        [
-          '## 关联通知',
-          ...structuredNotifs.map(n => `- [${getNotificationChannelLabel(n.channel)}] ${n.triggerEvent}：${n.bodyTemplate || n.title}`),
-          ...notifItems.map(n => `- [${n.channel}] ${n.trigger}：${n.content}`),
-        ].join('\n')
-      );
-    }
-    handleCopy(parts.join('\n\n'), 'spec-md');
+    const title = `# ${activeEntryCode || page?.code || ''} ${page?.title || ''}`.trim();
+    const body = composeSpecMarkdown({
+      diffItems,
+      fieldItems,
+      copyItems,
+      edgeItems,
+      logicMd,
+      notifItems: [
+        ...structuredNotifs.map(n => ({ channel: getNotificationChannelLabel(n.channel), trigger: n.triggerEvent, content: n.bodyTemplate || n.title })),
+        ...notifItems,
+      ],
+    });
+    handleCopy([title, body].filter(Boolean).join('\n\n'), 'spec-md');
   };
 
   const roleBadge =

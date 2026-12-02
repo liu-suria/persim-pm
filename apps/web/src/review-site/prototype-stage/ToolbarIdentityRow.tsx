@@ -221,11 +221,8 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
           ) : (
             <Copy className="h-3 w-3 text-[#67757e]" />
           )}
-          <span>
-            {isFlowStoryboardActive && activeRequirementFlow?.flowVersionCode
-              ? activeRequirementFlow.flowVersionCode
-              : displayCode}
-          </span>
+          {/* The same value the click copies (the model resolves the flow version code). */}
+          <span>{displayCode}</span>
         </button>
 
         {isFlowStoryboardActive && activeRequirementFlow ? (

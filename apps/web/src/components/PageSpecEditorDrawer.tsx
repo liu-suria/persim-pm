@@ -25,6 +25,9 @@ import {
   stripDuplicateLogicHeading,
   type CopyNoteItem,
   type DiffNoteItem,
+  type EdgeStateItem,
+  type FieldConstraintItem,
+  type ParsedPageSpec,
   type NotifNoteItem,
 } from '../lib/page-spec-sections';
 import { requestJson } from '../lib/api/client';
@@ -93,6 +96,17 @@ export const PageSpecEditorDrawer: React.FC<{
   // Preserve any legacy markdown-only diff/notif lines losslessly
   const [legacyMdDiffs, setLegacyMdDiffs] = useState<DiffNoteItem[]>([]);
   const [legacyMdNotifs, setLegacyMdNotifs] = useState<NotifNoteItem[]>([]);
+  // Sections without a visual editor are carried through unchanged so a visual save keeps them.
+  const [mdFieldItems, setMdFieldItems] = useState<FieldConstraintItem[]>([]);
+  const [mdEdgeItems, setMdEdgeItems] = useState<EdgeStateItem[]>([]);
+  const applyParsedSpec = (parsed: ParsedPageSpec) => {
+    setCopyItems(parsed.copyItems.map(c => ({ trigger: c.trigger, copyText: c.copyText })));
+    setLogicMd(stripDuplicateLogicHeading(parsed.logicMd));
+    setLegacyMdDiffs(parsed.diffItems);
+    setLegacyMdNotifs(parsed.notifItems);
+    setMdFieldItems(parsed.fieldItems);
+    setMdEdgeItems(parsed.edgeItems);
+  };
   const [rawSpecMd, setRawSpecMd] = useState('');
 
   // Section 4: Structured 关联通知 (page_notifications)
@@ -124,11 +138,7 @@ export const PageSpecEditorDrawer: React.FC<{
     const md = String(page.specMd ?? '');
     setBaseSpecMd(md);
     setRawSpecMd(md);
-    const parsed = parseSpecSections(md);
-    setCopyItems(parsed.copyItems.map(c => ({ trigger: c.trigger, copyText: c.copyText })));
-    setLogicMd(stripDuplicateLogicHeading(parsed.logicMd));
-    setLegacyMdDiffs(parsed.diffItems);
-    setLegacyMdNotifs(parsed.notifItems);
+    applyParsedSpec(parseSpecSections(md));
 
     let cancelled = false;
     setLoadingNotifs(true);
@@ -150,8 +160,8 @@ export const PageSpecEditorDrawer: React.FC<{
   }, [open, projectId, page?.id]);
 
   const visualMarkdown = useMemo(() => composeSpecMarkdown({
-    copyItems, logicMd, diffItems: legacyMdDiffs, notifItems: legacyMdNotifs,
-  }), [copyItems, logicMd, legacyMdDiffs, legacyMdNotifs]);
+    copyItems, logicMd, diffItems: legacyMdDiffs, notifItems: legacyMdNotifs, fieldItems: mdFieldItems, edgeItems: mdEdgeItems,
+  }), [copyItems, logicMd, legacyMdDiffs, legacyMdNotifs, mdFieldItems, mdEdgeItems]);
   const draft = useMemo(() => ({
     specMd: editorMode === 'raw' ? rawSpecMd.trim() : visualMarkdown,
     changeItems: changeItems.map(it => ({ ...it, tag: (it.tag || '变更').trim(), text: it.text.trim() }))
@@ -167,11 +177,7 @@ export const PageSpecEditorDrawer: React.FC<{
     if (nextMode === 'raw') {
       setRawSpecMd(visualMarkdown);
     } else {
-      const parsed = parseSpecSections(rawSpecMd);
-      setCopyItems(parsed.copyItems.map(c => ({ trigger: c.trigger, copyText: c.copyText })));
-      setLogicMd(stripDuplicateLogicHeading(parsed.logicMd));
-      setLegacyMdDiffs(parsed.diffItems);
-      setLegacyMdNotifs(parsed.notifItems);
+      applyParsedSpec(parseSpecSections(rawSpecMd));
     }
     setEditorMode(nextMode);
   };
@@ -186,11 +192,7 @@ export const PageSpecEditorDrawer: React.FC<{
       });
       if (res.specMd) {
         setRawSpecMd(res.specMd);
-        const parsed = parseSpecSections(res.specMd);
-        setCopyItems(parsed.copyItems.map(c => ({ trigger: c.trigger, copyText: c.copyText })));
-        setLogicMd(stripDuplicateLogicHeading(parsed.logicMd));
-        setLegacyMdDiffs(parsed.diffItems);
-        setLegacyMdNotifs(parsed.notifItems);
+        applyParsedSpec(parseSpecSections(res.specMd));
         toast(`已由 ${res.model || '内置 AI'} 生成页面规格说明`, { tone: 'success' });
       }
     } catch (e) {
@@ -408,7 +410,7 @@ export const PageSpecEditorDrawer: React.FC<{
                 rows={16}
                 value={rawSpecMd}
                 onChange={e => setRawSpecMd(e.target.value)}
-                placeholder={'## 校验与文案\n- **未选上门时间**：请选择预约服务时间\n\n## 交互逻辑与页面说明\n- ...'}
+                placeholder={'## 字段约束与输入规则\n- **联系手机号** | 必填 | 11 位数字\n\n## 业务与交互规则\n- 点击提交订单前校验地址与服务时段\n\n## 校验提示与文案\n- **未选上门时间**：请选择预约服务时间\n\n## 状态与异常边界\n- **超出服务范围**：提示更换地址'}
                 className="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-mono text-slate-800 focus:border-slate-500 focus:outline-none"
               />
             </section>
@@ -478,12 +480,12 @@ export const PageSpecEditorDrawer: React.FC<{
                 )}
               </section>
 
-              {/* Section 3: 交互逻辑与页面说明 */}
+              {/* Section 3: 业务与交互规则 */}
               <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                     <BookOpen className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>交互逻辑与页面说明</span>
+                    <span>业务与交互规则</span>
                   </div>
                   {enableAiPolish && (
                     <button

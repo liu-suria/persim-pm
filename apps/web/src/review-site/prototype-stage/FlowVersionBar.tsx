@@ -11,7 +11,6 @@ export function FlowVersionBar({
   activeFlow: ReviewRequirementFlow;
   allProjectFlows?: ReviewRequirementFlow[];
   flows: ReviewRequirementFlow[];
-  assetMapMode?: boolean;
   onSelectVersion: (target: ReviewRequirementFlow) => void;
 }) {
   const flowVersionChain = useMemo(() => {

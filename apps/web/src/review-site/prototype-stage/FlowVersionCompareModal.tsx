@@ -44,8 +44,9 @@ export function FlowVersionCompareModal({
     pageId: compareNode.pageId,
     code: compareNode.page.code,
     versionNum: compareNode.page.versionNum,
-    requirementCode: activeRequirementCode,
-    requirementTitle: activeRequirementTitle,
+    // A reused page belongs to its own requirement, not necessarily the flow's.
+    requirementCode: compareNode.page.requirementCode || activeRequirementCode,
+    requirementTitle: compareNode.page.requirementTitle || activeRequirementTitle,
     entryFile: compareNode.page.entryFile,
     isCurrent: true,
   };
@@ -58,8 +59,14 @@ export function FlowVersionCompareModal({
     isCurrent: false,
   };
 
-  // Strictly chronological: Left = older (Before), Right = newer (After)
-  const targetIsOlder = targetSide.versionNum <= currentSide.versionNum;
+  // Strictly chronological: Left = older (Before), Right = newer (After). The version chain is
+  // ordered oldest first, so its positions decide even when two pages carry the same number.
+  const chainPosition = (pageId: string) => compareNode.versionChain.findIndex(v => v.pageId === pageId);
+  const currentPos = chainPosition(currentSide.pageId);
+  const targetPos = chainPosition(targetSide.pageId);
+  const targetIsOlder = currentPos >= 0 && targetPos >= 0
+    ? targetPos < currentPos
+    : targetSide.versionNum < currentSide.versionNum;
   const before = targetIsOlder ? targetSide : currentSide;
   const after = targetIsOlder ? currentSide : targetSide;
 

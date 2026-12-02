@@ -190,6 +190,14 @@ export function FlowStoryboardCanvas({
     }
     return resolveFlowGraphLinks(activeFlow, allProjectFlows?.length ? allProjectFlows : flows);
   }, [activeFlow, allProjectFlows, flows]);
+  // "Preview newer screens" belongs to the newest version of a main flow; an older version keeps
+  // showing its own screens so the picture matches the version code in the toolbar.
+  const previewNewerScreens = useMemo(() => {
+    if (!viewLatestPreview || !activeFlow?.projectFlowId) return viewLatestPreview;
+    const pool = allProjectFlows?.length ? allProjectFlows : flows;
+    const newest = Math.max(...pool.filter(f => f.projectFlowId === activeFlow.projectFlowId).map(f => f.flowVersionNum ?? 1));
+    return (activeFlow.flowVersionNum ?? 1) >= newest;
+  }, [viewLatestPreview, activeFlow, allProjectFlows, flows]);
 
   useEffect(() => {
     setLoadedSeqCount(1);
@@ -274,7 +282,7 @@ export function FlowStoryboardCanvas({
     const role = node.nodeRole;
     const meta = CHANGE_ROLE_META[role];
     const dimmed = roleFilter !== 'all' && role !== roleFilter;
-    const isPreviewingNewer = viewLatestPreview && Boolean(node.latestVersion);
+    const isPreviewingNewer = previewNewerScreens && Boolean(node.latestVersion);
     const displayPageId = isPreviewingNewer && node.latestVersion ? node.latestVersion.pageId : node.pageId;
     const displayCode = isPreviewingNewer && node.latestVersion ? node.latestVersion.code : node.page.code;
     const displaySrc = buildRenderUrl(displayPageId, isPreviewingNewer ? undefined : node.page.entryFile);
@@ -494,7 +502,6 @@ export function FlowStoryboardCanvas({
         activeFlow={activeFlow}
         allProjectFlows={allProjectFlows}
         flows={flows}
-        assetMapMode={assetMapMode}
         onSelectVersion={vf => {
           if (onJumpToFlow) {
             onJumpToFlow(vf, vf.nodes[0]?.pageId);

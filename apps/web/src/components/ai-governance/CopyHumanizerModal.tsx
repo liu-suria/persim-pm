@@ -287,7 +287,7 @@ export function CopyHumanizerModal({
                   rows={6}
                   value={draftSpecMd}
                   onChange={e => setDraftSpecMd(e.target.value)}
-                  placeholder="## 校验与文案&#10;- **未填手机号**：「请填写 11 位联系手机号」"
+                  placeholder="## 校验提示与文案&#10;- **未填手机号**：「请填写 11 位联系手机号」"
                   className="w-full rounded-lg border border-stone-200 p-2.5 font-mono text-xs text-stone-800 focus:border-brand focus:outline-none"
                 />
               </div>

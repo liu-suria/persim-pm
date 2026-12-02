@@ -83,35 +83,7 @@ export function listProjectFlows(
     endpoint_name: string;
   }>;
 
-  // Compute deterministic per-project-flow version numbers (1, 2, 3...) across all non-deleted flows in this project
-  const versionMetaByFlowId = new Map<string, { num: number; count: number; code: string }>();
-  const allProjectFlowVersions = db
-    .prepare(
-      `SELECT f.id, f.project_flow_id, COALESCE(pf.code, '') AS pf_code
-       FROM requirement_flows f
-       JOIN requirements r ON r.id = f.requirement_id AND r.project_id = f.project_id AND r.deleted_at IS NULL
-       LEFT JOIN project_flows pf ON pf.id = f.project_flow_id AND pf.project_id = f.project_id
-       WHERE f.project_id = ? AND f.project_flow_id IS NOT NULL
-       ORDER BY f.sort_order ASC, f.created_at ASC, f.id ASC`
-    )
-    .all(projectId) as Array<{ id: string; project_flow_id: string; pf_code: string }>;
-  const byPf = new Map<string, Array<{ id: string; pf_code: string }>>();
-  for (const row of allProjectFlowVersions) {
-    const list = byPf.get(row.project_flow_id) ?? [];
-    list.push({ id: row.id, pf_code: row.pf_code });
-    byPf.set(row.project_flow_id, list);
-  }
-  for (const list of byPf.values()) {
-    const count = list.length;
-    list.forEach((item, idx) => {
-      const num = idx + 1;
-      versionMetaByFlowId.set(item.id, {
-        num,
-        count,
-        code: item.pf_code ? `${item.pf_code}-v${num}` : `v${num}`
-      });
-    });
-  }
+  const versionMetaByFlowId = flowVersionIndex(db, projectId);
 
   const visibleFlows = options?.allowedRequirementIds
     ? flowRows.filter(f => options.allowedRequirementIds!.has(f.requirement_id))
@@ -289,6 +261,11 @@ export function listProjectFlows(
     }
   }
 
+  const visibleCountByProjectFlow = new Map<string, number>();
+  for (const f of visibleFlows) {
+    if (f.project_flow_id) visibleCountByProjectFlow.set(f.project_flow_id, (visibleCountByProjectFlow.get(f.project_flow_id) ?? 0) + 1);
+  }
+
   return visibleFlows.map(f => {
     const vMeta = versionMetaByFlowId.get(f.id);
     return {
@@ -302,7 +279,7 @@ export function listProjectFlows(
       projectFlowTitle: f.project_flow_title || f.title,
       flowVersionNum: vMeta?.num ?? 1,
       flowVersionCode: vMeta?.code ?? (f.project_flow_code ? `${f.project_flow_code}-v1` : ''),
-      flowVersionCount: vMeta?.count ?? 1,
+      flowVersionCount: f.project_flow_id ? visibleCountByProjectFlow.get(f.project_flow_id) ?? 1 : 1,
       endpointId: f.endpoint_id,
       endpointName: f.endpoint_name,
       title: f.title,
@@ -579,4 +556,61 @@ export function findExternalFlowReferences(
     requirementId: string;
     requirementCode: string;
   }>;
+}
+
+export interface FlowVersionMeta {
+  projectFlowId: string;
+  requirementId: string;
+  /** 1-based position in the project flow's version chain. */
+  num: number;
+  /** e.g. F-C-01-v2; `v2` when the project flow has no code. */
+  code: string;
+  /** False when the owning requirement is in the trash; its number is kept so later versions do not shift. */
+  live: boolean;
+}
+
+/**
+ * The one definition of a main-flow version: each requirement that binds a project flow adds the
+ * next version, ordered by requirement code (GM-007 before GM-023), which never changes. Display
+ * order (sort_order) and edit time do not affect numbers, and a requirement moved to the trash
+ * keeps its number so later versions do not shift.
+ */
+export function flowVersionIndex(db: DatabaseSync, projectId: string): Map<string, FlowVersionMeta> {
+  const rows = db
+    .prepare(
+      `SELECT f.id, f.project_flow_id, f.requirement_id, f.created_at, r.code AS req_code, r.deleted_at AS req_deleted,
+              COALESCE(pf.code, '') AS pf_code
+       FROM requirement_flows f
+       JOIN requirements r ON r.id = f.requirement_id AND r.project_id = f.project_id
+       LEFT JOIN project_flows pf ON pf.id = f.project_flow_id AND pf.project_id = f.project_id
+       WHERE f.project_id = ? AND f.project_flow_id IS NOT NULL`
+    )
+    .all(projectId) as Array<{ id: string; project_flow_id: string; requirement_id: string; created_at: string; req_code: string; req_deleted: string | null; pf_code: string }>;
+  rows.sort((a, b) =>
+    a.req_code.localeCompare(b.req_code, 'en', { numeric: true }) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)
+  );
+  const next = new Map<string, number>();
+  const index = new Map<string, FlowVersionMeta>();
+  for (const row of rows) {
+    const num = (next.get(row.project_flow_id) ?? 0) + 1;
+    next.set(row.project_flow_id, num);
+    index.set(row.id, {
+      projectFlowId: row.project_flow_id,
+      requirementId: row.requirement_id,
+      num,
+      code: row.pf_code ? `${row.pf_code}-v${num}` : `v${num}`,
+      live: !row.req_deleted
+    });
+  }
+  return index;
+}
+
+/** The newest live version of a project flow, optionally ignoring one requirement's own version. */
+export function latestFlowVersionId(db: DatabaseSync, projectId: string, projectFlowId: string, exceptRequirementId?: string): string | null {
+  let latest: { id: string; num: number } | null = null;
+  for (const [id, meta] of flowVersionIndex(db, projectId)) {
+    if (meta.projectFlowId !== projectFlowId || !meta.live || meta.requirementId === exceptRequirementId) continue;
+    if (!latest || meta.num > latest.num) latest = { id, num: meta.num };
+  }
+  return latest?.id ?? null;
 }

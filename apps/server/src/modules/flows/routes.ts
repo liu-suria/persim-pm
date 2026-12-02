@@ -19,7 +19,8 @@ import {
   type FlowNodeInput,
   listProjectFlowBlueprints,
   listProjectFlows,
-  replaceFlowNodes
+  replaceFlowNodes,
+  latestFlowVersionId
 } from './service.js';
 
 function resolveRequirement(db: FastifyInstance['db'], projectId: string, reqId: string) {
@@ -255,14 +256,8 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
       const inheritLatest = request.body?.inheritLatest !== false;
       let inheritedNodes: FlowNodeInput[] = [];
       if (inheritLatest) {
-        const latestBound = app.db
-          .prepare(
-            `SELECT rf.id FROM requirement_flows rf
-             JOIN requirements r ON r.id = rf.requirement_id AND r.project_id=rf.project_id AND r.deleted_at IS NULL
-             WHERE rf.project_id = ? AND rf.project_flow_id = ? AND rf.requirement_id != ?
-             ORDER BY rf.updated_at DESC, rf.created_at DESC, rf.id DESC LIMIT 1`
-          )
-          .get(project.id, pf.id, req.id) as { id: string } | undefined;
+        const latestBoundId = latestFlowVersionId(app.db, project.id, pf.id, req.id);
+        const latestBound = latestBoundId ? { id: latestBoundId } : undefined;
         if (latestBound) {
           const [source] = listProjectFlows(app.db, project.id).filter(f => f.id === latestBound.id);
           if (source) {

@@ -365,7 +365,7 @@ export function EditPageModal({
               value={specMd}
               onChange={e => setSpecMd(e.target.value)}
               placeholder={
-                '## 校验与文案\n- **未选上门时间**：请选择预约服务时间\n\n## 交互逻辑与页面说明\n- 点击提交订单前校验地址与服务时段'
+                '## 字段约束与输入规则\n- **联系手机号** | 必填 | 11 位数字\n\n## 业务与交互规则\n- 点击提交订单前校验地址与服务时段\n\n## 校验提示与文案\n- **未选上门时间**：请选择预约服务时间\n\n## 状态与异常边界\n- **超出服务范围**：提示更换地址'
               }
               className="w-full rounded-xl border border-stone-200 px-3 py-2 text-xs font-mono text-stone-800 focus:border-brand focus:outline-none"
             />

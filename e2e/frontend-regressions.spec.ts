@@ -644,7 +644,7 @@ test('V2191 AI copy polish keeps edits made in the dialog while it ran', async (
   await page.goto(project + 'requirements&req=' + item.requirementId + '&page=' + item.id);
   await page.getByRole('button', { name: '更多工具' }).first().click();
   await page.getByRole('button', { name: /润色当前页文案/ }).click();
-  const spec = page.locator('textarea[placeholder^="## 校验与文案"]');
+  const spec = page.locator('textarea[placeholder^="## 字段约束与输入规则"]');
   await expect(spec).toBeVisible();
   await page.getByRole('button', { name: '内置 AI 一键润色' }).click();
   await expect.poll(() => Boolean(release)).toBe(true);
@@ -684,7 +684,7 @@ test('V2191 AI copy polish: a typed wording wins, and a re-run replaces the AI\'
   await page.goto(project + 'requirements&req=' + item.requirementId + '&page=' + item.id);
   await page.getByRole('button', { name: '更多工具' }).first().click();
   await page.getByRole('button', { name: /润色当前页文案/ }).click();
-  const spec = page.locator('textarea[placeholder^="## 校验与文案"]');
+  const spec = page.locator('textarea[placeholder^="## 字段约束与输入规则"]');
   await expect(spec).toBeVisible();
   const fromInputs = page.locator('input[placeholder^="原啰嗦文案"]');
   await fromInputs.first().fill('提交申请');
@@ -743,7 +743,7 @@ test('V2191 a copy-polish re-run with no suggestions clears the previous run\'s 
   await page.goto(project + 'requirements&req=' + item.requirementId + '&page=' + item.id);
   await page.getByRole('button', { name: '更多工具' }).first().click();
   await page.getByRole('button', { name: /润色当前页文案/ }).click();
-  const spec = page.locator('textarea[placeholder^="## 校验与文案"]');
+  const spec = page.locator('textarea[placeholder^="## 字段约束与输入规则"]');
   const ai = page.getByRole('button', { name: '内置 AI 一键润色' });
   await ai.click();
   await expect(spec).toHaveValue('SPEC-1');

@@ -28,7 +28,7 @@ test('同一份页面规格可以从评审预览、原型卡片和画板节点�
   const editButton = page.getByRole('button', { name: '编辑规格', exact: true });
   const markdown = '## 交互逻辑与页面说明\n签收后更新状态';
   const change = '签收后显示回执';
-  const raw = page.getByPlaceholder(/^## 校验与文案/);
+  const raw = page.getByPlaceholder(/^## 字段约束与输入规则/);
   const changeInput = page.getByPlaceholder(/^例如：提交按钮改为吸底/);
   const save = page.getByRole('button', { name: '保存全部规格' });
 
