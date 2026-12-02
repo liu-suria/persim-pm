@@ -1801,6 +1801,44 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
     apply(db) {
       ensureFlowVersionNumbers(db);
     }
+  },
+  {
+    version: '202612_v1_2_14_flow_canvas_2',
+    apply(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS requirement_flow_edges (
+          id TEXT PRIMARY KEY,
+          flow_id TEXT NOT NULL REFERENCES requirement_flows(id) ON DELETE CASCADE,
+          source_node_id TEXT NOT NULL REFERENCES requirement_flow_nodes(id) ON DELETE CASCADE,
+          target_node_id TEXT NOT NULL REFERENCES requirement_flow_nodes(id) ON DELETE CASCADE,
+          edge_type TEXT NOT NULL DEFAULT 'main' CHECK (edge_type IN ('main', 'branch', 'merge', 'loop_back')),
+          condition_label TEXT NOT NULL DEFAULT '',
+          trigger_label TEXT NOT NULL DEFAULT '',
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_req_flow_edges_flow ON requirement_flow_edges(flow_id);
+      `);
+      if (!hasColumn(db, 'requirement_flow_nodes', 'lane_id')) {
+        db.exec('ALTER TABLE requirement_flow_nodes ADD COLUMN lane_id TEXT');
+      }
+      if (!hasColumn(db, 'requirement_flow_nodes', 'lane_label')) {
+        db.exec('ALTER TABLE requirement_flow_nodes ADD COLUMN lane_label TEXT');
+      }
+      if (!hasColumn(db, 'requirement_flow_nodes', 'pos_x')) {
+        db.exec('ALTER TABLE requirement_flow_nodes ADD COLUMN pos_x REAL');
+      }
+      if (!hasColumn(db, 'requirement_flow_nodes', 'pos_y')) {
+        db.exec('ALTER TABLE requirement_flow_nodes ADD COLUMN pos_y REAL');
+      }
+      if (!hasColumn(db, 'requirement_flow_nodes', 'is_terminal')) {
+        db.exec('ALTER TABLE requirement_flow_nodes ADD COLUMN is_terminal INTEGER NOT NULL DEFAULT 0');
+      }
+      if (!hasColumn(db, 'requirement_flows', 'layout_direction')) {
+        db.exec("ALTER TABLE requirement_flows ADD COLUMN layout_direction TEXT NOT NULL DEFAULT 'horizontal'");
+      }
+    }
   }
 ];
 

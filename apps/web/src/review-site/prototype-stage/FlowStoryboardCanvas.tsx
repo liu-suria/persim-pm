@@ -2,19 +2,30 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUpRight,
-  Columns2,
   Crosshair,
   GitBranch,
   History,
+  LayoutGrid,
+  Maximize2,
   MessageSquare,
-  SlidersHorizontal,
-  X,
+  Minus,
+  Plus,
+  RotateCcw,
+  Rows3,
+  StickyNote,
 } from 'lucide-react';
-import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
 import { LazyStoryboardFrame } from './LazyStoryboardFrame';
 import { FlowVersionBar } from './FlowVersionBar';
 import { FlowVersionCompareModal } from './FlowVersionCompareModal';
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { FlowCanvas2D } from './FlowCanvas2D';
+import { resolveFlowEdges } from './flow-dag-layout';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import type {
+  FlowEdgeType,
+  FlowLayoutDirection,
+  RequirementFlowEdge,
+} from '@persim/shared';
+import { requestJson } from '../../lib/api/client';
 import type {
   PendingPin,
   ReviewAnnotation,
@@ -23,7 +34,7 @@ import type {
   ReviewRequirementFlow,
 } from '../types';
 import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
-import { partitionPageBranches, resolveFlowGraphLinks, isNewestFlowVersion } from './flow-links';
+import { flattenFlowNodes, partitionPageBranches, resolveFlowGraphLinks, isNewestFlowVersion } from './flow-links';
 import {
   STORYBOARD_ZOOM_PRESETS,
   StepInlineActionBadges,
@@ -32,6 +43,8 @@ import {
 } from './FlowPortalCards';
 
 export interface FlowStoryboardCanvasProps {
+  projectId?: string;
+  canEditCanvas?: boolean;
   flows: ReviewRequirementFlow[];
   /** All flows across the project (including other endpoints) for cross-flow & cross-endpoint links */
   allProjectFlows?: ReviewRequirementFlow[];
@@ -64,6 +77,8 @@ function flowContainsPage(flow: ReviewRequirementFlow, pageId?: string): boolean
 }
 
 export function FlowStoryboardCanvas({
+  projectId,
+  canEditCanvas = false,
   flows,
   allProjectFlows,
   activePageId,
@@ -89,6 +104,18 @@ export function FlowStoryboardCanvas({
   }, [flows, activePageId, preferredFlowId]);
 
   const [selectedFlowId, setSelectedFlowId] = useState<string>(defaultFlowId);
+  const [boardViewMode, setBoardViewMode] = useState<'canvas2d' | 'classic'>('canvas2d');
+  const [annotationMode, setAnnotationMode] = useState<'minimal' | 'side'>('minimal');
+  const [canvasZoomPct, setCanvasZoomPct] = useState<number>(100);
+  const [fitViewCounter, setFitViewCounter] = useState<number>(0);
+  const [layoutDirection, setLayoutDirection] = useState<FlowLayoutDirection>('horizontal');
+  const [localEdges, setLocalEdges] = useState<RequirementFlowEdge[]>([]);
+  const [nodeOverrides, setNodeOverrides] = useState<
+    Record<string, { posX?: number | null; posY?: number | null; isTerminal?: boolean; laneId?: string | null; laneLabel?: string | null }>
+  >({});
+  const [canvasSaving, setCanvasSaving] = useState(false);
+  const [canvasError, setCanvasError] = useState('');
+
   const zoom: StoryboardZoom = zoomProp ?? 'lg';
   const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
@@ -125,13 +152,13 @@ export function FlowStoryboardCanvas({
     };
   }, [isPanning]);
 
-  const pulseNodeHighlight = (nodeId: string) => {
+  const pulseNodeHighlight = useCallback((nodeId: string) => {
     setHighlightedNodeId(nodeId);
     if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
     highlightTimerRef.current = window.setTimeout(() => {
       setHighlightedNodeId(prev => (prev === nodeId ? null : prev));
     }, 1800);
-  };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -140,7 +167,7 @@ export function FlowStoryboardCanvas({
   }, []);
 
   useEffect(() => {
-    if (!registerScrollToStep) return;
+    if (!registerScrollToStep || boardViewMode !== 'classic') return;
     registerScrollToStep((nodeId: string) => {
       const el = stepRefs.current[nodeId];
       if (!el) return;
@@ -148,7 +175,7 @@ export function FlowStoryboardCanvas({
       pulseNodeHighlight(nodeId);
     });
     return () => registerScrollToStep(null);
-  }, [registerScrollToStep]);
+  }, [registerScrollToStep, boardViewMode, pulseNodeHighlight]);
 
   const { mainScale, branchScale } = STORYBOARD_ZOOM_PRESETS[zoom];
   const cardW = Math.round(NATIVE_W * mainScale);
@@ -172,14 +199,157 @@ export function FlowStoryboardCanvas({
 
   const allNodes = useMemo(() => {
     if (!activeFlow) return [];
-    const arr: ReviewFlowNode[] = [];
-    for (const m of activeFlow.nodes) {
-      arr.push(m);
-      const pageBranches = partitionPageBranches(m);
-      if (pageBranches.length > 0) arr.push(...pageBranches);
-    }
-    return arr;
+    return flattenFlowNodes(activeFlow.nodes).filter(n => !n.parentNodeId || !n.targetFlowId);
   }, [activeFlow]);
+
+  // Sync Flow Canvas 2.0 state when switching active flow or when server updates arrive
+  useEffect(() => {
+    if (!activeFlow) return;
+    setLayoutDirection(activeFlow.layoutDirection === 'vertical' ? 'vertical' : 'horizontal');
+    setLocalEdges(resolveFlowEdges(activeFlow, allNodes));
+    setNodeOverrides({});
+    setCanvasError('');
+  }, [activeFlow?.id, activeFlow?.updatedAt]);
+
+  const persistCanvas = useCallback(
+    async (payload: {
+      layoutDirection?: FlowLayoutDirection;
+      nodes?: Array<{
+        id: string;
+        laneId?: string | null;
+        laneLabel?: string | null;
+        posX?: number | null;
+        posY?: number | null;
+        isTerminal?: boolean;
+      }>;
+      edges?: Array<{
+        sourceNodeId: string;
+        targetNodeId: string;
+        edgeType: FlowEdgeType;
+        conditionLabel?: string;
+        triggerLabel?: string;
+      }>;
+      resetPositions?: boolean;
+    }) => {
+      if (!projectId || !canEditCanvas || !activeFlow) return;
+      setCanvasSaving(true);
+      setCanvasError('');
+      try {
+        const res = await requestJson<{ flow: ReviewRequirementFlow }>(
+          `/api/projects/${encodeURIComponent(projectId)}/requirement-flows/${encodeURIComponent(activeFlow.id)}/canvas`,
+          {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+          }
+        );
+        if (res.flow?.edges) {
+          setLocalEdges(res.flow.edges);
+        }
+        if (res.flow?.layoutDirection) {
+          setLayoutDirection(res.flow.layoutDirection);
+        }
+      } catch (err) {
+        setCanvasError(err instanceof Error ? err.message : '画布保存失败');
+      } finally {
+        setCanvasSaving(false);
+      }
+    },
+    [projectId, canEditCanvas, activeFlow]
+  );
+
+  const handleToggleDirection = (next: FlowLayoutDirection) => {
+    setLayoutDirection(next);
+    void persistCanvas({ layoutDirection: next });
+  };
+
+  const handleResetLayout = () => {
+    const cleared: Record<string, { posX: null; posY: null }> = {};
+    for (const n of allNodes) {
+      cleared[n.id] = { posX: null, posY: null };
+    }
+    setNodeOverrides(prev => {
+      const next = { ...prev };
+      for (const n of allNodes) {
+        next[n.id] = { ...(next[n.id] ?? {}), posX: null, posY: null };
+      }
+      return next;
+    });
+    setCanvasZoomPct(100);
+    void persistCanvas({ resetPositions: true });
+  };
+
+  const handleCommitNodePosition = useCallback(
+    (nodeId: string, posX: number, posY: number) => {
+      setNodeOverrides(prev => ({
+        ...prev,
+        [nodeId]: { ...(prev[nodeId] ?? {}), posX, posY },
+      }));
+      void persistCanvas({ nodes: [{ id: nodeId, posX, posY }] });
+    },
+    [persistCanvas]
+  );
+
+  const handleToggleTerminal = useCallback(
+    (nodeId: string, nextTerminal: boolean) => {
+      setNodeOverrides(prev => ({
+        ...prev,
+        [nodeId]: { ...(prev[nodeId] ?? {}), isTerminal: nextTerminal },
+      }));
+      void persistCanvas({ nodes: [{ id: nodeId, isTerminal: nextTerminal }] });
+    },
+    [persistCanvas]
+  );
+
+  const handleAddEdge = useCallback(
+    (edgeInput: {
+      sourceNodeId: string;
+      targetNodeId: string;
+      edgeType: FlowEdgeType;
+      conditionLabel: string;
+      triggerLabel: string;
+    }) => {
+      if (!activeFlow) return;
+      const tempEdge: RequirementFlowEdge = {
+        id: `local:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
+        flowId: activeFlow.id,
+        sourceNodeId: edgeInput.sourceNodeId,
+        targetNodeId: edgeInput.targetNodeId,
+        edgeType: edgeInput.edgeType,
+        conditionLabel: edgeInput.conditionLabel,
+        triggerLabel: edgeInput.triggerLabel,
+        sortOrder: localEdges.length,
+      };
+      const nextEdges = [...localEdges, tempEdge];
+      setLocalEdges(nextEdges);
+      void persistCanvas({
+        edges: nextEdges.map(e => ({
+          sourceNodeId: e.sourceNodeId,
+          targetNodeId: e.targetNodeId,
+          edgeType: e.edgeType,
+          conditionLabel: e.conditionLabel,
+          triggerLabel: e.triggerLabel,
+        })),
+      });
+    },
+    [activeFlow, localEdges, persistCanvas]
+  );
+
+  const handleDeleteEdge = useCallback(
+    (edgeId: string) => {
+      const nextEdges = localEdges.filter(e => e.id !== edgeId);
+      setLocalEdges(nextEdges);
+      void persistCanvas({
+        edges: nextEdges.map(e => ({
+          sourceNodeId: e.sourceNodeId,
+          targetNodeId: e.targetNodeId,
+          edgeType: e.edgeType,
+          conditionLabel: e.conditionLabel,
+          triggerLabel: e.triggerLabel,
+        })),
+      });
+    },
+    [localEdges, persistCanvas]
+  );
 
   const { jumpsByNodeId, trailingNextFlows } = useMemo(() => {
     if (!activeFlow) {
@@ -508,6 +678,167 @@ export function FlowStoryboardCanvas({
         }}
       />
 
+      {/* Flow Canvas 2.0 Compact Toolbar */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-4 py-1.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* View Switch: 2D Canvas vs Classic Horizontal */}
+          <div
+            className="inline-flex items-center rounded-lg bg-slate-100 p-0.5"
+            role="group"
+            aria-label="流程视图模式"
+          >
+            <button
+              type="button"
+              onClick={() => setBoardViewMode('canvas2d')}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
+                boardViewMode === 'canvas2d'
+                  ? 'bg-slate-800 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <LayoutGrid className="h-3 w-3" />
+              <span>二维画布</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBoardViewMode('classic')}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
+                boardViewMode === 'classic'
+                  ? 'bg-slate-800 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Rows3 className="h-3 w-3" />
+              <span>经典横排</span>
+            </button>
+          </div>
+
+          {boardViewMode === 'canvas2d' && (
+            <>
+              {/* Layout Direction Toggle */}
+              <div
+                className="inline-flex items-center rounded-lg bg-slate-100 p-0.5"
+                role="group"
+                aria-label="布局方向"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleToggleDirection('horizontal')}
+                  className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 font-semibold transition ${
+                    layoutDirection === 'horizontal'
+                      ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <span>横向 (→)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleDirection('vertical')}
+                  className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 font-semibold transition ${
+                    layoutDirection === 'vertical'
+                      ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <span>纵向 (↓)</span>
+                </button>
+              </div>
+
+              {/* Annotation Mode Toggle */}
+              <div
+                className="inline-flex items-center rounded-lg bg-slate-100 p-0.5"
+                role="group"
+                aria-label="批注显示模式"
+              >
+                <button
+                  type="button"
+                  onClick={() => setAnnotationMode('minimal')}
+                  className={`rounded-md px-2 py-0.5 font-semibold transition ${
+                    annotationMode === 'minimal'
+                      ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  极简画面
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnnotationMode('side')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
+                    annotationMode === 'side'
+                      ? 'bg-amber-50 text-amber-800 shadow-2xs ring-1 ring-amber-200'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <StickyNote className="h-3 w-3" />
+                  <span>屏旁批注</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Right-Side Zoom & Layout Controls (2D Canvas mode) */}
+        {boardViewMode === 'canvas2d' && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {canvasSaving && (
+              <span className="text-[10.5px] font-medium text-slate-400">保存中…</span>
+            )}
+            {canvasError && (
+              <span className="text-[10.5px] font-medium text-rose-600" role="alert">
+                {canvasError}
+              </span>
+            )}
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white">
+              <button
+                type="button"
+                onClick={() => setCanvasZoomPct(prev => Math.max(50, prev - 10))}
+                disabled={canvasZoomPct <= 50}
+                title="缩小画布"
+                className="px-1.5 py-0.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35"
+              >
+                <Minus className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCanvasZoomPct(100)}
+                title="重置为 100%"
+                className="min-w-[40px] border-x border-slate-200 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {canvasZoomPct}%
+              </button>
+              <button
+                type="button"
+                onClick={() => setCanvasZoomPct(prev => Math.min(140, prev + 10))}
+                disabled={canvasZoomPct >= 140}
+                title="放大画布"
+                className="px-1.5 py-0.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35"
+              >
+                <Plus className="h-3 w-3" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFitViewCounter(c => c + 1)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <Maximize2 className="h-3 w-3" />
+              <span>适应画布</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleResetLayout}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              title="清除手动拖拽坐标，恢复自动 2D DAG 排版"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>一键重排</span>
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Pin Mode Guidance Banner */}
       {pinMode && (
         <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-[11.5px] font-semibold text-amber-900">
@@ -516,27 +847,54 @@ export function FlowStoryboardCanvas({
         </div>
       )}
 
-      {/* Horizontal Column-Anchored Storyboard (click-drag anywhere to pan; native wheel scroll) */}
-      <div
-        ref={canvasScrollRef}
-        onMouseDown={e => {
-          if (e.button !== 0 || pinMode) return;
-          const target = e.target as HTMLElement | null;
-          if (target?.closest('button, a, input, select, textarea, iframe, [role="button"]')) return;
-          const el = canvasScrollRef.current;
-          if (!el) return;
-          panStateRef.current = {
-            startX: e.clientX,
-            startY: e.clientY,
-            scrollLeft: el.scrollLeft,
-            scrollTop: el.scrollTop,
-          };
-          setIsPanning(true);
-        }}
-        className={`min-h-0 flex-1 overflow-auto px-5 py-4 ${
-          isPanning ? 'cursor-grabbing select-none' : 'cursor-grab'
-        }`}
-      >
+      {/* 2D DAG Interactive Canvas (default) OR Classic Horizontal Storyboard */}
+      {boardViewMode === 'canvas2d' ? (
+        <FlowCanvas2D
+          flow={activeFlow}
+          edges={localEdges}
+          nodeOverrides={nodeOverrides}
+          direction={layoutDirection}
+          annotationMode={annotationMode}
+          zoomPct={canvasZoomPct}
+          onZoomPctChange={setCanvasZoomPct}
+          fitViewCounter={fitViewCounter}
+          cardW={cardW}
+          cardH={cardH}
+          frameScale={mainScale}
+          canEditCanvas={canEditCanvas && Boolean(projectId)}
+          pinMode={pinMode}
+          highlightedNodeId={highlightedNodeId}
+          loadedSeqCount={loadedSeqCount}
+          onNodeReady={idx => setLoadedSeqCount(prev => Math.max(prev, idx === 0 ? 4 : idx + 2))}
+          registerScrollToStep={registerScrollToStep}
+          onPulseNodeHighlight={pulseNodeHighlight}
+          onCommitNodePosition={handleCommitNodePosition}
+          onToggleTerminal={handleToggleTerminal}
+          onAddEdge={handleAddEdge}
+          onDeleteEdge={handleDeleteEdge}
+          renderPhoneFrame={renderPhoneFrame}
+        />
+      ) : (
+        <div
+          ref={canvasScrollRef}
+          onMouseDown={e => {
+            if (e.button !== 0 || pinMode) return;
+            const target = e.target as HTMLElement | null;
+            if (target?.closest('button, a, input, select, textarea, iframe, [role="button"]')) return;
+            const el = canvasScrollRef.current;
+            if (!el) return;
+            panStateRef.current = {
+              startX: e.clientX,
+              startY: e.clientY,
+              scrollLeft: el.scrollLeft,
+              scrollTop: el.scrollTop,
+            };
+            setIsPanning(true);
+          }}
+          className={`min-h-0 flex-1 overflow-auto px-5 py-4 ${
+            isPanning ? 'cursor-grabbing select-none' : 'cursor-grab'
+          }`}
+        >
         <div className="inline-flex items-start gap-0 pb-8">
           {activeFlow.nodes.map((node, idx) => {
             const branches = partitionPageBranches(node);
@@ -674,6 +1032,7 @@ export function FlowStoryboardCanvas({
           />
         </div>
       </div>
+      )}
 
       {/* Multi-Version Compare Modal (Chronological Left=Before -> Right=After) */}
       {compareNode && compareTarget && (

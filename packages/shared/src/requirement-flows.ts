@@ -1,4 +1,17 @@
 export type FlowNodeRole = 'new' | 'modified' | 'reused';
+export type FlowEdgeType = 'main' | 'branch' | 'merge' | 'loop_back';
+export type FlowLayoutDirection = 'horizontal' | 'vertical';
+
+export interface RequirementFlowEdge {
+  id: string;
+  flowId: string;
+  sourceNodeId: string;
+  targetNodeId: string;
+  edgeType: FlowEdgeType;
+  conditionLabel: string;
+  triggerLabel: string;
+  sortOrder: number;
+}
 
 export interface FlowVersionRef {
   pageId: string;
@@ -20,6 +33,11 @@ export interface FlowNodeView {
   triggerLabel: string;
   targetFlowId?: string | null;
   sortOrder: number;
+  laneId?: string | null;
+  laneLabel?: string | null;
+  posX?: number | null;
+  posY?: number | null;
+  isTerminal?: boolean;
   page: {
     id: string;
     code: string;
@@ -32,12 +50,16 @@ export interface FlowNodeView {
     endpointId: string | null;
     canonicalKey: string;
     entryFile: string;
+    changeNote?: string;
+    specBullets?: string[];
   };
   versionChain: FlowVersionRef[];
   latestVersion: FlowVersionRef | null;
   previousVersion: FlowVersionRef | null;
   branches: FlowNodeView[];
 }
+
+export type RequirementFlowNode = FlowNodeView;
 
 export interface ProjectFlowBindingSummary {
   requirementFlowId: string;
@@ -83,5 +105,9 @@ export interface RequirementFlowView {
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+  layoutDirection?: FlowLayoutDirection;
+  edges?: RequirementFlowEdge[];
   nodes: FlowNodeView[];
 }
+
+export type RequirementFlow = RequirementFlowView;

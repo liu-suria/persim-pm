@@ -16,11 +16,13 @@ import {
   blueprintCode,
   boardSortOrder,
   nextBoardRevision,
+  type FlowCanvasUpdateInput,
   type FlowNodeInput,
   listProjectFlowBlueprints,
   listProjectFlows,
   replaceFlowNodes,
-  latestFlowVersionId
+  latestFlowVersionId,
+  updateFlowCanvas
 } from './service.js';
 
 function resolveRequirement(db: FastifyInstance['db'], projectId: string, reqId: string) {
@@ -606,6 +608,35 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
       request.params.flowId,request.params.nodeId,request.body ?? {},workbenchActor(request),allowedRequirementIds);
     const flow=listProjectFlows(app.db,project.id,{requirementId:req.id,allowedRequirementIds}).find(f=>f.id===request.params.flowId);
     return reply.code(created ? 201 : 200).send({...result,flow});
+  });
+
+  // Update 2D Flow Canvas 2.0 layout, node positions/lanes/terminal flags, and DAG edges
+  app.put<{
+    Params: { id: string; flowId: string };
+    Body: FlowCanvasUpdateInput;
+  }>('/api/projects/:id/requirement-flows/:flowId/canvas', boardWriteOptions, async (request, reply) => {
+    const project = resolveActiveProject(app.db, request.params.id);
+    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    const body = request.body ?? {};
+    runTransaction(app.db, () => {
+      updateFlowCanvas(app.db, project.id, request.params.flowId, body);
+      logAudit(app.db, {
+        projectId: project.id,
+        actor: workbenchActor(request),
+        action: 'requirement_flow.canvas_updated',
+        entityType: 'requirement_flow',
+        entityId: request.params.flowId,
+        payload: {
+          layoutDirection: body.layoutDirection,
+          nodeCount: body.nodes?.length ?? 0,
+          edgeCount: body.edges?.length,
+          resetPositions: Boolean(body.resetPositions)
+        }
+      });
+    });
+    const updated = listProjectFlows(app.db, project.id).find(f => f.id === request.params.flowId);
+    if (!updated) return reply.code(404).send({ error: 'Flow not found' });
+    return { flow: updated };
   });
 
   // Dry-run or execute orphan blob GC for a project
