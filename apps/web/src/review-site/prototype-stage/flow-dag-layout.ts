@@ -785,13 +785,22 @@ export function computeOrthogonalEdgeGeometry(
     };
   }
 
-  // 3. Merge edge converging from side branch into lower target node (shared horizontal T-bus = zero crossing!)
+  // 3. Merge edge converging from side branch into lower target node (shared horizontal T-bus in inter-row gutter = zero overlap!)
   if (edge.edgeType === 'merge') {
     const sx = srcMidX;
     const sy = src.y + src.height;
     const tx = dstMidX;
     const ty = dst.y - 2;
-    const busY = Math.max(sy + 20, ty - 28);
+    // Stay in the open inter-row gutter just below `src` so a tall sibling on `dst`'s row never covers the horizontal bus!
+    let busY = Math.max(sy + 20, Math.min(ty - 28, sy + 34));
+    const hMinX = Math.min(sx, tx) + 6;
+    const hMaxX = Math.max(sx, tx) - 6;
+    for (const n of allNodes) {
+      if (exclude.has(n.node.id)) continue;
+      if (n.x < hMaxX && n.x + n.width > hMinX && busY >= n.y - 12 && busY <= n.y + n.height + 12) {
+        busY = Math.max(sy + 18, Math.min(busY, n.y - 22));
+      }
+    }
 
     const blocker = findBlockingObstacle(sx, sy, busY, allNodes, exclude);
     if (!blocker) {
