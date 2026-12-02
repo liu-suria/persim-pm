@@ -4,7 +4,7 @@ import type { StepDelegation } from '@persim/shared';
 import { formatAttachmentSize } from '../../lib/format';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { confirmMessage } from '../../components/ui/feedback';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -31,9 +31,9 @@ import {
 import { WorkOrderRulePreview } from './WorkOrderRulePreview';
 import { deliveryRuleScene, proposeWorkOrderDelivery, resolveTaskRuleScene, WORK_ORDER_DELIVERY_LABELS } from '@persim/shared';
 import type { EndpointItem, PageItem, RequirementItem } from '@persim/shared';
-import { api, ApiError, type WorkOrderAttachmentItem, type WorkOrderItem } from '../../lib/api';
+import { api, ApiError, type WorkOrderItem } from '../../lib/api';
 import { deriveWorkOrderTitle } from './constants';
-import { readFileAsDataUrl } from '../../lib/files';
+import { useDraftAttachments } from './useDraftAttachments';
 
 export interface CreateWorkOrderModalProps {
   open: boolean;
@@ -92,32 +92,12 @@ function WorkOrderDraft({
   const [existingMode, setExistingMode] = useState<ExistingModifyMode>('refactor');
   const [tidyScopes, setTidyScopes] = useState<string[]>(['brand', 'inventory', 'flow']);
 
-  // Reference attachments (persisted on server)
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [attachments, setAttachments] = useState<WorkOrderAttachmentItem[]>([]);
-  const attachmentList = useRef<WorkOrderAttachmentItem[]>([]);
-  const pendingFiles = useRef(0);
-  const removing = useRef(new Set<string>());
-  const [fileOperations, setFileOperations] = useState(0);
-  const filesBusy = fileOperations > 0;
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; polishRequest.current++; };
   }, []);
 
-  function beginFileOperation() {
-    if (!pendingFiles.current) setError(null);
-    setFileOperations(++pendingFiles.current);
-  }
-  function finishFileOperation() {
-    pendingFiles.current--;
-    if (mounted.current) setFileOperations(pendingFiles.current);
-  }
-  function updateAttachments(next: WorkOrderAttachmentItem[]) {
-    attachmentList.current = next;
-    setAttachments(next);
-  }
 
   // Built-in AI prompt polisher state
   const [polishing, setPolishing] = useState(false);
@@ -192,6 +172,9 @@ function WorkOrderDraft({
   }, [createdOrder, briefAttempt]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Reference attachments (persisted on server)
+  const files = useDraftAttachments({ projectId, submitting, mounted, setError });
+  const { attachments, filesBusy, fileInputRef, handleUploadFiles, handleFileInputChange, handlePasteInTextarea, handleRemoveAttachment } = files;
 
   useEffect(() => {
     if (open) {
@@ -218,7 +201,7 @@ function WorkOrderDraft({
         setLinkedPageIds([]);
       }
       setTidyScopes(['brand', 'inventory', 'flow']);
-      setAttachments([]);
+      files.reset();
       setPolishedModel(null);
       setOriginalGoalBeforePolish(null);
       setPolishError(null);
@@ -256,11 +239,11 @@ function WorkOrderDraft({
     [...tidyScopes].sort().join(',') !== 'brand,flow,inventory');
   useUnsavedChangesGuard('create-work-order', dirty, '新建协作工单');
   const close = async () => {
-    if (submitting.current || pendingFiles.current) return;
+    if (submitting.current || files.isBusy()) return;
     if (dirty && !(await confirmMessage('放弃这张工单的草稿？\n已填写的目标、范围和附件选择会被清除。', {
       confirmLabel: '放弃草稿', cancelLabel: '继续填写', danger: true
     }))) return;
-    if (!mounted.current || submitting.current || pendingFiles.current) return;
+    if (!mounted.current || submitting.current || files.isBusy()) return;
     polishRequest.current++;
     setPolishing(false);
     onClose();
@@ -321,87 +304,10 @@ function WorkOrderDraft({
     setTidyScopes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const handleUploadFiles = async (files: FileList | File[]) => {
-    const arr = Array.from(files);
-    if (!arr.length || submitting.current || !mounted.current) return;
-    beginFileOperation();
-    // v2.14.x: each file stands on its own — a success shows up at once, a failure is named and the rest go on.
-    const failed: string[] = [];
-    try {
-      for (const file of arr) {
-        if (!mounted.current) return;
-        if (file.size > 8 * 1024 * 1024) {
-          failed.push(`「${file.name}」超过 8 MB`);
-          continue;
-        }
-        try {
-          const dataBase64 = await readFileAsDataUrl(file, `读取文件失败：${file.name}`);
-          if (!mounted.current) return;
-          const att = await api.uploadWorkOrderAttachment(projectId, {
-            fileName: file.name,
-            mimeType: file.type || 'application/octet-stream',
-            dataBase64,
-          });
-          if (mounted.current) updateAttachments([...attachmentList.current, att]);
-        } catch (err) {
-          failed.push(`「${file.name}」${err instanceof Error ? `：${err.message}` : '上传失败'}`);
-        }
-      }
-      if (mounted.current && failed.length > 0) {
-        const message = `${failed.length} 个附件没有传上去：${failed.join('；')}。可重新选择这些文件再试。`;
-        setError(previous => [previous, message].filter(Boolean).join('\n'));
-      }
-    } finally { finishFileOperation(); }
-  };
-
-  const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      void handleUploadFiles(e.target.files);
-    }
-    e.target.value = '';
-  };
-
-  const handlePasteInTextarea = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    const pastedFiles: File[] = [];
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      if (item.kind === 'file') {
-        const f = item.getAsFile();
-        if (f) pastedFiles.push(f);
-      }
-    }
-    if (pastedFiles.length > 0) {
-      e.preventDefault();
-      void handleUploadFiles(pastedFiles);
-    }
-  };
-
-  const handleRemoveAttachment = async (attId: string) => {
-    if (submitting.current || removing.current.has(attId) || !mounted.current) return;
-    removing.current.add(attId);
-    beginFileOperation();
-    try {
-      if (!(await confirmMessage('删除附件？此文件将从本次工单中移除，需要时须重新上传。', { confirmLabel: '删除附件', danger: true })) || !mounted.current) return;
-      try {
-        await api.deleteWorkOrderAttachment(projectId, attId);
-      } catch (error) {
-        // A lost response may leave a successfully deleted attachment in the draft.
-        if (!(error instanceof ApiError && error.status === 404)) throw error;
-      }
-      if (mounted.current) updateAttachments(attachmentList.current.filter(a => a.id !== attId));
-    } catch (err) {
-      if (mounted.current) setError(err instanceof Error ? err.message : '删除附件失败，请重试');
-    } finally {
-      removing.current.delete(attId);
-      finishFileOperation();
-    }
-  };
 
   const handlePolishWithBuiltinAi = async () => {
-    if (submitting.current || pendingFiles.current || polishing) return;
-    const attachments = attachmentList.current;
+    if (submitting.current || files.isBusy() || polishing) return;
+    const attachments = files.current();
     const rawGoal = goal.trim();
     if (!rawGoal && !(scene === 'project_tidy' && tidyScopes.length > 0)) {
       setPolishError('请先输入几句想法（或勾选项目整理项），再点击「内置 AI 完善」');
@@ -461,8 +367,8 @@ function WorkOrderDraft({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (submitting.current || pendingFiles.current || polishing) return;
-    const attachments = attachmentList.current;
+    if (submitting.current || files.isBusy() || polishing) return;
+    const attachments = files.current();
     const rawGoal = goal.trim();
     if (!rawGoal && !(scene === 'project_tidy' && tidyScopes.length > 0) && !title.trim() && !(createRequirement && newReqTitle.trim())) {
       setError('请先用一句话描述你的想法或要修改的内容');
@@ -981,7 +887,7 @@ function WorkOrderDraft({
                             </div>
                           </div>
                           <button aria-label="移除附件"
-                            type="button" disabled={removing.current.has(att.id)}
+                            type="button" disabled={files.isRemoving(att.id)}
                             onClick={() => void handleRemoveAttachment(att.id)}
                             className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                             title="移除附件"
