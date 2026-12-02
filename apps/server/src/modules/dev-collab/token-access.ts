@@ -1,8 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { sha256 } from '../../utils/ids.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
-import { loadProjectDictionaries } from '../project-config/dictionaries.js';
-import { mayIssueMemberToken, normalizeMemberRole, normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
+import { mayIssueMemberToken, normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
 
 export function resolveDevToken(db: DatabaseSync, raw: string) {
   const row = db.prepare(`SELECT id, project_id, label, track, token_prefix, review_owner, review_token_kind, review_requirement_id, issued_by_user_id, issued_by_role

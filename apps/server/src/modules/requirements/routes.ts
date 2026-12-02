@@ -18,6 +18,7 @@ import {
 } from './requirement-model.js';
 import { registerOutcomeRoutes } from './outcome-routes.js';
 import { registerPageRoutes } from './page-routes.js';
+import { registerSpecPolishRoutes } from './spec-polish-routes.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { registerRequirementTrashRoutes } from './trash.js';
 
@@ -180,6 +181,7 @@ export async function registerRequirementRoutes(
   });
 
   registerPageRoutes(app, { assetsRootDir, loadPageEntriesForProject });
+  registerSpecPolishRoutes(app, { assetsRootDir });
 
   // v2.7.14: DELETE /api/requirements/:id moves to the trash (see ./trash.ts).
   registerRequirementTrashRoutes(app);

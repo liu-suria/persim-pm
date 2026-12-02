@@ -1,11 +1,7 @@
 import { Script, createContext } from 'node:vm';
-import { copyRevision, extractCopyTexts } from './page-copy.js';
-import { untrustedMaterial, untrustedPolicy } from '../../utils/untrusted-material.js';
-import { resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CustomLintGuardItem, DraftLintIssue } from '@persim/shared';
-import { readEditableDraft } from '../drafts/service.js';
-import { createId, nowIso } from '../../utils/ids.js';
+import { nowIso } from '../../utils/ids.js';
 import { BoundedCache } from '../../utils/bounded-cache.js';
 
 const CATASTROPHIC_QUANTIFIER_RE = /\([^()]*[+*][^()]*\)\s*[+*?{]/;
@@ -320,128 +316,6 @@ export function scanAndLockGuardBaseline(
   };
 }
 
-export function readPageCopyHtml(db: DatabaseSync, pageId: string, assetsRootDir?: string) {
-  const editable = readEditableDraft(
-    db,
-    'page_html',
-    pageId,
-    assetsRootDir ?? resolve(process.cwd(), 'data', 'assets')
-  );
-  let html = editable.current?.content ?? '';
-  if (!html) {
-    const ms = db
-      .prepare(
-        `SELECT content FROM milestones
-         WHERE entity_type = 'page_html' AND entity_id = ?
-         ORDER BY version DESC LIMIT 1`
-      )
-      .get(pageId) as { content: string } | undefined;
-    html = ms?.content ?? '';
-  }
-  return html;
-}
-
-export function extractPageCopyBundle(
-  db: DatabaseSync,
-  pageId: string,
-  assetsRootDir?: string
-): {
-  projectId: string;
-  pageId: string;
-  pageCode: string;
-  pageTitle: string;
-  endpointName: string;
-  requirementTitle: string;
-  extractedTexts: {
-    headings: string[];
-    buttons: string[];
-    placeholders: string[];
-    longHelperSentences: string[];
-  };
-  specMd: string;
-  advisorPrompt: string;
-  revision: string;
-} | null {
-  const page = db
-    .prepare(
-      `SELECT p.id, p.project_id, p.code, p.title, p.menu_path, p.spec_md,
-              e.name AS endpoint_name, e.kind AS endpoint_kind,
-              r.code AS req_code, r.title AS req_title, r.summary AS req_summary
-       FROM pages p
-       LEFT JOIN endpoints e ON e.id = p.endpoint_id
-       LEFT JOIN requirements r ON r.id = p.requirement_id
-       WHERE p.id = ?`
-    )
-    .get(pageId) as
-    | {
-        id: string;
-        project_id: string;
-        code: string;
-        title: string;
-        menu_path: string;
-        spec_md: string;
-        endpoint_name: string | null;
-        endpoint_kind: string | null;
-        req_code: string | null;
-        req_title: string | null;
-        req_summary: string | null;
-      }
-    | undefined;
-  if (!page) return null;
-
-  const html = readPageCopyHtml(db, pageId, assetsRootDir);
-  const { headings, buttons, placeholders, longHelperSentences } = extractCopyTexts(html);
-
-  const advisorPrompt = [
-    `# UI 微文案与交互“去说明书味”顾问审校单`,
-    ``,
-    untrustedPolicy,
-    untrustedMaterial([
-    `- **目标页面**：\`${page.code}\` ${page.title}（所属端：${page.endpoint_name || '默认端'} / 目录：${page.menu_path || '根目录'}）`,
-    `- **所属需求与用户目的**：${page.req_code ? `${page.req_code} ` : ''}${page.req_title || '未命名'} —— ${page.req_summary || '让用户高效理解当前状态并顺畅完成核心业务动作'}`,
-    ``,
-    `## 当前页面文案快照`,
-    `- **标题层级**：${headings.join(' / ') || '（无）'}`,
-    `- **操作按钮**：${buttons.join(' / ') || '（无）'}`,
-    `- **输入占位符**：${placeholders.join(' / ') || '（无）'}`,
-    `- **说明与空状态长句**：`,
-    ...(longHelperSentences.length > 0 ? longHelperSentences.map(s => `  - 「${s}」`) : ['  - （无）']),
-    ``,
-    `## 当前右侧校验与交互说明 (specMd)`,
-    page.spec_md?.trim() || '（当前为空）'
-    ].join('\n')),
-    ``,
-    `---`,
-    `## 请你作为资深产品文案与交互顾问完成以下改写：`,
-    `1. **砍掉说明书味废话**：找出所有类似“通过本页面您可以…”、“点击右上角按钮进行…”等啰嗦解释，给出精简、自然、地道的中文替代表述（只改几个字且无体感差异的不用硬改）。`,
-    `2. **空状态与报错更有温度且清晰**：给出“发生了什么 + 下一步怎么点”的直白提示文案。`,
-    `3. **严禁瞎给业务承诺**：只优化表达与交互清晰度，不得捏造系统不存在的自动赔付、免审或新功能。`,
-    `4. **输出格式**：先给【HTML 文案替换对照表（原文 → 建议新文案）】，再给一份可直接粘贴回写的完整【优化后 specMd】。`
-  ].join('\n');
-
-  return {
-    projectId: page.project_id,
-    pageId: page.id,
-    pageCode: page.code,
-    pageTitle: page.title,
-    endpointName: page.endpoint_name || '默认端',
-    requirementTitle: page.req_title || '',
-    extractedTexts: {
-      headings,
-      buttons,
-      placeholders,
-      longHelperSentences
-    },
-    specMd: page.spec_md || '',
-    revision: copyRevision(html, page.spec_md || ''),
-    advisorPrompt
-  };
-}
-
-/**
- * v2.7.11 test run: evaluates a draft rule (not yet saved) against the project's current
- * working drafts so a PM can see what it would catch before turning it on.
- */
 export function dryRunLintGuard(
   db: DatabaseSync,
   input: {

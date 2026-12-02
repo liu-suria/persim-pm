@@ -1,4 +1,4 @@
-import { extractPageCopyBundle } from '../../ai-governance/lint-guards.js';
+import { extractPageCopyBundle } from '../../drafts/page-copy.js';
 import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 
 export function handleExtractPageCopyBundle(

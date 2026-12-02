@@ -54,6 +54,7 @@ import { registerReviewRoutes } from './review/routes.js';
 import { registerDevCollabRoutes } from './dev-collab/routes.js';
 import { registerDevGatewayRoutes } from './dev-collab/dev-gateway.js';
 import { registerAiGovernanceRoutes } from './ai-governance/routes.js';
+import { registerPageCopyRoutes } from './drafts/page-copy-routes.js';
 import { registerBuiltinAiRoutes } from './builtin-ai/routes.js';
 import { registerMcpRoutes } from './mcp/routes.js';
 import { registerProductMcpServer } from './mcp/server.js';
@@ -132,6 +133,7 @@ export async function registerCoreDomainModules(
   // 5. Review & Collaboration Domain (Work Orders, Annotations, Review Site)
   await registerWorkOrderRoutes(app, { dbPath });
   await registerAiGovernanceRoutes(app, { dbPath });
+  registerPageCopyRoutes(app, { assetsRootDir });
   await registerAnnotationRoutes(app);
   await registerAnnotationClusterRoutes(app, requireAuth);
   await registerReviewRoutes(app, { dbPath, requireAuth });

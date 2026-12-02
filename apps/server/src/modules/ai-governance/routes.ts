@@ -1,37 +1,13 @@
 import { CommandError, ensureWorkOrderPipeline } from '../work-orders/work-order-pipeline.js';
 import { upgradeBuiltinPrompt } from '../prompts/prompt-model.js';
-import { copyRevision, replacePageCopy } from './page-copy.js';
-import { lintPageHtmlDraft } from '../drafts/lint.js';
 import { commandTransaction, submitOrder, assertSiblingCheckAccess } from '../work-orders/work-order-commands.js';
 import { readOrder, readRequestedOrder } from '../work-orders/order-access.js';
 import { workbenchActor } from '../../utils/actor.js';
-import { dirname, join, resolve } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type {
-  AskFirstPolicyConfig,
-  AskFirstPolicyResponse,
-  HumanDeliveryCard,
-  LintGuardDryRunResponse,
-  LintGuardResponse,
-  LintGuardsResponse,
-  ModelPersonaDialect,
-  PageCopyBundleResponse,
-  RiskFlagKey,
-  RoutingPreviewResponse,
-  WorkOrderGovernanceStateResponse
-} from '@persim/shared';
+import type { AskFirstPolicyConfig, AskFirstPolicyResponse, HumanDeliveryCard, LintGuardDryRunResponse, LintGuardResponse, LintGuardsResponse, ModelPersonaDialect, RiskFlagKey, RoutingPreviewResponse, WorkOrderGovernanceStateResponse } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
-import { withPageFileTransaction } from '../drafts/page-files.js';
-import { saveWorkingDraft } from '../drafts/service.js';
-import { syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
-import {
-  dryRunLintGuard,
-  extractPageCopyBundle, readPageCopyHtml,
-  mapCustomLintGuardRow,
-  scanAndLockGuardBaseline,
-  validateSafeLintRegex
-} from './lint-guards.js';
+import { dryRunLintGuard, mapCustomLintGuardRow, scanAndLockGuardBaseline, validateSafeLintRegex } from './lint-guards.js';
 import {
   loadAskFirstPolicy,
   recommendModelPersona,
@@ -87,10 +63,6 @@ export async function registerAiGovernanceRoutes(
   app: FastifyInstance,
   options: { dbPath?: string } = {}
 ): Promise<void> {
-  const assetsRootDir =
-    !options.dbPath || options.dbPath === ':memory:'
-      ? resolve(process.cwd(), 'data', 'assets')
-      : join(dirname(resolve(options.dbPath)), 'assets');
   // Seed built-in Prompt Template for UI Copy Humanizer (idempotent)
   const ts = nowIso();
   const seedPrompt = app.db.prepare(
@@ -481,57 +453,7 @@ export async function registerAiGovernanceRoutes(
 
   // ── 3. Page UI Copy Humanizer Bundle & Apply ─────────────────────────────────
 
-  app.get<{ Params: { pageId: string } }>(
-    '/api/ai-governance/pages/:pageId/copy-bundle',
-    async (request, reply) => {
-      const bundle = extractPageCopyBundle(app.db, request.params.pageId, assetsRootDir);
-      if (!bundle) return reply.code(404).send({ error: 'Page not found' });
-      return bundle satisfies PageCopyBundleResponse;
-    }
-  );
 
-  app.post<{
-    Params: { pageId: string };
-    Body: {
-      expectedRevision?: string;
-      preview?: boolean;
-      specMd?: string;
-      replacements?: Array<{ from: string; to: string }>;
-    };
-  }>('/api/ai-governance/pages/:pageId/apply-copy', async (request, reply) => {
-    const page = app.db
-      .prepare('SELECT p.id, p.project_id, p.spec_md, e.kind FROM pages p LEFT JOIN endpoints e ON e.id=p.endpoint_id WHERE p.id = ? AND p.deleted_at IS NULL')
-      .get(request.params.pageId) as { id: string; project_id: string; spec_md: string; kind: string } | undefined;
-    if (!page) return reply.code(404).send({ error: 'Page not found' });
-
-    const body = request.body ?? {};
-    const html = readPageCopyHtml(app.db, page.id, assetsRootDir);
-    if (body.expectedRevision !== undefined && body.expectedRevision !== copyRevision(html, page.spec_md || '')) {
-      return reply.code(409).send({ error: '页面正文或旁注已更新，请重新读取文案包' });
-    }
-    const pairs = body.replacements ?? [];
-    if (!Array.isArray(pairs) || pairs.some(p => !p || typeof p.from !== 'string' || typeof p.to !== 'string')) {
-      return reply.code(400).send({ error: '文案替换须提供原文与新文案' });
-    }
-    const next = replacePageCopy(html, pairs);
-    if (body.preview === true) {
-      return { revision: copyRevision(html, page.spec_md || ''), changes: next.changes, replacedCount: next.count };
-    }
-    const lint = withPageFileTransaction(app.db, assetsRootDir, stage => {
-      if (typeof body.specMd === 'string' && body.specMd.trim() !== page.spec_md) {
-        app.db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?')
-          .run(body.specMd.trim(), nowIso(), page.id);
-      }
-      if (next.count) {
-        saveWorkingDraft(app.db, { projectId: page.project_id, entityType: 'page_html', entityId: page.id,
-          content: next.html, note: `文案润色（${next.count} 处）`, updatedBy: 'copy-advisor' });
-        stage({ projectId: page.project_id, pageId: page.id, html: next.html });
-        syncAutoPageLinksForPage(app.db, page.project_id, page.id, next.html);
-        return lintPageHtmlDraft(next.html, { db: app.db, projectId: page.project_id, entityId: page.id, endpointKind: page.kind });
-      }
-    });
-    return { ok: true, replacedCount: next.count, lint };
-  });
 
   // ── 5. Work Order Governance State (Persona, Risk Flags, Sibling Checklist, Circuit Breaker, Style Probe, Human Delivery) ──
 

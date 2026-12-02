@@ -125,6 +125,18 @@ test('architecture ratchet: server configuration is read through config/env.ts',
   assert.deepEqual(violations, [], `Read settings with envSetting() from config/env.ts:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: prototype asset roots come from utils/assets-root.ts', () => {
+  // ai-governance once derived its own root, which for in-memory databases pointed into the
+  // repository's data/assets instead of the per-process temp folder.
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (rel === 'apps/server/src/utils/assets-root.ts') continue;
+    if (/['"]data['"],\s*['"]assets['"]|\),\s*['"]assets['"]\)/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Use resolveAssetsRootDir:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: times are displayed through lib/format.ts', () => {
   // About seventy displays used eight different formats. lib/format.ts owns the four rules
   // (timestamp, date, precise time, relative time); numbers may still use toLocaleString.

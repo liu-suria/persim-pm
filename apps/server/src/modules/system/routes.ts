@@ -18,20 +18,18 @@ import { gcUnreferencedProjectBlobs } from '../../utils/project-assets.js';
 import { workbenchVersion } from '../../version.js';
 import type { DbHealthResponse, DbMaintenanceResponse, SystemDiagnosticsResponse, SystemProxyTestResponse, SystemSettingsResponse } from '@persim/shared';
 import { maskProxyUrl, outbound, readSystemProxyConfig, sanitizeProxyUrlForAudit, validateProxyUrl } from '../../utils/outbound.js';
-import { requestHost, requestOrigin } from '../../utils/request-origin.js';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { getJournalMode, listTables, runTransaction } from '../../db/connection.js';
 import { dispatchOutboundWebhookEvent } from './webhooks-and-updates.js';
-import { formatBackupTimestamp, databaseBackupInfo, inspectSqliteHealth, isBackupDue, isOffsiteCopyDue, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
+import { databaseBackupInfo, formatBackupTimestamp, inspectSqliteHealth, isBackupDue, isOffsiteCopyDue, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
 import { registerRecoveryRoutes } from './recovery-routes.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
 
 
 export async function registerSystemRoutes(

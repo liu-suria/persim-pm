@@ -1,20 +1,19 @@
 {
-  "ai-governance": ["drafts", "page-graph", "project-config", "prompts", "work-orders"],
+  "ai-governance": ["project-config", "prompts", "work-orders"],
   "annotations": ["notifications", "project-config", "review", "work-orders"],
-  "builtin-ai": ["ai-governance", "drafts"],
   "dev-collab": ["ai-governance", "notifications", "project-config", "review", "work-orders"],
   "drafts": ["ai-governance", "notifications", "page-graph", "project-config"],
   "flows": ["drafts", "page-graph", "review"],
   "intake": ["review", "work-orders"],
   "isolation": ["dev-collab", "project-config", "review"],
-  "knowledge": ["builtin-ai", "isolation", "prompts", "work-orders"],
-  "materials": ["builtin-ai", "intake", "work-orders"],
+  "knowledge": ["isolation", "prompts", "work-orders"],
+  "materials": ["intake", "work-orders"],
   "notifications": ["project-config", "review"],
   "page-graph": ["review"],
   "project-config": ["notifications"],
   "prompts": ["ai-governance", "annotations", "flows", "intake", "knowledge", "materials", "page-graph", "project-config", "work-orders"],
-  "requirements": ["builtin-ai", "drafts", "page-graph", "project-config", "review", "work-orders"],
+  "requirements": ["drafts", "page-graph", "project-config", "review", "work-orders"],
   "review": ["dev-collab", "drafts", "flows", "isolation", "notifications", "page-graph", "project-config", "requirements", "versions"],
   "versions": ["project-config", "review"],
-  "work-orders": ["ai-governance", "builtin-ai", "drafts", "intake", "knowledge", "materials", "notifications", "project-config", "prompts", "requirements", "review"]
+  "work-orders": ["ai-governance", "drafts", "intake", "knowledge", "materials", "notifications", "project-config", "prompts", "requirements", "review"]
 }

@@ -1,23 +1,13 @@
 import { hashManagedPassword } from '../auth/managed-password.js';
 import { validateMemberPassword } from '../../utils/password-policy.js';
 import { mayIssueMemberToken } from './permissions.js';
-import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import type { ProjectMemberResponse, ProjectMembersListResponse } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
-import { isBuiltinStatusKey } from '@persim/shared';
-import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { EndpointDeviceFrame, EndpointItem, ProjectDictionaries } from '@persim/shared';
-import {
-  DEFAULT_PROJECT_DICTIONARIES,
-  loadProjectDictionaries,
-  saveProjectDictionaries
-} from './dictionaries.js';
+import type { FastifyInstance } from 'fastify';
 import {
   logAudit
 } from '../../utils/crypto.js';
-import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
+import { createId, nowIso } from '../../utils/ids.js';
 import {
   isValidMemberRoleInput,
   validateReviewScope,
@@ -28,28 +18,7 @@ import {
   type MemberScopeType,
   type ProjectMemberRole
 } from './permissions.js';
-import {
-  DEFAULT_STATUS_CONFIGS,
-  isValidProjectStatus,
-  lifecycleForReviewStatus,
-  loadProjectStatusConfigs,
-  saveProjectStatusConfigs,
-  StatusConfigValidationError,
-  type StatusItemConfig
-} from './status-config.js';
-import {
-  DevTokenRow,
-  DevTokenTrack,
-  EndpointKind,
-  ProjectMemberRow,
-  ProjectSpecRow,
-  VALID_TOKEN_TRACKS,
-  mapDevTokenRow,
-  mapMemberRow,
-  mapSpecRow,
-  resolveProject,
-  safeParseJson
-} from './config-shared.js';
+import { ProjectMemberRow, mapMemberRow, resolveProject } from './config-shared.js';
 
 export async function registerMemberRoutes(app: FastifyInstance): Promise<void> {
   // ── 1. Review Site & Project Members ────────────────────────────────────────
