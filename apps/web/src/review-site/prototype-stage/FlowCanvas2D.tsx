@@ -425,7 +425,7 @@ export function FlowCanvas2D({
   };
 
   return (
-    <div className="relative flex min-h-0 flex-1 overflow-hidden bg-[#f8fafc]">
+    <div className="relative m-2 flex min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200/90 bg-[#f8fafc] shadow-xs">
       {/* LEFT AREA: Top-to-Bottom Orthogonal Flowchart Canvas */}
       <div
         ref={viewportRef}
@@ -729,17 +729,27 @@ export function FlowCanvas2D({
                       });
                     };
 
+                    const roleBorderClass = assetMapMode
+                      ? 'border-[2.5px] border-slate-300/90'
+                      : isPreviewingNewer
+                        ? 'border-[3px] border-sky-500'
+                        : role === 'new'
+                          ? 'border-[3px] border-emerald-500'
+                          : role === 'modified'
+                            ? 'border-[3px] border-dashed border-amber-500'
+                            : 'border-[2.5px] border-slate-300';
+
                     return (
                       <div
                         onMouseDown={startDrag}
                         onClick={handleClick}
                         onDoubleClick={handleDoubleClick}
-                        className={`group relative flex flex-col overflow-hidden rounded-[18px] border bg-white transition ${
+                        className={`group relative flex flex-col overflow-hidden rounded-[20px] bg-white transition ${roleBorderClass} ${
                           isSelected
-                            ? 'border-[#0284c7] shadow-[0_10px_28px_rgba(2,132,199,0.22)] ring-2 ring-[#0284c7]/30'
+                            ? 'shadow-[0_12px_30px_rgba(2,132,199,0.24)] ring-4 ring-[#0284c7]/25'
                             : isHighlighted
-                              ? 'border-violet-500 shadow-lg ring-2 ring-violet-400/40'
-                              : 'border-slate-200/95 shadow-[0_6px_20px_rgba(15,23,42,0.08)] hover:border-sky-300 hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)]'
+                              ? 'shadow-lg ring-4 ring-violet-400/35'
+                              : 'shadow-[0_6px_20px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.13)]'
                         }`}
                         style={{ width: item.width, height: item.height }}
                       >
