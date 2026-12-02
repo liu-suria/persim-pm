@@ -60,10 +60,24 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
     ],
   });
   await request('POST', base + '/project-flows', { title: '未绑定蓝图' }, 201);
-  await request('POST', base + '/requirements/b/flows', { title: '独立画板' }, 201);
+  const { flow: standalone } = await request('POST', base + '/requirements/b/flows', { title: '独立画板' }, 201);
+  // A step of the standalone board that jumps into the checkout board.
+  app.db.prepare(`INSERT INTO requirement_flow_nodes(id,flow_id,page_id,node_role,target_flow_id,sort_order,created_at,updated_at)
+    VALUES('jump',?,'pgb','reused',?,0,?,?)`).run(standalone.id, flow.id, at, at);
   // As if earlier versions had been deleted: the copy keeps the stored number.
   app.db.prepare('UPDATE requirement_flows SET version_no = 5 WHERE id = ?').run(flow.id);
   const bundle = await request('GET', base + '/export/portable');
+  // Every flow column travels with a copy unless it is listed here with a reason.
+  const notCopied: Record<string, string[]> = {
+    project_flows: ['project_id', 'review_status'], // review_status is unused on main flows
+    requirement_flows: ['project_id'],
+    requirement_flow_nodes: [],
+  };
+  for (const [table, key] of [['project_flows', 'projectFlows'], ['requirement_flows', 'requirementFlows'], ['requirement_flow_nodes', 'flowNodes']] as const) {
+    const columns = (app.db.prepare('SELECT name FROM pragma_table_info(?)').all(table) as Array<{ name: string }>).map(c => c.name);
+    const exported = Object.keys(bundle[key][0]);
+    assert.deepEqual(columns.filter(c => !exported.includes(c) && !notCopied[table].includes(c)), [], table + ' columns missing from the portable bundle');
+  }
   const importUrl = '/api/projects/import-portable';
   bundle.flowNodes.reverse();
   const copy = await request('POST', importUrl, { bundle }, 201);
@@ -100,6 +114,9 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   );
   assert.equal(inherited.inheritedFromFlowId, board.id);
   assert.equal(board.flowVersionNum, 5);
+  const copiedJump = app.db.prepare(`SELECT n.target_flow_id FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id = n.flow_id
+    WHERE f.project_id = ? AND n.target_flow_id IS NOT NULL`).get(copy.projectId) as { target_flow_id: string } | undefined;
+  assert.equal(copiedJump?.target_flow_id, board.id, 'a jump into another flow points at the copied flow');
   assert.equal(inherited.flow.flowVersionNum, 6, 'a new binding gets the next number after the copied one');
   assert.equal(inherited.flow.nodes[0].nodeRole, 'reused');
   assert.equal(inherited.flow.nodes[0].branches[0].pageId, branch.pageId);
@@ -130,7 +147,7 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   assert.deepEqual(template.flowNodes, []);
   assert.equal(
     template.manifest.excluded.find((r: { label: string }) => r.label === '流程节点（含分支）').count,
-    2,
+    3,
   );
   for (const key of ['projectFlows', 'requirementFlows', 'flowNodes']) delete bundle[key];
   const old = await request('POST', importUrl, { bundle }, 201);

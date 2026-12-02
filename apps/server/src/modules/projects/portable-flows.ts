@@ -21,14 +21,14 @@ export function exportFlows(
     .all(projectId);
   const requirementFlows = db
     .prepare(
-      'SELECT id, requirement_id, project_flow_id, endpoint_id, title, description, sort_order, version_no, created_at, updated_at FROM requirement_flows WHERE project_id=? ORDER BY sort_order, created_at, id',
+      'SELECT id, requirement_id, project_flow_id, endpoint_id, title, description, review_status, sort_order, version_no, created_at, updated_at FROM requirement_flows WHERE project_id=? ORDER BY sort_order, created_at, id',
     )
     .all(projectId)
     .filter((r) => liveReqs.has(String(r.requirement_id)));
   const liveFlows = new Set(requirementFlows.map((r) => r.id));
   const nodes = db
     .prepare(
-      'SELECT n.id, n.flow_id, n.page_id, n.parent_node_id, n.node_role, n.trigger_label, n.sort_order, n.created_at, n.updated_at FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id=n.flow_id WHERE f.project_id=? ORDER BY n.sort_order, n.created_at, n.id',
+      'SELECT n.id, n.flow_id, n.page_id, n.parent_node_id, n.node_role, n.trigger_label, n.target_flow_id, n.sort_order, n.created_at, n.updated_at FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id=n.flow_id WHERE f.project_id=? ORDER BY n.sort_order, n.created_at, n.id',
     )
     .all(projectId)
     .filter((n) => liveFlows.has(n.flow_id) && livePages.has(String(n.page_id)));
@@ -108,7 +108,7 @@ export function importFlows(
     );
   }
   const insertFlow = db.prepare(
-    'INSERT INTO requirement_flows(id,project_id,requirement_id,project_flow_id,endpoint_id,title,description,sort_order,version_no,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+    'INSERT INTO requirement_flows(id,project_id,requirement_id,project_flow_id,endpoint_id,title,description,review_status,sort_order,version_no,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
   );
   const bindings = new Set<string>();
   for (const r of flows) {
@@ -127,6 +127,7 @@ export function importFlows(
       r.endpoint_id == null ? null : mapped(endpoints, r.endpoint_id),
       text(r.title),
       text(r.description),
+      r.review_status == null ? 'ready' : text(r.review_status) || 'ready',
       order(r.sort_order),
       // Copies keep their version numbers; bundles without them are numbered on insert.
       bp ? versionNumber(r.version_no) : null,
@@ -137,7 +138,7 @@ export function importFlows(
   const roots = nodes.filter((r) => r.parent_node_id === null);
   const parents = new Map(roots.map((r) => [r.id, r.flow_id]));
   const insertNode = db.prepare(
-    'INSERT INTO requirement_flow_nodes(id,flow_id,page_id,parent_node_id,node_role,trigger_label,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
+    'INSERT INTO requirement_flow_nodes(id,flow_id,page_id,parent_node_id,node_role,trigger_label,target_flow_id,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
   );
   for (const r of [...roots, ...nodes.filter((r) => r.parent_node_id !== null)]) {
     if (r.parent_node_id !== null && parents.get(r.parent_node_id) !== r.flow_id) invalid();
@@ -150,6 +151,8 @@ export function importFlows(
       r.parent_node_id === null ? null : mapped(steps, r.parent_node_id),
       role,
       text(r.trigger_label),
+      // A jump to a flow left out of the bundle (its requirement is in the trash) becomes a plain step.
+      r.target_flow_id == null ? null : boards.get(text(r.target_flow_id)) ?? null,
       order(r.sort_order),
       text(r.created_at),
       text(r.updated_at),
