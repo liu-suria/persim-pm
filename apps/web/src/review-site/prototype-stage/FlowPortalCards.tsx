@@ -202,7 +202,7 @@ export function StepInlineActionBadges({
           type="button"
           onClick={onScrollToBranches}
           className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200/80 transition hover:bg-indigo-100 cursor-pointer"
-          title={`下方有 ${branches.length} 个分支页（${branches.map(b => b.triggerLabel || b.page.title).join(' / ')}），点击定位`}
+          title={`下方有 ${branches.length} 个分支页（${branches.map(b => b.triggerLabel || b.page?.title || b.nodeLabel || '分支').join(' / ')}），点击定位`}
         >
           <GitBranch className="h-2.5 w-2.5" />
           <span>{branches.length}</span>
@@ -409,7 +409,7 @@ export function TrailingFlowBranchPortals({
                     <div className="truncate text-[13px] font-bold text-slate-900">
                       {jump.targetFlow.title}
                     </div>
-                    {first && (
+                    {first?.page && (
                       <div className="mt-0.5 truncate text-[10px] text-slate-500">
                         首屏：{first.page.code} {first.page.title}
                       </div>

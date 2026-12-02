@@ -38,13 +38,15 @@ function loadFlowTransitionLinks(
         id: f.id,
         requirementId: f.requirementId,
         updatedAt: f.updatedAt ?? '',
-        nodes: (f.nodes ?? []).map((n: { id: string; pageId: string; parentNodeId?: string | null; triggerLabel?: string; targetFlowId?: string | null }) => ({
-          id: n.id,
-          pageId: n.pageId,
-          parentNodeId: n.parentNodeId ?? null,
-          triggerLabel: n.triggerLabel ?? '',
-          targetFlowId: n.targetFlowId ?? null
-        }))
+        nodes: (f.nodes ?? [])
+          .filter((n): n is typeof n & { pageId: string } => typeof n.pageId === 'string' && n.pageId.length > 0)
+          .map(n => ({
+            id: n.id,
+            pageId: n.pageId,
+            parentNodeId: n.parentNodeId ?? null,
+            triggerLabel: n.triggerLabel ?? '',
+            targetFlowId: n.targetFlowId ?? null
+          }))
       });
     }
   } else {
@@ -54,7 +56,7 @@ function loadFlowTransitionLinks(
        FROM requirement_flow_nodes n
        JOIN requirement_flows f ON f.id = n.flow_id
        JOIN requirements r ON r.id = f.requirement_id AND r.deleted_at IS NULL
-       WHERE f.project_id = ?
+       WHERE f.project_id = ? AND n.page_id IS NOT NULL
        ORDER BY f.sort_order ASC, f.created_at ASC, n.sort_order ASC, n.created_at ASC, n.id ASC`
     ).all(projectId) as Array<{
       flow_id: string;

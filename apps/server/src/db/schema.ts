@@ -1112,6 +1112,7 @@ export function initSchema(db: DatabaseSync): void {
       title TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
       review_status TEXT NOT NULL DEFAULT 'ready',
+      layout_direction TEXT NOT NULL DEFAULT 'horizontal',
       sort_order INTEGER NOT NULL DEFAULT 0,
       version_no INTEGER,
       created_at TEXT NOT NULL,
@@ -1122,17 +1123,38 @@ export function initSchema(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS requirement_flow_nodes (
       id TEXT PRIMARY KEY,
       flow_id TEXT NOT NULL REFERENCES requirement_flows(id) ON DELETE CASCADE,
-      page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE RESTRICT,
+      page_id TEXT REFERENCES pages(id) ON DELETE RESTRICT,
       parent_node_id TEXT REFERENCES requirement_flow_nodes(id) ON DELETE CASCADE,
+      node_kind TEXT NOT NULL DEFAULT 'page' CHECK (node_kind IN ('page', 'entry', 'decision')),
+      node_label TEXT NOT NULL DEFAULT '',
       node_role TEXT NOT NULL DEFAULT 'reused' CHECK(node_role IN ('new', 'modified', 'reused')),
       trigger_label TEXT NOT NULL DEFAULT '',
       target_flow_id TEXT,
+      lane_id TEXT,
+      lane_label TEXT,
+      pos_x REAL,
+      pos_y REAL,
+      is_terminal INTEGER NOT NULL DEFAULT 0,
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_req_flow_nodes_flow ON requirement_flow_nodes(flow_id, sort_order);
     CREATE INDEX IF NOT EXISTS idx_req_flow_nodes_page ON requirement_flow_nodes(page_id);
+
+    CREATE TABLE IF NOT EXISTS requirement_flow_edges (
+      id TEXT PRIMARY KEY,
+      flow_id TEXT NOT NULL REFERENCES requirement_flows(id) ON DELETE CASCADE,
+      source_node_id TEXT NOT NULL REFERENCES requirement_flow_nodes(id) ON DELETE CASCADE,
+      target_node_id TEXT NOT NULL REFERENCES requirement_flow_nodes(id) ON DELETE CASCADE,
+      edge_type TEXT NOT NULL DEFAULT 'main' CHECK (edge_type IN ('main', 'branch', 'merge', 'loop_back')),
+      condition_label TEXT NOT NULL DEFAULT '',
+      trigger_label TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_req_flow_edges_flow ON requirement_flow_edges(flow_id);
   `);
 
   runSchemaMigrations(db);

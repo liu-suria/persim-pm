@@ -35,20 +35,24 @@ interface DraftNode {
 }
 
 function toDraftNodes(nodes: ReviewFlowNode[]): DraftNode[] {
-  return nodes.map((n) => ({
-    id: n.id,
-    pageId: n.pageId,
-    nodeRole: n.nodeRole,
-    triggerLabel: n.triggerLabel,
-    targetFlowId: n.targetFlowId ?? null,
-    branches: n.branches.map((b) => ({
-      id: b.id,
-      pageId: b.pageId,
-      nodeRole: b.nodeRole,
-      triggerLabel: b.triggerLabel,
-      targetFlowId: b.targetFlowId ?? null,
-    })),
-  }));
+  return nodes
+    .filter((n): n is ReviewFlowNode & { pageId: string } => Boolean(n.pageId))
+    .map((n) => ({
+      id: n.id,
+      pageId: n.pageId,
+      nodeRole: n.nodeRole,
+      triggerLabel: n.triggerLabel,
+      targetFlowId: n.targetFlowId ?? null,
+      branches: n.branches
+        .filter((b): b is ReviewFlowNode & { pageId: string } => Boolean(b.pageId))
+        .map((b) => ({
+          id: b.id,
+          pageId: b.pageId,
+          nodeRole: b.nodeRole,
+          triggerLabel: b.triggerLabel,
+          targetFlowId: b.targetFlowId ?? null,
+        })),
+    }));
 }
 
 export function RequirementFlowEditor({
@@ -165,12 +169,12 @@ export function RequirementFlowEditor({
         <ol className="list-inside list-decimal space-y-2">
           {flow.nodes.map((node) => (
             <li key={node.id}>
-              {node.page.code} · {node.page.title} · {CHANGE_ROLE_META[node.nodeRole].label}
+              {node.page ? `${node.page.code} · ${node.page.title} · ${CHANGE_ROLE_META[node.nodeRole].label}` : (node.nodeLabel || node.nodeKind || '节点')}
               {node.triggerLabel && ' · ' + node.triggerLabel}
               <ul className="ml-4 list-inside list-disc">
                 {node.branches.map((branch) => (
                   <li key={branch.id}>
-                    {branch.triggerLabel} · {branch.page.title}
+                    {branch.triggerLabel} · {branch.page ? branch.page.title : (branch.nodeLabel || branch.nodeKind || '分支')}
                   </li>
                 ))}
               </ul>
@@ -199,7 +203,7 @@ export function RequirementFlowEditor({
           }}
         >
           最新标题：{flow.title}，说明：{flow.description || '无'}。最新步骤：
-          {flow.nodes.map((n) => n.page.title).join(' → ') || '无'}。
+          {flow.nodes.map((n) => n.page?.title || n.nodeLabel || '节点').join(' → ') || '无'}。
           {draft.patch.nodes && '继续编辑会保留你编排的步骤及分支。'}
         </FlowConflict>
       )}

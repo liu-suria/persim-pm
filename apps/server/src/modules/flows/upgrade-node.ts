@@ -90,8 +90,9 @@ export function upgradeFlowNode(
          WHERE n.id = ? AND f.id = ? AND f.project_id = ? AND f.requirement_id = ?`
       )
       .get(nodeId, flowId, project.id, req.id) as
-      { id: string; flow_id: string; page_id: string; boardRevision: string } | undefined;
+      { id: string; flow_id: string; page_id: string | null; boardRevision: string } | undefined;
     if (!node) throw new DraftError(404, '流程节点不存在');
+    if (!node.page_id) throw new DraftError(400, '入口或判断节点不支持页面版本升级');
 
     if (node.page_id !== expectedSourcePageId) throw new DraftError(409, '节点已切换到其他页面版本，请刷新后重试');
     const sourcePage = db

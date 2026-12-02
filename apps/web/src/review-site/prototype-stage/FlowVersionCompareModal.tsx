@@ -40,6 +40,7 @@ export function FlowVersionCompareModal({
   onClose: () => void;
   buildRenderUrl: (pageId: string, entryFile?: string) => string;
 }) {
+  if (!compareNode.page || !compareNode.pageId) return null;
   const currentSide: CompareSide = {
     pageId: compareNode.pageId,
     code: compareNode.page.code,

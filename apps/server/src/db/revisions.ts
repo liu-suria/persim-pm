@@ -65,7 +65,7 @@ function ensureReviewRevisions(db: DatabaseSync) {
     working_drafts: 'review_drafts_rev', page_links: 'review_links_rev',
     page_flow_rules: 'review_flows_rev', page_notifications: 'review_notices_rev'
   };
-  const storyboardTables = ['project_flows', 'requirement_flows', 'requirement_flow_nodes'];
+  const storyboardTables = ['project_flows', 'requirement_flows', 'requirement_flow_nodes', 'requirement_flow_edges'];
   const tables = [...storyboardTables, 'endpoints', 'requirements', 'pages', 'milestones', 'requirement_page_refs',
     'project_standard_overrides', 'project_release_logs', 'project_api_docs', 'project_versions',
     'project_version_requirements', 'requirement_acceptance_items', 'api_contracts', 'review_snapshots', 'project_members',
@@ -76,7 +76,7 @@ function ensureReviewRevisions(db: DatabaseSync) {
     for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
       const rows = event === 'UPDATE' ? ['OLD', 'NEW'] : [event === 'DELETE' ? 'OLD' : 'NEW'];
       const affected = rows.map(row => {
-        const project = table === 'requirement_flow_nodes'
+        const project = table === 'requirement_flow_nodes' || table === 'requirement_flow_edges'
           ? `(SELECT project_id FROM requirement_flows WHERE id=${row}.flow_id)`
           : table === 'project_version_requirements'
           ? `(SELECT project_id FROM project_versions WHERE id=${row}.version_id)` : row + '.project_id';

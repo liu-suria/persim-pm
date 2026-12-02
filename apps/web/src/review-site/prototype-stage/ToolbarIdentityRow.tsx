@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, FileText, GitBranch } from 'lucide-react';
 import { ReviewStatusBadge } from '../badges';
 import { CanvasViewControls } from './CanvasViewControls';
-import { FlowStepQuickJump, FlowUpstreamChips, FlowZoomToggle } from './FlowPortalCards';
+import { FlowStepQuickJump, FlowUpstreamChips } from './FlowPortalCards';
 import { ScreenNavStrip } from './ScreenNavStrip';
 import type { PrototypeStageModel } from './usePrototypeStageModel';
 
@@ -49,8 +49,6 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
     flowViewLatest,
     setFlowViewLatest,
     isFlowStoryboardActive,
-    storyboardZoom,
-    setStoryboardZoom,
     scrollToFlowStep,
     flowGraphLinks,
     flowStepNavItems,
@@ -415,10 +413,11 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
       {/* Right Group: 流程筛选(单行态) ｜ 缩放 ｜ 标点 ｜ 视图切换 */}
       <div className="ml-auto flex shrink-0 items-center gap-2">
         {isFlowStoryboardActive && activeRequirementFlow ? (
-          <div className="hidden items-center gap-1.5 lg:flex">
-            {!useTwoRowFlowBar && flowFilterControls}
-            <FlowZoomToggle zoom={storyboardZoom} onZoomChange={setStoryboardZoom} />
-          </div>
+          !useTwoRowFlowBar ? (
+            <div className="hidden items-center gap-1.5 lg:flex">
+              {flowFilterControls}
+            </div>
+          ) : null
         ) : !isMobile ? (
           /* 目录（仅 PC 后台端展示；移动端以主流程为主视角，不在单屏重复展示目录） */
           <div

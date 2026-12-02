@@ -40,7 +40,9 @@ export function workOrderRequirementIds(db: DatabaseSync, wo: WorkOrderScopeFiel
         const flow = db.prepare('SELECT requirement_id FROM requirement_flows WHERE id=?').get(id);
         if (!flow) return false;
         ids.add(flow.requirement_id);
-        for (const n of db.prepare('SELECT page_id FROM requirement_flow_nodes WHERE flow_id=?').all(id)) pageIds.add(n.page_id);
+        for (const n of db.prepare('SELECT page_id FROM requirement_flow_nodes WHERE flow_id=? AND page_id IS NOT NULL').all(id)) {
+          if (n.page_id) pageIds.add(n.page_id);
+        }
       }
       else if (kind === 'requirement' || kind === 'prd' || kind === 'requirement_prd') ids.add(id);
       else return false;

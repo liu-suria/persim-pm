@@ -464,8 +464,8 @@ export function ReviewSidebar({
         const flowPageIds = new Set<string>();
         for (const fl of epFlows) {
           for (const n of fl.nodes) {
-            flowPageIds.add(n.pageId);
-            for (const b of n.branches) flowPageIds.add(b.pageId);
+            if (n.pageId) flowPageIds.add(n.pageId);
+            for (const b of n.branches) if (b.pageId) flowPageIds.add(b.pageId);
           }
         }
         const ungroupedPages = epFlows.length > 0 ? eg.pages.filter(pg => !flowPageIds.has(pg.id)) : eg.pages;
@@ -486,8 +486,14 @@ export function ReviewSidebar({
             </div>
             <div className="ml-3 border-l border-white/[0.08] pl-1 pr-1.5">
               {epFlows.map((fl, fIdx) => {
-                const firstPageId = fl.nodes[0]?.pageId;
-                const totalScreens = fl.nodes.reduce((acc, n) => acc + 1 + n.branches.length, 0);
+                const firstPageNode =
+                  fl.nodes.find(n => Boolean(n.pageId)) ??
+                  fl.nodes.flatMap(n => n.branches).find(b => Boolean(b.pageId));
+                const firstPageId = firstPageNode?.pageId ?? null;
+                const totalScreens = fl.nodes.reduce(
+                  (acc, n) => acc + (n.pageId ? 1 : 0) + n.branches.filter(b => Boolean(b.pageId)).length,
+                  0
+                );
                 const isSelectedFlow =
                   selection.type === 'page' &&
                   (selection.flowId
@@ -495,70 +501,92 @@ export function ReviewSidebar({
                     : fl.nodes.some(
                         n => n.pageId === selection.id || n.branches.some(b => b.pageId === selection.id)
                       ));
+
+                // Split optional "分组 · 流程名" prefix into clean domain group header + short display title
+                const splitTitle = (raw: string) => {
+                  const parts = raw.split(/\s*[·・]\s*/);
+                  if (parts.length >= 2 && parts[0].length <= 6) {
+                    return { group: parts[0], label: parts.slice(1).join(' · ') };
+                  }
+                  return { group: '', label: raw };
+                };
+                const { group: curGroup, label: displayTitle } = splitTitle(fl.title);
+                const prevGroup = fIdx > 0 ? splitTitle(epFlows[fIdx - 1].title).group : '';
+                const showGroupHeader = Boolean(curGroup) && curGroup !== prevGroup;
+
                 return (
-                  <button
-                    key={fl.id}
-                    type="button"
-                    disabled={!firstPageId}
-                    data-review-active={isSelectedFlow ? 'true' : undefined}
-                    onClick={() => {
-                      if (firstPageId) {
-                        handleSelect({ type: 'page', id: firstPageId, flowId: fl.id });
-                      }
-                    }}
-                    onMouseEnter={() => {
-                      if (!projectId || !firstPageId) return;
-                      const firstNode = fl.nodes[0];
-                      const pg = pageById.get(firstPageId);
-                      const rev = pg ? `r2-${pg.confirmedVersion ?? 0}-${pg.updatedAt ?? ''}` : undefined;
-                      prefetchPageRender(
-                        reviewRenderHref(projectId, firstPageId, {
-                          entryFile: firstNode?.page?.entryFile || pg?.entryFile,
-                          mobileViewport: !isDesktopEp,
-                          rev: rev && rev !== 'r2-0-' ? rev : undefined,
-                        })
-                      );
-                    }}
-                    onContextMenu={e => openStatus(e, 'flow', fl)}
-                    title={canChangeStatus ? `${fl.description || fl.title}（右键修改流程状态）` : (fl.description || fl.title)}
-                    className={`group/row flex w-full items-start gap-1.5 rounded-r-md px-2 py-1.5 text-left text-[12px] transition-colors ${
-                      isSelectedFlow
-                        ? 'bg-[#2f3f4e] text-white shadow-[inset_2px_0_0_#f5aa5c]'
-                        : 'text-[#cfdbe6] hover:bg-white/[0.04] hover:text-white'
-                    }`}
-                  >
-                    <GitBranch
-                      className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                        isSelectedFlow ? 'text-[#f5aa5c]' : 'text-[#7c92a6] group-hover/row:text-[#cfdbe6]'
+                  <div key={fl.id}>
+                    {showGroupHeader && (
+                      <div className={`flex items-center gap-1.5 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[#6d879e] ${fIdx > 0 ? 'mt-2 pt-1.5 border-t border-white/[0.06]' : 'mt-0.5'}`}>
+                        <span>{curGroup}</span>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!firstPageId}
+                      data-review-active={isSelectedFlow ? 'true' : undefined}
+                      onClick={() => {
+                        if (firstPageId) {
+                          handleSelect({ type: 'page', id: firstPageId, flowId: fl.id });
+                        }
+                      }}
+                      onMouseEnter={() => {
+                        if (!projectId || !firstPageId) return;
+                        const pg = pageById.get(firstPageId);
+                        const rev = pg ? `r2-${pg.confirmedVersion ?? 0}-${pg.updatedAt ?? ''}` : undefined;
+                        prefetchPageRender(
+                          reviewRenderHref(projectId, firstPageId, {
+                            entryFile: firstPageNode?.page?.entryFile || pg?.entryFile,
+                            mobileViewport: !isDesktopEp,
+                            rev: rev && rev !== 'r2-0-' ? rev : undefined,
+                          })
+                        );
+                      }}
+                      onContextMenu={e => openStatus(e, 'flow', fl)}
+                      title={canChangeStatus ? `${fl.description || fl.title}（右键修改流程状态）` : (fl.description || fl.title)}
+                      className={`group/row flex w-full items-start gap-1.5 rounded-r-md px-2 py-1.5 text-left text-[12px] transition-colors ${
+                        isSelectedFlow
+                          ? 'bg-[#2f3f4e] text-white shadow-[inset_2px_0_0_#f5aa5c]'
+                          : 'text-[#cfdbe6] hover:bg-white/[0.04] hover:text-white'
                       }`}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="truncate font-medium">{fl.title}</span>
-                        {!hideStatus && (
-                          <span className="shrink-0">
-                            <ReviewStatusBadge
-                              status={fl.reviewStatus || 'ready'}
-                              kind="page"
-                              theme="dark"
-                              compact
-                              subtle
-                              interactive={canChangeStatus}
-                              onClick={e => openStatus(e, 'flow', fl)}
-                            />
-                          </span>
-                        )}
+                    >
+                      <GitBranch
+                        className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                          isSelectedFlow ? 'text-[#f5aa5c]' : 'text-[#7c92a6] group-hover/row:text-[#cfdbe6]'
+                        }`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        {/* Row 1: Full-width clean flow name (no status badge stealing horizontal space!) */}
+                        <div className="truncate font-medium leading-snug text-[12.5px]">
+                          {displayTitle}
+                        </div>
+                        {/* Row 2: Compact code + screen count on left, status badge right-aligned */}
+                        <div className="mt-1 flex items-center justify-between gap-1.5 text-[10px] text-[#7f95a8]">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            {fl.flowVersionCode && (
+                              <span className="shrink-0 rounded bg-white/[0.06] px-1 font-mono text-[9.5px] font-semibold text-[#f5aa5c]">
+                                {fl.flowVersionCode}
+                              </span>
+                            )}
+                            <span className="truncate">{totalScreens} 屏</span>
+                          </div>
+                          {!hideStatus && (
+                            <span className="shrink-0">
+                              <ReviewStatusBadge
+                                status={fl.reviewStatus || 'ready'}
+                                kind="page"
+                                theme="dark"
+                                compact
+                                subtle
+                                interactive={canChangeStatus}
+                                onClick={e => openStatus(e, 'flow', fl)}
+                              />
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#7f95a8]">
-                        {fl.flowVersionCode && (
-                          <span className="rounded bg-white/[0.06] px-1 font-mono text-[9.5px] font-semibold text-[#f5aa5c]">
-                            {fl.flowVersionCode}
-                          </span>
-                        )}
-                        <span>{fl.nodes.length} 主步 · {totalScreens} 屏</span>
-                      </div>
-                    </div>
-                  </button>
+                    </button>
+                  </div>
                 );
               })}
               {ungroupedPages.map(pg =>
@@ -639,8 +667,8 @@ export function ReviewSidebar({
     const flowCoveredPageIds = new Set<string>();
     for (const fl of reqFlows) {
       for (const n of fl.nodes) {
-        flowCoveredPageIds.add(n.pageId);
-        for (const b of n.branches) flowCoveredPageIds.add(b.pageId);
+        if (n.pageId) flowCoveredPageIds.add(n.pageId);
+        for (const b of n.branches) if (b.pageId) flowCoveredPageIds.add(b.pageId);
       }
     }
     const standalonePagesCount = reqPages.filter(pg => !flowCoveredPageIds.has(pg.id)).length;
@@ -1242,12 +1270,13 @@ export function ReviewSidebar({
                     if (matchFlow) return true;
                     return fl.nodes.some(
                       n =>
-                        n.page.code.toLowerCase().includes(q) ||
-                        n.page.title.toLowerCase().includes(q) ||
+                        (n.page?.code ?? '').toLowerCase().includes(q) ||
+                        (n.page?.title ?? n.nodeLabel ?? '').toLowerCase().includes(q) ||
                         n.branches.some(
                           b =>
                             !b.targetFlowId &&
-                            (b.page.code.toLowerCase().includes(q) || b.page.title.toLowerCase().includes(q))
+                            ((b.page?.code ?? '').toLowerCase().includes(q) ||
+                              (b.page?.title ?? b.nodeLabel ?? '').toLowerCase().includes(q))
                         )
                     );
                   })
@@ -1316,7 +1345,7 @@ export function ReviewSidebar({
                                     )}
                                   </div>
                                   <div className="mt-0.5 text-[10px] text-[#7f95a8]">
-                                    {fl.projectFlowCode ? `${fl.projectFlowCode} · ` : ''}{fl.nodes.length} 主步 · {totalScreens} 屏 · {fl.requirementCode}
+                                    {fl.projectFlowCode ? `${fl.projectFlowCode} · ` : ''}{totalScreens} 屏 · {fl.requirementCode}
                                   </div>
                                 </div>
                               </button>

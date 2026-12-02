@@ -231,6 +231,7 @@
   "DELETE /api/projects/:id/purge -> project-delete [admin,pm]",
   "POST /api/projects/:id/release-logs/polish -> builtin-ai-project-tools [admin,pm,designer]",
   "POST /api/projects/:id/release-notify -> release-notify [admin,pm]",
+  "PUT /api/projects/:id/requirement-flows/:flowId/canvas -> requirement-flow-canvas-write [admin,pm,designer]",
   "GET /api/projects/:id/requirements -> (default: workbench)",
   "POST /api/projects/:id/requirements -> workbench-write [admin,pm]",
   "GET /api/projects/:id/requirements/:reqId -> (default: workbench)",

@@ -40,11 +40,14 @@ export function resolveFlowGraphLinks(
   );
   const flowById = new Map(sameEndpointFlows.map(f => [f.id, f]));
   const jumpsByNodeId = new Map<string, ResolvedFlowJump[]>();
-  const firstPageId = activeFlow.nodes[0]?.pageId ?? null;
-  const lastNode = activeFlow.nodes[activeFlow.nodes.length - 1] ?? null;
+  const flatActiveNodes = flattenFlowNodes(activeFlow.nodes).filter(n => !n.parentNodeId || !n.targetFlowId);
+  const firstPageNode = flatActiveNodes.find(n => Boolean(n.pageId && n.page)) ?? null;
+  const firstPageId = firstPageNode?.pageId ?? null;
+  const pageNodes = flatActiveNodes.filter(n => Boolean(n.pageId && n.page));
+  const lastNode = pageNodes[pageNodes.length - 1] ?? null;
 
-  // 1. Outgoing jumps per main step (explicit + auto-discovered shared-page starts)
-  for (const node of activeFlow.nodes) {
+  // 1. Outgoing jumps per step (both main spine and branch pages; explicit + auto-discovered shared-page starts)
+  for (const node of flatActiveNodes) {
     const list: ResolvedFlowJump[] = [];
     const seenTargetIds = new Set<string>();
 
@@ -83,20 +86,22 @@ export function resolveFlowGraphLinks(
     }
 
     // Auto-discovered shared-page handoff: any other same-endpoint flow starting on this step's page
-    for (const other of sameEndpointFlows) {
-      if (other.id === activeFlow.id || seenTargetIds.has(other.id)) continue;
-      const otherFirst = other.nodes[0];
-      if (!otherFirst || otherFirst.pageId !== node.pageId) continue;
-      seenTargetIds.add(other.id);
-      list.push({
-        id: `auto:${node.id}:${other.id}`,
-        targetFlow: other,
-        triggerLabel: other.nodes[1]?.triggerLabel || '同页进入',
-        source: 'auto',
-        crossEndpoint: Boolean(
-          activeFlow.endpointId && other.endpointId && activeFlow.endpointId !== other.endpointId
-        ),
-      });
+    if (node.pageId) {
+      for (const other of sameEndpointFlows) {
+        if (other.id === activeFlow.id || seenTargetIds.has(other.id)) continue;
+        const otherFirst = other.nodes.find(n => Boolean(n.pageId));
+        if (!otherFirst || otherFirst.pageId !== node.pageId) continue;
+        seenTargetIds.add(other.id);
+        list.push({
+          id: `auto:${node.id}:${other.id}`,
+          targetFlow: other,
+          triggerLabel: other.nodes[1]?.triggerLabel || '同页进入',
+          source: 'auto',
+          crossEndpoint: Boolean(
+            activeFlow.endpointId && other.endpointId && activeFlow.endpointId !== other.endpointId
+          ),
+        });
+      }
     }
 
     if (list.length > 0) {
@@ -116,10 +121,15 @@ export function resolveFlowGraphLinks(
   }
 
   // 2. Upstream flows pointing into activeFlow (explicit or ending on activeFlow's first page)
-  const upstreamLinks: FlowUpstreamLink[] = [];
-  const seenUpstream = new Set<string>();
-  for (const other of sameEndpointFlows) {
+  // Deduplicate by projectFlowId (preferring newest version) so e.g. `← F-C-01 #2` never appears twice.
+  const upstreamByKey = new Map<string, FlowUpstreamLink>();
+  const sortedCandidates = [...sameEndpointFlows].sort(
+    (a, b) => (b.flowVersionNum ?? 1) - (a.flowVersionNum ?? 1) || b.createdAt.localeCompare(a.createdAt)
+  );
+  for (const other of sortedCandidates) {
     if (other.id === activeFlow.id) continue;
+    const dedupKey = other.projectFlowId ? `pf:${other.projectFlowId}` : `rf:${other.id}`;
+    if (upstreamByKey.has(dedupKey)) continue;
     const crossEndpoint = Boolean(
       activeFlow.endpointId && other.endpointId && activeFlow.endpointId !== other.endpointId
     );
@@ -136,9 +146,8 @@ export function resolveFlowGraphLinks(
         break;
       }
     }
-    if (explicitHit) {
-      seenUpstream.add(other.id);
-      upstreamLinks.push({
+    if (explicitHit && explicitHit.node.pageId && explicitHit.node.page) {
+      upstreamByKey.set(dedupKey, {
         sourceFlow: other,
         sourceNodeId: explicitHit.node.id,
         sourcePageId: explicitHit.node.pageId,
@@ -151,12 +160,12 @@ export function resolveFlowGraphLinks(
       });
       continue;
     }
-    if (firstPageId && !seenUpstream.has(other.id)) {
-      const lastIdx = other.nodes.length - 1;
-      const otherLast = other.nodes[lastIdx];
-      if (otherLast && otherLast.pageId === firstPageId && other.nodes.length > 1) {
-        seenUpstream.add(other.id);
-        upstreamLinks.push({
+    if (firstPageId) {
+      const otherPageNodes = other.nodes.filter(n => Boolean(n.pageId && n.page));
+      const lastIdx = otherPageNodes.length - 1;
+      const otherLast = otherPageNodes[lastIdx];
+      if (otherLast && otherLast.pageId && otherLast.page && otherLast.pageId === firstPageId && otherPageNodes.length > 1) {
+        upstreamByKey.set(dedupKey, {
           sourceFlow: other,
           sourceNodeId: otherLast.id,
           sourcePageId: otherLast.pageId,
@@ -170,8 +179,27 @@ export function resolveFlowGraphLinks(
       }
     }
   }
+  const upstreamLinks = Array.from(upstreamByKey.values());
 
   return { upstreamLinks, jumpsByNodeId, trailingNextFlows };
+}
+
+/** Recursively flattens a flow's node tree (root steps + arbitrary-depth branches). */
+export function flattenFlowNodes(nodes: ReviewFlowNode[]): ReviewFlowNode[] {
+  const result: ReviewFlowNode[] = [];
+  const seen = new Set<string>();
+  const walk = (list: ReviewFlowNode[]) => {
+    for (const n of list) {
+      if (seen.has(n.id)) continue;
+      seen.add(n.id);
+      result.push(n);
+      if (n.branches && n.branches.length > 0) {
+        walk(n.branches);
+      }
+    }
+  };
+  walk(nodes);
+  return result;
 }
 
 /** Splits a step's branches into page-screen branches vs explicit flow-jump rows. */
