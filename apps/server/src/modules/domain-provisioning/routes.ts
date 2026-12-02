@@ -16,7 +16,7 @@ import { normalizeHostname, setPendingReviewDomain, isWorkbenchHost } from '../i
 import { resolveSystemSettings } from '../system/site-settings.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { envSetting, parsePort } from '../../config/env.js';
-import { resolveAnyProject } from '../../utils/primitives.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -553,7 +553,7 @@ export async function registerDomainProvisioningRoutes(
   }>('/api/projects/:id/domain/provision', async (request, reply) => {
     pruneExpiredJobs();
 
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -627,7 +627,7 @@ export async function registerDomainProvisioningRoutes(
   }>('/api/projects/:id/domain/provision/:jobId', async (request, reply) => {
     pruneExpiredJobs();
 
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -646,7 +646,7 @@ export async function registerDomainProvisioningRoutes(
   app.delete<{
     Params: { id: string };
   }>('/api/projects/:id/domain', async (request, reply) => serializeProxyChange(async () => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }

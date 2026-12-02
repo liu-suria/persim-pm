@@ -21,7 +21,7 @@ import {
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';
-import { resolveAnyProject } from '../../utils/primitives.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 
 export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   function tokenOwner(actor: ReturnType<typeof resolveReviewActor>): string {
@@ -56,7 +56,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     Params: { id: string };
     Querystring: { requirementId?: string; status?: string };
   }>('/api/projects/:id/review-dev-issues', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -100,7 +100,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       toTrack?: string;
     };
   }>('/api/projects/:id/review-dev-issues', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -186,7 +186,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       reply?: string;
     };
   }>('/api/projects/:id/review-dev-issues/:issueId', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -270,7 +270,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     Params: { id: string; contractId: string };
     Body: { role?: string; note?: string; specHash?: string; expectedVersion?: string };
   }>('/api/projects/:id/review-contracts/:contractId/ack', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -341,7 +341,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     Params: { id: string };
     Querystring: { requirementId?: string };
   }>('/api/projects/:id/review-dev-prompt', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -402,7 +402,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       track?: 'frontend' | 'backend' | 'fullstack';
     };
   }>('/api/projects/:id/review-dev-prompt', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -580,7 +580,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     Params: { id: string };
     Body: { requirementId?: string; reason?: string };
   }>('/api/projects/:id/review-dev-token/revoke', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -623,7 +623,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   app.get<{ Params: { id: string } }>(
     '/api/projects/:id/review-agent-guide',
     async (request, reply) => {
-      const project = resolveAnyProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: 'Project not found' });
       }
@@ -679,7 +679,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   app.post<{ Params: { id: string } }>(
     '/api/projects/:id/review-agent-token/rotate',
     async (request, reply) => {
-      const project = resolveAnyProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: 'Project not found' });
       }

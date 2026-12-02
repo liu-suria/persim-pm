@@ -22,7 +22,7 @@ import {
   savePersonalPushConfig,
   sendPushMessage
 } from './push-channels.js';
-import { resolveAnyProject } from '../../utils/primitives.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 
 function resolveWorkbenchReaderKey(db: DatabaseSync, request: FastifyRequest): string {
   const resolved = resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
@@ -193,7 +193,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       useSavedAudience?: boolean;
     };
   }>('/api/projects/:id/release-notify', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -274,7 +274,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   app.get<{ Params: { id: string } }>(
     '/api/projects/:id/notification-rules',
     async (request, reply) => {
-      const project = resolveAnyProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: 'Project not found' });
       }
@@ -289,7 +289,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     Params: { id: string };
     Body: { rules?: unknown; reset?: boolean };
   }>('/api/projects/:id/notification-rules', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -308,7 +308,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     Params: { id: string };
     Querystring: { unreadOnly?: string; limit?: string };
   }>('/api/projects/:id/review-notifications', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -349,7 +349,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   app.post<{
     Params: { id: string; ntfId: string };
   }>('/api/projects/:id/review-notifications/:ntfId/read', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -379,7 +379,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   app.post<{
     Params: { id: string };
   }>('/api/projects/:id/review-notifications/read-all', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -477,7 +477,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   app.get<{ Params: { id: string } }>(
     '/api/projects/:id/review-push-channel',
     async (request, reply) => {
-      const project = resolveAnyProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
 
       const reader = resolveReviewReader(app.db, request, project.id);
@@ -493,7 +493,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   app.put<{ Params: { id: string } }>(
     '/api/projects/:id/review-push-channel',
     async (request, reply) => {
-      const project = resolveAnyProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
 
       const reader = resolveReviewReader(app.db, request, project.id);
@@ -509,7 +509,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   app.post<{ Params: { id: string } }>(
     '/api/projects/:id/review-push-channel/test',
     async (request, reply) => {
-      const project = resolveAnyProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
 
       const reader = resolveReviewReader(app.db, request, project.id);

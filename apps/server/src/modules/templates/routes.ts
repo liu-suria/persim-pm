@@ -9,7 +9,7 @@ import { UiLibraryError } from './template-validation.js';
 import { runTransaction } from '../../db/connection.js';
 import { BUILTIN_TEMPLATES } from './builtin-templates.js';
 import { loadProjectEndpointStyleKits, loadSingleEndpointStyleKit, persistEndpointStyleKit } from './endpoint-style-kits.js';
-import { resolveAnyProject } from '../../utils/primitives.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 export type { TemplateEndpointKind };
 
 const VALID_ENDPOINT_KINDS: TemplateEndpointKind[] = ['desktop', 'mobile', 'miniprogram', 'tablet'];
@@ -271,7 +271,7 @@ export async function registerPrototypeTemplateRoutes(app: FastifyInstance): Pro
   // ── Project Endpoint Style Kit (Per-Project & Per-Endpoint Design System) ───
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/style-kit', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -292,7 +292,7 @@ export async function registerPrototypeTemplateRoutes(app: FastifyInstance): Pro
       componentNotes?: string;
     };
   }>('/api/projects/:id/endpoints/:epId/style-kit', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }
@@ -323,7 +323,7 @@ export async function registerPrototypeTemplateRoutes(app: FastifyInstance): Pro
   app.get<{ Params: { id: string; epId: string } }>(
     '/api/projects/:id/endpoints/:epId/theme.css',
     async (request, reply) => {
-      const project = resolveAnyProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send('/* Project not found */');
       }

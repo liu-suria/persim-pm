@@ -2,11 +2,11 @@ import { getOpenDevIssueStatuses } from '../project-config/dictionaries.js';
 import type { FastifyInstance } from 'fastify';
 import { mapAnnotationRow } from '../annotations/service.js';
 import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
-import { resolveAnyProject } from '../../utils/primitives.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 
 export async function registerMcpRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/agent/projects/:id/state', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }

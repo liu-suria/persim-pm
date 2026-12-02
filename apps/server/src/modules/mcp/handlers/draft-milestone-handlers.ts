@@ -14,7 +14,7 @@ import {
 import { syncAutoPageLinksForPage } from '../../page-graph/link-scan.js';
 import { recordWorkOrderOutput, type WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';
 import { workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
-import { resolveAnyProject } from '../../../utils/primitives.js';
+import { resolveActiveProject } from '../../../utils/primitives.js';
 
 export function handleGetWorkingDraft(
   ctx: ProductToolContext,
@@ -74,7 +74,7 @@ export function handleCreateOrUpdateRequirement(
     }
 
     if (projectId) {
-      const proj = resolveAnyProject(db, projectId);
+      const proj = resolveActiveProject(db, projectId);
       if (proj) projectId = proj.id;
     }
 

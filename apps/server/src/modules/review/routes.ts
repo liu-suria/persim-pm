@@ -20,7 +20,7 @@ import { registerPageSpecRoutes } from './page-spec-routes.js';
 import { registerReviewContentRoutes } from './content-routes.js';
 import { registerReviewExportRoutes } from './export-routes.js';
 import { BoundedCache } from '../../utils/bounded-cache.js';
-import { resolveAnyProject } from '../../utils/primitives.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 
 const reviewDataCache = new BoundedCache<string, string>({
   maxEntries: 32,
@@ -44,7 +44,7 @@ export async function registerReviewRoutes(
     '/api/projects/:id/review-data',
     async (request, reply) => {
       const lite = request.query?.lite === '1' || request.query?.lite === 'true';
-      const project = resolveAnyProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: 'Project not found' });
       }
@@ -174,7 +174,7 @@ export async function registerReviewRoutes(
     request: import('fastify').FastifyRequest<{ Params: { id: string }; Body: ReviewStatusBody }>,
     reply: import('fastify').FastifyReply
   ) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: 'Project not found' });
     }

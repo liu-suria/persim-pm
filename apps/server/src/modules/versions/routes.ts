@@ -1,4 +1,4 @@
-import { resolveAnyProject } from '../../utils/primitives.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { registerRolloutRoutes } from './rollouts.js';
 import { listProjectVersionsWithBindings, type ProjectVersionRow } from './version-query.js';
 import type { FastifyInstance } from 'fastify';
@@ -24,7 +24,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
   registerRolloutRoutes(app);
   // GET /api/projects/:id/versions
   app.get<{ Params: { id: string } }>('/api/projects/:id/versions', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: 'Project not found' });
     return { versions: listProjectVersionsWithBindings(app.db, project.id) } satisfies ProjectVersionsListResponse;
   });
@@ -43,7 +43,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       requirementIds?: string[];
     };
   }>('/api/projects/:id/versions', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: 'Project not found' });
 
     const body = request.body ?? {};
@@ -129,7 +129,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       requirementIds?: string[];
     };
   }>('/api/projects/:id/versions/:versionId', async (request, reply) => {
-    const project = resolveAnyProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: 'Project not found' });
 
     const existing = app.db
@@ -206,7 +206,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
   app.delete<{ Params: { id: string; versionId: string } }>(
     '/api/projects/:id/versions/:versionId',
     async (request, reply) => {
-      const project = resolveAnyProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: 'Project not found' });
 
       if (app.db.prepare('SELECT 1 FROM version_rollouts WHERE project_id=? AND version_id=?').get(project.id, request.params.versionId)) {
