@@ -15,29 +15,46 @@ export interface NotifNoteItem {
   content: string;
 }
 
+export interface FieldConstraintItem {
+  field: string;
+  required: 'required' | 'optional' | 'rule';
+  rule: string;
+  raw?: string;
+}
+
+export interface EdgeStateItem {
+  scene: string;
+  behavior: string;
+  raw?: string;
+}
+
 export interface ParsedPageSpec {
   copyItems: CopyNoteItem[];
   diffItems: DiffNoteItem[];
   notifItems: NotifNoteItem[];
+  fieldItems: FieldConstraintItem[];
+  edgeItems: EdgeStateItem[];
   logicMd: string;
 }
 
 export function stripDuplicateLogicHeading(md: string): string {
   return md
-    .replace(/^#{1,3}\s*(交互逻辑与页面说明|交互逻辑与规则|页面字段与交互规则|页面说明|交互说明)\s*\r?\n+/, '')
+    .replace(/^#{1,3}\s*(交互逻辑与页面说明|交互逻辑与规则|业务与交互规则|页面字段与交互规则|页面说明|交互说明)\s*\r?\n+/, '')
     .trim();
 }
 
 export function parseSpecSections(specMd: string): ParsedPageSpec {
   const raw = String(specMd ?? '').trim();
-  if (!raw) return { copyItems: [], diffItems: [], notifItems: [], logicMd: '' };
+  if (!raw) return { copyItems: [], diffItems: [], notifItems: [], fieldItems: [], edgeItems: [], logicMd: '' };
 
   const lines = raw.split(/\r?\n/);
   const copyLines: string[] = [];
   const diffLines: string[] = [];
   const notifLines: string[] = [];
+  const fieldLines: string[] = [];
+  const edgeLines: string[] = [];
   const logicLines: string[] = [];
-  let section: 'logic' | 'copy' | 'diff' | 'notif' = 'logic';
+  let section: 'logic' | 'copy' | 'diff' | 'notif' | 'field' | 'edge' = 'logic';
 
   for (const line of lines) {
     const headingMatch = /^#{1,3}\s+(.+)$/.exec(line.trim());
@@ -45,6 +62,12 @@ export function parseSpecSections(specMd: string): ParsedPageSpec {
       const h = headingMatch[1].trim();
       if (/本次改动|改版要点|变更说明|改动说明|版本变更/i.test(h)) {
         section = 'diff';
+        continue;
+      } else if (/字段约束|字段规则|输入规则|表单约束|输入约束/i.test(h)) {
+        section = 'field';
+        continue;
+      } else if (/状态与异常|异常边界|边界与异常|异常场景|页面状态/i.test(h)) {
+        section = 'edge';
         continue;
       } else if (/通知|消息推送|站内信|短信|模板消息|订阅消息/i.test(h)) {
         section = 'notif';
@@ -64,6 +87,10 @@ export function parseSpecSections(specMd: string): ParsedPageSpec {
       if (line.trim()) diffLines.push(line.trim());
     } else if (section === 'notif') {
       if (line.trim()) notifLines.push(line.trim());
+    } else if (section === 'field') {
+      if (line.trim()) fieldLines.push(line.trim());
+    } else if (section === 'edge') {
+      if (line.trim()) edgeLines.push(line.trim());
     } else {
       logicLines.push(line);
     }
@@ -86,7 +113,7 @@ export function parseSpecSections(specMd: string): ParsedPageSpec {
     if (colonMatch) {
       copyItems.push({
         trigger: colonMatch[1].replace(/\*\*/g, '').trim(),
-        copyText: colonMatch[2].replace(/\*\*/g, '').trim(),
+        copyText: colonMatch[2].replace(/\*\*/g, '').replace(/^`+|`+$/g, '').trim(),
         raw: cleaned,
       });
       continue;
@@ -120,10 +147,63 @@ export function parseSpecSections(specMd: string): ParsedPageSpec {
     }
   }
 
+  const fieldItems: FieldConstraintItem[] = [];
+  for (const l of fieldLines) {
+    const cleaned = l.replace(/^[-*•\d.)]+\s*/, '').trim();
+    if (!cleaned || /^\|?\s*-+\s*\|/.test(cleaned)) continue;
+    const pipeParts = cleaned.split(/\s*[|｜]\s*/).map(s => s.replace(/\*\*/g, '').trim()).filter(Boolean);
+    if (pipeParts.length >= 3) {
+      const reqRaw = pipeParts[1];
+      const required: FieldConstraintItem['required'] = /必填|必选/.test(reqRaw)
+        ? 'required'
+        : /选填|可选|非必填/.test(reqRaw)
+          ? 'optional'
+          : 'rule';
+      fieldItems.push({
+        field: pipeParts[0],
+        required,
+        rule: pipeParts.slice(2).join(' · '),
+        raw: cleaned,
+      });
+      continue;
+    }
+    const colonMatch = /^(.+?)[：:]\s*(.+)$/.exec(cleaned.replace(/\*\*/g, ''));
+    if (colonMatch) {
+      const field = colonMatch[1].trim();
+      const body = colonMatch[2].trim();
+      const required: FieldConstraintItem['required'] = /^\[?必填\]?|^必选/.test(body)
+        ? 'required'
+        : /^\[?选填\]?|^可选|^非必填/.test(body)
+          ? 'optional'
+          : 'rule';
+      const rule = body.replace(/^\[?(?:必填|必选|选填|可选|非必填)\]?[，,、\s：:]*/, '').trim() || body;
+      fieldItems.push({ field, required, rule, raw: cleaned });
+    }
+  }
+
+  const edgeItems: EdgeStateItem[] = [];
+  for (const l of edgeLines) {
+    const cleaned = l.replace(/^[-*•\d.)]+\s*/, '').replace(/\*\*/g, '').trim();
+    if (!cleaned) continue;
+    const pipeParts = cleaned.split(/\s*[|｜]\s*/).map(s => s.trim()).filter(Boolean);
+    if (pipeParts.length >= 2) {
+      edgeItems.push({ scene: pipeParts[0], behavior: pipeParts.slice(1).join(' · '), raw: cleaned });
+      continue;
+    }
+    const colonMatch = /^(.+?)[：:]\s*(.+)$/.exec(cleaned);
+    if (colonMatch) {
+      edgeItems.push({ scene: colonMatch[1].trim(), behavior: colonMatch[2].trim(), raw: cleaned });
+    } else {
+      edgeItems.push({ scene: '边界处理', behavior: cleaned, raw: cleaned });
+    }
+  }
+
   return {
     copyItems,
     diffItems,
     notifItems,
+    fieldItems,
+    edgeItems,
     logicMd: logicLines.join('\n').trim(),
   };
 }
@@ -137,6 +217,8 @@ export function composeSpecMarkdown(input: {
   logicMd: string;
   diffItems?: DiffNoteItem[];
   notifItems?: NotifNoteItem[];
+  fieldItems?: FieldConstraintItem[];
+  edgeItems?: EdgeStateItem[];
 }): string {
   const blocks: string[] = [];
 
@@ -144,6 +226,19 @@ export function composeSpecMarkdown(input: {
   if (validDiffs.length > 0) {
     blocks.push(
       ['## 本次改动', ...validDiffs.map(d => `- **[${d.tag.trim() || '变更'}]**：${d.text.trim()}`)].join('\n')
+    );
+  }
+
+  const validFields = (input.fieldItems ?? []).filter(f => f.field.trim() && f.rule.trim());
+  if (validFields.length > 0) {
+    blocks.push(
+      [
+        '## 字段约束与输入规则',
+        ...validFields.map(f => {
+          const reqLabel = f.required === 'required' ? '必填' : f.required === 'optional' ? '选填' : '规则';
+          return `- **${f.field.trim()}** | ${reqLabel} | ${f.rule.trim()}`;
+        }),
+      ].join('\n')
     );
   }
 
