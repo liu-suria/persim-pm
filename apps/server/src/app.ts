@@ -162,6 +162,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
 
   // Built-in gzip compression for large text/JS/CSS/HTML/JSON payloads (>= 2KB)
   app.addHook('onSend', async (request, reply, payload) => {
+    if (request.method === 'HEAD' || reply.statusCode < 200 || reply.statusCode === 204 || reply.statusCode === 304) {
+      return payload;
+    }
     const ae = String(request.headers['accept-encoding'] ?? '');
     if (!ae.includes('gzip') || reply.getHeader('content-encoding')) return payload;
     const ct = String(reply.getHeader('content-type') ?? '');
@@ -172,8 +175,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
     if (!buf || buf.length < 2048) return payload;
     const zipped = gzipSync(buf, { level: 6 });
     if (zipped.length >= buf.length) return payload;
+    reply.removeHeader('content-length');
     reply.header('Content-Encoding', 'gzip');
-    reply.header('Content-Length', zipped.length);
+    reply.header('Content-Length', String(zipped.length));
     const vary = String(reply.getHeader('vary') ?? '');
     if (!/accept-encoding/i.test(vary)) {
       reply.header('Vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
