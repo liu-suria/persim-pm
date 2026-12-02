@@ -13,6 +13,7 @@ import {
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
 import { LazyStoryboardFrame } from './LazyStoryboardFrame';
 import { FlowVersionBar } from './FlowVersionBar';
+import { FlowVersionCompareModal } from './FlowVersionCompareModal';
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type {
   PendingPin,
@@ -671,191 +672,21 @@ export function FlowStoryboardCanvas({
         </div>
       </div>
 
-      {/* Multi-Version Compare Modal (Side-by-Side & Slider) */}
+      {/* Multi-Version Compare Modal (Chronological Left=Before -> Right=After) */}
       {compareNode && compareTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="页面版本对比"
-          className="ui-overlay ui-overlay-solo fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
-          onClick={e => { if (e.target === e.currentTarget) setCompareNode(null); }}
-        >
-          <div
-            className="flex max-h-[92vh] w-full max-w-[920px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[14px] font-bold text-slate-900">
-                    页面版本对比 · {compareNode.page.title}
-                  </span>
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                    {compareNode.page.code} ({activeFlow.requirementCode})
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-                  <select
-                    value={compareTarget.pageId}
-                    onChange={e => setCompareTargetPageId(e.target.value)}
-                    className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-sky-700 outline-none"
-                  >
-                    {compareNode.versionChain
-                      .filter(v => v.pageId !== compareNode.pageId)
-                      .map(v => (
-                        <option key={v.pageId} value={v.pageId}>
-                          {v.code} · v{v.versionNum} ({v.requirementCode})
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                <p className="mt-0.5 text-[11.5px] text-slate-500">
-                  对比目标所属需求：{compareTarget.requirementCode} · {compareTarget.requirementTitle}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="flex items-center rounded-lg bg-slate-100 p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setCompareMode('side-by-side')}
-                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold ${
-                      compareMode === 'side-by-side'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Columns2 className="h-3.5 w-3.5" />
-                    左右并排
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCompareMode('slider')}
-                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold ${
-                      compareMode === 'slider'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
-                    拉帘对比
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setCompareNode(null)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-auto bg-[#f5f6f8] p-5">
-              {compareMode === 'side-by-side' ? (
-                <div className="flex flex-wrap items-start justify-center gap-6">
-                  <div className="flex flex-col items-center">
-                    <div className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-slate-700">
-                      <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px]">本需求版</span>
-                      <span>
-                        {compareNode.page.code} · {activeFlow.requirementCode}
-                      </span>
-                    </div>
-                    <div className="overflow-hidden rounded-[24px] border-[4px] border-slate-300 bg-white shadow-md">
-                      <div style={{ width: 292, height: 633 }} className="relative overflow-hidden">
-                        <IsolatedPrototypeFrame
-                          src={buildRenderUrl(compareNode.pageId, compareNode.page.entryFile)}
-                          title="current-version"
-                          className="border-0 bg-white"
-                          style={{
-                            width: NATIVE_W,
-                            height: NATIVE_H,
-                            transform: 'scale(0.75)',
-                            transformOrigin: 'top left',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col items-center">
-                    <div className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-sky-700">
-                      <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px]">对比版本</span>
-                      <span>
-                        {compareTarget.code} · {compareTarget.requirementCode}
-                      </span>
-                    </div>
-                    <div className="overflow-hidden rounded-[24px] border-[4px] border-sky-500 bg-white shadow-lg">
-                      <div style={{ width: 292, height: 633 }} className="relative overflow-hidden">
-                        <IsolatedPrototypeFrame
-                          src={buildRenderUrl(compareTarget.pageId)}
-                          title="target-version"
-                          className="border-0 bg-white"
-                          style={{
-                            width: NATIVE_W,
-                            height: NATIVE_H,
-                            transform: 'scale(0.75)',
-                            transformOrigin: 'top left',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center">
-                  <div className="mb-3 flex w-[312px] items-center gap-3 text-[11px] font-semibold">
-                    <span className="text-slate-600">{compareNode.page.code}</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={sliderPct}
-                      onChange={e => setSliderPct(Number(e.target.value))}
-                      className="flex-1 accent-sky-600"
-                    />
-                    <span className="text-sky-700">{compareTarget.code}</span>
-                  </div>
-                  <div className="relative overflow-hidden rounded-[26px] border-[4px] border-slate-700 bg-white shadow-xl">
-                    <div style={{ width: 312, height: 675 }} className="relative overflow-hidden">
-                      <IsolatedPrototypeFrame
-                        src={buildRenderUrl(compareTarget.pageId)}
-                        title="slider-target"
-                        className="pointer-events-none absolute inset-0 border-0 bg-white"
-                        style={{
-                          width: NATIVE_W,
-                          height: NATIVE_H,
-                          transform: 'scale(0.8)',
-                          transformOrigin: 'top left',
-                        }}
-                      />
-                      <div
-                        className="absolute inset-y-0 left-0 overflow-hidden"
-                        style={{ width: `${sliderPct}%` }}
-                      >
-                        <IsolatedPrototypeFrame
-                          src={buildRenderUrl(compareNode.pageId, compareNode.page.entryFile)}
-                          title="slider-current"
-                          className="pointer-events-none border-0 bg-white"
-                          style={{
-                            width: NATIVE_W,
-                            height: NATIVE_H,
-                            transform: 'scale(0.8)',
-                            transformOrigin: 'top left',
-                          }}
-                        />
-                      </div>
-                      <div
-                        className="pointer-events-none absolute inset-y-0 z-10 w-[2px] bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.8)]"
-                        style={{ left: `${sliderPct}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <FlowVersionCompareModal
+          compareNode={compareNode}
+          compareTarget={compareTarget}
+          activeRequirementCode={activeFlow.requirementCode}
+          activeRequirementTitle={activeFlow.requirementTitle}
+          compareMode={compareMode}
+          sliderPct={sliderPct}
+          onChangeTargetPageId={setCompareTargetPageId}
+          onChangeMode={setCompareMode}
+          onChangeSliderPct={setSliderPct}
+          onClose={() => setCompareNode(null)}
+          buildRenderUrl={buildRenderUrl}
+        />
       )}
     </div>
   );
