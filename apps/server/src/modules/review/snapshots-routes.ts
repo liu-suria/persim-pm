@@ -1,11 +1,12 @@
 import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
 import { createHash } from 'node:crypto';
 import { initializeMilestonePackages } from '../drafts/milestone-packages.js';
-import { upsertProjectReleaseLog } from '../drafts/milestones.js';
+import { confirmMilestoneInTx, upsertProjectReleaseLog } from '../drafts/milestones.js';
+import { readCurrentDraft, saveWorkingDraft } from '../drafts/service.js';
 import { createNotification } from '../notifications/delivery.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { selectConfirmedRelease } from './confirmed-release.js';
-import type { ChangelogSuggestionsResponse, OkIdResponse, ReviewSnapshotResponse, ReviewSnapshotsListResponse } from '@persim/shared';
+import type { ChangelogSuggestionsResponse, OkIdResponse, RefreezeChangedSnapshotsResponse, ReviewSnapshotResponse, ReviewSnapshotsListResponse } from '@persim/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
@@ -278,6 +279,78 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
       return sendWorkerError(reply, error);
     }
   });
+
+  // Path 1b: One-click sync disk & refreeze draft_changed milestones
+  app.post<{ Params: { id: string } }>(
+    '/api/projects/:id/review-snapshots/refreeze-changed',
+    async (request, reply) => {
+      const project = resolveProject(app.db, request.params.id);
+      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (projectArchived(app.db, project.id)) {
+        return reply.code(423).send({ error: ARCHIVED_MESSAGE });
+      }
+
+      const actorInfo = resolveReviewActor(app.db, request, project.id);
+      const actor = workbenchActor(request, actorInfo.actor || 'pm');
+
+      const { refrozenCount, remainingUnconfirmed } = runTransaction(app.db, () => {
+        if (projectArchived(app.db, project.id)) {
+          throw Object.assign(new Error(ARCHIVED_MESSAGE), { statusCode: 423 });
+        }
+        const initial = selectConfirmedRelease(app.db, project.id, assetsRootDir);
+        const changed = initial.unconfirmed.filter(item => item.reason === 'draft_changed');
+        let count = 0;
+        for (const item of changed) {
+          const entityType = item.type === 'page' ? 'page_html' : 'requirement_prd';
+          if (!readCurrentDraft(app.db, entityType, item.id, assetsRootDir)) {
+            const latestMs = app.db
+              .prepare(
+                `SELECT content FROM milestones
+                 WHERE project_id = ? AND entity_type = ? AND entity_id = ?
+                 ORDER BY version DESC LIMIT 1`
+              )
+              .get(project.id, entityType, item.id) as { content: string } | undefined;
+            if (latestMs) {
+              saveWorkingDraft(app.db, {
+                projectId: project.id,
+                entityType,
+                entityId: item.id,
+                content: String(latestMs.content),
+                note: '同步最新页面资源并重新定稿冻结',
+              });
+            }
+          }
+          confirmMilestoneInTx(
+            app.db,
+            {
+              projectId: project.id,
+              entityType,
+              entityId: item.id,
+              note: '同步最新页面资源并重新定稿冻结',
+              confirmedBy: actor,
+              assetsRootDir,
+            },
+            { skipAutoReleaseLog: true }
+          );
+          count += 1;
+        }
+        if (count > 0) {
+          logAudit(app.db, {
+            projectId: project.id,
+            actor,
+            action: 'review_snapshot.refreeze_changed',
+            entityType: 'project',
+            entityId: project.id,
+            payload: { refrozenCount: count, itemIds: changed.map(i => i.id) },
+          });
+        }
+        const after = selectConfirmedRelease(app.db, project.id, assetsRootDir);
+        return { refrozenCount: count, remainingUnconfirmed: after.unconfirmed };
+      });
+
+      return { ok: true, refrozenCount, remainingUnconfirmed } satisfies RefreezeChangedSnapshotsResponse;
+    }
+  );
 
   // 1. List immutable review snapshots (omit heavy manifest_json)
   app.get<{ Params: { id: string } }>('/api/projects/:id/snapshots', async (request, reply) => {

@@ -672,8 +672,9 @@ export const api = {
       plannedDate?: string | null;
       launchedDate?: string | null;
       requirementIds?: string[];
+      syncDraftRequirements?: boolean;
     }
-  ): Promise<ProjectVersionItem> {
+  ): Promise<ProjectVersionItem & { draftRequirementCodes?: string[] }> {
     const data = await requestJson<ProjectVersionResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}`,
       {
@@ -681,7 +682,10 @@ export const api = {
         body: JSON.stringify(patch),
       }
     );
-    return data.version;
+    return {
+      ...data.version,
+      ...(data.draftRequirementCodes ? { draftRequirementCodes: data.draftRequirementCodes } : {}),
+    };
   },
 
   async deleteProjectVersion(

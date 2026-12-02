@@ -41,6 +41,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       launchedDate?: string | null;
       sortOrder?: number;
       requirementIds?: string[];
+      syncDraftRequirements?: boolean;
     };
   }>('/api/projects/:id/versions', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
@@ -127,6 +128,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       launchedDate?: string | null;
       sortOrder?: number;
       requirementIds?: string[];
+      syncDraftRequirements?: boolean;
     };
   }>('/api/projects/:id/versions/:versionId', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
@@ -159,6 +161,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
     }
 
     const now = nowIso();
+    let draftRequirementCodes: string[] = [];
     app.db.exec('BEGIN');
     try {
       app.db
@@ -191,6 +194,35 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
           bindStmt.run(existing.id, reqId, project.id);
         }
       }
+
+      if (nextStatus === 'published') {
+        const draftRows = app.db
+          .prepare(
+            `SELECT r.id, r.code
+             FROM requirements r
+             INNER JOIN project_version_requirements pvr ON pvr.requirement_id = r.id
+             WHERE pvr.version_id = ? AND r.project_id = ? AND r.deleted_at IS NULL AND r.status = 'draft'
+             ORDER BY r.code ASC`
+          )
+          .all(existing.id, project.id) as Array<{ id: string; code: string }>;
+
+        if (draftRows.length > 0 && body.syncDraftRequirements === true) {
+          const promoteStmt = app.db.prepare(
+            `UPDATE requirements
+             SET status = 'shipped',
+                 review_status = CASE WHEN review_status IN ('draft', 'organizing', 'designing') THEN 'done' ELSE review_status END,
+                 updated_at = ?
+             WHERE id = ? AND project_id = ? AND status = 'draft'`
+          );
+          for (const row of draftRows) {
+            promoteStmt.run(now, row.id, project.id);
+          }
+          draftRequirementCodes = [];
+        } else {
+          draftRequirementCodes = draftRows.map(r => r.code);
+        }
+      }
+
       app.db.exec('COMMIT');
     } catch (err) {
       app.db.exec('ROLLBACK');
@@ -199,7 +231,10 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
 
     const updated = listProjectVersionsWithBindings(app.db, project.id).find(v => v.id === existing.id);
     if (!updated) return reply.code(500).send({ error: 'Version not found after save' });
-    return { version: updated } satisfies ProjectVersionResponse;
+    return {
+      version: updated,
+      ...(draftRequirementCodes.length > 0 ? { draftRequirementCodes } : {}),
+    } satisfies ProjectVersionResponse;
   });
 
   // DELETE /api/projects/:id/versions/:versionId

@@ -1,7 +1,7 @@
 import { issuePriority } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { ensureDevIssueCategory, isValidDevIssueStatus } from '../project-config/dictionaries.js';
-import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssueToWorkOrderResponse, DevIssuesListResponse, OkIdResponse } from '@persim/shared';
+import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssueToWorkOrderResponse, DevIssuesListResponse, ImportLegacyApiDocsResponse, OkIdResponse } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { CONTRACT_EDITORS } from '../auth/workbench-roles.js';
@@ -155,6 +155,140 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       .get(id) as unknown as ContractRow;
     return reply.code(201).send({ contract: managementContract(row, request.workbenchRole) } satisfies ContractResponse);
   });
+
+  // One-click migrate legacy project_api_docs -> api_contracts (idempotent by title / doc_key)
+  app.post<{ Params: { id: string } }>(
+    '/api/projects/:id/api-contracts/import-legacy-docs',
+    async (request, reply) => {
+      const project = app.db
+        .prepare('SELECT id FROM projects WHERE id = ? AND deleted_at IS NULL')
+        .get(request.params.id) as { id: string } | undefined;
+      if (!project) {
+        return reply.code(404).send({ error: 'Project not found' });
+      }
+
+      const legacyRows = app.db
+        .prepare(
+          `SELECT id, doc_key, label, value_json, updated_at
+           FROM project_api_docs
+           WHERE project_id = ?
+           ORDER BY updated_at ASC, id ASC`
+        )
+        .all(project.id) as Array<{
+        id: string;
+        doc_key: string;
+        label: string;
+        value_json: string;
+        updated_at: string;
+      }>;
+
+      const importedCount = runTransaction(app.db, () => {
+        const existingContracts = app.db
+          .prepare('SELECT title, spec_text FROM api_contracts WHERE project_id = ?')
+          .all(project.id) as Array<{ title: string; spec_text: string }>;
+
+        const existingTitles = new Set(existingContracts.map(c => c.title.trim().toLowerCase()));
+        const existingDocKeys = new Set<string>();
+        for (const c of existingContracts) {
+          try {
+            const parsedSpec = JSON.parse(c.spec_text) as Record<string, unknown>;
+            if (typeof parsedSpec['x-legacy-doc-key'] === 'string' && parsedSpec['x-legacy-doc-key'].trim()) {
+              existingDocKeys.add(parsedSpec['x-legacy-doc-key'].trim().toLowerCase());
+            }
+          } catch {
+            // Non-JSON specs (e.g. YAML) are fine; title check still applies.
+          }
+        }
+
+        const ts = nowIso();
+        let count = 0;
+
+        for (const doc of legacyRows) {
+          let valueObj: Record<string, unknown> = {};
+          try {
+            const parsed = JSON.parse(doc.value_json);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              valueObj = parsed as Record<string, unknown>;
+            }
+          } catch {
+            // Fallback to raw label
+          }
+
+          const rawType = typeof valueObj.type === 'string' ? valueObj.type.trim() : '';
+          const rawUrl = typeof valueObj.url === 'string' ? valueObj.url.trim() : '';
+          const rawNote =
+            typeof valueObj.note === 'string'
+              ? valueObj.note.trim()
+              : typeof valueObj.description === 'string'
+                ? valueObj.description.trim()
+                : '';
+          const title = rawType || doc.label.trim() || doc.doc_key.trim();
+
+          // Skip completely empty entries
+          if (!title && !rawUrl && !rawNote) continue;
+          const docKeyNorm = doc.doc_key.trim().toLowerCase();
+          const titleNorm = title.toLowerCase();
+          if (existingDocKeys.has(docKeyNorm) || existingTitles.has(titleNorm)) {
+            continue;
+          }
+
+          const specObj: Record<string, unknown> = {
+            openapi: '3.0.3',
+            info: {
+              title,
+              version: '1.0.0',
+              description: rawNote || (rawUrl ? `从旧版接口文档导入：${rawUrl}` : '从旧版接口文档导入'),
+            },
+            ...(rawUrl ? { externalDocs: { description: rawNote || title, url: rawUrl } } : {}),
+            'x-legacy-doc-key': doc.doc_key,
+            paths: {},
+          };
+          const specText = JSON.stringify(specObj, null, 2);
+          const parsedSpec = parseOpenApiSpec(specText, 'json');
+          if (!parsedSpec.ok) continue;
+
+          const { alignment, diff } = evaluateContractAlignmentAndDiff(
+            app.db,
+            project.id,
+            specText,
+            'json',
+            parsedSpec.pathsSummary,
+            undefined
+          );
+          const summaryPayload = serializeContractSummaryPayload(parsedSpec.pathsSummary, alignment, diff, []);
+          const id = createId('ctr');
+
+          app.db
+            .prepare(
+              `INSERT INTO api_contracts (
+                 id, project_id, requirement_id, title, version, format, status,
+                 spec_text, endpoint_count, paths_summary_json, created_at, updated_at
+               ) VALUES (?, ?, NULL, ?, '1.0.0', 'json', 'published', ?, ?, ?, ?, ?)`
+            )
+            .run(id, project.id, title, specText, parsedSpec.endpointCount, summaryPayload, ts, ts);
+
+          existingTitles.add(titleNorm);
+          existingDocKeys.add(docKeyNorm);
+          count += 1;
+        }
+
+        if (count > 0) {
+          logAudit(app.db, {
+            projectId: project.id,
+            actor: workbenchActor(request, 'pm'),
+            action: 'contract.import_legacy_docs',
+            entityType: 'project',
+            entityId: project.id,
+            payload: { importedCount: count },
+          });
+        }
+
+        return count;
+      });
+
+      return { ok: true, importedCount } satisfies ImportLegacyApiDocsResponse;
+    }
+  );
 
   app.patch<{
     Params: { id: string };

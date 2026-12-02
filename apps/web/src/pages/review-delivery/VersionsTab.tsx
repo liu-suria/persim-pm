@@ -101,7 +101,17 @@ export function VersionsTab({
   const [verPlannedDate, setVerPlannedDate] = useState('');
   const [verNotes, setVerNotes] = useState('');
   const [verReqIds, setVerReqIds] = useState<string[]>([]);
+  const [syncDraftReqs, setSyncDraftReqs] = useState(false);
   const [savingVersion, setSavingVersion] = useState(false);
+  const [syncingVersionId, setSyncingVersionId] = useState<string | null>(null);
+
+  const selectedDraftReqs = useMemo(
+    () =>
+      verStatus === 'published'
+        ? requirements.filter((r) => verReqIds.includes(r.id) && r.status === 'draft')
+        : [],
+    [requirements, verReqIds, verStatus]
+  );
 
   useEffect(() => {
     if (!editingVersionId) {
@@ -117,6 +127,7 @@ export function VersionsTab({
     setVerPlannedDate('');
     setVerNotes('');
     setVerReqIds([]);
+    setSyncDraftReqs(false);
   };
 
   const handleEditVersion = (v: ProjectVersionItem) => {
@@ -127,6 +138,24 @@ export function VersionsTab({
     setVerPlannedDate(v.plannedDate ?? '');
     setVerNotes(v.notes ?? '');
     setVerReqIds(v.requirementIds ?? []);
+    setSyncDraftReqs(false);
+  };
+
+  const handleSyncVersionDrafts = async (v: ProjectVersionItem, draftCount: number) => {
+    if (syncingVersionId) return;
+    setSyncingVersionId(v.id);
+    try {
+      await api.updateProjectVersion(projectId, v.id, {
+        status: 'published',
+        syncDraftRequirements: true,
+      });
+      onNotify(`已将版本 ${v.code} 关联的 ${draftCount} 条草稿需求同步为「已上线」`, 'success');
+      await onRefresh();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '同步需求状态失败', 'error');
+    } finally {
+      setSyncingVersionId(null);
+    }
   };
 
   const handleSaveVersion = async (e: FormEvent) => {
@@ -139,15 +168,22 @@ export function VersionsTab({
     setSavingVersion(true);
     try {
       if (editingVersionId) {
-        await api.updateProjectVersion(projectId, editingVersionId, {
+        const updated = await api.updateProjectVersion(projectId, editingVersionId, {
           code: verCode.trim(),
           title: verTitle.trim(),
           status: verStatus,
           plannedDate: verPlannedDate.trim() || null,
           notes: verNotes.trim(),
           requirementIds: verReqIds,
+          ...(verStatus === 'published' && syncDraftReqs ? { syncDraftRequirements: true } : {}),
         });
-        onNotify(`已更新上线版本 ${verCode.trim()}`, 'success');
+        if (updated.draftRequirementCodes && updated.draftRequirementCodes.length > 0) {
+          const preview = updated.draftRequirementCodes.slice(0, 4).join('、');
+          const more = updated.draftRequirementCodes.length > 4 ? ` 等 ${updated.draftRequirementCodes.length} 条` : '';
+          onNotify(`已更新上线版本 ${verCode.trim()}（提示：${preview}${more} 仍为草稿状态）`, 'info');
+        } else {
+          onNotify(`已更新上线版本 ${verCode.trim()}`, 'success');
+        }
       } else {
         await api.createProjectVersion(projectId, {
           code: verCode.trim(),
@@ -324,6 +360,28 @@ export function VersionsTab({
           </div>
         </div>
 
+        {editingVersionId && verStatus === 'published' && selectedDraftReqs.length > 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-900 space-y-2">
+            <div>
+              有 <b>{selectedDraftReqs.length}</b> 条关联需求仍处于「草稿」状态（
+              <span className="font-mono text-[11px]">
+                {selectedDraftReqs.slice(0, 4).map((r) => r.code).join('、')}
+                {selectedDraftReqs.length > 4 ? ` 等` : ''}
+              </span>
+              ）。
+            </div>
+            <label className="flex items-center gap-2 text-[11px] text-amber-950 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={syncDraftReqs}
+                onChange={(e) => setSyncDraftReqs(e.target.checked)}
+                className="rounded border-amber-400 text-brand focus:ring-brand"
+              />
+              <span>保存时自动将这些草稿需求同步为「已上线」</span>
+            </label>
+          </div>
+        )}
+
         <Button
           variant="primary"
           size="md"
@@ -490,6 +548,35 @@ export function VersionsTab({
                     </div>
                   </div>
                 )}
+
+                {v.status === 'published' && (() => {
+                  const draftReqs = boundReqs.filter((r) => r.status === 'draft');
+                  if (draftReqs.length === 0) return null;
+                  return (
+                    <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-900">
+                      <span>
+                        版本已上线，但仍有 <b>{draftReqs.length}</b> 条关联需求为草稿（
+                        <span className="font-mono">
+                          {draftReqs.slice(0, 3).map((r) => r.code).join('、')}
+                          {draftReqs.length > 3 ? ' 等' : ''}
+                        </span>
+                        ）
+                      </span>
+                      {canEdit && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="xs"
+                          loading={syncingVersionId === v.id}
+                          disabled={syncingVersionId !== null}
+                          onClick={() => void handleSyncVersionDrafts(v, draftReqs.length)}
+                        >
+                          <span>同步为已上线</span>
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="flex flex-wrap gap-1.5 pt-2 border-t border-stone-100">
                   {boundReqs.length === 0 ? (

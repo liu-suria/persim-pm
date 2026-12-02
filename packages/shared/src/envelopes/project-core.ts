@@ -38,6 +38,23 @@ export interface ProjectsListResponse {
 /** POST /api/projects (201) and PATCH /api/projects/:id answer with the bare project. */
 export type ProjectResponse = ProjectListItem;
 
+export interface ProjectCompleteness {
+  endpointsConfigured: number;
+  endpointsTotal: number;
+  requirementsVersioned: number;
+  requirementsTotal: number;
+  projectRulesCount: number;
+  goldenPagesCount: number;
+  hasPublishedSnapshot: boolean;
+  apiContractsCount: number;
+}
+
+/** GET /api/projects/:id */
+export interface ProjectDetailResponse extends ProjectListItem {
+  endpoints: EndpointItem[];
+  completeness: ProjectCompleteness;
+}
+
 /** POST /api/projects/:id/restore */
 export interface ProjectRestoreResponse {
   ok: true;
@@ -389,6 +406,7 @@ export interface ProjectVersionsListResponse {
 /** POST (201) / PATCH /api/projects/:id/versions[/:versionId] */
 export interface ProjectVersionResponse {
   version: ProjectVersionRecord;
+  draftRequirementCodes?: string[];
 }
 
 /** DELETE /api/projects/:id/versions/:versionId */
