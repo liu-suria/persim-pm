@@ -58,3 +58,39 @@ test('PRD 阅读器：章节目录跟随阅读位置，显示阅读进度，可�
   await expect(sidebar).toContainText(/\b0%/);
   await expect(backToTop).toHaveCount(0);
 });
+
+test('PRD 评论面板：标记完成后计数与筛选同步，已完成的可重开', async ({ page, request }) => {
+  const slug = 'prd-comments-' + Date.now();
+  const pid = (await (await request.post('/api/projects', { data: { name: 'PRD 评论验证', slug } })).json()).id;
+  const base = '/api/projects/' + pid;
+  const reqId = (await (await request.post(base + '/requirements', { data: { title: '会员等级' } })).json()).id;
+  const draft = '/api/drafts/requirement_prd/' + reqId;
+  const { revision } = await (await request.get(draft)).json();
+  expect((await request.put(draft, { data: { content: '# 会员等级\n\n等级按年度消费计算。', expectedRevision: revision } })).ok()).toBeTruthy();
+  await confirmAllAndPublish(request, pid);
+  const password = 'Prd-Comments-2468!';
+  expect((await request.post(base + '/members', { data: { username: 'prd-commenter', role: 'pm', password } })).ok()).toBeTruthy();
+  expect((await page.request.post(base + '/review-login', { data: { username: 'prd-commenter', password } })).ok()).toBeTruthy();
+  for (const content of ['等级门槛需要说明', '降级规则缺失']) {
+    expect((await page.request.post(base + '/annotations', { data: { targetType: 'requirement', targetId: reqId, content } })).ok()).toBeTruthy();
+  }
+  await page.goto('/?mode=formal-review&projectId=' + slug + '&prd=' + reqId);
+  await page.getByTitle('查看或发表 PRD 评论').click();
+  const panel = page.getByRole('complementary', { name: 'PRD 评论' });
+  await expect(panel.getByRole('button', { name: '全部 (2)' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '待处理 (2)' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '已完成 (0)' })).toBeVisible();
+
+  const card = panel.locator('div.rounded-xl').filter({ hasText: '降级规则缺失' });
+  await card.getByRole('button', { name: '标记完成' }).click();
+  await expect(panel.getByRole('button', { name: '已完成 (1)' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '待处理 (1)' })).toBeVisible();
+
+  await panel.getByRole('button', { name: '已完成 (1)' }).click();
+  await expect(panel.getByText('降级规则缺失')).toBeVisible();
+  await expect(panel.getByText('等级门槛需要说明')).toHaveCount(0);
+  await panel.getByRole('button', { name: '重开' }).click();
+  await expect(panel.getByText('当前筛选下暂无评论。')).toBeVisible();
+  await panel.getByRole('button', { name: '清空筛选' }).click();
+  await expect(panel.getByRole('button', { name: '待处理 (2)' })).toBeVisible();
+});

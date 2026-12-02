@@ -261,3 +261,4 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
 
 - 需求表单的基础属性（文档模式、状态、优先级、所属产品端、置顶，以及内置状态与优先级的兜底列表）拆为 `RequirementBasicsCard.tsx`。先补浏览器用例（各属性随新建请求提交），新旧代码上结果一致。`RequirementFormModal.tsx` 降到约 810 行，移出超大文件名单。
 - 工单弹窗的参考附件区（拖放、选择文件、列表与移除）拆为 `DraftAttachmentsZone.tsx`，状态仍由 `useDraftAttachments` 持有，两者配对。已有附件并发用例覆盖上传与移除。`CreateWorkOrderModal.tsx` 降到约 900 行以下，移出超大文件名单。
+- PRD 阅读器拆分：评论草稿与发表（`usePrdCommentComposer`，状态留在阅读器里，收起评论面板不丢草稿）与发表表单 `PrdCommentComposer.tsx`、单条评论 `PrdCommentCard.tsx`、评论面板头部与筛选 `PrdCommentsPanelHeader.tsx`、章节目录（桌面侧栏、窄屏折叠、链接列表）`PrdTableOfContents.tsx`。阅读器从约 1250 行降到约 840 行，移出超大文件名单。新增评论面板浏览器用例（标记完成后计数与筛选同步、重开、清空筛选），新旧代码上结果一致。

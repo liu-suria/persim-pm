@@ -1,11 +1,14 @@
 import { useViewport } from '../hooks/useViewport';
 
-import { brandBadgeStyle } from '../lib/brand';
 
 import { copyText } from '../lib/clipboard';
 
 import { smoothScroll } from '../motion';
 import { usePrdReadingProgress } from './usePrdReadingProgress';
+import { PrdCommentComposer, usePrdCommentComposer } from './PrdCommentComposer';
+import { PrdCommentCard } from './PrdCommentCard';
+import { PrdTocDrawer, PrdTocSidebar } from './PrdTableOfContents';
+import { PrdCommentsPanelHeader } from './PrdCommentsPanelHeader';
 
 import {
   useCallback,
@@ -16,7 +19,6 @@ import {
   useState,
   type Dispatch,
   type SetStateAction,
-  type FormEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 
@@ -25,21 +27,17 @@ import {
   ArrowUp,
   BookOpen,
   Check,
-  CheckCircle2,
   Clock,
   Copy,
   Crosshair,
   Download,
   FileText,
   Hash,
-  List,
   Loader2,
   MapPin,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
-  Search,
-  Send,
   X,
 } from 'lucide-react';
 
@@ -47,10 +45,8 @@ import { visibleReviewAnnotations, matchesSelection } from './annotation-utils';
 
 import { ApiError } from '../lib/api-types';
 
-import { createReviewAnnotation, fetchReviewRequirementContent } from './review-api';
+import { fetchReviewRequirementContent } from './review-api';
 import { replyToReviewAnnotation, toggleReviewAnnotationStatus } from './app/useReviewAnnotations';
-
-import { AnnotationCommentThread } from './AnnotationCommentThread';
 
 import { PriorityBadge, ReviewStatusBadge } from './badges';
 
@@ -59,12 +55,11 @@ import { MarkdownRenderer } from '../components/MarkdownRenderer';
 import { WatermarkOverlay } from './WatermarkOverlay';
 
 import type { ReviewAnnotation, ReviewRequirement } from './types';
-import { type AnnotationCategory, ANNOTATION_CATEGORIES, getCategoryMeta, type FontSizePreset, type PendingPin, FONT_SIZE_PRESETS, extractHeadingFromAnchor, getDisplayAnchorText, computeReadingStats } from './prd-reader-helpers';
+import { type FontSizePreset, type PendingPin, FONT_SIZE_PRESETS, extractHeadingFromAnchor, getDisplayAnchorText, computeReadingStats } from './prd-reader-helpers';
 import { formatTimestamp } from '../lib/format';
 import { saveTextFile } from '../lib/download';
 import { useStoredChoice } from '../lib/storage';
 import { useFlash } from '../hooks/useFlash';
-import { errorText } from '@persim/shared';
 
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 
@@ -117,10 +112,8 @@ export function PrdReader({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const {
-    chapters, filteredChapters, minChapterLevel, activeChapterId, scrollToChapter: handleScrollToChapter,
-    tocQuery, setTocQuery, readPercent, progressFill, showBackToTop,
-  } = usePrdReadingProgress(articleRef, scrollContainerRef, markdown);
+  const toc = usePrdReadingProgress(articleRef, scrollContainerRef, markdown);
+  const { chapters, scrollToChapter: handleScrollToChapter, progressFill, showBackToTop } = toc;
   const [tocCollapsed, setTocCollapsed] = useState(false);
   const [fontSize, handleSelectFontSize] = useStoredChoice<FontSizePreset>('suria_prd_font_size', ['sm', 'md', 'lg'], 'md');
 
@@ -134,10 +127,6 @@ export function PrdReader({
   // Inline pins state
   const [statusError, setStatusError] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved'>('all');
-  const [category, setCategory] = useState<AnnotationCategory>('feedback');
-  const [draftContent, setDraftContent] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
   const [busyAnnotationId, setBusyAnnotationId] = useState<string | null>(null);
 
 
@@ -351,49 +340,10 @@ export function PrdReader({
     handleJumpToPin(annotation);
   }, [markdown, linkedAnnotationId, requirementAnnotations, handleJumpToPin]);
 
-  const latestDraft = useRef({ draftContent, pendingPin, category });
-  useLayoutEffect(() => { latestDraft.current = { draftContent, pendingPin, category }; }, [draftContent, pendingPin, category]);
-
-  const handleCreateAnnotation = async (e?: FormEvent) => {
-    e?.preventDefault();
-    if (readOnly || submitting) return;
-    const trimmed = draftContent.trim();
-    if (!trimmed) {
-      setSubmitError('请输入评论内容');
-      return;
-    }
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      const created = await createReviewAnnotation(projectId, {
-        targetType: 'requirement',
-        targetId: requirement.id,
-        pageId: null,
-        anchorText: pendingPin?.anchorText || requirement.id,
-        xPct: 0,
-        yPct: pendingPin?.yPct ?? 0,
-        content: trimmed,
-        authorName: defaultAuthorName || '项目成员',
-        authorRole,
-        category,
-      });
-      if (created) {
-        setAnnotations(prev => [...prev.filter(item => item.id !== created.id), created]);
-        setActivePinId(created.id);
-      } else {
-        await fetchAnnotations();
-      }
-      const latest = latestDraft.current;
-      if (latest.draftContent === draftContent && latest.pendingPin === pendingPin && latest.category === category) {
-        setDraftContent('');
-        setPendingPin(null);
-      }
-    } catch (err) {
-      setSubmitError(errorText(err, '发表评论失败'));
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const composer = usePrdCommentComposer({
+    projectId, requirementId: requirement.id, readOnly, pendingPin, clearPin: () => setPendingPin(null),
+    authorName: defaultAuthorName, authorRole, setAnnotations, fetchAnnotations, onCreated: setActivePinId,
+  });
 
   const handleToggleAnnotationStatus = async (ann: ReviewAnnotation) => {
     if (readOnly || busyAnnotationId) return;
@@ -448,50 +398,6 @@ export function PrdReader({
     () => FONT_SIZE_PRESETS.find((p) => p.id === fontSize) ?? FONT_SIZE_PRESETS[1],
     [fontSize]
   );
-
-  const renderTocLinks = () =>
-    filteredChapters.length === 0 ? (
-      <div className="px-3 py-6 text-center text-xs text-[#a8a29e]">未找到匹配章节</div>
-    ) : (
-      filteredChapters.map((ch) => {
-        const isActive = activeChapterId === ch.id;
-        const indent = Math.max(0, ch.level - minChapterLevel) * 14;
-        const pinCount = chapterPinCounts.get(ch.text) ?? 0;
-        return (
-          <button
-            key={ch.id}
-            type="button"
-            onClick={() => handleScrollToChapter(ch.id)}
-            className={[
-              'group flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] leading-snug transition',
-              isActive
-                ? 'bg-subtle font-semibold text-ink'
-                : 'text-ink-secondary hover:bg-[#f7f4ef] hover:text-ink',
-            ].join(' ')}
-            style={{ paddingLeft: 10 + indent }}
-            title={ch.text}
-          >
-            <span className="flex min-w-0 items-start gap-1.5">
-              <span
-                className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full transition"
-                style={{
-                  backgroundColor: isActive ? brandColor : '#D6CBC0',
-                }}
-              />
-              <span className="line-clamp-2 break-words">{ch.text}</span>
-            </span>
-            {pinCount > 0 && (
-              <span
-                className="mt-0.5 inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-amber-100 px-1 text-[10px] font-semibold text-amber-800"
-                title={`该章节有 ${pinCount} 条待处理评论`}
-              >
-                {pinCount}
-              </span>
-            )}
-          </button>
-        );
-      })
-    );
 
   return (
     <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#f7f4ef] text-ink">
@@ -692,56 +598,8 @@ export function PrdReader({
 
       {/* Main Editorial Reading Workspace */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Left Collapsible TOC Sidebar */}
         {!tocCollapsed && chapters.length > 0 && (
-          <aside className="hidden w-[280px] shrink-0 flex-col border-r border-[#e6dfd7] bg-[#fbf9f5] lg:flex xl:w-[300px]">
-            <div className="flex items-center justify-between border-b border-[#efe8df] px-4 py-3">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-ink-secondary">
-                <List className="h-3.5 w-3.5" />
-                章节目录
-              </span>
-              <span className="rounded bg-[#f1eae0] px-1.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
-                {chapters.length}
-              </span>
-            </div>
-            {chapters.length >= 6 && (
-              <div className="border-b border-[#efe8df] px-3 py-2">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#a8a29e]" />
-                  <input
-                    type="text"
-                    value={tocQuery}
-                    onChange={(e) => setTocQuery(e.target.value)}
-                    placeholder="筛选章节…"
-                    className="h-7 w-full rounded-md border border-[#e6dfd7] bg-white pr-7 pl-7 text-xs text-ink placeholder:text-[#a8a29e] focus:border-[#a89f93] focus:outline-none"
-                  />
-                  {tocQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setTocQuery('')}
-                      className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-[#a8a29e] hover:text-ink-secondary"
-                      aria-label="清空章节筛选"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-            <nav
-              aria-label="章节目录"
-              className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-3"
-            >
-              {renderTocLinks()}
-            </nav>
-            <div className="border-t border-[#efe8df] px-4 py-2.5 text-[11px] text-ink-muted">
-              <div className="truncate font-medium text-ink-secondary">{projectName}</div>
-              <div className="mt-0.5 flex items-center justify-between text-[#a8a29e]">
-
-                <span>{readPercent}%</span>
-              </div>
-            </div>
-          </aside>
+          <PrdTocSidebar toc={toc} pinCounts={chapterPinCounts} brandColor={brandColor} projectName={projectName} />
         )}
 
         {/* Center Comfortable Reading Column */}
@@ -750,21 +608,7 @@ export function PrdReader({
           className="min-w-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8"
         >
           <div className="mx-auto max-w-[820px]">
-            {/* Mobile TOC Drawer */}
-            {chapters.length > 0 && (
-              <details className="mb-4 rounded-xl border border-[#e6dfd7] bg-white px-4 py-3 shadow-xs lg:hidden">
-                <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-[#44403C]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <List className="h-3.5 w-3.5" />
-                    章节目录 ({chapters.length})
-                  </span>
-                  <span className="text-[11px] font-normal text-ink-muted">点击展开</span>
-                </summary>
-                <nav className="mt-2.5 max-h-60 space-y-0.5 overflow-y-auto border-t border-[#f1eae0] pt-2">
-                  {renderTocLinks()}
-                </nav>
-              </details>
-            )}
+            {chapters.length > 0 && <PrdTocDrawer toc={toc} pinCounts={chapterPinCounts} brandColor={brandColor} />}
 
             {/* Warm Paper Container */}
             <div className="rounded-xl border border-[#e6dfd7] bg-white px-6 py-8 shadow-xs sm:px-10">
@@ -929,85 +773,12 @@ export function PrdReader({
           <div className={isMobile ? 'ui-overlay ui-overlay-right fixed inset-0 z-30 flex justify-end' : 'contents'} data-no-dirty-guard>
             {isMobile && <div className="absolute inset-0 bg-black/20" aria-hidden="true" onClick={() => setAnnotationsOpen(false)} />}
           <aside id="prd-comment-panel" aria-label="PRD 评论" className="relative flex h-full w-full max-w-[360px] shrink-0 flex-col border-l border-[#e6dfd7] bg-white shadow-[-4px_0_16px_rgba(28,25,23,0.04)]">
-            {/* Panel Header */}
-            <div className="flex items-center justify-between border-b border-[#efe8df] px-4 py-3">
-              <div className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-review-700" />
-                <h2 className="text-sm font-semibold text-ink">PRD 评论</h2>
-                <span className="rounded-full bg-subtle px-2 py-0.5 text-[11px] font-semibold text-ink-secondary">
-                  {requirementAnnotations.length}
-                </span>
-              </div>
-              <div className="flex items-center gap-1">
-                {!readOnly && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPinMode(v => !v);
-                      if (isMobile) setAnnotationsOpen(false);
-                    }}
-                    disabled={!markdown}
-                    className={[
-                      'inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition disabled:opacity-50',
-                      pinMode
-                        ? 'border-amber-500 bg-amber-500 text-white'
-                        : 'border-[#e6dfd7] bg-[#fbf9f5] text-ink-secondary hover:bg-subtle hover:text-ink',
-                    ].join(' ')}
-                    title="在文档正文点击打点"
-                  >
-                    <Crosshair className="h-3 w-3" />
-                    <span>{pinMode ? '退出打点' : '正文打点'}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setAnnotationsOpen(false)}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition hover:bg-subtle hover:text-ink"
-                  aria-label="收起评论面板"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Filter Tabs */}
-            <div className="flex items-center justify-between border-b border-[#f1eae0] bg-[#fbf9f5] px-4 py-2">
-              <div className="flex items-center gap-1">
-                {(
-                  [
-                    { id: 'all', label: `全部 (${requirementAnnotations.length})` },
-                    { id: 'open', label: `待处理 (${openAnnotationCount})` },
-                    {
-                      id: 'resolved',
-                      label: `已完成 (${requirementAnnotations.filter((a) => a.status === 'resolved').length})`,
-                    },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setStatusFilter(tab.id)}
-                    className={[
-                      'rounded-md px-2 py-1 text-[11.5px] font-medium transition',
-                      statusFilter === tab.id
-                        ? 'bg-white text-ink shadow-2xs ring-1 ring-[#e6dfd7]'
-                        : 'text-ink-muted hover:text-ink',
-                    ].join(' ')}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-              <button aria-label="刷新评论"
-                type="button"
-                onClick={() => void fetchAnnotations()}
-                disabled={annotationsLoading}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-muted hover:bg-[#efe8df] hover:text-ink"
-                title="刷新评论"
-              >
-                <RefreshCw className={`h-3 w-3 ${annotationsLoading ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
+            <PrdCommentsPanelHeader total={requirementAnnotations.length} openCount={openAnnotationCount}
+              resolvedCount={requirementAnnotations.filter((a) => a.status === 'resolved').length} readOnly={readOnly}
+              pinMode={pinMode} canPin={Boolean(markdown)}
+              onTogglePinMode={() => { setPinMode(v => !v); if (isMobile) setAnnotationsOpen(false); }}
+              onClose={() => setAnnotationsOpen(false)} filter={statusFilter} onFilter={setStatusFilter}
+              loading={annotationsLoading} onRefresh={() => void fetchAnnotations()} />
 
             {/* Pins List */}
             <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
@@ -1037,207 +808,30 @@ export function PrdReader({
                 </div>
               ) : (
                 visibleAnnotations.map((ann) => {
-                  const cat = getCategoryMeta(ann.category);
-                  const isResolved = ann.status === 'resolved';
-                  const anchorDisplay = getDisplayAnchorText(ann.anchorText, requirement.id);
-                  const openPinIdx = positionedOpenPins.findIndex((p) => p.id === ann.id);
-                  const isSelected = activePinId === ann.id;
                   // Threads with replies start open so an answer is never hidden behind a click.
                   const threadOpen = openThreads[ann.id] ?? (ann.comments?.length ?? 0) > 0;
                   return (
-                    <div
-                      key={ann.id}
-                      className={[
-                        'rounded-xl border p-3 transition-colors',
-                        isSelected
-                          ? 'border-amber-400 bg-amber-50/30 ring-1 ring-amber-200'
-                          : isResolved
-                            ? 'border-[#efe8df] bg-[#faf8f5] opacity-80 hover:border-[#dfd7cd]'
-                            : 'border-[#e6dfd7] bg-white shadow-2xs hover:border-[#d4c8ba]',
-                      ].join(' ')}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {openPinIdx >= 0 && (
-                            <span
-                              className="inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold"
-                              style={brandBadgeStyle(isSelected ? brandColor : '#f59e0b')}
-                            >
-                              #{openPinIdx + 1}
-                            </span>
-                          )}
-                          <span
-                            className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${cat.pillClass}`}
-                          >
-                            {cat.label}
-                          </span>
-                          {isResolved ? (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-700">
-                              <CheckCircle2 className="h-3 w-3" />
-                              已完成
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-medium text-amber-700">
-                              <Clock className="h-3 w-3" />
-                              待处理
-                            </span>
-                          )}
-                        </div>
-                        {!readOnly && (
-                          <button
-                            type="button"
-                            disabled={busyAnnotationId === ann.id}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleToggleAnnotationStatus(ann);
-                            }}
-                            className="text-[11px] font-medium text-ink-muted transition hover:text-ink disabled:opacity-50"
-                          >
-                            {isResolved ? '重开' : '标记完成'}
-                          </button>
-                        )}
-                      </div>
-
-                      {anchorDisplay && (
-                        <button type="button" title="定位原文" onClick={() => {
-                          if (isMobile) setAnnotationsOpen(false);
-                          requestAnimationFrame(() => handleJumpToPin(ann));
-                        }} className="mt-2 flex w-full items-start gap-1.5 rounded-md border border-[#efe8df] bg-[#fbf9f5] px-2 py-1.5 text-left text-[11.5px] leading-snug text-ink-secondary hover:border-[#d4c8ba]">
-                          <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-amber-600" />
-                          <span className="line-clamp-2">{anchorDisplay}</span>
-                        </button>
-                      )}
-
-                      <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-[#292524]">
-                        {ann.content}
-                      </p>
-
-                      <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-ink-muted">
-                        <span className="truncate font-medium text-ink-secondary">
-                          {ann.authorName}
-                        </span>
-                        <span className="flex shrink-0 items-center gap-2">
-                          {formatTimestamp(ann.createdAt)}
-                          {(!readOnly || (ann.comments?.length ?? 0) > 0) && (
-                            <button
-                              type="button"
-                              aria-expanded={threadOpen}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setOpenThreads((prev) => ({ ...prev, [ann.id]: !threadOpen }));
-                              }}
-                              className="font-medium text-ink-secondary transition hover:text-ink"
-                            >
-                              {(ann.comments?.length ?? 0) > 0 ? `回复 ${ann.comments!.length}` : '回复'}
-                            </button>
-                          )}
-                        </span>
-                      </div>
-                      {threadOpen && (
-                        <AnnotationCommentThread
-                          comments={ann.comments ?? []}
-                          canReply={!readOnly}
-                          brandColor={brandColor}
-                          draft={replyDrafts[ann.id] ?? ''}
-                          onDraftChange={text => setReplyDrafts(prev => ({ ...prev, [ann.id]: text }))}
-                          onSubmit={(text) => handleAddComment(ann, text)}
-                        />
-                      )}
-                    </div>
+                    <PrdCommentCard key={ann.id} ann={ann} requirementId={requirement.id}
+                      pinNumber={positionedOpenPins.findIndex((p) => p.id === ann.id) + 1}
+                      isSelected={activePinId === ann.id} readOnly={readOnly} busy={busyAnnotationId === ann.id}
+                      brandColor={brandColor} threadOpen={threadOpen}
+                      onToggleThread={() => setOpenThreads((prev) => ({ ...prev, [ann.id]: !threadOpen }))}
+                      onToggleStatus={() => void handleToggleAnnotationStatus(ann)}
+                      onLocate={() => {
+                        if (isMobile) setAnnotationsOpen(false);
+                        requestAnimationFrame(() => handleJumpToPin(ann));
+                      }}
+                      replyDraft={replyDrafts[ann.id] ?? ''}
+                      onReplyDraft={text => setReplyDrafts(prev => ({ ...prev, [ann.id]: text }))}
+                      onReply={(text) => handleAddComment(ann, text)} />
                   );
                 })
               )}
             </div>
 
-            {/* Quick Pin Composer */}
             {!readOnly && (
-              <form
-                onSubmit={(e) => void handleCreateAnnotation(e)}
-                className="border-t border-[#e6dfd7] bg-[#fbf9f5] p-3.5"
-              >
-                {pendingPin && (
-                  <div className="mb-2 flex items-start justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11.5px] text-amber-900">
-                    <div className="flex min-w-0 items-start gap-1.5">
-                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                      <span className="line-clamp-2">{pendingPin.anchorText}</span>
-                    </div>
-                    <button aria-label="取消段落定位"
-                      type="button"
-                      onClick={() => setPendingPin(null)}
-                      className="shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-100"
-                      title="取消段落定位"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                )}
-
-                <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                  {ANNOTATION_CATEGORIES.map((cat) => {
-                    const active = category === cat.id;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setCategory(cat.id)}
-                        className={[
-                          'rounded-md border px-2 py-0.5 text-[11px] font-medium transition',
-                          active
-                            ? cat.activeClass
-                            : 'border-[#e6dfd7] bg-white text-ink-secondary hover:border-[#d4c8ba]',
-                        ].join(' ')}
-                      >
-                        {cat.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <textarea
-                  ref={composerRef}
-                  value={draftContent}
-                  onChange={(e) => {
-                    setDraftContent(e.target.value);
-                    if (submitError) setSubmitError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                      e.preventDefault();
-                      void handleCreateAnnotation();
-                    }
-                  }}
-                  rows={3}
-                  placeholder={
-                    pendingPin
-                      ? '输入该位置的评论内容… (⌘/Ctrl + Enter 提交)'
-                      : `针对 ${requirement.code} 发表 PRD 评论… (⌘/Ctrl + Enter 提交)`
-                  }
-                  className="w-full resize-none rounded-lg border border-[#dfd7cd] bg-white px-3 py-2 text-[13px] leading-relaxed text-ink placeholder:text-[#a8a29e] focus:border-[#a89f93] focus:outline-none"
-                />
-
-                {submitError && (
-                  <p role="alert" className="mt-1.5 text-[11.5px] text-rose-600">{submitError}</p>
-                )}
-
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-[11px] text-ink-muted">
-                    以 <strong className="font-medium text-ink-secondary">{defaultAuthorName}</strong> 身份提交
-                  </span>
-                  <button
-                    type="submit"
-                    disabled={submitting || !draftContent.trim()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white shadow-xs transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-                    style={{ backgroundColor: 'var(--review-solid, #ab4429)' }}
-                  >
-                    {submitting ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Send className="h-3.5 w-3.5" />
-                    )}
-                    <span>发表评论</span>
-                  </button>
-                </div>
-              </form>
+              <PrdCommentComposer composer={composer} pendingPin={pendingPin} onClearPin={() => setPendingPin(null)}
+                textareaRef={composerRef} requirementCode={requirement.code} defaultAuthorName={defaultAuthorName} />
             )}
           </aside>
           </div>
