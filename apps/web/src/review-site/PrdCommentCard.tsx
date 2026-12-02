@@ -1,4 +1,5 @@
-import { CheckCircle2, Clock, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
+import { AnnotationStatusPill } from './badges';
 import { brandBadgeStyle } from '../lib/brand';
 import { formatTimestamp } from '../lib/format';
 import { AnnotationCommentThread } from './AnnotationCommentThread';
@@ -55,17 +56,7 @@ export function PrdCommentCard({
             >
               {cat.label}
             </span>
-            {isResolved ? (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-700">
-                <CheckCircle2 className="h-3 w-3" />
-                已完成
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-medium text-amber-700">
-                <Clock className="h-3 w-3" />
-                待处理
-              </span>
-            )}
+            <AnnotationStatusPill status={ann.status} compact />
           </div>
           {!readOnly && (
             <button

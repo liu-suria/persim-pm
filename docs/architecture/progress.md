@@ -263,3 +263,4 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
 - 工单弹窗的参考附件区（拖放、选择文件、列表与移除）拆为 `DraftAttachmentsZone.tsx`，状态仍由 `useDraftAttachments` 持有，两者配对。已有附件并发用例覆盖上传与移除。`CreateWorkOrderModal.tsx` 降到约 900 行以下，移出超大文件名单。
 - PRD 阅读器拆分：评论草稿与发表（`usePrdCommentComposer`，状态留在阅读器里，收起评论面板不丢草稿）与发表表单 `PrdCommentComposer.tsx`、单条评论 `PrdCommentCard.tsx`、评论面板头部与筛选 `PrdCommentsPanelHeader.tsx`、章节目录（桌面侧栏、窄屏折叠、链接列表）`PrdTableOfContents.tsx`。阅读器从约 1250 行降到约 840 行，移出超大文件名单。新增评论面板浏览器用例（标记完成后计数与筛选同步、重开、清空筛选），新旧代码上结果一致。
 - 评审侧栏拆分：筛选栏 `ReviewSidebarFilterBar.tsx`；页面行、流程行、仅串联页面、产品端分组标题与菜单文件夹树 `ReviewSidebarRows.tsx`（两处悬停预取合为一个函数，页面行与流程行判断桌面端的口径不同，按原样由调用方传入）；流程标题分组、产品端下流程与未归入流程的页面、菜单路径标签移入 `review-sidebar-model.ts` 并有单元测试。侧栏从约 1260 行降到约 890 行，移出超大文件名单。评审站相关浏览器用例全部通过。
+- 评论状态标签：评审抽屉与 PRD 评论卡片各写一份状态标签，PRD 卡片把“已忽略”的评论显示成“待处理”（在“全部”可见，切到“待处理”却找不到）。统一为 `badges.tsx` 的 `AnnotationStatusPill`，两处共用；PRD 评论用例加入一条已忽略的评论。

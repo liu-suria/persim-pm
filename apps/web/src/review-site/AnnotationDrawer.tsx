@@ -7,6 +7,7 @@ import { AnnotationClusterPanel } from './AnnotationClusterPanel';
 import { AnnotationCommentThread } from './AnnotationCommentThread';
 
 import { AnnotationComposerForm } from './AnnotationComposerForm';
+import { AnnotationStatusPill } from './badges';
 
 import {
   visibleReviewAnnotations, ANNOTATION_CATEGORIES,
@@ -24,7 +25,6 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
-  Clock,
   Crosshair,
   FileText,
   Globe,
@@ -84,30 +84,6 @@ interface AnnotationDrawerProps {
   onNotify?: (msg: string, tone?: 'ok' | 'err') => void;
 }
 
-
-function renderStatusPill(status: string) {
-  if (status === 'resolved') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-        <CheckCircle2 className="h-3 w-3" />
-        已完成
-      </span>
-    );
-  }
-  if (status === 'dismissed') {
-    return (
-      <span className="inline-flex items-center rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-500">
-        已忽略
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
-      <Clock className="h-3 w-3" />
-      待处理
-    </span>
-  );
-}
 
 export function AnnotationDrawer({
   open,
@@ -573,7 +549,7 @@ export function AnnotationDrawer({
                         {target.label}
                       </span>
                     )}
-                    <div className="shrink-0">{renderStatusPill(ann.status)}</div>
+                    <div className="shrink-0"><AnnotationStatusPill status={ann.status} /></div>
                   </div>
 
                   {/* Author & Pin meta */}

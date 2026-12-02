@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react';
+import { CheckCircle2, Clock } from 'lucide-react';
 import { getPriorityMeta, useReviewStatusConfig } from './statusConfig';
 
 interface ReviewStatusBadgeProps {
@@ -202,6 +203,32 @@ export function PriorityBadge({
       ].join(' ')}
     >
       {meta.label}
+    </span>
+  );
+}
+
+/** A review comment's status: done, ignored, or anything else as pending. `compact` for dense lists. */
+export function AnnotationStatusPill({ status, compact = false }: { status: string; compact?: boolean }) {
+  const size = compact ? 'px-1.5 text-[10.5px] gap-0.5' : 'px-2 text-[11px] gap-1';
+  if (status === 'resolved') {
+    return (
+      <span className={`inline-flex items-center rounded-full bg-emerald-50 py-0.5 font-medium text-emerald-700 ${size}`}>
+        <CheckCircle2 className="h-3 w-3" />
+        已完成
+      </span>
+    );
+  }
+  if (status === 'dismissed') {
+    return (
+      <span className={`inline-flex items-center rounded-full bg-stone-100 py-0.5 font-medium text-stone-500 ${size}`}>
+        已忽略
+      </span>
+    );
+  }
+  return (
+    <span className={`inline-flex items-center rounded-full bg-amber-50 py-0.5 font-medium text-amber-700 ${size}`}>
+      <Clock className="h-3 w-3" />
+      待处理
     </span>
   );
 }

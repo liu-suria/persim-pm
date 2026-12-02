@@ -74,10 +74,14 @@ test('PRD 评论面板：标记完成后计数与筛选同步，已完成的可�
   for (const content of ['等级门槛需要说明', '降级规则缺失']) {
     expect((await page.request.post(base + '/annotations', { data: { targetType: 'requirement', targetId: reqId, content } })).ok()).toBeTruthy();
   }
+  const ignored = await page.request.post(base + '/annotations', { data: { targetType: 'requirement', targetId: reqId, content: '已讨论不改' } });
+  const ignoredId = (await ignored.json()).annotation?.id ?? (await ignored.json()).id;
+  expect((await page.request.patch(base + '/annotations/' + ignoredId, { data: { status: 'dismissed' } })).ok()).toBeTruthy();
   await page.goto('/?mode=formal-review&projectId=' + slug + '&prd=' + reqId);
   await page.getByTitle('查看或发表 PRD 评论').click();
   const panel = page.getByRole('complementary', { name: 'PRD 评论' });
-  await expect(panel.getByRole('button', { name: '全部 (2)' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '全部 (3)' })).toBeVisible();
+  await expect(panel.locator('div.rounded-xl').filter({ hasText: '已讨论不改' })).toContainText('已忽略');
   await expect(panel.getByRole('button', { name: '待处理 (2)' })).toBeVisible();
   await expect(panel.getByRole('button', { name: '已完成 (0)' })).toBeVisible();
 
