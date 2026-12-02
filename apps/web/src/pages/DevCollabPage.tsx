@@ -37,6 +37,7 @@ import { DevIssuesPanel } from './dev-collab/DevIssuesPanel';
 import { TechStackNotesDialog } from './dev-collab/TechStackNotesDialog';
 import { useDevIssues } from './dev-collab/useDevIssues';
 import { Button } from '../components/ui/Button';
+import { copyText } from '../lib/clipboard';
 
 interface DevCollabPageProps {
   project: ProjectSummary;
@@ -256,7 +257,7 @@ export function DevCollabPage({
 
   const handleCopyDocUrl = async (id: string, url: string) => {
     try {
-      await navigator.clipboard.writeText(url);
+      if (!(await copyText(url))) throw new Error('复制失败');
       setCopiedDocId(id);
       onNotify('已复制接口文档地址', 'success');
       window.setTimeout(() => setCopiedDocId(''), 1600);

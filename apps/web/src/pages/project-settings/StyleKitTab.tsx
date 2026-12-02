@@ -20,6 +20,7 @@ import {
 import { Button } from '../../components/ui/Button';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
+import { copyText } from '../../lib/clipboard';
 
 interface StyleKitTabProps {
   project: ProjectSummary;
@@ -162,7 +163,7 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
   const handleCopyGuide = async () => {
     if (!activeItem) return;
     try {
-      await navigator.clipboard.writeText(activeItem.mcpGuide);
+      if (!(await copyText(activeItem.mcpGuide))) throw new Error('复制失败');
       setCopiedGuide(true);
       onNotify('已复制本端 AI 标准组件规范速查表', 'success');
       setTimeout(() => setCopiedGuide(false), 1800);

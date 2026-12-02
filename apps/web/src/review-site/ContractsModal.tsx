@@ -24,6 +24,8 @@ import type {
   ReviewRequirement,
 } from './types';
 import { formatTimestamp } from '../lib/format';
+import { copyText } from '../lib/clipboard';
+import { saveTextFile } from '../lib/download';
 
 interface ContractsModalProps {
   open: boolean;
@@ -159,21 +161,13 @@ export function ContractsModal({
     const ext = (contract.format || 'yaml').toLowerCase() === 'json' ? 'json' : 'yaml';
     const mime = ext === 'json' ? 'application/json;charset=utf-8' : 'text/yaml;charset=utf-8';
     const content = contract.specText || '';
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${contract.title.replace(/[^\w\u4e00-\u9fa5.-]+/g, '_')}-v${contract.version}.${ext}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saveTextFile(content, `${contract.title.replace(/[^\w\u4e00-\u9fa5.-]+/g, '_')}-v${contract.version}.${ext}`, mime);
     onNotify?.(`已开始下载 ${contract.title}`);
   };
 
   const handleCopyText = async (key: string, text: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (!(await copyText(text))) throw new Error('复制失败');
       setCopiedId(key);
       onNotify?.(`已复制${label}`);
       window.setTimeout(() => setCopiedId(''), 1600);

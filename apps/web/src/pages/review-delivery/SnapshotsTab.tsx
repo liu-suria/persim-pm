@@ -29,6 +29,7 @@ import { formatTimestamp } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 
 import { useSnapshotPublication } from './use-snapshot-publication';
+import { copyText } from '../../lib/clipboard';
 
 interface SnapshotsTabProps {
   currentUserId: string;
@@ -284,7 +285,7 @@ export function SnapshotsTab({
     const text = changelogDraft?.draftMarkdown || changelogDraft?.summary || '';
     if (!text) return;
     try {
-      await navigator.clipboard.writeText(text);
+      if (!(await copyText(text))) throw new Error('复制失败');
       setCopiedChangelog(true);
       onNotify('已复制更新日志草稿到剪贴板', 'success');
       setTimeout(() => setCopiedChangelog(false), 1800);

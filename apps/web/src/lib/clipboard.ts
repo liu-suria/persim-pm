@@ -26,3 +26,25 @@ export async function copyText(text: string): Promise<boolean> {
     }
   }
 }
+
+/**
+ * Copies formatted HTML with a plain-text twin. Resolves to 'rich' when the browser took both,
+ * 'plain' when only the text could be copied, and rejects when nothing reached the clipboard.
+ */
+export async function copyRichText(html: string, plain: string): Promise<'rich' | 'plain'> {
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([plain], { type: 'text/plain' }),
+        }),
+      ]);
+      return 'rich';
+    } catch {
+      // Fall through to plain text.
+    }
+  }
+  if (await copyText(plain)) return 'plain';
+  throw new Error('剪贴板写入被拒绝');
+}

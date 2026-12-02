@@ -34,6 +34,7 @@ import type { EndpointItem, PageItem, RequirementItem } from '@persim/shared';
 import { api, ApiError, type WorkOrderItem } from '../../lib/api';
 import { deriveWorkOrderTitle } from './constants';
 import { useDraftAttachments } from './useDraftAttachments';
+import { copyText } from '../../lib/clipboard';
 
 export interface CreateWorkOrderModalProps {
   open: boolean;
@@ -481,7 +482,7 @@ function WorkOrderDraft({
       if (!mounted.current) return;
       setRelayPrompt(text);
       try {
-        await navigator.clipboard.writeText(text);
+        if (!(await copyText(text))) throw new Error('复制失败');
         if (mounted.current) setCopied(true);
       } catch {
         if (mounted.current) setError('浏览器未允许复制。请选中下方简报手动复制。');

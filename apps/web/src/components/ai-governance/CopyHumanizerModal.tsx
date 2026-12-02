@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Loader2, MessageSquareQuote, Plus, Save, Sparkles, Trash2, X } from 'lucide-react';
 import { governanceApi, type PageCopyBundle } from './governanceApi';
 import { Button } from '../ui/Button';
+import { copyText } from '../../lib/clipboard';
 
 export function CopyHumanizerModal({
   open,
@@ -209,7 +210,7 @@ export function CopyHumanizerModal({
                       variant="soft"
                       size="xs"
                       onClick={async () => {
-                        await navigator.clipboard.writeText(bundle.advisorPrompt);
+                        if (!(await copyText(bundle.advisorPrompt))) throw new Error('复制失败');
                         setCopied(true);
                         onNotify?.('已复制微文案审校单，发给外部顾问润色即可', 'success');
                         window.setTimeout(() => setCopied(false), 1600);

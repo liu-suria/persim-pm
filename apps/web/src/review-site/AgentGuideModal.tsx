@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { requestJson } from '../lib/api/client';
+import { copyText } from '../lib/clipboard';
 
 interface RoleAgentGuide {
   role: string;
@@ -121,7 +122,7 @@ export function AgentGuideModal({
 
   const handleCopy = async (key: string, text: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (!(await copyText(text))) throw new Error('复制失败');
       setCopiedKey(key);
       onNotify?.(`已复制${label}`);
       setTimeout(() => setCopiedKey(null), 1800);

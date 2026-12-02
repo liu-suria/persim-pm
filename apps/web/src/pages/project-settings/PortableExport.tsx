@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { saveBlob } from '../../lib/download';
 
 interface Count {
   label: string;
@@ -32,12 +33,7 @@ export function PortableExport({ projectId, slug }: { projectId: string; slug: s
   }
   function download() {
     if (!file) return;
-    const url = URL.createObjectURL(file.blob),
-      link = document.createElement('a');
-    link.href = url;
-    link.download = slug + (file.template ? '-template' : '') + '.persim.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveBlob(file.blob, slug + (file.template ? '-template' : '') + '.persim.json');
   }
   return (
     <section aria-label="项目便携包" className="space-y-3 rounded-xl border border-line bg-white p-5">

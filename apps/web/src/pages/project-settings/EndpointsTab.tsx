@@ -8,6 +8,7 @@ import { ApiError } from '../../lib/api-types';
 import { ENDPOINT_KIND_META, ModalFrame } from "./shared";
 import { Button } from '../../components/ui/Button';
 import { readFileAsDataUrl } from '../../lib/files';
+import { saveTextFile } from '../../lib/download';
 
 function splitRoleTokens(text: string): string[] {
   return text
@@ -298,14 +299,7 @@ export function EndpointsTab({
             backup = null;
           }
           if (backup?.format !== 'suria-ui-library-backup') throw new Error('界面库备份没有拿到，已取消删除');
-          const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `ui-library-${ep.code}-backup.json`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          saveTextFile(text, `ui-library-${ep.code}-backup.json`, 'application/json');
         }
         await api.deleteEndpoint(project.id, ep.id, { withUiLibrary: true });
       }

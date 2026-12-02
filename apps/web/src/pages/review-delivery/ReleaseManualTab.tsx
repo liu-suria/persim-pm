@@ -28,6 +28,8 @@ import { ReadError } from '../../components/ui/ReadError';
 import { Button } from '../../components/ui/Button';
 import type { NotifyFn } from './types';
 import { readFileAsDataUrl } from '../../lib/files';
+import { copyRichText, copyText } from '../../lib/clipboard';
+import { saveBlob } from '../../lib/download';
 
 interface ReleaseManualTabProps {
   projectId: string;
@@ -322,7 +324,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
   const handleCopyMarkdown = async () => {
     const md = buildManualMarkdown(editTitle || `${projectName} 操作手册`, editChunks, false);
     try {
-      await navigator.clipboard.writeText(md);
+      if (!(await copyText(md))) throw new Error('复制失败');
       onNotify('已复制 Markdown 纯文本', 'success');
     } catch {
       onNotify('无法写入剪贴板，请使用「离线 HTML/PDF」导出', 'error');
@@ -334,17 +336,10 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
     const html = buildInlineRichHtml(title, editChunks);
     const plain = buildManualMarkdown(title, editChunks, false);
     try {
-      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            'text/html': new Blob([html], { type: 'text/html' }),
-            'text/plain': new Blob([plain], { type: 'text/plain' }),
-          }),
-        ]);
+      if ((await copyRichText(html, plain)) === 'rich') {
         onNotify('已复制富文本（图片已 Base64 内联，可直接粘贴至飞书/Word）', 'success');
         return;
       }
-      await navigator.clipboard.writeText(plain);
       onNotify('浏览器不支持富文本剪贴板，已降级复制 Markdown', 'info');
     } catch {
       onNotify('剪贴板写入被拒绝，请使用「离线 HTML/PDF」导出', 'error');
@@ -355,12 +350,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
     const title = editTitle || `${projectName} 操作手册`;
     const html = buildInlineRichHtml(title, editChunks);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${title.replace(/[^\w\u4e00-\u9fa5-]+/g, '_')}.html`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveBlob(blob, `${title.replace(/[^\w\u4e00-\u9fa5-]+/g, '_')}.html`);
     onNotify('已导出离线图文 HTML（可直接浏览器打印为 PDF）', 'success');
   };
 

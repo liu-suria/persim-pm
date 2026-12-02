@@ -13,6 +13,7 @@ import type { ProjectSummary, RequirementItem } from '@persim/shared';
 import { api, type GuestLinkItem, type ProjectVersionItem } from '../../lib/api';
 import { isGuestLinkExpired, formatExpiry, normalizePublicOrigin, type NotifyFn, type ShareDraft } from './types';
 import { Button } from '../../components/ui/Button';
+import { copyText } from '../../lib/clipboard';
 
 interface GuestLinksTabProps {
   /** v2.14.1: jump to 「发布正式版」 when nothing has been published yet. */
@@ -112,7 +113,7 @@ export function GuestLinksTab({
 
   const handleCopyUrl = async (id: string, url: string) => {
     try {
-      await navigator.clipboard.writeText(url);
+      if (!(await copyText(url))) throw new Error('复制失败');
       setCopiedId(id);
       onNotify('已复制客户分享链接', 'success');
       window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 2000);

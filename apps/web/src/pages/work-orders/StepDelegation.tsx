@@ -9,6 +9,7 @@ import {
 } from '@persim/shared';
 import { api, type WorkOrderItem } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { copyText } from '../../lib/clipboard';
 
 const field = 'rounded-lg border border-line bg-white px-2 py-1.5 text-sm';
 function candidates(choices: DelegationChoices | null, taskId: string) {
@@ -223,7 +224,7 @@ export function StepExecutionPanel({
     try {
       const continuing = latest && ['active', 'handed_off', 'delivered'].includes(latest.state);
       const brief = await api.getWorkOrderBrief(order.id, version || (continuing ? latest.version?.id : undefined), task.id);
-      await navigator.clipboard.writeText(mode === 'full' ? brief.fullBrief : brief.relayPrompt);
+      if (!(await copyText(mode === 'full' ? brief.fullBrief : brief.relayPrompt))) throw new Error('复制失败');
     } catch (e) {
       setError((e as Error).message);
     }

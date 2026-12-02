@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Check, Copy, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
 import type { WorkOrderBriefResult } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { copyText } from '../../lib/clipboard';
 
 export interface WorkOrderBriefModalProps {
   open: boolean;
@@ -147,7 +148,7 @@ export function WorkOrderBriefModal({
                 }
                 const textToCopy = briefPreviewMode === 'relay' ? fresh.relayPrompt : fresh.fullBrief;
                 try {
-                  await navigator.clipboard.writeText(textToCopy);
+                  if (!(await copyText(textToCopy))) throw new Error('复制失败');
                   onCopied();
                   onNotify(
                     briefPreviewMode === 'relay'

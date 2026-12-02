@@ -311,16 +311,16 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
   );
 
   const [copiedSpecKey, setCopiedSpecKey] = useState<string | null>(null);
-  const handleCopySpecItem = async (copyText: string, key: string) => {
+  const handleCopySpecItem = async (text: string, key: string) => {
     try {
-      await navigator.clipboard.writeText(copyText);
+      if (!(await copyText(text))) throw new Error('复制失败');
       setCopiedSpecKey(key);
-      onCopySuccess(`已复制文案：${copyText}`);
+      onCopySuccess(`已复制文案：${text}`);
       window.setTimeout(() => {
         setCopiedSpecKey(prev => (prev === key ? null : prev));
       }, 1600);
     } catch {
-      onCopySuccess(`文案内容：${copyText}`);
+      onCopySuccess(`文案内容：${text}`);
     }
   };
 
@@ -355,7 +355,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
 
   const handleCopyCode = async () => {
     try {
-      await navigator.clipboard.writeText(requirement.code);
+      if (!(await copyText(requirement.code))) throw new Error('复制失败');
       setCopiedCode(true);
       onCopySuccess(`已复制需求编号：${requirement.code}`);
       window.setTimeout(() => setCopiedCode(false), 1600);

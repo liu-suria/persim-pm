@@ -200,6 +200,26 @@ test('architecture ratchet: browser files are read through lib/files.ts', () => 
   assert.deepEqual(violations, [], `Use readFileAsDataUrl / readFileAsBase64:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: clipboard writes and file saves go through their helpers', () => {
+  // Twenty direct clipboard calls skipped the fallback copy; several downloads revoked their
+  // object URL right after the click, which some browsers turn into a failed download.
+  const owners: Record<string, RegExp> = {
+    'apps/web/src/lib/clipboard.ts': /navigator\.clipboard/,
+    'apps/web/src/lib/download.ts': /URL\.createObjectURL\(/,
+    // Opens the generated spec pack in a tab for printing; nothing is downloaded.
+    'apps/web/src/pages/review-delivery/SpecPackTab.tsx': /URL\.createObjectURL\(/,
+  };
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    const src = readFileSync(file, 'utf8');
+    for (const [label, pattern] of [['navigator.clipboard', /navigator\.clipboard/], ['URL.createObjectURL', /URL\.createObjectURL\(/]] as const) {
+      if (pattern.test(src) && !(owners[rel] && owners[rel].source === pattern.source)) violations.push(`${rel}: ${label}`);
+    }
+  }
+  assert.deepEqual(violations, [], `Use copyText / copyRichText (lib/clipboard.ts) and saveBlob / saveTextFile (lib/download.ts):\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {
   // overlay-behavior.ts gives every `.ui-overlay` Esc-to-close, focus return and the unsaved-input
   // guard. A hand-made `fixed inset-0` scrim silently opts out of all three.

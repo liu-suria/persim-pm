@@ -26,6 +26,7 @@ import { requestJson } from '../lib/api/client';
 
 import { ApiError } from '../lib/api-types';
 import { formatTimestamp } from '../lib/format';
+import { copyText } from '../lib/clipboard';
 
 
 interface PairingInspectResult {
@@ -142,7 +143,7 @@ export function ConnectAgentModal({
 
   const handleCopy = async (key: string, text: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (!(await copyText(text))) throw new Error('复制失败');
       setCopiedKey(key);
       onNotify?.(`已复制${label}`, 'success');
       window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1800);

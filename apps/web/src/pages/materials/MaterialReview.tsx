@@ -13,6 +13,7 @@ import { requestJson } from '../../lib/api/client';
 import { DetailDrafts, mayLeaveDetail, useDetailDraft } from './detail-drafts';
 import { MeetingFollowUp } from './MeetingFollowUp';
 import { buttonClass, Citation, fieldClass, FileInput, PolicyFields, useAction, write, type Choice } from './controls';
+import { saveBlob } from '../../lib/download';
 
 function ReviewFinding({
   item,
@@ -431,13 +432,10 @@ export function MaterialReview({
   };
   const path = endpoint + '/versions/' + m.version.id;
   const download = () => {
-    const url = URL.createObjectURL(new Blob([m.raw], { type: 'application/octet-stream' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download =
-      m.version.fileName || m.source.title + { text: '.txt', markdown: '.md', csv: '.csv' }[m.version.format];
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveBlob(
+      new Blob([m.raw], { type: 'application/octet-stream' }),
+      m.version.fileName || m.source.title + { text: '.txt', markdown: '.md', csv: '.csv' }[m.version.format]
+    );
   };
   const references = m.usedBy.filter((ref) => ref.type !== 'work_order' || !ref.actionFindingId);
   return (

@@ -22,6 +22,7 @@ import type {
   StatusContextMenuState,
 } from './types';
 import { formatDate, formatTimestamp } from '../lib/format';
+import { copyText } from '../lib/clipboard';
 
 interface VersionOverviewViewProps {
   version: ReviewVersion;
@@ -70,7 +71,7 @@ export function VersionOverviewView({
       url.searchParams.delete('entry');
       url.searchParams.set('view', 'version');
       url.searchParams.set('ver', version.code || version.id);
-      await navigator.clipboard.writeText(url.toString());
+      if (!(await copyText(url.toString()))) throw new Error('复制失败');
       setCopiedLink(true);
       window.setTimeout(() => setCopiedLink(false), 1800);
       onCopySuccess?.(`已复制版本直达链接：${version.code} ${version.title}`);

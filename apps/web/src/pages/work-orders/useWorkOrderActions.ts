@@ -7,6 +7,7 @@ import { api, type WorkOrderBriefResult, type WorkOrderStatus } from '../../lib/
 import { STATUS_META } from './constants';
 import { type StageActionType } from './WorkOrderPipelineBar';
 import type { WorkOrdersState } from './useWorkOrdersState';
+import { copyText } from '../../lib/clipboard';
 
 /** Write actions of the work-order page: batch accept, rescope, lessons, status, rework, AI brief, stage actions. */
 export function useWorkOrderActions(ws: WorkOrdersState) {
@@ -440,7 +441,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     if (!result) return;
     const relayText = result.fullBrief || result.relayPrompt || result.brief;
     try {
-      await navigator.clipboard.writeText(relayText);
+      if (!(await copyText(relayText))) throw new Error('复制失败');
       markBriefCopied();
       onNotify(
         '已复制工单简报，可直接交给任意模型',

@@ -4,6 +4,7 @@ import { confirmMessage } from '../../components/ui/feedback';
 import { api, type PromptTemplateItem } from '../../lib/api';
 import { resolvePromptRole } from '../skills-library/constants';
 import { usePromptPurge } from './usePromptPurge';
+import { copyText } from '../../lib/clipboard';
 
 type Notify = (message: string, tone?: 'success' | 'error' | 'info') => void;
 
@@ -277,7 +278,7 @@ export function usePromptLibrary({ onNotify, isMobile, promptHint }: {
 
   const handleCopyPromptContent = async (prompt: PromptTemplateItem) => {
     try {
-      await navigator.clipboard.writeText(editContent || prompt.content);
+      if (!(await copyText(editContent || prompt.content))) throw new Error('复制失败');
       setCopiedPromptId(prompt.id);
       onNotify?.(`已复制提示词「${prompt.name}」正文`, 'success');
       window.setTimeout(() => setCopiedPromptId((curr) => (curr === prompt.id ? null : curr)), 1800);

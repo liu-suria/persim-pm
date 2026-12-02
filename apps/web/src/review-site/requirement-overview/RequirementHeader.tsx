@@ -9,6 +9,7 @@ import { PriorityBadge, ReviewStatusBadge } from '../badges';
 import type { RequirementTab } from '../types';
 import type { RequirementOverviewModel } from './useRequirementOverviewModel';
 import { formatTimestamp } from '../../lib/format';
+import { copyText } from '../../lib/clipboard';
 
 export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
   const tabsRef = useRef<HTMLElement>(null);
@@ -54,7 +55,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
       url.searchParams.delete('entry');
       url.searchParams.set('view', 'requirements');
       url.searchParams.set('req', requirement.code || requirement.id);
-      await navigator.clipboard.writeText(url.toString());
+      if (!(await copyText(url.toString()))) throw new Error('复制失败');
       setCopiedLink(true);
       window.setTimeout(() => setCopiedLink(false), 1800);
       onCopySuccess?.(`已复制需求直达链接：${requirement.code} ${requirement.title}`);

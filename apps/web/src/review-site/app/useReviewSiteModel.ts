@@ -16,6 +16,7 @@ import { consumePrefetchedReviewData } from './reviewDataPrefetch';
 import { useReviewPermissions } from './useReviewPermissions';
 import { useReviewStatusChange } from './useReviewStatusChange';
 import { useReviewUrlState } from './useReviewUrlState';
+import { saveTextFile } from '../../lib/download';
 
 export interface ReviewSiteAppProps {
   initialContext: SiteContextReview;
@@ -641,15 +642,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       } catch(error) { showToast(error instanceof Error ? `无法读取 PRD：${error.message}` : '下载失败','err'); return; }
     }
     if(!markdown){showToast('暂无可下载的 PRD 正文');return;}
-    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${req.code || req.id}-${req.title}.md`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    saveTextFile(markdown, `${req.code || req.id}-${req.title}.md`, 'text/markdown;charset=utf-8');
     showToast('已开始下载 PRD 文档');
   };
 

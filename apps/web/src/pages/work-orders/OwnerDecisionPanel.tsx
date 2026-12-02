@@ -3,6 +3,7 @@ import { useWorkbenchRefresh } from '../../hooks/useWorkbenchRefresh';
 import type { DecisionWorkspace, OwnerDecision } from '@persim/shared';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { copyText } from '../../lib/clipboard';
 
 const field = 'rounded-lg border border-line bg-white px-2 py-1.5 text-sm';
 const receipt = (q: OwnerDecision) => '拍板 ' + q.id + '\n';
@@ -138,13 +139,13 @@ export function OwnerDecisionPanel({
                   <Button
                     onClick={async () => {
                       try {
-                        await navigator.clipboard.writeText(
+                        if (!(await copyText(
                           '待拍板问题 · ' +
                             q.question +
                             '\n请将下列回执连同负责人原话贴回此工单讨论输入框。\n\n' +
                             receipt(q) +
                             '（填写负责人原话）'
-                        );
+                        ))) throw new Error('复制失败');
                         setCopied(q.id);
                       } catch (e) {
                         setError((e as Error).message);

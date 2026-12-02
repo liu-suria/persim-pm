@@ -32,6 +32,7 @@ import {
 import { EdgeStatesCard, FieldConstraintsCard } from './SpecStructuredCards';
 import type { ReviewAnnotation, ReviewPage } from './types';
 import { listPageNotificationRules } from '../lib/api/page-notifications';
+import { copyText } from '../lib/clipboard';
 
 export const MobilePageSpecPanel: React.FC<{
   projectId: string;
@@ -148,7 +149,7 @@ export const MobilePageSpecPanel: React.FC<{
 
   const handleCopy = (text: string, key: string) => {
     try {
-      void navigator.clipboard.writeText(text);
+      void copyText(text);
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey(prev => (prev === key ? null : prev)), 1500);
     } catch {

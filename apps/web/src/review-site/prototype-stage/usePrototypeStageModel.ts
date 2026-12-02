@@ -32,6 +32,7 @@ import type {
 import { detectHeroVariants, STYLE_PICK_CATEGORY } from '../hero-variants/heroVariants';
 import { useInnerPhoneShell } from './useInnerPhoneShell';
 import { useFlowStageState } from './useFlowStageState';
+import { copyText } from '../../lib/clipboard';
 
 /**
  * Module-level handoff flag that survives `<PrototypeStage key={activePage.id}>` remounts
@@ -716,7 +717,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     const codeText = displayCode;
     const label = isFlowStoryboardActive ? '流程编号' : '页面编号';
     try {
-      await navigator.clipboard.writeText(codeText);
+      if (!(await copyText(codeText))) throw new Error('复制失败');
       setCopied(true);
       onCopySuccess(`已复制${label}：${codeText}`);
       window.setTimeout(() => setCopied(false), 1600);

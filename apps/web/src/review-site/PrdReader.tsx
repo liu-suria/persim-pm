@@ -59,6 +59,7 @@ import { WatermarkOverlay } from './WatermarkOverlay';
 import type { ReviewAnnotation, ReviewRequirement } from './types';
 import { type AnnotationCategory, ANNOTATION_CATEGORIES, getCategoryMeta, type FontSizePreset, type PendingPin, FONT_SIZE_PRESETS, extractHeadingFromAnchor, getDisplayAnchorText, computeReadingStats } from './prd-reader-helpers';
 import { formatTimestamp } from '../lib/format';
+import { saveTextFile } from '../lib/download';
 
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 
@@ -303,15 +304,7 @@ export function PrdReader({
       return;
     }
     if (!markdown) return;
-    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${requirement.code || requirement.id}-${requirement.title}.md`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    saveTextFile(markdown, `${requirement.code || requirement.id}-${requirement.title}.md`, 'text/markdown;charset=utf-8');
   };
 
   const requirementAnnotations = useMemo(

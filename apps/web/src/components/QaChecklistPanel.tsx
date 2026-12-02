@@ -5,6 +5,7 @@ import { confirmMessage } from './ui/feedback';
 import { useConfigAccess } from './workbench-access';
 import { requestJson } from '../lib/api/client';
 import { Button } from './ui/Button';
+import { saveBlob } from '../lib/download';
 
 export interface QaCaseItem {
   id: string;
@@ -162,12 +163,7 @@ export function QaChecklistPanel({
       ),
     ];
     const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${requirementCode || requirementId}-qa-cases.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, `${requirementCode || requirementId}-qa-cases.csv`);
   };
 
   const passedCount = cases.filter((c) => c.status === 'passed').length;
