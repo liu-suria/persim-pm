@@ -229,6 +229,23 @@ test('architecture ratchet: server HTTP requests go through outbound.fetch', () 
   assert.deepEqual(violations, [], `Use outbound.fetch from utils/outbound.ts:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: only listed routes accept a project in the trash (ADR-020)', () => {
+  const ACCEPTS_TRASHED = new Set([
+    'apps/server/src/utils/primitives.ts',
+    'apps/server/src/modules/projects/routes.ts', // delete, restore and purge a project
+    'apps/server/src/modules/review/member-session-routes.ts', // review sign-out always revokes
+    'apps/server/src/modules/auth/project-scope.ts', // authorization mapping must find the project
+    'apps/server/src/modules/isolation/request-authorization.ts', // authorization mapping
+    'apps/server/src/modules/mcp/tool-scope.ts' // authorization mapping
+  ]);
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (!ACCEPTS_TRASHED.has(rel) && /\bresolveAnyProject\(/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Use resolveActiveProject, or record why a trashed project is accepted:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: project references resolve through utils/primitives', () => {
   // Sixty routes and tools each wrote their own `id = ? OR slug = ?` query with their own column
   // list and trash filter. resolveActiveProject / resolveAnyProject are the two allowed meanings.
