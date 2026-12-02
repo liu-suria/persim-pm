@@ -4,7 +4,7 @@ import type { EndpointItem, PriorityDictItem, RequirementStatus, StatusItemConfi
 /** The requirement form's basic attributes: document mode, status, priority, endpoints and pinning. */
 export function RequirementBasicsCard({
   docMode, onDocMode, status, onStatus, customStatuses, priority, onPriority, customPriorities,
-  endpoints, endpointIds, onEndpointIds, pinned, onPinned,
+  endpoints, endpointIds, onToggleEndpoint, pinned, onPinned,
 }: {
   docMode: 'prd' | 'quick_spec';
   onDocMode: (mode: 'prd' | 'quick_spec') => void;
@@ -16,7 +16,7 @@ export function RequirementBasicsCard({
   customPriorities: PriorityDictItem[] | null;
   endpoints: EndpointItem[];
   endpointIds: string[];
-  onEndpointIds: (ids: string[]) => void;
+  onToggleEndpoint: (endpointId: string) => void;
   pinned: boolean;
   onPinned: (pinned: boolean) => void;
 }) {
@@ -111,9 +111,7 @@ export function RequirementBasicsCard({
                 <button
                   key={ep.id}
                   type="button"
-                  onClick={() =>
-                    onEndpointIds(endpointIds.includes(ep.id) ? endpointIds.filter(id => id !== ep.id) : [...endpointIds, ep.id])
-                  }
+                  onClick={() => onToggleEndpoint(ep.id)}
                   className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition cursor-pointer ${
                     checked
                       ? 'border-brand bg-brand-soft text-brand-ink font-semibold'

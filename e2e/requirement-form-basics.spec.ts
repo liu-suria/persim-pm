@@ -5,6 +5,8 @@ test('新建需求的基础属性：文档模式、状态、优先级、所属�
   const pid = (await project.json()).id;
   const ep = await request.post('/api/projects/' + pid + '/endpoints', { data: { name: '门店端', kind: 'web_admin' } });
   expect(ep.ok(), await ep.text()).toBeTruthy();
+  const epJson = await ep.json();
+  const endpointId = (epJson.endpoint ?? epJson).id as string;
 
   await page.goto('/?project=' + pid + '&tab=requirements');
   await page.getByRole('button', { name: '新建需求', exact: true }).first().click();
@@ -15,9 +17,11 @@ test('新建需求的基础属性：文档模式、状态、优先级、所属�
   await page.getByRole('button', { name: /门店端/ }).click();
   await page.getByLabel(/置顶该需求/).check();
 
-  const posted = page.waitForRequest(r => r.method() === 'POST' && /\/api\/projects\/[^/]+\/requirements$/.test(r.url()));
+  const saved = page.waitForResponse(r => r.request().method() === 'POST' && /\/api\/projects\/[^/]+\/requirements$/.test(r.url()));
   await page.keyboard.press('ControlOrMeta+s');
-  const body = (await posted).postDataJSON();
+  const response = await saved;
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const body = response.request().postDataJSON();
   expect(body).toMatchObject({ title: '门店排班调整', docMode: 'quick_spec', reviewStatus: 'ready', priority: 'p0', pinned: true });
-  expect(body.endpointIds).toHaveLength(1);
+  expect(body.endpointIds).toEqual([endpointId]);
 });

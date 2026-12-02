@@ -498,7 +498,8 @@ export function RequirementFormModal({
               docMode={docMode} onDocMode={setDocMode}
               status={status} onStatus={next => { statusTouchedRef.current = true; setStatus(next); }} customStatuses={customStatuses}
               priority={priority} onPriority={setPriority} customPriorities={customPriorities}
-              endpoints={endpoints} endpointIds={endpointIds} onEndpointIds={setEndpointIds}
+              endpoints={endpoints} endpointIds={endpointIds}
+              onToggleEndpoint={id => setEndpointIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))}
               pinned={pinned} onPinned={setPinned}
             />
           </div>
