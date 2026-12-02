@@ -1,20 +1,15 @@
 import { smoothScroll } from '../motion';
-import { TRACK_LABELS, CATEGORY_META } from './dev-collab/issue-labels';
 import { useConfigAccess, useProjectReadonly, WorkbenchAccess } from '../components/workbench-access';
 import { ReadError } from '../components/ui/ReadError';
 import { endpointKindLabel } from '../lib/labels';
 import { confirmMessage } from '../components/ui/feedback';
-import { isDevIssueStatusOpen } from '@persim/shared';
 import { PageContainer, PageHeader, PageTabs } from '../components/ui/PageLayout';
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import {
   Archive,
-  ArrowRight,
   Bug,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Code2,
   Copy,
   ExternalLink,
@@ -23,29 +18,24 @@ import {
   Globe,
   Layers,
   Loader2,
-  MessageSquareCode,
-  MessageSquareReply,
   Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
-  Send,
   Trash2,
 } from 'lucide-react';
-import type { DevIssueStatusDictItem, EndpointItem, ProjectSummary } from '@persim/shared';
+import type { EndpointItem, ProjectSummary } from '@persim/shared';
 import {
   api,
   type ApiContractItem,
   type ContractPathSummary,
-  type DevIssueCategory,
-  type DevIssueItem,
-  type DevIssueTrack,
   type ProjectSpecItem,
 } from '../lib/api';
 import { ApiDocModal } from './dev-collab/ApiDocModal';
 import { PublishContractModal } from './dev-collab/PublishContractModal';
-import { CreateDevIssueModal } from './dev-collab/CreateDevIssueModal';
+import { DevIssuesPanel } from './dev-collab/DevIssuesPanel';
+import { useDevIssues } from './dev-collab/useDevIssues';
 import { Button } from '../components/ui/Button';
 
 interface DevCollabPageProps {
@@ -125,6 +115,8 @@ export function DevCollabPage({
   const archived = useProjectReadonly();
   const manage = config && !archived;
   const collaborate = !archived && (config || role === 'dev');
+  const issueModel = useDevIssues({ projectId: project.id, onNotify, onProjectStatsChanged });
+  const { issues, loadingIssues, openIssueCount, setIssueFilter, setIssueTrackFilter } = issueModel;
   const [activeTab, setActiveTab] = useState<DevTab>(initialIssueId ? 'issues' : 'contracts');
   const [highlightedIssueId, setHighlightedIssueId] = useState<string | null>(initialIssueId ?? null);
 
@@ -153,46 +145,6 @@ export function DevCollabPage({
   const [savingEndpointId, setSavingEndpointId] = useState<string | null>(null);
 
   // Dev Issues state
-  const [issues, setIssues] = useState<DevIssueItem[]>([]);
-  const [errorIssues, setErrorIssues] = useState('');
-  const [loadingIssues, setLoadingIssues] = useState(true);
-  const [issueFilter, setIssueFilter] = useState<'all' | 'open' | 'resolved'>('all');
-  const [issueTrackFilter, setIssueTrackFilter] = useState<'all' | DevIssueTrack>('all');
-  // v2.7.5: issue status labels and "open vs. closed" follow the project dictionary.
-  const [issueStatusDict, setIssueStatusDict] = useState<DevIssueStatusDictItem[]>([]);
-  const [issueCategoryDict, setIssueCategoryDict] = useState<Array<{ key: string; label: string }>>([]);
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .getProjectDictionaries(project.id)
-      .then(res => {
-        if (cancelled) return;
-        setIssueStatusDict(res.dictionaries.devIssueStatuses ?? []);
-        setIssueCategoryDict(res.dictionaries.devIssueCategories ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setIssueStatusDict([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [project.id]);
-  const isIssueClosed = useCallback(
-    (status: string) => {
-      const item = issueStatusDict.find(it => it.key === status);
-      if (item && item.isOpen !== undefined) return !item.isOpen;
-      return !isDevIssueStatusOpen(status);
-    },
-    [issueStatusDict]
-  );
-  const issueStatusLabel = useCallback(
-    (status: string) => issueStatusDict.find(it => it.key === status)?.label,
-    [issueStatusDict]
-  );
-  const [issueModalOpen, setIssueModalOpen] = useState(false);
-  const [busyIssueId, setBusyIssueId] = useState<string | null>(null);
-  const [replyingIssueId, setReplyingIssueId] = useState<string | null>(null);
-  const [replyDraft, setReplyDraft] = useState('');
 
   const loadContracts = useCallback(async () => {
     setLoadingContracts(true);
@@ -220,19 +172,6 @@ export function DevCollabPage({
     }
   }, [project.id]);
 
-  const loadIssues = useCallback(async () => {
-    setLoadingIssues(true);
-    try {
-      const list = await api.listDevIssues(project.id);
-      setIssues(list);
-      setErrorIssues('');
-    } catch (err) {
-      setErrorIssues(err instanceof Error ? err.message : '读取失败');
-    } finally {
-      setLoadingIssues(false);
-    }
-  }, [project.id]);
-
   const loadEndpoints = useCallback(async () => {
     try {
       const list = await api.listEndpoints(project.id);
@@ -248,9 +187,8 @@ export function DevCollabPage({
   useEffect(() => {
     void loadContracts();
     void loadApiDocs();
-    void loadIssues();
     void loadEndpoints();
-  }, [loadContracts, loadApiDocs, loadIssues, loadEndpoints]);
+  }, [loadContracts, loadApiDocs, loadEndpoints]);
 
   const handleSaveEndpointTechStack = async (ep: EndpointItem) => {
     const nextVal = (techStackDrafts[ep.id] ?? '').trim();
@@ -318,22 +256,6 @@ export function DevCollabPage({
     }
   };
 
-  const filteredIssues = useMemo(() => {
-    return issues.filter((issue) => {
-      const isResolved = isIssueClosed(issue.status);
-      if (issueFilter === 'open' && isResolved) return false;
-      if (issueFilter === 'resolved' && !isResolved) return false;
-      if (issueTrackFilter !== 'all') {
-        if (issue.fromTrack !== issueTrackFilter && issue.toTrack !== issueTrackFilter) return false;
-      }
-      return true;
-    });
-  }, [issues, issueFilter, issueTrackFilter, isIssueClosed]);
-
-  const openIssueCount = useMemo(
-    () => issues.filter((i) => !isIssueClosed(i.status)).length,
-    [issues, isIssueClosed]
-  );
 
   const handleToggleContractStatus = async (contract: ApiContractItem) => {
     const nextStatus = contract.status === 'deprecated' ? 'published' : 'deprecated';
@@ -382,66 +304,6 @@ export function DevCollabPage({
       onNotify(err instanceof Error ? err.message : '删除契约失败', 'error');
     } finally {
       setBusyContractId(null);
-    }
-  };
-
-  const handleMarkIssueResolved = async (issue: DevIssueItem) => {
-    // v2.14.1: custom "closed" statuses count as closed too (the dictionary decides), so reopening them works.
-    const nextStatus = isIssueClosed(issue.status) ? 'open' : 'resolved';
-    setBusyIssueId(issue.id);
-    try {
-      const updated = await api.updateDevIssue(issue.id, { status: nextStatus });
-      setIssues((prev) => prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
-      onProjectStatsChanged();
-      onNotify(nextStatus === 'resolved' ? '联调问题已标记解决' : '联调问题已重新打开', 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : '更新状态失败', 'error');
-    } finally {
-      setBusyIssueId(null);
-    }
-  };
-
-  const handleSubmitIssueReply = async (issue: DevIssueItem) => {
-    const trimmed = replyDraft.trim();
-    if (!trimmed) {
-      onNotify('请输入回复内容', 'error');
-      return;
-    }
-    setBusyIssueId(issue.id);
-    try {
-      const updated = await api.updateDevIssue(issue.id, { reply: trimmed });
-      setIssues((prev) =>
-        prev.map((item) =>
-          item.id === issue.id ? { ...item, ...updated, reply: updated.reply ?? trimmed } : item
-        )
-      );
-      setReplyingIssueId(null);
-      setReplyDraft('');
-      onNotify('已提交研发回复', 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : '提交回复失败', 'error');
-    } finally {
-      setBusyIssueId(null);
-    }
-  };
-
-  const handleConvertToWorkOrder = async (issue: DevIssueItem) => {
-    setBusyIssueId(issue.id);
-    try {
-      const { workOrder: wo, issue: updated, created } = await api.convertDevIssueToWorkOrder(issue.id);
-      setIssues((prev) =>
-        prev.map((item) =>
-          item.id === issue.id
-            ? { ...item, ...updated, linkedWorkOrderId: wo.id }
-            : item
-        )
-      );
-      onProjectStatsChanged();
-      onNotify(`${created ? '已转为' : '已关联'}协作工单「${wo.title}」`, 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : '转换协作工单失败', 'error');
-    } finally {
-      setBusyIssueId(null);
     }
   };
 
@@ -940,253 +802,15 @@ export function DevCollabPage({
         </div>
       )}
 
-      {/* TAB 2: Tri-Party Dev Issues */}
       {activeTab === 'issues' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5">
-                {[
-                  { id: 'all' as const, label: `全部 (${issues.length})` },
-                  { id: 'open' as const, label: `待处理 (${openIssueCount})` },
-                  { id: 'resolved' as const, label: `已解决 (${issues.length - openIssueCount})` },
-                ].map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setIssueFilter(f.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
-                      issueFilter === f.id
-                        ? 'bg-stone-900 text-white'
-                        : 'bg-white border border-line text-stone-600 hover:bg-canvas'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-1 rounded-xl border border-line bg-white p-0.5 text-[11px]">
-                {(
-                  [
-                    { id: 'all', label: '全部角色' },
-                    ...Object.entries(TRACK_LABELS).map(([id, label]) => ({ id: id as DevIssueTrack, label })),
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setIssueTrackFilter(t.id)}
-                    className={`px-2 py-1 rounded-lg font-medium transition ${
-                      issueTrackFilter === t.id
-                        ? 'bg-brand-soft text-brand-ink font-semibold'
-                        : 'text-stone-500 hover:text-stone-800'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {collaborate && <Button variant="primary" icon={Plus} onClick={() => setIssueModalOpen(true)}>
-              <span>新建联调问题</span>
-            </Button>}
-          </div>
-
-          {errorIssues && <ReadError message={errorIssues} retry={loadIssues} />}
-          {loadingIssues ? (
-            <div className="rounded-2xl border border-stone-200 bg-white p-12 text-center text-xs text-stone-400 flex items-center justify-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-brand" />
-              <span>加载联调问题...</span>
-            </div>
-          ) : errorIssues && !filteredIssues.length ? null : filteredIssues.length === 0 ? (
-            <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center space-y-3">
-              <div className="mx-auto w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-              <div className="text-sm font-semibold text-stone-800">暂无匹配的联调问题</div>
-              <p className="text-xs text-stone-500">
-                前后端联调发现字段缺口或交互歧义时，可在此登记并一键转为「产品协作工单」闭环修订。
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filteredIssues.map((issue) => {
-                const dictCategory = issueCategoryDict.find((c) => c.key === issue.category);
-                const builtinCat = CATEGORY_META[issue.category as DevIssueCategory];
-                const cat = {
-                  label: dictCategory?.label ?? builtinCat?.label ?? issue.category,
-                  cls: builtinCat?.cls ?? 'bg-stone-100 text-stone-700',
-                };
-                const isResolved = isIssueClosed(issue.status);
-                const isBusy = busyIssueId === issue.id;
-                const fromLabel = issue.fromTrack ? TRACK_LABELS[issue.fromTrack] : '研发';
-                const toLabel = issue.toTrack ? TRACK_LABELS[issue.toTrack] : '产品';
-                const linkedWoId = issue.workOrderId || issue.linkedWorkOrderId;
-                const isReplying = replyingIssueId === issue.id;
-
-                return (
-                  <div
-                    key={issue.id}
-                    id={`dev-issue-${issue.id}`}
-                    className={`rounded-2xl border bg-white p-4 sm:p-5 space-y-3 transition ${
-                      highlightedIssueId === issue.id
-                        ? 'border-brand ring-2 ring-brand/25'
-                        : 'border-stone-200'
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                      <div className="space-y-2 min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700">
-                            <span>{fromLabel}</span>
-                            <ArrowRight className="w-3 h-3 text-stone-400" />
-                            <span>{toLabel}</span>
-                          </span>
-                          <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${cat.cls}`}>
-                            {cat.label}
-                          </span>
-                          <span
-                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                              isResolved
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : issue.status === 'triaged'
-                                  ? 'bg-sky-50 text-sky-700'
-                                  : 'bg-amber-50 text-amber-700'
-                            }`}
-                          >
-                            {issueStatusLabel(issue.status) ??
-                              (isResolved ? '已解决' : issue.status === 'triaged' ? '已转协作工单' : '待处理')}
-                          </span>
-                        </div>
-
-                        <h3
-                          className={`text-sm font-bold ${
-                            isResolved ? 'text-stone-400 line-through' : 'text-stone-900'
-                          }`}
-                        >
-                          {issue.title}
-                        </h3>
-
-                        {(issue.description || issue.body) && (
-                          <p className="text-xs text-stone-600 leading-relaxed">
-                            {issue.description || issue.body}
-                          </p>
-                        )}
-
-                        {/* Reply Callout Box */}
-                        {issue.reply && (
-                          <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 px-3.5 py-2.5 space-y-1">
-                            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-800">
-                              <MessageSquareReply className="w-3.5 h-3.5 text-sky-600" />
-                              <span>产品 / 协同回复</span>
-                            </div>
-                            <p className="text-xs text-sky-950 leading-relaxed whitespace-pre-wrap">
-                              {issue.reply}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-2 shrink-0">
-                        {collaborate && <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => {
-                            if (isReplying) {
-                              setReplyingIssueId(null);
-                              setReplyDraft('');
-                            } else {
-                              setReplyingIssueId(issue.id);
-                              setReplyDraft(issue.reply || '');
-                            }
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 px-3 py-1.5 text-xs font-semibold transition"
-                        >
-                          <MessageSquareReply className="w-3.5 h-3.5" />
-                          <span>{issue.reply ? '修改回复' : '回复研发'}</span>
-                        </button>}
-
-                        {collaborate && <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleMarkIssueResolved(issue)}
-                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold border transition ${
-                            isResolved
-                              ? 'border-stone-200 bg-canvas text-stone-600 hover:bg-stone-100'
-                              : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                          }`}
-                        >
-                          {isBusy ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                          )}
-                          <span>{isResolved ? '重新打开' : '标记已解决'}</span>
-                        </button>}
-
-                        {linkedWoId ? (
-                          <Button variant="soft" icon={MessageSquareCode} onClick={() => onGoToWorkOrders(linkedWoId)}>
-                            <span>查看关联协作工单</span>
-                          </Button>
-                        ) : manage && (
-                          <Button
-                            variant="primary"
-                            icon={MessageSquareCode}
-                            disabled={isBusy}
-                            onClick={() => void handleConvertToWorkOrder(issue)}
-                          >
-                            <span>转产品协作工单</span>
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Inline Reply Form */}
-                    {isReplying && (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          void handleSubmitIssueReply(issue);
-                        }}
-                        className="pt-3 border-t border-stone-100 flex flex-col sm:flex-row items-stretch sm:items-end gap-2"
-                      >
-                        <textarea
-                          rows={2}
-                          autoFocus
-                          value={replyDraft}
-                          onChange={(e) => setReplyDraft(e.target.value)}
-                          placeholder="输入给研发的口径澄清、字段说明或处理方案..."
-                          className="flex-1 rounded-xl border border-stone-200 bg-canvas/70 px-3 py-2 text-xs text-stone-800 focus:bg-white focus:border-brand focus:outline-none"
-                        />
-                        <div className="flex items-center justify-end gap-2 shrink-0">
-                          <Button
-                            variant="ghost"
-                            onClick={() => {
-                              setReplyingIssueId(null);
-                              setReplyDraft('');
-                            }}
-                          >
-                            取消
-                          </Button>
-                          <Button
-                            variant="primary"
-                            icon={Send}
-                            loading={isBusy}
-                            type="submit"
-                            disabled={isBusy || !replyDraft.trim()}
-                          >
-                            <span>发送回复</span>
-                          </Button>
-                        </div>
-                      </form>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <DevIssuesPanel
+          model={issueModel}
+          projectId={project.id}
+          highlightedIssueId={highlightedIssueId}
+          collaborate={Boolean(collaborate)}
+          manage={Boolean(manage)}
+          onGoToWorkOrders={onGoToWorkOrders}
+        />
       )}
 
       {/* Publish / Edit Contract Modal */}
@@ -1206,18 +830,6 @@ export function DevCollabPage({
             setContracts((prev) => [saved, ...prev]);
             onNotify(`已发布 OpenAPI 契约「${saved.title || saved.name} v${saved.version}」`, 'success');
           }
-        }}
-      />
-
-      {/* Create Dev Issue Modal */}
-      <CreateDevIssueModal
-        open={issueModalOpen}
-        projectId={project.id}
-        onClose={() => setIssueModalOpen(false)}
-        onCreated={(created) => {
-          setIssues((prev) => [created, ...prev]);
-          onProjectStatsChanged();
-          onNotify(`已登记联调问题「${created.title}」`, 'success');
         }}
       />
 

@@ -29,7 +29,6 @@ const LEGACY_OVER_900_LOC = new Set([
   'apps/server/src/db/migrations.ts',
   'apps/server/src/db/schema.ts',
   'apps/web/src/lib/api-types.ts',
-  'apps/web/src/pages/DevCollabPage.tsx',
   'apps/web/src/pages/PageGraphPage.tsx',
   'apps/web/src/pages/SkillsLibraryPage.tsx',
   'apps/web/src/pages/requirements-workspace/RequirementFormModal.tsx',
