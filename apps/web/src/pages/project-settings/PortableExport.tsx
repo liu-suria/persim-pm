@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { saveBlob } from '../../lib/download';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface Count {
   label: string;

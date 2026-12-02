@@ -7,7 +7,7 @@ import {
   type PublicationReceipt as Receipt,
   type PublishInput as Input,
 } from './publication-receipts';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 type Job = Awaited<ReturnType<typeof api.getProjectAsyncJob>>;
 
 // Keep the confirmed parameters intact through a lost POST response. The server owns the result.

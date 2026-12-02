@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { useConfigAccess } from '../../components/workbench-access';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { requestJson } from '../../lib/api/client';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const field = 'block mt-1 w-full rounded-lg border border-line bg-white px-3 py-2';
 const decisions = { continue: '继续', adjust: '调整', stop: '停止' };

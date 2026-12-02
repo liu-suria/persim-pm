@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, type NotificationItem } from '../lib/api';
 import { markInboxRead, type Inbox, type NotificationReadStatus } from '../lib/inbox';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const emptyInbox: Inbox<NotificationItem> = { items: [], unreadCount: 0 };
 

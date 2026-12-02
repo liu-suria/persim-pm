@@ -34,6 +34,7 @@ import {
   snapshotRuleVersion,
   tryParseEncryptedObject,
 } from './knowledge-service.js';
+import { errorText } from '@persim/shared';
 
 export async function registerIntegrationRoutes(app: FastifyInstance): Promise<void> {
   // ── 2. Integrations (with secret masking) ───────────────────────────────────
@@ -405,7 +406,7 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
           : `${label}返回 HTTP ${res.status}`
       } satisfies IntegrationTestResponse;
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorText(err);
       return {
         ok: false,
         statusCode: null,

@@ -14,7 +14,7 @@ import { api, type KnowledgeRuleItem } from '../../lib/api';
 import { governanceApi } from './governanceApi';
 import { LintGuardBuilder, type LintGuardDraft } from './LintGuardBuilder';
 import { Button } from '../ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function LintGuardsAndDialectTab({
   rules,

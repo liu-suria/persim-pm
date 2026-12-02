@@ -4,7 +4,7 @@ import { Check, Copy, Download, ExternalLink, Package, Terminal } from 'lucide-r
 import type { RequirementItem } from '@persim/shared';
 import { api } from '../../lib/api';
 import { useFlash } from '../../hooks/useFlash';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface SpecPackTabProps {
   projectId: string;

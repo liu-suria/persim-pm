@@ -5,7 +5,7 @@ import { Bell, Loader2, RotateCcw, Save } from 'lucide-react';
 import type { ProjectSummary } from '@persim/shared';
 import { api, type ProjectMemberRole } from '../lib/api';
 import { Button } from './ui/Button';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface NotificationRulesConfig {
   options: {

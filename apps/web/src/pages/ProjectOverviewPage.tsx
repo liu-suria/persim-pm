@@ -48,7 +48,7 @@ import { ProjectCharterCard } from '../components/lifecycle/ProjectCharterCard';
 
 import { Button } from '../components/ui/Button';
 import { formatDate } from '../lib/format';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 interface ProjectOverviewPageProps {

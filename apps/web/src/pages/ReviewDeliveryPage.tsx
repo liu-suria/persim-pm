@@ -15,7 +15,7 @@ import { SpecPackTab } from './review-delivery/SpecPackTab';
 import { VersionRetrospectiveTab } from './review-delivery/VersionRetrospectiveTab';
 import { VersionsTab } from './review-delivery/VersionsTab';
 import type { ReviewTab, ShareDraft } from './review-delivery/types';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export type ReviewDeliverySection = 'versions' | 'delivery';
 

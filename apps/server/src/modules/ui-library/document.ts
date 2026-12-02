@@ -25,6 +25,7 @@ import {
   scanCssForRawColors,
   scanHtmlForRawColors
 } from '@persim/shared';
+import { errorText } from '@persim/shared';
 
 export { UiLibraryError, checkCssSafety, validateEndpointCustomCss } from '../templates/template-validation.js';
 
@@ -457,7 +458,7 @@ export function validateUiLibraryDocument(
     try {
       new Script(baseJs, { filename: 'baseJs.js' });
     } catch (err) {
-      errors.push({ path: 'baseJs', message: `运行脚本语法错误（按普通脚本注入，不能用 import / export）：${err instanceof Error ? err.message.slice(0, 120) : String(err)}` });
+      errors.push({ path: 'baseJs', message: `运行脚本语法错误（按普通脚本注入，不能用 import / export）：${errorText(err).slice(0, 120)}` });
     }
   }
   const jsWithoutNamespaces = baseJs.replace(/https?:\/\/www\.w3\.org\/[\w./-]*/gi, '');

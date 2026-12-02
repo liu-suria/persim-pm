@@ -5,7 +5,7 @@ import { api } from '../../../lib/api';
 import { uiLibraryIssues } from '../../../lib/api/ui-library';
 import { Button } from '../../../components/ui/Button';
 import { ModalFrame } from '../shared';
-import { errorText } from '../../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_PACKAGE_BYTES = 7 * 1024 * 1024;

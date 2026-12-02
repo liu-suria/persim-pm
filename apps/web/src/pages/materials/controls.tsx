@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { MEETING_ITEM_LABELS } from '@persim/shared';
 import type { MaterialFinding, MaterialFormat, MaterialKind, MaterialPolicy } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 export const kindNames: Record<MaterialKind, string> = {
   operations: '运营数据',
   strategy: '战略与会议纪要',

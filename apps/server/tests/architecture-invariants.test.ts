@@ -280,14 +280,14 @@ test('architecture ratchet: brief confirmations use useFlash', () => {
 });
 
 test('architecture ratchet: failure messages come from errorText', () => {
-  // Over three hundred copies of `err instanceof Error ? err.message : '…'` became errorText(err, '…').
+  // Some 345 copies of `err instanceof Error ? err.message : '…'` (workbench, review site and server,
+  // plus a server-only formatError) became errorText from @persim/shared.
   const violations: string[] = [];
-  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
+  for (const file of [...walkTsFiles(join(REPO_ROOT, 'apps/web/src')), ...walkTsFiles(join(REPO_ROOT, 'apps/server/src'))]) {
     const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
-    if (rel === 'apps/web/src/lib/error-text.ts') continue;
     if (/\b(\w+) instanceof Error \? \1\.message\b/.test(readFileSync(file, 'utf8'))) violations.push(rel);
   }
-  assert.deepEqual(violations, [], `Use errorText (lib/error-text.ts):\n${violations.join('\n')}`);
+  assert.deepEqual(violations, [], `Use errorText from @persim/shared:\n${violations.join('\n')}`);
 });
 
 test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {

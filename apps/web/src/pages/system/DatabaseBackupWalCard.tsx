@@ -17,7 +17,7 @@ import { formatBytes } from './format';
 import { Button } from '../../components/ui/Button';
 import { confirmMessage } from '../../components/ui/feedback';
 import { readFileAsBase64 } from '../../lib/files';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 export function DatabaseBackupWalCard({

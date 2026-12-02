@@ -33,7 +33,7 @@ import {
   type StatusScope,
   type StatusUsage,
 } from './status-config-presets';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface StatusConfigTabProps {
   project: ProjectSummary;

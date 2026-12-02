@@ -33,7 +33,7 @@ import {
   renderSimpleListEditor,
   type DictSectionKey,
 } from './DictionaryListEditors';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function DictionariesTab({
   project,

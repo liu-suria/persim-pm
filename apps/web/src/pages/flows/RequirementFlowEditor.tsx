@@ -7,7 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { FlowConflict, useFlowDraft } from './editor';
 import type { ReviewFlowNode, ReviewRequirementFlow } from '../../review-site/types';
 import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export interface ProjectPageOption {
   id: string;

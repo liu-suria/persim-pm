@@ -14,7 +14,7 @@ import type {
 } from '@persim/shared';
 import { api, type PageItemWithMeta } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 type PageWithOrder = PageItemWithMeta;
 

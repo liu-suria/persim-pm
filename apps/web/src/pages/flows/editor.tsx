@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function useFlowResources<T>(read: (signal: AbortSignal) => Promise<T>) {
   const [data, setData] = useState<T | null>(null);

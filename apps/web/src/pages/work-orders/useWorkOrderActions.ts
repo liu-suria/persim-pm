@@ -8,7 +8,7 @@ import { STATUS_META } from './constants';
 import { type StageActionType } from './WorkOrderPipelineBar';
 import type { WorkOrdersState } from './useWorkOrdersState';
 import { copyText } from '../../lib/clipboard';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 /** Write actions of the work-order page: batch accept, rescope, lessons, status, rework, AI brief, stage actions. */
 export function useWorkOrderActions(ws: WorkOrdersState) {

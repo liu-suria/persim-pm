@@ -30,6 +30,7 @@ import { registerRecoveryRoutes } from './recovery-routes.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
+import { errorText } from '@persim/shared';
 
 
 export async function registerSystemRoutes(
@@ -144,7 +145,7 @@ export async function registerSystemRoutes(
               }
               app.log.info({ filename }, 'scheduled cloud offsite backup uploaded');
             } catch (err) {
-              const msg = err instanceof Error ? err.message : String(err);
+              const msg = errorText(err);
               if (!shuttingDown) {
                 saveOffsiteBackupStatus(app.db, { lastRunAt: nowIso(), lastStatus: 'error', lastFilename: filename, lastError: msg });
                 void dispatchOutboundWebhookEvent(app.db, 'backup.failed', { filename, error: msg, scheduled: true });
@@ -261,7 +262,7 @@ export async function registerSystemRoutes(
         try {
           validated = validateProxyUrl(trimmed);
         } catch (err) {
-          return reply.code(400).send({ error: err instanceof Error ? err.message : '代理地址格式无效' });
+          return reply.code(400).send({ error: errorText(err, '代理地址格式无效') });
         }
         updates.push(['proxyUrl', encryptSecretValue(validated)]);
         const safeAudit = sanitizeProxyUrlForAudit(validated);
@@ -326,7 +327,7 @@ export async function registerSystemRoutes(
       try {
         targetProxy = validateProxyUrl(rawIncoming);
       } catch (err) {
-        return reply.code(400).send({ error: err instanceof Error ? err.message : '代理地址格式无效' });
+        return reply.code(400).send({ error: errorText(err, '代理地址格式无效') });
       }
     }
     if (!targetProxy) {
@@ -359,7 +360,7 @@ export async function registerSystemRoutes(
         ok: false,
         statusCode: null,
         latencyMs,
-        message: err instanceof Error ? err.message : '代理连接失败',
+        message: errorText(err, '代理连接失败'),
       } satisfies SystemProxyTestResponse;
     }
   });
@@ -448,7 +449,7 @@ export async function registerSystemRoutes(
         ok: false,
         statusCode: null,
         latencyMs: Date.now() - start,
-        message: err instanceof Error ? err.message : '异地备份连接测试失败',
+        message: errorText(err, '异地备份连接测试失败'),
       });
     }
   });
@@ -489,7 +490,7 @@ export async function registerSystemRoutes(
         status,
       };
     } catch (err) {
-      const message = err instanceof Error ? err.message : '异地备份上传失败';
+      const message = errorText(err, '异地备份上传失败');
       const status = {
         lastRunAt: nowIso(),
         lastStatus: 'error' as const,

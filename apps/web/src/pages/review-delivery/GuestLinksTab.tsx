@@ -15,7 +15,7 @@ import { isGuestLinkExpired, formatExpiry, normalizePublicOrigin, type NotifyFn,
 import { Button } from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface GuestLinksTabProps {
   /** v2.14.1: jump to 「发布正式版」 when nothing has been published yet. */

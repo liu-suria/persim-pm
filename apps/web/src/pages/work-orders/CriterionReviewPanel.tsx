@@ -3,7 +3,7 @@ import type { CriterionEvidence, CriterionReview } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
 import { useConfigAccess } from '../../components/workbench-access';
 import { requestJson } from '../../lib/api/client';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 type View = {
   sources: Array<{ id: string; label: string }>;

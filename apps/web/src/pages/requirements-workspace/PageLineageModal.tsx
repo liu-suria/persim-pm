@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { ArrowDownLeft, ArrowUpRight, ExternalLink, FolderTree, GitBranch, History, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { api, type PageGraphNode, type PageItemWithMeta, type PageLineageResponse, type PageLinkType } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const LINK_TYPE_META: Record<PageLinkType, { label: string; cls: string }> = {
   same_end: {

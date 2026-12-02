@@ -14,7 +14,7 @@ import { api, type SystemSettings } from '../lib/api';
 import { BrandTab, type TriSiteBrandPageProps } from './system/BrandTab';
 import { IntegrationsTab } from './system/IntegrationsTab';
 import { AuditsTab } from './system/AuditsTab';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export type { TriSiteBrandPageProps };
 

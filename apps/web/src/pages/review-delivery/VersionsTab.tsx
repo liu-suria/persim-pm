@@ -9,7 +9,7 @@ import { VERSION_STATUS_OPTIONS, type NotifyFn } from './types';
 import { Button } from '../../components/ui/Button';
 
 import { computeVersionProgress } from '../../review-site/page-directory';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface VersionsTabProps {
   projectId: string;

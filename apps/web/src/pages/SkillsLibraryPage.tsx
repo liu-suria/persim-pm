@@ -46,7 +46,7 @@ import { Button } from '../components/ui/Button';
 
 import { SAMPLE_PRD, categoryBadge } from './skills-library/constants';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface SkillsLibraryPageProps {
   projects?: ProjectSummary[];

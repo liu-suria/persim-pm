@@ -18,7 +18,7 @@ import { useReviewStatusChange } from './useReviewStatusChange';
 import { useReviewUrlState } from './useReviewUrlState';
 import { saveTextFile } from '../../lib/download';
 import { useDismiss } from '../../hooks/useDismiss';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export interface ReviewSiteAppProps {
   initialContext: SiteContextReview;

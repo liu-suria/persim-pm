@@ -8,7 +8,7 @@ import { applySiteBrowserChrome } from './lib/favicon';
 import { isInternalPreviewPath, parseSiteContextParams } from './lib/router';
 import { discardPrefetchedReviewData, prefetchReviewData } from './review-site/app/reviewDataPrefetch';
 import { UnsavedChangesProvider } from './components/UnsavedChangesProvider';
-import { errorText } from './lib/error-text';
+import { errorText } from '@persim/shared';
 
 const AuthGate = lazy(() =>
   import('./components/AuthGate').then((m) => ({ default: m.AuthGate }))

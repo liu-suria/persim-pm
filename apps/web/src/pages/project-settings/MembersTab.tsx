@@ -19,7 +19,7 @@ import { ROLE_LABELS, ROLE_SELECT_OPTIONS, ModalFrame } from "./shared";
 
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 function useScopeOptions<T>(projectId: string, read: (id: string) => Promise<T[]>) {

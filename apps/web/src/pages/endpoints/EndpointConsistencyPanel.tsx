@@ -9,7 +9,7 @@ import {
   type ShellVariant,
 } from '../../lib/api/v1-features';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface EndpointConsistencyPanelProps {
   projectId: string;

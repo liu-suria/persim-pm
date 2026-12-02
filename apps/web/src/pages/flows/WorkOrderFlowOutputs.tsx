@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { WorkOrderOutputRecord } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function WorkOrderFlowOutputs({
   projectId,

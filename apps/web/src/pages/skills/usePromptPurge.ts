@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { confirmMessage } from '../../components/ui/feedback';
 import { api, type PromptTemplateItem } from '../../lib/api';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 type Result = { message: string; failed: boolean };
 

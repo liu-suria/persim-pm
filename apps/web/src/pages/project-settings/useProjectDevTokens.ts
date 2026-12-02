@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DevTokenViewer } from '@persim/shared';
 import { api, ApiError, type CreateDevTokenInput, type DevTokenItem } from '../../lib/api';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 type Notify = (message: string, tone: 'success' | 'error') => void;
 type Receipt = { id: string; rawToken: string; owner: string };

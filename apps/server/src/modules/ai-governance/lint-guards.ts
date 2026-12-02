@@ -4,6 +4,7 @@ import type { CustomLintGuardItem, DraftLintIssue } from '@persim/shared';
 import { nowIso } from '../../utils/ids.js';
 import { BoundedCache } from '../../utils/bounded-cache.js';
 import { parseJsonArray } from '../../utils/primitives.js';
+import { errorText } from '@persim/shared';
 
 const CATASTROPHIC_QUANTIFIER_RE = /\([^()]*[+*][^()]*\)\s*[+*?{]/;
 
@@ -52,7 +53,7 @@ export function validateSafeLintRegex(
   } catch (err) {
     return {
       ok: false,
-      error: `无效的正则表达式：${err instanceof Error ? err.message : String(err)}`
+      error: `无效的正则表达式：${errorText(err)}`
     };
   }
   regexCache.set(pattern, regex);

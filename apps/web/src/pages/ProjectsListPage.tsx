@@ -37,7 +37,7 @@ import { Button } from '../components/ui/Button';
 import { SegmentedToggle } from '../components/ui/SegmentedToggle';
 import { formatTimestamp } from '../lib/format';
 import { useStoredChoice } from '../lib/storage';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 type ProjectsViewMode = 'table' | 'cards';

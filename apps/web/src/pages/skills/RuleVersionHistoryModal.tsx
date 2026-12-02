@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button';
 
 import { confirmMessage } from '../../components/ui/feedback';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 interface RuleVersionHistoryModalProps {

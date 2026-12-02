@@ -15,7 +15,7 @@ import {
 import { requestJson } from '../lib/api/client';
 import { copyText } from '../lib/clipboard';
 import { useFlash } from '../hooks/useFlash';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface RoleAgentGuide {
   role: string;

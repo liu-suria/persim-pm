@@ -25,7 +25,7 @@ import {
 
 import { Button } from './ui/Button';
 import { formatTimestamp } from '../lib/format';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 interface LessonsLearningTabProps {

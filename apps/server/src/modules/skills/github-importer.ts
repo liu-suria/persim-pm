@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { outbound } from '../../utils/outbound.js';
 import { envSetting } from '../../config/env.js';
+import { errorText } from '@persim/shared';
 
 export const MAX_SKILL_MD_BYTES = 128 * 1024;
 export const MAX_REPO_SCAN_SKILLS = 150;
@@ -72,7 +73,7 @@ export async function runWithGlobalGithubConcurrency<T, R>(
       try {
         await acquireGithubSlot(controller.signal);
       } catch (err) {
-        abortedReason = err instanceof Error ? err.message : '批量任务已中止';
+        abortedReason = errorText(err, '批量任务已中止');
         break;
       }
       try {
@@ -301,7 +302,7 @@ export async function fetchGithubSkillMarkdown(
       return { markdown: text, fetchedUrl: url };
     } catch (err) {
       if (err instanceof GithubRateLimitError) throw err;
-      lastError = err instanceof Error ? err.message : String(err);
+      lastError = errorText(err);
     }
   }
   throw new Error(lastError);

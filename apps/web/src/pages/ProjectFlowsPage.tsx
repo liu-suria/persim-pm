@@ -10,7 +10,7 @@ import { confirmMessage } from '../components/ui/feedback';
 import { useUnsavedChangesGuard } from '../components/UnsavedChangesProvider';
 import { useConfigAccess, useProjectReadonly } from '../components/workbench-access';
 import { useFlowDraft, FlowConflict, useFlowResources } from './flows/editor';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 type Notify = (message: string, tone?: 'success' | 'error' | 'info') => void;
 const control = 'min-w-0 max-w-full rounded-lg border border-line bg-white px-2 py-1.5 text-sm';

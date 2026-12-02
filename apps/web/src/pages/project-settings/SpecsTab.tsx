@@ -26,7 +26,7 @@ import {
   renderFieldExamplePreview,
 } from './spec-field-presets';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 export function SpecsTab({

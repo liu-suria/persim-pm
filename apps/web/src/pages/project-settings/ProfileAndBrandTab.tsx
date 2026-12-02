@@ -26,7 +26,7 @@ import { Button } from '../../components/ui/Button';
 import { LogoUploadField } from '../../components/LogoUploadField';
 import { useConfigAccess } from '../../components/workbench-access';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 function buildHttpsUrl(domain: string): string {
   const trimmed = domain.trim();

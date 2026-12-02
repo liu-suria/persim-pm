@@ -27,7 +27,7 @@ import { useViewport } from './hooks/useViewport';
 import { DesktopShell } from './layouts/DesktopShell';
 import { MobileShell } from './layouts/MobileShell';
 import type { AppLocation, CentralRoute, ProjectRoute } from './types/nav';
-import { errorText } from './lib/error-text';
+import { errorText } from '@persim/shared';
 
 const DEFAULT_SYSTEM_SETTINGS: SystemSettings = browserSiteSettings();
 

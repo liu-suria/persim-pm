@@ -17,6 +17,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { captureRecoveryFiles, verifyRecoveryFiles, verifyReferencedResources } from '../../db/recovery-files.js';
 import { verifyRecoverySecrets } from '../../db/recovery-secrets.js';
 import { applyStagedDatabase } from '../../db/restore-database.js';
+import { errorText } from '@persim/shared';
 
 export function registerRecoveryRoutes(app: FastifyInstance, dbPath?: string) {
   // Full-machine disaster recovery archive download (.tar.gz: SQLite + assets + assets-private + SHA-256 manifest)
@@ -105,7 +106,7 @@ export function registerRecoveryRoutes(app: FastifyInstance, dbPath?: string) {
               copyFileSync(extracted.sqlitePath, stagedPath);
             } catch (arcErr) {
               return reply.code(400).send({
-                error: arcErr instanceof Error ? arcErr.message : '灾备归档校验失败'
+                error: errorText(arcErr, '灾备归档校验失败')
               });
             }
           } else {
@@ -164,7 +165,7 @@ export function registerRecoveryRoutes(app: FastifyInstance, dbPath?: string) {
               else if (dbPath && dbPath !== ':memory:') verifyReferencedResources(stagedDb, dirname(resolve(dbPath)));
             }
           } catch (err) {
-            return reply.code(400).send({ error: err instanceof Error ? err.message : '恢复校验失败' });
+            return reply.code(400).send({ error: errorText(err, '恢复校验失败') });
           }
 
           const liveHasUsers =

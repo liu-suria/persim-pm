@@ -40,7 +40,7 @@ import { useDevIssues } from './dev-collab/useDevIssues';
 import { Button } from '../components/ui/Button';
 import { copyText } from '../lib/clipboard';
 import { useFlash } from '../hooks/useFlash';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface DevCollabPageProps {
   project: ProjectSummary;

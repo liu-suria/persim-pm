@@ -24,7 +24,7 @@ import { ProposalReviewEditor, sourceKey, type SourceCard } from './ProposalRevi
 
 import { ProposalRoundSetup, proposalField } from './ProposalRoundSetup';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 const statusLabel = { open: '征稿中', signed: '已签发', superseded: '已改题', closed: '已结束' };

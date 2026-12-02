@@ -6,7 +6,7 @@ import { useConfigAccess } from './workbench-access';
 import { requestJson } from '../lib/api/client';
 import { Button } from './ui/Button';
 import { saveBlob } from '../lib/download';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export interface QaCaseItem {
   id: string;

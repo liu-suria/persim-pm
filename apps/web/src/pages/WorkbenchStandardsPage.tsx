@@ -31,7 +31,7 @@ import { MarkdownRenderer } from '../components/MarkdownRenderer';
 
 import { requestJson } from '../lib/api/client';
 import { formatTimestamp } from '../lib/format';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 type EditorMode = 'edit' | 'split' | 'preview';

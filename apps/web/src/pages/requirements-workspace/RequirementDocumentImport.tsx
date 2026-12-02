@@ -10,7 +10,7 @@ import type {
 import { Button } from '../../components/ui/Button';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { requestJson } from '../../lib/api/client';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function RequirementDocumentImport({
   projectId,

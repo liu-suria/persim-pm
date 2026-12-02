@@ -9,7 +9,7 @@ import { ENDPOINT_KIND_META, ModalFrame } from "./shared";
 import { Button } from '../../components/ui/Button';
 import { readFileAsDataUrl } from '../../lib/files';
 import { saveTextFile } from '../../lib/download';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 function splitRoleTokens(text: string): string[] {
   return text

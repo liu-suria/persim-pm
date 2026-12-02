@@ -12,7 +12,7 @@ import { OwnerDecisionPanel, parseOwnerReceipt } from './OwnerDecisionPanel';
 
 import type { WorkOrdersController } from './useWorkOrders';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const COMMENT_ROLE_LABELS: Record<string, string> = {
   pm: '产品',

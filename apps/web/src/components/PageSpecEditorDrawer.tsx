@@ -35,7 +35,7 @@ import { requestJson } from '../lib/api/client';
 import { api } from '../lib/api';
 import { confirmMessage, toast } from './ui/feedback';
 import { createPageNotificationRule, deletePageNotificationRule, listPageNotificationRules } from '../lib/api/page-notifications';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export interface PageSpecTarget {
   id: string;

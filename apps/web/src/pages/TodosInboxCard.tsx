@@ -23,7 +23,7 @@ import { api, type TodoInboxItem, type TodosSummary } from '../lib/api';
 
 import { Button } from '../components/ui/Button';
 import { formatRelativeTime } from '../lib/format';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 type TodoFilter = 'owner_decision' | 'all' | 'work_order_review' | 'work_order_scope' | 'annotation' | 'dev_issue' | 'review_verdict' | 'outcome_review';

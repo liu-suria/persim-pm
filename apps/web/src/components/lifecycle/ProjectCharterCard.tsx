@@ -8,7 +8,7 @@ import {
 import { useUnsavedChangesGuard } from '../UnsavedChangesProvider';
 import { useConfigAccess } from '../workbench-access';
 import { Button } from '../ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface ProjectCharterCardProps {
   projectId: string;

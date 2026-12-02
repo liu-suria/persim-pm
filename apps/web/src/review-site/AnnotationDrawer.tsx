@@ -53,7 +53,7 @@ import type {
 
 import { useLinkedItemFocus } from '../lib/focus-linked-item';
 import { formatTimestamp } from '../lib/format';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 interface AnnotationDrawerProps {

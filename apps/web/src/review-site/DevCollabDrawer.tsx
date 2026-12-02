@@ -17,7 +17,7 @@ import { useReviewStatusConfig } from './statusConfig';
 import type { ReviewDevIssue, ReviewRequirement } from './types';
 import { requestJson } from '../lib/api/client';
 import { formatTimestamp } from '../lib/format';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 interface DevCollabDrawerProps {

@@ -27,7 +27,7 @@ import { formatTimestamp } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { saveTextFile } from '../lib/download';
 import { useFlash } from '../hooks/useFlash';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface ContractsModalProps {
   open: boolean;

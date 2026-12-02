@@ -4,7 +4,7 @@ import { api, ApiError } from '../../lib/api';
 import type { FinalizationItem } from '@persim/shared';
 import { type PageWithOrder, DEFAULT_PAGE_HTML } from './types';
 import type { WorkspaceState } from './useWorkspaceState';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 /** Write actions of the requirements workspace: create, save/restore/confirm drafts, batch publish, delete, reorder. */
 export function useWorkspaceActions(ws: WorkspaceState) {

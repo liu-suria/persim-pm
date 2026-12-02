@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { api, type PageGraphNode, type PageLinkType } from '../../lib/api';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface LinkDraft {
   targetPageId: string;

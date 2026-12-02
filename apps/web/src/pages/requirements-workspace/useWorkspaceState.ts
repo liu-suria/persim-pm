@@ -12,7 +12,7 @@ import { useViewport } from '../../hooks/useViewport';
 import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { STATUS_META } from './WorkspaceModals';
 import { DEFAULT_PAGE_HTML, type MilestoneWithContent, type PageWithOrder, type RequirementsWorkspacePageProps, type WorkspaceTab } from './types';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 /** State, derived selections and loaders of the requirements workspace. */
 export function useWorkspaceState({

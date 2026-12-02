@@ -10,7 +10,7 @@ import {
 } from '../../lib/api';
 import { matchesStatusFilter, type ListStatusFilter } from './WorkOrderListView';
 import type { DetailWorkspaceTab, WorkOrdersPageProps } from './types';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 /** Data, selection, preview and form state of the AI work-order (协作工单) page, plus its loaders. */
 export function useWorkOrdersState({

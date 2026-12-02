@@ -31,7 +31,7 @@ import {
 } from './requirementDefinition';
 import { useElapsedSeconds } from '../../hooks/useElapsedSeconds';
 import { mergeAiProposal, type RequirementAiMode, type RequirementFieldKey } from './requirement-ai-merge';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export const STATUS_META: Record<string, { label: string; cls: string }> = {
   idea: { label: '想法', cls: 'bg-violet-50 text-violet-700' },

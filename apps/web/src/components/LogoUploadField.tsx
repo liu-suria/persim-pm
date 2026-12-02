@@ -1,7 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Image as ImageIcon, Loader2, Trash2, Upload } from 'lucide-react';
 import { readFileAsDataUrl } from '../lib/files';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface LogoUploadFieldProps {
   label: string;

@@ -17,6 +17,7 @@ import {
   scanGithubRepoSkills,
 } from './github-importer.js';
 import { MAX_ZIP_UPLOAD_BYTES, extractSkillFilesFromZip } from './zip-importer.js';
+import { errorText } from '@persim/shared';
 
 export { resolveAllowedGithubRawUrls };
 
@@ -202,7 +203,7 @@ export async function registerSkillImportRoutes(app: FastifyInstance): Promise<v
     try {
       scanResult = await scanGithubRepoSkills(url, activeGithubProxyUrl(app.db));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '扫描仓库失败';
+      const msg = errorText(err, '扫描仓库失败');
       const status = msg.includes('仅支持') ? 400 : 502;
       return reply.code(status).send({ error: msg });
     }
@@ -288,7 +289,7 @@ export async function registerSkillImportRoutes(app: FastifyInstance): Promise<v
           return {
             ok: false as const,
             slug: item.fallbackSlug || item.rawUrl,
-            error: err instanceof Error ? err.message : '拉取失败',
+            error: errorText(err, '拉取失败'),
           };
         }
       });
@@ -398,7 +399,7 @@ export async function registerSkillImportRoutes(app: FastifyInstance): Promise<v
       try {
         extracted = await extractSkillFilesFromZip(zipBuffer);
       } catch (err) {
-        return reply.code(400).send({ error: err instanceof Error ? err.message : '解析 ZIP 失败' });
+        return reply.code(400).send({ error: errorText(err, '解析 ZIP 失败') });
       }
 
       if (extracted.files.length === 0) {
@@ -449,7 +450,7 @@ export async function registerSkillImportRoutes(app: FastifyInstance): Promise<v
           } catch (err) {
             app.db.exec('ROLLBACK TO SAVEPOINT zip_skill_item');
             app.db.exec('RELEASE SAVEPOINT zip_skill_item');
-            failed.push({ path: file.entryPath, error: err instanceof Error ? err.message : '导入失败' });
+            failed.push({ path: file.entryPath, error: errorText(err, '导入失败') });
           }
         }
 
@@ -496,7 +497,7 @@ export async function registerSkillImportRoutes(app: FastifyInstance): Promise<v
     try {
       fetched = await fetchGithubSkillMarkdown(candidates, undefined, activeGithubProxyUrl(app.db));
     } catch (err) {
-      return reply.code(502).send({ error: `拉取失败：${err instanceof Error ? err.message : '网络错误'}` });
+      return reply.code(502).send({ error: `拉取失败：${errorText(err, '网络错误')}` });
     }
     const rawSlug = typeof request.body?.slug === 'string' ? request.body.slug : undefined;
     const parsed = parseSkillMarkdown(fetched.markdown, rawSlug);

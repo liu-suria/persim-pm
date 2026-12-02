@@ -11,6 +11,7 @@ import { requestOrigin } from '../../utils/request-origin.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { runTransaction } from '../../db/connection.js';
+import { errorText } from '@persim/shared';
 
 const instructions = '根据冻结的工单资料完成一次离线交付。按验收条件输出实际成果。仅使用给出的信息，不访问实时工单、执行工具或更改项目。';
 const summaryFields = 'id,family_id AS familyId,version,work_order_id AS workOrderId,title,created_at AS createdAt,created_by AS createdBy';
@@ -228,7 +229,7 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
       if (!result.ok) throw new Error(result.error);
       db.prepare("UPDATE method_replay_runs SET status='complete',model=?,delivery=? WHERE id=? AND status='pending'").run(result.reportedModel ?? result.model,result.text,id);
     } catch (err) {
-      db.prepare("UPDATE method_replay_runs SET status='failed',error=? WHERE id=? AND status='pending'").run(err instanceof Error ? err.message : '模型运行失败',id);
+      db.prepare("UPDATE method_replay_runs SET status='failed',error=? WHERE id=? AND status='pending'").run(errorText(err, '模型运行失败'),id);
     }
     return reply.code(201).send({ id });
   });

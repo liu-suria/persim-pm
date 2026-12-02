@@ -7,7 +7,7 @@ import { confirmMessage } from '../../components/ui/feedback';
 import { Button } from '../../components/ui/Button';
 import { RuleAnalysisPanel } from './RuleAnalysisPanel';
 import { RuleProjectSelect, RuleSceneSelect } from './RuleScopeControls';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const field = 'w-full rounded-xl border border-line px-3 py-2 text-sm';
 

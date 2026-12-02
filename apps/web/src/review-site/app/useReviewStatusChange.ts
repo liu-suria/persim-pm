@@ -9,7 +9,7 @@ import {
 } from '../statusConfig';
 import type { ReviewDataResponse, StatusContextMenuState } from '../types';
 import { requestJson } from '../../lib/api/client';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 /** Right-click status changes (version / requirement / page), using the confirmed status and the page-sync prompt. */
 export function useReviewStatusChange({

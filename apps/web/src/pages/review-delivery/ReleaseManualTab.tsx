@@ -30,7 +30,7 @@ import type { NotifyFn } from './types';
 import { readFileAsDataUrl } from '../../lib/files';
 import { copyRichText, copyText } from '../../lib/clipboard';
 import { saveBlob } from '../../lib/download';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface ReleaseManualTabProps {
   projectId: string;

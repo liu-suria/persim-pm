@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 let mermaidInitialized = false;
 

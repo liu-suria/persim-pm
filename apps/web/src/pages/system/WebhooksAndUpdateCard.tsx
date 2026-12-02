@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BellRing, ExternalLink, PlugZap, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function WebhooksAndUpdateCard({
   onNotify,

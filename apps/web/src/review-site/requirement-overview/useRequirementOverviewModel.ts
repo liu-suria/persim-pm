@@ -20,7 +20,7 @@ import { parsePrdInsights } from './parsePrdInsights';
 import { requestJson } from '../../lib/api/client';
 import { byNewestConfirmation } from '../../lib/milestones';
 import { useFlash } from '../../hooks/useFlash';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export interface RequirementOverviewViewProps {
   requirement: ReviewRequirement;

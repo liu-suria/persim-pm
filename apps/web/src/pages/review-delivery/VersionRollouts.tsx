@@ -13,7 +13,7 @@ import { useConfigAccess, useProjectReadonly } from '../../components/workbench-
 
 import { RolloutObservation } from './RolloutObservation';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 type RolloutIndex = {

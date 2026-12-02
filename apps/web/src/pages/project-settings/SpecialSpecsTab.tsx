@@ -4,7 +4,7 @@ import { BookMarked, Check, Download, Plus, Save, Share2, Trash2 } from 'lucide-
 import type { ProjectSummary } from '@persim/shared';
 import { api, type KnowledgeRuleItem, type ProjectSpecItem } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const SPECIAL_SPEC_TEMPLATES: Array<{
   key: string;

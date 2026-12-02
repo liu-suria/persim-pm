@@ -3,6 +3,7 @@ import { constants, copyFileSync, lstatSync, mkdirSync, readdirSync, renameSync,
 import { dirname, extname, join } from 'node:path';
 import { hashRootFile, readRootFile } from './safe-file.js';
 import { isReviewAssetPath } from './assets-root.js';
+import { errorText } from '@persim/shared';
 
 export const PROJECT_ISOLATED_SUBDIRS = ['pages', 'blobs', 'materials', 'shared'] as const;
 const POOL = '.cas';
@@ -174,7 +175,7 @@ export function gcUnreferencedProjectBlobs(projectRoot: string, options: {dryRun
       else candidates.push({name:object.hash,size:object.size});
     }
   } catch (error) {
-    result.blockedReason = error instanceof Error ? error.message : '无法完整核对资源';
+    result.blockedReason = errorText(error, '无法完整核对资源');
     return result;
   }
   for (const {name,size} of candidates) {

@@ -51,7 +51,7 @@ import {
   TrailingFlowBranchPortals,
   type StoryboardZoom,
 } from './FlowPortalCards';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export interface FlowStoryboardCanvasProps {
   projectId?: string;

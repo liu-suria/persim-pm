@@ -43,7 +43,7 @@ import { ManualPageLinkEditor } from './page-graph/ManualPageLinkEditor';
 import { PageFlowDiagram } from './page-graph/PageFlowDiagram';
 import { filterGraphNodes, graphColumns, graphNeighbours, type HealthFilter } from './page-graph/graph-model';
 import { useStoredChoice } from '../lib/storage';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface PageGraphPageProps {
   project: ProjectSummary;

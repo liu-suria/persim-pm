@@ -18,6 +18,7 @@ import { resolveSystemSettings } from '../system/site-settings.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { envSetting, parsePort } from '../../config/env.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
+import { errorText } from '@persim/shared';
 
 const execFileAsync = promisify(execFile);
 
@@ -266,11 +267,6 @@ function cloneJob(job: ProvisionJob): ProvisionJob {
   };
 }
 
-function formatError(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  return String(err);
-}
-
 export async function registerDomainProvisioningRoutes(
   app: FastifyInstance,
   options: RegisterDomainProvisioningOptions = {}
@@ -391,7 +387,7 @@ export async function registerDomainProvisioningRoutes(
           probeErr = `HTTPS 探测返回 HTTP ${res.statusCode}`;
         }
       } catch (err) {
-        probeErr = formatError(err);
+        probeErr = errorText(err);
       }
 
       if (!externalProxyReady) {
@@ -411,7 +407,7 @@ export async function registerDomainProvisioningRoutes(
       try {
         previousFileContent = hadPreviousFile ? readFileSync(caddySitesFile, 'utf8') : '';
       } catch (error) {
-        failJob(job, 'caddy', '无法读取现有 Caddy 配置：' + formatError(error));
+        failJob(job, 'caddy', '无法读取现有 Caddy 配置：' + errorText(error));
         return;
       }
 
@@ -428,7 +424,7 @@ export async function registerDomainProvisioningRoutes(
             await deps.caddyLoad(caddyAdminUrl, adapted);
           }
         } catch (error) {
-          throw new Error('Caddy 回滚未完成：' + formatError(error));
+          throw new Error('Caddy 回滚未完成：' + errorText(error));
         }
       };
 
@@ -444,9 +440,9 @@ export async function registerDomainProvisioningRoutes(
         loadAttempted = true;
         await deps.caddyLoad(caddyAdminUrl, adaptedJson);
       } catch (err) {
-        let reason = formatError(err);
+        let reason = errorText(err);
         try { await rollbackCaddy(loadAttempted); }
-        catch (rollbackError) { reason += '；' + formatError(rollbackError); }
+        catch (rollbackError) { reason += '；' + errorText(rollbackError); }
         failJob(job, 'caddy', 'Caddy 配置写入或热加载失败：' + reason);
         return;
       }
@@ -478,7 +474,7 @@ export async function registerDomainProvisioningRoutes(
         }
         lastTlsError = `HTTP 状态码 ${res.statusCode}`;
       } catch (err) {
-        lastTlsError = formatError(err);
+        lastTlsError = errorText(err);
       }
 
       if (attempt < tlsMaxAttempts) {
@@ -574,7 +570,7 @@ export async function registerDomainProvisioningRoutes(
       job.finishedAt = nowIso();
     } catch (err) {
       await rollbackCaddy(true);
-      failJob(job, 'verify', `正式评审站隔离校验失败：${formatError(err)}`);
+      failJob(job, 'verify', `正式评审站隔离校验失败：${errorText(err)}`);
     }
   }
 
@@ -653,7 +649,7 @@ export async function registerDomainProvisioningRoutes(
     }).catch(err => {
       if (job.status === 'running') {
         job.status = 'failed';
-        job.error = formatError(err);
+        job.error = errorText(err);
         job.finishedAt = nowIso();
       }
     });
@@ -715,13 +711,13 @@ export async function registerDomainProvisioningRoutes(
           throw new Error('代理重载期间项目绑定已更改');
         }
       } catch (err) {
-        let reason = formatError(err);
+        let reason = errorText(err);
         try {
           if (previous === null) rmSync(sitesFile, { force: true });
           else writeFileSync(sitesFile, previous, 'utf8');
           if (loadAttempted) await reload();
         } catch (rollbackError) {
-          reason += '；代理回滚未完成：' + formatError(rollbackError);
+          reason += '；代理回滚未完成：' + errorText(rollbackError);
         }
         return reply.code(502).send({ error: '移除域名代理失败：' + reason });
       }

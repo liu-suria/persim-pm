@@ -22,7 +22,7 @@ import { CopyHumanizerModal } from './CopyHumanizerModal';
 
 import { governanceApi, type WorkOrderGovernanceState } from './governanceApi';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 type PanelKey = 'breaker' | 'delivery' | 'settings' | 'siblings';

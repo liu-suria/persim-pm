@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { api } from '../../lib/api';
 import { buildWorkbenchUrl } from '../../lib/workbench-router';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function OutcomeFollowUps({ projectId, requirementId, data, canCreate, onCreated }: {
   projectId: string; requirementId: string; data: RequirementOutcomeResponse; canCreate: boolean;

@@ -22,7 +22,7 @@ import { api, type IntegrationItem, type IntegrationTestResult } from '../../lib
 
 import { Button } from '../../components/ui/Button';
 import { formatPreciseTime } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 type IntegrationProvider = 'llm' | 'feishu' | 'bark' | 'mcp';

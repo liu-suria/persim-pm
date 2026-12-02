@@ -24,7 +24,7 @@ import {
   type PageLineageResponse,
 } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 type PageWithOrder = PageItemWithMeta;
 

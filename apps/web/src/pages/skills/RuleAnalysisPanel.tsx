@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { deliveryRuleScene, resolveTaskRuleScene, type RuleCaseEvidence, type RuleReviewDraft } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
 import { api, type KnowledgeRuleItem, type WorkOrderItem } from '../../lib/api';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const verdictLabels = { supplement: '可补充', duplicate: '内容重复', conflict: '规则冲突', revise: '需要修改' };
 

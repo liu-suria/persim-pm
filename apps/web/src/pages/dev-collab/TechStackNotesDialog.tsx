@@ -4,7 +4,7 @@ import type { EndpointItem } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
 import { api } from '../../lib/api';
 import { endpointKindLabel } from '../../lib/labels';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 /**
  * Optional per-endpoint tech-stack notes handed to dev handoffs and Dev MCP. Drafts are kept while

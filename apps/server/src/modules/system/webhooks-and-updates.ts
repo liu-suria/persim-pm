@@ -10,6 +10,7 @@ import { decryptSecretValue, encryptSecretValue } from '../../utils/secret-box.j
 import { workbenchVersion } from '../../version.js';
 import { envSetting, isTestRuntime } from '../../config/env.js';
 import { parseJsonArray, safeJsonParse } from '../../utils/primitives.js';
+import { errorText } from '@persim/shared';
 
 export const WEBHOOK_EVENT_TYPES = [
   '*',
@@ -108,7 +109,7 @@ async function sendWebhook(
     };
   } catch (err) {
     const latencyMs = Date.now() - start;
-    const msg = err instanceof Error ? err.message : '投递失败';
+    const msg = errorText(err, '投递失败');
     return { ok: false, statusCode: null, latencyMs, message: msg };
   }
 }
@@ -457,7 +458,7 @@ export async function registerWebhooksAndUpdateRoutes(app: FastifyInstance): Pro
         releaseUrl: `https://github.com/${repo}/releases`,
         publishedAt: null,
         checkedAt,
-        error: err instanceof Error ? err.message : '检查更新失败',
+        error: errorText(err, '检查更新失败'),
       };
     }
   });

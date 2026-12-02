@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { FileCode2, X } from 'lucide-react';
 import { api, type ApiContractItem } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const SAMPLE_OPENAPI_SPEC = `{
   "openapi": "3.1.0",

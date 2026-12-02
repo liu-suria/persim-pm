@@ -19,7 +19,7 @@ import { AdminSecurityCard } from './AdminSecurityCard';
 import { WebhooksAndUpdateCard } from './WebhooksAndUpdateCard';
 import { GovernanceOpsCard } from './GovernanceOpsCard';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 function resolvePreviewUrl(template: string, workbenchUrl: string, slug: string): string {
   const origin = workbenchUrl.replace(/\/+$/, '') || (typeof window !== 'undefined' ? window.location.origin : '');

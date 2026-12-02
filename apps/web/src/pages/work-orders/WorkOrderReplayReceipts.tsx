@@ -4,7 +4,7 @@ import { requestJson } from '../../lib/api/client';
 
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 type Receipt = { submissionId:string|null; id:string; kind:'submit'|'return'|'accept'; actor:string; at:string; note:string; sampleId:string|null;

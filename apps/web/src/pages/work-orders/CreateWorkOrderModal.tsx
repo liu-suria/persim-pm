@@ -36,7 +36,7 @@ import { deriveWorkOrderTitle } from './constants';
 import { useDraftAttachments } from './useDraftAttachments';
 import { copyText } from '../../lib/clipboard';
 import { useElapsedSeconds } from '../../hooks/useElapsedSeconds';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export interface CreateWorkOrderModalProps {
   open: boolean;

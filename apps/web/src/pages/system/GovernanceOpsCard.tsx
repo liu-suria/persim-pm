@@ -3,7 +3,7 @@ import { BellRing, DollarSign, Play, Save } from 'lucide-react';
 import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface DigestConfig {
   enabled: boolean;

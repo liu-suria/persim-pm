@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { RequirementOutcomeChange, RequirementOutcomeResponse } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function RolloutObservation({
   projectId,

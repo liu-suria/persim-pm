@@ -22,7 +22,7 @@ import { confirmMessage } from '../../components/ui/feedback';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface StyleKitTabProps {
   project: ProjectSummary;

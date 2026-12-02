@@ -3,7 +3,7 @@ import { Bug, X } from 'lucide-react';
 import { api, type DevIssueCategory, type DevIssueItem, type DevIssueTrack } from '../../lib/api';
 import { TRACK_LABELS, CATEGORY_META } from './issue-labels';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function CreateDevIssueModal({
   open,

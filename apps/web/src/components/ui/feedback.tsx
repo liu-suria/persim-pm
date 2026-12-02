@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { prefersReducedMotion } from '../../motion';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 /**
  * v2.13 one feedback layer for the whole app (workbench + review site):

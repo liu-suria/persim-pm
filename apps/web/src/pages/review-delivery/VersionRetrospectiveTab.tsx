@@ -6,7 +6,7 @@ import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/Unsa
 import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
 import { Button } from '../../components/ui/Button';
 import type { NotifyFn } from './types';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface VersionRetrospectiveTabProps {
   projectId: string;

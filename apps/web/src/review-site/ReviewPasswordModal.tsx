@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, Loader2, X } from 'lucide-react';
 import { requestJson } from '../lib/api/client';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface ReviewPasswordModalProps {
   open: boolean;

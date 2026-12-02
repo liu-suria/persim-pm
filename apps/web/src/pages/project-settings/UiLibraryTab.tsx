@@ -33,7 +33,7 @@ import { ItemEditor, draftFromItem, draftToPayload, newDraft, type ItemDraft } f
 
 import { ImportDialog } from './ui-library/ImportDialog';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 interface UiLibraryTabProps {

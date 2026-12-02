@@ -11,7 +11,7 @@ import { useConfigAccess, useProjectReadonly } from '../../components/workbench-
 import { ReadError } from '../../components/ui/ReadError';
 import { Button } from '../../components/ui/Button';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface ReleaseLogsTabProps {
   projectId: string;

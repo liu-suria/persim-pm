@@ -63,7 +63,7 @@ import { formatTimestamp } from '../lib/format';
 import { saveTextFile } from '../lib/download';
 import { useStoredChoice } from '../lib/storage';
 import { useFlash } from '../hooks/useFlash';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 

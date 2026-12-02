@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, type PageGraphResponse } from '../../lib/api';
 import { saveTextFile } from '../../lib/download';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export type GraphSource = NonNullable<PageGraphResponse['view']>;
 type ExportFormat = 'markdown' | 'json';

@@ -28,7 +28,7 @@ import { ApiError } from '../lib/api-types';
 import { formatTimestamp } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { useFlash } from '../hooks/useFlash';
-import { errorText as failureText } from '../lib/error-text';
+import { errorText as failureText } from '@persim/shared';
 
 
 interface PairingInspectResult {

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { CONTRACT_EDITORS } from '../auth/workbench-roles.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
+import { errorText } from '@persim/shared';
 
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head']);
 export const VALID_CONTRACT_STATUSES = ['draft', 'published', 'deprecated'] as const;
@@ -84,7 +85,7 @@ export function parseOpenApiSpec(
     } catch (err) {
       return {
         ok: false,
-        error: `Invalid JSON OpenAPI spec: ${err instanceof Error ? err.message : 'parse error'}`
+        error: `Invalid JSON OpenAPI spec: ${errorText(err, 'parse error')}`
       };
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {

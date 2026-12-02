@@ -7,6 +7,7 @@ import { loadActiveLlmConfig } from '../builtin-ai/model-config.js';
 import { untrustedPolicy } from '../../utils/untrusted-material.js';
 import { fail } from './fragments.js';
 import { ANALYSIS_LEASE_MS, requireSource, saveCandidate, type Reader } from './library.js';
+import { errorText } from '@persim/shared';
 
 const basePrompt =
   untrustedPolicy +
@@ -139,7 +140,7 @@ export function startAnalysis(
         .prepare(
           "UPDATE material_versions SET analysis='failed',message=?,analysis_token=NULL WHERE id=? AND analysis_token=?"
         )
-        .run(error instanceof Error ? error.message : '分析失败，可重试', version.id, token);
+        .run(errorText(error, '分析失败，可重试'), version.id, token);
     }
   }
   track(work());

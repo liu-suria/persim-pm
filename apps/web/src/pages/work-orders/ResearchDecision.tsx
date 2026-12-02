@@ -4,7 +4,7 @@ import { useConfigAccess } from '../../components/workbench-access';
 import { Button } from '../../components/ui/Button';
 import { requestJson } from '../../lib/api/client';
 import { buildWorkbenchUrl } from '../../lib/workbench-router';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function ResearchDecision({ projectId, orderId, title }: { projectId: string; orderId: string; title: string }) {
   const { config: canEdit } = useConfigAccess();

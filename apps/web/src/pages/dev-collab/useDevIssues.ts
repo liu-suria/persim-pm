@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isDevIssueStatusOpen, type DevIssueStatusDictItem } from '@persim/shared';
 import { api, type DevIssueItem, type DevIssueTrack } from '../../lib/api';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 type Notify = (message: string, tone?: 'success' | 'error' | 'info') => void;
 

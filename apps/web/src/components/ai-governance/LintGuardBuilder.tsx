@@ -10,7 +10,7 @@ import type { KnowledgeRuleItem } from '../../lib/api';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { governanceApi } from './governanceApi';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 type BuilderMode = 'preset' | 'example' | 'advanced';
 

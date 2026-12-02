@@ -5,7 +5,7 @@ import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider'
 import { Lightbulb, RefreshCw, Scissors, X } from 'lucide-react';
 import type { PageItem } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export interface ReworkWorkOrderModalProps {
   open: boolean;

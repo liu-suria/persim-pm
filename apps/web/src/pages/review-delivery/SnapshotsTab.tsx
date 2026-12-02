@@ -30,7 +30,7 @@ import { Button } from '../../components/ui/Button';
 import { useSnapshotPublication } from './use-snapshot-publication';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 interface SnapshotsTabProps {
   currentUserId: string;

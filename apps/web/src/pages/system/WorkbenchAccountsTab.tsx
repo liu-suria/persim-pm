@@ -7,7 +7,7 @@ import { ApiError, api, type WorkbenchUser, type WorkbenchUserRole } from '../..
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const ROLE_LABELS: Record<WorkbenchUserRole, string> = {
   admin: '管理员',

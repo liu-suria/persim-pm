@@ -14,7 +14,7 @@ import { api } from '../../lib/api';
 import type { ReviewRequirementFlow } from '../../review-site/types';
 import { useFlowResources } from '../flows/editor';
 import { RequirementFlowEditor, type ProjectPageOption } from '../flows/RequirementFlowEditor';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function RequirementFlowsTab({
   project,

@@ -46,7 +46,7 @@ import { TRACK_META, ModalFrame } from "./shared";
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
 import { useFlash } from '../../hooks/useFlash';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 function normalizePublicOrigin(raw?: string | null): string | null {

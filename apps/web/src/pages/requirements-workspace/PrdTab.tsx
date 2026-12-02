@@ -36,7 +36,7 @@ import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
 import { byNewestConfirmation } from '../../lib/milestones';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 /**

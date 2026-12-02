@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Loader2, LogOut, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { api } from '../../lib/api';
 import { confirmMessage } from '../../components/ui/feedback';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export function AdminSecurityCard({
   onNotify,

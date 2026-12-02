@@ -6,7 +6,7 @@ import { api } from '../../lib/api';
 
 import { Button } from '../../components/ui/Button';
 import { formatPreciseTime } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 type CleanupStatusFilter = 'pending' | 'resolved' | 'all';

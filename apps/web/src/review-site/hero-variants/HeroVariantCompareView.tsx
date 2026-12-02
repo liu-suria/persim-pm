@@ -18,7 +18,7 @@ import {
   type StylePick,
 } from './heroVariants';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 
 export interface HeroVariantCompareViewProps {

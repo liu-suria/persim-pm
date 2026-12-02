@@ -235,4 +235,4 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
 - “已复制”等短暂提示：十七处各自用定时器清除（1.5–2 秒不等，部分会清掉随后的新提示）收敛为 `hooks/useFlash`（统一时长，只清除自己显示的值，卸载时清理定时器），架构测试拒绝再手写这类定时器。
 - 评审批注的完成/重开与回复：评审抽屉与 PRD 阅读器各写一份，PRD 阅读器只在本地改状态、不采用服务端返回的记录（处理人与处理时间不更新）。收敛为 `useReviewAnnotations` 模块的 `toggleReviewAnnotationStatus` / `replyToReviewAnnotation`。
 - 需求表单 AI 助手：先补浏览器用例（仅补空白不覆盖已填内容、运行中的人工输入优先、整体还原），再把 AI 建议并入表单的规则抽为纯函数 `requirement-ai-merge.ts` 的 `mergeAiProposal`，有单测；AI 模式与字段键类型只定义一次。表单仍在超大文件名单内。
-- 失败提示文案：前端三百一十一处 `err instanceof Error ? err.message : '…'` 收敛为 `lib/error-text.ts` 的 `errorText(err, '…')`，行为不变；架构测试拒绝再手写这种表达式，今后统一调整失败提示（例如附带请求编号）只需改一处。
+- 失败提示文案：前端三百一十一处 `err instanceof Error ? err.message : '…'` 连同服务端三十五处与 `formatError`，统一为 `@persim/shared` 的 `errorText`，行为不变；架构测试在前后端都拒绝再手写这种表达式，今后统一调整失败提示（例如附带请求编号）只需改一处。

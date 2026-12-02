@@ -3,7 +3,7 @@ import type { WorkOrderAttachmentItem } from '../../lib/api';
 import { ApiError, api } from '../../lib/api';
 import { confirmMessage } from '../../components/ui/feedback';
 import { readFileAsDataUrl } from '../../lib/files';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 /**
  * Reference files of a work-order draft, stored on the server as they are added. Each file

@@ -10,6 +10,7 @@ import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { rejectNonWorkbenchHost, workbenchOrigin } from '../isolation/host-guard.js';
 import { buildWorkbenchMcpConnectorScript } from './connector-template.js';
+import { errorText } from '@persim/shared';
 
 const CODE_LIFETIME_MS = 300_000; // 5 minutes
 const POLL_INTERVAL_SECONDS = 5;
@@ -87,7 +88,7 @@ function safeHashEqual(a: string, b: string): boolean {
 }
 
 function isUniqueConstraintError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
+  const msg = errorText(err);
   return /UNIQUE constraint failed|PRIMARY KEY constraint failed/i.test(msg);
 }
 

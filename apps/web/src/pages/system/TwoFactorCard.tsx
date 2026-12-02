@@ -6,7 +6,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { QrCode } from '../../components/ui/QrCode';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const inputCls =
   'w-full rounded-lg border border-line bg-white px-3 py-2 text-[13px] text-stone-900 placeholder:text-stone-400 focus:border-brand focus:outline-none';

@@ -6,7 +6,7 @@ import { resolvePromptRole } from '../skills-library/constants';
 import { usePromptPurge } from './usePromptPurge';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
-import { errorText } from '../../lib/error-text';
+import { errorText } from '@persim/shared';
 
 type Notify = (message: string, tone?: 'success' | 'error' | 'info') => void;
 

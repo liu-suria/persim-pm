@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Code2, Eye, LayoutTemplate, Loader2, Plus, Save, Trash2, X } from 'lucide-react';
 import { api, type PrototypeTemplateItem } from '../lib/api';
 import { Button } from './ui/Button';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 const INDUSTRY_LABELS: Record<string, string> = {
   o2o: '到家服务 / O2O',

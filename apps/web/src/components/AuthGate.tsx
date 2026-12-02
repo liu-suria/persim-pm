@@ -5,7 +5,7 @@ import { ApiError } from '../lib/api-types';
 import { api, type AuthMeResponse, type AuthUser } from '../lib/api';
 import { APP_VERSION } from '../lib/app-version';
 import { PersimmonHero, PersimmonMark } from './PersimmonArt';
-import { errorText } from '../lib/error-text';
+import { errorText } from '@persim/shared';
 
 export interface AuthGateContext {
   user: AuthUser | null;
