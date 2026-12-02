@@ -427,6 +427,19 @@ test('duplicate inventory reports matching blocks across distinct files and pres
     [[['orders.ts', 1], ['pages.ts', 2]]]);
 });
 
+test('no two functions in the product share an identical body of five lines or more', () => {
+  const sources = new Map<string, string>();
+  for (const dir of ['apps/server/src', 'apps/web/src', 'packages/shared/src']) {
+    for (const file of walkTsFiles(join(REPO_ROOT, dir))) {
+      if (/\.test\.tsx?$/.test(file)) continue;
+      sources.set(relative(REPO_ROOT, file), readFileSync(file, 'utf8'));
+    }
+  }
+  const { groups } = findDuplicateBodies(sources);
+  // A shared rule belongs in one helper; copy it once and this lists both sites.
+  assert.deepEqual(groups.map(group => group.map(({ file, line }) => `${file}:${line}`)), []);
+});
+
 test('order readers cannot acquire mutation commands through a transitive import', () => {
   const root = 'apps/server/src/modules/';
   const reader = root + 'rule-evaluation/method-replays.ts';

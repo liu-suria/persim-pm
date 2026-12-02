@@ -36,6 +36,7 @@ import type {
   ViewMode,
 } from './types';
 import { formatDate } from '../lib/format';
+import { byNewestConfirmation } from '../lib/milestones';
 
 interface ProjectHomeViewProps {
   project: {
@@ -141,11 +142,7 @@ export function ProjectHomeView({
   // Latest milestone note by entityId
   const latestMilestoneByEntityId = useMemo(() => {
     const map = new Map<string, ReviewMilestone>();
-    const sorted = [...milestones].sort((a, b) => {
-      const ta = a.confirmedAt ? new Date(a.confirmedAt).getTime() : 0;
-      const tb = b.confirmedAt ? new Date(b.confirmedAt).getTime() : 0;
-      return tb - ta;
-    });
+    const sorted = [...milestones].sort(byNewestConfirmation);
     for (const ms of sorted) {
       if (!map.has(ms.entityId)) {
         map.set(ms.entityId, ms);

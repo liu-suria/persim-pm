@@ -35,6 +35,7 @@ import { QaChecklistPanel } from '../../components/QaChecklistPanel';
 import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
+import { byNewestConfirmation } from '../../lib/milestones';
 
 
 /**
@@ -121,9 +122,7 @@ export function PrdTab({ ws }: { ws: RequirementsWorkspace }) {
     () =>
       [...prdMilestones].sort((a, b) => {
         if (b.version !== a.version) return b.version - a.version;
-        const ta = a.confirmedAt ? new Date(a.confirmedAt).getTime() : 0;
-        const tb = b.confirmedAt ? new Date(b.confirmedAt).getTime() : 0;
-        return tb - ta;
+        return byNewestConfirmation(a, b);
       }),
     [prdMilestones]
   );

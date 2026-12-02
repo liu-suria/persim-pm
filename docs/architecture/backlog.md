@@ -8,7 +8,7 @@
 | `SkillsLibraryPage.tsx`、`DevCollabPage.tsx` | 规则审核与覆盖已验证切换、重开、角色边界及未保存正文的放弃和重试。提示词实际批量入口为清理停用的自定义模板，已覆盖丢失回执与重读。研发令牌交接位于项目设置，已验证撤销和项目切换。DevCollabPage 仍持有契约、问题和技术栈视图，后续从具体写入操作拆分。 |
 | `RequirementFormModal.tsx`、`CreateWorkOrderModal.tsx` | 需求表单已覆盖重复创建、编辑、取消和失败重试。创建工单的默认字段与简报内容是独立契约，后续改动时验证切换项目、手改内容与签发目标。 |
 | `ReviewSidebar.tsx`、`PrdReader.tsx` | 选中内容、定位及批注受访客授权和发布版本约束；拆分前先固定桌面/移动端导航、选区与批注回跳。 |
-| `apps/web/src/lib/api-types.ts` | 图谱响应已由同一份 shared DTO 约束生产者与工作台。继续逐项对照其他响应生产者。只有线协议、可选性及空值语义一致的声明才迁移。 |
+| `apps/web/src/lib/api-types.ts` | 图谱响应已由同一份 shared DTO 约束生产者与工作台；2026-12-02 复核其余声明均为归一后的视图类型。新增响应类型时直接引用 shared 记录类型，仅在需要归一时另建视图类型。 |
 | `apps/server/src/db/schema.ts`、`migrations.ts` | 新建库与已发布数据库升级各有独立契约。历史迁移校验和、旧数据集及恢复演练是变更前置证据。本轮保留原历史。 |
 | 环境配置和日志 | 启动别名和优先级归 `config/env.ts`；动态读取的维护参数及其解析由维护流程持有。新增同义配置时先核对读取时机。Webhook 投递、模型用量与审计分别保留原生命周期。 |
 

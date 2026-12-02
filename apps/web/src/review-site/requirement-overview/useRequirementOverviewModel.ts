@@ -18,6 +18,7 @@ import type {
 } from '../types';
 import { parsePrdInsights } from './parsePrdInsights';
 import { requestJson } from '../../lib/api/client';
+import { byNewestConfirmation } from '../../lib/milestones';
 
 export interface RequirementOverviewViewProps {
   requirement: ReviewRequirement;
@@ -277,11 +278,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
     const pageIds = new Set(reqPages.map(p => p.id));
     return milestones
       .filter(m => m.entityId === requirement.id || pageIds.has(m.entityId))
-      .sort((a, b) => {
-        const ta = a.confirmedAt ? new Date(a.confirmedAt).getTime() : 0;
-        const tb = b.confirmedAt ? new Date(b.confirmedAt).getTime() : 0;
-        return tb - ta;
-      });
+      .sort(byNewestConfirmation);
   }, [milestones, requirement.id, reqPages]);
 
   const insights = useMemo(
