@@ -344,7 +344,7 @@ test('architecture ratchet: exports have a caller in another file', () => {
       if (files.some(other => other !== file && words.get(other)!.has(name))) continue;
       // Shared exports may be part of other exported signatures, so one used inside its own file stays.
       // Server types may appear in other exported signatures (declarations are emitted), like shared exports.
-      if ((rel.startsWith('packages/shared/') || (rel.startsWith('apps/server/') && isType)) && (src.match(new RegExp(`\\b${name.replace(/\$/g, '\\$')}\\b`, 'g')) ?? []).length > 1) continue;
+      if ((rel.startsWith('packages/shared/') || (rel.startsWith('apps/server/') && isType)) && (code(src).match(new RegExp(`\\b${name.replace(/\$/g, '\\$')}\\b`, 'g')) ?? []).length > 1) continue;
       violations.push(`${rel}: ${name}`);
     }
   }

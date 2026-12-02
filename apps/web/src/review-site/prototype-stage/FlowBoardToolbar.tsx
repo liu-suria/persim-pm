@@ -8,7 +8,8 @@ export type BoardViewMode = 'flowchart' | 'gallery' | 'classic';
 /**
  * The Flow Canvas toolbar: view switch, quick edits (add an entry box or decision diamond, open the
  * selected node's link editor) and, on the flowchart, zoom, fit width and layout reset. Owns the
- * add-node popover; remount it (key) to close the popover when the flow changes.
+ * add-node popover; remount it (key on the server flow's id and version) so a switch or a newer server
+ * copy closes the popover and a removed target cannot be submitted.
  */
 export function FlowBoardToolbar({
   viewMode, onViewMode, canEdit, selectedNodeId, connectOpen, onToggleConnect, nodes, defaultTargetId,

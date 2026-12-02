@@ -533,7 +533,7 @@ export function FlowStoryboardCanvas({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f5f6f8]">
-      <FlowBoardToolbar key={activeFlow?.id ?? 'none'} viewMode={boardViewMode} onViewMode={setBoardViewMode}
+      <FlowBoardToolbar key={`${propActiveFlow?.id ?? 'none'}:${propActiveFlow?.updatedAt ?? ''}`} viewMode={boardViewMode} onViewMode={setBoardViewMode}
         canEdit={effectiveCanEdit} selectedNodeId={selectedNodeId}
         connectOpen={Boolean(connectEditorNodeId && connectEditorNodeId === selectedNodeId)}
         onToggleConnect={() => { if (selectedNodeId) setConnectEditorNodeId(prev => (prev === selectedNodeId ? null : selectedNodeId)); }}
