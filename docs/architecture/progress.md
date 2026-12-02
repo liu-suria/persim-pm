@@ -167,3 +167,7 @@ Chromium 全量 242 项在 main 上有 4 项失败：两项成员账号用例未
 - 领域分层：按 ADR-019 分六批拆分，目录级循环方向 102 → 82 → 66 → 17 → 9 → 0。新增 `review-access`、`work-order-model`、`rule-evaluation`、`work-orders/brief`；`auth` 增加角色组；页面文案、规格润色、工单治理状态、站点上下文、批注转工单等路由迁到所写数据的拥有者，路径与策略不变。
 - 修正：内存数据库下 ai-governance 自算的素材根目录指向仓库工作树，已改用 `resolveAssetsRootDir` 并加检查。
 - 外部审查：两轮 Codex 审查发现并修复 7 个问题（请求封装把登录页当成功、预取数据跨账号、虚拟表外部库被当成空库、备份间隔空值语义、`LIKE 'sqlite_%'` 通配、纯日期时区、HTML 以外的非 JSON 响应）。
+
+## 1.2.11 发版 · 2026-12-02
+
+包含 Wave 7、Wave 8 的全部治理，以及 1.2.10 中两个评审站问题的修复（评论抽屉关闭后丢失未发送的回复；授权刷新失败时仍打开缓存的 PRD）。发布前验证：architecture:check、typecheck、build、全工作区测试（shared 5、web 6、server 787）与 Chromium 242 项全部通过；三轮外部代码审查的挡上线问题均已修复。
