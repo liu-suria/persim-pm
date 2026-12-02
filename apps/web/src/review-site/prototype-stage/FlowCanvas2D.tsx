@@ -1086,7 +1086,7 @@ export function FlowCanvas2D({
           </button>
         </div>
       ) : (
-        <aside className="flex w-[340px] xl:w-[380px] shrink-0 flex-col border-l border-slate-200/90 bg-white">
+        <aside className="flex w-[376px] xl:w-[416px] shrink-0 flex-col border-l border-slate-200/90 bg-white">
           <GlobalFlowNavigatorPane
             navLayout={navLayout}
             activeNodeId={selectedNodeId || viewportFocusNodeId}
@@ -1138,8 +1138,8 @@ function GlobalFlowNavigatorPane({
     }).filter((x): x is { edge: RequirementFlowEdge; geom: ReturnType<typeof computeOrthogonalEdgeGeometry> } => Boolean(x));
   }, [navLayout]);
 
-  // Auto-fit module flowchart cleanly inside right panel width (~320px)
-  const navScale = Math.min(0.68, Math.max(0.32, 316 / Math.max(1, navLayout.canvasWidth)));
+  // Keep module map razor-sharp and readable (floor 0.82 so text never shrinks into tiny ants)
+  const navScale = Math.min(1, Math.max(0.82, 368 / Math.max(1, navLayout.canvasWidth)));
   const scaledW = Math.round(navLayout.canvasWidth * navScale);
   const scaledH = Math.round(navLayout.canvasHeight * navScale);
 
@@ -1298,18 +1298,18 @@ function GlobalFlowNavigatorPane({
                         className="h-full w-1.5 shrink-0"
                         style={{ backgroundColor: assetMapMode ? '#94a3b8' : ROLE_ACCENT_COLOR[role] }}
                       />
-                      <div className="flex min-w-0 flex-1 flex-col justify-center px-2 py-1">
+                      <div className="flex min-w-0 flex-1 flex-col justify-center px-2.5 py-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="truncate font-mono text-[10px] font-semibold text-slate-500">
+                          <span className="truncate font-mono text-[11px] font-semibold text-slate-500">
                             {previewNewerScreens && node.latestVersion ? node.latestVersion.code : node.page.code}
                           </span>
                           {isActive && (
-                            <span className="shrink-0 rounded bg-sky-600 px-1 py-0.2 text-[9px] font-bold text-white">
+                            <span className="shrink-0 rounded bg-sky-600 px-1.5 py-0.2 text-[9.5px] font-bold text-white">
                               当前
                             </span>
                           )}
                         </div>
-                        <div className="truncate text-[12px] font-bold text-slate-800">
+                        <div className="truncate text-[13px] font-bold text-slate-900">
                           {node.page.title}
                         </div>
                       </div>

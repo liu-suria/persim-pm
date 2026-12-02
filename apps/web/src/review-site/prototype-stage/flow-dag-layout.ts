@@ -259,8 +259,10 @@ export function computeFlowchartTBLayout(params: {
   mode?: FlowchartRenderMode;
 }): FlowchartLayoutResult {
   const { flow, edgesOverride, nodeOverrides, ignoreManualPositions, mode = 'compact' } = params;
-  const colStep = mode === 'phone' ? 308 : COL_STEP;
-  const rowGap = mode === 'phone' ? 76 : 48;
+  const colStep = mode === 'phone' ? 308 : 204;
+  const rowGap = mode === 'phone' ? 76 : 42;
+  const padX = mode === 'phone' ? CANVAS_PAD_X : 28;
+  const padY = mode === 'phone' ? CANVAS_PAD_Y : 28;
   const basePageWidth = mode === 'phone' ? PHONE_PAGE_NODE_SIZE.width : PAGE_NODE_SIZE.width;
 
   const rawFlat = flattenFlowNodes(flow.nodes).filter(n => !n.parentNodeId || !n.targetFlowId);
@@ -421,7 +423,7 @@ export function computeFlowchartTBLayout(params: {
     rowMaxHeight.set(r, Math.max(rowMaxHeight.get(r) ?? 0, h));
   }
   const rowTopY = new Map<number, number>();
-  let cursorY = CANVAS_PAD_Y + laneTopShift;
+  let cursorY = padY + laneTopShift;
   for (let r = 0; r <= maxRow; r++) {
     rowTopY.set(r, cursorY);
     const rh = rowMaxHeight.get(r) ?? getNodeDimensions('decision', mode).height;
@@ -440,8 +442,8 @@ export function computeFlowchartTBLayout(params: {
     const row = rowMap.get(n.id) ?? 0;
     const col = colMap.get(n.id) ?? 0;
 
-    const slotCenterX = CANVAS_PAD_X + col * colStep + basePageWidth / 2;
-    const rTop = rowTopY.get(row) ?? CANVAS_PAD_Y + laneTopShift;
+    const slotCenterX = padX + col * colStep + basePageWidth / 2;
+    const rTop = rowTopY.get(row) ?? padY + laneTopShift;
     const rH = rowMaxHeight.get(row) ?? height;
     const slotCenterY = rTop + rH / 2;
     const autoX = Math.round(slotCenterX - width / 2);
@@ -480,8 +482,8 @@ export function computeFlowchartTBLayout(params: {
     nodeMap,
     edges,
     lanes,
-    canvasWidth: Math.max(680, Math.round(maxRight + CANVAS_PAD_X * 1.5)),
-    canvasHeight: Math.max(460, Math.round(maxBottom + CANVAS_PAD_Y * 2)),
+    canvasWidth: Math.max(mode === 'phone' ? 680 : 320, Math.round(maxRight + padX * 1.4)),
+    canvasHeight: Math.max(mode === 'phone' ? 460 : 280, Math.round(maxBottom + padY * 1.6)),
   };
 }
 

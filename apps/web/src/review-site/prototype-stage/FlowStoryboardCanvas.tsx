@@ -830,7 +830,7 @@ export function FlowStoryboardCanvas({
               }`}
             >
               <Network className="h-3 w-3" />
-              <span>全景流程图</span>
+              <span>真机流程图</span>
             </button>
             <button
               type="button"
@@ -843,18 +843,6 @@ export function FlowStoryboardCanvas({
             >
               <LayoutGrid className="h-3 w-3" />
               <span>纵向真机画廊</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setBoardViewMode('classic')}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
-                boardViewMode === 'classic'
-                  ? 'bg-slate-800 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Rows3 className="h-3 w-3" />
-              <span>经典横排</span>
             </button>
           </div>
 
