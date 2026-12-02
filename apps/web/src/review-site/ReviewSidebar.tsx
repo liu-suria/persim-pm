@@ -1345,7 +1345,7 @@ export function ReviewSidebar({
                                     )}
                                   </div>
                                   <div className="mt-0.5 text-[10px] text-[#7f95a8]">
-                                    {fl.projectFlowCode ? `${fl.projectFlowCode} · ` : ''}{fl.nodes.length} 主步 · {totalScreens} 屏 · {fl.requirementCode}
+                                    {fl.projectFlowCode ? `${fl.projectFlowCode} · ` : ''}{totalScreens} 屏 · {fl.requirementCode}
                                   </div>
                                 </div>
                               </button>
