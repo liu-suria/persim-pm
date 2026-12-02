@@ -35,7 +35,6 @@ const LEGACY_OVER_900_LOC = new Set([
   'apps/server/src/db/schema.ts',
   'apps/web/src/lib/api-types.ts',
   'apps/web/src/pages/PageGraphPage.tsx',
-  'apps/web/src/pages/requirements-workspace/RequirementFormModal.tsx',
   'apps/web/src/pages/work-orders/CreateWorkOrderModal.tsx',
   'apps/web/src/review-site/PrdReader.tsx',
   'apps/web/src/review-site/ReviewSidebar.tsx'
