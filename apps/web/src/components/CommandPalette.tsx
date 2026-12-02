@@ -1,4 +1,4 @@
-import { workOrderStatusLabel } from '@persim/shared';
+import { DEV_ISSUE_TRACK_LABELS, workOrderStatusLabel } from '@persim/shared';
 import { brandBadgeStyle } from '../lib/brand';
 import type { SearchKnowledgeRow, SearchRuleRow } from '@persim/shared';
 import { plainTextPreview } from '@persim/shared';
@@ -36,7 +36,6 @@ import { ReadError } from './ui/ReadError';
 import { Button } from './ui/Button';
 
 // v2.13: search results speak Chinese like the rest of the app, never raw enum keys.
-const TRACK_LABELS: Record<string, string> = { product: '产品', design: '设计', frontend: '前端', backend: '后端', qa: '测试' };
 
 interface PaletteAction { title: string; run: () => void }
 interface CommandPaletteProps {
@@ -600,7 +599,7 @@ export function CommandPalette({
                         <div className="text-xs font-semibold truncate">{iss.title}</div>
                         <div className="text-[11px] text-stone-500 truncate">
                           联调问题{iss.projectName ? ` · ${iss.projectName}` : ''}
-                          {iss.fromTrack && iss.toTrack ? ` · ${TRACK_LABELS[iss.fromTrack] ?? iss.fromTrack} → ${TRACK_LABELS[iss.toTrack] ?? iss.toTrack}` : ''}
+                          {iss.fromTrack && iss.toTrack ? ` · ${DEV_ISSUE_TRACK_LABELS[iss.fromTrack] ?? iss.fromTrack} → ${DEV_ISSUE_TRACK_LABELS[iss.toTrack] ?? iss.toTrack}` : ''}
                         </div>
                       </div>
                       <ArrowRight className={arrowCls} />

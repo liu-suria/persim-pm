@@ -1,3 +1,4 @@
+import { DEV_ISSUE_TRACK_LABELS } from '@persim/shared';
 import { annotationRequirementSql } from '../review-access/target-scope.js';
 import { hiddenTodoTargets } from './reader-scope.js';
 import { readTodoPage, issueWindow, finishTodoPage } from './paging.js';
@@ -12,7 +13,6 @@ import type { FastifyInstance } from 'fastify';
 
 import type { TodoItem, TodoItemKind, TodosApiResponse } from '@persim/shared';
 
-const TRACK_LABELS: Record<string, string> = { product: '产品', design: '设计', frontend: '前端', backend: '后端', qa: '测试' };
 const ISSUE_CATEGORY_LABELS: Record<string, string> = {
   clarification: '口径澄清',
   api_gap: '接口缺口',
@@ -195,7 +195,7 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
       title: row.title,
       // People read this line: Chinese labels, not stored enum codes (unknown/custom codes pass through).
       subtitle: [
-        `${TRACK_LABELS[row.from_track] ?? row.from_track} → ${TRACK_LABELS[row.to_track] ?? row.to_track}`,
+        `${DEV_ISSUE_TRACK_LABELS[row.from_track] ?? row.from_track} → ${DEV_ISSUE_TRACK_LABELS[row.to_track] ?? row.to_track}`,
         ISSUE_CATEGORY_LABELS[row.category] ?? row.category,
       ]
         .filter(Boolean)

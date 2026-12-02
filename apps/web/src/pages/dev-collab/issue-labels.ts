@@ -1,12 +1,7 @@
+import { DEV_ISSUE_TRACK_LABELS } from '@persim/shared';
 import type { DevIssueTrack, DevIssueCategory } from '../../lib/api';
 
-export const TRACK_LABELS: Record<DevIssueTrack, string> = {
-  product: '产品',
-  design: '设计',
-  frontend: '前端',
-  backend: '后端',
-  qa: '测试',
-};
+export const TRACK_LABELS: Readonly<Record<DevIssueTrack, string>> = DEV_ISSUE_TRACK_LABELS;
 
 export const CATEGORY_META: Record<DevIssueCategory, { label: string; cls: string }> = {
   clarification: { label: '口径澄清', cls: 'bg-brand-soft text-brand-ink' },
