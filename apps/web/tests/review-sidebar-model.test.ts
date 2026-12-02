@@ -52,3 +52,22 @@ test('requirement list filters by status (legacy alias only when no exact key ex
   assert.deepEqual(ids('draft', 'p0'), ['B']);
   assert.deepEqual(ids('all', 'all', '需求c'), ['C']);
 });
+
+test('flow titles split into a short group and a name; endpoint groups separate flow pages from the rest', async () => {
+  const { splitFlowTitle, endpointGroupFlows, formatMenuPathTag } = await import('../src/review-site/review-sidebar-model.ts');
+  assert.deepEqual(splitFlowTitle('结算 · 月度对账'), { group: '结算', label: '月度对账' });
+  assert.deepEqual(splitFlowTitle('一个很长的业务分组名 · 名称'), { group: '', label: '一个很长的业务分组名 · 名称' });
+  const flows = [
+    { requirementId: 'R', endpointId: 'ep', nodes: [{ id: 'n', pageId: 'p1', branches: [] }] },
+    { requirementId: 'R', endpointId: null, nodes: [] },
+    { requirementId: 'X', endpointId: 'ep', nodes: [] },
+  ] as never[];
+  const pages = [page('p1', 'R'), page('p2', 'R')];
+  const onEp = endpointGroupFlows(flows, 'R', 'ep', pages);
+  assert.equal(onEp.flows.length, 1);
+  assert.deepEqual(onEp.ungroupedPages.map(p => p.id), ['p2']);
+  assert.equal(endpointGroupFlows(flows, 'R', null, pages).flows.length, 1);
+  assert.deepEqual(endpointGroupFlows([], 'R', 'ep', pages).ungroupedPages, pages);
+  assert.equal(formatMenuPathTag(' 财务/ 报表 /'), '财务 / 报表');
+  assert.equal(formatMenuPathTag('  '), undefined);
+});

@@ -1,6 +1,7 @@
 import { compareRequirementListOrder } from '@persim/shared';
 import { computeVersionProgress, getEndpointLabel, type VersionProgressSummary } from './page-directory';
 import { normalizeReviewStatus } from './statusConfig';
+import { flowScreens } from './prototype-stage/flow-links';
 import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewVersion } from './types';
 
 /**
@@ -92,4 +93,29 @@ export function filterSidebarRequirements(input: {
       return matchesRequirementSearch(q, r, pagesByReqId.get(r.id) ?? []);
     })
     .sort(compareRequirementListOrder);
+}
+
+/** "分组 · 流程名" titles (group of at most six characters) show the group once as a header and the rest as the name. */
+export function splitFlowTitle(raw: string): { group: string; label: string } {
+  const parts = raw.split(/\s*[·・]\s*/);
+  if (parts.length >= 2 && parts[0].length <= 6) return { group: parts[0], label: parts.slice(1).join(' · ') };
+  return { group: '', label: raw };
+}
+
+/**
+ * A requirement's flows on one endpoint (no endpoint: flows without one), and the endpoint's pages that
+ * no such flow shows, at any branch depth.
+ */
+export function endpointGroupFlows<F extends { requirementId: string; endpointId?: string | null; nodes: Parameters<typeof flowScreens>[0] }>(
+  flows: F[], requirementId: string, endpointId: string | null, pages: ReviewPage[],
+): { flows: F[]; ungroupedPages: ReviewPage[] } {
+  const own = flows.filter(f => f.requirementId === requirementId && (endpointId ? f.endpointId === endpointId : !f.endpointId));
+  if (own.length === 0) return { flows: own, ungroupedPages: pages };
+  const shown = new Set(own.flatMap(fl => [...flowScreens(fl.nodes).pageIds]));
+  return { flows: own, ungroupedPages: pages.filter(pg => !shown.has(pg.id)) };
+}
+
+/** "财务/ 报表 /" → "财务 / 报表"; empty paths give no tag. */
+export function formatMenuPathTag(menuPath?: string | null): string | undefined {
+  return menuPath?.trim() ? menuPath.split('/').map(s => s.trim()).filter(Boolean).join(' / ') : undefined;
 }
