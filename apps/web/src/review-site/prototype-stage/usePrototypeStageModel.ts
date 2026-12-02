@@ -631,7 +631,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   const isFlowStoryboardActive = isMobile && mobileDisplay === 'storyboard' && Boolean(activeRequirementFlow);
 
   const displayCode = isFlowStoryboardActive && activeRequirementFlow
-    ? activeRequirementFlow.projectFlowCode || activeRequirementFlow.title
+    ? activeRequirementFlow.flowVersionCode || activeRequirementFlow.projectFlowCode || activeRequirementFlow.title
     : pageEntries.length > 1
       ? currentEntry?.code || page.code || page.id.slice(0, 8)
       : page.code || currentEntry?.code || page.id.slice(0, 8);
@@ -714,13 +714,14 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
 
   const handleCopyCode = async () => {
     const codeText = displayCode;
+    const label = isFlowStoryboardActive ? '流程编号' : '页面编号';
     try {
       await navigator.clipboard.writeText(codeText);
       setCopied(true);
-      onCopySuccess(`已复制页面编号：${codeText}`);
+      onCopySuccess(`已复制${label}：${codeText}`);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
-      onCopySuccess(`页面编号：${codeText}`);
+      onCopySuccess(`${label}：${codeText}`);
     }
   };
 

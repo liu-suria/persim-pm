@@ -37,12 +37,12 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
       slug: 'builtin-prd-spec',
       role: 'prd',
       title: '需求级唯一 PRD 结构化编写基线',
-      description: '确保 PRD 章节完整、字段口径与 Field Registry 一致，并通过 Auto-Lint 体检。',
+      description: '确保 PRD 章节完整、字段约束与异常边界清晰、与 Field Registry 一致，并通过 Auto-Lint 体检。',
       content: [
         '请编写与原型页面 1:1 对应的需求级唯一 PRD Markdown：',
-        '1. **结构完整**：必须包含「背景与目标」「角色与业务流程 / 交互规则」「字段字典与状态机」「验收标准（AC）」章节，确保所有代码块成对闭合。',
+        '1. **结构完整**：必须包含「背景与目标」「角色与业务流程 / 交互规则」「字段约束与状态机（必填/选填、字数长度、格式边界、默认值）」「状态与异常边界」「验收标准（AC）」章节，确保所有代码块成对闭合。',
         '2. **字段口径一致**：所有字段的英文 Key、类型、单位（元/分）、脱敏格式与 `displayStyle` 必须与项目 Field Registry 严格对齐。',
-        '3. **零 AI 痕迹**：严禁出现「待核验」「TODO」「由 AI 生成」等元文案，保存后核查 `lint.passed === true`。'
+        '3. **零套话与零 AI 痕迹**：严禁出现「待核验」「TODO」「由 AI 生成」「上下游跳转见左右流转卡片」等元文案或空洞套话；已上线迭代版本严禁残留 v1「占位页/功能筹备中」过期描述；保存后核查 `lint.passed === true`。'
       ].join('\n')
     },
     {
@@ -50,12 +50,13 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
       slug: 'builtin-prototype-ui',
       role: 'prototype',
       title: '可交互原型页面与标准设计系统基线',
-      description: '统一复用平台注入的 .ui-* 设计系统、端视口规范与 Field Registry 字段展示样式。',
+      description: '统一复用端界面库与 .ui-* 设计系统、5 维零废话页面规格（字段约束/交互规则/校验文案/异常边界）与主流程版本继承规范。',
       content: [
-        '请基于已确认范围与项目端样式库制作可交互 HTML 原型：',
-        '1. **优先使用本端已发布的界面库**：无已发布界面库时使用平台注入的 `.ui-page` / `.ui-card` / `.ui-filter-bar` / `.ui-btn-*` / `.ui-table` / `.ui-num` / `.ui-badge-*` 与 `--ui-*` CSS 变量，禁止重复发明冲突样式。',
-        '2. **视口与 Auto-Lint 体检**：桌面端按 >=1280px 全宽布局；移动端/小程序按端配置视口 直接输出页面主体，严禁自建 `.phone` 手机外壳；禁止纯文字图片占位框与 AI 元文案；每次保存必须确认 `lint.passed === true`。',
-        '3. **真实数据与 Field Registry**：按 `displayStyle`（`link_primary`/`monospace`/`right_tabular`/`badge`/`masked`/`plain`）渲染全状态真实演示数据，并支持筛选、Tab 切换、详情抽屉与 `data-page-code` 跨页跳转。'
+        '请基于已确认范围与项目端样式库制作可交互 HTML 原型并同步交付结构化 `specMd`：',
+        '1. **优先使用本端已发布的界面库**：无已发布界面库时使用平台注入的 `.ui-page` / `.ui-card` / `.ui-filter-bar` / `.ui-btn-*` / `.ui-table` / `.ui-num` / `.ui-badge-*` 与 `--ui-*` CSS 变量，禁止重复发明冲突样式；图标脚本（如 `lucide.min.js`）严禁加 `defer` 导致首屏图标空白。',
+        '2. **界面洁净与 Auto-Lint 体检**：桌面端按 >=1280px 全宽布局；移动端/小程序直接输出页面主体，严禁自建 `.phone` 手机外壳；**严禁在默认界面 HTML 中写死遮挡表单的静态 Toast/报错浮层**（所有校验提示统一写入右侧 `specMd`）；**严禁出现「测试专用」「Lorem」「TODO」等测试脏文案**；每次保存确认 `lint.passed === true`。',
+        '3. **5 维零废话页面规格（`specMd`）**：随页按以下四节编写（无内容可省略），支撑右侧一屏双栏 Bento 看板直接交付研发测试：`## 字段约束与输入规则`（`- **字段名** | 必填/选填/规则 | 长度/格式/边界`）、`## 业务与交互规则`（真实计算口径与联动流转）、`## 校验提示与文案`（`- **触发场景**：精确提示文案`）、`## 状态与异常边界`（空态/超区/防连点/降级态）。改版要点统一写于 `changeNote`，不要与 `specMd` 重复。',
+        '4. **移动端固定主流程编排**：单条主流程控制在 1~12 屏黄金阅读宽度（重履约按业务阶段拆分并与双端镜像对齐）；迭代改版时完整继承存量节点（`reused / modified / new`），确保所有移动端页面 0 孤页。'
       ].join('\n')
     },
     {
@@ -80,7 +81,7 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
       content: [
         '你是一名资深 QA 测试架构师。请基于已定稿的 PRD、原型页面交互、项目 Field Registry 以及 OpenAPI 契约，按以下结构输出可执行测试方案：',
         '1. **主流程冒烟用例（P0）**：覆盖核心业务闭环与跨端数据一致性（小程序/后台联动）。',
-        '2. **9 态与异常边界矩阵**：' + QA_BOUNDARY_CHECKLIST + '。',
+        '2. **9 态与异常边界矩阵**：逐项对照各页面 `specMd` 中的「字段约束与输入规则」「校验提示与文案」「状态与异常边界」，并覆盖 ' + QA_BOUNDARY_CHECKLIST + '。',
         '3. **Field Registry 与接口契约核验**：逐项核对请求/响应字段类型、必填项、脱敏规则（`masked`）、编号/金额格式（`monospace`/`right_tabular`）与状态枚举（`badge`）是否一致。',
         '4. **缺陷与状态同步**：发现缺陷时直接调用 Dev MCP `report_dev_issue`（category 从 vocabulary.devIssueCategories 选取），测试流转时调用 `update_dev_status` 更新为 `testing`（测试中）/ `defect`（有缺陷）/ `regression`（回归中）/ `accepting`（待验收）。'
       ].join('\n')

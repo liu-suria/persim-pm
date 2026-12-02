@@ -55,6 +55,7 @@ export function listProjectFlows(
               f.sort_order, f.created_at, f.updated_at,
               r.code AS req_code, r.title AS req_title,
               COALESCE(pf.code, '') AS project_flow_code,
+              COALESCE(pf.title, '') AS project_flow_title,
               COALESCE(e.name, '') AS endpoint_name
        FROM requirement_flows f
        JOIN requirements r ON r.id = f.requirement_id AND r.project_id = f.project_id
@@ -78,8 +79,39 @@ export function listProjectFlows(
     req_code: string;
     req_title: string;
     project_flow_code: string;
+    project_flow_title: string;
     endpoint_name: string;
   }>;
+
+  // Compute deterministic per-project-flow version numbers (1, 2, 3...) across all non-deleted flows in this project
+  const versionMetaByFlowId = new Map<string, { num: number; count: number; code: string }>();
+  const allProjectFlowVersions = db
+    .prepare(
+      `SELECT f.id, f.project_flow_id, COALESCE(pf.code, '') AS pf_code
+       FROM requirement_flows f
+       JOIN requirements r ON r.id = f.requirement_id AND r.project_id = f.project_id AND r.deleted_at IS NULL
+       LEFT JOIN project_flows pf ON pf.id = f.project_flow_id AND pf.project_id = f.project_id
+       WHERE f.project_id = ? AND f.project_flow_id IS NOT NULL
+       ORDER BY f.sort_order ASC, f.created_at ASC, f.id ASC`
+    )
+    .all(projectId) as Array<{ id: string; project_flow_id: string; pf_code: string }>;
+  const byPf = new Map<string, Array<{ id: string; pf_code: string }>>();
+  for (const row of allProjectFlowVersions) {
+    const list = byPf.get(row.project_flow_id) ?? [];
+    list.push({ id: row.id, pf_code: row.pf_code });
+    byPf.set(row.project_flow_id, list);
+  }
+  for (const list of byPf.values()) {
+    const count = list.length;
+    list.forEach((item, idx) => {
+      const num = idx + 1;
+      versionMetaByFlowId.set(item.id, {
+        num,
+        count,
+        code: item.pf_code ? `${item.pf_code}-v${num}` : `v${num}`
+      });
+    });
+  }
 
   const visibleFlows = options?.allowedRequirementIds
     ? flowRows.filter(f => options.allowedRequirementIds!.has(f.requirement_id))
@@ -257,24 +289,31 @@ export function listProjectFlows(
     }
   }
 
-  return visibleFlows.map(f => ({
-    id: f.id,
-    projectId: f.project_id,
-    requirementId: f.requirement_id,
-    requirementCode: f.req_code,
-    requirementTitle: f.req_title,
-    projectFlowId: f.project_flow_id ?? null,
-    projectFlowCode: f.project_flow_code ?? '',
-    endpointId: f.endpoint_id,
-    endpointName: f.endpoint_name,
-    title: f.title,
-    description: f.description,
-    reviewStatus: f.review_status || 'ready',
-    sortOrder: Number(f.sort_order || 0),
-    createdAt: f.created_at,
-    updatedAt: f.updated_at,
-    nodes: nodesByFlow.get(f.id) ?? []
-  }));
+  return visibleFlows.map(f => {
+    const vMeta = versionMetaByFlowId.get(f.id);
+    return {
+      id: f.id,
+      projectId: f.project_id,
+      requirementId: f.requirement_id,
+      requirementCode: f.req_code,
+      requirementTitle: f.req_title,
+      projectFlowId: f.project_flow_id ?? null,
+      projectFlowCode: f.project_flow_code ?? '',
+      projectFlowTitle: f.project_flow_title || f.title,
+      flowVersionNum: vMeta?.num ?? 1,
+      flowVersionCode: vMeta?.code ?? (f.project_flow_code ? `${f.project_flow_code}-v1` : ''),
+      flowVersionCount: vMeta?.count ?? 1,
+      endpointId: f.endpoint_id,
+      endpointName: f.endpoint_name,
+      title: f.title,
+      description: f.description,
+      reviewStatus: f.review_status || 'ready',
+      sortOrder: Number(f.sort_order || 0),
+      createdAt: f.created_at,
+      updatedAt: f.updated_at,
+      nodes: nodesByFlow.get(f.id) ?? []
+    };
+  });
 }
 
 export function listProjectFlowBlueprints(

@@ -549,8 +549,13 @@ export function ReviewSidebar({
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 text-[10px] text-[#7f95a8]">
-                        {fl.nodes.length} 主步 · {totalScreens} 屏
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#7f95a8]">
+                        {fl.flowVersionCode && (
+                          <span className="rounded bg-white/[0.06] px-1 font-mono text-[9.5px] font-semibold text-[#f5aa5c]">
+                            {fl.flowVersionCode}
+                          </span>
+                        )}
+                        <span>{fl.nodes.length} 主步 · {totalScreens} 屏</span>
                       </div>
                     </div>
                   </button>
@@ -1210,12 +1215,18 @@ export function ReviewSidebar({
             ) : (
               pageDirectory.map(group => {
                 const epFlows = requirementFlows.filter(f => f.endpointId === group.endpointId);
-                // Deduplicate by projectFlowId: always pick the latest updated/created version per project flow, keeping display sortOrder
+                // Deduplicate by projectFlowId: always pick the highest flowVersionNum (falling back to updatedAt)
                 const latestByKey = new Map<string, ReviewRequirementFlow>();
                 for (const fl of epFlows) {
                   const key = fl.projectFlowId || `${fl.endpointId || ''}:${fl.title}`;
                   const prev = latestByKey.get(key);
-                  if (!prev || (fl.updatedAt || fl.createdAt || '') >= (prev.updatedAt || prev.createdAt || '')) {
+                  const flVer = fl.flowVersionNum ?? 0;
+                  const prevVer = prev?.flowVersionNum ?? 0;
+                  if (
+                    !prev ||
+                    flVer > prevVer ||
+                    (flVer === prevVer && (fl.updatedAt || fl.createdAt || '') >= (prev.updatedAt || prev.createdAt || ''))
+                  ) {
                     latestByKey.set(key, fl);
                   }
                 }
@@ -1224,7 +1235,9 @@ export function ReviewSidebar({
                     if (!q) return true;
                     const matchFlow =
                       fl.title.toLowerCase().includes(q) ||
+                      (fl.projectFlowTitle || '').toLowerCase().includes(q) ||
                       (fl.projectFlowCode || '').toLowerCase().includes(q) ||
+                      (fl.flowVersionCode || '').toLowerCase().includes(q) ||
                       (fl.description || '').toLowerCase().includes(q);
                     if (matchFlow) return true;
                     return fl.nodes.some(
@@ -1239,7 +1252,9 @@ export function ReviewSidebar({
                     );
                   })
                   .sort(
-                    (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (a.createdAt || '').localeCompare(b.createdAt || '')
+                    (a, b) =>
+                      (a.projectFlowCode || '').localeCompare(b.projectFlowCode || '', undefined, { numeric: true }) ||
+                      (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
                   );
 
                 return (
@@ -1290,10 +1305,18 @@ export function ReviewSidebar({
                                 />
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center justify-between gap-1.5">
-                                    <span className="truncate font-medium">{fl.title}</span>
+                                    <span className="truncate font-medium">{fl.projectFlowTitle || fl.title}</span>
+                                    {(fl.flowVersionCount ?? 1) > 1 && (
+                                      <span
+                                        title={`共 ${fl.flowVersionCount} 个流程版本，当前为最新 ${fl.flowVersionCode || `v${fl.flowVersionNum}`}`}
+                                        className="shrink-0 rounded border border-[#f5aa5c]/30 bg-[#f5aa5c]/15 px-1 py-0.5 font-mono text-[9.5px] font-semibold leading-none text-[#f5aa5c]"
+                                      >
+                                        v{fl.flowVersionNum ?? 1}
+                                      </span>
+                                    )}
                                   </div>
                                   <div className="mt-0.5 text-[10px] text-[#7f95a8]">
-                                    {fl.nodes.length} 主步 · {totalScreens} 屏 · {fl.requirementCode}
+                                    {fl.projectFlowCode ? `${fl.projectFlowCode} · ` : ''}{fl.nodes.length} 主步 · {totalScreens} 屏 · {fl.requirementCode}
                                   </div>
                                 </div>
                               </button>

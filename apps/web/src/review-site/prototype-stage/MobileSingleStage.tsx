@@ -32,8 +32,8 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
   } = m;
 
   return (
-    <div className="box-border flex min-h-full w-full flex-col px-5 py-4">
-      <div className="mx-auto flex min-h-0 w-full max-w-[1360px] flex-1 flex-col items-center gap-7 xl:flex-row xl:items-start xl:justify-center">
+    <div className="box-border flex min-h-full w-full flex-col px-4 py-3">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1680px] flex-1 flex-col items-center gap-5 xl:flex-row xl:items-start xl:justify-start">
         {/* Left/Center Column: Phone Outer Bezel OR Frameless Inner-Shell Stage */}
         {(() => {
           const z = mobileZoomMode === 'fit' ? mobileFitZoom : 1;
