@@ -306,10 +306,13 @@ export function composeSpecMarkdown(input: {
     );
   }
 
-  const cleanLogic = stripDuplicateLogicHeading(input.logicMd ?? '');
+  const logicMd = (input.logicMd ?? '').trim();
+  const cleanLogic = stripDuplicateLogicHeading(logicMd);
   if (cleanLogic) {
+    // Keep the author's own logic heading; only a heading-less body gets the default one.
+    const ownHeading = /^#{1,3}\s+[^\n]+/.exec(logicMd)?.[0];
     const startsWithHeading = /^#{1,3}\s+/.test(cleanLogic);
-    blocks.push(startsWithHeading ? cleanLogic : `## 业务与交互规则\n${cleanLogic}`);
+    blocks.push(startsWithHeading ? cleanLogic : `${ownHeading ?? '## 业务与交互规则'}\n${cleanLogic}`);
   }
 
   return blocks.join('\n\n').trim();
