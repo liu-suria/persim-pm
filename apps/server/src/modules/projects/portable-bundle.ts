@@ -14,6 +14,9 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { loadProjectStatusConfigs } from '../project-config/status-config.js';
 import type { ProjectStatusConfigs, RequirementOutcome } from '@persim/shared';
+import { validatePageChangeItems } from '@persim/shared';
+import { sanitizeProjectRiskFlags } from '../ai-governance/risk-flags.js';
+import { safeJsonParse } from '../../utils/primitives.js';
 
 export const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
 
@@ -356,7 +359,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               String(r.doc_mode ?? 'prd'),
               typeof r.jtbd_json === 'string' ? r.jtbd_json : null,
               r.pinned ? 1 : 0,
-              jsonArrayText(r.risk_flags_json),
+              // Same rule as editing: only flags the new project knows survive.
+              JSON.stringify(sanitizeProjectRiskFlags(app.db, newProjectId, safeJsonParse(typeof r.risk_flags_json === 'string' ? r.risk_flags_json : null, []))),
               now,
               now
             );
@@ -413,7 +417,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               typeof p.legacy_code === 'string' ? p.legacy_code : '',
               typeof p.change_role === 'string' && p.change_role.trim() ? p.change_role : 'new',
               typeof p.change_note === 'string' ? p.change_note : '',
-              jsonArrayText(p.change_items_json),
+              changeItemsText(p.change_items_json),
               now,
               now
             );
@@ -586,12 +590,16 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
   );
 }
 
-/** A JSON array kept as text; anything else (missing, malformed, from an older bundle) is `[]`. */
-function jsonArrayText(value: unknown): string {
-  if (typeof value !== 'string') return '[]';
+/** Change items from a bundle pass the same validation as a spec edit; older bundles have none. */
+function changeItemsText(value: unknown): string {
+  if (value == null) return '[]';
+  let parsed: unknown;
   try {
-    return Array.isArray(JSON.parse(value)) ? value : '[]';
+    parsed = typeof value === 'string' ? JSON.parse(value) : undefined;
   } catch {
-    return '[]';
+    parsed = undefined;
   }
+  const result = validatePageChangeItems(parsed);
+  if ('error' in result) throw Object.assign(new Error('迁移包中的页面改版要点无效：' + result.error), { statusCode: 400 });
+  return JSON.stringify(result.items);
 }

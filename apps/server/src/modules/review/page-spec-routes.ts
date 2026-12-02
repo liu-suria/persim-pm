@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { normalizeChangeItemAnchor, type PageChangeItem } from '@persim/shared';
+import { validatePageChangeItems, type PageChangeItem } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { recordPageSpecRevision } from '../../db/page-storage-index.js';
 import { logAudit } from '../../utils/crypto.js';
@@ -18,21 +18,9 @@ class SpecEditError extends Error {
 }
 
 function changeItems(input: unknown): PageChangeItem[] {
-  if (!Array.isArray(input) || input.length > 50) {
-    throw new SpecEditError(400, 'changeItems 必须是不超过 50 条的数组');
-  }
-  return input.map((item: unknown) => {
-    if (!item || typeof item !== 'object' || Array.isArray(item) || !('text' in item) ||
-        typeof item.text !== 'string' || !item.text.trim() || ('tag' in item && typeof item.tag !== 'string')) {
-      throw new SpecEditError(400, '每条要点都需要非空的文字（text），标签（tag）须为文字');
-    }
-    const tag = 'tag' in item && typeof item.tag === 'string' ? item.tag.trim() : '';
-    const text = item.text.trim();
-    if (tag.length > 20 || text.length > 500) throw new SpecEditError(400, '要点文字最多 500 字，标签最多 20 字');
-    const anchor = normalizeChangeItemAnchor('anchor' in item ? item.anchor : undefined);
-    if (anchor) return { tag: tag || '变更', text, anchor };
-    return { tag: tag || '变更', text };
-  });
+  const result = validatePageChangeItems(input);
+  if ('error' in result) throw new SpecEditError(400, result.error);
+  return result.items;
 }
 
 // Both legacy PATCH endpoints share the same authorization, validation and transaction.

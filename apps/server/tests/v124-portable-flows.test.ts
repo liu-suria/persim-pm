@@ -66,8 +66,8 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
     VALUES('jump',?,'pgb','reused',?,0,?,?)`).run(standalone.id, flow.id, at, at);
   // As if earlier versions had been deleted: the copy keeps the stored number.
   app.db.prepare('UPDATE requirement_flows SET version_no = 5 WHERE id = ?').run(flow.id);
-  app.db.prepare(`UPDATE pages SET change_role = 'modified', change_note = '改为国美红', change_items_json = '["按钮换色"]' WHERE id = 'pga'`).run();
-  app.db.prepare(`UPDATE requirements SET risk_flags_json = '["payment"]' WHERE id = 'a'`).run();
+  app.db.prepare(`UPDATE pages SET change_role = 'modified', change_note = '改为国美红', change_items_json = '[{"tag":"视觉","text":"按钮换色"}]' WHERE id = 'pga'`).run();
+  app.db.prepare(`UPDATE requirements SET risk_flags_json = '["financial","unknown_flag"]' WHERE id = 'a'`).run();
   const bundle = await request('GET', base + '/export/portable');
   // Every flow column travels with a copy unless it is listed here with a reason.
   const notCopied: Record<string, string[]> = {
@@ -125,7 +125,7 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   assert.equal(inherited.inheritedFromFlowId, board.id);
   assert.equal(board.flowVersionNum, 5);
   assert.deepEqual({ ...app.db.prepare(`SELECT p.change_role, p.change_note, p.change_items_json, r.risk_flags_json FROM pages p JOIN requirements r ON r.id = p.requirement_id
-    WHERE p.project_id = ? AND p.code = 'a'`).get(copy.projectId) }, { change_role: 'modified', change_note: '改为国美红', change_items_json: '["按钮换色"]', risk_flags_json: '["payment"]' });
+    WHERE p.project_id = ? AND p.code = 'a'`).get(copy.projectId) }, { change_role: 'modified', change_note: '改为国美红', change_items_json: '[{"tag":"视觉","text":"按钮换色"}]', risk_flags_json: '["financial"]' });
   const copiedJump = app.db.prepare(`SELECT n.target_flow_id FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id = n.flow_id
     WHERE f.project_id = ? AND n.target_flow_id IS NOT NULL`).get(copy.projectId) as { target_flow_id: string } | undefined;
   assert.equal(copiedJump?.target_flow_id, board.id, 'a jump into another flow points at the copied flow');
@@ -151,13 +151,29 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   clash.requirementFlows.push({ ...numbered, id: 'dup', requirement_id: clash.requirements.find((r: { id: string }) => r.id !== numbered.requirement_id).id });
   await request('POST', importUrl, { bundle: clash }, 400);
   assert.equal(app.db.prepare('SELECT COUNT(*) n FROM projects').get()!.n, before);
+  // An older bundle without numbers: versions follow requirement codes, not bundle order.
+  const legacy = structuredClone(bundle);
+  const bound = legacy.requirementFlows.find((r: { project_flow_id: string | null }) => r.project_flow_id);
+  legacy.requirementFlows.unshift({ ...bound, id: 'older', requirement_id: legacy.requirements.find((r: { id: string }) => r.id !== bound.requirement_id).id });
+  for (const r of legacy.requirementFlows) delete r.version_no;
+  const legacyCopy = await request('POST', importUrl, { bundle: legacy }, 201);
+  assert.deepEqual(app.db.prepare(`SELECT r.code, f.version_no FROM requirement_flows f JOIN requirements r ON r.id = f.requirement_id
+    WHERE f.project_id = ? AND f.project_flow_id IS NOT NULL ORDER BY f.version_no`).all(legacyCopy.projectId).map(r => ({ ...r })),
+    [{ code: 'a', version_no: 1 }, { code: 'b', version_no: 2 }]);
+  const huge = structuredClone(bundle);
+  huge.requirementFlows.find((r: { project_flow_id: string | null }) => r.project_flow_id).version_no = Number.MAX_SAFE_INTEGER;
+  await request('POST', importUrl, { bundle: huge }, 400);
+  const badItems = structuredClone(bundle);
+  badItems.pages[0].change_items_json = '[null]';
+  await request('POST', importUrl, { bundle: badItems }, 400);
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM projects').get()!.n, before + 1);
   const invalidParent = structuredClone(bundle);
   const child = invalidParent.flowNodes.find(
     (r: { parent_node_id: string | null }) => r.parent_node_id !== null,
   );
   child.parent_node_id = child.id;
   await request('POST', importUrl, { bundle: invalidParent }, 400);
-  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM projects').get()!.n, before);
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM projects').get()!.n, before + 1);
   const template = await request('GET', base + '/export/portable?mode=template');
   assert.deepEqual(template.projectFlows, []);
   assert.deepEqual(template.requirementFlows, []);

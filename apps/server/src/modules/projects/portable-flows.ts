@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { MAX_FLOW_VERSION_NO } from '../../db/flow-version-numbers.js';
 import { createId } from '../../utils/ids.js';
 
 type Row = Record<string, unknown>;
@@ -67,9 +68,41 @@ function mapIds(records: Row[], prefix: string) {
   return map;
 }
 
-function versionNumber(value: unknown): number | null {
-  if (value == null) return null;
-  return Number.isSafeInteger(value) && Number(value) > 0 ? Number(value) : invalid();
+/**
+ * Version numbers for the bound flows of a bundle. Numbers the bundle carries are kept (unique per
+ * main flow, within MAX_FLOW_VERSION_NO); flows from older bundles without them are numbered after
+ * those in requirement-code order, the rule versions were shown in before numbers were stored.
+ */
+function assignVersionNumbers(flows: Row[], requirements: Row[]): Map<string, number> {
+  const codeOf = new Map(requirements.map((r) => [String(r.id), typeof r.code === 'string' ? r.code : '']));
+  const byMainFlow = new Map<string, Row[]>();
+  for (const r of flows) {
+    if (r.project_flow_id == null) continue;
+    const list = byMainFlow.get(text(r.project_flow_id)) ?? [];
+    list.push(r);
+    byMainFlow.set(text(r.project_flow_id), list);
+  }
+  const out = new Map<string, number>();
+  for (const list of byMainFlow.values()) {
+    const taken = new Set<number>();
+    const unnumbered: Row[] = [];
+    for (const r of list) {
+      if (r.version_no == null) { unnumbered.push(r); continue; }
+      const n = r.version_no;
+      if (!Number.isSafeInteger(n) || Number(n) < 1 || Number(n) > MAX_FLOW_VERSION_NO || taken.has(Number(n))) invalid();
+      taken.add(Number(n));
+      out.set(text(r.id), Number(n));
+    }
+    unnumbered.sort((a, b) =>
+      (codeOf.get(String(a.requirement_id)) ?? '').localeCompare(codeOf.get(String(b.requirement_id)) ?? '', 'en', { numeric: true }) ||
+      String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id)));
+    let next = Math.max(0, ...taken);
+    for (const r of unnumbered) {
+      if (++next > MAX_FLOW_VERSION_NO) invalid();
+      out.set(text(r.id), next);
+    }
+  }
+  return out;
 }
 
 function mapped(map: Map<string, string>, key: unknown): string {
@@ -111,7 +144,7 @@ export function importFlows(
     'INSERT INTO requirement_flows(id,project_id,requirement_id,project_flow_id,endpoint_id,title,description,review_status,sort_order,version_no,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
   );
   const bindings = new Set<string>();
-  const versionNumbers = new Set<string>();
+  const versions = assignVersionNumbers(flows, rows((bundle as { requirements?: unknown }).requirements ?? []));
   for (const r of flows) {
     const req = mapped(requirements, r.requirement_id);
     const bp = r.project_flow_id == null ? null : mapped(blueprints, r.project_flow_id);
@@ -119,12 +152,6 @@ export function importFlows(
       const key = JSON.stringify([req, bp]);
       if (bindings.has(key)) invalid();
       bindings.add(key);
-      const version = versionNumber(r.version_no);
-      if (version !== null) {
-        const numbered = JSON.stringify([bp, version]);
-        if (versionNumbers.has(numbered)) invalid();
-        versionNumbers.add(numbered);
-      }
     }
     insertFlow.run(
       mapped(boards, r.id),
@@ -137,7 +164,7 @@ export function importFlows(
       r.review_status == null ? 'ready' : text(r.review_status) || 'ready',
       order(r.sort_order),
       // Copies keep their version numbers; bundles without them are numbered on insert.
-      bp ? versionNumber(r.version_no) : null,
+      bp ? versions.get(text(r.id)) ?? null : null,
       text(r.created_at),
       text(r.updated_at),
     );

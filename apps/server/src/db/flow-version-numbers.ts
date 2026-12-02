@@ -1,4 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { runTransaction } from './connection.js';
+
+/** Highest number a bundle may carry; far above any real history, far below integer limits. */
+export const MAX_FLOW_VERSION_NO = 1_000_000;
 
 /**
  * Each requirement flow bound to a main flow carries a permanent version number
@@ -9,6 +13,13 @@ import type { DatabaseSync } from 'node:sqlite';
  * the order the numbers were shown in before they were stored.
  */
 export function ensureFlowVersionNumbers(db: DatabaseSync): void {
+  // Backfill and trigger land together, so a flow bound by another connection in between can
+  // never be left without a number.
+  if (db.isTransaction) install(db);
+  else runTransaction(db, () => install(db));
+}
+
+function install(db: DatabaseSync): void {
   const hasColumn = (db.prepare("SELECT 1 FROM pragma_table_info('requirement_flows') WHERE name = 'version_no'").get());
   if (!hasColumn) db.exec('ALTER TABLE requirement_flows ADD COLUMN version_no INTEGER');
 

@@ -88,6 +88,28 @@ export function normalizeChangeItemAnchor(value: unknown): NonNullable<PageChang
     : null;
 }
 
+/**
+ * The one validation of a page's change items (spec edits, project bundles): at most 50 items,
+ * each with non-empty text up to 500 characters and an optional tag up to 20 characters.
+ * Returns the normalized items, or the reason they were refused.
+ */
+export function validatePageChangeItems(input: unknown): { items: PageChangeItem[] } | { error: string } {
+  if (!Array.isArray(input) || input.length > 50) return { error: 'changeItems 必须是不超过 50 条的数组' };
+  const items: PageChangeItem[] = [];
+  for (const item of input as unknown[]) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || !('text' in item) ||
+        typeof item.text !== 'string' || !item.text.trim() || ('tag' in item && typeof item.tag !== 'string')) {
+      return { error: '每条要点都需要非空的文字（text），标签（tag）须为文字' };
+    }
+    const tag = 'tag' in item && typeof item.tag === 'string' ? item.tag.trim() : '';
+    const text = item.text.trim();
+    if (tag.length > 20 || text.length > 500) return { error: '要点文字最多 500 字，标签最多 20 字' };
+    const anchor = normalizeChangeItemAnchor('anchor' in item ? item.anchor : undefined);
+    items.push(anchor ? { tag: tag || '变更', text, anchor } : { tag: tag || '变更', text });
+  }
+  return { items };
+}
+
 export const EXTERNAL_ENTRY_OPTIONS: Array<{
   value: FlowExternalEntryType;
   label: string;
