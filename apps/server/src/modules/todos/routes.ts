@@ -12,6 +12,7 @@ import { getOpenDevIssueStatuses } from '../project-config/dictionaries.js';
 import type { FastifyInstance } from 'fastify';
 
 import type { TodoItem, TodoItemKind, TodosApiResponse } from '@persim/shared';
+import { safeJsonParse } from '../../utils/primitives.js';
 
 const ISSUE_CATEGORY_LABELS: Record<string, string> = {
   clarification: '口径澄清',
@@ -64,13 +65,7 @@ interface DevIssueTodoRow {
 }
 
 function isScopeConfirmed(pipelineJson: string): boolean {
-  if (!pipelineJson) return false;
-  try {
-    const parsed = JSON.parse(pipelineJson) as { scopeConfirmed?: unknown };
-    return parsed?.scopeConfirmed === true;
-  } catch {
-    return false;
-  }
+  return safeJsonParse<{ scopeConfirmed?: unknown } | null>(pipelineJson, null)?.scopeConfirmed === true;
 }
 
 export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {

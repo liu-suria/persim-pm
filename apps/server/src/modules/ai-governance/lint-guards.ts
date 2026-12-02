@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { CustomLintGuardItem, DraftLintIssue } from '@persim/shared';
 import { nowIso } from '../../utils/ids.js';
 import { BoundedCache } from '../../utils/bounded-cache.js';
+import { parseJsonArray } from '../../utils/primitives.js';
 
 const CATASTROPHIC_QUANTIFIER_RE = /\([^()]*[+*][^()]*\)\s*[+*?{]/;
 
@@ -78,13 +79,7 @@ interface CustomLintGuardRow {
 }
 
 function parseIdList(raw: string | null | undefined): string[] {
-  if (!raw) return [];
-  try {
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr.map(x => String(x).trim()).filter(Boolean) : [];
-  } catch {
-    return [];
-  }
+  return parseJsonArray(raw).map(x => String(x).trim()).filter(Boolean);
 }
 
 export function mapCustomLintGuardRow(row: CustomLintGuardRow): CustomLintGuardItem {

@@ -9,6 +9,7 @@ import { outbound, readSystemProxyConfig } from '../../utils/outbound.js';
 import { decryptSecretValue, encryptSecretValue } from '../../utils/secret-box.js';
 import { workbenchVersion } from '../../version.js';
 import { envSetting, isTestRuntime } from '../../config/env.js';
+import { parseJsonArray, safeJsonParse } from '../../utils/primitives.js';
 
 export const WEBHOOK_EVENT_TYPES = [
   '*',
@@ -222,12 +223,8 @@ export function enqueueOutboundWebhookEvent(
 ): number {
   const rows = db.prepare('SELECT * FROM outbound_webhooks WHERE enabled = 1').all() as unknown as OutboundWebhookRow[];
   const matched = rows.filter((row) => {
-    try {
-      const events = JSON.parse(row.events_json) as string[];
-      return Array.isArray(events) && (events.includes('*') || events.includes(event));
-    } catch {
-      return false;
-    }
+    const events = parseJsonArray<string>(row.events_json);
+    return events.includes('*') || events.includes(event);
   });
   if (matched.length === 0) return 0;
 
@@ -279,13 +276,7 @@ export async function registerWebhooksAndUpdateRoutes(app: FastifyInstance): Pro
         name: r.name,
         url: r.url,
         hasSecret: Boolean(r.secret_enc),
-        events: (() => {
-          try {
-            return JSON.parse(r.events_json) as string[];
-          } catch {
-            return ['*'];
-          }
-        })(),
+        events: safeJsonParse<string[]>(r.events_json, ['*']),
         useProxy: r.use_proxy === 1,
         enabled: r.enabled === 1,
         lastStatus: r.last_status,

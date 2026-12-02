@@ -215,3 +215,4 @@ Chromium 全量 242 项在 main 上有 4 项失败：两项成员账号用例未
 - 新建协作工单的参考附件（上传、粘贴、拖放、删除、处理中计数）拆为 `work-orders/useDraftAttachments.ts`；新建草稿时同时清空提交路径读取的实时附件列表（此前只清空了界面上的列表）。弹窗 1303 → 1203 行，仍在超大文件名单内，AI 润色区的拆分留待改动时进行。
 - 剪贴板与文件保存：二十处直接调用 `navigator.clipboard` 的位置改用 `copyText`（具备不可用时的兜底复制），交付手册的富文本复制收敛为 `copyRichText`；八处手写下载改用 `saveBlob` / `saveTextFile`，其中三处原先点击后立即释放对象 URL，部分浏览器会因此下载失败。架构测试限定这两类调用只出现在 `lib/clipboard.ts` 与 `lib/download.ts`（规格包打印预览在新标签页打开，登记为例外）。
 - 浏览器存储：记住的界面选择（侧栏折叠、项目列表视图、图谱布局、PRD 字号、画板缩放）与页面间一次性提示（方法库提示词、设置分区）收敛为 `lib/storage.ts`（`useStoredChoice`、`readStored`/`writeStored`、`passHint`/`takeHint`），原先七处各自的 try/catch 与取值校验删除；原型隔离框的存储代理与发布回执也改用同一读写入口。评审数据缓存自管键与淘汰，登记为例外。架构测试拒绝其他位置直接访问存储。
+- 服务端 JSON 解析：十二处“try/JSON.parse/catch 返回默认值”的手写副本（项目问题计数、访客范围、MCP 设计令牌与目标用户、组件库指南、Webhook 事件、规则守卫、页面改版要点、工单范围确认、后台作业、通知成员）改用 `safeJsonParse` / `parseJsonArray`。架构测试拒绝再出现这种形态；需要对非法输入报错的解析仍在各自位置。

@@ -1,6 +1,7 @@
 import { signToken, verifySignedToken } from '../../utils/crypto.js';
 import { createId } from '../../utils/ids.js';
 import { MEMBER_SCOPE_TYPES } from '../project-config/permissions.js';
+import { parseJsonArray } from '../../utils/primitives.js';
 
 export const GUEST_COOKIE_NAME = 'suria_v2_guest';
 
@@ -35,12 +36,7 @@ export interface GuestSessionPayload {
 }
 
 export function safeJsonArray(input: string): string[] {
-  try {
-    const parsed = JSON.parse(input);
-    return Array.isArray(parsed) ? parsed.map(String) : [];
-  } catch {
-    return [];
-  }
+  return parseJsonArray(input).map(String);
 }
 
 export function mapGuestLinkRow(row: GuestLinkRow) {

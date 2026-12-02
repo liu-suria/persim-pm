@@ -16,6 +16,7 @@ import { loadPageEntries } from '../../utils/page-entries.js';
 import { snapshotRows } from '../review-access/snapshot-store.js';
 import { type Snapshot } from './snapshot-content.js';
 import { liveRequirementPageRefs, snapshotDocument } from '../review-access/snapshot-store.js';
+import { parseJsonArray } from '../../utils/primitives.js';
 
 export interface AssembleReviewDataParams {
   app: FastifyInstance;
@@ -226,12 +227,7 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
       changeNote: String(pg.change_note ?? pg.changeNote ?? '').trim(),
       changeItems: (() => {
         if (Array.isArray(pg.changeItems)) return pg.changeItems;
-        try {
-          const parsed = JSON.parse(String(pg.change_items_json ?? '[]'));
-          return Array.isArray(parsed) ? parsed : [];
-        } catch {
-          return [];
-        }
+        return parseJsonArray(String(pg.change_items_json ?? '[]'));
       })(),
       specMd: String(pg.spec_md ?? pg.specMd ?? '').trim(),
       isReusable: Boolean(pg.is_reusable ?? pg.isReusable),

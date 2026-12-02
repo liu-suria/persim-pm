@@ -10,7 +10,7 @@ import { projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/age
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import { getEndpointConsistencySummary } from '../../endpoints/consistency.js';
 import { safeParseJson, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
-import { resolveActiveProject } from '../../../utils/primitives.js';
+import { parseJsonArray, resolveActiveProject, safeJsonParse } from '../../../utils/primitives.js';
 
 interface TargetPageRow {
   id: string;
@@ -266,13 +266,7 @@ export function handleGetPrototypeTemplate(
         industry: row.industry,
         endpointKind: row.endpoint_kind,
         description: row.description,
-        designTokens: (() => {
-          try {
-            return JSON.parse(String(row.design_tokens_json ?? '{}'));
-          } catch {
-            return {};
-          }
-        })(),
+        designTokens: safeJsonParse<unknown>(String(row.design_tokens_json ?? '{}'), {}),
         sopRules: row.sop_rules,
         skeletonHtml: row.skeleton_html
       }
@@ -409,14 +403,7 @@ export function handleGetProjectSpecs(
       updatedAt: s.updated_at
     })),
     endpoints: filteredEndpoints.map(ep => {
-      const targetUsers = (() => {
-        try {
-          const parsed = JSON.parse(ep.target_users_json || '[]');
-          return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
-        } catch {
-          return [];
-        }
-      })();
+      const targetUsers = parseJsonArray(ep.target_users_json).map(String).filter(Boolean);
       return {
         id: ep.id,
         code: ep.code,

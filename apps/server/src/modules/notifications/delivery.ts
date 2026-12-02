@@ -3,6 +3,7 @@ import { afterCommit } from '../../db/connection.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { getProjectNotificationRules, resolveTargetMemberIdsByRoles, type NotificationEventKey } from './rules.js';
 import { triggerExternalPushesAsync } from './push-channels.js';
+import { parseJsonArray } from '../../utils/primitives.js';
 
 export interface NotificationRow {
   id: string;
@@ -35,13 +36,7 @@ export interface CreateNotificationInput {
 }
 
 export function parseMemberIdsJson(raw?: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
-  } catch {
-    return [];
-  }
+  return parseJsonArray(raw).map(String).filter(Boolean);
 }
 
 export function mapNotificationRow(row: NotificationRow) {

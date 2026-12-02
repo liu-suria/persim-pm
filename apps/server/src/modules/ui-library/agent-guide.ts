@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { extractUiScene } from '@persim/shared';
 import { getPublishedSnapshot } from './service.js';
+import { parseJsonArray } from '../../utils/primitives.js';
 
 /**
  * v2.15: what AI agents see about a project's UI template libraries. Libraries are read from
@@ -77,12 +78,7 @@ export function buildUiLibraryPromptBlock(libs: EndpointLibrarySummary[]): strin
 }
 
 function safeJsonArray(raw: string | null | undefined): string[] {
-  try {
-    const v = JSON.parse(raw ?? '[]') as unknown;
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
+  return parseJsonArray(raw).filter((x): x is string => typeof x === 'string');
 }
 
 export interface PageLibraryUsage {

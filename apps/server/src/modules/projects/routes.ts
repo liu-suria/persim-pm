@@ -17,7 +17,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { isWorkbenchHost, normalizeHostname } from '../isolation/host-guard.js';
-import { resolveAnyProject } from '../../utils/primitives.js';
+import { resolveAnyProject, safeJsonParse } from '../../utils/primitives.js';
 
 /** Another live project already serving this review domain (compared after host normalisation). */
 function reviewDomainOwner(db: FastifyInstance['db'], domain: string, exceptProjectId: string | null) {
@@ -54,13 +54,8 @@ type EndpointKind = 'mobile' | 'desktop' | 'miniprogram' | 'h5' | 'tablet' | (st
 
 
 function countOpenIssues(raw: string | null, openStatuses: string[]): number {
-  if (!raw) return 0;
-  try {
-    const counts = JSON.parse(raw) as Record<string, number>;
-    return openStatuses.reduce((sum, key) => sum + Number(counts[key] ?? 0), 0);
-  } catch {
-    return 0;
-  }
+  const counts = safeJsonParse<Record<string, number> | null>(raw, null) ?? {};
+  return openStatuses.reduce((sum, key) => sum + Number(counts[key] ?? 0), 0);
 }
 
 function mapProjectRow(

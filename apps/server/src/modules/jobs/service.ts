@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { createId, nowIso } from '../../utils/ids.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, safeJsonParse } from '../../utils/primitives.js';
 
 export type AsyncJobKind =
   | 'snapshot_publish'
@@ -52,12 +52,7 @@ interface AsyncJobRow {
 }
 
 function safeJson(raw: string | null): unknown {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
+  return safeJsonParse<unknown>(raw, null);
 }
 
 export function mapAsyncJobRow(row: AsyncJobRow): AsyncJobItem {
