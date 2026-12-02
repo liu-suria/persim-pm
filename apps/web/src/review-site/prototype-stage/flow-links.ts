@@ -185,6 +185,20 @@ export function resolveFlowGraphLinks(
 }
 
 /** Recursively flattens a flow's node tree (root steps + arbitrary-depth branches). */
+/**
+ * What a flow offers as screens, at every branch depth: its page ids, how many screens it has,
+ * and the screen to open first (the first top-level page, else the first page found deeper).
+ * Entry and decision nodes have no page and are skipped.
+ */
+export function flowScreens(nodes: ReviewFlowNode[]) {
+  const pages = flattenFlowNodes(nodes).filter((n) => Boolean(n.pageId));
+  return {
+    pageIds: new Set(pages.map((n) => n.pageId as string)),
+    count: pages.length,
+    first: nodes.find((n) => Boolean(n.pageId)) ?? pages[0] ?? null,
+  };
+}
+
 export function flattenFlowNodes(nodes: ReviewFlowNode[]): ReviewFlowNode[] {
   const result: ReviewFlowNode[] = [];
   const seen = new Set<string>();

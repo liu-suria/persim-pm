@@ -20,6 +20,7 @@ import type {
   ViewMode,
 } from './types';
 import { groupPagesByRequirement, computeVersionProgress, getEndpointLabel, type EndpointPageDirectoryGroup, type PageMenuTreeNode, type SidebarFilters, type VersionProgressSummary } from './page-directory';
+import { flattenFlowNodes, flowScreens } from './prototype-stage/flow-links';
 
 interface ReviewSidebarProps {
   projectId?: string;
@@ -461,14 +462,7 @@ export function ReviewSidebar({
         const epFlows = requirementFlows.filter(
           f => f.requirementId === r.id && (epId ? f.endpointId === epId : !f.endpointId)
         );
-        const flowPageIds = new Set<string>();
-        const collectFlowPageIds = (nodes: ReviewRequirementFlow['nodes']) => {
-          for (const n of nodes) {
-            if (n.pageId) flowPageIds.add(n.pageId);
-            if (n.branches?.length) collectFlowPageIds(n.branches);
-          }
-        };
-        for (const fl of epFlows) collectFlowPageIds(fl.nodes);
+        const flowPageIds = new Set(epFlows.flatMap(fl => [...flowScreens(fl.nodes).pageIds]));
         const ungroupedPages = epFlows.length > 0 ? eg.pages.filter(pg => !flowPageIds.has(pg.id)) : eg.pages;
 
         return (
@@ -487,21 +481,13 @@ export function ReviewSidebar({
             </div>
             <div className="ml-3 border-l border-white/[0.08] pl-1 pr-1.5">
               {epFlows.map((fl, fIdx) => {
-                const firstPageNode =
-                  fl.nodes.find(n => Boolean(n.pageId)) ??
-                  fl.nodes.flatMap(n => n.branches).find(b => Boolean(b.pageId));
+                const screens = flowScreens(fl.nodes);
+                const firstPageNode = screens.first;
                 const firstPageId = firstPageNode?.pageId ?? null;
-                const totalScreens = fl.nodes.reduce(
-                  (acc, n) => acc + (n.pageId ? 1 : 0) + n.branches.filter(b => Boolean(b.pageId)).length,
-                  0
-                );
+                const totalScreens = screens.count;
                 const isSelectedFlow =
                   selection.type === 'page' &&
-                  (selection.flowId
-                    ? selection.flowId === fl.id
-                    : fl.nodes.some(
-                        n => n.pageId === selection.id || n.branches.some(b => b.pageId === selection.id)
-                      ));
+                  (selection.flowId ? selection.flowId === fl.id : screens.pageIds.has(selection.id));
 
                 // Split optional "分组 · 流程名" prefix into clean domain group header + short display title
                 const splitTitle = (raw: string) => {
@@ -665,14 +651,7 @@ export function ReviewSidebar({
       (reqPages.some(pg => pg.id === selection.id) || reqRefs.some(x => x.page.id === selection.id));
     const pageCount = reqPages.length + reqRefs.length;
     const reqFlows = requirementFlows.filter(f => f.requirementId === r.id);
-    const flowCoveredPageIds = new Set<string>();
-    const collectCovered = (nodes: ReviewRequirementFlow['nodes']) => {
-      for (const n of nodes) {
-        if (n.pageId) flowCoveredPageIds.add(n.pageId);
-        if (n.branches?.length) collectCovered(n.branches);
-      }
-    };
-    for (const fl of reqFlows) collectCovered(fl.nodes);
+    const flowCoveredPageIds = new Set(reqFlows.flatMap(fl => [...flowScreens(fl.nodes).pageIds]));
     const standalonePagesCount = reqPages.filter(pg => !flowCoveredPageIds.has(pg.id)).length;
     const countSummaryLabel =
       reqFlows.length > 0
@@ -1270,16 +1249,13 @@ export function ReviewSidebar({
                       (fl.flowVersionCode || '').toLowerCase().includes(q) ||
                       (fl.description || '').toLowerCase().includes(q);
                     if (matchFlow) return true;
-                    return fl.nodes.some(
+                    // Every depth; a branch that jumps into another flow is that flow's content.
+                    const roots = new Set(fl.nodes);
+                    return flattenFlowNodes(fl.nodes).some(
                       n =>
-                        (n.page?.code ?? '').toLowerCase().includes(q) ||
-                        (n.page?.title ?? n.nodeLabel ?? '').toLowerCase().includes(q) ||
-                        n.branches.some(
-                          b =>
-                            !b.targetFlowId &&
-                            ((b.page?.code ?? '').toLowerCase().includes(q) ||
-                              (b.page?.title ?? b.nodeLabel ?? '').toLowerCase().includes(q))
-                        )
+                        (roots.has(n) || !n.targetFlowId) &&
+                        ((n.page?.code ?? '').toLowerCase().includes(q) ||
+                          (n.page?.title ?? n.nodeLabel ?? '').toLowerCase().includes(q))
                     );
                   })
                   .sort(
@@ -1302,15 +1278,12 @@ export function ReviewSidebar({
                     <div className="pt-0.5">
                       {uniqueFlows.length > 0
                         ? uniqueFlows.map((fl, fIdx) => {
-                            const firstPageId = fl.nodes[0]?.pageId;
-                            const totalScreens = fl.nodes.reduce((acc, n) => acc + 1 + n.branches.length, 0);
+                            const screens = flowScreens(fl.nodes);
+                            const firstPageId = screens.first?.pageId;
+                            const totalScreens = screens.count;
                             const isSelectedFlow =
                               selection.type === 'page' &&
-                              (selection.flowId
-                                ? selection.flowId === fl.id
-                                : fl.nodes.some(
-                                    n => n.pageId === selection.id || n.branches.some(b => b.pageId === selection.id)
-                                  ));
+                              (selection.flowId ? selection.flowId === fl.id : screens.pageIds.has(selection.id));
                             return (
                               <button
                                 key={fl.id}
