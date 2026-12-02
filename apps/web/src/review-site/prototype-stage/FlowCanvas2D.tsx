@@ -1108,6 +1108,7 @@ interface NavTreeRow {
   node: ReviewFlowNode;
   kind: 'page' | 'entry' | 'decision';
   depth: number;
+  stepTag: string;
   incomingCondition: string;
   incomingEdgeType: FlowEdgeType | null;
   mergeTargets: Array<{ targetRef: string; condition: string }>;
@@ -1161,10 +1162,13 @@ function GlobalFlowNavigatorPane({
 
     const result: NavTreeRow[] = [];
     const visited = new Set<string>();
+    let mainStepCounter = 0;
 
     const visit = (
       nodeId: string,
       depth: number,
+      parentStepTag: string,
+      branchOrdinal: number,
       incomingCondition: string,
       incomingEdgeType: FlowEdgeType | null
     ) => {
@@ -1172,6 +1176,17 @@ function GlobalFlowNavigatorPane({
       const item = navLayout.nodeMap.get(nodeId);
       if (!item) return;
       visited.add(nodeId);
+
+      let stepTag = '';
+      if (item.kind === 'page') {
+        if (depth === 0) {
+          mainStepCounter += 1;
+          stepTag = String(mainStepCounter);
+        } else {
+          const base = parentStepTag || String(Math.max(1, mainStepCounter));
+          stepTag = `${base}.${branchOrdinal}`;
+        }
+      }
 
       const merges = (outMerge.get(nodeId) ?? []).map(me => {
         const tgt = navLayout.nodeMap.get(me.targetNodeId);
@@ -1185,29 +1200,31 @@ function GlobalFlowNavigatorPane({
         node: item.node,
         kind: item.kind,
         depth,
+        stepTag,
         incomingCondition,
         incomingEdgeType,
         mergeTargets: merges,
       });
 
       // Side branches first (indented under current step)
-      for (const be of outBranch.get(nodeId) ?? []) {
+      const branchBase = stepTag || parentStepTag || String(Math.max(1, mainStepCounter));
+      (outBranch.get(nodeId) ?? []).forEach((be, idx) => {
         const cond = [be.conditionLabel, be.triggerLabel].filter(Boolean).join(' · ');
-        visit(be.targetNodeId, Math.min(3, depth + 1), cond, 'branch');
-      }
+        visit(be.targetNodeId, Math.min(3, depth + 1), branchBase, idx + 1, cond, 'branch');
+      });
       // Then continue down the main spine at same depth
       for (const me of outMain.get(nodeId) ?? []) {
         const cond = [me.conditionLabel, me.triggerLabel].filter(Boolean).join(' · ');
-        visit(me.targetNodeId, depth, cond, 'main');
+        visit(me.targetNodeId, depth, parentStepTag, branchOrdinal, cond, 'main');
       }
     };
 
     const roots = navLayout.nodes.filter(n => !inMainOrBranch.has(n.node.id));
     for (const r of roots.length > 0 ? roots : navLayout.nodes.slice(0, 1)) {
-      visit(r.node.id, 0, '', null);
+      visit(r.node.id, 0, '', 0, '', null);
     }
     for (const n of navLayout.nodes) {
-      if (!visited.has(n.node.id)) visit(n.node.id, 0, '', null);
+      if (!visited.has(n.node.id)) visit(n.node.id, 0, '', 0, '', null);
     }
     return result;
   }, [navLayout]);
@@ -1249,10 +1266,9 @@ function GlobalFlowNavigatorPane({
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#f8fafc] px-2.5 py-2.5">
         <div className="space-y-1.5">
           {rows.map(row => {
-            const { node, kind, depth, incomingCondition, incomingEdgeType, mergeTargets } = row;
+            const { node, kind, depth, stepTag, incomingCondition, incomingEdgeType, mergeTargets } = row;
             const isActive = node.id === activeNodeId;
             const isVisible = visibleNodeIds.has(node.id);
-            const role = node.nodeRole;
             const indentPx = depth * 14;
 
             return (
@@ -1298,9 +1314,17 @@ function GlobalFlowNavigatorPane({
                   )}
                   {kind === 'page' && (
                     <span
-                      className="h-6 w-1 shrink-0 rounded-full"
-                      style={{ backgroundColor: assetMapMode ? '#94a3b8' : ROLE_ACCENT_COLOR[role] }}
-                    />
+                      title={depth === 0 ? `主流程第 ${stepTag} 步` : `第 ${depth + 1} 层分支 (${stepTag})`}
+                      className={`inline-flex h-5 min-w-[24px] shrink-0 items-center justify-center rounded-md px-1 font-mono text-[10px] font-bold ${
+                        depth === 0
+                          ? 'bg-slate-800 text-white'
+                          : depth === 1
+                            ? 'bg-sky-100 text-sky-800 ring-1 ring-sky-200'
+                            : 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200'
+                      }`}
+                    >
+                      {stepTag || '•'}
+                    </span>
                   )}
 
                   {/* Label + Code */}
