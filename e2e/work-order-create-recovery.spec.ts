@@ -48,9 +48,13 @@ test('创建结果可直接打开，简报及剪贴板失败均可恢复', async
     release();
     await result.getByRole('button', { name: '重新读取简报' }).click();
     await expect(result.getByLabel('工单简报正文')).not.toHaveValue('');
-    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
-      configurable: true, value: {writeText: async () => { throw new Error('clipboard denied'); }},
-    }));
+    // A real failure: the Clipboard API is refused and so is the fallback copy.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: {writeText: async () => { throw new Error('clipboard denied'); }},
+      });
+      document.execCommand = () => false;
+    });
     await result.getByRole('button', { name: '一键复制给 Agent' }).click();
     await expect(result.getByRole('alert')).toContainText('手动复制');
     await expect(result.getByLabel('工单简报正文')).not.toHaveValue('');
