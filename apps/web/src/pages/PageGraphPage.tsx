@@ -43,6 +43,7 @@ import { ReadError } from '../components/ui/ReadError';
 import { usePageGraphView, type GraphSource } from './page-graph/usePageGraphView';
 import { ManualPageLinkEditor } from './page-graph/ManualPageLinkEditor';
 import { PageFlowDiagram } from './page-graph/PageFlowDiagram';
+import { filterGraphNodes, graphColumns, graphNeighbours, type HealthFilter } from './page-graph/graph-model';
 
 interface PageGraphPageProps {
   project: ProjectSummary;
@@ -50,7 +51,6 @@ interface PageGraphPageProps {
   onNavigateRequirement: (requirementId: string, pageId?: string) => void;
 }
 
-type HealthFilter = 'all' | 'orphan' | 'dead_end' | 'unfiled' | 'broken';
 /** v2.15: the 「跨端流转与检查」 tab became the diagram view of this page. */
 type GraphLayout = 'directory' | 'diagram';
 
@@ -166,24 +166,10 @@ export function PageGraphPage({
     [health.brokenLinks]
   );
 
-  // Filtered nodes
-  const visibleNodes = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return nodes.filter((node) => {
-      if (healthFilter === 'orphan' && !node.isOrphan) return false;
-      if (healthFilter === 'dead_end' && !node.isDeadEnd) return false;
-      if (healthFilter === 'unfiled' && !node.isUnfiled) return false;
-      if (healthFilter === 'broken' && !brokenSourceIds.has(node.id)) return false;
-      if (!q) return true;
-      return (
-        node.code.toLowerCase().includes(q) ||
-        node.title.toLowerCase().includes(q) ||
-        node.menuPath.toLowerCase().includes(q) ||
-        node.requirementCode.toLowerCase().includes(q) ||
-        node.endpointName.toLowerCase().includes(q)
-      );
-    });
-  }, [nodes, searchQuery, healthFilter, brokenSourceIds]);
+  const visibleNodes = useMemo(
+    () => filterGraphNodes(nodes, searchQuery, healthFilter, brokenSourceIds),
+    [nodes, searchQuery, healthFilter, brokenSourceIds]
+  );
 
   // Writes need a confirmed live graph, including after a filter change.
   const { config } = useConfigAccess();
@@ -196,97 +182,14 @@ export function PageGraphPage({
     ? nodeById.get(selectedNodeId) ?? null
     : null;
 
-  // Upstream & downstream edges for selected node
-  const selectedUpstreamEdges = useMemo<PageGraphEdge[]>(() => {
-    if (!selectedNode) return [];
-    return edges.filter(
-      (e) =>
-        e.sourcePageId !== selectedNode.id &&
-        (e.targetPageId === selectedNode.id ||
-          (!e.targetPageId &&
-            e.targetCanonicalKey &&
-            e.targetCanonicalKey === selectedNode.canonicalKey))
-    );
-  }, [edges, selectedNode]);
+  const {
+    upstream: selectedUpstreamEdges,
+    downstream: selectedDownstreamEdges,
+    upstreamIds: upstreamNodeIds,
+    downstreamIds: downstreamNodeIds,
+  } = useMemo(() => graphNeighbours(edges, selectedNode), [edges, selectedNode]);
 
-  const selectedDownstreamEdges = useMemo<PageGraphEdge[]>(() => {
-    if (!selectedNode) return [];
-    return edges.filter((e) => e.sourcePageId === selectedNode.id);
-  }, [edges, selectedNode]);
-
-  const upstreamNodeIds = useMemo(
-    () => new Set(selectedUpstreamEdges.map((e) => e.sourcePageId)),
-    [selectedUpstreamEdges]
-  );
-
-  const downstreamNodeIds = useMemo(
-    () =>
-      new Set(
-        selectedDownstreamEdges
-          .map((e) => e.targetPageId)
-          .filter((id): id is string => Boolean(id))
-      ),
-    [selectedDownstreamEdges]
-  );
-
-  // Group visible nodes into columns by endpoint, then by menuPath directory
-  const endpointColumns = useMemo(() => {
-    const epOrder = new Map<string, number>();
-    shownEndpoints.forEach((ep, idx) => epOrder.set(ep.id, idx));
-
-    const colMap = new Map<
-      string,
-      {
-        key: string;
-        endpointId: string | null;
-        endpointName: string;
-        endpointKind: string;
-        brandColor: string;
-        groups: Map<string, PageGraphNode[]>;
-        totalCount: number;
-      }
-    >();
-
-    for (const node of visibleNodes) {
-      const key = node.endpointId ?? '__unassigned__';
-      let col = colMap.get(key);
-      if (!col) {
-        const epMeta = node.endpointId
-          ? shownEndpoints.find((e) => e.id === node.endpointId)
-          : undefined;
-        col = {
-          key,
-          endpointId: node.endpointId,
-          endpointName: epMeta?.name || node.endpointName || '未分配产品端',
-          endpointKind: epMeta?.kind || node.endpointKind || 'desktop',
-          brandColor: epMeta?.brandColor || '#D95D39',
-          groups: new Map(),
-          totalCount: 0,
-        };
-        colMap.set(key, col);
-      }
-      const dirKey = (node.menuPath || '').trim() || '未分组页面';
-      const arr = col.groups.get(dirKey) ?? [];
-      arr.push(node);
-      col.groups.set(dirKey, arr);
-      col.totalCount += 1;
-    }
-
-    return Array.from(colMap.values())
-      .sort((a, b) => {
-        if (a.endpointId === null) return 1;
-        if (b.endpointId === null) return -1;
-        return (epOrder.get(a.endpointId) ?? 999) - (epOrder.get(b.endpointId) ?? 999);
-      })
-      .map((col) => ({
-        ...col,
-        sortedGroups: Array.from(col.groups.entries()).sort(([a], [b]) => {
-          if (a === '未分组页面') return 1;
-          if (b === '未分组页面') return -1;
-          return a.localeCompare(b, 'zh-CN');
-        }),
-      }));
-  }, [visibleNodes, shownEndpoints]);
+  const endpointColumns = useMemo(() => graphColumns(visibleNodes, shownEndpoints), [visibleNodes, shownEndpoints]);
 
   const handleSelectNode = (node: PageGraphNode) => {
     setSelectedNodeId((prev) => (prev === node.id ? null : node.id));
