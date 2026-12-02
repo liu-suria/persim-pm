@@ -36,21 +36,12 @@ import {
   type FlowchartNodeLayout,
 } from './flow-dag-layout';
 import { computeOrthogonalEdgeGeometry } from './flow-edge-routing';
+import type { FlowNodeOverride } from './useFlowCanvasEditor';
 
 export interface FlowCanvas2DProps {
   flow: ReviewRequirementFlow;
   edges: RequirementFlowEdge[];
-  nodeOverrides: Record<
-    string,
-    {
-      posX?: number | null;
-      posY?: number | null;
-      isTerminal?: boolean;
-      laneId?: string | null;
-      laneLabel?: string | null;
-      nodeLabel?: string;
-    }
-  >;
+  nodeOverrides: Record<string, FlowNodeOverride>;
   zoomPct: number;
   onZoomPctChange: (next: number) => void;
   fitWidthCounter: number;

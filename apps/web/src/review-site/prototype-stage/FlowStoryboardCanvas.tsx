@@ -3,39 +3,18 @@ import {
   ArrowRight,
   ArrowUpRight,
   Crosshair,
-  Diamond,
   GitBranch,
   History,
-  LayoutGrid,
-  Link2,
-  LogIn,
-  Maximize2,
   MessageSquare,
-  Minus,
-  Network,
-  Plus,
-  RotateCcw,
-  Rows3,
-  StickyNote,
-  X,
 } from 'lucide-react';
 import { LazyStoryboardFrame } from './LazyStoryboardFrame';
 import { FlowVersionCompareModal } from './FlowVersionCompareModal';
 import { FlowCanvas2D } from './FlowCanvas2D';
-import {
-  EDGE_STYLE_META,
-  getFlowNodeKind,
-  getFlowNodeShortRef,
-  isTerminalFlowNode,
-  resolveFlowEdges,
-} from './flow-dag-layout';
+import { EDGE_STYLE_META, getFlowNodeKind, getFlowNodeShortRef, isTerminalFlowNode } from './flow-dag-layout';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import type {
-  FlowEdgeType,
-  FlowLayoutDirection,
-  RequirementFlowEdge,
-} from '@persim/shared';
-import { requestJson } from '../../lib/api/client';
+import type { RequirementFlowEdge } from '@persim/shared';
+import { useFlowCanvasEditor } from './useFlowCanvasEditor';
+import { FlowBoardToolbar, type BoardViewMode } from './FlowBoardToolbar';
 import type {
   PendingPin,
   ReviewAnnotation,
@@ -51,9 +30,8 @@ import {
   TrailingFlowBranchPortals,
   type StoryboardZoom,
 } from './FlowPortalCards';
-import { errorText } from '@persim/shared';
 
-export interface FlowStoryboardCanvasProps {
+interface FlowStoryboardCanvasProps {
   projectId?: string;
   canEditCanvas?: boolean;
   flows: ReviewRequirementFlow[];
@@ -115,32 +93,12 @@ export function FlowStoryboardCanvas({
   }, [flows, activePageId, preferredFlowId]);
 
   const [selectedFlowId, setSelectedFlowId] = useState<string>(defaultFlowId);
-  const [boardViewMode, setBoardViewMode] = useState<'flowchart' | 'gallery' | 'classic'>('flowchart');
+  const [boardViewMode, setBoardViewMode] = useState<BoardViewMode>('flowchart');
   const annotationMode = 'side' as const;
   const [canvasZoomPct, setCanvasZoomPct] = useState<number>(100);
   const [fitWidthCounter, setFitWidthCounter] = useState<number>(0);
-  const [localFlowOverride, setLocalFlowOverride] = useState<ReviewRequirementFlow | null>(null);
-  const [localEdges, setLocalEdges] = useState<RequirementFlowEdge[]>([]);
-  const [nodeOverrides, setNodeOverrides] = useState<
-    Record<
-      string,
-      {
-        posX?: number | null;
-        posY?: number | null;
-        isTerminal?: boolean;
-        laneId?: string | null;
-        laneLabel?: string | null;
-        nodeLabel?: string;
-      }
-    >
-  >({});
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [connectEditorNodeId, setConnectEditorNodeId] = useState<string | null>(null);
-  const [addNodePopover, setAddNodePopover] = useState<'entry' | 'decision' | null>(null);
-  const [addNodeLabel, setAddNodeLabel] = useState('');
-  const [addNodeTargetId, setAddNodeTargetId] = useState('');
-  const [canvasSaving, setCanvasSaving] = useState(false);
-  const [canvasError, setCanvasError] = useState('');
 
   const zoom: StoryboardZoom = zoomProp ?? 'lg';
   const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
@@ -223,18 +181,9 @@ export function FlowStoryboardCanvas({
     [flows, selectedFlowId]
   );
 
-  // Use localFlowOverride when it matches the currently selected flow and is newer or equal
-  const activeFlow = useMemo(() => {
-    if (
-      localFlowOverride &&
-      propActiveFlow &&
-      localFlowOverride.id === propActiveFlow.id &&
-      localFlowOverride.updatedAt >= propActiveFlow.updatedAt
-    ) {
-      return localFlowOverride;
-    }
-    return propActiveFlow;
-  }, [localFlowOverride, propActiveFlow]);
+
+  const editor = useFlowCanvasEditor({ projectId, canEdit: canEditCanvas, serverFlow: propActiveFlow });
+  const { activeFlow, edges: localEdges, nodeOverrides } = editor;
 
   const allNodes = useMemo(() => {
     if (!activeFlow) return [];
@@ -254,13 +203,8 @@ export function FlowStoryboardCanvas({
   // Sync Flow Canvas 2.0 state when switching active flow or when server updates arrive
   useEffect(() => {
     if (!propActiveFlow) return;
-    setLocalFlowOverride(null);
     const flat = flattenFlowNodes(propActiveFlow.nodes).filter(n => !n.parentNodeId || !n.targetFlowId);
-    setLocalEdges(resolveFlowEdges(propActiveFlow, flat));
-    setNodeOverrides({});
     setConnectEditorNodeId(null);
-    setAddNodePopover(null);
-    setCanvasError('');
 
     // Auto-select matching activePageId or first page node
     const matched = activePageId ? flat.find(n => n.pageId === activePageId) : undefined;
@@ -268,223 +212,16 @@ export function FlowStoryboardCanvas({
     setSelectedNodeId(matched?.id ?? firstPage?.id ?? flat[0]?.id ?? null);
   }, [propActiveFlow?.id, propActiveFlow?.updatedAt]);
 
-  const persistCanvas = useCallback(
-    async (payload: {
-      layoutDirection?: FlowLayoutDirection;
-      createNodes?: Array<{
-        tempId?: string;
-        nodeKind: 'entry' | 'decision';
-        nodeLabel: string;
-        laneId?: string | null;
-        laneLabel?: string | null;
-        posX?: number | null;
-        posY?: number | null;
-      }>;
-      deleteNodeIds?: string[];
-      nodes?: Array<{
-        id: string;
-        nodeLabel?: string;
-        laneId?: string | null;
-        laneLabel?: string | null;
-        posX?: number | null;
-        posY?: number | null;
-        isTerminal?: boolean;
-      }>;
-      edges?: Array<{
-        sourceNodeId: string;
-        targetNodeId: string;
-        edgeType: FlowEdgeType;
-        conditionLabel?: string;
-        triggerLabel?: string;
-      }>;
-      resetPositions?: boolean;
-    }) => {
-      if (!projectId || !canEditCanvas || !activeFlow) return null;
-      setCanvasSaving(true);
-      setCanvasError('');
-      try {
-        const res = await requestJson<{ flow: ReviewRequirementFlow }>(
-          `/api/projects/${encodeURIComponent(projectId)}/requirement-flows/${encodeURIComponent(activeFlow.id)}/canvas`,
-          {
-            method: 'PUT',
-            body: JSON.stringify(payload),
-          }
-        );
-        if (res.flow) {
-          setLocalFlowOverride(res.flow);
-          if (res.flow.edges) {
-            setLocalEdges(res.flow.edges);
-          }
-          setNodeOverrides({});
-        }
-        return res.flow ?? null;
-      } catch (err) {
-        setCanvasError(errorText(err, '画布保存失败'));
-        return null;
-      } finally {
-        setCanvasSaving(false);
-      }
-    },
-    [projectId, canEditCanvas, activeFlow]
-  );
-
   const handleResetLayout = () => {
-    setNodeOverrides(prev => {
-      const next = { ...prev };
-      for (const n of allNodes) {
-        next[n.id] = { ...(next[n.id] ?? {}), posX: null, posY: null };
-      }
-      return next;
-    });
+    editor.resetPositions(allNodes.map(n => n.id));
     setCanvasZoomPct(100);
-    void persistCanvas({ resetPositions: true });
   };
 
-  const handleCommitNodePosition = useCallback(
-    (nodeId: string, posX: number, posY: number) => {
-      setNodeOverrides(prev => ({
-        ...prev,
-        [nodeId]: { ...(prev[nodeId] ?? {}), posX, posY },
-      }));
-      void persistCanvas({ nodes: [{ id: nodeId, posX, posY }] });
-    },
-    [persistCanvas]
-  );
-
-  const handleToggleTerminal = useCallback(
-    (nodeId: string, nextTerminal: boolean) => {
-      setNodeOverrides(prev => ({
-        ...prev,
-        [nodeId]: { ...(prev[nodeId] ?? {}), isTerminal: nextTerminal },
-      }));
-      void persistCanvas({ nodes: [{ id: nodeId, isTerminal: nextTerminal }] });
-    },
-    [persistCanvas]
-  );
-
-  const handleRenameNodeLabel = useCallback(
-    (nodeId: string, nextLabel: string) => {
-      setNodeOverrides(prev => ({
-        ...prev,
-        [nodeId]: { ...(prev[nodeId] ?? {}), nodeLabel: nextLabel },
-      }));
-      void persistCanvas({ nodes: [{ id: nodeId, nodeLabel: nextLabel }] });
-    },
-    [persistCanvas]
-  );
-
-  const handleDeleteNode = useCallback(
-    (nodeId: string) => {
-      const remainingEdges = localEdges.filter(e => e.sourceNodeId !== nodeId && e.targetNodeId !== nodeId);
-      setLocalEdges(remainingEdges);
-      if (selectedNodeId === nodeId) {
-        const nextPage = pageNodesOnly.find(n => n.id !== nodeId);
-        setSelectedNodeId(nextPage?.id ?? null);
-      }
-      void persistCanvas({
-        deleteNodeIds: [nodeId],
-        edges: remainingEdges.map(e => ({
-          sourceNodeId: e.sourceNodeId,
-          targetNodeId: e.targetNodeId,
-          edgeType: e.edgeType,
-          conditionLabel: e.conditionLabel,
-          triggerLabel: e.triggerLabel,
-        })),
-      });
-    },
-    [localEdges, selectedNodeId, pageNodesOnly, persistCanvas]
-  );
-
-  const handleCreateSpecialNode = async () => {
-    if (!addNodePopover || !addNodeLabel.trim() || !activeFlow) return;
-    const tempId = `tmp:${Date.now()}`;
-    const existingEdgePayloads = localEdges.map(e => ({
-      sourceNodeId: e.sourceNodeId,
-      targetNodeId: e.targetNodeId,
-      edgeType: e.edgeType,
-      conditionLabel: e.conditionLabel,
-      triggerLabel: e.triggerLabel,
-    }));
-    const nextEdgePayloads = addNodeTargetId
-      ? [
-          ...existingEdgePayloads,
-          {
-            sourceNodeId: tempId,
-            targetNodeId: addNodeTargetId,
-            edgeType: 'main' as FlowEdgeType,
-            conditionLabel: '',
-            triggerLabel: '',
-          },
-        ]
-      : undefined;
-
-    const updated = await persistCanvas({
-      createNodes: [
-        {
-          tempId,
-          nodeKind: addNodePopover,
-          nodeLabel: addNodeLabel.trim(),
-        },
-      ],
-      ...(nextEdgePayloads ? { edges: nextEdgePayloads } : {}),
-    });
-    if (updated) {
-      setAddNodePopover(null);
-      setAddNodeLabel('');
-      setAddNodeTargetId('');
-    }
+  const handleDeleteNode = (nodeId: string) => {
+    editor.deleteNode(nodeId);
+    if (selectedNodeId === nodeId) setSelectedNodeId(pageNodesOnly.find(n => n.id !== nodeId)?.id ?? null);
   };
 
-  const handleAddEdge = useCallback(
-    (edgeInput: {
-      sourceNodeId: string;
-      targetNodeId: string;
-      edgeType: FlowEdgeType;
-      conditionLabel: string;
-      triggerLabel: string;
-    }) => {
-      if (!activeFlow) return;
-      const tempEdge: RequirementFlowEdge = {
-        id: `local:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
-        flowId: activeFlow.id,
-        sourceNodeId: edgeInput.sourceNodeId,
-        targetNodeId: edgeInput.targetNodeId,
-        edgeType: edgeInput.edgeType,
-        conditionLabel: edgeInput.conditionLabel,
-        triggerLabel: edgeInput.triggerLabel,
-        sortOrder: localEdges.length,
-      };
-      const nextEdges = [...localEdges, tempEdge];
-      setLocalEdges(nextEdges);
-      void persistCanvas({
-        edges: nextEdges.map(e => ({
-          sourceNodeId: e.sourceNodeId,
-          targetNodeId: e.targetNodeId,
-          edgeType: e.edgeType,
-          conditionLabel: e.conditionLabel,
-          triggerLabel: e.triggerLabel,
-        })),
-      });
-    },
-    [activeFlow, localEdges, persistCanvas]
-  );
-
-  const handleDeleteEdge = useCallback(
-    (edgeId: string) => {
-      const nextEdges = localEdges.filter(e => e.id !== edgeId);
-      setLocalEdges(nextEdges);
-      void persistCanvas({
-        edges: nextEdges.map(e => ({
-          sourceNodeId: e.sourceNodeId,
-          targetNodeId: e.targetNodeId,
-          edgeType: e.edgeType,
-          conditionLabel: e.conditionLabel,
-          triggerLabel: e.triggerLabel,
-        })),
-      });
-    },
-    [localEdges, persistCanvas]
-  );
 
   const { jumpsByNodeId, trailingNextFlows } = useMemo(() => {
     if (!activeFlow) {
@@ -796,219 +533,14 @@ export function FlowStoryboardCanvas({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f5f6f8]">
-      {/* Flow Canvas 2.0 Compact Toolbar */}
-      <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-4 py-1.5 text-[11px]">
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 3-Way View Switcher: 全景流程图 (default) | 纵向真机画廊 | 经典横排 */}
-          <div
-            className="inline-flex items-center rounded-lg bg-slate-100 p-0.5"
-            role="group"
-            aria-label="流程视图模式"
-          >
-            <button
-              type="button"
-              onClick={() => setBoardViewMode('flowchart')}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
-                boardViewMode === 'flowchart'
-                  ? 'bg-slate-800 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Network className="h-3 w-3" />
-              <span>真机流程图</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setBoardViewMode('gallery')}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
-                boardViewMode === 'gallery'
-                  ? 'bg-slate-800 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <StickyNote className="h-3 w-3" />
-              <span>屏旁批注</span>
-            </button>
-          </div>
-
-          {/* Flowchart Quick Edit Actions: + 入口 | + 判断 ◇ | 连线 */}
-          {boardViewMode === 'flowchart' && effectiveCanEdit && (
-            <div className="relative flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setAddNodePopover(prev => (prev === 'entry' ? null : 'entry'));
-                  setAddNodeLabel('');
-                  setAddNodeTargetId(pageNodesOnly[0]?.id ?? '');
-                }}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-semibold transition ${
-                  addNodePopover === 'entry'
-                    ? 'border-sky-500 bg-sky-50 text-sky-700'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <LogIn className="h-3 w-3" />
-                <span>+ 入口</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAddNodePopover(prev => (prev === 'decision' ? null : 'decision'));
-                  setAddNodeLabel('');
-                  setAddNodeTargetId(pageNodesOnly[0]?.id ?? '');
-                }}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-semibold transition ${
-                  addNodePopover === 'decision'
-                    ? 'border-sky-500 bg-sky-50 text-sky-700'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Diamond className="h-3 w-3 text-sky-600" />
-                <span>+ 判断 ◇</span>
-              </button>
-              <button
-                type="button"
-                disabled={!selectedNodeId}
-                onClick={() => {
-                  if (!selectedNodeId) return;
-                  setConnectEditorNodeId(prev => (prev === selectedNodeId ? null : selectedNodeId));
-                }}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-semibold transition disabled:opacity-40 ${
-                  connectEditorNodeId && connectEditorNodeId === selectedNodeId
-                    ? 'border-slate-800 bg-slate-800 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-                title="编辑当前选中节点的连线、合流与属性"
-              >
-                <Link2 className="h-3 w-3" />
-                <span>连线</span>
-              </button>
-
-              {/* Inline Add Entry / Decision Popover */}
-              {addNodePopover && (
-                <div className="absolute left-0 top-full z-50 mt-1.5 w-[290px] rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="font-bold text-slate-800">
-                      {addNodePopover === 'entry' ? '添加流程入口框' : '添加条件判断菱形 ◇'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setAddNodePopover(null)}
-                      className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <div className="space-y-2">
-                    <input
-                      type="text"
-                      autoFocus
-                      value={addNodeLabel}
-                      onChange={e => setAddNodeLabel(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') void handleCreateSpecialNode();
-                      }}
-                      placeholder={
-                        addNodePopover === 'entry'
-                          ? '入口名称（如：首页 Banner / 服务包）'
-                          : '判断问题（如：是否有默认地址？）'
-                      }
-                      className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11.5px] text-slate-800 outline-none focus:border-sky-400"
-                    />
-                    {allNodes.length > 0 && (
-                      <div>
-                        <label className="mb-0.5 block text-[10px] font-semibold text-slate-400">
-                          默认连向目标节点（可选）
-                        </label>
-                        <select
-                          value={addNodeTargetId}
-                          onChange={e => setAddNodeTargetId(e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700"
-                        >
-                          <option value="">暂不连线</option>
-                          {allNodes.map(n => (
-                            <option key={n.id} value={n.id}>
-                              {getFlowNodeShortRef(n)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      disabled={!addNodeLabel.trim() || canvasSaving}
-                      onClick={() => void handleCreateSpecialNode()}
-                      className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-sky-700 disabled:opacity-40"
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>添加到流程图</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Right-Side Zoom & Layout Controls (Flowchart mode) */}
-        {boardViewMode === 'flowchart' && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {canvasSaving && (
-              <span className="text-[10.5px] font-medium text-slate-400">保存中…</span>
-            )}
-            {canvasError && (
-              <span className="text-[10.5px] font-medium text-rose-600" role="alert">
-                {canvasError}
-              </span>
-            )}
-            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white">
-              <button
-                type="button"
-                onClick={() => setCanvasZoomPct(prev => Math.max(40, prev - 10))}
-                disabled={canvasZoomPct <= 40}
-                title="缩小画布"
-                className="px-1.5 py-0.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35"
-              >
-                <Minus className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setCanvasZoomPct(100)}
-                title="重置为 100%"
-                className="min-w-[40px] border-x border-slate-200 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                {canvasZoomPct}%
-              </button>
-              <button
-                type="button"
-                onClick={() => setCanvasZoomPct(prev => Math.min(150, prev + 10))}
-                disabled={canvasZoomPct >= 150}
-                title="放大画布"
-                className="px-1.5 py-0.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35"
-              >
-                <Plus className="h-3 w-3" />
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => setFitWidthCounter(c => c + 1)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            >
-              <Maximize2 className="h-3 w-3" />
-              <span>适应宽度</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleResetLayout}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              title="清除手动拖拽坐标，恢复自动自顶向下排版"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>重置排布</span>
-            </button>
-          </div>
-        )}
-      </div>
+      <FlowBoardToolbar key={activeFlow?.id ?? 'none'} viewMode={boardViewMode} onViewMode={setBoardViewMode}
+        canEdit={effectiveCanEdit} selectedNodeId={selectedNodeId}
+        connectOpen={Boolean(connectEditorNodeId && connectEditorNodeId === selectedNodeId)}
+        onToggleConnect={() => { if (selectedNodeId) setConnectEditorNodeId(prev => (prev === selectedNodeId ? null : selectedNodeId)); }}
+        nodes={allNodes} defaultTargetId={pageNodesOnly[0]?.id ?? ''}
+        onCreateNode={editor.createSpecialNode} saving={editor.saving} error={editor.error}
+        zoomPct={canvasZoomPct} onZoomPct={setCanvasZoomPct} onFitWidth={() => setFitWidthCounter(c => c + 1)}
+        onResetLayout={handleResetLayout} />
 
       {/* Pin Mode Guidance Banner */}
       {pinMode && (
@@ -1042,12 +574,12 @@ export function FlowStoryboardCanvas({
           onSetConnectEditorNodeId={setConnectEditorNodeId}
           registerScrollToStep={registerScrollToStep}
           onPulseNodeHighlight={pulseNodeHighlight}
-          onCommitNodePosition={handleCommitNodePosition}
-          onToggleTerminal={handleToggleTerminal}
-          onRenameNodeLabel={handleRenameNodeLabel}
+          onCommitNodePosition={editor.commitPosition}
+          onToggleTerminal={editor.toggleTerminal}
+          onRenameNodeLabel={editor.renameLabel}
           onDeleteNode={handleDeleteNode}
-          onAddEdge={handleAddEdge}
-          onDeleteEdge={handleDeleteEdge}
+          onAddEdge={editor.addEdge}
+          onDeleteEdge={editor.deleteEdge}
           buildRenderUrl={buildRenderUrl}
           onOpenSingle={onOpenSingle}
           jumpsByNodeId={jumpsByNodeId}

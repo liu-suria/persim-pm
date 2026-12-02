@@ -286,4 +286,5 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
 
 - Flow Canvas 拆分（第一批，分支上尚无新提交）：`flow-dag-layout.ts` 中的连线走线（直角圆角路径、绕开节点）移到 `flow-edge-routing.ts`；服务端 `flows/service.ts` 按读写拆开——读取（列表、蓝图、版本号索引）留在 `service.ts`，写入（输入校验、节点替换、画布布局更新）移到 `board-writes.ts`，两边共用的取值规范化在 `flow-normalize.ts`。两个文件均降到 900 行以下并移出豁免名单。删除无人调用的 `findExternalFlowReferences`。
 - 服务端无人使用的导出：删除 8 个（废弃的研发状态表、活动任务查询、手册片段类型、推送地址校验、CSV 整文档拼接——CSV 统一走共享的 `csvEscapeCell`——以及三个状态类型别名）；`VALID_REVIEW_STATUSES`→`ALL_REVIEW_STATUSES`→`BUILTIN_REVIEW_STATUS_KEYS` 三层别名收敛为共享包的原名；78 个文件内部函数与常量改为非导出。导出约束扩展到服务端（服务端会输出类型声明，类型在自身文件被引用即可保留）。
+- Flow Canvas 拆分（第二批）：`FlowStoryboardCanvas.tsx` 的画布编辑（保存请求、即时显示的连线与节点覆盖、拖动/改名/终点/删除节点、新增入口与判断、增删连线）收敛为 `useFlowCanvasEditor`，原先四处重复的连线提交映射合为一处；工具栏（视图切换、快捷编辑与新增节点弹层、缩放、适应宽度、重置排布）拆为 `FlowBoardToolbar.tsx`，切换流程时重新挂载以关闭弹层。节点覆盖类型与视图模式类型由单一定义供画布和工具栏共用。组件从约 1360 行降到约 895 行，移出超大文件名单。画布与流程板浏览器用例全部通过。
 
