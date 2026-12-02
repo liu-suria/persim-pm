@@ -22,7 +22,7 @@ export function prototypePinScope(anchor: string | null | undefined): string {
   return index > 0 ? anchor!.slice(0, index).trim() : '';
 }
 
-export function parsePinFromAnchor(anchorText: string): { xPct: number; yPct: number } | null {
+function parsePinFromAnchor(anchorText: string): { xPct: number; yPct: number } | null {
   const m = anchorText.match(/pin:(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)/i);
   if (!m) return null;
   const xPct = Number(m[1]);

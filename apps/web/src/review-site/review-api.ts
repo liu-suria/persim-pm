@@ -15,7 +15,7 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 
 type AnnotationEnvelope = { annotation?: Record<string, unknown> };
 
-export interface NewReviewAnnotation {
+interface NewReviewAnnotation {
   targetType: 'page' | 'requirement' | 'project';
   targetId: string | null;
   pageId: string | null;
@@ -29,7 +29,7 @@ export interface NewReviewAnnotation {
   yPct?: number;
 }
 
-export interface ReviewRequirementContent {
+interface ReviewRequirementContent {
   previewMarkdown: string | null;
   previewSource?: 'milestone' | 'draft' | 'empty' | 'snapshot';
 }

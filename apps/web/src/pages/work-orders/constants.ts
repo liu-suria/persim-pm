@@ -56,45 +56,7 @@ export const LANE_META: Record<string, { label: string; cls: string }> = {
   quick_fix: { label: '⚡ 极速修补', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
 };
 
-export const WORKFLOW_LANE_CARDS: Array<{
-  id: string;
-  title: string;
-  summary: string;
-  steps: string;
-}> = [
-  {
-    id: 'product',
-    title: '需求梳理 → 原型与 PRD 全流程（推荐）',
-    summary: '从想法澄清、页面矩阵、业务规则确认到高保真原型制作与唯一 PRD 同步一条线完成',
-    steps: '① 明确目标 ──▶ ② 原型与唯一 PRD 制作 ──▶ ③ 确认交付',
-  },
-  {
-    id: 'iteration',
-    title: '现有功能迭代 / 画布打点返工',
-    summary: '基于已有需求与原型页面，按修改范围或 4D 画布打点评论在原成果上持续迭代',
-    steps: '① 盘点影响范围 ──▶ ② 修订原页面与同步 PRD ──▶ ③ 回归核验',
-  },
-  {
-    id: 'research',
-    title: '前期调研与方案探索',
-    summary: '市场机会、竞品对比、用户场景与可行性调研，形成有依据的产品方案',
-    steps: '① 明确调研问题 ──▶ ② 场景与竞品分析 ──▶ ③ 结论与行动建议',
-  },
-  {
-    id: 'refine',
-    title: '检查优化与资料整理',
-    summary: '跨端一致性走查、业务漏洞排查、会议纪要整理或需求说明完善',
-    steps: '① 明确检查对象 ──▶ ② 问题排查或资料整理 ──▶ ③ 确认修订结果',
-  },
-  {
-    id: 'quick_fix',
-    title: '⚡ 极速修补（2 步直出）',
-    summary: '2 步直出，跳过冗长澄清流程，适合文案微调、样式修复与明确的小改动快速交付',
-    steps: '① 直接修订原型与 PRD ──▶ ② 确认交付',
-  },
-];
-
-export const FALLBACK_TASKS: WorkOrderBaselineTask[] = DEFAULT_BASELINE_TASK_DEFS.map((task) => ({ ...task, status: 'pending' }));
+const FALLBACK_TASKS: WorkOrderBaselineTask[] = DEFAULT_BASELINE_TASK_DEFS.map((task) => ({ ...task, status: 'pending' }));
 
 const CIRCLED_NUMS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫', '⑬', '⑭', '⑮', '⑯', '⑰', '⑱', '⑲', '⑳'];
 

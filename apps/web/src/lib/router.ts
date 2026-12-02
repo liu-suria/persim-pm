@@ -3,7 +3,7 @@
  * Eliminates ad-hoc window.location regexes scattered across components.
  */
 
-export interface ParsedPreviewRoute {
+interface ParsedPreviewRoute {
   isInternalPreview: boolean;
   previewSlug: string | null;
   mode: string | null;
@@ -19,7 +19,7 @@ export function isInternalPreviewPath(pathname?: string): boolean {
   return PREVIEW_PATH_RE.test(path);
 }
 
-export function extractPreviewSlug(pathname?: string): string | null {
+function extractPreviewSlug(pathname?: string): string | null {
   const path =
     pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
   const m = PREVIEW_PATH_RE.exec(path);
@@ -54,18 +54,3 @@ export function parseSiteContextParams(loc?: Pick<Location, 'pathname' | 'search
   };
 }
 
-export function buildInternalPreviewUrl(
-  projectSlug: string,
-  params?: Record<string, string | null | undefined>
-): string {
-  const base = `/preview/${encodeURIComponent(projectSlug)}`;
-  if (!params) return base;
-  const sp = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== null && v !== undefined && String(v).trim() !== '') {
-      sp.set(k, String(v).trim());
-    }
-  }
-  const qs = sp.toString();
-  return qs ? `${base}?${qs}` : base;
-}

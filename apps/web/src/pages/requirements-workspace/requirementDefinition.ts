@@ -1,4 +1,4 @@
-export interface RequirementDefinition {
+interface RequirementDefinition {
   background: string;
   goal: string;
   metrics: string[];

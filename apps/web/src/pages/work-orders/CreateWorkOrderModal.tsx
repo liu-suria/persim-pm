@@ -34,7 +34,7 @@ import { copyText } from '../../lib/clipboard';
 import { useElapsedSeconds } from '../../hooks/useElapsedSeconds';
 import { errorText } from '@persim/shared';
 
-export interface CreateWorkOrderModalProps {
+interface CreateWorkOrderModalProps {
   open: boolean;
   projectId: string;
   requirements: RequirementItem[];

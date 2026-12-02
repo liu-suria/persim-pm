@@ -31,7 +31,7 @@ import { formatTimestamp } from '../../lib/format';
 
 export type ListStatusFilter = 'all' | 'in_progress' | 'awaiting_review' | 'rework' | 'accepted';
 
-export interface WorkOrderListViewProps {
+interface WorkOrderListViewProps {
   workOrders: WorkOrderItem[];
   filteredOrders: WorkOrderItem[];
   awaitingReviewOrders: WorkOrderItem[];

@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/Button';
 
 export const proposalField = 'mt-1 block w-full rounded-lg border border-line bg-white px-3 py-2 text-sm';
-export type ProposalInviteInput = { name: string; angle: string };
-export type NewProposalRound = { question: string; invites: ProposalInviteInput[]; deadline?: string };
+type ProposalInviteInput = { name: string; angle: string };
+type NewProposalRound = { question: string; invites: ProposalInviteInput[]; deadline?: string };
 
 export function ProposalRoundSetup({
   initialQuestion,

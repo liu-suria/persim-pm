@@ -8,7 +8,7 @@ import { CATEGORY_OPTIONS, circledIndex } from './constants';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
 
-export interface WorkOrderAnnotationsCardProps {
+interface WorkOrderAnnotationsCardProps {
   focusId?: string;
   signedInName?: string | null;
   annotations: AnnotationItem[];

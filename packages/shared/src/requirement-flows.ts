@@ -62,7 +62,6 @@ export interface FlowNodeView {
   branches: FlowNodeView[];
 }
 
-export type RequirementFlowNode = FlowNodeView;
 
 export interface ProjectFlowBindingSummary {
   requirementFlowId: string;
@@ -113,4 +112,3 @@ export interface RequirementFlowView {
   nodes: FlowNodeView[];
 }
 
-export type RequirementFlow = RequirementFlowView;

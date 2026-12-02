@@ -17,7 +17,7 @@ import { VersionsTab } from './review-delivery/VersionsTab';
 import type { ReviewTab, ShareDraft } from './review-delivery/types';
 import { errorText } from '@persim/shared';
 
-export type ReviewDeliverySection = 'versions' | 'delivery';
+type ReviewDeliverySection = 'versions' | 'delivery';
 
 interface ReviewDeliveryPageProps {
   currentUserId: string;

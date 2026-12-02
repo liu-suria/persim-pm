@@ -153,30 +153,3 @@ export const IsolatedPrototypeFrame = forwardRef<HTMLIFrameElement, Attributes &
   }
 );
 
-export async function hitTestPrototype(frame: HTMLIFrameElement, x: number, y: number) {
-  type Hit = { cssSelector: string; elementTag: string; anchorText: string };
-  return await new Promise<Hit | null>((resolve) => {
-    const channel = new MessageChannel();
-    const finish = (value: Hit | null) => {
-      clearTimeout(timer);
-      channel.port1.close();
-      resolve(value);
-    };
-    const timer = setTimeout(() => finish(null), 400);
-    channel.port1.onmessage = (e) => {
-      const v = e.data;
-      if (
-        typeof v?.cssSelector !== 'string' ||
-        typeof v?.elementTag !== 'string' ||
-        typeof v?.anchorText !== 'string'
-      )
-        return finish(null);
-      finish({
-        cssSelector: v.cssSelector.slice(0, 500),
-        elementTag: v.elementTag.slice(0, 50),
-        anchorText: v.anchorText.slice(0, 80)
-      });
-    };
-    frame.contentWindow?.postMessage({ type: 'suria:preview-hit', x, y }, '*', [channel.port2]);
-  });
-}

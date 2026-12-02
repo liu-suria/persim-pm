@@ -17,7 +17,7 @@ export type StageActionType =
   | 'rework'
   | 'accept';
 
-export interface WorkOrderPipelineBarProps {
+interface WorkOrderPipelineBarProps {
   order: WorkOrderItem;
   requirements: RequirementItem[];
   stageActionBusy: string | null;

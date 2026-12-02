@@ -13,7 +13,7 @@ import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
 
 
-export const ALL_STATUS_FILTERS: Array<{ value: 'all' | RequirementStatus; label: string }> = [
+const ALL_STATUS_FILTERS: Array<{ value: 'all' | RequirementStatus; label: string }> = [
   { value: 'all', label: '全部状态' },
   { value: 'draft', label: builtinReviewStatusLabel('draft') },
   { value: 'organizing', label: builtinReviewStatusLabel('organizing') },
@@ -23,7 +23,7 @@ export const ALL_STATUS_FILTERS: Array<{ value: 'all' | RequirementStatus; label
   { value: 'done', label: builtinReviewStatusLabel('done') },
 ];
 
-export interface RequirementListPaneProps {
+interface RequirementListPaneProps {
   isMobile: boolean;
   endpoints: EndpointItem[];
   customReqStatuses?: StatusItemConfig[];

@@ -41,7 +41,7 @@ export function toggleReferencePage(sel: ReferenceSelection, ctx: ReferenceConte
   return { ...sel, requirementIds, pageIds: [...sel.pageIds, pageId] };
 }
 
-export function allReferencePagesSelected(sel: ReferenceSelection, ctx: ReferenceContext, reqId: string): boolean {
+function allReferencePagesSelected(sel: ReferenceSelection, ctx: ReferenceContext, reqId: string): boolean {
   return pagesOf(ctx, reqId).every(p => sel.pageIds.includes(p.id));
 }
 

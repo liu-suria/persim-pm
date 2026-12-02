@@ -1,6 +1,6 @@
 import { Crosshair, MapPin, RefreshCw, X } from 'lucide-react';
 
-export type PrdCommentFilter = 'all' | 'open' | 'resolved';
+type PrdCommentFilter = 'all' | 'open' | 'resolved';
 
 /** Top of the PRD comments panel: title and count, pin mode, close, the status filter and refresh. */
 export function PrdCommentsPanelHeader({

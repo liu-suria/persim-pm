@@ -95,7 +95,7 @@ export function PageHeader({
   );
 }
 
-export interface PageTabItem<T extends string> {
+interface PageTabItem<T extends string> {
   id: T;
   label: string;
   icon?: ComponentType<{ className?: string }>;

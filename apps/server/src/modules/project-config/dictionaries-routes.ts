@@ -1,6 +1,6 @@
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import { runTransaction } from '../../db/connection.js';
-import { isBuiltinStatusKey } from '@persim/shared';
+import { isBuiltinStatusKey, type DictionariesResponse } from '@persim/shared';
 import { randomBytes } from 'node:crypto';
 import { createLoginThrottle, loginThrottleKey, verifyPasswordConstantTime } from '../../utils/login-guard.js';
 import type { DatabaseSync } from 'node:sqlite';
@@ -67,7 +67,7 @@ export async function registerDictionaryRoutes(app: FastifyInstance): Promise<vo
     return {
       dictionaries: loadProjectDictionaries(app.db, project.id),
       defaults: DEFAULT_PROJECT_DICTIONARIES
-    };
+    } satisfies DictionariesResponse;
   });
 
   app.put<{
@@ -90,6 +90,6 @@ export async function registerDictionaryRoutes(app: FastifyInstance): Promise<vo
       entityId: project.id
     });
 
-    return { dictionaries };
+    return { dictionaries } satisfies DictionariesResponse;
   });
 }

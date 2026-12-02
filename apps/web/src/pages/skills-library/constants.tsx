@@ -36,7 +36,7 @@ export const CATEGORY_LABELS: Record<string, { label: string; cls: string }> = {
   template: { label: '标准模板', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
 };
 
-export interface PromptRoleMeta {
+interface PromptRoleMeta {
   id: string;
   label: string;
   aliases: string[];

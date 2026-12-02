@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { smoothScroll } from '../motion';
 
-export interface PrdChapter {
+interface PrdChapter {
   id: string;
   text: string;
   level: number;

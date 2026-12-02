@@ -19,7 +19,7 @@ export type ReviewStatusKey =
   | 'deprecated'
   | (string & {});
 
-export interface ReviewStatusDef {
+interface ReviewStatusDef {
   key: ReviewStatusKey;
   index: number;
   label: string;
@@ -197,7 +197,7 @@ export type VersionStatusKey =
   | 'deprecated'
   | (string & {});
 
-export interface VersionStatusDef {
+interface VersionStatusDef {
   key: VersionStatusKey;
   index: number;
   label: string;
@@ -218,7 +218,7 @@ export interface VersionStatusDef {
   isDefault?: boolean;
 }
 
-export const VERSION_STATUSES: VersionStatusDef[] = [
+const VERSION_STATUSES: VersionStatusDef[] = [
   {
     ...versionBase('planning'),
     index: 1,
@@ -302,22 +302,6 @@ function makeFallbackReviewDef(key: string): ReviewStatusDef {
   };
 }
 
-export function getVersionStatusDef(raw?: string | null): VersionStatusDef {
-  const trimmed = (raw ?? 'planning').trim();
-  if (!trimmed) return VERSION_STATUSES[0];
-  const lower = trimmed.toLowerCase();
-  const normalized = lower === 'done' || lower === 'completed' || lower === 'released' ? 'published' : trimmed;
-  return (
-    VERSION_MAP.get(normalized) ??
-    VERSION_MAP.get(normalized.toLowerCase()) ?? {
-      ...VERSION_STATUSES[0],
-      key: trimmed,
-      label: trimmed,
-      shortLabel: trimmed,
-    }
-  );
-}
-
 export function getReviewStatusDef(raw?: string | null): ReviewStatusDef {
   const key = normalizeReviewStatus(raw);
   return STATUS_MAP.get(key) ?? STATUS_MAP.get(key.toLowerCase()) ?? makeFallbackReviewDef(key);
@@ -358,7 +342,7 @@ function mapConfigItemToReviewDef(item: ReviewStatusItemConfig, index: number): 
   };
 }
 
-export interface ReviewStatusConfigContextValue {
+interface ReviewStatusConfigContextValue {
   versionStatuses: ReviewStatusDef[];
   requirementStatuses: ReviewStatusDef[];
   pageStatuses: ReviewStatusDef[];
@@ -481,7 +465,7 @@ function buildStatusConfigContextValue(
 
 const DEFAULT_CONTEXT_VALUE = buildStatusConfigContextValue(null, null);
 
-export const ReviewStatusConfigContext =
+const ReviewStatusConfigContext =
   createContext<ReviewStatusConfigContextValue>(DEFAULT_CONTEXT_VALUE);
 
 export function ReviewStatusConfigProvider({
@@ -504,7 +488,7 @@ export function useReviewStatusConfig(): ReviewStatusConfigContextValue {
   return useContext(ReviewStatusConfigContext);
 }
 
-export interface PriorityMeta {
+interface PriorityMeta {
   key: 'p0' | 'p1' | 'p2' | 'p3';
   label: string;
   lightClass: string;

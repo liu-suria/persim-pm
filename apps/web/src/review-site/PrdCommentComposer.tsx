@@ -78,7 +78,7 @@ export function usePrdCommentComposer(opts: {
   return { category, setCategory, draft, setDraft, submitting, error, submit };
 }
 
-export type PrdCommentComposerState = ReturnType<typeof usePrdCommentComposer>;
+type PrdCommentComposerState = ReturnType<typeof usePrdCommentComposer>;
 
 /** The comment form at the bottom of the PRD comments panel. */
 export function PrdCommentComposer({ composer, pendingPin, onClearPin, textareaRef, requirementCode, defaultAuthorName }: {

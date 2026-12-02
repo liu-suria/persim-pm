@@ -16,8 +16,8 @@ import { Loader2 } from 'lucide-react';
  * Sizes: xs (dense toolbars, 28px), sm (default, 32px), md (page/dialog primary actions, 36px).
  * v2.7.13 added xs, soft, warning and dangerSolid so pages stop hand-styling buttons.
  */
-export type ButtonVariant = 'primary' | 'success' | 'secondary' | 'soft' | 'ghost' | 'danger' | 'dangerSolid' | 'warning';
-export type ButtonSize = 'xs' | 'sm' | 'md';
+type ButtonVariant = 'primary' | 'success' | 'secondary' | 'soft' | 'ghost' | 'danger' | 'dangerSolid' | 'warning';
+type ButtonSize = 'xs' | 'sm' | 'md';
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary: 'bg-brand-ink text-white hover:bg-brand-deep shadow-xs border border-transparent',
@@ -42,7 +42,7 @@ const ICON_ONLY: Record<ButtonSize, string> = {
   md: 'h-9 w-9 rounded-xl',
 };
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   icon?: ComponentType<{ className?: string }>;

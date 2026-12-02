@@ -2,7 +2,7 @@
  * v2.14.4 one place for the Chinese names people see for stored enum codes (E02 / B05).
  * Unknown or custom codes fall back to the code itself, so new values still render.
  */
-export const ENDPOINT_KIND_LABELS: Record<string, string> = {
+const ENDPOINT_KIND_LABELS: Record<string, string> = {
   mobile: '移动端 App',
   miniprogram: '小程序',
   h5: 'H5 移动网页',
@@ -16,7 +16,7 @@ export function endpointKindLabel(kind: string | null | undefined): string {
 }
 
 /** Prompt template roles (same names as the 产品方法库 role catalog). */
-export const PROMPT_ROLE_LABELS: Record<string, string> = {
+const PROMPT_ROLE_LABELS: Record<string, string> = {
   product: '产品规划 / 策略',
   prd: 'PRD 编写',
   prototype: '原型生成',

@@ -9,7 +9,7 @@ export const kindNames: Record<MaterialKind, string> = {
   feedback: '客户反馈',
   research: '研究材料'
 };
-export const stateNames: Record<MaterialFinding['status'], string> = {
+const stateNames: Record<MaterialFinding['status'], string> = {
   draft: '待核对',
   confirmed: '已确认',
   superseded: '已替代',

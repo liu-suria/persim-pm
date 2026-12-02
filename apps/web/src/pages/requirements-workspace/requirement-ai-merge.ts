@@ -3,7 +3,7 @@ import type { RequirementFormFields } from './requirementDefinition';
 export type RequirementFieldKey = keyof RequirementFormFields;
 export type RequirementAiMode = 'fill_empty' | 'polish_all' | 'from_prd';
 /** Per field: what it held before AI first changed it, and what AI last wrote there. */
-export type AiAppliedFields = ReadonlyMap<RequirementFieldKey, { before: string; applied: string }>;
+type AiAppliedFields = ReadonlyMap<RequirementFieldKey, { before: string; applied: string }>;
 
 const FIELD_ORDER: RequirementFieldKey[] = [
   'title', 'summary', 'background', 'goal', 'targetUsersText', 'metricsText', 'inScope', 'outOfScope', 'acceptanceText',

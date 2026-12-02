@@ -4,7 +4,7 @@ import type { WorkOrderBriefResult } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
 
-export interface WorkOrderBriefModalProps {
+interface WorkOrderBriefModalProps {
   open: boolean;
   workOrderId?: string;
   orderTitle: string;

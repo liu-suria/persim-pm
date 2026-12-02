@@ -23,7 +23,7 @@ export interface ProjectKpiItem {
   updatedAt: string;
 }
 
-export interface ProjectCompetitorItem {
+interface ProjectCompetitorItem {
   id: string;
   name: string;
   url: string;
@@ -33,13 +33,13 @@ export interface ProjectCompetitorItem {
   updatedAt: string;
 }
 
-export interface ProjectCharterResponse {
+interface ProjectCharterResponse {
   charter: ProjectCharter;
   kpis: ProjectKpiItem[];
   competitors: ProjectCompetitorItem[];
 }
 
-export interface AcceptanceItem {
+interface AcceptanceItem {
   id: string;
   title: string;
   givenText: string;

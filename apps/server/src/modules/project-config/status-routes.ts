@@ -1,4 +1,4 @@
-import type { StatusMigrateResponse, StatusRenameResponse, StatusUsageResponse } from '@persim/shared';
+import type { StatusConfigsResponse, StatusMigrateResponse, StatusRenameResponse, StatusUsageResponse } from '@persim/shared';
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import { runTransaction } from '../../db/connection.js';
 import { isBuiltinStatusKey } from '@persim/shared';
@@ -78,7 +78,7 @@ export async function registerStatusConfigRoutes(
     return {
       statusConfigs,
       defaults: DEFAULT_STATUS_CONFIGS
-    };
+    } satisfies StatusConfigsResponse;
   });
 
   app.put<{
@@ -126,7 +126,7 @@ export async function registerStatusConfigRoutes(
         }
       });
 
-      return { statusConfigs };
+      return { statusConfigs } satisfies StatusConfigsResponse;
     } catch (err) {
       if (err instanceof StatusConfigValidationError) {
         return reply.code(err.statusCode).send({ error: err.message });

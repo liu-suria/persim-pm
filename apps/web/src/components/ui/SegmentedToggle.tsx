@@ -2,7 +2,7 @@ import { navigateChoices } from './choice-navigation';
 import { useRef, type ComponentType } from 'react';
 import { useSlidingIndicator } from './motion';
 
-export interface SegmentedOption<T extends string> {
+interface SegmentedOption<T extends string> {
   id: T;
   label: string;
   icon?: ComponentType<{ className?: string }>;

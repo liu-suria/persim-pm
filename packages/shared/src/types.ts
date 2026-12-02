@@ -1,7 +1,6 @@
 export type SiteMode = 'workbench' | 'internal-preview' | 'formal-review';
 
 export type DraftEntityType = 'requirement_prd' | 'page_html';
-export type DraftSlot = 'current' | 'previous';
 
 export type RequirementStatus =
   | 'idea'

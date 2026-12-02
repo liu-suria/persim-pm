@@ -12,7 +12,7 @@ import { fillEndpointSlots, type EndpointIdentity } from '@persim/shared';
 import { Button } from '../../../components/ui/Button';
 import { IsolatedPrototypeFrame } from '../../../components/IsolatedPrototypeFrame';
 
-export const STATE_LABELS: Record<'default' | UiLibraryStateKey, string> = {
+const STATE_LABELS: Record<'default' | UiLibraryStateKey, string> = {
   default: '默认',
   disabled: '禁用',
   empty: '空',
@@ -110,7 +110,7 @@ export function draftToPayload(d: ItemDraft): Record<string, unknown> {
 }
 
 /** A standalone document that renders a snippet (or a whole scene page) under the library CSS. */
-export function previewDocument(
+function previewDocument(
   css: string,
   kind: UiLibraryItemKind,
   rawHtml: string,

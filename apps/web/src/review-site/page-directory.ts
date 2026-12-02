@@ -10,7 +10,7 @@ export interface SidebarFilters {
   search: string;
 }
 
-export interface PageDirectoryItem {
+interface PageDirectoryItem {
   latest: ReviewPage;
   allInstances: ReviewPage[];
   relatedReqCodes: string[];
@@ -51,7 +51,7 @@ export interface VersionProgressSummary {
   inProgressPct: number;
 }
 
-export function classifyLiveRequirementStatus(raw?: string | null): 'done' | 'in_progress' | 'ready' | 'other' {
+function classifyLiveRequirementStatus(raw?: string | null): 'done' | 'in_progress' | 'ready' | 'other' {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return 'other';
   const lower = trimmed.toLowerCase();
@@ -135,7 +135,7 @@ export function comparePageVersionsDesc(
   return bReqCode.localeCompare(aReqCode, 'en', { numeric: true });
 }
 
-export function resolveFolderSegments(pg: ReviewPage): string[] {
+function resolveFolderSegments(pg: ReviewPage): string[] {
   const raw = (pg.menuPath ?? '')
     .split('/')
     .map(s => s.trim())
@@ -147,7 +147,7 @@ export function resolveFolderSegments(pg: ReviewPage): string[] {
   return raw;
 }
 
-export function buildMenuTreeForEndpoint(
+function buildMenuTreeForEndpoint(
   epKey: string,
   items: PageDirectoryItem[]
 ): PageMenuTreeNode[] {

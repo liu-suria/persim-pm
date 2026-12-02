@@ -31,7 +31,7 @@ import { errorText } from '@persim/shared';
 
 const DEFAULT_SYSTEM_SETTINGS: SystemSettings = browserSiteSettings();
 
-export function PageLoadingFallback() {
+function PageLoadingFallback() {
   return (
     <div className="flex items-center justify-center py-20 text-xs text-stone-400">
       正在加载页面模块…

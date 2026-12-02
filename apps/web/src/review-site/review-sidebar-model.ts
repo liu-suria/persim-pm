@@ -32,7 +32,7 @@ export function groupPagesByEndpoint(list: ReviewPage[], endpointById: Map<strin
   return Array.from(groups.values());
 }
 
-export interface VersionSection {
+interface VersionSection {
   version: ReviewVersion | null;
   reqs: ReviewRequirement[];
   progress: VersionProgressSummary;

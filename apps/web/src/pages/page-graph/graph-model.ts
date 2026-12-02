@@ -45,7 +45,7 @@ export function graphNeighbours(edges: PageGraphEdge[], node: PageGraphNode | nu
   };
 }
 
-export interface GraphColumn {
+interface GraphColumn {
   key: string;
   endpointId: string | null;
   endpointName: string;

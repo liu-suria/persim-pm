@@ -6,7 +6,7 @@ import type { PageGraphEdge, PageGraphNode } from '../../lib/api';
  * endpoint, pages stacked in directory order, curved arrows for jumps and a red stub for dead links.
  * Selection is shared with the page graph's inspector; hover only highlights.
  */
-export interface DiagramColumn {
+interface DiagramColumn {
   key: string;
   endpointName: string;
   nodes: PageGraphNode[];

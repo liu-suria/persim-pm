@@ -7,7 +7,7 @@ import { APP_VERSION } from '../lib/app-version';
 import { PersimmonHero, PersimmonMark } from './PersimmonArt';
 import { errorText } from '@persim/shared';
 
-export interface AuthGateContext {
+interface AuthGateContext {
   user: AuthUser | null;
   authRequired: boolean;
   onLogout: () => Promise<void>;

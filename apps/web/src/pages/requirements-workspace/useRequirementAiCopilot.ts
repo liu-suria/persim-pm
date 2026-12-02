@@ -7,7 +7,7 @@ import { mergeAiProposal, type RequirementAiMode, type RequirementFieldKey } fro
 
 type FieldSnapshot = Record<RequirementFieldKey, string>;
 
-export type AiRunOverrides = Partial<FieldSnapshot> & {
+type AiRunOverrides = Partial<FieldSnapshot> & {
   /** The idea to send instead of the typed one (an automatic run on a freshly opened form sends none). */
   idea?: string;
   requirementId?: string;

@@ -124,38 +124,6 @@ export const EXTERNAL_ENTRY_OPTIONS: Array<{
   { value: 'other', label: '其他外部入口', shortLabel: '外部入口' },
 ];
 
-export const FLOW_ACTION_OPTIONS: Array<{
-  value: FlowActionType;
-  label: string;
-  shortLabel: string;
-  description: string;
-}> = [
-  {
-    value: 'forward',
-    label: '正向跳转目标页',
-    shortLabel: '跳转页面',
-    description: '业务主流程继续推进到下一个页面',
-  },
-  {
-    value: 'return_to_source',
-    label: '选完/完成后返回来源页',
-    shortLabel: '返回来源页',
-    description: '子流程办完事后原路返回上一页并回传数据',
-  },
-  {
-    value: 'toast_stay',
-    label: '提示/弹窗留在本页',
-    shortLabel: '提示留本页',
-    description: '弹出 Toast 或确认弹窗提示，不发生跳页',
-  },
-  {
-    value: 'stay_end',
-    label: '本页闭环 / 无后续跳转',
-    shortLabel: '本页闭环',
-    description: '仅更新本页状态或切换子视图，无页面跳转',
-  },
-];
-
 export function getExternalEntryLabel(type?: string | null, customLabel?: string | null): string {
   const custom = String(customLabel ?? '').trim();
   if (custom) return custom;

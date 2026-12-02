@@ -1,6 +1,6 @@
 import type { OutcomeMeasurement, OutcomeRollout } from '@persim/shared';
 
-export type MeasurementDraft = {
+type MeasurementDraft = {
   rolloutId: string;
   beforeTotal: string;
   beforeEvents: string;

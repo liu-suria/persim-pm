@@ -325,6 +325,34 @@ test('architecture ratchet: HTTP error messages shown to people are Chinese', ()
   assert.deepEqual(violations, [], `Write these messages in Chinese:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: web and shared exports have a caller in another file', () => {
+  // A cleanup found about 140 exports no other file used: dead helpers, a hint channel replaced by route
+  // targets, unused shared constants and aliases, and file-internal values exported by habit. An export is
+  // a promise to other modules; keep only real ones.
+  const SKIP = /prototype-stage\/(FlowCanvas2D|FlowStoryboardCanvas|FlowPortalCards|flow-dag-layout)\.tsx?$/;
+  const roots = ['apps/web/src', 'packages/shared/src', 'apps/server/src', 'apps/web/tests', 'apps/server/tests', 'packages/shared/tests', 'e2e', 'tools']
+    .map(dir => join(REPO_ROOT, dir));
+  const scripts = (dir: string): string[] => existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String)
+    .filter(f => f.endsWith('.mjs') && !f.includes('node_modules')).map(f => join(dir, f)) : [];
+  const files = [...roots.flatMap(dir => walkTsFiles(dir)), ...scripts(join(REPO_ROOT, 'tools'))];
+  const words = new Map<string, Set<string>>();
+  for (const file of files) words.set(file, new Set(readFileSync(file, 'utf8').match(/[A-Za-z_$][\w$]*/g) ?? []));
+  const violations: string[] = [];
+  for (const file of files) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (!/^(apps\/web\/src|packages\/shared\/src)\//.test(rel) || SKIP.test(rel)) continue;
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/^export (?:async )?(?:function|const|interface|type) ([A-Za-z_$][\w$]*)/gm)) {
+      const name = m[1];
+      if (files.some(other => other !== file && words.get(other)!.has(name))) continue;
+      // Shared exports may be part of other exported signatures, so one used inside its own file stays.
+      if (rel.startsWith('packages/shared/') && (src.match(new RegExp(`\\b${name.replace(/\$/g, '\\$')}\\b`, 'g')) ?? []).length > 1) continue;
+      violations.push(`${rel}: ${name}`);
+    }
+  }
+  assert.deepEqual(violations, [], `Delete these exports, or drop "export" if the file uses them itself:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {
   // overlay-behavior.ts gives every `.ui-overlay` Esc-to-close, focus return and the unsaved-input
   // guard. A hand-made `fixed inset-0` scrim silently opts out of all three.

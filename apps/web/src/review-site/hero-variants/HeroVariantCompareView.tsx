@@ -21,7 +21,7 @@ import { formatTimestamp } from '../../lib/format';
 import { errorText } from '@persim/shared';
 
 
-export interface HeroVariantCompareViewProps {
+interface HeroVariantCompareViewProps {
   projectId: string;
   page: ReviewPage;
   variants: HeroVariant[];

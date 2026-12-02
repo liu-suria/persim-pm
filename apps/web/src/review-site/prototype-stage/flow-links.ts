@@ -222,7 +222,7 @@ export function partitionPageBranches(node: ReviewFlowNode): ReviewFlowNode[] {
 }
 
 /** Every version of the main flow `flow` belongs to, oldest first. */
-export function flowVersionChain(flow: ReviewRequirementFlow, pool: ReviewRequirementFlow[]): ReviewRequirementFlow[] {
+function flowVersionChain(flow: ReviewRequirementFlow, pool: ReviewRequirementFlow[]): ReviewRequirementFlow[] {
   if (!flow.projectFlowId) return [];
   return pool
     .filter(f => f.projectFlowId === flow.projectFlowId)

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** How long a "copied" or similar confirmation stays on screen. */
-export const FLASH_MS = 1800;
+const FLASH_MS = 1800;
 
 /**
  * A value shown briefly, such as which item was just copied. `flash(v)` shows `v` and returns to

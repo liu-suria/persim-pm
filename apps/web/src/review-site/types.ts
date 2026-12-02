@@ -206,7 +206,7 @@ export interface ReviewStatusHistoryItem {
   createdAt: string;
 }
 
-export interface ReviewDevIssueReply {
+interface ReviewDevIssueReply {
   id?: string;
   authorName: string;
   authorRole?: string | null;
@@ -232,7 +232,7 @@ export interface ReviewDevIssue {
   updatedAt?: string | null;
 }
 
-export interface ReviewGuestSession {
+interface ReviewGuestSession {
   linkId: string;
   projectId: string;
   milestoneId: string | null;
@@ -244,7 +244,7 @@ export interface ReviewGuestSession {
   exp: number;
 }
 
-export interface ReviewMemberPermissions {
+interface ReviewMemberPermissions {
   normalizedRole?: string;
   canViewPrd: boolean;
   canDownloadPrd: boolean;
@@ -276,7 +276,7 @@ export interface ReviewVersion {
   updatedAt?: string;
 }
 
-export interface ReviewActiveSnapshot {
+interface ReviewActiveSnapshot {
   id: string;
   versionLabel: string;
   note?: string | null;

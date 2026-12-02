@@ -10,7 +10,7 @@ const CACHE_VERSION = 'v276';
 const REVIEW_CACHE_PREFIX = `${REVIEW_CACHE_ROOT}${CACHE_VERSION}:`;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-export interface CachedReviewData<T> {
+interface CachedReviewData<T> {
   etag: string | null;
   data: T;
 }

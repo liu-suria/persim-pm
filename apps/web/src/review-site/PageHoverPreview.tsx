@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Loader2 } from 'lucide-react';
 
-export interface HoverPreviewTarget {
+interface HoverPreviewTarget {
   pageId: string;
   code?: string;
   title?: string;

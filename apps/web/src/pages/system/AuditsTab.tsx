@@ -32,7 +32,7 @@ const auditVerbs: Record<string, string> = {
   domain_unbound: '解绑评审站域名', rename: '修改编码', migrate: '迁移', adopt: '采纳', dismiss: '忽略',
 };
 
-export type AuditSearch = { projectId?: string; entityType?: string; entityId?: string; actor?:string; action?:string; from?:string; to?:string };
+type AuditSearch = { projectId?: string; entityType?: string; entityId?: string; actor?:string; action?:string; from?:string; to?:string };
 export function AuditsTab({object}: {
   object?: AuditSearch;
   onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;

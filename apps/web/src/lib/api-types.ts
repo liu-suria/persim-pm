@@ -946,16 +946,6 @@ export interface ReviewVerdictItem {
   createdAt: string;
 }
 
-export interface SubmitReviewVerdictInput {
-  snapshotId: string;
-  targetType?: string;
-  targetId?: string | null;
-  verdict: ReviewVerdictValue;
-  note?: string;
-  authorName?: string;
-  authorRole?: string;
-}
-
 export interface ChangelogSuggestionItem {
   kind: 'added' | 'changed' | 'removed' | string;
   entityType?: string;

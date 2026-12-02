@@ -40,28 +40,6 @@ export { PageLineageModal } from './PageLineageModal';
 
 type MilestoneWithContent = MilestoneItem & { content?: string };
 
-export function FilterPill({
-  active,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-        active ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200/80'
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
 export function WorkspaceTabButton({
   active,
   icon,

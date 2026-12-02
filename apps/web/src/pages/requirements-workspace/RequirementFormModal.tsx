@@ -46,7 +46,7 @@ type FieldSnapshot = Record<EditableFieldKey, string>;
 
 const EMPTY_FIELDS: FieldSnapshot = definitionToFields(EMPTY_REQUIREMENT_DEFINITION, '', '');
 
-export interface RequirementFormModalProps {
+interface RequirementFormModalProps {
   open: boolean;
   mode?: 'create' | 'edit';
   projectId?: string;

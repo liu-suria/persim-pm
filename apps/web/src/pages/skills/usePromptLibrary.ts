@@ -15,10 +15,9 @@ type Notify = (message: string, tone?: 'success' | 'error' | 'info') => void;
  * template's editor (unsaved edits pin the selection and guard navigation), creation, cloning,
  * enabling and deletion. Kept by the page so edits survive switching sections.
  */
-export function usePromptLibrary({ onNotify, isMobile, promptHint }: {
+export function usePromptLibrary({ onNotify, isMobile }: {
   onNotify?: Notify;
   isMobile: boolean;
-  promptHint: string | null | undefined;
 }) {
 
   // Prompt Templates Library state
@@ -28,7 +27,7 @@ export function usePromptLibrary({ onNotify, isMobile, promptHint }: {
   const [promptSearch, setPromptSearch] = useState('');
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [showArchivedPrompts, setShowArchivedPrompts] = useState(false);
-  const [selectedPromptId, setSelectedPromptId] = useState<string | null>(promptHint || null);
+  const [selectedPromptId, setSelectedPromptId] = useState<string | null>(null);
   const [mobilePromptDetailOpen, setMobilePromptDetailOpen] = useState(false);
 
   // Prompt Editor state

@@ -66,7 +66,7 @@ import { useFlash } from '../hooks/useFlash';
 export { openPrdReader } from './prdLink';
 
 
-export interface PrdReaderProps {
+interface PrdReaderProps {
   projectId: string;
   projectName: string;
   requirement: ReviewRequirement;

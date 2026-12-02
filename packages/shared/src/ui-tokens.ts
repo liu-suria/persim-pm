@@ -101,9 +101,6 @@ export const UI_MOTION_VARS: Readonly<Record<string, string>> = {
   '--ui-dur-slow': '360ms'
 };
 
-/** Variables the platform computes itself (not user tokens) but that libraries may reference. */
-export const UI_COMPUTED_VARS = ['--ui-cell-pad', '--ui-shadow', '--ui-nav-bg', '--brand', '--primary'] as const;
-
 /** Every `--ui-*` variable a library or prototype may reference. */
 export const UI_CONTRACT_VARS: ReadonlySet<string> = new Set([
   ...UI_TOKEN_SPECS.filter(s => s.cssVar).map(s => s.cssVar),
@@ -116,12 +113,6 @@ export const UI_CONTRACT_VARS: ReadonlySet<string> = new Set([
 
 export const UI_TOKEN_SPEC_BY_KEY: ReadonlyMap<string, UiTokenSpec> = new Map(UI_TOKEN_SPECS.map(s => [s.key, s]));
 export const UI_TOKEN_KEY_BY_VAR: ReadonlyMap<string, string> = new Map(UI_TOKEN_SPECS.filter(s => s.cssVar).map(s => [s.cssVar, s.key]));
-
-/** Fully resolved endpoint tokens (all keys present). */
-export type ResolvedUiTokens = Record<string, string> & {
-  fontSizes?: never;
-  spacing?: never;
-};
 
 export interface UiTokenAdjustment {
   key: string;
@@ -170,7 +161,6 @@ export function mixHex(a: string, b: string, weight: number): string {
 }
 
 export const darken = (hex: string, ratio: number) => mixHex(hex, '#000000', ratio);
-export const lighten = (hex: string, ratio: number) => mixHex(hex, '#ffffff', ratio);
 
 export function relativeLuminance(hex: string): number {
   const [r, g, b] = rgb(hex).map(c => {

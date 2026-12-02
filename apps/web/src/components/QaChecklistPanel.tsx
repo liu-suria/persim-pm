@@ -8,7 +8,7 @@ import { Button } from './ui/Button';
 import { saveBlob } from '../lib/download';
 import { errorText } from '@persim/shared';
 
-export interface QaCaseItem {
+interface QaCaseItem {
   id: string;
   projectId: string;
   requirementId: string;

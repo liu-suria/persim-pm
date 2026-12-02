@@ -10,7 +10,7 @@ interface TocProps {
 }
 
 /** The chapter list: indented by heading level, the current chapter marked, open comments counted. */
-export function PrdTocLinks({ toc, pinCounts, brandColor }: TocProps) {
+function PrdTocLinks({ toc, pinCounts, brandColor }: TocProps) {
   return (
     <>
       {toc.filteredChapters.length === 0 ? (

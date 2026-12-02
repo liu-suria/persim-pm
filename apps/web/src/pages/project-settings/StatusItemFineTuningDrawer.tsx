@@ -2,7 +2,7 @@ import type { StatusItemConfig } from '@persim/shared';
 import { Collapse } from '../../components/ui/motion';
 import { Button } from '../../components/ui/Button';
 
-export interface StatusItemFineTuningDrawerProps {
+interface StatusItemFineTuningDrawerProps {
   open: boolean;
   disabled: boolean;
   item: StatusItemConfig;

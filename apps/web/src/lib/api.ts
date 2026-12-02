@@ -46,6 +46,8 @@ import type {
   MetricsResponse,
   StatusMigrateResponse,
   StatusRenameResponse,
+  StatusConfigsResponse,
+  DictionariesResponse,
   StatusUsageResponse,
   TwoFactorSetupResponse,
   TwoFactorStatusResponse,
@@ -496,14 +498,8 @@ export const api = {
   },
 
   // Project Status & Visual Style Configs
-  async getProjectStatusConfigs(projectId: string): Promise<{
-    statusConfigs: ProjectStatusConfigs;
-    defaults: ProjectStatusConfigs;
-  }> {
-    return requestJson<{
-      statusConfigs: ProjectStatusConfigs;
-      defaults: ProjectStatusConfigs;
-    }>(`/api/projects/${encodeURIComponent(projectId)}/status-configs`);
+  async getProjectStatusConfigs(projectId: string): Promise<Required<StatusConfigsResponse>> {
+    return requestJson<Required<StatusConfigsResponse>>(`/api/projects/${encodeURIComponent(projectId)}/status-configs`);
   },
 
   async saveProjectStatusConfigs(
@@ -513,8 +509,8 @@ export const api = {
       requirement?: StatusItemConfig[] | null;
       page?: StatusItemConfig[] | null;
     }
-  ): Promise<{ statusConfigs: ProjectStatusConfigs }> {
-    return requestJson<{ statusConfigs: ProjectStatusConfigs }>(
+  ): Promise<StatusConfigsResponse> {
+    return requestJson<StatusConfigsResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/status-configs`,
       {
         method: 'PUT',
@@ -608,21 +604,15 @@ export const api = {
     });
   },
 
-  async getProjectDictionaries(projectId: string): Promise<{
-    dictionaries: ProjectDictionaries;
-    defaults: ProjectDictionaries;
-  }> {
-    return requestJson<{
-      dictionaries: ProjectDictionaries;
-      defaults: ProjectDictionaries;
-    }>(`/api/projects/${encodeURIComponent(projectId)}/dictionaries`);
+  async getProjectDictionaries(projectId: string): Promise<Required<DictionariesResponse>> {
+    return requestJson<Required<DictionariesResponse>>(`/api/projects/${encodeURIComponent(projectId)}/dictionaries`);
   },
 
   async saveProjectDictionaries(
     projectId: string,
     partial: Partial<ProjectDictionaries>
-  ): Promise<{ dictionaries: ProjectDictionaries }> {
-    return requestJson<{ dictionaries: ProjectDictionaries }>(
+  ): Promise<DictionariesResponse> {
+    return requestJson<DictionariesResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/dictionaries`,
       {
         method: 'PUT',

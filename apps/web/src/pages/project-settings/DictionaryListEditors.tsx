@@ -7,7 +7,7 @@ import type {
 } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
 
-export const QUICK_PALETTES = [
+const QUICK_PALETTES = [
   { name: '珊瑚红', bg: '#fde8e8', text: '#a12626', border: '#f3b3b3' },
   { name: '琥珀黄', bg: '#fff3bf', text: '#854d0e', border: '#e5c858' },
   { name: '暖橙', bg: '#ffedd5', text: '#9a3412', border: '#fdba74' },
@@ -41,7 +41,7 @@ export const SECTIONS: { id: DictSectionKey; label: string; desc: string }[] = [
   { id: 'riskFlags', label: '高风险标签', desc: '需求和协作工单可勾选的高风险内容：勾选后 AI 必须逐条核对深审清单，并可指定派给哪个模型' },
 ];
 
-export function moveDictItem<T>(arr: T[], idx: number, dir: -1 | 1): T[] {
+function moveDictItem<T>(arr: T[], idx: number, dir: -1 | 1): T[] {
   const next = idx + dir;
   if (next < 0 || next >= arr.length) return arr;
   const copy = [...arr];

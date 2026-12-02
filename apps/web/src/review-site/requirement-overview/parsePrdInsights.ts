@@ -1,6 +1,6 @@
 // PRD markdown → overview insights (background, flow, scope, roles, rules, acceptance, open items).
 
-export interface ParsedPrdInsights {
+interface ParsedPrdInsights {
   background: string;
   goal: string;
   flowSteps: string[];

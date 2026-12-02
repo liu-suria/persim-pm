@@ -22,7 +22,7 @@ export interface GoldenPageSummary {
   createdAt: string;
 }
 
-export interface EndpointConsistencyResponse {
+interface EndpointConsistencyResponse {
   endpoint: { id: string; code: string; name: string; kind: string };
   shellContract: ShellContract;
   goldenPages: GoldenPageSummary[];

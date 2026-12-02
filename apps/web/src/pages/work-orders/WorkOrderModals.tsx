@@ -7,7 +7,7 @@ import type { PageItem } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
 
-export interface ReworkWorkOrderModalProps {
+interface ReworkWorkOrderModalProps {
   open: boolean;
   orderTitle: string;
   openAnnotationCount: number;
@@ -88,7 +88,7 @@ export function ReworkWorkOrderModal({
   );
 }
 
-export interface RescopeWorkOrderModalProps {
+interface RescopeWorkOrderModalProps {
   open: boolean;
   title: string;
   goal: string;

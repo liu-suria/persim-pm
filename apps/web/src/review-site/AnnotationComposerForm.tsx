@@ -3,7 +3,7 @@ import { Crosshair, FileText, Globe, Layers, Loader2, Send } from 'lucide-react'
 import type { AnnotationCategory } from './annotation-utils';
 import type { PendingPin, SelectionTarget } from './types';
 
-export interface AnnotationCategoryOption {
+interface AnnotationCategoryOption {
   id: AnnotationCategory;
   label: string;
   activeClass?: string;
@@ -12,7 +12,7 @@ export interface AnnotationCategoryOption {
   borderColor?: string;
 }
 
-export interface AnnotationComposerFormProps {
+interface AnnotationComposerFormProps {
   selection: SelectionTarget | null;
   targetTitle: string;
   targetCode?: string;

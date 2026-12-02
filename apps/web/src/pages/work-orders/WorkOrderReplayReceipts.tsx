@@ -9,7 +9,7 @@ import { errorText } from '@persim/shared';
 
 type Receipt = { submissionId:string|null; id:string; kind:'submit'|'return'|'accept'; actor:string; at:string; note:string; sampleId:string|null;
   versionNumber:number|null; hasDelivery:number|null };
-export const receiptLabels = { submit:'提交验收', return:'打回返工', accept:'验收通过' };
+const receiptLabels = { submit:'提交验收', return:'打回返工', accept:'验收通过' };
 
 export function WorkOrderReplayReceipts({projectId,orderId,updatedAt}:{projectId:string;orderId:string;updatedAt:string}) {
   const [opened,setOpened] = useState(false);

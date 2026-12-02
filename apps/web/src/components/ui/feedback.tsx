@@ -11,9 +11,9 @@ import { errorText } from '@persim/shared';
  * Mount <FeedbackHost /> once at the root.
  */
 
-export type ToastTone = 'success' | 'error' | 'info';
+type ToastTone = 'success' | 'error' | 'info';
 
-export interface ToastOptions {
+interface ToastOptions {
   tone?: ToastTone;
   /** Inline action, typically 撤销. The toast closes after it runs. */
   action?: { label: string; onClick: () => void | Promise<void> };
@@ -28,7 +28,7 @@ interface ToastItem extends Required<Pick<ToastOptions, 'tone' | 'duration'>> {
   leaving: boolean;
 }
 
-export interface ConfirmOptions {
+interface ConfirmOptions {
   title: string;
   body?: string;
   confirmLabel?: string;
@@ -43,7 +43,7 @@ interface ConfirmItem extends ConfirmOptions {
   input?: { type: 'text' | 'password'; placeholder?: string; minLength?: number; value: string };
 }
 
-export interface PromptOptions extends ConfirmOptions {
+interface PromptOptions extends ConfirmOptions {
   inputType?: 'text' | 'password';
   placeholder?: string;
   minLength?: number;
@@ -102,7 +102,7 @@ export function toast(message: string, opts: ToastOptions = {}): number {
   return id;
 }
 
-export function confirmAction(opts: ConfirmOptions): Promise<boolean> {
+function confirmAction(opts: ConfirmOptions): Promise<boolean> {
   return new Promise((resolve) => {
     // A newer question supersedes an unanswered one.
     state.confirm?.resolve(false);

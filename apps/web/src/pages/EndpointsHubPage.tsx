@@ -32,7 +32,7 @@ const EndpointConsistencyPanel = lazy(() =>
   import('./endpoints/EndpointConsistencyPanel').then((m) => ({ default: m.EndpointConsistencyPanel }))
 );
 
-export type EndpointsHubTab = 'overview' | 'endpoints' | 'consistency' | 'style-kit' | 'ui-library';
+type EndpointsHubTab = 'overview' | 'endpoints' | 'consistency' | 'style-kit' | 'ui-library';
 
 const VALID_TABS: EndpointsHubTab[] = ['overview', 'endpoints', 'consistency', 'style-kit', 'ui-library'];
 

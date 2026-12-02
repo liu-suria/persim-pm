@@ -1,21 +1,7 @@
 import type { ProjectSummary } from '@persim/shared';
 import type { AppLocation, CentralRoute, ProjectRoute } from '../types/nav';
 
-export const VALID_CENTRAL_ROUTES: CentralRoute[] = ['home', 'projects', 'standards', 'skills', 'system'];
-
-export const VALID_PROJECT_ROUTES: ProjectRoute[] = [
-  'overview',
-  'materials',
-  'versions',
-  'endpoints',
-  'requirements',
-  'flows',
-  'page-graph',
-  'work-orders',
-  'engineering',
-  'delivery',
-  'settings',
-];
+const VALID_CENTRAL_ROUTES: CentralRoute[] = ['home', 'projects', 'standards', 'skills', 'system'];
 
 const ENDPOINT_SECTIONS = new Set(['endpoints', 'ui-library', 'style-kit']);
 

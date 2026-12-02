@@ -4,7 +4,6 @@ import { useConfigAccess } from '../components/workbench-access';
 
 import { getPrdScoreMeta } from '../lib/prd-score';
 
-import { takeSkillsPromptHint } from './skills-hint';
 
 import { confirmMessage } from '../components/ui/feedback';
 
@@ -78,13 +77,11 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
     '项目规则覆盖');
   const canWriteRule = (rule: KnowledgeRuleItem) => canEditRules && (rule.projectId
     ? writableProjects.some(p => p.id === rule.projectId) : !projectOnly);
-  // v2.14.1: a search hit / deep link can ask for a specific prompt (consumed once).
-  const [promptHint] = useState(() => takeSkillsPromptHint());
   const [activeView, setActiveView] = useState<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox' | 'replays'>(
-    new URLSearchParams(window.location.hash.slice(1)).has('replayProject') ? 'replays' : promptHint ? 'prompts' : 'rules'
+    new URLSearchParams(window.location.hash.slice(1)).has('replayProject') ? 'replays' : 'rules'
   );
   const [sandboxText, setSandboxText] = useState(SAMPLE_PRD);
-  const promptModel = usePromptLibrary({ onNotify, isMobile, promptHint });
+  const promptModel = usePromptLibrary({ onNotify, isMobile });
   const {
     prompts, loadingPrompts, promptsPool, createPromptOpen, setCreatePromptOpen, setPromptSearch, setSelectedRole,
     setShowArchivedPrompts, openPrompt, handleOpenCreatePrompt,
