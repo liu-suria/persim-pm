@@ -1,3 +1,4 @@
+import { CommandError } from '../../utils/command.js';
 import type { FastifyInstance } from 'fastify';
 import type { ProposalDraft, WorkOrderScopeRecord } from '@persim/shared';
 import type {
@@ -27,7 +28,7 @@ import {
   type ProposalContext,
 } from './proposal-rounds.js';
 import { readOrder } from './order-access.js';
-import { CommandError, ensureWorkOrderPipeline } from './work-order-pipeline.js';
+import { ensureWorkOrderPipeline } from './work-order-pipeline.js';
 
 interface Stored {
   revision: number;

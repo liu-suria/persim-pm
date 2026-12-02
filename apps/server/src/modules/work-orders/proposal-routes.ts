@@ -1,3 +1,4 @@
+import { CommandError, commandTransaction } from '../../utils/command.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ProposalSignChange } from '@persim/shared';
 import { workbenchActor } from '../../utils/actor.js';
@@ -5,8 +6,6 @@ import { requestOrigin } from '../../utils/request-origin.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { assertOrderAccess, orderAccess, readOrder } from './order-access.js';
-import { commandTransaction } from './work-order-commands.js';
-import { CommandError } from './work-order-pipeline.js';
 import {
   addProposalInvite,
   clarifyProposalRound,

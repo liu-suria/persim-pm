@@ -1,3 +1,4 @@
+import { CommandError } from '../../utils/command.js';
 import { WORK_ORDER_DELIVERY_LABELS, type WorkOrderDeliveryKind, type WorkOrderDeliveryReport } from '@persim/shared';
 import { availableActions } from './status-machine.js';
 import type { DatabaseSync } from 'node:sqlite';
@@ -8,9 +9,6 @@ import { previewMilestone } from '../drafts/milestone-preview.js';
 import type { AcceptanceReceiptItem, HumanDeliveryCard, ModelPersonaDialect } from '@persim/shared';
 import { parseRiskFlagsJson } from '../ai-governance/model-dialects.js';
 
-export class CommandError extends Error {
-  constructor(message: string, readonly statusCode = 409, readonly code?: string, readonly details?: Record<string,unknown>) { super(message); }
-}
 
 export type WorkOrderStatus =
   | 'open'

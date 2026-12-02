@@ -1,3 +1,4 @@
+import { CommandError } from '../../../utils/command.js';
 import { runTransaction } from '../../../db/connection.js';
 import { askDecision } from '../../work-orders/owner-decisions.js';
 import {
@@ -7,7 +8,7 @@ import {
   type ProposalContext,
 } from '../../work-orders/proposal-rounds.js';
 import { assertOrderAccess, readOrder } from '../../work-orders/order-access.js';
-import { CommandError, ensureWorkOrderPipeline } from '../../work-orders/work-order-pipeline.js';
+import { ensureWorkOrderPipeline } from '../../work-orders/work-order-pipeline.js';
 import { executionActor, toolResult, type ProductToolContext } from './shared.js';
 
 export function handleProposalTool(ctx: ProductToolContext, name: string, args: Record<string, unknown>) {

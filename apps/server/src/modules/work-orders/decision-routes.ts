@@ -1,3 +1,4 @@
+import { CommandError, commandTransaction } from '../../utils/command.js';
 import { recordDecisionProgress } from './decision-progress.js';
 import { nowIso } from '../../utils/ids.js';
 import type { FastifyInstance } from 'fastify';
@@ -7,13 +8,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { workOrderInScope } from '../auth/content-scope.js';
 import { freezeBrief } from '../prompts/brief-versions.js';
 import { assertOrderAccess, orderAccess } from './order-access.js';
-import { commandTransaction } from './work-order-commands.js';
-import {
-  CommandError,
-  ensureWorkOrderPipeline,
-  foreignWorkOrderReferences,
-  type WorkOrderRow
-} from './work-order-pipeline.js';
+import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from './work-order-pipeline.js';
 import {
   acceptanceRevision,
   activeOrder,

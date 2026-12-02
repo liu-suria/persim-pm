@@ -1,3 +1,4 @@
+import { CommandError } from '../../utils/command.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ResearchRequirementDecision, ResearchRequirementSource, WorkOrderDeliveryReport } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
@@ -7,7 +8,7 @@ import { nowIso } from '../../utils/ids.js';
 import { workOrderRequirementIds } from '../auth/content-scope.js';
 import { createRequirement } from '../requirements/requirement-commands.js';
 import { assertOrderAccess, orderAccess, readOrder } from '../work-orders/order-access.js';
-import { CommandError, ensureWorkOrderPipeline } from '../work-orders/work-order-pipeline.js';
+import { ensureWorkOrderPipeline } from '../work-orders/work-order-pipeline.js';
 
 export function registerResearchDecisionRoutes(app: FastifyInstance) {
   const db = app.db;

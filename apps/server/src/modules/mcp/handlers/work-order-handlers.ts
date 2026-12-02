@@ -1,3 +1,4 @@
+import { CommandError } from '../../../utils/command.js';
 import { assertNoActiveProposal } from '../../work-orders/confirm-scope.js';
 import {
   executionActor,
@@ -8,16 +9,7 @@ import {
   type ProductToolResult
 } from './shared.js';
 import { conversationStepOwner, recordDecisionProgress } from '../../work-orders/decision-progress.js';
-import {
-  CommandError,
-  selectDeliveryKind,
-  mapOrderForReader,
-  WORK_ORDER_SELECT,
-  ensureWorkOrderPipeline,
-  type AnnotationAnchorRow,
-  type WorkOrderRow,
-  type WorkOrderTaskStatus
-} from '../../work-orders/work-order-pipeline.js';
+import { selectDeliveryKind, mapOrderForReader, WORK_ORDER_SELECT, ensureWorkOrderPipeline, type AnnotationAnchorRow, type WorkOrderRow, type WorkOrderTaskStatus } from '../../work-orders/work-order-pipeline.js';
 import { activeOrder, answerDecision, askDecision, assertNoPendingDecision, requireDecision, textValue } from '../../work-orders/owner-decisions.js';
 import { ensureStepsClosed } from '../../work-orders/step-executions.js';
 import { freezeBrief, readBrief } from '../../prompts/brief-versions.js';

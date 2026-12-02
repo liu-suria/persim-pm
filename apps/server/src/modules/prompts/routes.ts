@@ -91,9 +91,22 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
         '3. **Field Registry 与接口契约核验**：逐项核对请求/响应字段类型、必填项、脱敏规则（`masked`）、编号/金额格式（`monospace`/`right_tabular`）与状态枚举（`badge`）是否一致。',
         '4. **缺陷与状态同步**：发现缺陷时直接调用 Dev MCP `report_dev_issue`（category 从 vocabulary.devIssueCategories 选取），测试流转时调用 `update_dev_status` 更新为 `testing`（测试中）/ `defect`（有缺陷）/ `regression`（回归中）/ `accepting`（待验收）。'
       ].join('\n')
+    },
+    {
+      id: 'prm_ui_copy_humanizer',
+      slug: 'ui-copy-humanizer',
+      role: 'rework',
+      title: 'UI 微文案与空状态“去说明书味”人话润色',
+      description: '专门消除 Claude/GPT 常见的啰嗦解释性副标题与机械空状态文案，改写为克制、地道的中文产品语言。',
+      content: [
+      '你是资深中文产品交互与微文案顾问（Gemini 人话顾问角色）：',
+      '1. **删除说明书废话**：砍掉“通过本页面您可以…”、“请点击右上角按钮进行…”等自言自语的操作说明；按钮和标题本身已自解释的不加副标题。',
+      '2. **空状态与报错直给**：空状态一句话讲清当前状态并紧贴主动作按钮；报错提示写明“为什么没过 + 用户下一步怎么改”。',
+      '3. **严守事实边界**：仅润色语言与清晰度，严禁捏造未实现的自动退款、免审或额外权益承诺；拿不准处仅记入内部待确认清单，交付正文只写已核实的事实。'
+      ].join('\n')
     }
   ];
-  const builtinIds = [...builtinPrompts.map(bp => bp.id), 'prm_ui_copy_humanizer'];
+  const builtinIds = builtinPrompts.map(bp => bp.id);
   const presentPrompt = (row: PromptTemplateRow) => ({
     ...mapPromptTemplateRow(row), isBuiltin: builtinIds.includes(row.id)
   });

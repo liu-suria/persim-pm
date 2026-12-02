@@ -1,3 +1,4 @@
+import { CommandError } from '../../utils/command.js';
 import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
 import { findings } from '../materials/library.js';
 import { handleProposalTool } from './handlers/proposal-handlers.js';
@@ -17,7 +18,7 @@ import { activeReviewProject } from '../review/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { withPageFileTransaction, type StagePageFiles } from '../drafts/page-files.js';
-import { CommandError, ensureWorkOrderPipeline, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
+import { ensureWorkOrderPipeline, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 
 import { resolveReviewActor } from '../review/auth.js';
 import { DraftError } from '../drafts/draft-error.js';

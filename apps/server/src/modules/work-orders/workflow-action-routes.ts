@@ -1,3 +1,4 @@
+import { CommandError, commandTransaction } from '../../utils/command.js';
 import { assertNoActiveProposal, confirmedScopePipeline } from './confirm-scope.js';
 import { recordDecisionProgress } from './decision-progress.js';
 import { checkExecutionWrite } from './step-executions.js';
@@ -10,26 +11,8 @@ import { logAudit } from '../../utils/crypto.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { REVIEWABLE_WORK_ORDER_STATUSES, transitionError } from './status-machine.js';
-import {
-  CommandError,
-  WORK_ORDER_SELECT,
-  type WorkOrderRow,
-  type WorkOrderScope,
-  type WorkOrderStatus,
-  type WorkOrderTaskStatus,
-  ensureWorkOrderPipeline,
-  mapOrderForReader,
-} from './work-order-pipeline.js';
-import {
-  acceptancePreview,
-  commandTransaction,
-  assertAcceptanceAccess,
-  acceptOrder,
-  prepareAcceptance,
-  reopenOrder,
-  returnOrder,
-  submitOrder
-} from './work-order-commands.js';
+import { WORK_ORDER_SELECT, type WorkOrderRow, type WorkOrderScope, type WorkOrderStatus, type WorkOrderTaskStatus, ensureWorkOrderPipeline, mapOrderForReader } from './work-order-pipeline.js';
+import { acceptancePreview, assertAcceptanceAccess, acceptOrder, prepareAcceptance, reopenOrder, returnOrder, submitOrder } from './work-order-commands.js';
 import { orderAccess, assertOrderAccess, readOrder } from './order-access.js';
 
 export function registerWorkflowActions(app: FastifyInstance) {

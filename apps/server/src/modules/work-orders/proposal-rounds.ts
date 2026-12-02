@@ -1,3 +1,4 @@
+import { CommandError } from '../../utils/command.js';
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
@@ -15,7 +16,7 @@ import { workOrderReferenceText } from '../prompts/work-order-references.js';
 import { untrustedMaterial } from '../../utils/untrusted-material.js';
 import { activeOrder, decisionsForOrder, textValue } from './owner-decisions.js';
 import { assertOrderAccess, readOrder, type OrderAccess } from './order-access.js';
-import { CommandError, ensureWorkOrderPipeline, type WorkOrderRow } from './work-order-pipeline.js';
+import { ensureWorkOrderPipeline, type WorkOrderRow } from './work-order-pipeline.js';
 
 export interface ProposalContext {
   db: DatabaseSync;

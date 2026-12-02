@@ -1,3 +1,4 @@
+import { CommandError } from '../../utils/command.js';
 import { lintPageHtmlDraft, lintPrdMarkdownDraft } from '../drafts/lint.js';
 import { recordDecisionProgress } from './decision-progress.js';
 import { checkCriterionAcceptance, recordCriterionSubmission } from './criterion-review.js';
@@ -7,9 +8,7 @@ import { briefAlignment, declaredBrief } from '../prompts/brief-versions.js';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review/target-scope.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { runTransaction } from '../../db/connection.js';
 import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
-import type { FastifyReply } from 'fastify';
 import { RESEARCH_DECISION_LABELS } from '@persim/shared';
 import type { WorkOrderDeliveryKind, WorkOrderDeliveryReport, AcceptanceReceiptItem, HumanDeliveryCard, SubmissionReceipt, WorkOrderAction } from '@persim/shared';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
@@ -19,21 +18,10 @@ import { pageInScope } from '../auth/content-scope.js';
 import { computeWorkOrderSiblingChecklist, updateWorkOrderSiblingChecks } from '../ai-governance/sibling-impact.js';
 import { assertOrderAccess, readOrder, type OrderAccess } from './order-access.js';
 import { actionBlock } from './status-machine.js';
-import {
-  CommandError, acceptanceScope, buildDefaultPipeline, ensureWorkOrderPipeline, formatAnnotationsChecklist, mapOrderForReader,
-  openAnnotationsBlockingAccept, type AnnotationAnchorRow, type WorkOrderRow
-} from './work-order-pipeline.js';
+import { acceptanceScope, buildDefaultPipeline, ensureWorkOrderPipeline, formatAnnotationsChecklist, mapOrderForReader, openAnnotationsBlockingAccept, type AnnotationAnchorRow, type WorkOrderRow } from './work-order-pipeline.js';
 import { confirmMilestoneInTx } from '../drafts/milestones.js';
 import { readEditableDraft } from '../drafts/service.js';
 
-export function commandTransaction<T>(db: DatabaseSync, reply: FastifyReply, fn: () => T) {
-  try {
-    return runTransaction(db, fn);
-  } catch (err) {
-    if (err instanceof CommandError) return reply.code(err.statusCode).send({ error: err.message, code: err.code, ...err.details });
-    throw err;
-  }
-}
 
 function assertAction(db: DatabaseSync, wo: WorkOrderRow, action: WorkOrderAction) {
   const pipeline = ensureWorkOrderPipeline(db, wo);

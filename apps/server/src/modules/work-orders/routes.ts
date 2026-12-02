@@ -1,3 +1,4 @@
+import { CommandError, commandTransaction } from '../../utils/command.js';
 import { cleanExpiredAttachments } from './attachment-files.js';
 import { linkMeetingAction, meetingActionForOrder, targetAccess } from '../materials/library.js';
 import { registerProposalRoutes } from './proposal-routes.js';
@@ -44,26 +45,8 @@ import {
   registerWorkOrderAttachmentsAndPolishRoutes,
 } from './attachments-and-polish.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
-import {
-  CommandError,
-  type AnnotationAnchorRow,
-  VALID_WORK_ORDER_STATUSES,
-  WORK_ORDER_SELECT,
-  type WorkOrderOutputItem,
-  type WorkOrderPipeline,
-  type WorkOrderRow,
-  type WorkOrderStatus,
-  assertOutputProject,
-  foreignWorkOrderReferences,
-  normalizeWorkOrderLane,
-  selectDeliveryKind,
-  scopePageBaseline,
-  buildDefaultPipeline,
-  ensureWorkOrderPipeline,
-  mapOrderForReader,
-  syncPipelinePhase,
-} from './work-order-pipeline.js';
-import { commandTransaction, assertAcceptanceAccess, acceptOrder, returnOrder, submitOrder } from './work-order-commands.js';
+import { type AnnotationAnchorRow, VALID_WORK_ORDER_STATUSES, WORK_ORDER_SELECT, type WorkOrderOutputItem, type WorkOrderPipeline, type WorkOrderRow, type WorkOrderStatus, assertOutputProject, foreignWorkOrderReferences, normalizeWorkOrderLane, selectDeliveryKind, scopePageBaseline, buildDefaultPipeline, ensureWorkOrderPipeline, mapOrderForReader, syncPipelinePhase } from './work-order-pipeline.js';
+import { assertAcceptanceAccess, acceptOrder, returnOrder, submitOrder } from './work-order-commands.js';
 import { orderAccess, assertOrderAccess, readOrder } from './order-access.js';
 import { prepareOutcomeFollowUp } from '../requirements/outcome-follow-ups.js';
 import { removeDeletedAttachmentFiles } from './attachment-files.js';

@@ -1,3 +1,4 @@
+import { commandTransaction } from '../../utils/command.js';
 import { collaborationTimings } from './collaboration-timings.js';
 import { registerCollaborationActivity } from './collaboration-activity.js';
 import type { FastifyInstance } from 'fastify';
@@ -5,7 +6,6 @@ import { proposeWorkOrderDelivery } from '@persim/shared';
 import { workbenchActor } from '../../utils/actor.js';
 import { buildDefaultPipeline, selectDeliveryKind } from './work-order-pipeline.js';
 import { orderAccess, readOrder, readRequestedOrder } from './order-access.js';
-import { commandTransaction } from './work-order-commands.js';
 import { delegationChoices, executions, stepCommand } from './step-executions.js';
 
 export function registerExecutionRoutes(app: FastifyInstance) {

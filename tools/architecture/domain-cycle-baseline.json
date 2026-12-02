@@ -1,5 +1,5 @@
 {
-  "ai-governance": ["project-config", "prompts", "work-orders"],
+  "ai-governance": ["project-config"],
   "annotations": ["notifications", "project-config", "review", "work-orders"],
   "dev-collab": ["ai-governance", "notifications", "project-config", "review", "work-orders"],
   "drafts": ["ai-governance", "notifications", "page-graph", "project-config"],
