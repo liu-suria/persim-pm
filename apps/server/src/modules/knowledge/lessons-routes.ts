@@ -87,7 +87,7 @@ export async function registerLessonRoutes(app: FastifyInstance): Promise<void> 
     const summary = String(body.summary ?? '').trim();
 
     if (!projectId) {
-      return reply.code(400).send({ error: 'projectId is required' });
+      return reply.code(400).send({ error: '请提供 projectId' });
     }
     if (!title) {
       return reply.code(400).send({ error: '请填写经验标题' });

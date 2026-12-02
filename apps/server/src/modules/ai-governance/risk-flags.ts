@@ -40,6 +40,16 @@ export function sanitizeProjectRiskFlags(db: DatabaseSync, projectId: string, in
   return parseRiskFlagsJson(JSON.stringify(input), allowed);
 }
 
+/**
+ * Keeps flags the project dictionary still defines, enabled or not (copying a project). A flag
+ * disabled at copy time stays on the requirement, so re-enabling it restores it like in the source.
+ */
+export function sanitizeDefinedRiskFlags(db: DatabaseSync, projectId: string, input: unknown): RiskFlagKey[] {
+  if (!Array.isArray(input)) return [];
+  const defined = (peekProjectDictionaries(db, projectId).riskFlags ?? []).map(f => f.key);
+  return parseRiskFlagsJson(JSON.stringify(input), defined);
+}
+
 /** Stored flags filtered to the ones still enabled in the project dictionary (read path). */
 export function activeProjectRiskFlags(db: DatabaseSync, projectId: string, raw?: string | null): RiskFlagKey[] {
   const allowed = new Set(listProjectRiskFlags(db, projectId).map(f => f.key));

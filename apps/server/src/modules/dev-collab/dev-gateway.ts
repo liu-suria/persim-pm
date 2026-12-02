@@ -249,7 +249,7 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
           const reqFilter =
             typeof toolArgs.requirementId === 'string' ? toolArgs.requirementId.trim() : '';
           if (!reqFilter) {
-            result = mcpToolResult({ error: 'requirementId is required' }, true);
+            result = mcpToolResult({ error: '请提供 requirementId' }, true);
           } else {
             const handoff = buildConfirmedDevHandoff(app.db, auth.token.projectId, auth.token, reqFilter);
             if (!handoff) {
@@ -327,7 +327,7 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
         case 'ack_contract': {
           const contractId = typeof toolArgs.contractId === 'string' ? toolArgs.contractId.trim() : '';
           if (!contractId) {
-            result = mcpToolResult({ error: 'contractId is required' }, true);
+            result = mcpToolResult({ error: '请提供 contractId' }, true);
           } else {
             const acked = ackProjectContract(
               app.db,
@@ -373,7 +373,7 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
         case 'update_dev_issue': {
           const issueId = typeof toolArgs.issueId === 'string' ? toolArgs.issueId.trim() : '';
           if (!issueId) {
-            result = mcpToolResult({ error: 'issueId is required' }, true);
+            result = mcpToolResult({ error: '请提供 issueId' }, true);
           } else {
             const updated = updateProjectDevIssue(app.db, auth.token, issueId, {
               status:

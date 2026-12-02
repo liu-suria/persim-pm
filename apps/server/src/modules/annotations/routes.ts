@@ -139,7 +139,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     const content = String(body.content ?? '').trim();
 
     if (!projectId) {
-      return reply.code(400).send({ error: 'projectId is required' });
+      return reply.code(400).send({ error: '请提供 projectId' });
     }
     if (!content) {
       return reply.code(400).send({ error: '请填写批注内容' });

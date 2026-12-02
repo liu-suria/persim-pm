@@ -12,7 +12,8 @@ test('项目复制携带源项目自定义的风险标签与页面改动角色�
   const base = (await app.inject({ method: 'GET', url: '/api/projects/p/dictionaries' })).json().dictionaries;
   const riskFlags = [...base.riskFlags, { key: 'data_export', label: '数据导出', deepChecks: ['导出范围是否脱敏'], enabled: true }];
   const pageChangeRoles = [...base.pageChangeRoles, { key: 'retired', label: '下线页面', enabled: true }];
-  const saved = await app.inject({ method: 'PUT', url: '/api/projects/p/dictionaries', payload: { riskFlags, pageChangeRoles } });
+  // The settings page saves every dictionary at once, unchanged ones included.
+  const saved = await app.inject({ method: 'PUT', url: '/api/projects/p/dictionaries', payload: { ...base, riskFlags, pageChangeRoles } });
   assert.equal(saved.statusCode, 200, saved.body);
 
   app.db.prepare(
@@ -21,6 +22,10 @@ test('项目复制携带源项目自定义的风险标签与页面改动角色�
   app.db.prepare(
     "INSERT INTO pages(id,project_id,requirement_id,endpoint_id,code,title,canonical_key,change_role,created_at,updated_at) VALUES('pg','p','r','ep','P-1','导出页','ep::r','retired',?,?)"
   ).run(at, at);
+
+  // Disable a flag the requirement already carries: the copy keeps it, like the source does.
+  const disabled = riskFlags.map((f: { key: string }) => (f.key === 'financial' ? { ...f, enabled: false } : f));
+  assert.equal((await app.inject({ method: 'PUT', url: '/api/projects/p/dictionaries', payload: { riskFlags: disabled } })).statusCode, 200);
 
   const exported = await app.inject({ method: 'GET', url: '/api/projects/p/export/portable' });
   assert.equal(exported.statusCode, 200, exported.body);
@@ -33,6 +38,7 @@ test('项目复制携带源项目自定义的风险标签与页面改动角色�
 
   const dicts = (await app.inject({ method: 'GET', url: `/api/projects/${newId}/dictionaries` })).json().dictionaries;
   assert.ok(dicts.riskFlags.some((f: { key: string }) => f.key === 'data_export'));
+  assert.equal(dicts.riskFlags.find((f: { key: string }) => f.key === 'financial').enabled, false);
   assert.ok(dicts.pageChangeRoles.some((r: { key: string }) => r.key === 'retired'));
   assert.deepEqual(dicts.priorities, base.priorities);
 

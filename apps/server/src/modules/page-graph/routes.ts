@@ -75,7 +75,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
     const body = request.body ?? {};
     const sourcePageId = String(body.sourcePageId ?? '').trim();
     if (!sourcePageId) {
-      return reply.code(400).send({ error: 'sourcePageId is required' });
+      return reply.code(400).send({ error: '请提供 sourcePageId' });
     }
 
     const sourcePage = app.db

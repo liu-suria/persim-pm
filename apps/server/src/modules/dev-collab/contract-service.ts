@@ -75,7 +75,7 @@ export function parseOpenApiSpec(
 ): { ok: true; endpointCount: number; pathsSummary: PathSummaryItem[] } | { ok: false; error: string } {
   const trimmed = specText.trim();
   if (!trimmed) {
-    return { ok: false, error: 'specText is required' };
+    return { ok: false, error: '请提供 specText' };
   }
 
   if (format === 'json') {
@@ -425,9 +425,9 @@ export function savePublishedContractAck(
   db: DatabaseSync, existing: ContractRow, expectedVersion: unknown, specHash: unknown, summary: string, ts: string
 ) {
   if (typeof expectedVersion !== 'string' || !expectedVersion.trim()) {
-    return { ok: false as const, statusCode: 400, error: 'expectedVersion is required' };
+    return { ok: false as const, statusCode: 400, error: '请提供 expectedVersion' };
   }
-  if (typeof specHash !== 'string' || !specHash) return { ok: false as const, statusCode: 400, error: 'specHash is required' };
+  if (typeof specHash !== 'string' || !specHash) return { ok: false as const, statusCode: 400, error: '请提供 specHash' };
   if (existing.status !== 'published' || existing.version !== expectedVersion || sha256(existing.spec_text) !== specHash) {
     return { ok: false as const, statusCode: 409, error: '接口契约已变更或尚未发布，请刷新后再确认' };
   }

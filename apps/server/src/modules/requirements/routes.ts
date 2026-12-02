@@ -303,7 +303,7 @@ export async function registerRequirementRoutes(
         .prepare('DELETE FROM requirement_page_refs WHERE id = ? AND requirement_id = ?')
         .run(request.params.refId, request.params.reqId);
       if (result.changes === 0) {
-        return reply.code(404).send({ error: '引用的页面不存在' });
+        return reply.code(404).send({ error: '页面引用不存在或已移除' });
       }
       return { ok: true, id: request.params.refId } satisfies OkIdResponse;
     }

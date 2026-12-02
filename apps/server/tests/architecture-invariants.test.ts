@@ -306,7 +306,7 @@ test('architecture ratchet: a missing project is reported with PROJECT_NOT_FOUND
 test('architecture ratchet: HTTP error messages shown to people are Chinese', () => {
   // About 270 English messages ("Requirement not found", "Authentication required") reached the Chinese
   // workbench verbatim. Kept in English on purpose: the opaque 404 that must look like an unknown route,
-  // JSON-RPC protocol replies, the ops channel, and MCP tool-argument errors read by agents.
+  // JSON-RPC protocol replies and the ops channel. MCP tool handlers (read by agents) are not checked.
   const KEEP = new Set([
     'Not Found', 'Not found',
     'Invalid JSON-RPC 2.0 request', 'Tool name is required', 'Use POST for JSON-RPC Streamable HTTP requests',
@@ -317,9 +317,10 @@ test('architecture ratchet: HTTP error messages shown to people are Chinese', ()
     const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
     if (rel.startsWith('apps/server/src/modules/mcp/handlers/')) continue;
     const src = readFileSync(file, 'utf8');
-    const pattern = /(?:\b(?:error|message):\s*|new [A-Z]\w*Error\((?:\d+,\s*)?)(['`])([A-Z][a-z][^'`]*)\1/g;
+    // Sentences ("Page not found") and field checks ("projectId is required", "siteName must be a string").
+    const pattern = /(?:\b(?:error|message):\s*|new [A-Z]\w*Error\((?:\d+,\s*)?)(['`])((?:[A-Z][a-z]|[a-z]\w* (?:is|are) required|[a-z]\w* must be)[^'`]*)\1/g;
     for (const m of src.matchAll(pattern)) {
-      if (m[0].startsWith('new Error(')) continue;
+      if (/^new (?:Range|Type)?Error\(/.test(m[0])) continue; // programmer errors, never sent to people
       const text = m[2];
       if (KEEP.has(text) || /[一-鿿]/.test(text)) continue;
       if (/^(?:Unknown tool|Method not found|HTTP \$\{)/.test(text)) continue;

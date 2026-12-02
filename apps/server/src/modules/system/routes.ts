@@ -206,13 +206,13 @@ export async function registerSystemRoutes(
 
     if (body.workbenchUrl !== undefined) {
       if (typeof body.workbenchUrl !== 'string') {
-        return reply.code(400).send({ error: 'workbenchUrl must be a string' });
+        return reply.code(400).send({ error: 'workbenchUrl 必须是字符串' });
       }
       const trimmed = stripTrailingSlash(body.workbenchUrl.trim());
       if (trimmed && !/^https?:\/\/[^/\s]+/i.test(trimmed)) {
         return reply
           .code(400)
-          .send({ error: 'workbenchUrl must be a valid http:// or https:// URL' });
+          .send({ error: 'workbenchUrl 必须是有效的 http:// 或 https:// 地址' });
       }
       updates.push(['workbenchUrl', trimmed]);
       auditPayload.workbenchUrl = trimmed;
@@ -220,7 +220,7 @@ export async function registerSystemRoutes(
 
     if (body.previewUrlTemplate !== undefined) {
       if (typeof body.previewUrlTemplate !== 'string') {
-        return reply.code(400).send({ error: 'previewUrlTemplate must be a string' });
+        return reply.code(400).send({ error: 'previewUrlTemplate 必须是字符串' });
       }
       const trimmed = body.previewUrlTemplate.trim();
       if (!trimmed) {
@@ -232,7 +232,7 @@ export async function registerSystemRoutes(
 
     if (body.siteName !== undefined) {
       if (typeof body.siteName !== 'string') {
-        return reply.code(400).send({ error: 'siteName must be a string' });
+        return reply.code(400).send({ error: 'siteName 必须是字符串' });
       }
       const trimmed = body.siteName.trim();
       if (!trimmed) {
@@ -244,7 +244,7 @@ export async function registerSystemRoutes(
 
     if (body.proxyUrl !== undefined) {
       if (typeof body.proxyUrl !== 'string') {
-        return reply.code(400).send({ error: 'proxyUrl must be a string' });
+        return reply.code(400).send({ error: 'proxyUrl 必须是字符串' });
       }
       const trimmed = body.proxyUrl.trim();
       const existingProxy = readSystemProxyConfig(app.db).proxyUrl;
@@ -273,7 +273,7 @@ export async function registerSystemRoutes(
 
     if (body.proxyForGithub !== undefined) {
       if (typeof body.proxyForGithub !== 'boolean') {
-        return reply.code(400).send({ error: 'proxyForGithub must be a boolean' });
+        return reply.code(400).send({ error: 'proxyForGithub 必须是布尔值' });
       }
       updates.push(['proxyForGithub', body.proxyForGithub ? 'true' : 'false']);
       auditPayload.proxyForGithub = body.proxyForGithub;

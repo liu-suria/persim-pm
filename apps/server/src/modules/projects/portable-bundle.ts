@@ -16,7 +16,7 @@ import { loadProjectStatusConfigs } from '../project-config/status-config.js';
 import { projectDictionaryOverrides, writeProjectDictionaries } from '../project-config/dictionaries.js';
 import type { ProjectDictionaries, ProjectStatusConfigs, RequirementOutcome } from '@persim/shared';
 import { validatePageChangeItems } from '@persim/shared';
-import { sanitizeProjectRiskFlags } from '../ai-governance/risk-flags.js';
+import { sanitizeDefinedRiskFlags } from '../ai-governance/risk-flags.js';
 import { safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
@@ -371,7 +371,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               typeof r.jtbd_json === 'string' ? r.jtbd_json : null,
               r.pinned ? 1 : 0,
               // Same rule as editing: only flags the new project knows survive.
-              JSON.stringify(sanitizeProjectRiskFlags(app.db, newProjectId, safeJsonParse(typeof r.risk_flags_json === 'string' ? r.risk_flags_json : null, []))),
+              JSON.stringify(sanitizeDefinedRiskFlags(app.db, newProjectId, safeJsonParse(typeof r.risk_flags_json === 'string' ? r.risk_flags_json : null, []))),
               now,
               now
             );

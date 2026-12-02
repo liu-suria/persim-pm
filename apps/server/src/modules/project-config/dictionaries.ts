@@ -610,7 +610,7 @@ export function loadProjectDictionaries(db: DatabaseSync, projectId: string): Pr
   return JSON.parse(JSON.stringify(peekProjectDictionaries(db, projectId))) as ProjectDictionaries;
 }
 
-/** Dictionaries the project has saved itself (defaults excluded), as stored and normalized. */
+/** Dictionaries the project changed from the defaults, as stored and normalized. */
 export function projectDictionaryOverrides(db: DatabaseSync, projectId: string): Partial<ProjectDictionaries> {
   const out: Partial<ProjectDictionaries> = {};
   const rows = db
@@ -619,7 +619,11 @@ export function projectDictionaryOverrides(db: DatabaseSync, projectId: string):
   const current = peekProjectDictionaries(db, projectId);
   for (const r of rows) {
     const k = r.key as ProjectDictionaryKey;
-    if (DICTIONARY_KEYS.includes(k)) (out as Record<string, unknown>)[k] = JSON.parse(JSON.stringify(current[k]));
+    if (!DICTIONARY_KEYS.includes(k)) continue;
+    // The settings page saves every dictionary at once; only ones that differ from the defaults are the project's own.
+    const own = JSON.stringify(current[k]);
+    if (own === JSON.stringify(normalizeDictionaryList(k, DEFAULT_PROJECT_DICTIONARIES[k] as unknown[]))) continue;
+    (out as Record<string, unknown>)[k] = JSON.parse(own);
   }
   return out;
 }

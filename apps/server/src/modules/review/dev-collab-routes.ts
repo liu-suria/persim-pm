@@ -419,7 +419,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     }
     const reqQuery = String(request.body?.requirementId ?? '').trim();
     if (!reqQuery) {
-      return reply.code(400).send({ error: 'requirementId is required' });
+      return reply.code(400).send({ error: '请提供 requirementId' });
     }
 
     const active = activeReviewSnapshot(app.db, project.id);
