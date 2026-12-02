@@ -64,13 +64,17 @@ export function toggleReferenceExpanded(sel: ReferenceSelection, reqId: string):
   return { ...sel, expandedIds };
 }
 
-/** Switching the modified requirement drops the pages picked from the previous one. */
-export function dropRequirementPages(sel: ReferenceSelection, ctx: Pick<ReferenceContext, 'pages'>, reqId: string): ReferenceSelection {
+/**
+ * Switching the modified requirement from `from` to `to`: pages picked from `from` are dropped, and
+ * `to` stops being a reference (its picked pages now narrow the change instead).
+ */
+export function retargetReferences(sel: ReferenceSelection, ctx: Pick<ReferenceContext, 'pages'>, from: string, to: string): ReferenceSelection {
   return {
     ...sel,
+    requirementIds: sel.requirementIds.filter(id => id !== to),
     pageIds: sel.pageIds.filter(pid => {
       const page = ctx.pages.find(p => p.id === pid);
-      return Boolean(page) && page!.requirementId !== reqId;
+      return Boolean(page) && page!.requirementId !== from;
     }),
   };
 }

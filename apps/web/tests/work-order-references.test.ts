@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  dropRequirementPages, referenceSelection, toggleAllReferencePages, toggleReferenceExpanded,
+  referenceSelection, retargetReferences, toggleAllReferencePages, toggleReferenceExpanded,
   toggleReferencePage, toggleReferenceRequirement, type ReferenceContext,
 } from '../src/pages/work-orders/work-order-references.ts';
 
@@ -38,7 +38,10 @@ test('select all toggles every page of one requirement', () => {
   assert.equal(toggleAllReferencePages(sel, fresh, 'none'), sel, 'no pages, no change');
 });
 
-test('expanding toggles, and switching the modified requirement drops its pages and unknown ids', () => {
+test('expanding toggles; switching the modified requirement drops its pages and stops referencing the new one', () => {
   assert.deepEqual(toggleReferenceExpanded(toggleReferenceExpanded(referenceSelection(), 'A'), 'A').expandedIds, []);
-  assert.deepEqual(dropRequirementPages(referenceSelection(['t1', 'a1', 'gone']), { pages }, 'T').pageIds, ['a1']);
+  const before = { requirementIds: ['A'], pageIds: ['t1', 'a1', 'gone'], expandedIds: [] };
+  const after = retargetReferences(before, { pages }, 'T', 'A');
+  assert.deepEqual(after.pageIds, ['a1'], 'old target pages and unknown ids go; the new target page stays');
+  assert.deepEqual(after.requirementIds, [], 'the new target is no longer a reference');
 });

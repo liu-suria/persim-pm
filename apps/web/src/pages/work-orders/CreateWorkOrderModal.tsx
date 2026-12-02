@@ -31,7 +31,7 @@ import { deriveWorkOrderTitle } from './constants';
 import { useDraftAttachments } from './useDraftAttachments';
 import { WorkOrderReferencePicker } from './WorkOrderReferencePicker';
 import {
-  dropRequirementPages, referenceSelection, toggleAllReferencePages, toggleReferencePage,
+  referenceSelection, retargetReferences, toggleAllReferencePages, toggleReferencePage,
   type CollabScene, type ReferenceSelection,
 } from './work-order-references';
 import { copyText } from '../../lib/clipboard';
@@ -589,7 +589,7 @@ function WorkOrderDraft({
                         value={targetReqId}
                         onChange={(e) => {
                           setTargetReqId(e.target.value);
-                          setRefs(dropRequirementPages(refs, { pages }, targetReqId));
+                          setRefs(retargetReferences(refs, { pages }, targetReqId, e.target.value));
                         }}
                         className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 focus:border-brand focus:outline-none"
                       >

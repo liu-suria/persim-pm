@@ -245,7 +245,9 @@ export function RequirementFormModal({
       : defaultEndpointId
         ? [defaultEndpointId]
         : [];
+    // The form was just (re)opened: the idea box is being cleared in this same render, so never send what it held.
     void ai.run(autoTriggerAiMode, {
+      idea: '',
       requirementId: requirement?.id,
       docMode: requirement?.docMode === 'quick_spec' ? 'quick_spec' : 'prd',
       endpointIds: epIds,

@@ -76,3 +76,30 @@ test('需求 AI 助手逐项撤销：只还原仍是 AI 写入的字段，之后
   await expect(background).toHaveValue('');
   await expect(goal).toHaveValue('人工改过的目标');
 });
+
+test('切到另一条需求后一键补全，不会带上上一条需求里已放弃的补充想法', async ({ page, request }) => {
+  const project = await request.post('/api/projects', { data: { name: 'AI 想法隔离', slug: 'ai-idea-' + Date.now() } });
+  const pid = (await project.json()).id;
+  const create = async (title: string) => (await (await request.post('/api/projects/' + pid + '/requirements', { data: { title } })).json()).id as string;
+  const a = await create('需求甲 对账');
+  await create('需求乙 结算');
+
+  const bodies: Array<Record<string, unknown>> = [];
+  await page.route('**/requirements/polish-definition', route => {
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({ json: definition() });
+  });
+  await page.goto('/?project=' + pid + '&tab=requirements&req=' + a);
+  await page.getByRole('button', { name: '编辑需求定义' }).click();
+  const idea = page.getByPlaceholder(/把缺失的范围边界和验收标准补全/);
+  await idea.fill('只属于需求甲的想法');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '放弃修改' }).click();
+  await expect(idea).toHaveCount(0);
+
+  await page.getByText('需求乙 结算').first().click();
+  await page.getByRole('button', { name: /内置 AI 一键补全定义/ }).click();
+  await expect.poll(() => bodies.length).toBe(1);
+  expect(bodies[0].idea).toBeUndefined();
+  await expect(page.getByPlaceholder(/把缺失的范围边界和验收标准补全/)).toHaveValue('');
+});

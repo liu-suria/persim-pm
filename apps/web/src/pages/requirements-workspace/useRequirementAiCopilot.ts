@@ -8,6 +8,8 @@ import { mergeAiProposal, type RequirementAiMode, type RequirementFieldKey } fro
 type FieldSnapshot = Record<RequirementFieldKey, string>;
 
 export type AiRunOverrides = Partial<FieldSnapshot> & {
+  /** The idea to send instead of the typed one (an automatic run on a freshly opened form sends none). */
+  idea?: string;
   requirementId?: string;
   docMode?: 'prd' | 'quick_spec';
   endpointIds?: string[];
@@ -75,12 +77,13 @@ export function useRequirementAiCopilot(opts: {
       if (value !== undefined) cur[key] = value;
     }
     const reqId = overrides?.requirementId ?? requirementId;
+    const runIdea = (overrides?.idea ?? idea).trim();
     const definitionKeys: RequirementFieldKey[] = ['summary', 'background', 'goal', 'targetUsersText', 'metricsText', 'inScope', 'outOfScope', 'acceptanceText'];
     if (runMode === 'fill_empty' && definitionKeys.every(key => cur[key].trim())) {
       setError('当前 8 项结构化定义均已填写，如需整体优化请点击「全面梳理润色」或清空目标字段后再补全');
       return;
     }
-    if (runMode !== 'from_prd' && !idea.trim() && !reqId &&
+    if (runMode !== 'from_prd' && !runIdea && !reqId &&
       !(['title', 'summary', 'background', 'goal', 'inScope'] as RequirementFieldKey[]).some(key => cur[key].trim())) {
       setError('请先输入需求标题或几句想法，再点击内置 AI 完善');
       return;
@@ -96,7 +99,7 @@ export function useRequirementAiCopilot(opts: {
       const res = await api.polishRequirementDefinition(projectId, {
         mode: runMode,
         requirementId: reqId,
-        idea: idea.trim() || undefined,
+        idea: runIdea || undefined,
         title: cur.title.trim(),
         summary: cur.summary.trim(),
         docMode: overrides?.docMode ?? docMode,
