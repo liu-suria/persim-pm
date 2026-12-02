@@ -1,7 +1,7 @@
 import { brandBadgeStyle } from '../lib/brand';
 import { confirmMessage } from '../components/ui/feedback';
 import { CountBadge, PageContainer, PageHeader } from '../components/ui/PageLayout';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -14,7 +14,6 @@ import {
   Download,
   ExternalLink,
   FolderTree,
-  GitBranch,
   GitFork,
   Loader2,
   Monitor,
@@ -23,7 +22,6 @@ import {
   Search,
   Smartphone,
   Tablet,
-  Trash2,
   Unlink,
   X,
 } from 'lucide-react';
@@ -31,7 +29,6 @@ import type { EndpointItem, ProjectSummary, RequirementItem } from '@persim/shar
 import {
   api,
   type PageGraphNode,
-  type PageLinkType,
 } from '../lib/api';
 import { Button } from '../components/ui/Button';
 import { useConfigAccess, useProjectReadonly } from '../components/workbench-access';
@@ -41,6 +38,8 @@ import { ReadError } from '../components/ui/ReadError';
 import { usePageGraphView, type GraphSource } from './page-graph/usePageGraphView';
 import { ManualPageLinkEditor } from './page-graph/ManualPageLinkEditor';
 import { PageFlowDiagram } from './page-graph/PageFlowDiagram';
+import { ClonePageModal } from './page-graph/ClonePageModal';
+import { PageEdgeCard } from './page-graph/PageEdgeCard';
 import { filterGraphNodes, graphColumns, graphNeighbours, type HealthFilter } from './page-graph/graph-model';
 import { useStoredChoice } from '../lib/storage';
 import { errorText } from '@persim/shared';
@@ -56,19 +55,6 @@ type GraphLayout = 'directory' | 'diagram';
 
 const LAYOUT_STORAGE_KEY = 'suria.pageGraph.layout';
 
-
-const LINK_TYPE_META: Record<PageLinkType, { label: string; cls: string }> = {
-  same_end: { label: '页面跳转', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
-  // Legacy rows only: new cross-endpoint links are no longer accepted.
-  cross_end: { label: '跨端流转', cls: 'bg-brand-soft text-brand-ink border-brand-border' },
-  modal_sub: { label: '弹窗/子页', cls: 'bg-violet-50 text-violet-700 border-violet-200' },
-};
-
-const ORIGIN_LABEL: Record<string, string> = {
-  manual: '手动补线',
-  auto_scan: '自动扫描',
-  ai_declared: 'AI 标注',
-};
 
 function EndpointKindIcon({ kind }: { kind: string }) {
   if (kind === 'desktop') return <Monitor className="w-3.5 h-3.5" />;
@@ -103,10 +89,7 @@ export function PageGraphPage({
 
   // Clone / revision modal state
   const [cloneModalOpen, setCloneModalOpen] = useState(false);
-  const [cloneTargetReqId, setCloneTargetReqId] = useState('');
-  const [cloneTitle, setCloneTitle] = useState('');
-  const [cloneMenuPath, setCloneMenuPath] = useState('');
-  const [cloning, setCloning] = useState(false);
+  const cloneBusy = useRef(false);
 
   const pageActive = useRef(false);
   useEffect(() => {
@@ -207,36 +190,7 @@ export function PageGraphPage({
 
   const openCloneModal = () => {
     if (!selectedNode || readOnly) return;
-    const defaultReq =
-      requirements.find((r) => r.id !== selectedNode.requirementId)?.id ??
-      requirements[0]?.id ??
-      selectedNode.requirementId;
-    setCloneTargetReqId(defaultReq);
-    setCloneTitle(selectedNode.title);
-    setCloneMenuPath(selectedNode.menuPath || '');
     setCloneModalOpen(true);
-  };
-
-  const handleClonePage = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!selectedNode || !cloneTargetReqId || cloning || readOnly) return;
-    setCloning(true);
-    try {
-      const cloned = await api.clonePage(cloneTargetReqId, {
-        sourcePageId: selectedNode.id,
-        title: cloneTitle.trim() || undefined,
-        menuPath: cloneMenuPath.trim(),
-        endpointId: selectedNode.endpointId ?? undefined,
-      });
-      if (!pageActive.current) return;
-      setCloneModalOpen(false);
-      onNotify(`已创建改版页 ${cloned.code}（基于「${selectedNode.title}」）`, 'success');
-      onNavigateRequirement(cloneTargetReqId, cloned.id);
-    } catch (err) {
-      if (pageActive.current) onNotify(errorText(err, '创建改版页失败'), 'error');
-    } finally {
-      setCloning(false);
-    }
   };
 
   return (
@@ -304,7 +258,7 @@ export function PageGraphPage({
                 value={source}
                 onChange={(next) => {
                   void select({ source: next });
-                  if (!cloning) setCloneModalOpen(false);
+                  if (!cloneBusy.current) setCloneModalOpen(false);
                 }}
                 options={[
                   { id: 'live', label: '草稿', title: '正在编辑的最新内容' },
@@ -756,59 +710,11 @@ export function PageGraphPage({
                     </div>
                   ) : (
                     <div className="space-y-1.5">
-                      {selectedUpstreamEdges.map((edge) => {
-                        const src = nodeById.get(edge.sourcePageId);
-                        const meta = LINK_TYPE_META[edge.linkType] ?? LINK_TYPE_META.same_end;
-                        return (
-                          <div
-                            key={edge.id}
-                            className="rounded-xl border border-emerald-200/80 bg-emerald-50/30 p-2.5 flex items-start justify-between gap-2"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => src && setSelectedNodeId(src.id)}
-                              className="text-left min-w-0 flex-1 space-y-1"
-                            >
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-mono text-[10px] font-semibold text-emerald-800">
-                                  {src?.code || edge.sourcePageId}
-                                </span>
-                                <span className="text-xs font-semibold text-stone-900 truncate">
-                                  {src?.title || '未知页面'}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
-                                <span className={`px-1.5 py-0.2 rounded border font-medium ${meta.cls}`}>
-                                  {meta.label}
-                                </span>
-                                {edge.triggerLabel && (
-                                  <span className="text-stone-600">触发：{edge.triggerLabel}</span>
-                                )}
-                                <span className="text-stone-400">
-                                  · {ORIGIN_LABEL[edge.origin] ?? edge.origin}
-                                </span>
-                              </div>
-                              {edge.paramsNote && (
-                                <div className="text-[10px] text-stone-500">
-                                  参数：{edge.paramsNote}
-                                </div>
-                              )}
-                            </button>
-                            {edge.origin === 'manual' && !readOnly && (
-                              <Button
-                                variant="danger"
-                                icon={Trash2}
-                                loading={deletingLinkId === edge.id}
-                                iconOnly
-                                className="shrink-0"
-                                disabled={deletingLinkId === edge.id}
-                                onClick={() => void handleDeleteLink(edge.id)}
-                                title="删除手动连线"
-                              />
-                            )}
-                          </div>
-                        );
-                      })}
+                      {selectedUpstreamEdges.map((edge) => (
+                        <PageEdgeCard key={edge.id} edge={edge} direction="upstream" other={nodeById.get(edge.sourcePageId)}
+                          readOnly={readOnly} deleting={deletingLinkId === edge.id}
+                          onOpen={setSelectedNodeId} onDelete={() => void handleDeleteLink(edge.id)} />
+                      ))}
                     </div>
                   )}
                 </div>
@@ -839,69 +745,11 @@ export function PageGraphPage({
                     </div>
                   ) : (
                     <div className="space-y-1.5">
-                      {selectedDownstreamEdges.map((edge) => {
-                        const tgt = edge.targetPageId ? nodeById.get(edge.targetPageId) : undefined;
-                        const meta = LINK_TYPE_META[edge.linkType] ?? LINK_TYPE_META.same_end;
-                        return (
-                          <div
-                            key={edge.id}
-                            className={`rounded-xl border p-2.5 flex items-start justify-between gap-2 ${
-                              edge.broken
-                                ? 'border-rose-200 bg-rose-50/40'
-                                : 'border-amber-200/80 bg-amber-50/30'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              disabled={!tgt}
-                              onClick={() => tgt && setSelectedNodeId(tgt.id)}
-                              className="text-left min-w-0 flex-1 space-y-1 disabled:cursor-default"
-                            >
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-mono text-[10px] font-semibold text-amber-800">
-                                  {tgt?.code || edge.targetCode || '未知目标'}
-                                </span>
-                                <span className="text-xs font-semibold text-stone-900 truncate">
-                                  {tgt?.title || (edge.broken ? '目标页面不存在（断链）' : '已过滤页面')}
-                                </span>
-                                {edge.broken && (
-                                  <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-rose-100 text-rose-700">
-                                    断链
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
-                                <span className={`px-1.5 py-0.2 rounded border font-medium ${meta.cls}`}>
-                                  {meta.label}
-                                </span>
-                                {edge.triggerLabel && (
-                                  <span className="text-stone-600">触发：{edge.triggerLabel}</span>
-                                )}
-                                <span className="text-stone-400">
-                                  · {ORIGIN_LABEL[edge.origin] ?? edge.origin}
-                                </span>
-                              </div>
-                              {edge.paramsNote && (
-                                <div className="text-[10px] text-stone-500">
-                                  参数：{edge.paramsNote}
-                                </div>
-                              )}
-                            </button>
-                            {edge.origin === 'manual' && !readOnly && (
-                              <Button
-                                variant="danger"
-                                icon={Trash2}
-                                loading={deletingLinkId === edge.id}
-                                iconOnly
-                                className="shrink-0"
-                                disabled={deletingLinkId === edge.id}
-                                onClick={() => void handleDeleteLink(edge.id)}
-                                title="删除手动连线"
-                              />
-                            )}
-                          </div>
-                        );
-                      })}
+                      {selectedDownstreamEdges.map((edge) => (
+                        <PageEdgeCard key={edge.id} edge={edge} direction="downstream" other={edge.targetPageId ? nodeById.get(edge.targetPageId) : undefined}
+                          readOnly={readOnly} deleting={deletingLinkId === edge.id}
+                          onOpen={setSelectedNodeId} onDelete={() => void handleDeleteLink(edge.id)} />
+                      ))}
                     </div>
                   )}
                 </div>
@@ -911,109 +759,16 @@ export function PageGraphPage({
         )}
       </div>
 
-      {/* Clone / Start Revision Modal */}
       {cloneModalOpen && !readOnly && selectedNode && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-stone-900/45"
-            onClick={() => !cloning && setCloneModalOpen(false)}
-          />
-          <form
-            onSubmit={handleClonePage}
-            className="relative w-full max-w-md rounded-2xl border border-line bg-white shadow-2xl overflow-hidden"
-          >
-            <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <GitBranch className="w-4 h-4 text-brand" />
-                <h3 className="text-sm font-bold text-stone-900">基于此页发起改版</h3>
-              </div>
-              <Button
-                variant="ghost"
-                size="xs"
-                icon={X}
-                iconOnly
-                aria-label="关闭"
-                disabled={cloning}
-                onClick={() => setCloneModalOpen(false)}
-              />
-            </div>
-
-            <div className="p-5 space-y-4">
-              <div className="rounded-xl bg-canvas border border-line px-3 py-2.5 text-xs space-y-1">
-                <div className="text-[11px] text-stone-500">源页面（会复制它的原型并记下来源，原页面不受影响）</div>
-                <div className="font-semibold text-stone-900">
-                  <span className="font-mono text-brand mr-1.5">{selectedNode.code}</span>
-                  {selectedNode.title}
-                </div>
-                <div className="text-[11px] text-stone-500">
-                  上下游跳转：{selectedUpstreamEdges.length} 个上游入口 · {selectedDownstreamEdges.length} 个下游去向
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-stone-700">
-                  目标需求 *
-                </label>
-                <select
-                  required
-                  value={cloneTargetReqId}
-                  onChange={(e) => setCloneTargetReqId(e.target.value)}
-                  className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs text-stone-800 focus:border-brand focus:outline-none"
-                >
-                  {requirements.length === 0 ? (
-                    <option value="">暂无可用需求</option>
-                  ) : (
-                    requirements.map((req) => (
-                      <option key={req.id} value={req.id}>
-                        {req.code} · {req.title}
-                        {req.id === selectedNode.requirementId ? '（源页面所属需求）' : ''}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-stone-700">
-                  改版页面名称
-                </label>
-                <input
-                  type="text"
-                  value={cloneTitle}
-                  onChange={(e) => setCloneTitle(e.target.value)}
-                  className="w-full rounded-xl border border-line px-3 py-2 text-xs text-stone-900 focus:border-brand focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-stone-700">
-                  菜单路径
-                </label>
-                <input
-                  type="text"
-                  value={cloneMenuPath}
-                  onChange={(e) => setCloneMenuPath(e.target.value)}
-                  placeholder="例如：服务商品/品牌管理"
-                  className="w-full rounded-xl border border-line px-3 py-2 text-xs text-stone-900 focus:border-brand focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="px-5 py-3.5 border-t border-line/80 bg-canvas/70 flex justify-end gap-2">
-              <Button disabled={cloning} onClick={() => setCloneModalOpen(false)}>
-                取消
-              </Button>
-              <Button
-                variant="primary"
-                loading={cloning}
-                type="submit"
-                disabled={cloning || !cloneTargetReqId}
-              >
-                <span>创建并前往编辑</span>
-              </Button>
-            </div>
-          </form>
-        </div>
+        <ClonePageModal node={selectedNode} requirements={requirements}
+          upstreamCount={selectedUpstreamEdges.length} downstreamCount={selectedDownstreamEdges.length}
+          busyRef={cloneBusy} onClose={() => setCloneModalOpen(false)}
+          onError={message => onNotify(message, 'error')}
+          onCreated={(requirementId, cloned) => {
+            setCloneModalOpen(false);
+            onNotify(`已创建改版页 ${cloned.code}（基于「${selectedNode.title}」）`, 'success');
+            onNavigateRequirement(requirementId, cloned.id);
+          }} />
       )}
     </PageContainer>
   );

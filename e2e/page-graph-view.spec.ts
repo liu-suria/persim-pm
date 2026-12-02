@@ -384,3 +384,46 @@ for (const source of ['live', 'published'] as const) {
     }
   });
 }
+
+test('节点详情列出上下游跳转（断链标红、手动连线可删除），并基于此页发起改版到另一需求', async ({ page }) => {
+  const view = graph('源页面', 'live');
+  view.versionRequirements.push({ id: 'r2', code: 'R2', title: '新版菜单' });
+  view.nodes.push({ ...view.nodes[0], id: 'pg0', code: 'P0', title: '首页', isOrphan: false, isDeadEnd: false });
+  view.edges.push(
+    { id: 'in', sourcePageId: 'pg0', targetPageId: 'pg', targetCanonicalKey: 'screen', targetCode: 'P1',
+      triggerLabel: '进入设置', linkType: 'same_end', origin: 'auto_scan', paramsNote: 'tab=1', broken: false },
+    { id: 'out', sourcePageId: 'pg', targetPageId: null, targetCanonicalKey: '', targetCode: 'P9',
+      triggerLabel: '查看详情', linkType: 'modal_sub', origin: 'manual', paramsNote: '', broken: true },
+  );
+  view.health.totalEdges = 2;
+  await page.route(graphPath, route => route.fulfill({ json: view }));
+  await page.route('**/api/projects/*/requirements', route => route.fulfill({ json: { requirements: [
+    { id: 'r1', code: 'R1', title: '核对菜单' }, { id: 'r2', code: 'R2', title: '新版菜单' },
+  ] } }));
+  let cloneBody: Record<string, unknown> | null = null;
+  let cloneUrl = '';
+  await page.route('**/pages/clone', route => {
+    cloneUrl = route.request().url();
+    cloneBody = route.request().postDataJSON();
+    return route.fulfill({ json: { page: { id: 'pg-new', code: 'P1-V2', title: '源页面 改版' } } });
+  });
+  await page.goto(graphPage);
+  await page.getByRole('button', { name: /P1 源页面/ }).click();
+
+  await expect(page.getByText('上游入口 (1)')).toBeVisible();
+  await expect(page.getByText('触发：进入设置', { exact: true })).toBeVisible();
+  await expect(page.getByText('参数：tab=1', { exact: true })).toBeVisible();
+  await expect(page.getByText('目标页面不存在（断链）')).toBeVisible();
+  await expect(page.getByTitle('删除手动连线')).toHaveCount(1);
+
+  await page.getByRole('button', { name: '基于此页发起改版' }).click();
+  const dialog = page.locator('form').filter({ hasText: '基于此页发起改版' });
+  await expect(dialog).toContainText('1 个上游入口 · 1 个下游去向');
+  await expect(dialog.locator('select')).toHaveValue('r2');
+  await dialog.getByRole('textbox').first().fill('源页面 改版');
+  await dialog.getByRole('button', { name: '创建并前往编辑' }).click();
+  await expect.poll(() => cloneBody).not.toBeNull();
+  expect(cloneUrl).toContain('/requirements/r2/pages/clone');
+  expect(cloneBody).toMatchObject({ sourcePageId: 'pg', title: '源页面 改版', menuPath: '设置' });
+  await expect(dialog).toHaveCount(0);
+});

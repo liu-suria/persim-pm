@@ -4,7 +4,7 @@
 
 | 待治理范围 | 下一次触发条件与闭环验收 |
 | --- | --- |
-| `apps/web/src/pages/PageGraphPage.tsx` | 版本、筛选、导出、手动连线输入，以及列布局、健康过滤与上下游计算（`graph-model.ts`）已有独立所有者。页面仍负责选中节点与侧栏渲染。后续改动布局时，先测大项目过滤、窄屏定位、选择与滚动的联动。 |
+| `apps/web/src/pages/PageGraphPage.tsx` | 已降到 900 行以下并移出豁免名单：图谱模型、视图状态、手动连线、连线卡片、改版弹窗各有独立模块与测试。 |
 | `SkillsLibraryPage.tsx`、`DevCollabPage.tsx` | 两页已移出超大文件名单：提示词模板库与联调问题各自有独立模型与视图并有浏览器用例。规则审核与覆盖已验证切换、重开、角色边界及未保存正文的放弃和重试。提示词实际批量入口为清理停用的自定义模板，已覆盖丢失回执与重读。研发令牌交接位于项目设置，已验证撤销和项目切换。DevCollabPage 的联调问题已拆为独立模型与面板并有浏览器用例；契约与技术栈视图仍在页面内，改动时按同样方式先补用例再拆。 |
 | `CreateWorkOrderModal.tsx`、`RequirementFormModal.tsx` | 均已降到 900 行以下并移出豁免名单：参考选择、AI 助手、基础属性、附件区各有独立模块与测试。后续新增字段放入对应模块，不回填到弹窗本体。 |
 | Flow Canvas 2.0（`FlowCanvas2D.tsx`、`FlowStoryboardCanvas.tsx`、`flow-dag-layout.ts`、`flows/service.ts`） | 合入时仍在开发中，四个文件超过 900 行，暂列豁免名单。功能稳定后先补画布布局与节点交互的浏览器用例，再按布局计算、节点渲染、服务端 DAG 组装拆分并移出名单。 |

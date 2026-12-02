@@ -33,8 +33,7 @@ const LEGACY_OVER_900_LOC = new Set([
   'apps/web/src/review-site/prototype-stage/flow-dag-layout.ts',
   'apps/server/src/db/migrations.ts',
   'apps/server/src/db/schema.ts',
-  'apps/web/src/lib/api-types.ts',
-  'apps/web/src/pages/PageGraphPage.tsx'
+  'apps/web/src/lib/api-types.ts'
 ]);
 
 test('architecture invariants: Agent docs, domain registry & shared primitives exist', () => {
