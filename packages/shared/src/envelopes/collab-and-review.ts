@@ -329,6 +329,14 @@ export interface UnconfirmedReleaseItem {
   title: string;
   type: 'requirement' | 'page';
   reason: 'never_confirmed' | 'draft_changed' | 'draft_unverifiable' | 'milestone_missing' | 'package_unavailable';
+  detail?: string;
+}
+
+/** POST /api/projects/:id/review-snapshots/refreeze-changed */
+export interface RefreezeChangedSnapshotsResponse {
+  ok: true;
+  refrozenCount: number;
+  remainingUnconfirmed: UnconfirmedReleaseItem[];
 }
 
 export type ReviewSnapshotRecord = {
@@ -494,6 +502,12 @@ export interface ContractsListResponse {
 /** POST /api/projects/:id/contracts (201), PATCH /api/contracts/:id, POST …/ack */
 export interface ContractResponse {
   contract: ContractRecord;
+}
+
+/** POST /api/projects/:id/api-contracts/import-legacy-docs */
+export interface ImportLegacyApiDocsResponse {
+  ok: true;
+  importedCount: number;
 }
 
 export interface DevIssueRecord {

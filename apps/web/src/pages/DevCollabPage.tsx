@@ -17,6 +17,7 @@ import {
   ChevronRight,
   Code2,
   Copy,
+  Download,
   ExternalLink,
   FileCode2,
   GitBranch,
@@ -136,6 +137,7 @@ export function DevCollabPage({
   const [editingContract, setEditingContract] = useState<ApiContractItem | null>(null);
   const [busyContractId, setBusyContractId] = useState<string | null>(null);
   const [expandedContractId, setExpandedContractId] = useState<string | null>(null);
+  const [importingLegacyDocs, setImportingLegacyDocs] = useState(false);
 
   // External API Docs (Swagger / Knife4j / Apifox / YApi URLs stored in project_specs kind='api_doc')
   const [apiDocs, setApiDocs] = useState<ProjectSpecItem[]>([]);
@@ -292,6 +294,51 @@ export function DevCollabPage({
     if (activeTab === 'contracts' && target?.kind === 'contract' && !loadingContracts)
       document.getElementById('contract-' + target.id)?.scrollIntoView({ block: 'center' });
   }, [activeTab, target, loadingContracts]);
+  const hasUnimportedLegacyDocs = useMemo(() => {
+    if (apiDocs.length === 0) return false;
+    if (contracts.length === 0) return true;
+    const existingTitles = new Set(
+      contracts.map(c => (c.title || c.name || '').trim().toLowerCase()).filter(Boolean)
+    );
+    const existingDocKeys = new Set<string>();
+    for (const c of contracts) {
+      const spec = c.specText || c.specContent || '';
+      if (!spec.trim().startsWith('{')) continue;
+      try {
+        const parsed = JSON.parse(spec) as Record<string, unknown>;
+        if (typeof parsed['x-legacy-doc-key'] === 'string' && parsed['x-legacy-doc-key'].trim()) {
+          existingDocKeys.add(parsed['x-legacy-doc-key'].trim().toLowerCase());
+        }
+      } catch {
+        // ignore non-JSON specs
+      }
+    }
+    return apiDocs.some(doc => {
+      const title = String(doc.value?.type ?? doc.label ?? doc.key ?? '').trim().toLowerCase();
+      const docKey = String(doc.key ?? '').trim().toLowerCase();
+      if (!title && !docKey) return false;
+      return !existingDocKeys.has(docKey) && !existingTitles.has(title);
+    });
+  }, [apiDocs, contracts]);
+
+  const handleImportLegacyDocs = async () => {
+    if (importingLegacyDocs) return;
+    setImportingLegacyDocs(true);
+    try {
+      const res = await api.importLegacyApiDocs(project.id);
+      if (res.importedCount > 0) {
+        onNotify?.(`已从旧版接口文档导入 ${res.importedCount} 份契约`, 'success');
+        await loadContracts();
+      } else {
+        onNotify?.('所有旧版接口文档均已导入，无需重复操作', 'info');
+      }
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : '导入旧版接口文档失败', 'error');
+    } finally {
+      setImportingLegacyDocs(false);
+    }
+  };
+
   const handleDeleteApiDoc = async (doc: ProjectSpecItem) => {
     const typeLabel = String(doc.value?.type ?? doc.label ?? '接口文档');
     if (!(await confirmMessage(`确定删除外部接口文档链接「${typeLabel}」吗？`))) return;
@@ -684,6 +731,17 @@ export function DevCollabPage({
               统一沉淀 OpenAPI 3.x JSON/YAML 托管契约，支持版本管理、在线预览路径清单及研发 Agent 自动拉取。
             </div>
             <div className="flex items-center gap-2">
+              {collaborate && (contracts.length === 0 || hasUnimportedLegacyDocs) && apiDocs.length > 0 && (
+                <Button
+                  variant="secondary"
+                  icon={Download}
+                  loading={importingLegacyDocs}
+                  disabled={importingLegacyDocs}
+                  onClick={() => void handleImportLegacyDocs()}
+                >
+                  <span>从旧版接口文档导入</span>
+                </Button>
+              )}
               <Button icon={RefreshCw} onClick={() => void loadContracts()}>
                 <span>刷新</span>
               </Button>
@@ -715,9 +773,24 @@ export function DevCollabPage({
               <p className="text-xs text-stone-500 max-w-md mx-auto">
                 粘贴 OpenAPI JSON 或 YAML 规范即可自动解析接口路径列表并同步给前端与测试团队。
               </p>
-              {collaborate && <Button icon={Plus} onClick={() => setPublishModalOpen(true)}>
-                <span>发布首个契约</span>
-              </Button>}
+              {collaborate && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {apiDocs.length > 0 && (
+                    <Button
+                      variant="secondary"
+                      icon={Download}
+                      loading={importingLegacyDocs}
+                      disabled={importingLegacyDocs}
+                      onClick={() => void handleImportLegacyDocs()}
+                    >
+                      <span>从旧版接口文档导入</span>
+                    </Button>
+                  )}
+                  <Button icon={Plus} onClick={() => setPublishModalOpen(true)}>
+                    <span>发布首个契约</span>
+                  </Button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

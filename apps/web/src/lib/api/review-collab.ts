@@ -1,4 +1,4 @@
-import type { UnconfirmedReleaseItem } from '@persim/shared';
+import type { ImportLegacyApiDocsResponse, RefreezeChangedSnapshotsResponse, UnconfirmedReleaseItem } from '@persim/shared';
 import {
   normalizeAnnotation,
   normalizeContract,
@@ -260,6 +260,13 @@ export const reviewCollabApi = {
     );
   },
 
+  async refreezeChangedSnapshots(projectId: string): Promise<RefreezeChangedSnapshotsResponse> {
+    return requestJson<RefreezeChangedSnapshotsResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/review-snapshots/refreeze-changed`,
+      { method: 'POST' }
+    );
+  },
+
   async createReviewSnapshot(
     projectId: string,
     input: {
@@ -401,6 +408,13 @@ export const reviewCollabApi = {
       `/api/projects/${encodeURIComponent(projectId)}/contracts`
     );
     return data.contracts.map(normalizeContract);
+  },
+
+  async importLegacyApiDocs(projectId: string): Promise<ImportLegacyApiDocsResponse> {
+    return requestJson<ImportLegacyApiDocsResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/api-contracts/import-legacy-docs`,
+      { method: 'POST' }
+    );
   },
 
   async createContract(projectId: string, input: CreateContractInput): Promise<ApiContractItem> {

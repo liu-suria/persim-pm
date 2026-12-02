@@ -359,9 +359,58 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       )
       .all(row.id) as unknown as EndpointRow[];
 
+    const activeEndpoints = endpoints.filter(ep => ep.status !== 'archived');
+    const endpointsConfigured = activeEndpoints.filter(ep =>
+      Boolean(
+        String(ep.tech_stack ?? '').trim() ||
+        String(ep.description ?? '').trim() ||
+        String(ep.supported_features ?? '').trim() ||
+        String(ep.navigation_notes ?? '').trim()
+      )
+    ).length;
+
+    const reqTotalRow = app.db
+      .prepare('SELECT COUNT(*) AS cnt FROM requirements WHERE project_id = ? AND deleted_at IS NULL')
+      .get(row.id) as { cnt: number };
+    const reqVersionedRow = app.db
+      .prepare(
+        `SELECT COUNT(DISTINCT r.id) AS cnt
+         FROM requirements r
+         INNER JOIN project_version_requirements pvr ON pvr.requirement_id = r.id
+         WHERE r.project_id = ? AND r.deleted_at IS NULL`
+      )
+      .get(row.id) as { cnt: number };
+    const rulesRow = app.db
+      .prepare("SELECT COUNT(*) AS cnt FROM knowledge_rules WHERE project_id = ? AND scope = 'project' AND enabled = 1")
+      .get(row.id) as { cnt: number };
+    const goldenRow = app.db
+      .prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM endpoint_golden_pages g
+         INNER JOIN pages p ON p.id = g.page_id AND p.deleted_at IS NULL
+         WHERE g.project_id = ?`
+      )
+      .get(row.id) as { cnt: number };
+    const activeSnapshot = app.db
+      .prepare("SELECT 1 FROM review_snapshots WHERE project_id = ? AND status = 'active' LIMIT 1")
+      .get(row.id);
+    const contractsRow = app.db
+      .prepare('SELECT COUNT(*) AS cnt FROM api_contracts WHERE project_id = ?')
+      .get(row.id) as { cnt: number };
+
     return {
       ...mapRow(row),
-      endpoints: endpoints.map(mapEndpointRow)
+      endpoints: endpoints.map(mapEndpointRow),
+      completeness: {
+        endpointsConfigured,
+        endpointsTotal: activeEndpoints.length,
+        requirementsVersioned: Number(reqVersionedRow?.cnt ?? 0),
+        requirementsTotal: Number(reqTotalRow?.cnt ?? 0),
+        projectRulesCount: Number(rulesRow?.cnt ?? 0),
+        goldenPagesCount: Number(goldenRow?.cnt ?? 0),
+        hasPublishedSnapshot: Boolean(activeSnapshot),
+        apiContractsCount: Number(contractsRow?.cnt ?? 0),
+      },
     };
   });
 

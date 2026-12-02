@@ -7,6 +7,7 @@ import type {
   EndpointUpdateResponse,
   OkResponse,
   ProjectDeleteResponse,
+  ProjectDetailResponse,
   ProjectResponse,
   ProjectRestoreResponse,
   ProjectsListResponse,
@@ -17,6 +18,10 @@ export const projectCatalogApi = {
   async listProjects(): Promise<ProjectSummary[]> {
     const data = await requestJson<ProjectsListResponse>('/api/projects');
     return data.projects;
+  },
+
+  async getProject(projectId: string): Promise<ProjectDetailResponse> {
+    return requestJson<ProjectDetailResponse>(`/api/projects/${encodeURIComponent(projectId)}`);
   },
 
   async createProject(input: {

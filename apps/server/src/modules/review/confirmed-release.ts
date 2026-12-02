@@ -37,6 +37,7 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
       const version = page ? null : item.confirmedVersion;
       const ms = lookup.get(projectId, type, item.id, version, version) as unknown as ReleaseMilestone | undefined;
       let reason: UnconfirmedReleaseItem['reason'] | undefined;
+      let detail: string | undefined;
       if (!ms) {
         reason = item.confirmedVersion ? 'milestone_missing' : 'never_confirmed';
       } else {
@@ -56,11 +57,14 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
                 .map(f => [String(f.path), String(f.hash)]);
               if (JSON.stringify(fingerprint?.own ?? []) !== JSON.stringify(confirmedOwn) || ('entryFile' in item && item.entryFile !== ms.entry_file)) {
                 reason = 'draft_changed';
+                if (!current) detail = '磁盘页面资源与已定稿快照不一致';
               }
             } catch (error) {
               if (!(error instanceof Error) || 'errcode' in error) throw error;
               // The working tree can be incomplete during an edit. Its archived package is independent.
               reason = 'draft_unverifiable';
+              const msg = error.message.trim();
+              if (msg) detail = msg.length > 160 ? `${msg.slice(0, 157)}...` : msg;
             }
           }
         }
@@ -68,7 +72,16 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
         item.confirmedVersion = ms.version;
         item.confirmedAt = ms.confirmed_at;
       }
-      if (reason) unconfirmed.push({id:item.id, code:item.code, title:item.title, type:page ? 'page' : 'requirement', reason});
+      if (reason) {
+        unconfirmed.push({
+          id: item.id,
+          code: item.code,
+          title: item.title,
+          type: page ? 'page' : 'requirement',
+          reason,
+          ...(detail ? { detail } : {}),
+        });
+      }
     }
   }
   manifest.requirements = manifest.requirements.filter(item => milestones.has(item.id));

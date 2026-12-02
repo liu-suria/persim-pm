@@ -1,6 +1,6 @@
 import { ObjectAudit } from '../system/ObjectAudit';
 import { confirmMessage } from '../../components/ui/feedback';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -106,6 +106,7 @@ export function SnapshotsTab({
   // Releases freeze confirmed content only; this is what the next release would leave out.
   const [unconfirmed, setUnconfirmed] = useState<UnconfirmedReleaseItem[] | null>(null);
   const [showUnconfirmed, setShowUnconfirmed] = useState(false);
+  const [refreezing, setRefreezing] = useState(false);
 
   // Action busy states
   const [activatingId, setActivatingId] = useState<string | null>(null);
@@ -224,6 +225,30 @@ export function SnapshotsTab({
       setActivatingId(null);
     }
   };
+
+  const handleRefreezeChanged = async () => {
+    if (refreezing) return;
+    setRefreezing(true);
+    try {
+      const result = await api.refreezeChangedSnapshots(projectId);
+      setUnconfirmed(result.remainingUnconfirmed);
+      if (result.refrozenCount > 0) {
+        onNotify(`已同步并重新定稿冻结 ${result.refrozenCount} 项变更内容`, 'success');
+        void onChanged().catch(() => {});
+      } else {
+        onNotify('没有需要同步重冻的变更项', 'info');
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '同步重冻变更项失败', 'error');
+    } finally {
+      setRefreezing(false);
+    }
+  };
+
+  const draftChangedCount = useMemo(
+    () => (unconfirmed ?? []).filter(item => item.reason === 'draft_changed').length,
+    [unconfirmed]
+  );
 
   const handleDeleteSnapshot = async (snap: ReviewSnapshotItem) => {
     if (snap.status === 'active') return;
@@ -402,13 +427,28 @@ export function SnapshotsTab({
                   <span>
                     有 <b>{unconfirmed.length}</b> 项还没定稿或定稿后又改过，不会进入本次发布。客户只看到已定稿的内容。
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowUnconfirmed(v => !v)}
-                    className="font-semibold underline underline-offset-2 hover:text-amber-950"
-                  >
-                    {showUnconfirmed ? '收起清单' : '查看清单'}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {draftChangedCount > 0 && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        icon={RefreshCw}
+                        loading={refreezing}
+                        disabled={refreezing || creating}
+                        onClick={() => void handleRefreezeChanged()}
+                      >
+                        <span>一键同步重冻变更项（{draftChangedCount}）</span>
+                      </Button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowUnconfirmed(v => !v)}
+                      className="font-semibold underline underline-offset-2 hover:text-amber-950"
+                    >
+                      {showUnconfirmed ? '收起清单' : '查看清单'}
+                    </button>
+                  </div>
                 </div>
                 {showUnconfirmed && (
                   <ul className="max-h-48 overflow-y-auto space-y-1 pt-1">
@@ -423,6 +463,9 @@ export function SnapshotsTab({
                             : item.reason === 'draft_changed' || item.reason === 'draft_unverifiable'
                               ? '定稿后又有修改'
                               : '定稿版本无法还原，需重新定稿'}
+                          {item.detail ? (
+                            <span className="ml-1 text-amber-600/90">（{item.detail}）</span>
+                          ) : null}
                         </span>
                       </li>
                     ))}
