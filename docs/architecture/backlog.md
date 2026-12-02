@@ -33,7 +33,7 @@
 
 ## 待负责人确认
 
-- Flow Canvas 2.0 的四个超大文件（`FlowCanvas2D.tsx`、`FlowStoryboardCanvas.tsx`、`flow-dag-layout.ts`、`flows/service.ts`）何时拆分。它们仍在 `feat/flow-canvas-2.0` 上活跃开发，现在拆分会与该分支的后续提交大面积冲突；需负责人确认画布功能已稳定、可以冻结一段时间后再拆。画布评审站行为的浏览器用例已补（`e2e/flow-canvas.spec.ts`），加入口框与判断菱形、手动连线（带条件）、拖动保存坐标与重置排布的编辑用例也已补齐，拆分的前置条件只剩负责人确认。
+- Flow Canvas 2.0 剩余两个超大组件（`FlowCanvas2D.tsx`、`FlowStoryboardCanvas.tsx`）的拆分；`flow-dag-layout.ts` 与 `flows/service.ts` 已拆分。它们仍在 `feat/flow-canvas-2.0` 上活跃开发，现在拆分会与该分支的后续提交大面积冲突；需负责人确认画布功能已稳定、可以冻结一段时间后再拆。画布评审站行为的浏览器用例已补（`e2e/flow-canvas.spec.ts`），加入口框与判断菱形、手动连线（带条件）、拖动保存坐标与重置排布的编辑用例也已补齐，拆分的前置条件只剩负责人确认。
 
 已确认（2026-12-02）：项目自有域名在首次发布快照之前仍是成员的协作空间（仅限已登录且有权限的成员；评审页显示“尚未发布正式版本”），不改为只读已发布快照；评审站成员密码保持最短 4 位；时间显示统一为四条规则（lib/format.ts）；服务端领域边界按 ADR-019 拆分；回收站中的项目拒绝读写（ADR-020）。
 

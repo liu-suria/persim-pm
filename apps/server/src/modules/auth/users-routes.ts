@@ -17,7 +17,7 @@ import { listUserProjectIds, setUserProjectIds, type ProjectScopeMode } from './
  * add the business guards: never lock out the last active admin, never disable yourself.
  */
 
-export const WORKBENCH_ROLES = ['admin', 'pm', 'designer', 'dev', 'reviewer'] as const;
+const WORKBENCH_ROLES = ['admin', 'pm', 'designer', 'dev', 'reviewer'] as const;
 type WorkbenchRole = (typeof WORKBENCH_ROLES)[number];
 
 interface UserRow {

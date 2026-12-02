@@ -279,7 +279,7 @@ function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
   return rows.some(r => r.name === column);
 }
 
-export function normalizeHostnameValue(raw: string | null | undefined): string | null {
+function normalizeHostnameValue(raw: string | null | undefined): string | null {
   const trimmed = String(raw ?? '').trim();
   if (!trimmed) return null;
   try {

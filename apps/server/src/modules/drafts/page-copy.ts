@@ -56,7 +56,7 @@ function copySlots(html: string): CopySlot[] {
   return slots;
 }
 
-export function extractCopyTexts(html: string) {
+function extractCopyTexts(html: string) {
   const texts = { headings: new Set<string>(), buttons: new Set<string>(), placeholders: new Set<string>(), longHelperSentences: new Set<string>() };
   const limits = { headings: 15, buttons: 20, placeholders: 15, longHelperSentences: 18 };
   for (const slot of copySlots(html)) {

@@ -31,7 +31,7 @@ export function memberStatusDenial(db: DatabaseSync, projectId: string, kind: 'r
 
 
 /** Collapses legacy aliases so "same status" comparisons survive renamed keys. */
-export function normalizeReviewStatusForSync(raw: string | null | undefined): string {
+function normalizeReviewStatusForSync(raw: string | null | undefined): string {
   const key = String(raw ?? '').trim().toLowerCase();
   if (!key) return 'ready';
   return REVIEW_STATUS_ALIASES[key] ?? key;

@@ -19,7 +19,7 @@ interface Section {
   bodyMarkdown: string;
 }
 
-export function parseDocumentIntoRequirements(content: string, fallbackTitle: string): Section[] {
+function parseDocumentIntoRequirements(content: string, fallbackTitle: string): Section[] {
   const lines = content
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')

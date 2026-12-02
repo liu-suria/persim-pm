@@ -25,7 +25,7 @@ export type ConversionInput = {
   actor?: string;
 };
 
-export function convertAnnotationSelection(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, body: ConversionInput, actor: string) {
+function convertAnnotationSelection(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, body: ConversionInput, actor: string) {
   return runTransaction(app.db, () => {
     const projectId = typeof body.projectId === 'string' ? body.projectId.trim() : '';
     const annotationIds = Array.isArray(body.annotationIds)

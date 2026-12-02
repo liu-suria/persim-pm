@@ -9,7 +9,7 @@ function pillar(key: string, title: string, detail: string, score: number) {
   return { key, title, detail, score, maxScore: 25, status: score === 25 ? 'ready' : score > 0 ? 'partial' : 'missing' };
 }
 
-export function computeProjectAutopilotReadiness(db: DatabaseSync, projectId: string) {
+function computeProjectAutopilotReadiness(db: DatabaseSync, projectId: string) {
   const endpoints = db.prepare(`SELECT count(*) AS total, count(CASE WHEN l.published_version > 0 THEN 1 END) AS published
     FROM endpoints e LEFT JOIN ui_libraries l ON l.endpoint_id=e.id WHERE e.project_id=? AND e.status='active'`).get(projectId)!;
   const active = Number(endpoints.total), published = Number(endpoints.published);

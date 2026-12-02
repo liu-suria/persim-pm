@@ -2,14 +2,16 @@ import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../../utils/primitiv
 import { runTransaction } from '../../../db/connection.js';
 import { createId, nowIso } from '../../../utils/ids.js';
 import {
+  listProjectFlows
+} from '../../flows/service.js';
+import {
   checkBoardEndpoint,
   boardSortOrder,
   validateBoardNodes,
   nextBoardRevision,
   type FlowNodeInput,
-  listProjectFlows,
   replaceFlowNodes
-} from '../../flows/service.js';
+} from '../../flows/board-writes.js';
 import { pageInScope } from '../../auth/content-scope.js';
 import { logAudit } from '../../../utils/crypto.js';
 import { recordWorkOrderOutput, type WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';

@@ -56,7 +56,7 @@ export function activeProjectRiskFlags(db: DatabaseSync, projectId: string, raw?
   return parseRiskFlagsJson(raw).filter(k => allowed.has(k));
 }
 
-export const MODEL_PERSONA_VOCAB: GovernanceVocabulary['modelPersonas'] = [
+const MODEL_PERSONA_VOCAB: GovernanceVocabulary['modelPersonas'] = [
   { key: 'auto', label: '自动推荐', bestFor: '按任务类型、高风险标签与页面数量自动选择' },
   { key: 'claude', label: 'Claude 审美与统筹主控档', bestFor: '高保真原型、主视觉、端到端拆解' },
   { key: 'gemini', label: 'Gemini 军师顾问档', bestFor: '头脑风暴、独立对照方案、界面微文案润色' },

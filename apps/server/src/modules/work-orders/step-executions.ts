@@ -261,7 +261,7 @@ export function currentStepActivity(db: DatabaseSync, wo: WorkOrderRow, access: 
   });
 }
 
-export function liveAttempts(db: DatabaseSync, id: string) {
+function liveAttempts(db: DatabaseSync, id: string) {
   return db
     .prepare("SELECT * FROM work_order_step_attempts WHERE work_order_id=? AND state IN ('active','delivered')")
     .all(id) as unknown as AttemptRow[];

@@ -360,22 +360,6 @@ export function updateProjectDevIssue(
   return { ok: true, issue: mapDevIssueRow(row) };
 }
 
-export const VALID_DEV_STATUSES = [
-  'draft',
-  'organizing',
-  'designing',
-  'ready',
-  'in_progress',
-  'queued',
-  'testing',
-  'defect',
-  'retest',
-  'regression',
-  'accepting',
-  'done',
-  'deprecated'
-] as const;
-
 export function updateEntityDevStatus(
   db: DatabaseSync,
   token: AuthenticatedDevToken,

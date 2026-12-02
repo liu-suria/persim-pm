@@ -10,7 +10,7 @@ import { normalizeCanonicalKey } from './link-scan.js';
 import { snapshotRows } from '../review-access/snapshot-store.js';
 import { type Snapshot } from '../review/snapshot-content.js';
 
-export function insertIntoMenuTree(
+function insertIntoMenuTree(
   roots: MenuTreeNode[],
   segments: string[],
   pageEntry: MenuTreeNode['pages'][number]
@@ -33,7 +33,7 @@ export function insertIntoMenuTree(
   }
 }
 
-export function splitMenuPath(rawPath: string): string[] {
+function splitMenuPath(rawPath: string): string[] {
   return rawPath
     .split(/[/>｜|]+/)
     .map(s => s.trim())
@@ -107,7 +107,7 @@ export function buildMenuTreeForPages(
   return { menuTree, menuPathsByEndpoint };
 }
 
-export function renderMenuTreeMarkdown(nodes: MenuTreeNode[], depth: number): string[] {
+function renderMenuTreeMarkdown(nodes: MenuTreeNode[], depth: number): string[] {
   const lines: string[] = [];
   const indent = '  '.repeat(depth);
   for (const node of nodes) {

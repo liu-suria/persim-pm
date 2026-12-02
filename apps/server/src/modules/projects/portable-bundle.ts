@@ -19,7 +19,7 @@ import { validatePageChangeItems } from '@persim/shared';
 import { sanitizeDefinedRiskFlags } from '../ai-governance/risk-flags.js';
 import { safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
-export const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
+const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
 
 interface PortableProjectBundle extends PortableFlows {
   format: typeof PORTABLE_BUNDLE_FORMAT;

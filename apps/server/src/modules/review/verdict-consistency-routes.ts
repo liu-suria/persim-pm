@@ -22,7 +22,7 @@ import { type VerdictRow, resolveProject, safeParseJson } from './snapshot-manif
 import { workbenchActor } from '../../utils/actor.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
-export function mapVerdictRow(row: VerdictRow) {
+function mapVerdictRow(row: VerdictRow) {
   return {
     id: row.id,
     projectId: row.project_id,
@@ -42,7 +42,7 @@ export function mapVerdictRow(row: VerdictRow) {
   };
 }
 
-export function enrichVerdictRows(db: DatabaseSync, projectId: string, rows: VerdictRow[]) {
+function enrichVerdictRows(db: DatabaseSync, projectId: string, rows: VerdictRow[]) {
   const reqIds = Array.from(
     new Set(
       rows
@@ -163,7 +163,7 @@ function visibleVerdicts(db: DatabaseSync, projectId: string, rows: VerdictRow[]
   return { verdicts, summary: { approved, changesRequested } };
 }
 
-export function decodeHtmlText(raw: string): string {
+function decodeHtmlText(raw: string): string {
   return raw
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
@@ -178,7 +178,7 @@ export function decodeHtmlText(raw: string): string {
     .trim();
 }
 
-export function normalizeUiTerm(raw: string): string | null {
+function normalizeUiTerm(raw: string): string | null {
   const cleaned = decodeHtmlText(raw)
     .replace(/^[*•·\-–—:：\s]+/, '')
     .replace(/[:：\s]+$/, '')
@@ -190,7 +190,7 @@ export function normalizeUiTerm(raw: string): string | null {
   return cleaned;
 }
 
-export function extractUiTermsFromHtml(html: string): string[] {
+function extractUiTermsFromHtml(html: string): string[] {
   const terms = new Set<string>();
   const add = (raw: string | undefined) => {
     if (!raw) return;

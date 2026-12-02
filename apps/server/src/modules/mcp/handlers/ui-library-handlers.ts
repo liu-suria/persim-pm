@@ -88,7 +88,7 @@ export function handleGetUiLibrary(ctx: ProductToolContext, args: Record<string,
 }
 
 /** Full HTML of up to 20 scenes / components by code. */
-export function handleGetUiLibraryItems(ctx: ProductToolContext, args: Record<string, unknown>): ProductToolResult {
+function handleGetUiLibraryItems(ctx: ProductToolContext, args: Record<string, unknown>): ProductToolResult {
   const resolved = resolveProjectEndpointForMcp(ctx, args);
   if (isResult(resolved)) return resolved;
   const ep = resolved.endpoint;

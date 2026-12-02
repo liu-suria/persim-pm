@@ -4,10 +4,10 @@ import { inflateRaw } from 'node:zlib';
 const inflateRawAsync = promisify(inflateRaw);
 
 export const MAX_ZIP_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MiB
-export const MAX_ZIP_ENTRIES = 2000;
-export const MAX_ZIP_SKILL_FILES = 300;
-export const MAX_ZIP_SINGLE_SKILL_BYTES = 128 * 1024; // 128 KiB
-export const MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES = 16 * 1024 * 1024; // 16 MiB
+const MAX_ZIP_ENTRIES = 2000;
+const MAX_ZIP_SKILL_FILES = 300;
+const MAX_ZIP_SINGLE_SKILL_BYTES = 128 * 1024; // 128 KiB
+const MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES = 16 * 1024 * 1024; // 16 MiB
 
 const BOILERPLATE_MD_NAMES = new Set([
   'readme.md',
@@ -43,7 +43,7 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-export function computeCrc32(buf: Buffer): number {
+function computeCrc32(buf: Buffer): number {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
     c = CRC_TABLE[(c ^ buf[i]!) & 0xff]! ^ (c >>> 8);

@@ -10,7 +10,7 @@ export interface RateLimitRule {
   windowMs: number;
 }
 
-export const DEFAULT_RATE_LIMIT_RULES: RateLimitRule[] = [
+const DEFAULT_RATE_LIMIT_RULES: RateLimitRule[] = [
   {
     id: 'guest-verify',
     methods: new Set(['POST']),

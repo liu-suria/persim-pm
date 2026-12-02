@@ -125,7 +125,7 @@ export function resolveReviewSiteProject(
  * paths must match a review-enabled entry of ROUTE_POLICIES (and target the host's own
  * project); everything else is the static SPA.
  */
-export function isAllowedOnReviewSite(
+function isAllowedOnReviewSite(
   pathOnly: string,
   matched: ReviewSiteProject,
   method = 'GET',

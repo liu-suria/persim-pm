@@ -55,7 +55,7 @@ function safeJson(raw: string | null): unknown {
   return safeJsonParse<unknown>(raw, null);
 }
 
-export function mapAsyncJobRow(row: AsyncJobRow): AsyncJobItem {
+function mapAsyncJobRow(row: AsyncJobRow): AsyncJobItem {
   return {
     id: row.id,
     projectId: row.project_id,
@@ -100,21 +100,6 @@ export function interruptActiveJobsInTx(
 /** Mark any queued/running jobs left over from a prior process crash or restart as failed. */
 export function resetStaleJobsOnStartup(db: DatabaseSync): number {
   return interruptActiveJobsInTx(db, 'server_restarted', '服务重启导致后台任务中断，请重新发起');
-}
-
-export function findActiveProjectJob(
-  db: DatabaseSync,
-  projectId: string,
-  kind: AsyncJobKind
-): AsyncJobItem | null {
-  const row = db
-    .prepare(
-      `SELECT * FROM async_jobs
-       WHERE project_id = ? AND kind = ? AND status IN ('queued', 'running')
-       ORDER BY created_at DESC LIMIT 1`
-    )
-    .get(projectId, kind) as AsyncJobRow | undefined;
-  return row ? mapAsyncJobRow(row) : null;
 }
 
 export function createAsyncJob(
@@ -235,7 +220,7 @@ export function getAsyncJob(db: DatabaseSync, projectId: string, jobId: string):
   return row ? mapAsyncJobRow(row) : null;
 }
 
-export function listProjectAsyncJobs(
+function listProjectAsyncJobs(
   db: DatabaseSync,
   projectId: string,
   kind?: AsyncJobKind,

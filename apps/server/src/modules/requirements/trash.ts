@@ -31,7 +31,7 @@ import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.
 const OPEN_WORK_ORDER = "status NOT IN ('accepted', 'resolved', 'closed')";
 
 
-export function requirementDeleteImpact(db: DatabaseSync, requirementId: string): TrashDeleteImpact {
+function requirementDeleteImpact(db: DatabaseSync, requirementId: string): TrashDeleteImpact {
   const pageIds = (
     db
       .prepare('SELECT id FROM pages WHERE requirement_id = ? AND deleted_at IS NULL')
@@ -69,7 +69,7 @@ export function requirementDeleteImpact(db: DatabaseSync, requirementId: string)
   return { pages: pageIds.length, milestones, openWorkOrders };
 }
 
-export function pageDeleteImpact(db: DatabaseSync, pageId: string): TrashDeleteImpact {
+function pageDeleteImpact(db: DatabaseSync, pageId: string): TrashDeleteImpact {
   const milestones = Number(
     (
       db

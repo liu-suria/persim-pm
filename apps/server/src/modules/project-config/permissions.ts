@@ -3,7 +3,7 @@ import { BUILTIN_REVIEW_STATUS_KEYS, BUILTIN_VERSION_STATUS_KEYS } from '@persim
 import { loadProjectDictionaries } from './dictionaries.js';
 import { peekProjectStatusConfigs } from './status-config.js';
 
-export const PROJECT_MEMBER_ROLES = [
+const PROJECT_MEMBER_ROLES = [
   'admin',
   'pm',
   'designer',
@@ -20,14 +20,6 @@ export type LegacyProjectMemberRole = ProjectMemberRole | 'dev';
 
 export const MEMBER_SCOPE_TYPES = ['project', 'version', 'requirement'] as const;
 export type MemberScopeType = (typeof MEMBER_SCOPE_TYPES)[number];
-
-export const ALL_REVIEW_STATUSES = BUILTIN_REVIEW_STATUS_KEYS;
-
-export type ReviewStatusCode = (typeof ALL_REVIEW_STATUSES)[number];
-
-export const ALL_VERSION_STATUSES = BUILTIN_VERSION_STATUS_KEYS;
-
-export type VersionStatusCode = (typeof ALL_VERSION_STATUSES)[number];
 
 export interface RolePermissionSet {
   normalizedRole: ProjectMemberRole;
@@ -115,8 +107,8 @@ export function getRolePermissions(rawRole: string | null | undefined): RolePerm
         canViewStatusLogs: true,
         canChangeStatus: true,
         canEditSpec: true,
-        allowedReviewStatuses: [...ALL_REVIEW_STATUSES],
-        allowedVersionStatuses: [...ALL_VERSION_STATUSES],
+        allowedReviewStatuses: [...BUILTIN_REVIEW_STATUS_KEYS],
+        allowedVersionStatuses: [...BUILTIN_VERSION_STATUS_KEYS],
         canUseDevPrompt: true,
         promptMode: 'dev',
         defaultTrack: 'fullstack',
@@ -246,8 +238,8 @@ export function enrichRolePermissionsWithCustomStatuses(
   const roleMayUse = (item: { allowedRoles?: string[] }) =>
     role === 'admin' || !item.allowedRoles || item.allowedRoles.length === 0 || item.allowedRoles.includes(role);
 
-  const builtinReview = new Set<string>(ALL_REVIEW_STATUSES);
-  const builtinVersion = new Set<string>(ALL_VERSION_STATUSES);
+  const builtinReview = new Set<string>(BUILTIN_REVIEW_STATUS_KEYS);
+  const builtinVersion = new Set<string>(BUILTIN_VERSION_STATUS_KEYS);
   const canEditCustomVersion =
     role === 'admin' || role === 'pm' || perms.allowedVersionStatuses.length > 0;
 
@@ -308,12 +300,12 @@ export function resolveProjectRolePermissions(
         allowedReviewStatuses: matched.canChangeStatus
           ? isBuiltinRole && base.allowedReviewStatuses.length > 0
             ? [...base.allowedReviewStatuses]
-            : [...ALL_REVIEW_STATUSES]
+            : [...BUILTIN_REVIEW_STATUS_KEYS]
           : [],
         allowedVersionStatuses: matched.canChangeStatus
           ? isBuiltinRole
             ? [...base.allowedVersionStatuses]
-            : [...ALL_VERSION_STATUSES]
+            : [...BUILTIN_VERSION_STATUS_KEYS]
           : [],
         canUseDevPrompt: Boolean(matched.canUseDevPrompt),
         promptMode: matched.promptMode ?? (matched.canUseDevPrompt ? 'dev' : null),

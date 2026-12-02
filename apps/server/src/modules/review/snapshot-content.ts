@@ -31,7 +31,7 @@ export class RetiredPageDependency extends Error {
   }
 }
 
-export function reviewEndpointStyles(db: DatabaseSync, projectId: string, endpoints: Row[]) {
+function reviewEndpointStyles(db: DatabaseSync, projectId: string, endpoints: Row[]) {
   const themes: Record<string, string> = {};
   for (const ep of endpoints)
     themes[String(ep.id)] = endpointRenderCss(db, projectId, String(ep.id)) ?? '';

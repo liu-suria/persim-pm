@@ -52,18 +52,6 @@ export interface ManualAnnotationBox {
   height?: number;
 }
 
-export interface ManualChunkDto {
-  id: string;
-  sortOrder: number;
-  requirementId: string | null;
-  pageId: string | null;
-  heading: string;
-  bodyMd: string;
-  annotations: ManualAnnotationBox[];
-  screenshotDataUrl: string | null;
-  updatedAt: string;
-}
-
 interface ManualRow {
   id: string;
   project_id: string;

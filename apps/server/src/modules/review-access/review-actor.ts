@@ -6,7 +6,6 @@ import type { FastifyRequest } from 'fastify';
 import { GUEST_COOKIE_NAME, verifyGuestCookie, type GuestSessionPayload } from './guest-session.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import {
-  ALL_REVIEW_STATUSES,
   enrichRolePermissionsWithCustomStatuses,
   getRolePermissions,
   normalizeScopeType,
@@ -20,9 +19,6 @@ import {
 import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
 import { loadPageEntries } from '../../utils/page-entries.js';
 
-export const VALID_REVIEW_STATUSES = ALL_REVIEW_STATUSES;
-
-export type ReviewStatus = (typeof VALID_REVIEW_STATUSES)[number];
 
 export interface EnrichedMemberPermissions extends RolePermissionSet {
   canViewPrd: boolean;
@@ -181,7 +177,7 @@ export function canViewUnconfirmedDrafts(
 }
 
 /** A page has a confirmed version once it has a page milestone. */
-export function pageHasConfirmedVersion(db: DatabaseSync, projectId: string, pageId: string): boolean {
+function pageHasConfirmedVersion(db: DatabaseSync, projectId: string, pageId: string): boolean {
   return Boolean(
     db
       .prepare(`SELECT 1 FROM milestones WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? LIMIT 1`)
@@ -193,7 +189,7 @@ export function pageHasConfirmedVersion(db: DatabaseSync, projectId: string, pag
  * One spelling per page file: normalised, without leading/trailing slashes, lower-cased (asset
  * volumes may be case-insensitive, so `INDEX.HTML` opens the same file as `index.html`).
  */
-export function pageFileKey(file: string): string {
+function pageFileKey(file: string): string {
   // NFC + lower case: volumes may also treat canonically equivalent Unicode spellings as one file
   // (NFC, not NFKC: `①.html` and `1.html` are different files).
   return posix.normalize(String(file ?? '').trim().normalize('NFC')).replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -205,7 +201,7 @@ export function isPageFolderPath(path: string): boolean {
 }
 
 /** The page's main entry file (defaults to index.html). */
-export function pageEntryFile(db: DatabaseSync, projectId: string, pageId: string): string {
+function pageEntryFile(db: DatabaseSync, projectId: string, pageId: string): string {
   const row = db.prepare('SELECT entry_file FROM pages WHERE id = ? AND project_id = ?').get(pageId, projectId) as
     | { entry_file?: string | null }
     | undefined;

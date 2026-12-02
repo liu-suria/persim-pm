@@ -6,7 +6,7 @@ import { createId } from '../../utils/ids.js';
 import { runTransaction } from '../../db/connection.js';
 import { RISK_FLAG_META } from '@persim/shared';
 
-export const PROJECT_DICTIONARY_SPEC_KIND = 'project_dictionary';
+const PROJECT_DICTIONARY_SPEC_KIND = 'project_dictionary';
 
 export const DEFAULT_PROJECT_DICTIONARIES: ProjectDictionaries = {
   priorities: [
@@ -534,7 +534,7 @@ function toColor(raw: unknown, fallback: string): string {
     : fallback;
 }
 
-export function normalizeDictionaryItem(
+function normalizeDictionaryItem(
   dictKey: ProjectDictionaryKey,
   raw: unknown
 ): Record<string, unknown> | null {

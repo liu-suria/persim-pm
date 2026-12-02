@@ -32,7 +32,7 @@ const DEFAULT_SHELL_BY_KIND = new Map<string, ShellContract>([
   ['h5', { variant: 'minimal_top', fixedRegions: ['header'], contentSlot: 'main', version: 1, notes: 'H5 精简顶栏 + 内容区' }],
 ]);
 
-export function defaultShellContract(endpointKind: string): ShellContract {
+function defaultShellContract(endpointKind: string): ShellContract {
   const found = DEFAULT_SHELL_BY_KIND.get(endpointKind);
   if (found) return { ...found, fixedRegions: [...found.fixedRegions] };
   return {

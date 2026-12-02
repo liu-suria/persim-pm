@@ -32,7 +32,7 @@ export function normalizeCanonicalKey(
   return ep ? `${ep}::${normalized}` : normalized;
 }
 
-export function stripHtmlTags(raw: string): string {
+function stripHtmlTags(raw: string): string {
   return raw
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
@@ -44,7 +44,7 @@ export function stripHtmlTags(raw: string): string {
     .trim();
 }
 
-export function extractAttr(tagOpen: string, attrName: string): string {
+function extractAttr(tagOpen: string, attrName: string): string {
   const re = new RegExp(`\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
   const m = re.exec(tagOpen);
   return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/&amp;/gi, '&').trim();
@@ -59,7 +59,7 @@ function safeDecode(raw: string): string {
   }
 }
 
-export function parseTargetAndParams(rawTarget: string): { code: string; paramsNote: string } {
+function parseTargetAndParams(rawTarget: string): { code: string; paramsNote: string } {
   const trimmed = rawTarget.trim();
   if (!trimmed) return { code: '', paramsNote: '' };
 

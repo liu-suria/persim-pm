@@ -41,7 +41,7 @@ interface RouteStats {
 
 const MAX_SAMPLES = 200;
 
-export function createMetricsStore() {
+function createMetricsStore() {
   const startedAt = Date.now();
   const byStatus: Record<string, number> = { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0 };
   const routes = new Map<string, RouteStats>();

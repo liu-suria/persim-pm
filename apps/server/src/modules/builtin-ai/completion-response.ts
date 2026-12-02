@@ -16,7 +16,7 @@ export interface LlmCompletionResponse {
   };
 }
 
-export function stripThinkTags(raw: string): string {
+function stripThinkTags(raw: string): string {
   return raw
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/<think>[\s\S]*$/i, '')
@@ -30,7 +30,7 @@ export function stripThinkTags(raw: string): string {
  * The material sent to the model decides whether that reading is safe — when the prompt itself
  * contains the literal tag (a PRD quoting it, say), the reply is kept exactly as written.
  */
-export function stripOrphanThinkPrefix(raw: string, promptText: string): string {
+function stripOrphanThinkPrefix(raw: string, promptText: string): string {
   if (/<think>/i.test(raw) || promptText.includes('</think>')) return raw;
   const at = raw.search(/<\/think>/i);
   return at < 0 ? raw : raw.slice(at + '</think>'.length).trim();
@@ -42,20 +42,20 @@ function promptTextOf(content: unknown): string {
   return '';
 }
 
-export function stripOuterMarkdownFence(text: string): string {
+function stripOuterMarkdownFence(text: string): string {
   const trimmed = stripThinkTags(text);
   const match = trimmed.match(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/i);
   return match ? match[1].trim() : trimmed;
 }
 
-export function stripThinkAndJsonFence(raw: string): string {
+function stripThinkAndJsonFence(raw: string): string {
   return stripThinkTags(raw)
     .replace(/^```(?:json)?\s*\n?/i, '')
     .replace(/\n?```$/i, '')
     .trim();
 }
 
-export function extractLlmMessageContent(json: LlmCompletionResponse): string {
+function extractLlmMessageContent(json: LlmCompletionResponse): string {
   const msg = json.choices?.[0]?.message;
   const msgContent = msg?.content;
   if (typeof msgContent === 'string' && msgContent.trim()) return msgContent.trim();
@@ -131,7 +131,7 @@ function parseJsonObjectLoose(candidate: string): Record<string, unknown> | null
 const MAX_JSON_REPAIR_CHARS = 512_000;
 const MAX_JSON_CANDIDATES = 8;
 
-export function tryParseJsonObjectFromText(raw: string): Record<string, unknown> | null {
+function tryParseJsonObjectFromText(raw: string): Record<string, unknown> | null {
   if (!raw || raw.length > MAX_JSON_REPAIR_CHARS) return null;
   const cleaned = stripThinkAndJsonFence(raw);
   if (!cleaned || cleaned.length > MAX_JSON_REPAIR_CHARS) return null;
@@ -181,7 +181,7 @@ export function tryParseJsonObjectFromText(raw: string): Record<string, unknown>
   return null;
 }
 
-export function extractJsonObjectFromLlmResponse(json: LlmCompletionResponse, promptText = ''): {
+function extractJsonObjectFromLlmResponse(json: LlmCompletionResponse, promptText = ''): {
   parsed: Record<string, unknown> | null;
   hadAnyOutput: boolean;
   finishReason: string | null;

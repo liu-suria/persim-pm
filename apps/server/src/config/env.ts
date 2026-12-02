@@ -3,7 +3,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-export const SERVER_ROOT = resolve(__dirname, '..', '..');
+const SERVER_ROOT = resolve(__dirname, '..', '..');
 export const REPO_ROOT = resolve(SERVER_ROOT, '..', '..');
 
 const PLACEHOLDER_SECRETS = new Set([
@@ -41,7 +41,7 @@ function parseRootEnvFile(env: NodeJS.ProcessEnv): Record<string, string> {
   return parsed;
 }
 
-export function firstEnv(env: NodeJS.ProcessEnv, ...keys: string[]): string | undefined {
+function firstEnv(env: NodeJS.ProcessEnv, ...keys: string[]): string | undefined {
   for (const key of keys) {
     const val = env[key]?.trim();
     if (val) return val;

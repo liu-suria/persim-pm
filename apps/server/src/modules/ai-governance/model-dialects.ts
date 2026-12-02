@@ -8,10 +8,10 @@ import type {
 } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
 
-export const ASK_FIRST_SPEC_KIND = 'ask_first_policy';
-export const ASK_FIRST_SPEC_KEY = 'default';
+const ASK_FIRST_SPEC_KIND = 'ask_first_policy';
+const ASK_FIRST_SPEC_KEY = 'default';
 
-export const DEFAULT_ASK_FIRST_POLICY: AskFirstPolicyConfig = {
+const DEFAULT_ASK_FIRST_POLICY: AskFirstPolicyConfig = {
   mustAskItems: [
     '删除已有业务页面、清空数据或废弃已确认里程碑',
     '修改核心业务方向、收费/分润计费口径或角色权限边界',
@@ -196,7 +196,7 @@ export function recommendModelPersona(input: {
   };
 }
 
-export function buildRiskTierMarkdown(
+function buildRiskTierMarkdown(
   riskFlags: RiskFlagKey[],
   reworkCount = 0,
   meta: RiskFlagMetaMap = RISK_FLAG_META

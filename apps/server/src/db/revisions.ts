@@ -117,7 +117,7 @@ function ensureReviewRevisions(db: DatabaseSync) {
 
 const stmtCache = new WeakMap<DatabaseSync, ReturnType<DatabaseSync['prepare']>>();
 
-export function readRevision(db: DatabaseSync, key: RevisionKey): number {
+function readRevision(db: DatabaseSync, key: RevisionKey): number {
   let stmt = stmtCache.get(db);
   if (!stmt) {
     stmt = db.prepare('SELECT rev FROM runtime_revisions WHERE key = ?');

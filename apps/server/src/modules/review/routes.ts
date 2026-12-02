@@ -7,8 +7,7 @@ import { getProjectStatusLabel, isStatusAllowedForRole, isValidProjectStatus } f
 import { applyReviewStatusChange, memberStatusDenial } from '../requirements/status-service.js';
 import {
   canViewUnconfirmedDrafts,
-  resolveReviewActor,
-  VALID_REVIEW_STATUSES
+  resolveReviewActor
 } from '../review-access/review-actor.js';
 import { registerReviewDevCollabRoutes } from './dev-collab-routes.js';
 import { registerGuestRoutes } from './guest-routes.js';

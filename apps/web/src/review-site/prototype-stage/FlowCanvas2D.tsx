@@ -28,7 +28,6 @@ import { LazyStoryboardFrame } from './LazyStoryboardFrame';
 import type { ResolvedFlowJump } from './flow-links';
 import {
   computeFlowchartTBLayout,
-  computeOrthogonalEdgeGeometry,
   EDGE_STYLE_META,
   getFlowNodeKind,
   getFlowNodeLabel,
@@ -36,6 +35,7 @@ import {
   snapToGrid,
   type FlowchartNodeLayout,
 } from './flow-dag-layout';
+import { computeOrthogonalEdgeGeometry } from './flow-edge-routing';
 
 export interface FlowCanvas2DProps {
   flow: ReviewRequirementFlow;

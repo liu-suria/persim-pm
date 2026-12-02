@@ -12,18 +12,20 @@ import { resolveReviewActor } from '../review-access/review-actor.js';
 import { readReviewStoryboard } from './storyboard.js';
 import { reviewReadContext } from '../isolation/visible-pages.js';
 import {
+  listProjectFlowBlueprints,
+  listProjectFlows,
+  latestFlowVersionId
+} from './service.js';
+import {
   checkBoardEndpoint,
   blueprintCode,
   boardSortOrder,
   nextBoardRevision,
   type FlowCanvasUpdateInput,
   type FlowNodeInput,
-  listProjectFlowBlueprints,
-  listProjectFlows,
   replaceFlowNodes,
-  latestFlowVersionId,
   updateFlowCanvas
-} from './service.js';
+} from './board-writes.js';
 
 function resolveRequirement(db: FastifyInstance['db'], projectId: string, reqId: string) {
   return db

@@ -1,16 +1,12 @@
 import { readPushReceipt, startPushAttempt, type StoredPushReceipt } from './push-delivery-state.js';
 import { getJsonSystemSetting, setJsonSystemSetting, listSystemSettingsByPrefix } from '../../utils/system-settings.js';
-import { outbound, outboundTarget } from '../../utils/outbound.js';
+import { outbound } from '../../utils/outbound.js';
 import { memberNotificationFilter, type NotificationAudience } from './visibility.js';
 import { createHmac } from 'node:crypto';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { nowIso } from '../../utils/ids.js';
 import { envSwitch } from '../../config/env.js';
-
-export async function validateOutboundUrl(rawUrl: string): Promise<URL> {
-  return (await outboundTarget(rawUrl, { httpsOnly: !envSwitch('allowHttpPush') })).url;
-}
 
 export type PushChannelType =
   | 'feishu'
@@ -87,7 +83,7 @@ const VALID_CHANNELS = new Set<PushChannelType>([
   'webhook'
 ]);
 
-export function normalizePushConfig(raw: unknown): PersonalPushConfig {
+function normalizePushConfig(raw: unknown): PersonalPushConfig {
   const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const rawType = String(obj.channelType ?? 'feishu').trim() as PushChannelType;
   const channelType: PushChannelType = VALID_CHANNELS.has(rawType) ? rawType : 'feishu';

@@ -149,7 +149,7 @@ export function resolveAllowedGithubRawUrls(rawUrl: string): string[] {
  * Parse a GitHub repository URL (`https://github.com/owner/repo` or `/tree/<ref>[/<subpath>]`).
  * Strictly rejects unsupported shapes such as `/blob/...`, `/issues`, `/pull`, etc.
  */
-export function parseGithubRepoUrl(rawUrl: string): {
+function parseGithubRepoUrl(rawUrl: string): {
   owner: string;
   repo: string;
   ref?: string;

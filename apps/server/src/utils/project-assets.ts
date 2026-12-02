@@ -5,7 +5,7 @@ import { hashRootFile, readRootFile } from './safe-file.js';
 import { isReviewAssetPath } from './assets-root.js';
 import { errorText } from '@persim/shared';
 
-export const PROJECT_ISOLATED_SUBDIRS = ['pages', 'blobs', 'materials', 'shared'] as const;
+const PROJECT_ISOLATED_SUBDIRS = ['pages', 'blobs', 'materials', 'shared'] as const;
 const POOL = '.cas';
 const FORMAT = 'persim-page-content-cache-v1\n';
 const staticExtensions = new Set([

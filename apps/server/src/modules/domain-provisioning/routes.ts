@@ -92,7 +92,7 @@ interface ProjectLookupRow {
   public_domain: string | null;
 }
 
-export function normalizeDomainInput(raw: unknown): string {
+function normalizeDomainInput(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   let value = raw.trim().toLowerCase();
   if (!value) return '';
@@ -111,7 +111,7 @@ export function normalizeDomainInput(raw: unknown): string {
   return value.trim();
 }
 
-export function validateDomain(
+function validateDomain(
   domain: string,
   workbenchHost: string | null
 ): { ok: true } | { ok: false; error: string } {
@@ -139,7 +139,7 @@ export function validateDomain(
   return { ok: true };
 }
 
-export function renderCaddySitesFile(domains: string[], upstream: string): string {
+function renderCaddySitesFile(domains: string[], upstream: string): string {
   const uniqueSorted = Array.from(new Set(domains.filter(Boolean))).sort();
   const header = '# Managed automatically by Suria PM v2. Do not edit manually.\n';
   if (uniqueSorted.length === 0) {

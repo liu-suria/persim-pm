@@ -55,13 +55,13 @@ export function deliveryRiskFlags(db: DatabaseSync, wo: WorkOrderRow) {
     ...activeProjectRiskFlags(db, wo.project_id, wo.risk_flags_json)])];
 }
 
-export function summarizeText(raw: string, maxLen = 220): string {
+function summarizeText(raw: string, maxLen = 220): string {
   const compact = raw.replace(/\s+/g, ' ').trim();
   if (compact.length <= maxLen) return compact;
   return `${compact.slice(0, maxLen - 1)}…`;
 }
 
-export const DISPLAY_STYLE_ZH: Record<string, string> = {
+const DISPLAY_STYLE_ZH: Record<string, string> = {
   link_primary: '主色等宽可点击跳转 (.ui-code)',
   monospace: '等宽字体 (.ui-code)',
   right_tabular: '右对齐等宽数字 (.ui-num)',
@@ -70,7 +70,7 @@ export const DISPLAY_STYLE_ZH: Record<string, string> = {
   plain: '标准正文'
 };
 
-export function formatSpecValue(rawJson: string, customDisplayMap?: Map<string, string>): string {
+function formatSpecValue(rawJson: string, customDisplayMap?: Map<string, string>): string {
   try {
     const parsed = JSON.parse(rawJson);
     if (typeof parsed === 'string') return parsed;

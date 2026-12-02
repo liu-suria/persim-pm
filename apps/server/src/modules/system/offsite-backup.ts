@@ -31,7 +31,7 @@ export interface OffsiteBackupStatus {
 const CONFIG_KEY = 'offsiteBackupConfig';
 const STATUS_KEY = 'offsiteBackupStatus';
 
-export function defaultOffsiteBackupConfig(): OffsiteBackupConfig {
+function defaultOffsiteBackupConfig(): OffsiteBackupConfig {
   return {
     enabled: false,
     provider: 's3',

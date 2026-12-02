@@ -9,7 +9,7 @@ export function signedMaterialIds(db: DatabaseSync, project: string, order: stri
     .filter((f) => f.status === 'confirmed')
     .map((f) => f.id);
 }
-export function citedEvidence(items: MaterialFinding[]): string {
+function citedEvidence(items: MaterialFinding[]): string {
   if (!items.length) return '';
   return (
     '\n\n## 项目知识与原始依据\n' +

@@ -46,7 +46,7 @@ function parseTokens(raw: string): Record<string, string> {
   return {};
 }
 
-export function mapPrototypeTemplateRow(row: PrototypeTemplateRow): PrototypeTemplateItem {
+function mapPrototypeTemplateRow(row: PrototypeTemplateRow): PrototypeTemplateItem {
   return {
     id: row.id,
     slug: row.slug,
@@ -62,7 +62,7 @@ export function mapPrototypeTemplateRow(row: PrototypeTemplateRow): PrototypeTem
   };
 }
 
-export function seedBuiltinPrototypeTemplates(db: DatabaseSync): void {
+function seedBuiltinPrototypeTemplates(db: DatabaseSync): void {
   const ts = nowIso();
   const stmt = db.prepare(
     `INSERT OR IGNORE INTO prototype_templates (

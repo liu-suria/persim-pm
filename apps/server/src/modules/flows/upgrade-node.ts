@@ -1,7 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import { nextBoardRevision } from './service.js';
+import {
+  nextBoardRevision
+} from './board-writes.js';
 import { createId, sha256 } from '../../utils/ids.js';
 import { logAudit } from '../../utils/crypto.js';
 import { normalizeCanonicalKey } from '../page-graph/link-scan.js';

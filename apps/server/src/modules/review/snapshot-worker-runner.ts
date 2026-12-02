@@ -55,7 +55,7 @@ function releaseWorkerSlot(): void {
   if (next) next();
 }
 
-export function resolveDatabaseFilePath(db: DatabaseSync): string {
+function resolveDatabaseFilePath(db: DatabaseSync): string {
   try {
     const rows = db.prepare('PRAGMA database_list').all() as Array<{ name?: string; file?: string }>;
     const main = rows.find(r => r.name === 'main');

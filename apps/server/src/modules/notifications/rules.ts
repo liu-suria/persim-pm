@@ -81,7 +81,7 @@ function sanitizeRoleArray(raw: unknown, fallback: ProjectMemberRole[], valid: (
   return out;
 }
 
-export function normalizeNotificationRules(raw: unknown, valid = (role: string) => VALID_ROLES.has(role), strict = false): ProjectNotificationRules {
+function normalizeNotificationRules(raw: unknown, valid = (role: string) => VALID_ROLES.has(role), strict = false): ProjectNotificationRules {
   const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const rawOpts =
     obj.options && typeof obj.options === 'object'

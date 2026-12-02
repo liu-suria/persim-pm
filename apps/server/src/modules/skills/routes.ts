@@ -47,7 +47,7 @@ function normalizeSlug(raw: string, fallbackContent: string): string {
   return `skill-${hash}`;
 }
 
-export function parseSkillMarkdown(markdown: string, fallbackSlug?: string): ParsedSkillMarkdown {
+function parseSkillMarkdown(markdown: string, fallbackSlug?: string): ParsedSkillMarkdown {
   const trimmed = markdown.trim();
   const frontmatter: Record<string, string> = {};
   let body = trimmed;

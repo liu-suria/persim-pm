@@ -12,7 +12,7 @@ import { envSetting, isTestRuntime } from '../../config/env.js';
 import { parseJsonArray, safeJsonParse } from '../../utils/primitives.js';
 import { errorText } from '@persim/shared';
 
-export const WEBHOOK_EVENT_TYPES = [
+const WEBHOOK_EVENT_TYPES = [
   '*',
   'release.published',
   'requirement.confirmed',
@@ -114,7 +114,7 @@ async function sendWebhook(
   }
 }
 
-export async function deliverSingleWebhook(db: DatabaseSync, row: OutboundWebhookRow, event: string,
+async function deliverSingleWebhook(db: DatabaseSync, row: OutboundWebhookRow, event: string,
   payload: Record<string,unknown>, deliveryIdOverride?: string) {
   const result = await sendWebhook(db,row,event,payload,deliveryIdOverride);
   if (!deliveryIdOverride) recordWebhookResult(db,row,result);

@@ -61,7 +61,7 @@ import {
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 /** Marks a token minted with no signed-in user (only possible while auth is off); revoked once auth is on. */
-export const ANONYMOUS_ISSUER_ROLE = 'anonymous-local';
+const ANONYMOUS_ISSUER_ROLE = 'anonymous-local';
 
 /**
  * Credentials minted while auth was off (anyone who could reach the instance could mint them) must not

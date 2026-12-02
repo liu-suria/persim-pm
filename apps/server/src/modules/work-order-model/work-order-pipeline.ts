@@ -100,7 +100,7 @@ export interface WorkOrderPipeline {
 }
 
 
-export const QUICK_FIX_TASK_DEFS: Array<{
+const QUICK_FIX_TASK_DEFS: Array<{
   id: WorkOrderTaskId;
   name: string;
   phase: 'discovery' | 'delivery';
@@ -120,7 +120,7 @@ export const QUICK_FIX_TASK_DEFS: Array<{
   }
 ];
 
-export const PROJECT_TIDY_TASK_DEFS: Array<{
+const PROJECT_TIDY_TASK_DEFS: Array<{
   id: WorkOrderTaskId;
   name: string;
   phase: 'discovery' | 'delivery';

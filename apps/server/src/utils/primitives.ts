@@ -57,12 +57,5 @@ export function clampInt(value: unknown, min: number, max: number, fallback: num
   return Math.max(min, Math.min(max, Math.trunc(n)));
 }
 
-/** Builds a complete RFC 4180 CSV document with formula-safe cells. */
-export function buildCsvDocument(headers: readonly string[], rows: ReadonlyArray<ReadonlyArray<unknown>>): string {
-  const headerLine = headers.map(h => (/["\r\n,]|^[=+\-@\t\r]/.test(h) ? csvEscapeCell(h) : h)).join(',');
-  const bodyLines = rows.map(row => row.map(csvEscapeCell).join(','));
-  return [headerLine, ...bodyLines].join('\n');
-}
-
 /** What every route, tool and job says when a project does not exist or is in the trash (ADR-020). */
 export const PROJECT_NOT_FOUND = '项目不存在';
