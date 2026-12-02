@@ -79,8 +79,20 @@ CLI 和测试共用 `tools/architecture/graph.mjs`。使用 TypeScript 擦除后
 
 业务表的列举只有 `db/connection.listTables` 一处，只返回普通表；搜索索引等虚拟表及其影子表属于派生数据，恢复与演练都不复制、不要求。
 
-## ADR-018 · auth 只拥有工作台身份，评审站身份归 review
+## ADR-018 · auth 只拥有工作台身份，评审站身份归 review-access
 
-工作台账号、会话和项目范围被二十个领域使用。评审站成员与访客的凭据校验、Cookie 钩子和登录/退出原先分散在 auth 与 project-config，使 auth 反向依赖 review 与 project-config，所有指向 auth 的方向都进入目录级循环。评审站身份的读写、钩子和路由现由 review 拥有；钩子紧跟工作台会话生命周期安装，保持执行顺序，接口路径与路由策略不变。auth 因此只被依赖、不依赖业务目录。
+工作台账号、会话和项目范围被二十个领域使用。评审站成员与访客的凭据校验、Cookie 钩子和登录/退出原先分散在 auth 与 project-config，使 auth 反向依赖 review 与 project-config，所有指向 auth 的方向都进入目录级循环。评审站身份的校验与快照读取现由 review-access 拥有，登录、改密、退出路由与 Cookie 钩子在 review（见 ADR-019）；钩子紧跟工作台会话生命周期安装，保持执行顺序，接口路径与路由策略不变。auth 因此只被依赖、不依赖业务目录。
 
 项目引用（ID 或短名）只通过 `resolveActiveProject`（排除回收站）与 `resolveAnyProject` 解析，返回完整的行类型。响应需要项目信息时显式列出字段，避免解析结果的列变化扩大对外契约。
+
+## ADR-019 · 服务端领域分层，目录之间不允许循环依赖
+
+目录级循环曾有 20 个领域、102 个方向。成因是几个目录同时承担底层读取与上层编排：review 既有被十余个领域调用的身份与快照读取，又有聚合流程、图谱、需求、版本的评审站接口；work-orders 的行模型与读权限被资料、原话、需求、知识库回读；project-config 的状态服务实际写需求与页面；prompts 承载了工单简报。
+
+按“只向下依赖”拆分：
+- 底层：`auth`（工作台身份、项目与内容范围、角色组）、`project-config`（字典、状态定义、成员与角色权限、端配置）、`system`、`builtin-ai`（模型传输与配置）、`prompts`（模板库），以及 `utils` 与 `@persim/shared`。
+- 访问与读模型：`review-access`（成员与访客会话、评审身份、目标范围、研发令牌、快照只读存储）、`work-order-model`（工单行、流水线读模型、读权限、状态机）、`isolation`、`notifications`。
+- 业务实体：`requirements`（含评审状态写服务）、`drafts`（含页面文案）、`flows`、`page-graph`、`versions`、`knowledge`、`intake`、`materials`、`annotations`、`ai-governance`。
+- 编排与入口：`work-orders`（命令、简报、批注转工单、治理状态）、`review`（评审站接口、发布流水线、原型运行时、站点上下文）、`dev-collab`、`projects`、`rule-evaluation`、`mcp` 等。
+
+跨层需要反向通知时使用注册表注入的回调（状态改名同步通知规则），在同一事务内执行。`tools/architecture/domain-cycle-baseline.json` 为空，CI 拒绝任何新的目录级循环；新增依赖时按上面的层次选择方向，确需向上调用时先在此登记理由。

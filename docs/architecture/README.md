@@ -1,6 +1,6 @@
 # 工程地图与变更所有权
 
-本图以 `main@a54a3fb`（v1.2.9）为本轮基线。产品有四个源码入口：浏览器、Fastify 服务、灾备演练 CLI、共享包。用 `node tools/architecture/check.mjs --graph` 导出逐文件依赖图。每条边记录起点、终点与种类：同步运行时、类型、字面量动态导入或模块 URL。CI 用同步边检查初始化环，用生产入口检查模块可达性；纯类型文件也可以从类型引用到达。路由策略另有 445 条已注册方法/路径快照，含框架端点。`domainGraph` 列出 36 个服务端领域、聚合边的引用次数和目录级强连通分量；同目录内的不同文件可能分别提供、消费服务。动态网络、数据库、文件、Worker 消息和样式的依赖见下表。
+本图以 `main@a54a3fb`（v1.2.9）为本轮基线。产品有四个源码入口：浏览器、Fastify 服务、灾备演练 CLI、共享包。用 `node tools/architecture/check.mjs --graph` 导出逐文件依赖图。每条边记录起点、终点与种类：同步运行时、类型、字面量动态导入或模块 URL。CI 用同步边检查初始化环，用生产入口检查模块可达性；纯类型文件也可以从类型引用到达。路由策略另有 445 条已注册方法/路径快照，含框架端点。`domainGraph` 列出服务端领域、聚合边的引用次数和目录级强连通分量（当前为零，分层见 ADR-019）；同目录内的不同文件可能分别提供、消费服务。动态网络、数据库、文件、Worker 消息和样式的依赖见下表。
 
 ```mermaid
 flowchart LR
@@ -24,7 +24,7 @@ flowchart LR
 | 项目、需求、页面、工单及生命周期 | server/modules 下对应业务目录拥有写操作。SQLite 保存可编辑数据。工作台通过 HTTP、Agent 通过 MCP 提交操作 | server/tests 领域及跨项目隔离测试 |
 | 状态和字典 | shared/statuses 提供内置键与映射，project-config 保存项目自定义覆盖。工作台与评审页面读取合成结果 | custom-statuses、cascade 测试 |
 | 发布、预览、交付 | review 组装快照与清单，草稿由 drafts 管理，Worker 通过消息传入发布操作。正式访问绑定已激活快照，实时预览另有入口 | 快照历史、发布、回滚与 Worker 测试 |
-| 身份与权限 | auth 管理工作台账号、会话与项目范围，不依赖任何业务目录；isolation 安装请求鉴权钩子并消费会话与路由策略；project-config 管理成员账号与角色；review 管理评审站成员与访客的登录、改密、退出及其 Cookie 校验（`review/member-session-routes`、`session-lifecycle`、`review-credentials`）。项目引用一律经 `utils/primitives` 的 `resolveActiveProject`/`resolveAnyProject` 解析。请求上下文和 SQLite 授权共同决定项目范围，浏览器缓存按访问者隔离 | route-policy-coverage、登录及评审测试 |
+| 身份与权限 | auth 管理工作台账号、会话与项目范围，不依赖任何业务目录；isolation 安装请求鉴权钩子并消费会话与路由策略；project-config 管理成员账号与角色；review-access 校验评审站成员与访客会话、解析评审身份与研发令牌并提供快照只读存储；review 提供登录、改密、退出路由与 Cookie 钩子（`review/member-session-routes`、`session-lifecycle`）。项目引用一律经 `utils/primitives` 的 `resolveActiveProject`/`resolveAnyProject` 解析。请求上下文和 SQLite 授权共同决定项目范围，浏览器缓存按访问者隔离 | route-policy-coverage、登录及评审测试 |
 | DB 和文件 | db/connection 拥有事务与提交后操作。schema、migrations 和 v1-extensions 处理历史结构，备份包含库及配套文件 | 历史数据库升级、恢复演练 |
 | API 与错误 | Fastify 注册 HTTP 端点，shared 中沉淀共用契约。web/lib/api/client 拥有普通 JSON 请求及错误映射。文件、流和条件请求有独立响应语义 | HTTP 注入、错误与 ETag 测试 |
 | 浏览器状态 | workbench-router 和评审 URL 状态拥有导航，编辑器拥有未保存输入。评审缓存依赖项目、身份、版本与 ETag；localStorage 另存视图偏好 | 前进后退、草稿保护、权限变化、304 |
@@ -56,11 +56,11 @@ flowchart LR
 
 | 目录 | 写入所有者、读取投影与跨域约束 |
 | --- | --- |
-| `auth`, `isolation`, `domain-provisioning`, `ops`, `favicon` | 工作台账号/会话与登录（评审站身份在 review）、按主机和路由选择身份、正式站域名绑定、运维交换码及站点图标。域名绑定同时涉及代理配置与数据库，失败路径有回滚测试。 |
+| `auth`, `review-access`, `isolation`, `domain-provisioning`, `ops`, `favicon` | 工作台账号/会话与登录、评审站成员与访客身份及快照只读存储（review-access）、按主机和路由选择身份、正式站域名绑定、运维交换码及站点图标。域名绑定同时涉及代理配置与数据库，失败路径有回滚测试。 |
 | `projects`, `project-config`, `endpoints`, `lifecycle` | 项目及其归档状态、成员、状态字典、端与调研决策。便携包通过项目边界导入导出。被归档项目的写保护同时覆盖扁平与嵌套路由。 |
-| `intake`, `materials`, `knowledge`, `skills`, `prompts` | 原始诉求 → 有版本和来源的资料 → 经确认的知识与规则 → 按项目和阶段签发的简报。skills 提供来源导入和就绪度，规则生效权在 knowledge。 |
+| `intake`, `materials`, `knowledge`, `rule-evaluation`, `skills`, `prompts` | 原始诉求 → 有版本和来源的资料 → 经确认的知识与规则；简报由 work-orders/brief 签发，prompts 只管提示词模板，跨模型回放在 rule-evaluation。skills 提供来源导入和就绪度，规则生效权在 knowledge。 |
 | `requirements`, `drafts`, `flows`, `page-graph`, `versions`, `manuals` | 需求、验收用例、工作稿、流程、导航关系、版本/上线批次、使用手册。drafts 区分可编辑槽、确认决策、冻结附件、历史投影；work-orders 与 review 消费已确认事实。 |
-| `work-orders`, `annotations`, `todos`, `search` | 协作单拥有阶段、委派、答复、交件、签收；批注拥有选择和转换；待办和搜索聚合已有领域状态并应用可见性。HTTP 与 MCP 共用工单行投影。work-orders/order-access 拥有按 ID 读取、请求身份与可见交付物检查；work-order-commands 拥有写入和验收。项目范围和 MCP 入口各自保留检查顺序。 |
+| `work-orders`, `work-order-model`, `annotations`, `todos`, `search` | 协作单拥有阶段、委派、答复、交件、签收、简报（work-orders/brief）与批注转工单；工单行模型、流水线读模型、读权限和状态机在 work-order-model；批注拥有选择与聚类；待办和搜索聚合已有领域状态并应用可见性。HTTP 与 MCP 共用工单行投影。work-order-model/order-access 拥有按 ID 读取、请求身份与可见交付物检查；work-order-commands 拥有写入和验收。项目范围和 MCP 入口各自保留检查顺序。 |
 | `review`, `dev-collab`, `mcp` | 正式评审持有发布和访客授权；研发交接从发布版本按令牌可见性生成，REST、MCP 和同步脚本消费同一投影。HTML 规格包下载另有历史快照与下载授权契约。 |
 | `templates`, `ui-library`, `workbench-standards`, `ai-governance`, `builtin-ai` | 模板和组件库拥有草稿/发布版本；工作台规范与 AI 检查拥有实际规则；模型配置、预算选择、出站尝试及用量记录由服务端运行。用户资料随调用上下文传入。 |
 | `system`, `notifications`, `jobs`, `observability` | 运维配置、审计、备份恢复与外部 webhook；业务通知分发、异步任务进度、请求和运行日志。持久待投递记录与租约位于 SQLite，环形运行日志仅用于诊断。 |
