@@ -10,9 +10,9 @@ export const ENTRY_NODE_SIZE = { width: 160, height: 48 } as const;
 export const DECISION_NODE_SIZE = { width: 164, height: 64 } as const;
 export const PAGE_NODE_SIZE = { width: 210, height: 56 } as const;
 
-export const PHONE_ENTRY_NODE_SIZE = { width: 188, height: 48 } as const;
-export const PHONE_DECISION_NODE_SIZE = { width: 196, height: 72 } as const;
-export const PHONE_PAGE_NODE_SIZE = { width: 248, height: 544 } as const;
+export const PHONE_ENTRY_NODE_SIZE = { width: 220, height: 52 } as const;
+export const PHONE_DECISION_NODE_SIZE = { width: 224, height: 80 } as const;
+export const PHONE_PAGE_NODE_SIZE = { width: 356, height: 780 } as const;
 
 export type FlowchartRenderMode = 'compact' | 'phone';
 
@@ -260,8 +260,8 @@ export function computeFlowchartTBLayout(params: {
   mode?: FlowchartRenderMode;
 }): FlowchartLayoutResult {
   const { flow, edgesOverride, nodeOverrides, ignoreManualPositions, mode = 'compact' } = params;
-  const colStep = mode === 'phone' ? 368 : 244;
-  const rowGap = mode === 'phone' ? 84 : 46;
+  const colStep = mode === 'phone' ? 496 : 244;
+  const rowGap = mode === 'phone' ? 96 : 46;
   const padX = mode === 'phone' ? CANVAS_PAD_X : 28;
   const padY = mode === 'phone' ? CANVAS_PAD_Y : 28;
   const basePageWidth = mode === 'phone' ? PHONE_PAGE_NODE_SIZE.width : PAGE_NODE_SIZE.width;

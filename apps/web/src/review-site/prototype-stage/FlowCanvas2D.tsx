@@ -97,7 +97,7 @@ const EDGE_TYPE_OPTIONS: Array<{ value: FlowEdgeType; label: string }> = [
 
 const NATIVE_PHONE_W = 390;
 const NATIVE_PHONE_H = 844;
-const CANVAS_PHONE_W = 232;
+const CANVAS_PHONE_W = 340;
 const CANVAS_PHONE_SCALE = CANVAS_PHONE_W / NATIVE_PHONE_W;
 const CANVAS_PHONE_H = Math.round(NATIVE_PHONE_H * CANVAS_PHONE_SCALE);
 
@@ -240,9 +240,9 @@ export function FlowCanvas2D({
     let maxBottom = layout.canvasHeight;
     if (!onJumpToFlow) return { blocks, canvasWidth: maxRight, canvasHeight: maxBottom };
 
-    const PORTAL_W = 232;
-    const PORTAL_H_ROW = 92;
-    const PORTAL_H_STACK = 78;
+    const PORTAL_W = 280;
+    const PORTAL_H_ROW = 104;
+    const PORTAL_H_STACK = 88;
     const lastPageLayout = [...layout.nodes].reverse().find(n => n.kind === 'page');
     const hasDownstreamMain = new Set(
       layout.edges.filter(e => e.edgeType === 'main').map(e => e.sourceNodeId)

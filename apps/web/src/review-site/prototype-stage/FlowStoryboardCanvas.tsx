@@ -20,7 +20,6 @@ import {
   X,
 } from 'lucide-react';
 import { LazyStoryboardFrame } from './LazyStoryboardFrame';
-import { FlowVersionBar } from './FlowVersionBar';
 import { FlowVersionCompareModal } from './FlowVersionCompareModal';
 import { FlowCanvas2D } from './FlowCanvas2D';
 import {
@@ -796,21 +795,6 @@ export function FlowStoryboardCanvas({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f5f6f8]">
-      <FlowVersionBar
-        activeFlow={activeFlow}
-        allProjectFlows={allProjectFlows}
-        flows={flows}
-        onSelectVersion={vf => {
-          const firstPageId = vf.nodes.find(n => Boolean(n.pageId))?.pageId ?? undefined;
-          if (onJumpToFlow) {
-            onJumpToFlow(vf, firstPageId);
-          } else {
-            setSelectedFlowId(vf.id);
-            onSelectFlowId?.(vf.id);
-          }
-        }}
-      />
-
       {/* Flow Canvas 2.0 Compact Toolbar */}
       <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-4 py-1.5 text-[11px]">
         <div className="flex flex-wrap items-center gap-2">
@@ -979,8 +963,8 @@ export function FlowStoryboardCanvas({
             <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white">
               <button
                 type="button"
-                onClick={() => setCanvasZoomPct(prev => Math.max(50, prev - 10))}
-                disabled={canvasZoomPct <= 50}
+                onClick={() => setCanvasZoomPct(prev => Math.max(40, prev - 10))}
+                disabled={canvasZoomPct <= 40}
                 title="缩小画布"
                 className="px-1.5 py-0.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35"
               >
