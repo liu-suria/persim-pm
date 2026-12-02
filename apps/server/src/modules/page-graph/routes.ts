@@ -117,7 +117,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
 
     const resolvedTargetCode = targetPage?.code ?? String(body.targetCode ?? '').trim();
     if (!targetPage && !resolvedTargetCode) {
-      return reply.code(400).send({ error: 'targetPageId or targetCode is required' });
+      return reply.code(400).send({ error: '请提供 targetPageId 或 targetCode' });
     }
 
     const targetCanonicalKey = targetPage

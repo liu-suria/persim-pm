@@ -318,7 +318,7 @@ test('architecture ratchet: HTTP error messages shown to people are Chinese', ()
     if (rel.startsWith('apps/server/src/modules/mcp/handlers/')) continue;
     const src = readFileSync(file, 'utf8');
     // Sentences ("Page not found") and field checks ("projectId is required", "siteName must be a string").
-    const pattern = /(?:\b(?:error|message):\s*|new [A-Z]\w*Error\((?:\d+,\s*)?)(['`])((?:[A-Z][a-z]|[a-z]\w* (?:is|are) required|[a-z]\w* must be)[^'`]*)\1/g;
+    const pattern = /(?:\b(?:error|message):\s*|new [A-Z]\w*Error\((?:\d+,\s*)?)(['`])((?:[A-Z][a-z]|[a-z][^'`\s]*\s)[^'`]*)\1/g;
     for (const m of src.matchAll(pattern)) {
       if (/^new (?:Range|Type)?Error\(/.test(m[0])) continue; // programmer errors, never sent to people
       const text = m[2];

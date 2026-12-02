@@ -224,7 +224,7 @@ export async function registerSystemRoutes(
       }
       const trimmed = body.previewUrlTemplate.trim();
       if (!trimmed) {
-        return reply.code(400).send({ error: 'previewUrlTemplate cannot be empty' });
+        return reply.code(400).send({ error: 'previewUrlTemplate 不能为空' });
       }
       updates.push(['previewUrlTemplate', trimmed]);
       auditPayload.previewUrlTemplate = trimmed;
@@ -236,7 +236,7 @@ export async function registerSystemRoutes(
       }
       const trimmed = body.siteName.trim();
       if (!trimmed) {
-        return reply.code(400).send({ error: 'siteName cannot be empty' });
+        return reply.code(400).send({ error: 'siteName 不能为空' });
       }
       updates.push(['siteName', trimmed]);
       auditPayload.siteName = trimmed;

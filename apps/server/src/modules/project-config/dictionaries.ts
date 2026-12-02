@@ -610,6 +610,21 @@ export function loadProjectDictionaries(db: DatabaseSync, projectId: string): Pr
   return JSON.parse(JSON.stringify(peekProjectDictionaries(db, projectId))) as ProjectDictionaries;
 }
 
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, v]) => `${JSON.stringify(key)}:${canonicalJson(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function sameItems(a: unknown, b: unknown): boolean {
+  return canonicalJson(a) === canonicalJson(b);
+}
+
 /** Dictionaries the project changed from the defaults, as stored and normalized. */
 export function projectDictionaryOverrides(db: DatabaseSync, projectId: string): Partial<ProjectDictionaries> {
   const out: Partial<ProjectDictionaries> = {};
@@ -621,9 +636,9 @@ export function projectDictionaryOverrides(db: DatabaseSync, projectId: string):
     const k = r.key as ProjectDictionaryKey;
     if (!DICTIONARY_KEYS.includes(k)) continue;
     // The settings page saves every dictionary at once; only ones that differ from the defaults are the project's own.
-    const own = JSON.stringify(current[k]);
-    if (own === JSON.stringify(normalizeDictionaryList(k, DEFAULT_PROJECT_DICTIONARIES[k] as unknown[]))) continue;
-    (out as Record<string, unknown>)[k] = JSON.parse(own);
+    // List order matters (it is display order); key order inside an item does not.
+    if (sameItems(current[k], normalizeDictionaryList(k, DEFAULT_PROJECT_DICTIONARIES[k] as unknown[]))) continue;
+    (out as Record<string, unknown>)[k] = JSON.parse(JSON.stringify(current[k]));
   }
   return out;
 }

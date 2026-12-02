@@ -389,7 +389,7 @@ export function updateEntityDevStatus(
     return { ok: false, statusCode: 400, error: 'kind 只能是 "requirement" 或 "page"' };
   }
   if (!targetQuery) {
-    return { ok: false, statusCode: 400, error: 'id (ID or code) is required' };
+    return { ok: false, statusCode: 400, error: '请提供 id（ID 或编码）' };
   }
   if (!isValidProjectStatus(db, token.projectId, kind, status)) {
     return { ok: false, statusCode: 400, error: `研发状态无效：${status}` };
@@ -482,7 +482,7 @@ export function reportEntityDevProgress(
     return { ok: false, statusCode: 400, error: 'entityType 只能是 "requirement" 或 "page"' };
   }
   if (!entityIdQuery && !codeQuery) {
-    return { ok: false, statusCode: 400, error: 'entityId or code is required' };
+    return { ok: false, statusCode: 400, error: '请提供 entityId 或编码' };
   }
   if (!status) {
     return { ok: false, statusCode: 400, error: '请提供 status' };

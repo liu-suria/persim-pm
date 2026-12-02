@@ -23,7 +23,7 @@ export function checkCssSafety(css: string, path: string, errors: UiLibraryIssue
 /** Validate the CSS appended after the resolved theme, before saving any style-kit changes. */
 export function validateEndpointCustomCss(css: string): UiLibraryIssue[] {
   const errors: UiLibraryIssue[] = [];
-  if (Buffer.byteLength(css, 'utf8') > TEMPLATE_CSS_BYTES) return [{ path: 'customCss', message: 'customCss exceeds 100KB limit' }];
+  if (Buffer.byteLength(css, 'utf8') > TEMPLATE_CSS_BYTES) return [{ path: 'customCss', message: 'customCss 超过 100KB 上限' }];
   checkCssSafety(css, 'customCss', errors);
   // Skip strings/comments before decoding identifier escapes so examples in content do not count as declarations.
   const declarations = css.replace(/\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g, ' ')

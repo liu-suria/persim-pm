@@ -23,6 +23,10 @@ test('项目复制携带源项目自定义的风险标签与页面改动角色�
     "INSERT INTO pages(id,project_id,requirement_id,endpoint_id,code,title,canonical_key,change_role,created_at,updated_at) VALUES('pg','p','r','ep','P-1','导出页','ep::r','retired',?,?)"
   ).run(at, at);
 
+  // Key order inside an item is not a change.
+  const reordered = base.fieldTypes.map((it: Record<string, unknown>) => Object.fromEntries(Object.entries(it).reverse()));
+  assert.equal((await app.inject({ method: 'PUT', url: '/api/projects/p/dictionaries', payload: { fieldTypes: reordered } })).statusCode, 200);
+
   // Disable a flag the requirement already carries: the copy keeps it, like the source does.
   const disabled = riskFlags.map((f: { key: string }) => (f.key === 'financial' ? { ...f, enabled: false } : f));
   assert.equal((await app.inject({ method: 'PUT', url: '/api/projects/p/dictionaries', payload: { riskFlags: disabled } })).statusCode, 200);
