@@ -367,8 +367,8 @@ description: 柿柿 AI 产品工作台（Suria PM v${workbenchVersion}）Product
 
 2. **② 制作完善（原型、页面旁注 \`specMd\` 与按需 PRD 交付）**
    - 先用 \`get_working_draft\` 读取当前稿，带回 revision 作为 expectedRevision 并绑定 workOrderId；409 时重读合并。使用 \`create_or_update_requirement\`（按体量设置 \`docMode: "prd" | "quick_spec"\`）与 \`save_prd_draft\` 维护需求说明。
-   - 使用 \`create_or_update_page\` / \`save_page_draft\` 交付可交互 HTML 原型、页内多态 \`entries\` 与结构化 \`specMd\` 旁注。\`specMd\` 统一按两节编写：\`## 校验与文案\`（每条 \`- **触发场景**：提示文案\`，供评审站一键复制）与 \`## 交互逻辑与页面说明\`（字段规则、显隐条件、异常态，禁止写「上下游跳转见左右流转卡片」等旧话术）。
-   - **移动端主流程画板（\`list_requirement_flows\` / \`save_requirement_flow\`）**：小程序/App/H5 端对外以主流程串联展示、对内保持每屏独立原子页面；交付或改版移动端页面后，先调 \`list_requirement_flows\` 查看已有主流程，再调 \`save_requirement_flow\` 编排主步骤、分支与 \`new / modified / reused\` 角色。
+   - 使用 \`create_or_update_page\` / \`save_page_draft\` 交付可交互 HTML 原型、页内多态 \`entries\` 与 5 维零废话 \`specMd\` 旁注。\`specMd\` 统一按四节编写（无内容可省略）：\`## 字段约束与输入规则\`（\`- **字段名** | 必填/选填/规则 | 长度/格式/边界\`）、\`## 业务与交互规则\`（计算公式、状态联动与流转）、\`## 校验提示与文案\`（\`- **触发场景**：精确提示文案\`，供评审站一键复制）与 \`## 状态与异常边界\`（空态/超区/防连点/降级态）。严禁在默认原型 HTML 写死静态报错 Toast 浮层或「测试专用」脏文案，严禁写「上下游跳转见左右流转卡片」等废话，改版说明统一写于 \`changeNote\` 不与 \`specMd\` 重复。
+   - **移动端主流程画板（\`list_requirement_flows\` / \`save_requirement_flow\`）**：小程序/App/H5 端对外以固定主流程串联展示（单条控制在 1~12 屏黄金宽度，重履约按阶段拆分）、对内保持每屏独立原子页面；交付或改版移动端页面后，先调 \`list_requirement_flows\` 查看已有主流程，再调 \`save_requirement_flow\` 完整继承存量节点并标注 \`new / modified / reused\` 角色。
    - **业务菜单路径（\`menuPath\`）**：每个页面设置 \`menuPath\`，优先复用 \`pageGraphContext.menuPathsByEndpoint\` 中产品端预设标准目录（PC 端按 \`一级菜单 / 二级菜单\`，移动端按 \`底部 Tab / 业务模块\` 两级归属）。
    - **跨需求迭代写时复制（Copy-on-Update）**：迭代已有页面时严禁覆盖旧需求页面，在当前需求下新建页面并传入 \`sourcePageId\` 与共享 \`canonicalKey\` 记录来源与页面族。需要继承资源包及自动分配改版编号时，在工作台使用「基于已有页面改版（复制）」。
    - **可复用共享页面（\`isReusable\` / \`link_requirement_context_pages\`）**：公共页直接复用跳转或挂载为上下文引用，严禁重复新建。
