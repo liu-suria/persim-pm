@@ -5,9 +5,8 @@ import { smoothScroll } from '../motion';
 import { Collapse } from '../components/ui/motion';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ChevronRight, ChevronsDownUp, FileCode2, Folder, FolderOpen, GitBranch, Layers, Monitor, Search, Smartphone, X } from 'lucide-react';
-import { compareRequirementListOrder } from '@persim/shared';
 import { ReviewStatusBadge } from './badges';
-import { normalizeReviewStatus, useReviewStatusConfig } from './statusConfig';
+import { useReviewStatusConfig } from './statusConfig';
 import type {
   MainSelection,
   ReviewEndpoint,
@@ -19,8 +18,9 @@ import type {
   StatusContextMenuState,
   ViewMode,
 } from './types';
-import { groupPagesByRequirement, computeVersionProgress, getEndpointLabel, type EndpointPageDirectoryGroup, type PageMenuTreeNode, type SidebarFilters, type VersionProgressSummary } from './page-directory';
+import { groupPagesByRequirement, type EndpointPageDirectoryGroup, type PageMenuTreeNode, type SidebarFilters } from './page-directory';
 import { flattenFlowNodes, flowScreens } from './prototype-stage/flow-links';
+import { buildVersionSections, filterSidebarRequirements, groupPagesByEndpoint } from './review-sidebar-model';
 
 interface ReviewSidebarProps {
   projectId?: string;
@@ -160,12 +160,6 @@ export function ReviewSidebar({
     return map;
   }, [endpoints]);
 
-  const requirementById = useMemo(() => {
-    const map = new Map<string, ReviewRequirement>();
-    for (const r of requirements) map.set(r.id, r);
-    return map;
-  }, [requirements]);
-
   const pagesByReqId = useMemo(() => groupPagesByRequirement(pages), [pages]);
 
   const pageById = useMemo(() => {
@@ -201,24 +195,6 @@ export function ReviewSidebar({
   const deferredSearch = useDeferredValue(filters.search);
   const q = deferredSearch.trim().toLowerCase();
 
-  const matchesReqSearch = (r: ReviewRequirement, reqPages: ReviewPage[]): boolean => {
-    if (!q) return true;
-    if (
-      r.title.toLowerCase().includes(q) ||
-      (r.code ?? '').toLowerCase().includes(q) ||
-      (r.summary ?? '').toLowerCase().includes(q)
-    ) {
-      return true;
-    }
-    return reqPages.some(
-      pg =>
-        pg.title.toLowerCase().includes(q) ||
-        (pg.code ?? '').toLowerCase().includes(q) ||
-        (pg.baseCode ?? '').toLowerCase().includes(q) ||
-        (pg.legacyCode ?? '').toLowerCase().includes(q) ||
-        (pg.menuPath ?? '').toLowerCase().includes(q)
-    );
-  };
 
   const handleSelect = (target: MainSelection) => {
     onSelect(target);
@@ -235,85 +211,16 @@ export function ReviewSidebar({
       </button>
     );
 
-  // Group pages by endpoint helper
-  const groupPagesByEndpoint = (list: ReviewPage[]) => {
-    const groups = new Map<string, { label: string; pages: ReviewPage[] }>();
-    for (const pg of list) {
-      const epKey = pg.endpointId ?? '__none__';
-      const existing = groups.get(epKey);
-      if (existing) {
-        existing.pages.push(pg);
-      } else {
-        groups.set(epKey, {
-          label: getEndpointLabel(pg.endpointId, endpointById),
-          pages: [pg],
-        });
-      }
-    }
-    return Array.from(groups.values());
-  };
 
-  // Version mode sections: real project versions + unbound requirements
-  const versionSections = useMemo(() => {
-    const assignedReqIds = new Set<string>();
-    const sections: Array<{
-      version: ReviewVersion | null;
-      reqs: ReviewRequirement[];
-      progress: VersionProgressSummary;
-    }> = [];
+  const versionSections = useMemo(
+    () => buildVersionSections({ versions, requirements, pagesByReqId, versionFilter: filters.version, q }),
+    [filters.version, pagesByReqId, q, versions, requirements],
+  );
 
-    for (const v of versions) {
-      for (const rid of v.requirementIds) assignedReqIds.add(rid);
-      if (filters.version !== 'all' && filters.version !== v.id) continue;
-      const allBoundReqs = v.requirementIds
-        .map(id => requirementById.get(id))
-        .filter((r): r is ReviewRequirement => Boolean(r));
-      const boundReqs = allBoundReqs
-        .filter(r => matchesReqSearch(r, pagesByReqId.get(r.id) ?? []))
-        .sort(compareRequirementListOrder);
-      if (q && boundReqs.length === 0 && !v.code.toLowerCase().includes(q) && !v.title.toLowerCase().includes(q)) {
-        continue;
-      }
-      sections.push({
-        version: v,
-        reqs: boundReqs,
-        progress: computeVersionProgress(allBoundReqs),
-      });
-    }
-
-    // v2.14.1: requirements not bound to any version used to vanish from this view (the renderer already
-    // had a 「未分配版本的需求」 group, but it was never built).
-    if (filters.version === 'all' || filters.version === '__unassigned__') {
-      const unassigned = requirements
-        .filter(r => !assignedReqIds.has(r.id))
-        .filter(r => matchesReqSearch(r, pagesByReqId.get(r.id) ?? []));
-      if (unassigned.length > 0) {
-        sections.push({ version: null, reqs: unassigned, progress: computeVersionProgress(unassigned) });
-      }
-    }
-
-    return sections;
-  }, [filters.version, pagesByReqId, q, requirementById, versions, requirements]);
-
-  // Requirements mode list (pinned first, then natural code order)
-  const filteredRequirements = useMemo(() => {
-    return requirements
-      .filter(r => {
-        if (filters.status !== 'all') {
-          const rawStatus = String(r.status ?? '').trim();
-          const exactMatch = rawStatus === filters.status;
-          const legacyMatch =
-            !exactMatch &&
-            rawStatus.toLowerCase() !== filters.status.toLowerCase() &&
-            !requirements.some((other) => String(other.status ?? '').trim() === filters.status) &&
-            normalizeReviewStatus(rawStatus) === filters.status;
-          if (!exactMatch && !legacyMatch) return false;
-        }
-        if (filters.priority !== 'all' && (r.priority ?? '').toLowerCase() !== filters.priority) return false;
-        return matchesReqSearch(r, pagesByReqId.get(r.id) ?? []);
-      })
-      .sort(compareRequirementListOrder);
-  }, [filters.priority, filters.status, pagesByReqId, q, requirements]);
+  const filteredRequirements = useMemo(
+    () => filterSidebarRequirements({ requirements, pagesByReqId, status: filters.status, priority: filters.priority, q }),
+    [filters.priority, filters.status, pagesByReqId, q, requirements],
+  );
 
   const renderPageRow = (
     pg: ReviewPage,
@@ -639,7 +546,7 @@ export function ReviewSidebar({
     const reqPages = pagesByReqId.get(r.id) ?? [];
     const reqRefs = refsByReqId.get(r.id) ?? [];
     const active = selection.type === 'requirement' && selection.id === r.id;
-    const epGroups = groupPagesByEndpoint(reqPages);
+    const epGroups = groupPagesByEndpoint(reqPages, endpointById);
     const vCodes = showVersionTags ? versionCodesByReqId.get(r.id) ?? [] : [];
     const hasBody = epGroups.length > 0 || reqRefs.length > 0;
     // While searching, show every match opened up (same as the version tree).
