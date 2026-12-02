@@ -107,30 +107,33 @@ const ROLE_ACCENT_COLOR: Record<PageChangeRole, string> = {
   reused: '#94a3b8',
 };
 
-/** Resolve spotlight cutout coordinates on reused entry pages (`nodeLabel` starts with `入口：`). */
+/** Resolve entry spotlight caption, DOM-lookup keywords, and fallback coordinates (`nodeLabel` starts with `入口：`). */
 function resolveEntryHighlight(nodeLabel?: string | null): {
   caption: string;
+  keywords: string[];
   style: { top: string; left: string; width: string; height: string };
 } | null {
   const raw = (nodeLabel ?? '').trim();
   if (!raw.startsWith('入口：') && !raw.startsWith('入口:')) return null;
   const caption = raw.replace(/^入口[:：]\s*/, '') || '流程入口';
+  const parts = caption.split(/[·・\-\s/]+/).map(s => s.trim()).filter(Boolean);
+  const tail = parts[parts.length - 1] || caption;
   if (/家庭维修/.test(caption)) {
-    return { caption, style: { top: '50.5%', left: '3%', width: '19.5%', height: '10.5%' } };
+    return { caption, keywords: ['家庭维修', tail], style: { top: '50.5%', left: '3%', width: '19.5%', height: '10.5%' } };
   }
   if (/服务包/.test(caption) && /首页/.test(caption)) {
-    return { caption, style: { top: '31%', left: '4%', width: '92%', height: '17%' } };
+    return { caption, keywords: ['服务包', tail], style: { top: '31%', left: '4%', width: '92%', height: '17%' } };
   }
   if (/服务包/.test(caption)) {
-    return { caption, style: { top: '46%', left: '3%', width: '94%', height: '15.5%' } };
+    return { caption, keywords: ['我的服务包', '服务包', '优惠券与服务包', tail], style: { top: '46%', left: '3%', width: '94%', height: '15.5%' } };
   }
   if (/订单/.test(caption)) {
-    return { caption, style: { top: '27.5%', left: '3%', width: '94%', height: '16.5%' } };
+    return { caption, keywords: ['全部订单', '我的订单', tail], style: { top: '27.5%', left: '3%', width: '94%', height: '16.5%' } };
   }
   if (/创建维修报价|报价/.test(caption)) {
-    return { caption, style: { top: '87.5%', left: '42%', width: '54%', height: '9.5%' } };
+    return { caption, keywords: ['创建维修报价', tail], style: { top: '87.5%', left: '42%', width: '54%', height: '9.5%' } };
   }
-  return { caption, style: { top: '16%', left: '6%', width: '88%', height: '14%' } };
+  return { caption, keywords: [tail, caption], style: { top: '16%', left: '6%', width: '88%', height: '14%' } };
 }
 
 export function FlowCanvas2D({
@@ -211,6 +214,9 @@ export function FlowCanvas2D({
   // Real-time viewport tracking so the right-side Global Module Map highlights where you are
   const [visibleNodeIds, setVisibleNodeIds] = useState<Set<string>>(() => new Set());
   const [viewportFocusNodeId, setViewportFocusNodeId] = useState<string | null>(null);
+  const [measuredEntryRects, setMeasuredEntryRects] = useState<
+    Record<string, { top: string; left: string; width: string; height: string }>
+  >({});
 
   const layout = useMemo(
     () =>
@@ -1036,12 +1042,33 @@ export function FlowCanvas2D({
                               title={`${displayCode} ${node.page.title}`}
                               scale={CANVAS_PHONE_SCALE}
                               canLoad
+                              entryKeywords={entryHighlight?.keywords}
+                              onEntryRect={
+                                entryHighlight
+                                  ? rect => {
+                                      if (!rect) return;
+                                      setMeasuredEntryRects(prev => {
+                                        const cur = prev[node.id];
+                                        if (
+                                          cur &&
+                                          cur.top === rect.top &&
+                                          cur.left === rect.left &&
+                                          cur.width === rect.width &&
+                                          cur.height === rect.height
+                                        ) {
+                                          return prev;
+                                        }
+                                        return { ...prev, [node.id]: rect };
+                                      });
+                                    }
+                                  : undefined
+                              }
                             />
                             {entryHighlight && (
                               <div
-                                className="pointer-events-none absolute z-10 rounded-lg border-2 border-dashed border-rose-500 bg-transparent"
+                                className="pointer-events-none absolute z-10 rounded-lg border-2 border-dashed border-rose-500 bg-transparent transition-all duration-150"
                                 style={{
-                                  ...entryHighlight.style,
+                                  ...(measuredEntryRects[node.id] ?? entryHighlight.style),
                                   boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.44)',
                                 }}
                               >

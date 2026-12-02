@@ -78,6 +78,69 @@ const frameRuntime = String.raw`(function () {
       e.ports[0].close();
       return;
     }
+    if(e.source===parent && e.data?.type==='suria:find-entry-rect' && e.ports[0]){
+      e.stopImmediatePropagation();
+      var port=e.ports[0];
+      try{
+        var kws=(Array.isArray(e.data.keywords)?e.data.keywords:[]).map(function(s){return String(s||'').trim();}).filter(Boolean);
+        var vw=window.innerWidth||document.documentElement.clientWidth||390;
+        var vh=window.innerHeight||document.documentElement.clientHeight||844;
+        var best=null, bestScore=Infinity;
+        if(kws.length>0 && document.body){
+          var all=document.body.querySelectorAll('button,a,[role="button"],div,span,li,section,p,b,strong');
+          for(var i=0;i<all.length;i++){
+            var el=all[i];
+            var txt=(el.textContent||'').replace(/\s+/g,' ').trim();
+            if(!txt || txt.length>36) continue;
+            var hitKw=null, exact=false;
+            for(var k=0;k<kws.length;k++){
+              if(txt===kws[k]){hitKw=kws[k];exact=true;break;}
+              if(!hitKw && txt.indexOf(kws[k])>=0) hitKw=kws[k];
+            }
+            if(!hitKw) continue;
+            // Climb to tight icon+label tile or button container if current node is just the inner text leaf
+            var target=el;
+            var p=el.parentElement;
+            if(p && p!==document.body){
+              var pr=p.getBoundingClientRect();
+              var ptxt=(p.textContent||'').replace(/\s+/g,' ').trim();
+              var isTile=pr.width>=28 && pr.width<=vw*0.95 && pr.height>=28 && pr.height<=150;
+              if((p.tagName==='BUTTON'||p.tagName==='A'||(isTile && ptxt===txt && p.querySelector('svg,img,i'))) ){
+                target=p;
+              }
+            }
+            var r=target.getBoundingClientRect();
+            if(r.width<16 || r.height<14 || r.bottom<0 || r.top>vh || r.left>vw || r.right<0) continue;
+            if(r.width>vw*0.98 && r.height>vh*0.5) continue;
+            var area=r.width*r.height;
+            var score=(exact?0:1e6)+area;
+            if(score<bestScore){
+              bestScore=score;
+              best=r;
+            }
+          }
+        }
+        if(best){
+          var pad=4;
+          var left=Math.max(2,best.left-pad);
+          var top=Math.max(2,best.top-pad);
+          var width=Math.min(vw-left-2,best.width+pad*2);
+          var height=Math.min(vh-top-2,best.height+pad*2);
+          port.postMessage({
+            top:(top/vh*100).toFixed(2)+'%',
+            left:(left/vw*100).toFixed(2)+'%',
+            width:(width/vw*100).toFixed(2)+'%',
+            height:(height/vh*100).toFixed(2)+'%'
+          });
+        }else{
+          port.postMessage(null);
+        }
+      }catch(_){
+        port.postMessage(null);
+      }
+      port.close();
+      return;
+    }
     if(e.source!==parent || e.data?.type!=='suria:preview-hit' || !e.ports[0]) return;
     var x=Number(e.data.x), y=Number(e.data.y);
     if(!Number.isFinite(x)||!Number.isFinite(y))return;

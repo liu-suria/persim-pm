@@ -11,6 +11,8 @@ export function LazyStoryboardFrame({
   eager = false,
   canLoad = true,
   onReady,
+  entryKeywords,
+  onEntryRect,
 }: {
   src: string;
   title: string;
@@ -20,6 +22,9 @@ export function LazyStoryboardFrame({
   canLoad?: boolean;
   /** Called once when this screen finishes loading (or hits the queue-advance safety timeout). */
   onReady?: () => void;
+  /** Optional entry keywords to locate the exact DOM element inside the iframe via getBoundingClientRect. */
+  entryKeywords?: string[];
+  onEntryRect?: (rect: { top: string; left: string; width: string; height: string } | null) => void;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -28,6 +33,35 @@ export function LazyStoryboardFrame({
   const readyFiredRef = useRef(false);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
+  const onEntryRectRef = useRef(onEntryRect);
+  onEntryRectRef.current = onEntryRect;
+  const entryKeywordsKey = entryKeywords?.join('|') ?? '';
+
+  useEffect(() => {
+    if (!loaded || !entryKeywordsKey || !frameRef.current?.contentWindow) return;
+    let cancelled = false;
+    const probe = () => {
+      const win = frameRef.current?.contentWindow;
+      if (!win || cancelled) return;
+      const ch = new MessageChannel();
+      const timer = window.setTimeout(() => ch.port1.close(), 1200);
+      ch.port1.onmessage = ev => {
+        window.clearTimeout(timer);
+        ch.port1.close();
+        if (!cancelled && ev.data && typeof ev.data.top === 'string') {
+          onEntryRectRef.current?.(ev.data);
+        }
+      };
+      win.postMessage({ type: 'suria:find-entry-rect', keywords: entryKeywordsKey.split('|') }, '*', [ch.port2]);
+    };
+    const t1 = window.setTimeout(probe, 60);
+    const t2 = window.setTimeout(probe, 450);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [loaded, src, entryKeywordsKey]);
 
   const mounted = canLoad && (eager || inView);
 
