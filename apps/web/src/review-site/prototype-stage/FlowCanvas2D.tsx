@@ -273,13 +273,13 @@ export function FlowCanvas2D({
       rowMaxRight.set(n.row, Math.max(rowMaxRight.get(n.row) ?? 0, n.x + n.width));
     }
 
-    // Sort nodes left-to-right, top-to-bottom for deterministic, tidy placement
-    const sortedPageNodes = [...layout.nodes]
-      .filter(n => n.kind === 'page')
+    // Sort page & decision nodes left-to-right, top-to-bottom for deterministic, tidy placement
+    const sortedPortalHosts = [...layout.nodes]
+      .filter(n => n.kind === 'page' || n.kind === 'decision')
       .sort((a, b) => a.row - b.row || a.x - b.x);
 
     let belowGroupIdx = 0;
-    for (const item of sortedPageNodes) {
+    for (const item of sortedPortalHosts) {
       const isLast = lastPageLayout?.node.id === item.node.id;
       const rawJumps = [
         ...(jumpsByNodeId?.get(item.node.id) ?? []),
@@ -290,7 +290,7 @@ export function FlowCanvas2D({
       );
       if (deduped.length === 0) continue;
 
-      const placeBelow = isLast || !hasDownstreamMain.has(item.node.id);
+      const placeBelow = item.kind === 'decision' || isLast || !hasDownstreamMain.has(item.node.id);
       if (placeBelow) {
         // Pull line DOWN from bottom center of phone card into a non-overlapping horizontal row
         const startX = Math.round(item.x + item.width / 2);
