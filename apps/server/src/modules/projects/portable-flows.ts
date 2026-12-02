@@ -111,6 +111,7 @@ export function importFlows(
     'INSERT INTO requirement_flows(id,project_id,requirement_id,project_flow_id,endpoint_id,title,description,review_status,sort_order,version_no,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
   );
   const bindings = new Set<string>();
+  const versionNumbers = new Set<string>();
   for (const r of flows) {
     const req = mapped(requirements, r.requirement_id);
     const bp = r.project_flow_id == null ? null : mapped(blueprints, r.project_flow_id);
@@ -118,6 +119,12 @@ export function importFlows(
       const key = JSON.stringify([req, bp]);
       if (bindings.has(key)) invalid();
       bindings.add(key);
+      const version = versionNumber(r.version_no);
+      if (version !== null) {
+        const numbered = JSON.stringify([bp, version]);
+        if (versionNumbers.has(numbered)) invalid();
+        versionNumbers.add(numbered);
+      }
     }
     insertFlow.run(
       mapped(boards, r.id),

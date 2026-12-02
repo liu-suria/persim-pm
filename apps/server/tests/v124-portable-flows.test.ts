@@ -146,6 +146,11 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   const before = app.db.prepare('SELECT COUNT(*) n FROM projects').get()!.n;
   await request('POST', importUrl, { bundle: damaged }, 400);
   assert.equal(app.db.prepare('SELECT COUNT(*) n FROM projects').get()!.n, before);
+  const clash = structuredClone(bundle);
+  const numbered = clash.requirementFlows.find((r: { project_flow_id: string | null }) => r.project_flow_id);
+  clash.requirementFlows.push({ ...numbered, id: 'dup', requirement_id: clash.requirements.find((r: { id: string }) => r.id !== numbered.requirement_id).id });
+  await request('POST', importUrl, { bundle: clash }, 400);
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM projects').get()!.n, before);
   const invalidParent = structuredClone(bundle);
   const child = invalidParent.flowNodes.find(
     (r: { parent_node_id: string | null }) => r.parent_node_id !== null,
