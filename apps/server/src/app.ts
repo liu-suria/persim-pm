@@ -5,6 +5,7 @@ import { registerObservability, resolveRequestId } from './modules/observability
 import { registerRateLimiting } from './utils/rate-limiter.js';
 import { resolveRequireAuthDefault } from './config/startup-checks.js';
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, extname, join, posix, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -159,6 +160,27 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   registerObservability(app, { dbPath });
   registerRateLimiting(app);
 
+  // Built-in gzip compression for large text/JS/CSS/HTML/JSON payloads (>= 2KB)
+  app.addHook('onSend', async (request, reply, payload) => {
+    const ae = String(request.headers['accept-encoding'] ?? '');
+    if (!ae.includes('gzip') || reply.getHeader('content-encoding')) return payload;
+    const ct = String(reply.getHeader('content-type') ?? '');
+    if (!/(?:text\/|javascript|json|svg\+xml)/i.test(ct)) return payload;
+    let buf: Buffer | null = null;
+    if (typeof payload === 'string') buf = Buffer.from(payload);
+    else if (Buffer.isBuffer(payload)) buf = payload;
+    if (!buf || buf.length < 2048) return payload;
+    const zipped = gzipSync(buf, { level: 6 });
+    if (zipped.length >= buf.length) return payload;
+    reply.header('Content-Encoding', 'gzip');
+    reply.header('Content-Length', zipped.length);
+    const vary = String(reply.getHeader('vary') ?? '');
+    if (!/accept-encoding/i.test(vary)) {
+      reply.header('Vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
+    }
+    return zipped;
+  });
+
   await app.register(cors, {
     // The bundled clients (including Vite) use same-origin URLs. Sandbox assets
     // carry a separate read capability and opt into credential-free CORS below.
@@ -269,10 +291,19 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
         }
         if (!bytes) return reply.code(404).send({ error: '快照未包含此资源' });
         const mime = ASSET_MIME[extname(file).toLowerCase()] ?? 'application/octet-stream';
+        const body = /javascript|css|html/.test(mime) ? Buffer.from(pinAssetUrls(bytes.toString(), slug, snap.id)) : bytes;
+        const hash = createHash('sha256').update(body).digest('hex');
+        const isImmutable = Boolean(pin) || /^project-assets\/content\/[a-f0-9]{64}\.[a-z0-9]+$/i.test(file);
+        const cacheControl = isImmutable ? 'private, max-age=31536000, immutable' : 'private, max-age=60, must-revalidate';
+        const etag = '"' + snap.id + ':' + hash.slice(0, 16) + '"';
+        if (request.headers['if-none-match'] === etag) {
+          return reply.code(304).header('ETag', etag).header('Cache-Control', cacheControl).send();
+        }
         return reply
           .type(mime)
-          .header('Cache-Control', 'no-store')
-          .send(/javascript|css|html/.test(mime) ? pinAssetUrls(bytes.toString(), slug, snap.id) : bytes);
+          .header('ETag', etag)
+          .header('Cache-Control', cacheControl)
+          .send(body);
       }
       const projectRoot = resolve(assetsRootDir, slug);
       const target = resolve(projectRoot, rel);
