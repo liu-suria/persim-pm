@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  referenceSelection, retargetReferences, toggleAllReferencePages, toggleReferenceExpanded,
+  referenceSelection, retargetReferences, submittedReferenceRequirementIds, toggleAllReferencePages, toggleReferenceExpanded,
   toggleReferencePage, toggleReferenceRequirement, type ReferenceContext,
 } from '../src/pages/work-orders/work-order-references.ts';
 
@@ -44,4 +44,10 @@ test('expanding toggles; switching the modified requirement drops its pages and 
   const after = retargetReferences(before, { pages }, 'T', 'A');
   assert.deepEqual(after.pageIds, ['a1'], 'old target pages and unknown ids go; the new target page stays');
   assert.deepEqual(after.requirementIds, [], 'the new target is no longer a reference');
+});
+
+test('a work order modifying a requirement never also submits it as a reference', () => {
+  const sel = { requirementIds: ['T', 'A'], pageIds: [], expandedIds: [] };
+  assert.deepEqual(submittedReferenceRequirementIds(sel, { scene: 'existing', targetReqId: 'T' }), ['A']);
+  assert.deepEqual(submittedReferenceRequirementIds(sel, { scene: 'new', targetReqId: 'T' }), ['T', 'A']);
 });

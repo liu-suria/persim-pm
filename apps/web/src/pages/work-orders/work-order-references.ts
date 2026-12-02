@@ -78,3 +78,8 @@ export function retargetReferences(sel: ReferenceSelection, ctx: Pick<ReferenceC
     }),
   };
 }
+
+/** The reference requirements a work order is submitted with: never the requirement it modifies. */
+export function submittedReferenceRequirementIds(sel: ReferenceSelection, ctx: Pick<ReferenceContext, 'scene' | 'targetReqId'>): string[] {
+  return ctx.scene === 'existing' ? sel.requirementIds.filter(id => id !== ctx.targetReqId) : sel.requirementIds;
+}

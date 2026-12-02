@@ -31,7 +31,7 @@ import { deriveWorkOrderTitle } from './constants';
 import { useDraftAttachments } from './useDraftAttachments';
 import { WorkOrderReferencePicker } from './WorkOrderReferencePicker';
 import {
-  referenceSelection, retargetReferences, toggleAllReferencePages, toggleReferencePage,
+  referenceSelection, retargetReferences, submittedReferenceRequirementIds, toggleAllReferencePages, toggleReferencePage,
   type CollabScene, type ReferenceSelection,
 } from './work-order-references';
 import { copyText } from '../../lib/clipboard';
@@ -371,7 +371,7 @@ function WorkOrderDraft({
         requirementMode,
         requirementId: scene === 'existing' ? targetReqId : null,
         pageId: targetOwnSelectedPages.length === 1 ? targetOwnSelectedPages[0] : null,
-        linkedRequirementIds,
+        linkedRequirementIds: submittedReferenceRequirementIds(refs, { scene, targetReqId }),
         linkedPageIds,
         attachmentIds: attachments.map((a) => a.id),
         newRequirement:
