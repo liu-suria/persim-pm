@@ -423,7 +423,7 @@ export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: 
       assetsDir,
       bootstrap
     );
-    return { isolated, etag: '"' + createHash('sha256').update(isolated).digest('hex').slice(0, 24) + '"' };
+    return { isolated, etag: '"r2-' + createHash('sha256').update(isolated).digest('hex').slice(0, 22) + '"' };
   });
   // HTML embeds an in-memory grant token that resets on server restart; use ETag revalidation
   // so unchanged live sessions get instant 304 while restarts never serve stale grant URLs.
