@@ -402,3 +402,11 @@ export function resolveMemberAllowedRequirementIds(
 
   return new Set<string>();
 }
+
+/** Whether a member's role may hold a personal or per-requirement dev token. */
+export function mayIssueMemberToken(db: DatabaseSync, projectId: string, role: string, kind: string) {
+  const key = normalizeMemberRole(role);
+  const configured = loadProjectDictionaries(db, projectId).memberRoles.find(item => item.key === key);
+  if (!configured || configured.enabled === false || key === 'customer') return false;
+  return kind === 'personal' || (kind === 'requirement' && configured.canUseDevPrompt === true);
+}

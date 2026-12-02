@@ -1,3 +1,6 @@
+import { CONFIG_ADMINS, CONTRACT_EDITORS, type WorkbenchRole } from '../auth/workbench-roles.js';
+
+export type { WorkbenchRole };
 /**
  * Single source of truth for "who may call which route from where".
  *
@@ -17,7 +20,6 @@
  * - `workbenchRoles`: when set, a workbench session must also hold one of these roles.
  */
 export type RoutePrincipal = 'public' | 'guestOrMember' | 'member' | 'memberOrDevToken' | 'workbench';
-export type WorkbenchRole = 'admin' | 'pm' | 'designer' | 'dev' | 'reviewer';
 
 export interface RoutePolicy {
   id: string;
@@ -33,8 +35,6 @@ export interface RoutePolicy {
 const ANY = '*' as const;
 const P = '([^/]+)';
 const proj = (suffix: string) => new RegExp(`^/api/projects/${P}/${suffix}$`);
-export const CONTRACT_EDITORS: readonly WorkbenchRole[] = ['admin', 'pm', 'dev'];
-export const CONFIG_ADMINS: readonly WorkbenchRole[] = ['admin', 'pm'];
 const PRODUCT_EDITORS: readonly WorkbenchRole[] = ['admin', 'pm', 'designer'];
 
 export const ROUTE_POLICIES: readonly RoutePolicy[] = [

@@ -6,7 +6,7 @@ import { runTransaction } from '../../db/connection.js';
 import { isReviewAssetPath, resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { sha256 } from '../../utils/ids.js';
 import { readRootFile } from '../../utils/safe-file.js';
-import { readProjectAsset } from './package-fingerprint.js';
+import { readProjectAsset } from '../../utils/project-assets.js';
 import { DraftError } from './draft-error.js';
 
 /** The file references share the milestone transaction and are collected on milestone deletion. */

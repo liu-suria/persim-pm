@@ -1,4 +1,4 @@
-import { issuePriority } from '../dev-collab/issue-priority.js';
+import { issuePriority } from '@persim/shared';
 import { mapOrderForReader, formatAnnotationsChecklist, type AnnotationAnchorRow, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';
 import { runTransaction } from '../../db/connection.js';
 import type { AgentContentScope } from '../auth/content-scope.js';

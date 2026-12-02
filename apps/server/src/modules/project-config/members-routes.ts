@@ -1,6 +1,6 @@
 import { hashManagedPassword } from '../auth/managed-password.js';
 import { validateMemberPassword } from '../../utils/password-policy.js';
-import { mayIssueMemberToken } from '../dev-collab/token-access.js';
+import { mayIssueMemberToken } from './permissions.js';
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import type { ProjectMemberResponse, ProjectMembersListResponse } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';

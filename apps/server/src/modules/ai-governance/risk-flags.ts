@@ -1,7 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { GovernanceVocabulary, RiskFlagKey, RiskFlagVocabItem } from '@persim/shared';
 import { peekProjectDictionaries } from '../project-config/dictionaries.js';
-import { parseRiskFlagsJson, type RiskFlagMetaMap } from './model-dialects.js';
+import type { RiskFlagMetaMap } from '@persim/shared';
+import { parseRiskFlagsJson } from './model-dialects.js';
 
 /**
  * v2.7.11: high-risk flags come from the project's `riskFlags` dictionary, so a project can

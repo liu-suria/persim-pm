@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { CONTRACT_EDITORS } from '../isolation/route-policy.js';
+import { CONTRACT_EDITORS } from '../auth/workbench-roles.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head']);

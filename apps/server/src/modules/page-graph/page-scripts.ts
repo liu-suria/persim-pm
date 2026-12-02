@@ -12,7 +12,7 @@ import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { BoundedCache } from '../../utils/bounded-cache.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { readProjectAsset } from '../drafts/package-fingerprint.js';
+import { readProjectAsset } from '../../utils/project-assets.js';
 import { snapshotFile, type Snapshot } from '../review/snapshot-content.js';
 import { extractHtmlPageLinks } from './link-scan.js';
 import type { ExtractedLink, PageDbRow } from './page-graph-types.js';

@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type { TodoItem, TodoItemKind } from '@persim/shared';
-import { blockingCategories } from '../dev-collab/issue-priority.js';
+import { blockingCategories } from '@persim/shared';
 
 const priorityRank: Record<string, number> = { p0: 0, p1: 1, p2: 2 };
 type Position = [rank: number, time: string, kind: string, id: string];

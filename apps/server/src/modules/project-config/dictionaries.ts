@@ -3,7 +3,7 @@ import type { ProjectDictionaries } from '@persim/shared';
 import { CLOSED_DEV_ISSUE_STATUS_KEYS } from '@persim/shared';
 import { createRevisionCache } from '../../db/revisions.js';
 import { createId } from '../../utils/ids.js';
-import { RISK_FLAG_META } from '../ai-governance/model-dialects.js';
+import { RISK_FLAG_META } from '@persim/shared';
 
 export const PROJECT_DICTIONARY_SPEC_KIND = 'project_dictionary';
 

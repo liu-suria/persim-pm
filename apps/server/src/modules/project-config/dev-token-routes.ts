@@ -2,7 +2,7 @@ import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import type { DevTokenCreateResponse, DevTokenRevokeResponse, DevTokensListResponse, DevTokenViewer } from '@persim/shared';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { assertWorkbenchProjectAccess, getWorkbenchProjectScope } from '../auth/project-scope.js';
-import { CONFIG_ADMINS } from '../isolation/route-policy.js';
+import { CONFIG_ADMINS } from '../auth/workbench-roles.js';
 import { runTransaction } from '../../db/connection.js';
 import { isBuiltinStatusKey } from '@persim/shared';
 import { randomBytes } from 'node:crypto';

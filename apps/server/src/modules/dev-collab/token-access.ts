@@ -2,14 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { sha256 } from '../../utils/ids.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { loadProjectDictionaries } from '../project-config/dictionaries.js';
-import { normalizeMemberRole, normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
-
-export function mayIssueMemberToken(db: DatabaseSync, projectId: string, role: string, kind: string) {
-  const key = normalizeMemberRole(role);
-  const configured = loadProjectDictionaries(db, projectId).memberRoles.find(item => item.key === key);
-  if (!configured || configured.enabled === false || key === 'customer') return false;
-  return kind === 'personal' || (kind === 'requirement' && configured.canUseDevPrompt === true);
-}
+import { mayIssueMemberToken, normalizeMemberRole, normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
 
 export function resolveDevToken(db: DatabaseSync, raw: string) {
   const row = db.prepare(`SELECT id, project_id, label, track, token_prefix, review_owner, review_token_kind, review_requirement_id, issued_by_user_id, issued_by_role

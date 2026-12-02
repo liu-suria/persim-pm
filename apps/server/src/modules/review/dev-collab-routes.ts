@@ -1,6 +1,6 @@
 import { snapshotRows } from './snapshot-rows.js';
 import { activeReviewSnapshot } from './snapshot-rows.js';
-import { mayIssueMemberToken } from '../dev-collab/token-access.js';
+import { mayIssueMemberToken } from '../project-config/permissions.js';
 import { canAccessIssue, canAccessReviewTarget, resolveReviewTargetActor } from './target-scope.js';
 import { ensureDevIssueCategory } from '../project-config/dictionaries.js';
 import { listEnabledProjectStatuses } from '../project-config/status-config.js';

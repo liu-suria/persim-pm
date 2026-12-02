@@ -1,10 +1,10 @@
-import { issuePriority } from './issue-priority.js';
+import { issuePriority } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { ensureDevIssueCategory, isValidDevIssueStatus } from '../project-config/dictionaries.js';
 import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssueToWorkOrderResponse, DevIssuesListResponse, OkIdResponse } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
-import { CONTRACT_EDITORS } from '../isolation/route-policy.js';
+import { CONTRACT_EDITORS } from '../auth/workbench-roles.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { createNotification } from '../notifications/delivery.js';
 import { WORK_ORDER_SELECT, mapWorkOrderRow, type WorkOrderRow } from '../work-orders/work-order-pipeline.js';

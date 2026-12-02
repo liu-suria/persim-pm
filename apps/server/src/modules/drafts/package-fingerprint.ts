@@ -1,15 +1,9 @@
-import { readRootFile } from '../../utils/safe-file.js';
+import { readProjectAsset } from '../../utils/project-assets.js';
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { isReviewAssetPath } from '../../utils/assets-root.js';
 import { pageResourceValidator } from './page-resources.js';
-
-export function readProjectAsset(root: string, relative: string) {
-  if (!isReviewAssetPath(relative) || relative.split('/').some(p => !p || p === '.' || p === '..')) throw new Error('无效资源路径');
-  return readRootFile(root, relative);
-}
 
 export type SharedPackageFiles = Map<string, Map<string, { hash: string; bytes: Buffer }>>;
 

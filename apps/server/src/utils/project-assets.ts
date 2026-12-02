@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants, copyFileSync, lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { hashRootFile, readRootFile } from './safe-file.js';
+import { isReviewAssetPath } from './assets-root.js';
 
 export const PROJECT_ISOLATED_SUBDIRS = ['pages', 'blobs', 'materials', 'shared'] as const;
 const POOL = '.cas';
@@ -185,4 +186,10 @@ export function gcUnreferencedProjectBlobs(projectRoot: string, options: {dryRun
     }
   }
   return result;
+}
+
+/** Reads a project asset by its validated review-asset path (no traversal, no empty segments). */
+export function readProjectAsset(root: string, relative: string) {
+  if (!isReviewAssetPath(relative) || relative.split('/').some(p => !p || p === '.' || p === '..')) throw new Error('无效资源路径');
+  return readRootFile(root, relative);
 }
