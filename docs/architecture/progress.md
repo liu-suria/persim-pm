@@ -233,3 +233,4 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
 - 评审侧栏的流程统计：此前在六处各自手写一到两层的分支遍历，第三层及更深的页面不计入屏数、不能作为首屏、选中时不高亮；按产品端分组的视图直接取第一个节点，Flow Canvas 的入口节点没有页面时按钮会被禁用。现统一为 `flow-links.ts` 的 `flowScreens`（基于 `flattenFlowNodes` 的全深度遍历），并有单测。
 - 前端交互小件：AI 运行计时收敛为 `hooks/useElapsedSeconds`（工单弹窗原先按次累加，后台标签页节流时会少算）；弹出菜单“点外部或按 Esc 关闭”五处副本收敛为 `hooks/useDismiss`（项目切换器、通知面板、评审站工具/账号菜单、记录菜单）；两处只处理 Esc 的监听改用既有的 `useEscapeKey`。
 - “已复制”等短暂提示：十七处各自用定时器清除（1.5–2 秒不等，部分会清掉随后的新提示）收敛为 `hooks/useFlash`（统一时长，只清除自己显示的值，卸载时清理定时器），架构测试拒绝再手写这类定时器。
+- 评审批注的完成/重开与回复：评审抽屉与 PRD 阅读器各写一份，PRD 阅读器只在本地改状态、不采用服务端返回的记录（处理人与处理时间不更新）。收敛为 `useReviewAnnotations` 模块的 `toggleReviewAnnotationStatus` / `replyToReviewAnnotation`。
