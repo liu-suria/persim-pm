@@ -71,6 +71,10 @@ export interface RequirementFlowView {
   requirementTitle: string;
   projectFlowId: string | null;
   projectFlowCode: string;
+  projectFlowTitle?: string;
+  flowVersionNum?: number;
+  flowVersionCode?: string;
+  flowVersionCount?: number;
   endpointId: string | null;
   endpointName: string;
   title: string;

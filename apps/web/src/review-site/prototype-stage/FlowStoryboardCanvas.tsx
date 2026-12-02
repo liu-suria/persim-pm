@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
 import { LazyStoryboardFrame } from './LazyStoryboardFrame';
+import { FlowVersionBar } from './FlowVersionBar';
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type {
   PendingPin,
@@ -488,6 +489,21 @@ export function FlowStoryboardCanvas({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f5f6f8]">
+      <FlowVersionBar
+        activeFlow={activeFlow}
+        allProjectFlows={allProjectFlows}
+        flows={flows}
+        assetMapMode={assetMapMode}
+        onSelectVersion={vf => {
+          if (onJumpToFlow) {
+            onJumpToFlow(vf, vf.nodes[0]?.pageId);
+          } else {
+            setSelectedFlowId(vf.id);
+            onSelectFlowId?.(vf.id);
+          }
+        }}
+      />
+
       {/* Pin Mode Guidance Banner */}
       {pinMode && (
         <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-[11.5px] font-semibold text-amber-900">
