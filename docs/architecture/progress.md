@@ -260,3 +260,4 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
 ## 1.2.17 之后
 
 - 需求表单的基础属性（文档模式、状态、优先级、所属产品端、置顶，以及内置状态与优先级的兜底列表）拆为 `RequirementBasicsCard.tsx`。先补浏览器用例（各属性随新建请求提交），新旧代码上结果一致。`RequirementFormModal.tsx` 降到约 810 行，移出超大文件名单。
+- 工单弹窗的参考附件区（拖放、选择文件、列表与移除）拆为 `DraftAttachmentsZone.tsx`，状态仍由 `useDraftAttachments` 持有，两者配对。已有附件并发用例覆盖上传与移除。`CreateWorkOrderModal.tsx` 降到约 900 行以下，移出超大文件名单。
