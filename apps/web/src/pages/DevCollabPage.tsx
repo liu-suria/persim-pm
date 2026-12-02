@@ -1,10 +1,9 @@
 import { smoothScroll } from '../motion';
 import { useConfigAccess, useProjectReadonly, WorkbenchAccess } from '../components/workbench-access';
 import { ReadError } from '../components/ui/ReadError';
-import { endpointKindLabel } from '../lib/labels';
 import { confirmMessage } from '../components/ui/feedback';
 import { PageContainer, PageHeader, PageTabs } from '../components/ui/PageLayout';
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   Bug,
@@ -23,10 +22,9 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Save,
   Trash2,
 } from 'lucide-react';
-import type { EndpointItem, ProjectSummary } from '@persim/shared';
+import { legacyApiDocsToImport, type EndpointItem, type ProjectSummary } from '@persim/shared';
 import {
   api,
   type ApiContractItem,
@@ -36,6 +34,7 @@ import {
 import { ApiDocModal } from './dev-collab/ApiDocModal';
 import { PublishContractModal } from './dev-collab/PublishContractModal';
 import { DevIssuesPanel } from './dev-collab/DevIssuesPanel';
+import { TechStackNotesDialog } from './dev-collab/TechStackNotesDialog';
 import { useDevIssues } from './dev-collab/useDevIssues';
 import { Button } from '../components/ui/Button';
 
@@ -143,8 +142,6 @@ export function DevCollabPage({
   // Optional dev-side tech stack notes per endpoint
   const [endpoints, setEndpoints] = useState<EndpointItem[]>([]);
   const [techStackOpen, setTechStackOpen] = useState(false);
-  const [techStackDrafts, setTechStackDrafts] = useState<Record<string, string>>({});
-  const [savingEndpointId, setSavingEndpointId] = useState<string | null>(null);
 
   // Dev Issues state
 
@@ -178,9 +175,6 @@ export function DevCollabPage({
     try {
       const list = await api.listEndpoints(project.id);
       setEndpoints(list);
-      setTechStackDrafts(
-        Object.fromEntries(list.map((ep) => [ep.id, ep.techStack || '']))
-      );
     } catch {
       setEndpoints([]);
     }
@@ -192,20 +186,6 @@ export function DevCollabPage({
     void loadEndpoints();
   }, [loadContracts, loadApiDocs, loadEndpoints]);
 
-  const handleSaveEndpointTechStack = async (ep: EndpointItem) => {
-    const nextVal = (techStackDrafts[ep.id] ?? '').trim();
-    setSavingEndpointId(ep.id);
-    try {
-      const updated = await api.updateEndpoint(project.id, ep.id, { techStack: nextVal });
-      setEndpoints((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
-      setTechStackDrafts((prev) => ({ ...prev, [ep.id]: updated.techStack || '' }));
-      onNotify(`已保存「${ep.name}」研发技术栈备注`, 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存技术栈备注失败', 'error');
-    } finally {
-      setSavingEndpointId(null);
-    }
-  };
 
   useEffect(() => {
     if (!initialIssueId) return;
@@ -232,32 +212,14 @@ export function DevCollabPage({
     if (activeTab === 'contracts' && target?.kind === 'contract' && !loadingContracts)
       document.getElementById('contract-' + target.id)?.scrollIntoView({ block: 'center' });
   }, [activeTab, target, loadingContracts]);
-  const hasUnimportedLegacyDocs = useMemo(() => {
-    if (apiDocs.length === 0) return false;
-    if (contracts.length === 0) return true;
-    const existingTitles = new Set(
-      contracts.map(c => (c.title || c.name || '').trim().toLowerCase()).filter(Boolean)
-    );
-    const existingDocKeys = new Set<string>();
-    for (const c of contracts) {
-      const spec = c.specText || c.specContent || '';
-      if (!spec.trim().startsWith('{')) continue;
-      try {
-        const parsed = JSON.parse(spec) as Record<string, unknown>;
-        if (typeof parsed['x-legacy-doc-key'] === 'string' && parsed['x-legacy-doc-key'].trim()) {
-          existingDocKeys.add(parsed['x-legacy-doc-key'].trim().toLowerCase());
-        }
-      } catch {
-        // ignore non-JSON specs
-      }
-    }
-    return apiDocs.some(doc => {
-      const title = String(doc.value?.type ?? doc.label ?? doc.key ?? '').trim().toLowerCase();
-      const docKey = String(doc.key ?? '').trim().toLowerCase();
-      if (!title && !docKey) return false;
-      return !existingDocKeys.has(docKey) && !existingTitles.has(title);
-    });
-  }, [apiDocs, contracts]);
+  // The same rule the import applies decides whether to offer it.
+  const hasUnimportedLegacyDocs = useMemo(
+    () => legacyApiDocsToImport(
+      apiDocs.map(doc => ({ key: String(doc.key ?? ''), label: String(doc.label ?? ''), value: (doc.value ?? {}) as Record<string, unknown> })),
+      contracts.map(c => ({ title: c.title || c.name || '', specText: c.specText || c.specContent || '' }))
+    ).length > 0,
+    [apiDocs, contracts]
+  );
 
   const handleImportLegacyDocs = async () => {
     if (importingLegacyDocs) return;
@@ -381,61 +343,15 @@ export function DevCollabPage({
       </PageHeader>
 
       {/* Plan A: Optional Dev Tech-Stack Notes Modal (removed from permanent top banner) */}
-      {techStackOpen && endpoints.length > 0 && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-stone-900/45" onClick={() => setTechStackOpen(false)} />
-          <div className="relative w-full max-w-2xl rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-brand" />
-                <h3 className="text-sm font-bold text-stone-900">产品端技术栈备注（选填）</h3>
-              </div>
-              <Button size="xs" onClick={() => setTechStackOpen(false)}>关闭</Button>
-            </div>
-            <div className="p-5 space-y-2.5 max-h-[70vh] overflow-y-auto">
-              <p className="text-xs text-stone-500">默认留空，仅透出给研发交接与 Dev MCP。</p>
-              {endpoints.map((ep) => {
-                const draft = techStackDrafts[ep.id] ?? '';
-                const dirty = draft.trim() !== (ep.techStack || '').trim();
-                const saving = savingEndpointId === ep.id;
-                return (
-                  <div
-                    key={ep.id}
-                    className="rounded-xl border border-line bg-canvas/40 p-3 flex flex-col sm:flex-row sm:items-center gap-2.5"
-                  >
-                    <div className="sm:w-44 shrink-0 min-w-0">
-                      <div className="text-xs font-semibold text-stone-900 truncate">{ep.name}</div>
-                      <div className="text-[10px] font-mono text-stone-400 truncate">
-                        {ep.code} · {endpointKindLabel(ep.kind)}
-                      </div>
-                    </div>
-                    <input
-                      type="text"
-                      readOnly={!manage}
-                      value={draft}
-                      onChange={(e) =>
-                        setTechStackDrafts((prev) => ({ ...prev, [ep.id]: e.target.value }))
-                      }
-                      placeholder="留空即可；研发可按需备注框架/组件库（如：Vue 3 + Element Plus / Taro 4）"
-                      className="flex-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs text-stone-800 focus:border-brand focus:outline-none"
-                    />
-                    {manage && <Button
-                      variant="primary"
-                      icon={Save}
-                      loading={saving}
-                      className="shrink-0"
-                      disabled={saving || !dirty}
-                      onClick={() => void handleSaveEndpointTechStack(ep)}
-                    >
-                      <span>保存</span>
-                    </Button>}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      <TechStackNotesDialog
+        open={techStackOpen}
+        projectId={project.id}
+        endpoints={endpoints}
+        editable={Boolean(manage)}
+        onClose={() => setTechStackOpen(false)}
+        onSaved={(updated) => setEndpoints((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))}
+        onNotify={onNotify}
+      />
 
       {/* TAB 1: External API Docs & OpenAPI Contracts */}
       {activeTab === 'contracts' && (

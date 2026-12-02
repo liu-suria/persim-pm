@@ -1,5 +1,6 @@
-import { issuePriority } from '@persim/shared';
+import { issuePriority, legacyApiDocFields, legacyApiDocsToImport } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
+import { resolveActiveProject, safeJsonParse } from '../../utils/primitives.js';
 import { ensureDevIssueCategory, isValidDevIssueStatus } from '../project-config/dictionaries.js';
 import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssueToWorkOrderResponse, DevIssuesListResponse, ImportLegacyApiDocsResponse, OkIdResponse } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
@@ -160,9 +161,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
   app.post<{ Params: { id: string } }>(
     '/api/projects/:id/api-contracts/import-legacy-docs',
     async (request, reply) => {
-      const project = app.db
-        .prepare('SELECT id FROM projects WHERE id = ? AND deleted_at IS NULL')
-        .get(request.params.id) as { id: string } | undefined;
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: 'Project not found' });
       }
@@ -183,55 +182,18 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       }>;
 
       const importedCount = runTransaction(app.db, () => {
-        const existingContracts = app.db
+        const existingContracts = (app.db
           .prepare('SELECT title, spec_text FROM api_contracts WHERE project_id = ?')
-          .all(project.id) as Array<{ title: string; spec_text: string }>;
-
-        const existingTitles = new Set(existingContracts.map(c => c.title.trim().toLowerCase()));
-        const existingDocKeys = new Set<string>();
-        for (const c of existingContracts) {
-          try {
-            const parsedSpec = JSON.parse(c.spec_text) as Record<string, unknown>;
-            if (typeof parsedSpec['x-legacy-doc-key'] === 'string' && parsedSpec['x-legacy-doc-key'].trim()) {
-              existingDocKeys.add(parsedSpec['x-legacy-doc-key'].trim().toLowerCase());
-            }
-          } catch {
-            // Non-JSON specs (e.g. YAML) are fine; title check still applies.
-          }
-        }
+          .all(project.id) as Array<{ title: string; spec_text: string }>)
+          .map(c => ({ title: c.title, specText: c.spec_text }));
+        const docs = legacyRows.map(row => ({ key: row.doc_key, label: row.label, value: legacyDocValue(row.value_json) }));
 
         const ts = nowIso();
         let count = 0;
 
-        for (const doc of legacyRows) {
-          let valueObj: Record<string, unknown> = {};
-          try {
-            const parsed = JSON.parse(doc.value_json);
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-              valueObj = parsed as Record<string, unknown>;
-            }
-          } catch {
-            // Fallback to raw label
-          }
-
-          const rawType = typeof valueObj.type === 'string' ? valueObj.type.trim() : '';
-          const rawUrl = typeof valueObj.url === 'string' ? valueObj.url.trim() : '';
-          const rawNote =
-            typeof valueObj.note === 'string'
-              ? valueObj.note.trim()
-              : typeof valueObj.description === 'string'
-                ? valueObj.description.trim()
-                : '';
-          const title = rawType || doc.label.trim() || doc.doc_key.trim();
-
-          // Skip completely empty entries
-          if (!title && !rawUrl && !rawNote) continue;
-          const docKeyNorm = doc.doc_key.trim().toLowerCase();
-          const titleNorm = title.toLowerCase();
-          if (existingDocKeys.has(docKeyNorm) || existingTitles.has(titleNorm)) {
-            continue;
-          }
-
+        // Same rule the workbench uses to decide whether to offer the import.
+        for (const doc of legacyApiDocsToImport(docs, existingContracts)) {
+          const { title, url: rawUrl, note: rawNote } = legacyApiDocFields(doc);
           const specObj: Record<string, unknown> = {
             openapi: '3.0.3',
             info: {
@@ -240,7 +202,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
               description: rawNote || (rawUrl ? `从旧版接口文档导入：${rawUrl}` : '从旧版接口文档导入'),
             },
             ...(rawUrl ? { externalDocs: { description: rawNote || title, url: rawUrl } } : {}),
-            'x-legacy-doc-key': doc.doc_key,
+            'x-legacy-doc-key': doc.key,
             paths: {},
           };
           const specText = JSON.stringify(specObj, null, 2);
@@ -267,8 +229,6 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
             )
             .run(id, project.id, title, specText, parsedSpec.endpointCount, summaryPayload, ts, ts);
 
-          existingTitles.add(titleNorm);
-          existingDocKeys.add(docKeyNorm);
           count += 1;
         }
 
@@ -749,4 +709,10 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       created: true
     } satisfies DevIssueToWorkOrderResponse;
   }));
+}
+
+/** A legacy doc's stored value as an object; anything else counts as empty. */
+function legacyDocValue(raw: string): Record<string, unknown> {
+  const parsed = safeJsonParse<unknown>(raw, null);
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
 }
