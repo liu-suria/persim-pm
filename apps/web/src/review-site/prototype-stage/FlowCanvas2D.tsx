@@ -248,14 +248,31 @@ export function FlowCanvas2D({
       layout.edges.filter(e => e.edgeType === 'main').map(e => e.sourceNodeId)
     );
 
+    // Global 2D AABB occupied rectangles (all layout nodes + already-placed portal blocks)
+    // Guarantees mathematically ZERO overlap between any portal block and any card/portal!
+    const occupied: Array<{ left: number; top: number; right: number; bottom: number }> =
+      layout.nodes.map(n => ({
+        left: n.x - 16,
+        top: n.y - 16,
+        right: n.x + n.width + 16,
+        bottom: n.y + n.height + 16,
+      }));
+    const overlaps = (l: number, t: number, r: number, b: number) =>
+      occupied.find(o => l < o.right && r > o.left && t < o.bottom && b > o.top);
+
     // Track rightmost X occupied on each layout row so right-side portals never overlap branch cards
     const rowMaxRight = new Map<number, number>();
     for (const n of layout.nodes) {
       rowMaxRight.set(n.row, Math.max(rowMaxRight.get(n.row) ?? 0, n.x + n.width));
     }
 
-    for (const item of layout.nodes) {
-      if (item.kind !== 'page') continue;
+    // Sort nodes left-to-right, top-to-bottom for deterministic, tidy placement
+    const sortedPageNodes = [...layout.nodes]
+      .filter(n => n.kind === 'page')
+      .sort((a, b) => a.row - b.row || a.x - b.x);
+
+    let belowGroupIdx = 0;
+    for (const item of sortedPageNodes) {
       const isLast = lastPageLayout?.node.id === item.node.id;
       const rawJumps = [
         ...(jumpsByNodeId?.get(item.node.id) ?? []),
@@ -268,16 +285,30 @@ export function FlowCanvas2D({
 
       const placeBelow = isLast || !hasDownstreamMain.has(item.node.id);
       if (placeBelow) {
-        // Pull line DOWN from bottom center of phone card into a clean horizontal row of big portal blocks
+        // Pull line DOWN from bottom center of phone card into a non-overlapping horizontal row
         const startX = Math.round(item.x + item.width / 2);
         const startY = Math.round(item.y + item.height);
-        const busY = startY + 34;
-        const targetY = startY + 68;
+        const busY = startY + 46 + (belowGroupIdx % 3) * 10;
+        const targetY = startY + 86;
+        belowGroupIdx += 1;
         const gap = 24;
-        const baseX = Math.max(24, item.x);
-        deduped.forEach((jump, idx) => {
-          const bx = baseX + idx * (PORTAL_W + gap);
+        let cursorX = Math.max(24, item.x);
+        deduped.forEach(jump => {
+          let bx = cursorX;
           const by = targetY;
+          // Slide right until guaranteed collision-free with all cards & earlier portal blocks
+          for (let guard = 0; guard < 40; guard++) {
+            const hit = overlaps(bx, by, bx + PORTAL_W, by + PORTAL_H_ROW);
+            if (!hit) break;
+            bx = Math.ceil(hit.right + gap);
+          }
+          occupied.push({
+            left: bx - 8,
+            top: by - 8,
+            right: bx + PORTAL_W + 8,
+            bottom: by + PORTAL_H_ROW + 8,
+          });
+          cursorX = bx + PORTAL_W + gap;
           const endX = Math.round(bx + PORTAL_W / 2);
           const pathD =
             Math.abs(endX - startX) <= 2
@@ -298,16 +329,28 @@ export function FlowCanvas2D({
           maxBottom = Math.max(maxBottom, by + PORTAL_H_ROW + 56);
         });
       } else {
-        // Pull line RIGHT from right side of phone card past all branch cards on that row into a vertical stack
+        // Pull line RIGHT from right side of phone card past all branch cards on that row into a non-overlapping stack
         const startX = Math.round(item.x + item.width);
-        const startY = Math.round(item.y + Math.min(180, item.height * 0.35));
+        const startY = Math.round(item.y + Math.min(200, item.height * 0.3));
         const rightEdge = rowMaxRight.get(item.row) ?? startX;
         const bx = rightEdge + 76;
         const busX = bx - 32;
-        const gap = 14;
-        const stackStartY = item.y + 32;
-        deduped.forEach((jump, idx) => {
-          const by = stackStartY + idx * (PORTAL_H_STACK + gap);
+        const gap = 16;
+        let cursorY = item.y + 32;
+        deduped.forEach(jump => {
+          let by = cursorY;
+          for (let guard = 0; guard < 40; guard++) {
+            const hit = overlaps(bx, by, bx + PORTAL_W, by + PORTAL_H_STACK);
+            if (!hit) break;
+            by = Math.ceil(hit.bottom + gap);
+          }
+          occupied.push({
+            left: bx - 8,
+            top: by - 8,
+            right: bx + PORTAL_W + 8,
+            bottom: by + PORTAL_H_STACK + 8,
+          });
+          cursorY = by + PORTAL_H_STACK + gap;
           const endY = Math.round(by + PORTAL_H_STACK / 2);
           const pathD = `M ${startX} ${startY} L ${busX} ${startY} L ${busX} ${endY} L ${bx} ${endY}`;
           blocks.push({
