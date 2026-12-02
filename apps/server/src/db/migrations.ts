@@ -5,6 +5,7 @@ import { specKindToDimension } from './project-specs.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { ensurePageSpecRevisionsAndFts } from './page-storage-index.js';
+import { ensureFlowVersionNumbers } from './flow-version-numbers.js';
 import { logAudit } from '../utils/crypto.js';
 import { nowIso } from '../utils/ids.js';
 import { envSwitch } from '../config/env.js';
@@ -1785,6 +1786,12 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
       if (!hasColumn(db, 'project_flows', 'review_status')) {
         db.exec("ALTER TABLE project_flows ADD COLUMN review_status TEXT NOT NULL DEFAULT 'ready'");
       }
+    }
+  },
+  {
+    version: '202612_v1_2_13_flow_version_numbers',
+    apply(db) {
+      ensureFlowVersionNumbers(db);
     }
   }
 ];

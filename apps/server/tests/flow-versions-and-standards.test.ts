@@ -6,34 +6,43 @@ import type { RequirementFlowView } from '@persim/shared';
 import { projectReviewFlows } from '../src/modules/flows/review-projection.js';
 import { DEFAULT_WORKBENCH_STANDARDS, upgradeShippedStandards } from '../src/modules/workbench-standards/standards.js';
 import { sha256 } from '../src/utils/ids.js';
+import { ensureFlowVersionNumbers } from '../src/db/flow-version-numbers.js';
 
-test('main-flow versions follow requirement codes and stay put on reorder and trash', async () => {
+test('main-flow version numbers are assigned once and never shift', async () => {
   const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: true, logger: false });
   try {
     const db = app.db;
     const project = db.prepare('SELECT id FROM projects WHERE deleted_at IS NULL LIMIT 1').get() as { id: string };
     const ts = '2026-12-02T00:00:00.000Z';
-    const reqs = ['GM-023', 'GM-007', 'GM-008'].map((code, i) => {
-      const id = 'req_v' + i;
-      db.prepare(`INSERT INTO requirements (id, project_id, code, title, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'draft', ?, ?)`)
-        .run(id, project.id, code, code, ts, ts);
-      return id;
-    });
+    const requirement = (id: string, code: string) => db.prepare(`INSERT INTO requirements (id, project_id, code, title, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 'draft', ?, ?)`).run(id, project.id, code, code, ts, ts);
+    const bind = (id: string, req: string, order = 0) => db.prepare(`INSERT INTO requirement_flows (id, project_id, requirement_id, project_flow_id, title, sort_order, created_at, updated_at)
+      VALUES (?, ?, ?, 'pf_v', '下单', ?, ?, ?)`).run(id, project.id, req, order, ts, ts);
     db.prepare(`INSERT INTO project_flows (id, project_id, code, title, sort_order, created_at, updated_at) VALUES ('pf_v', ?, 'F-C-01', '下单', 0, ?, ?)`)
       .run(project.id, ts, ts);
-    // Same creation time and a display order unrelated to the version order, as imported data has.
-    reqs.forEach((req, i) => db.prepare(`INSERT INTO requirement_flows (id, project_id, requirement_id, project_flow_id, title, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, 'pf_v', '下单', ?, ?, ?)`).run('flw_' + i, project.id, req, 10 - i, ts, ts));
     const codes = () => Object.fromEntries([...flowVersionIndex(db, project.id)].filter(([, m]) => m.projectFlowId === 'pf_v').map(([id, m]) => [id, m.code]));
-    const expected = { flw_1: 'F-C-01-v1', flw_2: 'F-C-01-v2', flw_0: 'F-C-01-v3' };
+
+    // Rows that predate stored numbers are numbered once by requirement code.
+    db.exec('DROP TRIGGER requirement_flows_version_no');
+    ['GM-023', 'GM-007', 'GM-008'].forEach((code, i) => { requirement('req_v' + i, code); bind('flw_' + i, 'req_v' + i, 10 - i); });
+    ensureFlowVersionNumbers(db);
+    const expected: Record<string, string> = { flw_1: 'F-C-01-v1', flw_2: 'F-C-01-v2', flw_0: 'F-C-01-v3' };
     assert.deepEqual(codes(), expected);
+
     db.prepare("UPDATE requirement_flows SET sort_order = 99 WHERE id = 'flw_1'").run();
-    assert.deepEqual(codes(), expected);
+    assert.deepEqual(codes(), expected, 'display order does not renumber');
     assert.equal(latestFlowVersionId(db, project.id, 'pf_v'), 'flw_0');
     db.prepare("UPDATE requirements SET deleted_at = ? WHERE id = 'req_v0'").run(ts);
-    assert.deepEqual(codes(), expected, 'a trashed requirement keeps its number and later ones do not shift');
+    assert.deepEqual(codes(), expected, 'a trashed requirement keeps its number');
     assert.equal(latestFlowVersionId(db, project.id, 'pf_v'), 'flw_2');
     assert.equal(latestFlowVersionId(db, project.id, 'pf_v', 'req_v2'), 'flw_1');
+
+    // Binding an older requirement later appends; a hard delete leaves the others alone.
+    requirement('req_v3', 'GM-001');
+    bind('flw_3', 'req_v3');
+    db.prepare("DELETE FROM requirement_flows WHERE id = 'flw_1'").run();
+    delete expected.flw_1;
+    assert.deepEqual(codes(), { ...expected, flw_3: 'F-C-01-v4' });
   } finally {
     await app.close();
   }

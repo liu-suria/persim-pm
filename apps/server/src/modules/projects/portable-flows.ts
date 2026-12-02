@@ -21,7 +21,7 @@ export function exportFlows(
     .all(projectId);
   const requirementFlows = db
     .prepare(
-      'SELECT id, requirement_id, project_flow_id, endpoint_id, title, description, sort_order, created_at, updated_at FROM requirement_flows WHERE project_id=? ORDER BY sort_order, created_at, id',
+      'SELECT id, requirement_id, project_flow_id, endpoint_id, title, description, sort_order, version_no, created_at, updated_at FROM requirement_flows WHERE project_id=? ORDER BY sort_order, created_at, id',
     )
     .all(projectId)
     .filter((r) => liveReqs.has(String(r.requirement_id)));
@@ -67,6 +67,11 @@ function mapIds(records: Row[], prefix: string) {
   return map;
 }
 
+function versionNumber(value: unknown): number | null {
+  if (value == null) return null;
+  return Number.isSafeInteger(value) && Number(value) > 0 ? Number(value) : invalid();
+}
+
 function mapped(map: Map<string, string>, key: unknown): string {
   return map.get(text(key)) ?? invalid();
 }
@@ -103,7 +108,7 @@ export function importFlows(
     );
   }
   const insertFlow = db.prepare(
-    'INSERT INTO requirement_flows(id,project_id,requirement_id,project_flow_id,endpoint_id,title,description,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
+    'INSERT INTO requirement_flows(id,project_id,requirement_id,project_flow_id,endpoint_id,title,description,sort_order,version_no,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
   );
   const bindings = new Set<string>();
   for (const r of flows) {
@@ -123,6 +128,8 @@ export function importFlows(
       text(r.title),
       text(r.description),
       order(r.sort_order),
+      // Copies keep their version numbers; bundles without them are numbered on insert.
+      bp ? versionNumber(r.version_no) : null,
       text(r.created_at),
       text(r.updated_at),
     );

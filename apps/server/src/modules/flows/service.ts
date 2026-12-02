@@ -561,7 +561,7 @@ export function findExternalFlowReferences(
 export interface FlowVersionMeta {
   projectFlowId: string;
   requirementId: string;
-  /** 1-based position in the project flow's version chain. */
+  /** Permanent version number within the project flow (gaps remain after a hard delete). */
   num: number;
   /** e.g. F-C-01-v2; `v2` when the project flow has no code. */
   code: string;
@@ -570,30 +570,25 @@ export interface FlowVersionMeta {
 }
 
 /**
- * The one definition of a main-flow version: each requirement that binds a project flow adds the
- * next version, ordered by requirement code (GM-007 before GM-023), which never changes. Display
- * order (sort_order) and edit time do not affect numbers, and a requirement moved to the trash
- * keeps its number so later versions do not shift.
+ * The one definition of a main-flow version: each requirement flow that joins a project flow gets
+ * the next number when it is created and keeps it for good (db/flow-version-numbers.ts). Display
+ * order, edits, trash round trips, binding an older requirement and hard deletes never renumber.
  */
 export function flowVersionIndex(db: DatabaseSync, projectId: string): Map<string, FlowVersionMeta> {
   const rows = db
     .prepare(
-      `SELECT f.id, f.project_flow_id, f.requirement_id, f.created_at, r.code AS req_code, r.deleted_at AS req_deleted,
+      `SELECT f.id, f.project_flow_id, f.requirement_id, f.version_no, r.deleted_at AS req_deleted,
               COALESCE(pf.code, '') AS pf_code
        FROM requirement_flows f
        JOIN requirements r ON r.id = f.requirement_id AND r.project_id = f.project_id
        LEFT JOIN project_flows pf ON pf.id = f.project_flow_id AND pf.project_id = f.project_id
        WHERE f.project_id = ? AND f.project_flow_id IS NOT NULL`
     )
-    .all(projectId) as Array<{ id: string; project_flow_id: string; requirement_id: string; created_at: string; req_code: string; req_deleted: string | null; pf_code: string }>;
-  rows.sort((a, b) =>
-    a.req_code.localeCompare(b.req_code, 'en', { numeric: true }) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)
-  );
-  const next = new Map<string, number>();
+    .all(projectId) as Array<{ id: string; project_flow_id: string; requirement_id: string; version_no: number | null; req_deleted: string | null; pf_code: string }>;
   const index = new Map<string, FlowVersionMeta>();
   for (const row of rows) {
-    const num = (next.get(row.project_flow_id) ?? 0) + 1;
-    next.set(row.project_flow_id, num);
+    // version_no is assigned on insert (db/flow-version-numbers.ts) and never changes.
+    const num = Number(row.version_no ?? 1);
     index.set(row.id, {
       projectFlowId: row.project_flow_id,
       requirementId: row.requirement_id,

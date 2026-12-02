@@ -61,6 +61,8 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   });
   await request('POST', base + '/project-flows', { title: '未绑定蓝图' }, 201);
   await request('POST', base + '/requirements/b/flows', { title: '独立画板' }, 201);
+  // As if earlier versions had been deleted: the copy keeps the stored number.
+  app.db.prepare('UPDATE requirement_flows SET version_no = 5 WHERE id = ?').run(flow.id);
   const bundle = await request('GET', base + '/export/portable');
   const importUrl = '/api/projects/import-portable';
   bundle.flowNodes.reverse();
@@ -97,6 +99,8 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
     201,
   );
   assert.equal(inherited.inheritedFromFlowId, board.id);
+  assert.equal(board.flowVersionNum, 5);
+  assert.equal(inherited.flow.flowVersionNum, 6, 'a new binding gets the next number after the copied one');
   assert.equal(inherited.flow.nodes[0].nodeRole, 'reused');
   assert.equal(inherited.flow.nodes[0].branches[0].pageId, branch.pageId);
   assert.equal(inherited.flow.nodes[0].branches[0].nodeRole, 'reused');
@@ -144,6 +148,8 @@ for (const version of ['1.2.2', '1.2.3']) {
       if (version === '1.2.2') {
         // v1.2.2 introduced this table without the project_flow_id FK or the blueprint table.
         initial.exec(`DROP INDEX idx_req_flows_pf;
+          DROP TRIGGER requirement_flows_version_no;
+          DELETE FROM schema_migrations WHERE version='202612_v1_2_13_flow_version_numbers';
           ALTER TABLE requirement_flows DROP COLUMN project_flow_id;
           DROP TABLE project_flows;
           DELETE FROM schema_migrations WHERE version='202612_v1_2_3_project_flows';`);

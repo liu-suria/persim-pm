@@ -1113,6 +1113,7 @@ export function initSchema(db: DatabaseSync): void {
       description TEXT NOT NULL DEFAULT '',
       review_status TEXT NOT NULL DEFAULT 'ready',
       sort_order INTEGER NOT NULL DEFAULT 0,
+      version_no INTEGER,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
