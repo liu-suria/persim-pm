@@ -5,8 +5,8 @@ import { createId, nowIso } from '../../utils/ids.js';
 import { createCredentialThrottle } from '../../utils/login-guard.js';
 import { validateMemberPassword } from '../../utils/password-policy.js';
 import { resolveAnyProject } from '../../utils/primitives.js';
+import { isSecureRequest } from '../../utils/request-origin.js';
 import {
-  isSecureRequest,
   mapMemberRow,
   MEMBER_COOKIE_NAME,
   MEMBER_SESSION_TTL_MS,

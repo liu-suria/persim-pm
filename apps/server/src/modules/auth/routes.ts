@@ -1,4 +1,5 @@
-import { SESSION_COOKIE_NAME, resolveSessionUser, isSecureRequest, mapPublicUser, createSessionCookieForUser, purgeExpiredSessions, type UserRow } from './workbench-session.js';
+import { SESSION_COOKIE_NAME, resolveSessionUser, mapPublicUser, createSessionCookieForUser, purgeExpiredSessions, type UserRow } from './workbench-session.js';
+import { isSecureRequest } from '../../utils/request-origin.js';
 import { runTransaction } from '../../db/connection.js';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { sha256 } from '../../utils/ids.js';

@@ -6,7 +6,7 @@ import { isBuiltinStatusKey } from '@persim/shared';
 import { randomBytes } from 'node:crypto';
 import { createLoginThrottle, loginThrottleKey, verifyPasswordConstantTime } from '../../utils/login-guard.js';
 import type { DatabaseSync } from 'node:sqlite';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { EndpointDeviceFrame, EndpointItem, ProjectDictionaries } from '@persim/shared';
 import {
   DEFAULT_PROJECT_DICTIONARIES,
@@ -106,11 +106,6 @@ export interface MemberSessionPayload {
   scopeIds: string[];
   exp: number;
   version?: number;
-}
-
-export function isSecureRequest(request: FastifyRequest): boolean {
-  // request.protocol honours X-Forwarded-Proto only from trusted proxies.
-  return request.protocol === 'https';
 }
 
 export function resolveProject(db: DatabaseSync, idOrSlug: string): { id: string } | undefined {

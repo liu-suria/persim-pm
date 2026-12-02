@@ -36,3 +36,9 @@ export function requestProto(request: FastifyRequest): 'http' | 'https' {
 export function requestOrigin(request: FastifyRequest, fallbackHost = '127.0.0.1'): string {
   return `${requestProto(request)}://${requestHost(request) || fallbackHost}`;
 }
+
+/** Whether the request reached us over HTTPS; decides the Secure flag of every session cookie.
+ * request.protocol honours X-Forwarded-Proto only from trusted proxies (PERSIM_TRUST_PROXY). */
+export function isSecureRequest(request: Pick<FastifyRequest, 'protocol'>): boolean {
+  return request.protocol === 'https';
+}

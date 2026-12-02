@@ -6,7 +6,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { hashManagedPassword } from '../auth/managed-password.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import { buildGuestCookieValue, GUEST_COOKIE_NAME, type GuestLinkRow, isSecureGuestRequest, mapGuestLinkRow } from '../review-access/guest-session.js';
+import { buildGuestCookieValue, GUEST_COOKIE_NAME, type GuestLinkRow, mapGuestLinkRow } from '../review-access/guest-session.js';
+import { isSecureRequest } from '../../utils/request-origin.js';
 import { type GuestPageMeta, renderGuestHtmlPage, renderGuestPasscodeBody } from './guest-html.js';
 import { workbenchActor } from '../../utils/actor.js';
 
@@ -232,7 +233,7 @@ export function registerGuestRoutes(app: FastifyInstance): void {
         httpOnly: true,
         path: '/',
         sameSite: 'lax',
-        secure: isSecureGuestRequest(request)
+        secure: isSecureRequest(request)
       });
     }
     return reply.redirect(`/?mode=formal-review&guest=1&projectId=${encodeURIComponent(link.project_id)}`);
@@ -279,7 +280,7 @@ export function registerGuestRoutes(app: FastifyInstance): void {
       httpOnly: true,
       path: '/',
       sameSite: 'lax',
-      secure: isSecureGuestRequest(request)
+      secure: isSecureRequest(request)
     });
     return reply.redirect(`/?mode=formal-review&guest=1&projectId=${encodeURIComponent(link.project_id)}`);
   });

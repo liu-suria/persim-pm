@@ -90,14 +90,6 @@ export function verifyGuestCookie(
   };
 }
 
-export function isSecureGuestRequest(request: {
-  protocol?: string;
-  headers?: Record<string, unknown>;
-}): boolean {
-  // protocol already honours X-Forwarded-Proto from trusted proxies only.
-  return request.protocol === 'https';
-}
-
 export function buildGuestCookieValue(link: GuestLinkRow): string {
   const defaultExp = Date.now() + 24 * 60 * 60 * 1000;
   const linkExp = link.expires_at ? new Date(link.expires_at).getTime() : defaultExp;

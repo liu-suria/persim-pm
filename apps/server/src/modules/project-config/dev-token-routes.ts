@@ -51,7 +51,6 @@ import {
   ProjectMemberRow,
   ProjectSpecRow,
   VALID_TOKEN_TRACKS,
-  isSecureRequest,
   mapDevTokenRow,
   mapMemberRow,
   mapSpecRow,

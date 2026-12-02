@@ -1,15 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { FastifyRequest } from 'fastify';
+
 import { signToken, verifySignedToken } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 
 export const SESSION_COOKIE_NAME = 'suria_v2_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-export function isSecureRequest(request: FastifyRequest): boolean {
-  // request.protocol honours X-Forwarded-Proto only from trusted proxies (SURIA_V2_TRUST_PROXY).
-  return request.protocol === 'https';
-}
 
 export interface UserRow {
   id: string;
