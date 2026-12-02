@@ -14,7 +14,8 @@ import {
   type AnnotationCategory,
 } from './annotation-utils';
 
-import { createReviewAnnotation, deleteReviewAnnotation, postReviewReply, updateReviewAnnotation } from './review-api';
+import { createReviewAnnotation, deleteReviewAnnotation, updateReviewAnnotation } from './review-api';
+import { replyToReviewAnnotation, toggleReviewAnnotationStatus } from './app/useReviewAnnotations';
 
 
 import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -341,13 +342,9 @@ export function AnnotationDrawer({
 
   const handleToggleStatus = async (ann: ReviewAnnotation) => {
     if (isGuest || busyId) return;
-    const nextStatus = ann.status === 'resolved' ? 'open' : 'resolved';
     setBusyId(ann.id);
     try {
-      const updated = await updateReviewAnnotation(projectId, ann.id, { status: nextStatus });
-      if (updated) {
-        setAnnotations(prev => prev.map(item => (item.id === ann.id ? updated : item)));
-      }
+      const nextStatus = await toggleReviewAnnotationStatus(projectId, ann, setAnnotations);
       onNotify?.(nextStatus === 'resolved' ? '已标记为完成' : '已重新打开');
     } catch (err) {
       onNotify?.(err instanceof Error ? err.message : '更新状态失败', 'err');
@@ -391,8 +388,7 @@ export function AnnotationDrawer({
   };
 
   const handleAddComment = async (ann: ReviewAnnotation, text: string) => {
-    const updated = await postReviewReply(projectId, ann.id, text, authorName.trim() || defaultAuthorName || '评审人', authorRole);
-    setAnnotations(prev => prev.map(item => item.id === ann.id ? updated : item));
+    await replyToReviewAnnotation(projectId, ann, text, authorName.trim() || defaultAuthorName || '评审人', authorRole, setAnnotations);
     setCommentDrafts(prev => prev[ann.id]?.trim() === text ? { ...prev, [ann.id]: '' } : prev);
   };
 

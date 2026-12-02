@@ -46,7 +46,8 @@ import { visibleReviewAnnotations, matchesSelection } from './annotation-utils';
 
 import { ApiError } from '../lib/api-types';
 
-import { createReviewAnnotation, fetchReviewRequirementContent, postReviewReply, updateReviewAnnotation } from './review-api';
+import { createReviewAnnotation, fetchReviewRequirementContent } from './review-api';
+import { replyToReviewAnnotation, toggleReviewAnnotationStatus } from './app/useReviewAnnotations';
 
 import { AnnotationCommentThread } from './AnnotationCommentThread';
 
@@ -460,12 +461,10 @@ export function PrdReader({
 
   const handleToggleAnnotationStatus = async (ann: ReviewAnnotation) => {
     if (readOnly || busyAnnotationId) return;
-    const nextStatus = ann.status === 'resolved' ? 'open' : 'resolved';
     setBusyAnnotationId(ann.id);
     setStatusError('');
     try {
-      await updateReviewAnnotation(projectId, ann.id, { status: nextStatus });
-      setAnnotations(prev => prev.map(item => item.id === ann.id ? { ...item, status: nextStatus } : item));
+      await toggleReviewAnnotationStatus(projectId, ann, setAnnotations);
     } catch (err) {
       setStatusError(err instanceof Error ? `更新状态失败：${err.message}` : '更新状态失败');
     } finally {
@@ -477,8 +476,7 @@ export function PrdReader({
   const [openThreads, setOpenThreads] = useState<Record<string, boolean>>({});
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const handleAddComment = async (ann: ReviewAnnotation, text: string) => {
-    const updated = await postReviewReply(projectId, ann.id, text, defaultAuthorName || '项目成员', authorRole);
-    setAnnotations(prev => prev.map(item => item.id === ann.id ? updated : item));
+    await replyToReviewAnnotation(projectId, ann, text, defaultAuthorName || '项目成员', authorRole, setAnnotations);
     setReplyDrafts(prev => prev[ann.id]?.trim() === text ? { ...prev, [ann.id]: '' } : prev);
   };
 

@@ -1,7 +1,28 @@
 import { useCallback, useRef, useState, type SetStateAction } from 'react';
 import { ApiError } from '../../lib/api-types';
-import { listReviewAnnotations } from '../review-api';
+import { listReviewAnnotations, postReviewReply, updateReviewAnnotation } from '../review-api';
 import type { ReviewAnnotation } from '../types';
+
+type SetAnnotations = (update: SetStateAction<ReviewAnnotation[]>) => void;
+
+/**
+ * Resolves an open annotation or reopens a resolved one, and stores what the server returns (it also
+ * records who resolved it and when); the new status is kept locally if the server sends no row.
+ */
+export async function toggleReviewAnnotationStatus(projectId: string, ann: ReviewAnnotation, setAnnotations: SetAnnotations) {
+  const status = ann.status === 'resolved' ? 'open' : 'resolved';
+  const updated = await updateReviewAnnotation(projectId, ann.id, { status });
+  setAnnotations(prev => prev.map(item => (item.id === ann.id ? updated ?? { ...item, status } : item)));
+  return status;
+}
+
+/** Posts a reply and stores the annotation the server returns with it. */
+export async function replyToReviewAnnotation(
+  projectId: string, ann: ReviewAnnotation, text: string, authorName: string, authorRole: string, setAnnotations: SetAnnotations,
+) {
+  const updated = await postReviewReply(projectId, ann.id, text, authorName, authorRole);
+  setAnnotations(prev => prev.map(item => (item.id === ann.id ? updated : item)));
+}
 
 /** One authorized list for the review drawer, prototype pins and standalone document. */
 export function useReviewAnnotations(projectId: string, enabled: boolean) {
