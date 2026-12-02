@@ -33,6 +33,7 @@ import { deliveryRuleScene, proposeWorkOrderDelivery, resolveTaskRuleScene, WORK
 import type { EndpointItem, PageItem, RequirementItem } from '@persim/shared';
 import { api, ApiError, type WorkOrderAttachmentItem, type WorkOrderItem } from '../../lib/api';
 import { deriveWorkOrderTitle } from './constants';
+import { readFileAsDataUrl } from '../../lib/files';
 
 export interface CreateWorkOrderModalProps {
   open: boolean;
@@ -62,14 +63,6 @@ const EXAMPLE_IDEAS = [
   '做一个企业采购申请与预算超支预警审批台',
 ];
 
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error(`读取文件失败：${file.name}`));
-    reader.readAsDataURL(file);
-  });
-}
 
 export function CreateWorkOrderModal(props: CreateWorkOrderModalProps) {
   if (!props.open) return null;
@@ -342,7 +335,7 @@ function WorkOrderDraft({
           continue;
         }
         try {
-          const dataBase64 = await fileToBase64(file);
+          const dataBase64 = await readFileAsDataUrl(file, `读取文件失败：${file.name}`);
           if (!mounted.current) return;
           const att = await api.uploadWorkOrderAttachment(projectId, {
             fileName: file.name,

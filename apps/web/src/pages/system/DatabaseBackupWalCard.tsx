@@ -16,19 +16,8 @@ import { api, type DbHealthInfo } from '../../lib/api';
 import { formatBytes } from './format';
 import { Button } from '../../components/ui/Button';
 import { confirmMessage } from '../../components/ui/feedback';
+import { readFileAsBase64 } from '../../lib/files';
 
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const s = typeof reader.result === 'string' ? reader.result : '';
-      const idx = s.indexOf(',');
-      resolve(idx >= 0 ? s.slice(idx + 1) : s);
-    };
-    reader.onerror = () => reject(new Error('读取备份文件失败'));
-    reader.readAsDataURL(file);
-  });
-}
 
 export function DatabaseBackupWalCard({
   onNotify,
@@ -267,7 +256,7 @@ export function DatabaseBackupWalCard({
     }
     setBusyAction('restore');
     try {
-      const sqliteBase64 = await readFileAsBase64(file);
+      const sqliteBase64 = await readFileAsBase64(file, '读取备份文件失败');
       const res = await api.restoreDatabase({ sqliteBase64 });
       onNotify(`${res.message}，正在重新载入工作台…`, 'success');
       window.setTimeout(() => window.location.reload(), 600);

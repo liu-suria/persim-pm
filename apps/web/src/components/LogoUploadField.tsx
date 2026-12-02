@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Image as ImageIcon, Loader2, Trash2, Upload } from 'lucide-react';
+import { readFileAsDataUrl } from '../lib/files';
 
 interface LogoUploadFieldProps {
   label: string;
@@ -16,12 +17,7 @@ async function fileToLogoDataUrl(file: File): Promise<string> {
   if (file.size > MAX_RAW_FILE_BYTES) {
     throw new Error('图片文件不能超过 2MB');
   }
-  const rawDataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('读取图片失败'));
-    reader.readAsDataURL(file);
-  });
+  const rawDataUrl = await readFileAsDataUrl(file, '读取图片失败');
 
   // Keep SVG and ICO untouched
   if (

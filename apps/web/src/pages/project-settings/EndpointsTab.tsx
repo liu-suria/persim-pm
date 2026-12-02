@@ -7,6 +7,7 @@ import { api, type EndpointKind, type PrototypeTemplateItem } from '../../lib/ap
 import { ApiError } from '../../lib/api-types';
 import { ENDPOINT_KIND_META, ModalFrame } from "./shared";
 import { Button } from '../../components/ui/Button';
+import { readFileAsDataUrl } from '../../lib/files';
 
 function splitRoleTokens(text: string): string[] {
   return text
@@ -206,13 +207,7 @@ export function EndpointsTab({
       onNotify('端 Logo 图片请小于 512KB', 'error');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setLogoUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    void readFileAsDataUrl(file, '读取 Logo 图片失败').then(setLogoUrl, (err: Error) => onNotify(err.message, 'error'));
   };
 
   const handleSave = async (e: React.FormEvent) => {

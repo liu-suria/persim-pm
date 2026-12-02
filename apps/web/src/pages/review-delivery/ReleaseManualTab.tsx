@@ -27,6 +27,7 @@ import { useConfigAccess, useProjectReadonly } from '../../components/workbench-
 import { ReadError } from '../../components/ui/ReadError';
 import { Button } from '../../components/ui/Button';
 import type { NotifyFn } from './types';
+import { readFileAsDataUrl } from '../../lib/files';
 
 interface ReleaseManualTabProps {
   projectId: string;
@@ -308,18 +309,14 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
       onNotify('单张配图请控制在 750 KB 以内（PNG/JPEG/WebP）', 'error');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (isSafeImageDataUrl(typeof reader.result === 'string' ? reader.result : null)) {
-        setEditChunks((prev) =>
-          prev.map((c) => (c.id === chunkId ? { ...c, screenshotDataUrl: reader.result as string } : c))
-        );
+    void readFileAsDataUrl(file, '读取配图失败').then((dataUrl) => {
+      if (isSafeImageDataUrl(dataUrl)) {
+        setEditChunks((prev) => prev.map((c) => (c.id === chunkId ? { ...c, screenshotDataUrl: dataUrl } : c)));
         onNotify('已粘贴替换配图', 'success');
       } else {
         onNotify('图片格式不受支持或体积超出限制', 'error');
       }
-    };
-    reader.readAsDataURL(file);
+    }, (err: Error) => onNotify(err.message, 'error'));
   };
 
   const handleCopyMarkdown = async () => {
