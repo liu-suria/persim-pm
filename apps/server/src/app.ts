@@ -271,8 +271,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
         const mime = ASSET_MIME[extname(file).toLowerCase()] ?? 'application/octet-stream';
         const body = /javascript|css|html/.test(mime) ? Buffer.from(pinAssetUrls(bytes.toString(), slug, snap.id)) : bytes;
         const hash = createHash('sha256').update(body).digest('hex');
-        const isImmutable = Boolean(pin) || /^project-assets\/content\/[a-f0-9]{64}\.[a-z0-9]+$/i.test(file);
-        const cacheControl = isImmutable ? 'private, max-age=31536000, immutable' : 'private, max-age=60, must-revalidate';
+        // Access-controlled: the browser keeps the bytes but asks every time, so revoked access, a
+        // switched account or a replaced snapshot is checked again; unchanged files cost a 304.
+        const cacheControl = 'private, no-cache';
         const etag = '"' + snap.id + ':' + hash.slice(0, 16) + '"';
         if (request.headers['if-none-match'] === etag) {
           return reply.code(304).header('ETag', etag).header('Cache-Control', cacheControl).send();

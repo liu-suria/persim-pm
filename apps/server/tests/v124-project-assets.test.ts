@@ -83,6 +83,13 @@ test('page package writes reuse content across names, preserve nested URLs and i
     const pinned=publicPrefix+'__review/'+snapshotId+'/pages/'+a.id+'/';
     assert.equal((await app.inject({url:pinned+'media/first.svg'})).body,svg);
     assert.deepEqual((await app.inject({url:pinned+'media/banner.png'})).rawPayload,image);
+    // Snapshot files revalidate on every request (access is checked again) and answer 304 when unchanged.
+    const cached=await app.inject({url:pinned+'media/first.svg'});
+    assert.equal(cached.headers['cache-control'],'private, no-cache');
+    assert.ok(cached.headers.etag);
+    const revalidated=await app.inject({url:pinned+'media/first.svg',headers:{'if-none-match':String(cached.headers.etag)}});
+    assert.equal(revalidated.statusCode,304);
+    assert.equal(revalidated.body,'');
     assert.equal((await app.inject({url:publicPrefix+'__review/'+snapshotId+'/blobs/.cas/'+hash(svg)})).statusCode,404);
     assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM review_snapshot_files WHERE path LIKE '%/.cas/%'").get()?.n,0);
 
