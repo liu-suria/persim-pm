@@ -116,7 +116,7 @@ export function FlowStoryboardCanvas({
 
   const [selectedFlowId, setSelectedFlowId] = useState<string>(defaultFlowId);
   const [boardViewMode, setBoardViewMode] = useState<'flowchart' | 'gallery' | 'classic'>('flowchart');
-  const [annotationMode, setAnnotationMode] = useState<'minimal' | 'side'>('minimal');
+  const annotationMode = 'side' as const;
   const [canvasZoomPct, setCanvasZoomPct] = useState<number>(100);
   const [fitWidthCounter, setFitWidthCounter] = useState<number>(0);
   const [localFlowOverride, setLocalFlowOverride] = useState<ReviewRequirementFlow | null>(null);
@@ -841,8 +841,8 @@ export function FlowStoryboardCanvas({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <LayoutGrid className="h-3 w-3" />
-              <span>纵向真机画廊</span>
+              <StickyNote className="h-3 w-3" />
+              <span>屏旁批注</span>
             </button>
           </div>
 
@@ -961,39 +961,6 @@ export function FlowStoryboardCanvas({
                   </div>
                 </div>
               )}
-            </div>
-          )}
-
-          {/* Gallery Annotation Toggle */}
-          {boardViewMode === 'gallery' && (
-            <div
-              className="inline-flex items-center rounded-lg bg-slate-100 p-0.5"
-              role="group"
-              aria-label="批注显示模式"
-            >
-              <button
-                type="button"
-                onClick={() => setAnnotationMode('minimal')}
-                className={`rounded-md px-2 py-0.5 font-semibold transition ${
-                  annotationMode === 'minimal'
-                    ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                极简画面
-              </button>
-              <button
-                type="button"
-                onClick={() => setAnnotationMode('side')}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
-                  annotationMode === 'side'
-                    ? 'bg-amber-50 text-amber-800 shadow-2xs ring-1 ring-amber-200'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <StickyNote className="h-3 w-3" />
-                <span>屏旁批注</span>
-              </button>
             </div>
           )}
         </div>

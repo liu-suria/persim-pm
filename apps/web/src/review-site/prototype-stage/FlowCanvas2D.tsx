@@ -1086,7 +1086,7 @@ export function FlowCanvas2D({
           </button>
         </div>
       ) : (
-        <aside className="flex w-[376px] xl:w-[416px] shrink-0 flex-col border-l border-slate-200/90 bg-white">
+        <aside className="flex w-[264px] xl:w-[280px] shrink-0 flex-col border-l border-slate-200/90 bg-white">
           <GlobalFlowNavigatorPane
             navLayout={navLayout}
             activeNodeId={selectedNodeId || viewportFocusNodeId}
@@ -1102,6 +1102,15 @@ export function FlowCanvas2D({
       )}
     </div>
   );
+}
+
+interface NavTreeRow {
+  node: ReviewFlowNode;
+  kind: 'page' | 'entry' | 'decision';
+  depth: number;
+  incomingCondition: string;
+  incomingEdgeType: FlowEdgeType | null;
+  mergeTargets: Array<{ targetRef: string; condition: string }>;
 }
 
 function GlobalFlowNavigatorPane({
@@ -1125,23 +1134,83 @@ function GlobalFlowNavigatorPane({
   onOpenSingle: (pageId: string) => void;
   onCollapse: () => void;
 }) {
-  const navEdges = useMemo(() => {
-    const outIdx = new Map<string, number>();
-    return navLayout.edges.map(edge => {
-      const src = navLayout.nodeMap.get(edge.sourceNodeId);
-      const dst = navLayout.nodeMap.get(edge.targetNodeId);
-      if (!src || !dst) return null;
-      const idx = outIdx.get(edge.sourceNodeId) ?? 0;
-      outIdx.set(edge.sourceNodeId, idx + 1);
-      const geom = computeOrthogonalEdgeGeometry(edge, src, dst, navLayout.nodes, idx);
-      return { edge, geom };
-    }).filter((x): x is { edge: RequirementFlowEdge; geom: ReturnType<typeof computeOrthogonalEdgeGeometry> } => Boolean(x));
-  }, [navLayout]);
+  // Build a crisp, 1:1 native-scale vertical flow outline (zero horizontal clipping, zero tiny text!)
+  const rows = useMemo<NavTreeRow[]>(() => {
+    const outMain = new Map<string, RequirementFlowEdge[]>();
+    const outBranch = new Map<string, RequirementFlowEdge[]>();
+    const outMerge = new Map<string, RequirementFlowEdge[]>();
+    const inMainOrBranch = new Set<string>();
 
-  // Keep module map razor-sharp and readable (floor 0.82 so text never shrinks into tiny ants)
-  const navScale = Math.min(1, Math.max(0.82, 368 / Math.max(1, navLayout.canvasWidth)));
-  const scaledW = Math.round(navLayout.canvasWidth * navScale);
-  const scaledH = Math.round(navLayout.canvasHeight * navScale);
+    for (const e of navLayout.edges) {
+      if (e.edgeType === 'main') {
+        const l = outMain.get(e.sourceNodeId) ?? [];
+        l.push(e);
+        outMain.set(e.sourceNodeId, l);
+        inMainOrBranch.add(e.targetNodeId);
+      } else if (e.edgeType === 'branch') {
+        const l = outBranch.get(e.sourceNodeId) ?? [];
+        l.push(e);
+        outBranch.set(e.sourceNodeId, l);
+        inMainOrBranch.add(e.targetNodeId);
+      } else {
+        const l = outMerge.get(e.sourceNodeId) ?? [];
+        l.push(e);
+        outMerge.set(e.sourceNodeId, l);
+      }
+    }
+
+    const result: NavTreeRow[] = [];
+    const visited = new Set<string>();
+
+    const visit = (
+      nodeId: string,
+      depth: number,
+      incomingCondition: string,
+      incomingEdgeType: FlowEdgeType | null
+    ) => {
+      if (visited.has(nodeId)) return;
+      const item = navLayout.nodeMap.get(nodeId);
+      if (!item) return;
+      visited.add(nodeId);
+
+      const merges = (outMerge.get(nodeId) ?? []).map(me => {
+        const tgt = navLayout.nodeMap.get(me.targetNodeId);
+        return {
+          targetRef: tgt ? getFlowNodeLabel(tgt.node) : me.targetNodeId,
+          condition: [me.conditionLabel, me.triggerLabel].filter(Boolean).join(' · ') || '合流回主干',
+        };
+      });
+
+      result.push({
+        node: item.node,
+        kind: item.kind,
+        depth,
+        incomingCondition,
+        incomingEdgeType,
+        mergeTargets: merges,
+      });
+
+      // Side branches first (indented under current step)
+      for (const be of outBranch.get(nodeId) ?? []) {
+        const cond = [be.conditionLabel, be.triggerLabel].filter(Boolean).join(' · ');
+        visit(be.targetNodeId, Math.min(3, depth + 1), cond, 'branch');
+      }
+      // Then continue down the main spine at same depth
+      for (const me of outMain.get(nodeId) ?? []) {
+        const cond = [me.conditionLabel, me.triggerLabel].filter(Boolean).join(' · ');
+        visit(me.targetNodeId, depth, cond, 'main');
+      }
+    };
+
+    const roots = navLayout.nodes.filter(n => !inMainOrBranch.has(n.node.id));
+    for (const r of roots.length > 0 ? roots : navLayout.nodes.slice(0, 1)) {
+      visit(r.node.id, 0, '', null);
+    }
+    for (const n of navLayout.nodes) {
+      if (!visited.has(n.node.id)) visit(n.node.id, 0, '', null);
+    }
+    return result;
+  }, [navLayout]);
 
   const pageNodesTotal = navLayout.nodes.filter(n => n.kind === 'page').length;
   const visiblePageCount = navLayout.nodes.filter(n => n.kind === 'page' && visibleNodeIds.has(n.node.id)).length;
@@ -1155,198 +1224,150 @@ function GlobalFlowNavigatorPane({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Header */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3.5 py-2.5">
+      {/* Slim Header */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3 py-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-sky-500" />
-            <h3 className="text-[12.5px] font-bold text-slate-900">全局流程模块导航</h3>
+            <h3 className="text-[12px] font-bold text-slate-900">全局流程导航</h3>
+            <span className="rounded bg-sky-50 px-1.5 py-0.2 text-[10px] font-semibold text-sky-700">
+              {visiblePageCount}/{pageNodesTotal}
+            </span>
           </div>
-          <p className="mt-0.5 text-[10.5px] text-slate-500">
-            蓝框为当前视野（{visiblePageCount}/{pageNodesTotal} 屏）· 点击模块定位真机
-          </p>
         </div>
         <button
           type="button"
           onClick={onCollapse}
           title="收起全局导航"
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
         >
-          <PanelRightClose className="h-4 w-4" />
+          <PanelRightClose className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      {/* Scrollable Global Module Flowchart Map */}
-      <div className="min-h-0 flex-1 overflow-auto bg-[#f8fafc] p-3">
-        <div className="mx-auto relative" style={{ width: scaledW, height: scaledH }}>
-          <div
-            className="relative origin-top-left"
-            style={{
-              width: navLayout.canvasWidth,
-              height: navLayout.canvasHeight,
-              transform: `scale(${navScale})`,
-            }}
-          >
-            {/* 90° Orthogonal Lines */}
-            <svg
-              width={navLayout.canvasWidth}
-              height={navLayout.canvasHeight}
-              className="pointer-events-none absolute inset-0 overflow-visible"
-            >
-              <defs>
-                <marker id="nav-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#0ea5e9" />
-                </marker>
-              </defs>
-              {navEdges.map(({ edge, geom }) => {
-                const isLit =
-                  edge.sourceNodeId === activeNodeId ||
-                  edge.targetNodeId === activeNodeId ||
-                  (visibleNodeIds.has(edge.sourceNodeId) && visibleNodeIds.has(edge.targetNodeId));
-                const cond = [edge.conditionLabel, edge.triggerLabel].filter(Boolean).join(' · ');
-                return (
-                  <g key={edge.id}>
-                    <path
-                      d={geom.d}
-                      fill="none"
-                      stroke={isLit ? '#0284c7' : '#7dd3fc'}
-                      strokeWidth={isLit ? 2.6 : 1.8}
-                      strokeDasharray={edge.edgeType === 'loop_back' ? '5 3' : undefined}
-                      markerEnd="url(#nav-arrow)"
-                    />
-                    {cond && (
-                      <foreignObject
-                        x={geom.labelX - 60}
-                        y={geom.labelY - 12}
-                        width={120}
-                        height={24}
-                        className="overflow-visible"
-                      >
-                        <div className="flex justify-center">
-                          <span className="truncate rounded border border-sky-200 bg-white/95 px-1.5 py-0.2 text-[10px] font-semibold text-sky-700 shadow-2xs">
-                            {cond}
-                          </span>
-                        </div>
-                      </foreignObject>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
+      {/* Crisp 1:1 Native-Scale Vertical Module Flow Outline */}
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#f8fafc] px-2.5 py-2.5">
+        <div className="space-y-1.5">
+          {rows.map(row => {
+            const { node, kind, depth, incomingCondition, incomingEdgeType, mergeTargets } = row;
+            const isActive = node.id === activeNodeId;
+            const isVisible = visibleNodeIds.has(node.id);
+            const role = node.nodeRole;
+            const indentPx = depth * 14;
 
-            {/* Module Boxes / Entry Boxes / Decision Diamonds */}
-            {navLayout.nodes.map(item => {
-              const { node, kind } = item;
-              const isActive = node.id === activeNodeId;
-              const isVisible = visibleNodeIds.has(node.id);
-              const role = node.nodeRole;
-              return (
+            return (
+              <div key={node.id} style={{ paddingLeft: indentPx }}>
+                {/* Edge condition tag above card when present */}
+                {incomingCondition && (
+                  <div className="mb-1 flex items-center gap-1 pl-1.5 text-[10px] font-semibold text-sky-700">
+                    <span className="text-sky-400">{incomingEdgeType === 'branch' ? '↳' : '↓'}</span>
+                    <span className="truncate rounded bg-sky-50 px-1.5 py-0.2 ring-1 ring-sky-200/80">
+                      {incomingCondition}
+                    </span>
+                  </div>
+                )}
+
                 <button
-                  key={node.id}
                   type="button"
                   onClick={() => onJumpToNode(node.id)}
-                  title={`点击定位到：${getFlowNodeShortRef(node)}`}
-                  style={{ left: item.x, top: item.y, width: item.width, height: item.height }}
-                  className="absolute text-left transition"
+                  title={`点击定位：${getFlowNodeShortRef(node)}`}
+                  className={`group flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition ${
+                    kind === 'entry'
+                      ? isActive
+                        ? 'border-sky-500 bg-sky-50 ring-2 ring-sky-400/30'
+                        : 'border-slate-300 bg-slate-200/75 hover:border-sky-400'
+                      : kind === 'decision'
+                        ? isActive
+                          ? 'border-sky-600 bg-sky-50 ring-2 ring-sky-400/35'
+                          : 'border-sky-300 bg-white hover:border-sky-500'
+                        : isActive
+                          ? 'border-sky-600 bg-sky-50/80 shadow-xs ring-2 ring-sky-400/35'
+                          : isVisible
+                            ? 'border-sky-300 bg-white shadow-2xs'
+                            : 'border-slate-200/90 bg-white hover:border-sky-300'
+                  }`}
                 >
+                  {/* Kind / Status Marker */}
                   {kind === 'entry' && (
-                    <div
-                      className={`flex h-full w-full items-center justify-center rounded-[6px] border px-2 text-center text-[12px] font-bold ${
-                        isActive
-                          ? 'border-sky-600 bg-sky-100 text-sky-900 ring-2 ring-sky-400/50'
-                          : isVisible
-                            ? 'border-sky-400 bg-sky-50 text-slate-800'
-                            : 'border-slate-300 bg-slate-200/80 text-slate-700 hover:border-sky-400'
-                      }`}
-                    >
-                      <span className="line-clamp-2 leading-tight">{getFlowNodeLabel(node)}</span>
-                    </div>
+                    <span className="shrink-0 rounded bg-slate-500 px-1 py-0.5 text-[9px] font-bold text-white">
+                      入口
+                    </span>
                   )}
-
                   {kind === 'decision' && (
-                    <div className="relative flex h-full w-full items-center justify-center">
-                      <svg
-                        width={item.width}
-                        height={item.height}
-                        viewBox={`0 0 ${item.width} ${item.height}`}
-                        className="absolute inset-0 overflow-visible"
-                      >
-                        <polygon
-                          points={`${item.width / 2},2 ${item.width - 2},${item.height / 2} ${item.width / 2},${item.height - 2} 2,${item.height / 2}`}
-                          fill={isActive ? '#e0f2fe' : isVisible ? '#f0f9ff' : '#ffffff'}
-                          stroke={isActive ? '#0284c7' : isVisible ? '#0ea5e9' : '#38bdf8'}
-                          strokeWidth={isActive ? 2.8 : 1.8}
-                        />
-                      </svg>
-                      <span className="relative z-10 line-clamp-2 max-w-[110px] text-center text-[11px] font-semibold leading-tight text-slate-800">
-                        {getFlowNodeLabel(node)}
-                      </span>
-                    </div>
+                    <span className="shrink-0 text-[12px] font-bold leading-none text-sky-600">◇</span>
+                  )}
+                  {kind === 'page' && (
+                    <span
+                      className="h-6 w-1 shrink-0 rounded-full"
+                      style={{ backgroundColor: assetMapMode ? '#94a3b8' : ROLE_ACCENT_COLOR[role] }}
+                    />
                   )}
 
-                  {kind === 'page' && node.page && (
-                    <div
-                      className={`flex h-full w-full overflow-hidden rounded-[6px] border bg-white transition ${
-                        isActive
-                          ? 'border-sky-600 bg-sky-50/70 shadow-md ring-3 ring-sky-400/45'
-                          : isVisible
-                            ? 'border-sky-400 bg-sky-50/30 shadow-xs'
-                            : 'border-slate-300 hover:border-sky-400'
-                      }`}
-                    >
-                      <div
-                        className="h-full w-1.5 shrink-0"
-                        style={{ backgroundColor: assetMapMode ? '#94a3b8' : ROLE_ACCENT_COLOR[role] }}
-                      />
-                      <div className="flex min-w-0 flex-1 flex-col justify-center px-2.5 py-1">
+                  {/* Label + Code */}
+                  <div className="min-w-0 flex-1">
+                    {kind === 'page' && node.page ? (
+                      <>
                         <div className="flex items-center justify-between gap-1">
-                          <span className="truncate font-mono text-[11px] font-semibold text-slate-500">
+                          <span className="truncate font-mono text-[10px] font-semibold text-slate-500">
                             {previewNewerScreens && node.latestVersion ? node.latestVersion.code : node.page.code}
                           </span>
-                          {isActive && (
-                            <span className="shrink-0 rounded bg-sky-600 px-1.5 py-0.2 text-[9.5px] font-bold text-white">
+                          {isActive ? (
+                            <span className="shrink-0 rounded bg-sky-600 px-1.5 py-0.2 text-[9px] font-bold text-white">
                               当前
                             </span>
-                          )}
+                          ) : isVisible ? (
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400" title="当前视野内" />
+                          ) : null}
                         </div>
-                        <div className="truncate text-[13px] font-bold text-slate-900">
+                        <div className="truncate text-[12px] font-bold text-slate-800 group-hover:text-sky-700">
                           {node.page.title}
                         </div>
+                      </>
+                    ) : (
+                      <div className="truncate text-[11.5px] font-bold text-slate-800">
+                        {getFlowNodeLabel(node)}
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </button>
-              );
-            })}
-          </div>
+
+                {/* Merge-back hint chip */}
+                {mergeTargets.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1 pl-2">
+                    {mergeTargets.map((m, i) => (
+                      <span
+                        key={i}
+                        className="inline-flex max-w-full items-center gap-0.5 truncate rounded bg-emerald-50 px-1.5 py-0.2 text-[9.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80"
+                      >
+                        ↪ {m.condition} → {m.targetRef}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
       {/* Bottom Compact Active Page Quick Card */}
       {selectedPageNode?.page && selectedPageNode.pageId && (
-        <div className="shrink-0 border-t border-slate-200/80 bg-white px-3.5 py-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                  {selectedPageNode.page.code}
-                </span>
-                <span className="truncate text-[12px] font-bold text-slate-900">
-                  {selectedPageNode.page.title}
-                </span>
-              </div>
-            </div>
+        <div className="shrink-0 border-t border-slate-200/80 bg-white px-3 py-2">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="truncate text-[11.5px] font-bold text-slate-900">
+              {selectedPageNode.page.code} · {selectedPageNode.page.title}
+            </span>
             <button
               type="button"
               onClick={() => onOpenSingle(selectedPageNode.pageId!)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-semibold text-white hover:bg-slate-800"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-800"
             >
               <Maximize2 className="h-2.5 w-2.5" />
-              <span>全屏精审</span>
+              <span>精审</span>
             </button>
           </div>
           {rules.length > 0 && (
-            <ul className="mt-1.5 space-y-0.5 text-[10.5px] leading-snug text-slate-600">
+            <ul className="mt-1 space-y-0.5 text-[10px] leading-snug text-slate-500">
               {rules.map((r, i) => (
                 <li key={i} className="truncate">· {r}</li>
               ))}

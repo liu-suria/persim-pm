@@ -259,8 +259,8 @@ export function computeFlowchartTBLayout(params: {
   mode?: FlowchartRenderMode;
 }): FlowchartLayoutResult {
   const { flow, edgesOverride, nodeOverrides, ignoreManualPositions, mode = 'compact' } = params;
-  const colStep = mode === 'phone' ? 308 : 204;
-  const rowGap = mode === 'phone' ? 76 : 42;
+  const colStep = mode === 'phone' ? 344 : 244;
+  const rowGap = mode === 'phone' ? 84 : 46;
   const padX = mode === 'phone' ? CANVAS_PAD_X : 28;
   const padY = mode === 'phone' ? CANVAS_PAD_Y : 28;
   const basePageWidth = mode === 'phone' ? PHONE_PAGE_NODE_SIZE.width : PAGE_NODE_SIZE.width;
