@@ -8,6 +8,7 @@ import { applySiteBrowserChrome } from './lib/favicon';
 import { isInternalPreviewPath, parseSiteContextParams } from './lib/router';
 import { discardPrefetchedReviewData, prefetchReviewData } from './review-site/app/reviewDataPrefetch';
 import { UnsavedChangesProvider } from './components/UnsavedChangesProvider';
+import { errorText } from './lib/error-text';
 
 const AuthGate = lazy(() =>
   import('./components/AuthGate').then((m) => ({ default: m.AuthGate }))
@@ -95,7 +96,7 @@ export function App() {
         return;
       }
       setNeedsWorkbenchLogin(false);
-      setContextError(err instanceof Error ? err.message : '无法读取站点信息');
+      setContextError(errorText(err, '无法读取站点信息'));
       setSiteContext(null);
     } finally {
       if (request === contextGeneration.current) setLoadingContext(false);

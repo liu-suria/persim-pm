@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { FileCode2, X } from 'lucide-react';
 import { api, type ApiContractItem } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 const SAMPLE_OPENAPI_SPEC = `{
   "openapi": "3.1.0",
@@ -92,7 +93,7 @@ export function PublishContractModal({
       }
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : isEdit ? '更新契约失败' : '发布契约失败');
+      setError(errorText(err, isEdit ? '更新契约失败' : '发布契约失败'));
     } finally {
       setBusy(false);
     }

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Globe, X } from 'lucide-react';
 import { api, type ProjectSpecItem } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 export function ApiDocModal({
   open,
@@ -77,7 +78,7 @@ export function ApiDocModal({
       }
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存接口文档链接失败');
+      setError(errorText(err, '保存接口文档链接失败'));
     } finally {
       setBusy(false);
     }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Code2, Eye, LayoutTemplate, Loader2, Plus, Save, Trash2, X } from 'lucide-react';
 import { api, type PrototypeTemplateItem } from '../lib/api';
 import { Button } from './ui/Button';
+import { errorText } from '../lib/error-text';
 
 const INDUSTRY_LABELS: Record<string, string> = {
   o2o: '到家服务 / O2O',
@@ -52,7 +53,7 @@ export function PrototypeTemplatesTab({
       // v2.14.1: don't depend on the selection (selecting a template used to reload the list).
       if (list.length > 0) setSelectedId((current) => current || list[0].id);
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '加载行业原型模板失败', 'error');
+      onNotify?.(errorText(err, '加载行业原型模板失败'), 'error');
     } finally {
       setLoading(false);
     }
@@ -133,7 +134,7 @@ export function PrototypeTemplatesTab({
         onNotify?.(`已保存模板「${updated.name}」`, 'success');
       }
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '保存模板失败', 'error');
+      onNotify?.(errorText(err, '保存模板失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -150,7 +151,7 @@ export function PrototypeTemplatesTab({
       }
       onNotify?.(`已删除模板「${tpl.name}」`, 'info');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '删除模板失败', 'error');
+      onNotify?.(errorText(err, '删除模板失败'), 'error');
     }
   };
 

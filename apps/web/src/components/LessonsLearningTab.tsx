@@ -25,6 +25,7 @@ import {
 
 import { Button } from './ui/Button';
 import { formatTimestamp } from '../lib/format';
+import { errorText } from '../lib/error-text';
 
 
 interface LessonsLearningTabProps {
@@ -95,7 +96,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
       setProjects(projectList);
       setProjectId((prev) => prev || projectList[0]?.id || '');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '加载复盘经验列表失败', 'error');
+      onNotify?.(errorText(err, '加载复盘经验列表失败'), 'error');
     } finally {
       setLoading(false);
     }
@@ -154,7 +155,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
       setStatusFilter('candidate');
       onNotify?.(`已记录新复盘经验「${created.title}」`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '记录复盘经验失败', 'error');
+      onNotify?.(errorText(err, '记录复盘经验失败'), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -175,7 +176,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
       onRuleAdopted?.();
       onNotify?.(`已采纳「${lesson.title}」并生成待审规则草稿`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '采纳为全局规则失败', 'error');
+      onNotify?.(errorText(err, '采纳为全局规则失败'), 'error');
     } finally {
       setBusyId(null);
     }
@@ -195,7 +196,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
       );
       onNotify?.(`已忽略复盘经验「${lesson.title}」`, 'info');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '忽略失败', 'error');
+      onNotify?.(errorText(err, '忽略失败'), 'error');
     } finally {
       setBusyId(null);
     }
@@ -574,7 +575,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
                       'success'
                     );
                   } catch (err) {
-                    onNotify?.(err instanceof Error ? err.message : '升级失败', 'error');
+                    onNotify?.(errorText(err, '升级失败'), 'error');
                   } finally {
                     setSavingGuard(false);
                   }

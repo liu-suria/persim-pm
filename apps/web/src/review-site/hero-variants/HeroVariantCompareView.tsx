@@ -18,6 +18,7 @@ import {
   type StylePick,
 } from './heroVariants';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 export interface HeroVariantCompareViewProps {
@@ -139,7 +140,7 @@ export function HeroVariantCompareView({
       await loadPicks();
       onNotify(`已记录首选：${selectedVariant.label}`);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : '提交失败，请稍后重试');
+      setSubmitError(errorText(err, '提交失败，请稍后重试'));
     } finally {
       setSubmitting(false);
     }

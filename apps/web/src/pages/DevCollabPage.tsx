@@ -40,6 +40,7 @@ import { useDevIssues } from './dev-collab/useDevIssues';
 import { Button } from '../components/ui/Button';
 import { copyText } from '../lib/clipboard';
 import { useFlash } from '../hooks/useFlash';
+import { errorText } from '../lib/error-text';
 
 interface DevCollabPageProps {
   project: ProjectSummary;
@@ -155,7 +156,7 @@ export function DevCollabPage({
       setContracts(list);
       setErrorContracts('');
     } catch (err) {
-      setErrorContracts(err instanceof Error ? err.message : '读取失败');
+      setErrorContracts(errorText(err, '读取失败'));
     } finally {
       setLoadingContracts(false);
     }
@@ -168,7 +169,7 @@ export function DevCollabPage({
       setApiDocs(list);
       setErrorApiDocs('');
     } catch (err) {
-      setErrorApiDocs(err instanceof Error ? err.message : '读取失败');
+      setErrorApiDocs(errorText(err, '读取失败'));
     } finally {
       setLoadingApiDocs(false);
     }
@@ -236,7 +237,7 @@ export function DevCollabPage({
         onNotify?.('所有旧版接口文档均已导入，无需重复操作', 'info');
       }
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '导入旧版接口文档失败', 'error');
+      onNotify?.(errorText(err, '导入旧版接口文档失败'), 'error');
     } finally {
       setImportingLegacyDocs(false);
     }
@@ -251,7 +252,7 @@ export function DevCollabPage({
       setApiDocs(prev => prev.filter(item => item.id !== doc.id));
       onNotify(`已删除接口文档链接「${typeLabel}」`, 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除接口文档链接失败', 'error');
+      onNotify(errorText(err, '删除接口文档链接失败'), 'error');
     } finally {
       setBusyApiDocId(null);
     }
@@ -282,7 +283,7 @@ export function DevCollabPage({
         'success'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '更新契约状态失败', 'error');
+      onNotify(errorText(err, '更新契约状态失败'), 'error');
     } finally {
       setBusyContractId(null);
     }
@@ -295,7 +296,7 @@ export function DevCollabPage({
       setContracts((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
       onNotify(`已确认消费契约「${contract.title || contract.name}」v${contract.version}`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '确认消费失败', 'error');
+      onNotify(errorText(err, '确认消费失败'), 'error');
     } finally {
       setBusyContractId(null);
     }
@@ -312,7 +313,7 @@ export function DevCollabPage({
       setContracts((prev) => prev.filter((c) => c.id !== contract.id));
       onNotify(`已删除契约「${displayName}」`, 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除契约失败', 'error');
+      onNotify(errorText(err, '删除契约失败'), 'error');
     } finally {
       setBusyContractId(null);
     }

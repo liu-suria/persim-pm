@@ -6,6 +6,7 @@ import { resolvePromptRole } from '../skills-library/constants';
 import { usePromptPurge } from './usePromptPurge';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
+import { errorText } from '../../lib/error-text';
 
 type Notify = (message: string, tone?: 'success' | 'error' | 'info') => void;
 
@@ -60,7 +61,7 @@ export function usePromptLibrary({ onNotify, isMobile, promptHint }: {
         return firstEnabled?.id ?? null;
       });
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '加载提示词库失败', 'error');
+      onNotify?.(errorText(err, '加载提示词库失败'), 'error');
     } finally {
       setLoadingPrompts(false);
     }
@@ -183,7 +184,7 @@ export function usePromptLibrary({ onNotify, isMobile, promptHint }: {
       setPrompts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       onNotify?.(`已保存提示词「${updated.name}」（版本 v${updated.version}）`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '保存提示词失败', 'error');
+      onNotify?.(errorText(err, '保存提示词失败'), 'error');
     } finally {
       setSavingPrompt(false);
     }
@@ -202,7 +203,7 @@ export function usePromptLibrary({ onNotify, isMobile, promptHint }: {
         'success'
       );
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '切换提示词状态失败', 'error');
+      onNotify?.(errorText(err, '切换提示词状态失败'), 'error');
     } finally {
       setTogglingPromptId(null);
     }
@@ -233,7 +234,7 @@ export function usePromptLibrary({ onNotify, isMobile, promptHint }: {
       setNewPromptContent('');
       onNotify?.(`已新建提示词模板「${created.name}」`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '新建提示词失败', 'error');
+      onNotify?.(errorText(err, '新建提示词失败'), 'error');
     } finally {
       setCreatingPrompt(false);
     }
@@ -253,7 +254,7 @@ export function usePromptLibrary({ onNotify, isMobile, promptHint }: {
       });
       onNotify?.(`已删除提示词「${prompt.name}」`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '删除提示词失败', 'error');
+      onNotify?.(errorText(err, '删除提示词失败'), 'error');
     }
   };
 

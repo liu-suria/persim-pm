@@ -5,6 +5,7 @@ import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider'
 import { Lightbulb, RefreshCw, Scissors, X } from 'lucide-react';
 import type { PageItem } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 export interface ReworkWorkOrderModalProps {
   open: boolean;
@@ -253,7 +254,7 @@ export function CaptureLessonModal({projectId, orderId, orderTitle, onClose}: {
     try {
       setSaved(await api.createLesson({projectId,workOrderId:orderId,title:title.trim(),category,summary:summary.trim()}));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '复盘保存失败，请重试');
+      setError(errorText(err, '复盘保存失败，请重试'));
     } finally {
       pending.current = false;
       setBusy(false);

@@ -18,6 +18,7 @@ import { useReviewStatusChange } from './useReviewStatusChange';
 import { useReviewUrlState } from './useReviewUrlState';
 import { saveTextFile } from '../../lib/download';
 import { useDismiss } from '../../hooks/useDismiss';
+import { errorText } from '../../lib/error-text';
 
 export interface ReviewSiteAppProps {
   initialContext: SiteContextReview;
@@ -247,7 +248,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       if (generation === reviewGeneration.current) {
         // A failed revalidation leaves cached data unconfirmed: withdraw it and offer a retry.
         if (showUnconfirmedCache) setReviewData(null);
-        setError(err instanceof Error ? err.message : '加载评审数据失败，请稍后重试');
+        setError(errorText(err, '加载评审数据失败，请稍后重试'));
       }
     } finally {
       if (generation === reviewGeneration.current) setLoading(false);

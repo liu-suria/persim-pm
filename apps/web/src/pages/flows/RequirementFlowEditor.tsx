@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { FlowConflict, useFlowDraft } from './editor';
 import type { ReviewFlowNode, ReviewRequirementFlow } from '../../review-site/types';
 import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
+import { errorText } from '../../lib/error-text';
 
 export interface ProjectPageOption {
   id: string;
@@ -123,7 +124,7 @@ export function RequirementFlowEditor({
       draft.reset();
       notify('主流程编排已保存', 'success');
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存失败，已保留修改');
+      setError(errorText(err, '保存失败，已保留修改'));
       if (err instanceof ApiError && err.status === 409) await reload();
     } finally {
       setSaving(false);
@@ -152,7 +153,7 @@ export function RequirementFlowEditor({
       onRefreshPages?.();
       notify('已生成新版本 ' + res.code + ' 并更新当前节点', 'success');
     } catch (err) {
-      setError(err instanceof Error ? err.message : '升级失败，可重试');
+      setError(errorText(err, '升级失败，可重试'));
       if (err instanceof ApiError && err.status === 409) await reload();
     } finally {
       setUpgradingNodeId(null);

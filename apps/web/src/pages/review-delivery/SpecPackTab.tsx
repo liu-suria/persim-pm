@@ -4,6 +4,7 @@ import { Check, Copy, Download, ExternalLink, Package, Terminal } from 'lucide-r
 import type { RequirementItem } from '@persim/shared';
 import { api } from '../../lib/api';
 import { useFlash } from '../../hooks/useFlash';
+import { errorText } from '../../lib/error-text';
 
 interface SpecPackTabProps {
   projectId: string;
@@ -43,7 +44,7 @@ export function SpecPackTab({ projectId, requirements = [], snapshotId, versionL
         const filename = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/i)?.[1] || 'spec-pack.html';
         setPack({ id, href: objectUrl, filename });
       } catch (err) {
-        if (!controller.signal.aborted) setPackError(err instanceof Error ? err.message : '交付包读取失败');
+        if (!controller.signal.aborted) setPackError(errorText(err, '交付包读取失败'));
       }
     }
     void prepare(selected.id);

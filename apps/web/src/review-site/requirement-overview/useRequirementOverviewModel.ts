@@ -20,6 +20,7 @@ import { parsePrdInsights } from './parsePrdInsights';
 import { requestJson } from '../../lib/api/client';
 import { byNewestConfirmation } from '../../lib/milestones';
 import { useFlash } from '../../hooks/useFlash';
+import { errorText } from '../../lib/error-text';
 
 export interface RequirementOverviewViewProps {
   requirement: ReviewRequirement;
@@ -185,7 +186,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
         setDevNote('浏览器限制了自动写入剪贴板，请在下方文本框全选后手动复制。');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '生成开发提示词失败';
+      const msg = errorText(err, '生成开发提示词失败');
       setDevNote(msg);
     } finally {
       setDevBusy(false);
@@ -222,7 +223,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
       setDevNote(msg);
       onCopySuccess(msg);
     } catch (err) {
-      setDevNote(err instanceof Error ? err.message : '撤销令牌失败');
+      setDevNote(errorText(err, '撤销令牌失败'));
     } finally {
       setDevBusy(false);
     }

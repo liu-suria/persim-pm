@@ -43,6 +43,7 @@ import { ManualPageLinkEditor } from './page-graph/ManualPageLinkEditor';
 import { PageFlowDiagram } from './page-graph/PageFlowDiagram';
 import { filterGraphNodes, graphColumns, graphNeighbours, type HealthFilter } from './page-graph/graph-model';
 import { useStoredChoice } from '../lib/storage';
+import { errorText } from '../lib/error-text';
 
 interface PageGraphPageProps {
   project: ProjectSummary;
@@ -198,7 +199,7 @@ export function PageGraphPage({
       onNotify('已删除手动连线', 'info');
       await refreshAfterDraftWrite();
     } catch (err) {
-      if (pageActive.current) onNotify(err instanceof Error ? err.message : '删除连线失败', 'error');
+      if (pageActive.current) onNotify(errorText(err, '删除连线失败'), 'error');
     } finally {
       setDeletingLinkId(null);
     }
@@ -232,7 +233,7 @@ export function PageGraphPage({
       onNotify(`已创建改版页 ${cloned.code}（基于「${selectedNode.title}」）`, 'success');
       onNavigateRequirement(cloneTargetReqId, cloned.id);
     } catch (err) {
-      if (pageActive.current) onNotify(err instanceof Error ? err.message : '创建改版页失败', 'error');
+      if (pageActive.current) onNotify(errorText(err, '创建改版页失败'), 'error');
     } finally {
       setCloning(false);
     }

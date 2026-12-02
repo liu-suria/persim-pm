@@ -10,6 +10,7 @@ import { confirmMessage } from '../components/ui/feedback';
 import { useUnsavedChangesGuard } from '../components/UnsavedChangesProvider';
 import { useConfigAccess, useProjectReadonly } from '../components/workbench-access';
 import { useFlowDraft, FlowConflict, useFlowResources } from './flows/editor';
+import { errorText } from '../lib/error-text';
 
 type Notify = (message: string, tone?: 'success' | 'error' | 'info') => void;
 const control = 'min-w-0 max-w-full rounded-lg border border-line bg-white px-2 py-1.5 text-sm';
@@ -89,7 +90,7 @@ export function ProjectFlowsPage({
       setFilter('all');
       onNotify('已创建项目主流程', 'success');
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : '创建失败，可重试');
+      setMessage(errorText(err, '创建失败，可重试'));
     } finally {
       setBusy(false);
     }
@@ -261,7 +262,7 @@ function BlueprintCard({
         notify('已绑定到需求', 'success');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '操作失败，可重试');
+      setError(errorText(err, '操作失败，可重试'));
       if (err instanceof ApiError && err.status === 409) await load();
     } finally {
       setBusy(false);

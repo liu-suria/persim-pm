@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { useConfigAccess } from '../../components/workbench-access';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { requestJson } from '../../lib/api/client';
+import { errorText } from '../../lib/error-text';
 
 const field = 'block mt-1 w-full rounded-lg border border-line bg-white px-3 py-2';
 const decisions = { continue: '继续', adjust: '调整', stop: '停止' };
@@ -105,7 +106,7 @@ export function RequirementOutcomePanel({ projectId, requirementId }: { projectI
         ? afterSave(current.next ?? {}, plan)
         : afterSave(current, submitted));
       setMessage('');
-    } catch (err) { setMessage(err instanceof Error ? err.message : '保存失败'); }
+    } catch (err) { setMessage(errorText(err, '保存失败')); }
     finally { pending.current = false; setBusy(false); }
   }
   async function discardLockedPlan() {

@@ -9,6 +9,7 @@ import {
 } from '../statusConfig';
 import type { ReviewDataResponse, StatusContextMenuState } from '../types';
 import { requestJson } from '../../lib/api/client';
+import { errorText } from '../../lib/error-text';
 
 /** Right-click status changes (version / requirement / page), using the confirmed status and the page-sync prompt. */
 export function useReviewStatusChange({
@@ -175,7 +176,7 @@ export function useReviewStatusChange({
       }
       return true;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '状态更新失败', 'err');
+      showToast(errorText(err, '状态更新失败'), 'err');
       return false;
     } finally {
       pendingChanges.current.delete(key);

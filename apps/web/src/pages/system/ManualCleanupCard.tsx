@@ -6,6 +6,7 @@ import { api } from '../../lib/api';
 
 import { Button } from '../../components/ui/Button';
 import { formatPreciseTime } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 type CleanupStatusFilter = 'pending' | 'resolved' | 'all';
@@ -87,7 +88,7 @@ export function ManualCleanupCard({
       });
       setRefresh(value => value + 1);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '提交人工清理处置失败', 'error');
+      onNotify(errorText(err, '提交人工清理处置失败'), 'error');
     } finally {
       setResolvingId(null);
     }

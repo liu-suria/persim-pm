@@ -14,6 +14,7 @@ import { api, type KnowledgeRuleItem } from '../../lib/api';
 import { governanceApi } from './governanceApi';
 import { LintGuardBuilder, type LintGuardDraft } from './LintGuardBuilder';
 import { Button } from '../ui/Button';
+import { errorText } from '../../lib/error-text';
 
 export function LintGuardsAndDialectTab({
   rules,
@@ -63,7 +64,7 @@ export function LintGuardsAndDialectTab({
         setAutoProceedText(polRes.policy.autoProceedItems.join('\n'));
         setReportingText(polRes.policy.reportingRules.join('\n'));
       } catch (err) {
-        onNotify?.(err instanceof Error ? err.message : '加载项目先问清单与执行约定失败', 'error');
+        onNotify?.(errorText(err, '加载项目先问清单与执行约定失败'), 'error');
       }
     },
     [onNotify]
@@ -88,7 +89,7 @@ export function LintGuardsAndDialectTab({
       })
       .catch(err => {
         if (!cancelled) {
-          onNotify?.(err instanceof Error ? err.message : '加载机械守卫与执行约定配置失败', 'error');
+          onNotify?.(errorText(err, '加载机械守卫与执行约定配置失败'), 'error');
         }
       })
       .finally(() => {
@@ -119,7 +120,7 @@ export function LintGuardsAndDialectTab({
         'success'
       );
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '创建检查失败', 'error');
+      onNotify?.(errorText(err, '创建检查失败'), 'error');
     } finally {
       setCreating(false);
     }
@@ -134,7 +135,7 @@ export function LintGuardsAndDialectTab({
         'success'
       );
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '扫描失败', 'error');
+      onNotify?.(errorText(err, '扫描失败'), 'error');
     }
   };
 
@@ -144,7 +145,7 @@ export function LintGuardsAndDialectTab({
       setGuards(prev => prev.map(g => (g.id === guard.id ? res.guard : g)));
       onRulesChanged?.();
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '操作失败，请重试', 'error');
+      onNotify?.(errorText(err, '操作失败，请重试'), 'error');
     }
   };
 
@@ -156,7 +157,7 @@ export function LintGuardsAndDialectTab({
       onRulesChanged?.();
       onNotify?.('已移除该机械守卫', 'info');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '操作失败，请重试', 'error');
+      onNotify?.(errorText(err, '操作失败，请重试'), 'error');
     }
   };
 
@@ -174,7 +175,7 @@ export function LintGuardsAndDialectTab({
       setPolicy(res.policy);
       onNotify?.('项目《先问清单与汇报护栏》已保存，所有 MCP 接力指令实时生效', 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '保存失败', 'error');
+      onNotify?.(errorText(err, '保存失败'), 'error');
     } finally {
       setSavingPolicy(false);
     }

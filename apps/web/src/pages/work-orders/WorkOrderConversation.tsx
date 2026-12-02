@@ -12,6 +12,7 @@ import { OwnerDecisionPanel, parseOwnerReceipt } from './OwnerDecisionPanel';
 
 import type { WorkOrdersController } from './useWorkOrders';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 const COMMENT_ROLE_LABELS: Record<string, string> = {
   pm: '产品',
@@ -140,7 +141,7 @@ export function WorkOrderConversation({
       finishReply(draft);
       onNotify('答复已记录', 'success');
     } catch (error) {
-      if (isCurrent()) onNotify(error instanceof Error ? error.message : (ordinary ? '发送评论失败' : '答复失败'), 'error');
+      if (isCurrent()) onNotify(errorText(error, (ordinary ? '发送评论失败' : '答复失败')), 'error');
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);

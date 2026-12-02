@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, type NotificationItem } from '../lib/api';
 import { markInboxRead, type Inbox, type NotificationReadStatus } from '../lib/inbox';
+import { errorText } from '../lib/error-text';
 
 const emptyInbox: Inbox<NotificationItem> = { items: [], unreadCount: 0 };
 
@@ -47,7 +48,7 @@ export function useWorkbenchInbox(notify: (message: string, tone: 'error') => vo
       setInbox(prev => markInboxRead(prev, id));
       setStatus(prev => prev === 'loading' ? 'ready' : prev);
     } catch (error) {
-      notify(error instanceof Error ? error.message : '标记已读失败，请重试', 'error');
+      notify(errorText(error, '标记已读失败，请重试'), 'error');
     } finally {
       pending.current.delete(id);
     }
@@ -63,7 +64,7 @@ export function useWorkbenchInbox(notify: (message: string, tone: 'error') => vo
       setInbox(prev => ({ items: prev.items.map(n => ({ ...n, isRead: true })), unreadCount: 0 }));
       setStatus(prev => prev === 'loading' ? 'ready' : prev);
     } catch (error) {
-      notify(error instanceof Error ? error.message : '标记已读失败', 'error');
+      notify(errorText(error, '标记已读失败'), 'error');
     } finally {
       bulkPending.current = false;
       setMarkingAllRead(false);

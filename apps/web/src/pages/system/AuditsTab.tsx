@@ -6,6 +6,7 @@ import { api, type AuditLogItem } from '../../lib/api';
 
 import { Button } from '../../components/ui/Button';
 import { formatPreciseTime } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 // ============================================================================
@@ -55,7 +56,7 @@ export function AuditsTab({object}: {
       setLogs(previous => cursor ? [...previous,...page.logs] : page.logs);
       setNext(page.nextCursor);
     } catch (err) {
-      if (token === generation.current) setError(err instanceof Error ? err.message : '加载审计日志失败');
+      if (token === generation.current) setError(errorText(err, '加载审计日志失败'));
     } finally {
       if (token === generation.current) setLoading(false);
     }

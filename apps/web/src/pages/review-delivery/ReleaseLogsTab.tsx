@@ -11,6 +11,7 @@ import { useConfigAccess, useProjectReadonly } from '../../components/workbench-
 import { ReadError } from '../../components/ui/ReadError';
 import { Button } from '../../components/ui/Button';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
+import { errorText } from '../../lib/error-text';
 
 interface ReleaseLogsTabProps {
   projectId: string;
@@ -75,7 +76,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
       setNotifyMemberIds(ids => ids.filter(id => enabled.some(m => m.id === id)));
       setMembersError('');
     } catch (err) {
-      setMembersError(err instanceof Error ? err.message : '读取项目成员失败');
+      setMembersError(errorText(err, '读取项目成员失败'));
     } finally {
       setLoadingMembers(false);
     }
@@ -103,7 +104,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
       const list = await api.listProjectSpecs(projectId, 'release_log');
       if (seq === logReadSeq.current) { setReadError(''); setReleaseLogs(list); }
     } catch (err) {
-      if (seq === logReadSeq.current) setReadError(err instanceof Error ? err.message : '读取更新日志失败');
+      if (seq === logReadSeq.current) setReadError(errorText(err, '读取更新日志失败'));
     } finally {
       if (seq === logReadSeq.current) setLoadingReleaseLogs(false);
     }
@@ -200,7 +201,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
       }
       await loadReleaseLogs();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存更新日志失败', 'error');
+      onNotify(errorText(err, '保存更新日志失败'), 'error');
     } finally {
       setSavingLog(false);
     }
@@ -213,7 +214,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
       setReleaseLogs((prev) => prev.filter((item) => item.id !== specId));
       onNotify('已删除更新日志', 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除失败', 'error');
+      onNotify(errorText(err, '删除失败'), 'error');
     }
   };
 
@@ -327,7 +328,7 @@ export function ReleaseLogsTab({ projectId, requirements, onNotify }: ReleaseLog
                   onNotify(`已由内置 AI（${res.model}）生成发版更新日志，确认后点击发布`, 'success');
                 } catch (err) {
                   if (session !== aiSessionRef.current) return;
-                  onNotify(err instanceof Error ? err.message : '内置 AI 生成发版日志失败', 'error');
+                  onNotify(errorText(err, '内置 AI 生成发版日志失败'), 'error');
                 } finally {
                   if (session === aiSessionRef.current) setAiDrafting(false);
                 }

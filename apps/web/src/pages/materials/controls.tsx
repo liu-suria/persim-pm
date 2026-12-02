@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MEETING_ITEM_LABELS } from '@persim/shared';
 import type { MaterialFinding, MaterialFormat, MaterialKind, MaterialPolicy } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
+import { errorText } from '../../lib/error-text';
 export const kindNames: Record<MaterialKind, string> = {
   operations: '运营数据',
   strategy: '战略与会议纪要',
@@ -37,7 +38,7 @@ export function useAction() {
       try {
         await fn();
       } catch (e) {
-        setMessage(e instanceof Error ? e.message : String(e));
+        setMessage(errorText(e, String(e)));
       } finally {
         setBusy(false);
       }
@@ -142,7 +143,7 @@ export function FileInput({
               file.name
             );
           } catch (err) {
-            onError(err instanceof Error ? err.message : '文件读取失败');
+            onError(errorText(err, '文件读取失败'));
           }
         }}
       />

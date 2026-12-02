@@ -24,6 +24,7 @@ import {
   type PageLineageResponse,
 } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 type PageWithOrder = PageItemWithMeta;
 
@@ -188,7 +189,7 @@ export function CreatePageModal({
         onCreated(created);
         onClose();
       } catch (err) {
-        setError(err instanceof Error ? err.message : '新建原型页失败');
+        setError(errorText(err, '新建原型页失败'));
       } finally {
         setBusy(false);
       }
@@ -209,7 +210,7 @@ export function CreatePageModal({
         onCreated(cloned);
         onClose();
       } catch (err) {
-        setError(err instanceof Error ? err.message : '创建改版页失败');
+        setError(errorText(err, '创建改版页失败'));
       } finally {
         setBusy(false);
       }

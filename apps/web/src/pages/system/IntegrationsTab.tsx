@@ -22,6 +22,7 @@ import { api, type IntegrationItem, type IntegrationTestResult } from '../../lib
 
 import { Button } from '../../components/ui/Button';
 import { formatPreciseTime } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 type IntegrationProvider = 'llm' | 'feishu' | 'bark' | 'mcp';
@@ -92,7 +93,7 @@ export function IntegrationsTab({
       const list = await api.listIntegrations();
       setItems(list);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '加载集成配置失败', 'error');
+      onNotify(errorText(err, '加载集成配置失败'), 'error');
     } finally {
       setLoading(false);
     }
@@ -162,7 +163,7 @@ export function IntegrationsTab({
         'success'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '切换状态失败', 'error');
+      onNotify(errorText(err, '切换状态失败'), 'error');
     } finally {
       setTogglingId(null);
     }
@@ -224,7 +225,7 @@ export function IntegrationsTab({
         'success'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存失败', 'error');
+      onNotify(errorText(err, '保存失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -237,7 +238,7 @@ export function IntegrationsTab({
       setItems((prev) => prev.filter((x) => x.id !== item.id));
       onNotify(`已删除「${item.name}」`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除失败', 'error');
+      onNotify(errorText(err, '删除失败'), 'error');
     }
   };
 
@@ -252,7 +253,7 @@ export function IntegrationsTab({
         onNotify(`「${item.name}」连通失败：${res.message}`, 'error');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '连通性测试失败';
+      const msg = errorText(err, '连通性测试失败');
       setTestResults((prev) => ({
         ...prev,
         [item.id]: { ok: false, statusCode: null, latencyMs: 0, message: msg },

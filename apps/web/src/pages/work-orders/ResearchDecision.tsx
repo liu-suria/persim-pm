@@ -4,6 +4,7 @@ import { useConfigAccess } from '../../components/workbench-access';
 import { Button } from '../../components/ui/Button';
 import { requestJson } from '../../lib/api/client';
 import { buildWorkbenchUrl } from '../../lib/workbench-router';
+import { errorText } from '../../lib/error-text';
 
 export function ResearchDecision({ projectId, orderId, title }: { projectId: string; orderId: string; title: string }) {
   const { config: canEdit } = useConfigAccess();
@@ -50,7 +51,7 @@ export function ResearchDecision({ projectId, orderId, title }: { projectId: str
         })
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : '登记失败');
+      setError(errorText(err, '登记失败'));
     } finally {
       setBusy(false);
     }

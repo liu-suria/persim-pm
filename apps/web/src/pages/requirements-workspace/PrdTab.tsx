@@ -36,6 +36,7 @@ import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
 import { byNewestConfirmation } from '../../lib/milestones';
+import { errorText } from '../../lib/error-text';
 
 
 /**
@@ -160,7 +161,7 @@ export function PrdTab({ ws }: { ws: RequirementsWorkspace }) {
       editText('req', res.humanizedMarkdown, prdNote);
       setHumanizedModel(res.model || '内置 AI');
     } catch (err) {
-      setHumanizeError(err instanceof Error ? err.message : '去 AI 味润色失败，请稍后重试');
+      setHumanizeError(errorText(err, '去 AI 味润色失败，请稍后重试'));
     } finally {
       setHumanizing(false);
     }

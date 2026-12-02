@@ -8,6 +8,7 @@ import {
 import { useUnsavedChangesGuard } from '../UnsavedChangesProvider';
 import { useConfigAccess } from '../workbench-access';
 import { Button } from '../ui/Button';
+import { errorText } from '../../lib/error-text';
 
 interface ProjectCharterCardProps {
   projectId: string;
@@ -94,7 +95,7 @@ export function ProjectCharterCard({ projectId, onNotify }: ProjectCharterCardPr
       );
       onNotify?.('项目立项书已保存', 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '保存失败', 'error');
+      onNotify?.(errorText(err, '保存失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -130,7 +131,7 @@ export function ProjectCharterCard({ projectId, onNotify }: ProjectCharterCardPr
       setNewKpiTarget((cur) => (cur.trim() === submittedTarget ? '' : cur));
       onNotify?.('已添加北极星 KPI', 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '添加 KPI 失败', 'error');
+      onNotify?.(errorText(err, '添加 KPI 失败'), 'error');
     } finally {
       setAddingKpi(false);
     }
@@ -141,7 +142,7 @@ export function ProjectCharterCard({ projectId, onNotify }: ProjectCharterCardPr
       await lifecycleApi.deleteKpi(projectId, kpiId);
       setKpis((prev) => prev.filter((k) => k.id !== kpiId));
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '删除 KPI 失败', 'error');
+      onNotify?.(errorText(err, '删除 KPI 失败'), 'error');
     }
   };
 

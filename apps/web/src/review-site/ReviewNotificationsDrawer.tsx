@@ -21,6 +21,7 @@ import { listReviewNotifications, markAllReviewNotificationsRead, markReviewNoti
 
 import { ApiError } from '../lib/api-types';
 import { formatTimestamp } from '../lib/format';
+import { errorText } from '../lib/error-text';
 
 
 interface ReviewNotificationsDrawerProps {
@@ -125,7 +126,7 @@ export function ReviewNotificationsDrawer({
       setInbox({ items: list, unreadCount: count });
     } catch (err) {
       // A background refresh never replaces what's on screen with an error.
-      if (!opts.silent) setError(err instanceof Error ? err.message : '加载消息通知失败，请稍后重试');
+      if (!opts.silent) setError(errorText(err, '加载消息通知失败，请稍后重试'));
     } finally {
       if (!opts.silent) setLoading(false);
     }
@@ -192,7 +193,7 @@ export function ReviewNotificationsDrawer({
       setInbox(prev => ({ items: prev.items.map(i => ({ ...i, isRead: true })), unreadCount: 0 }));
       onNotify?.('已全部标为已读');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '标记全部已读失败', 'err');
+      onNotify?.(errorText(err, '标记全部已读失败'), 'err');
     } finally {
       setMarkingAll(false);
     }

@@ -3,6 +3,7 @@ import { Bug, X } from 'lucide-react';
 import { api, type DevIssueCategory, type DevIssueItem, type DevIssueTrack } from '../../lib/api';
 import { TRACK_LABELS, CATEGORY_META } from './issue-labels';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 export function CreateDevIssueModal({
   open,
@@ -47,7 +48,7 @@ export function CreateDevIssueModal({
       onCreated(created);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '登记联调问题失败');
+      setError(errorText(err, '登记联调问题失败'));
     } finally {
       setBusy(false);
     }

@@ -30,6 +30,7 @@ import { Button } from '../../components/ui/Button';
 import { useSnapshotPublication } from './use-snapshot-publication';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
+import { errorText } from '../../lib/error-text';
 
 interface SnapshotsTabProps {
   currentUserId: string;
@@ -129,7 +130,7 @@ export function SnapshotsTab({
       setSnapshots(snaps);
       setUnconfirmed(preflight ? preflight.unconfirmed : null);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '加载正式发布记录失败';
+      const msg = errorText(err, '加载正式发布记录失败');
       setLoadError(msg);
       onNotify(msg, 'error');
     } finally {
@@ -189,7 +190,7 @@ export function SnapshotsTab({
           : {}),
       });
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '无法记录此次发布请求', 'error');
+      onNotify(errorText(err, '无法记录此次发布请求'), 'error');
     } finally {
       preflighting.current = false;
       if (mounted.current) setCreating(false);
@@ -205,7 +206,7 @@ export function SnapshotsTab({
         pending = (await api.getReleasePreflight(projectId)).unconfirmed;
         setUnconfirmed(pending);
       } catch (err) {
-        onNotify(err instanceof Error ? err.message : '检查未定稿内容失败', 'error');
+        onNotify(errorText(err, '检查未定稿内容失败'), 'error');
         return;
       }
     }
@@ -221,7 +222,7 @@ export function SnapshotsTab({
       onNotify(`已将 ${snap.versionLabel} 切换为正式对外版`, 'success');
       await Promise.all([loadData(), onChanged()]);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '切换正式版失败', 'error');
+      onNotify(errorText(err, '切换正式版失败'), 'error');
     } finally {
       setActivatingId(null);
     }
@@ -240,7 +241,7 @@ export function SnapshotsTab({
         onNotify('没有需要同步重冻的变更项', 'info');
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '同步重冻变更项失败', 'error');
+      onNotify(errorText(err, '同步重冻变更项失败'), 'error');
     } finally {
       setRefreezing(false);
     }
@@ -262,7 +263,7 @@ export function SnapshotsTab({
       setSnapshots((prev) => prev.filter((item) => item.id !== snap.id));
       onNotify(`已删除快照 ${snap.versionLabel}`, 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除快照失败', 'error');
+      onNotify(errorText(err, '删除快照失败'), 'error');
     } finally {
       setDeletingId(null);
     }
@@ -275,7 +276,7 @@ export function SnapshotsTab({
       setChangelogDraft(result);
       onNotify('已对比上一版快照生成更新日志草稿', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '生成日志草稿失败', 'error');
+      onNotify(errorText(err, '生成日志草稿失败'), 'error');
     } finally {
       setLoadingChangelog(false);
     }

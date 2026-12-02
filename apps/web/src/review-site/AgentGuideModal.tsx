@@ -15,6 +15,7 @@ import {
 import { requestJson } from '../lib/api/client';
 import { copyText } from '../lib/clipboard';
 import { useFlash } from '../hooks/useFlash';
+import { errorText } from '../lib/error-text';
 
 interface RoleAgentGuide {
   role: string;
@@ -115,7 +116,7 @@ export function AgentGuideModal({
       });
       onNotify?.('已生成新的个人接入令牌，请保存到客户端的凭据设置');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '生成令牌失败', 'err');
+      onNotify?.(errorText(err, '生成令牌失败'), 'err');
     } finally {
       setRotating(false);
     }

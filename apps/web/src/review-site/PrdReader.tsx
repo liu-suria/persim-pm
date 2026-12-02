@@ -63,6 +63,7 @@ import { formatTimestamp } from '../lib/format';
 import { saveTextFile } from '../lib/download';
 import { useStoredChoice } from '../lib/storage';
 import { useFlash } from '../hooks/useFlash';
+import { errorText } from '../lib/error-text';
 
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 
@@ -453,7 +454,7 @@ export function PrdReader({
         setPendingPin(null);
       }
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : '发表评论失败');
+      setSubmitError(errorText(err, '发表评论失败'));
     } finally {
       setSubmitting(false);
     }

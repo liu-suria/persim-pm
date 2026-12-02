@@ -19,6 +19,7 @@ import { ROLE_LABELS, ROLE_SELECT_OPTIONS, ModalFrame } from "./shared";
 
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 function useScopeOptions<T>(projectId: string, read: (id: string) => Promise<T[]>) {
@@ -30,7 +31,7 @@ function useScopeOptions<T>(projectId: string, read: (id: string) => Promise<T[]
     setItems(null);
     setError('');
     read(projectId).then(rows => { if (current) setItems(rows); })
-      .catch(err => { if (current) setError(err instanceof Error ? err.message : '读取失败'); });
+      .catch(err => { if (current) setError(errorText(err, '读取失败')); });
     return () => { current = false; };
   }, [projectId, read, attempt]);
   return { items, error, retry: () => setAttempt(n => n + 1) };
@@ -92,7 +93,7 @@ export function MembersTab({
       setMembers(list);
       setLoaded(true);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '加载成员列表失败', 'error');
+      onNotify(errorText(err, '加载成员列表失败'), 'error');
     } finally {
       setLoading(false);
     }
@@ -165,7 +166,7 @@ export function MembersTab({
       setScopeIds([]);
       onNotify(`已创建成员账号「${created.displayName}」`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '创建账号失败', 'error');
+      onNotify(errorText(err, '创建账号失败'), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -179,7 +180,7 @@ export function MembersTab({
       setMembers((prev) => prev.map((x) => (x.id === m.id ? updated : x)));
       onNotify(nextEnabled ? `已启用「${m.displayName}」` : `已停用「${m.displayName}」`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '状态更新失败', 'error');
+      onNotify(errorText(err, '状态更新失败'), 'error');
     }
   };
 
@@ -193,7 +194,7 @@ export function MembersTab({
       setMembers((prev) => prev.map((x) => (x.id === m.id ? updated : x)));
       onNotify('权限已更新', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '权限更新失败', 'error');
+      onNotify(errorText(err, '权限更新失败'), 'error');
     }
   };
 
@@ -207,7 +208,7 @@ export function MembersTab({
       setResetTarget(null);
       setNewPassword('');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '重置密码失败', 'error');
+      onNotify(errorText(err, '重置密码失败'), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -252,7 +253,7 @@ export function MembersTab({
       setEditingMemberId(null);
       onNotify(`已更新成员「${updated.displayName}」信息与范围权限`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '更新成员失败', 'error');
+      onNotify(errorText(err, '更新成员失败'), 'error');
     } finally {
       setSavingEdit(false);
     }
@@ -265,7 +266,7 @@ export function MembersTab({
       setMembers((prev) => prev.filter((x) => x.id !== m.id));
       onNotify(`已删除账号「${m.displayName}」`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除失败', 'error');
+      onNotify(errorText(err, '删除失败'), 'error');
     }
   };
 

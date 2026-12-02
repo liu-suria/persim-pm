@@ -9,6 +9,7 @@ import { VERSION_STATUS_OPTIONS, type NotifyFn } from './types';
 import { Button } from '../../components/ui/Button';
 
 import { computeVersionProgress } from '../../review-site/page-directory';
+import { errorText } from '../../lib/error-text';
 
 interface VersionsTabProps {
   projectId: string;
@@ -152,7 +153,7 @@ export function VersionsTab({
       onNotify(`已将版本 ${v.code} 关联的 ${draftCount} 条草稿需求同步为「已上线」`, 'success');
       await onRefresh();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '同步需求状态失败', 'error');
+      onNotify(errorText(err, '同步需求状态失败'), 'error');
     } finally {
       setSyncingVersionId(null);
     }
@@ -198,7 +199,7 @@ export function VersionsTab({
       resetVersionForm();
       await onRefresh();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存版本失败', 'error');
+      onNotify(errorText(err, '保存版本失败'), 'error');
     } finally {
       setSavingVersion(false);
     }
@@ -212,7 +213,7 @@ export function VersionsTab({
       onNotify(`已删除版本 ${v.code}`, 'success');
       await onRefresh();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除版本失败', 'error');
+      onNotify(errorText(err, '删除版本失败'), 'error');
     }
   };
 

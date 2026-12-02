@@ -30,6 +30,7 @@ import type { NotifyFn } from './types';
 import { readFileAsDataUrl } from '../../lib/files';
 import { copyRichText, copyText } from '../../lib/clipboard';
 import { saveBlob } from '../../lib/download';
+import { errorText } from '../../lib/error-text';
 
 interface ReleaseManualTabProps {
   projectId: string;
@@ -121,7 +122,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
       setReadError('');
       setManuals(res.manuals);
     } catch (err) {
-      setReadError(err instanceof Error ? err.message : '加载发布手册失败');
+      setReadError(errorText(err, '加载发布手册失败'));
     } finally {
       setLoading(false);
     }
@@ -157,7 +158,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
         setBaseline(JSON.stringify({ title: detail.title, chunks }));
       } catch (err) {
         if (seq === openSeqRef.current) {
-          onNotify(err instanceof Error ? err.message : '读取手册详情失败', 'error');
+          onNotify(errorText(err, '读取手册详情失败'), 'error');
         }
       }
     },
@@ -188,7 +189,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
       setBaseline(JSON.stringify({ title: created.title, chunks }));
       onNotify(`已生成图文手册「${created.title}」（共 ${chunks.length} 节）`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '生成手册失败', 'error');
+      onNotify(errorText(err, '生成手册失败'), 'error');
     } finally {
       setGenerating(false);
     }
@@ -234,7 +235,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
       }
       onNotify('图文手册已保存', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存手册失败', 'error');
+      onNotify(errorText(err, '保存手册失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -254,7 +255,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
       }
       onNotify('手册已删除', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除手册失败', 'error');
+      onNotify(errorText(err, '删除手册失败'), 'error');
     }
   };
 
@@ -294,7 +295,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
       setEditChunks((prev) => prev.map((c) => (c.id === chunk.id ? { ...c, screenshotDataUrl: dataUrl } : c)));
       onNotify('已完成红框标注截图', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '自动截图失败，可直接按 Cmd+V 粘贴截图', 'error');
+      onNotify(errorText(err, '自动截图失败，可直接按 Cmd+V 粘贴截图'), 'error');
     } finally {
       setCapturingChunkId(null);
     }

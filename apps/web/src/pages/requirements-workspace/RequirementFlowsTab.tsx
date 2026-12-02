@@ -14,6 +14,7 @@ import { api } from '../../lib/api';
 import type { ReviewRequirementFlow } from '../../review-site/types';
 import { useFlowResources } from '../flows/editor';
 import { RequirementFlowEditor, type ProjectPageOption } from '../flows/RequirementFlowEditor';
+import { errorText } from '../../lib/error-text';
 
 export function RequirementFlowsTab({
   project,
@@ -87,7 +88,7 @@ export function RequirementFlowsTab({
       if (!controller.signal.aborted) setSpecTarget(page);
     } catch (error) {
       if (!controller.signal.aborted) {
-        setActionError(error instanceof Error ? error.message : '页面规格读取失败，请重试');
+        setActionError(errorText(error, '页面规格读取失败，请重试'));
       }
     }
   };
@@ -140,7 +141,7 @@ export function RequirementFlowsTab({
       // The saved board now owns the shareable URL. Keep an unfinished creation form in place.
       if (mounted.current && (kind === 'create' || !name.trim())) onSelectFlow?.(flow.id);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : '操作失败，可重试');
+      setActionError(errorText(err, '操作失败，可重试'));
     } finally {
       setBusy(false);
     }
@@ -169,7 +170,7 @@ export function RequirementFlowsTab({
       await load();
       onNotify('画板已删除', 'success');
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : '删除失败');
+      setActionError(errorText(err, '删除失败'));
       if (err instanceof ApiError && err.status === 409) await load();
     } finally {
       setBusy(false);

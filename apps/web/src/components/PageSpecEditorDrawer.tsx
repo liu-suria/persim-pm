@@ -35,6 +35,7 @@ import { requestJson } from '../lib/api/client';
 import { api } from '../lib/api';
 import { confirmMessage, toast } from './ui/feedback';
 import { createPageNotificationRule, deletePageNotificationRule, listPageNotificationRules } from '../lib/api/page-notifications';
+import { errorText } from '../lib/error-text';
 
 export interface PageSpecTarget {
   id: string;
@@ -199,7 +200,7 @@ export const PageSpecEditorDrawer: React.FC<{
         toast(`已由 ${res.model || '内置 AI'} 生成页面规格说明`, { tone: 'success' });
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'AI 生成页面说明失败');
+      setError(errorText(e, 'AI 生成页面说明失败'));
     } finally {
       setAiPolishing(false);
     }
@@ -230,7 +231,7 @@ export const PageSpecEditorDrawer: React.FC<{
       setNotifTargetPageId('');
       setNotifComposerOpen(false);
     } catch (err) {
-      toast(err instanceof Error ? err.message : '保存通知规则失败', { tone: 'error' });
+      toast(errorText(err, '保存通知规则失败'), { tone: 'error' });
     } finally {
       setSavingNotif(false);
     }
@@ -244,7 +245,7 @@ export const PageSpecEditorDrawer: React.FC<{
       setNotifs(next);
       onNotificationsChanged?.(page.id, next);
     } catch (err) {
-      toast(err instanceof Error ? err.message : '删除通知规则失败', { tone: 'error' });
+      toast(errorText(err, '删除通知规则失败'), { tone: 'error' });
     }
   };
 
@@ -268,7 +269,7 @@ export const PageSpecEditorDrawer: React.FC<{
         toast('已保存提交时的规格。继续编辑的内容仍在草稿中。', { tone: 'success' });
       }
     } catch (e) {
-      if (session.current === startedIn) setError(e instanceof Error ? e.message : '保存失败，请重试');
+      if (session.current === startedIn) setError(errorText(e, '保存失败，请重试'));
     } finally {
       if (session.current === startedIn) setSaving(false);
     }

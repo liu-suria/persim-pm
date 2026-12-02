@@ -36,6 +36,7 @@ import { deriveWorkOrderTitle } from './constants';
 import { useDraftAttachments } from './useDraftAttachments';
 import { copyText } from '../../lib/clipboard';
 import { useElapsedSeconds } from '../../hooks/useElapsedSeconds';
+import { errorText } from '../../lib/error-text';
 
 export interface CreateWorkOrderModalProps {
   open: boolean;
@@ -332,7 +333,7 @@ function WorkOrderDraft({
       setPolishedModel(res.model);
     } catch (err) {
       if (request !== polishRequest.current) return;
-      setPolishError(err instanceof Error ? err.message : '调用内置 AI 完善失败，请稍后重试');
+      setPolishError(errorText(err, '调用内置 AI 完善失败，请稍后重试'));
     } finally {
       if (request === polishRequest.current) setPolishing(false);
     }
@@ -455,7 +456,7 @@ function WorkOrderDraft({
       if (err instanceof ApiError && err.status === 409 && typeof err.data?.createdOrderId === 'string') {
         setPreviouslyCreated(err.data.createdOrderId);
       }
-      setError(err instanceof Error ? err.message : '创建协作工单失败');
+      setError(errorText(err, '创建协作工单失败'));
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -481,7 +482,7 @@ function WorkOrderDraft({
     } catch (error) {
       if (!mounted.current) return;
       if (error instanceof ApiError && [401, 403, 404].includes(error.status)) setRelayPrompt('');
-      setError(error instanceof Error ? error.message : '暂时无法读取最新简报，请重试');
+      setError(errorText(error, '暂时无法读取最新简报，请重试'));
     } finally {
       setBusy(false);
     }

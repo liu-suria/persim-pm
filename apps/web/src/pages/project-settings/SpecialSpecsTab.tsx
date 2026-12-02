@@ -4,6 +4,7 @@ import { BookMarked, Check, Download, Plus, Save, Share2, Trash2 } from 'lucide-
 import type { ProjectSummary } from '@persim/shared';
 import { api, type KnowledgeRuleItem, type ProjectSpecItem } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 const SPECIAL_SPEC_TEMPLATES: Array<{
   key: string;
@@ -118,7 +119,7 @@ export const SpecialSpecsTab: React.FC<{
       setSpecs(list);
       setGlobalTemplates(gTpls);
     } catch (e) {
-      onNotify(e instanceof Error ? e.message : '加载专项规范失败', 'error');
+      onNotify(errorText(e, '加载专项规范失败'), 'error');
     } finally {
       setLoading(false);
     }
@@ -172,7 +173,7 @@ export const SpecialSpecsTab: React.FC<{
       await loadSpecs();
       onNotify(`已保存专项规范「${label}」（已自动同步评审站与 AI 约束）`, 'success');
     } catch (e) {
-      onNotify(e instanceof Error ? e.message : '保存专项规范失败', 'error');
+      onNotify(errorText(e, '保存专项规范失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -186,7 +187,7 @@ export const SpecialSpecsTab: React.FC<{
       await loadSpecs();
       onNotify('已移除该专项规范', 'info');
     } catch (e) {
-      onNotify(e instanceof Error ? e.message : '移除失败', 'error');
+      onNotify(errorText(e, '移除失败'), 'error');
     }
   };
 
@@ -206,7 +207,7 @@ export const SpecialSpecsTab: React.FC<{
       await loadSpecs();
       onNotify(`已存为跨项目全局模板「${label.trim()}」，其他项目可一键导入复用`, 'success');
     } catch (e) {
-      onNotify(e instanceof Error ? e.message : '保存跨项目模板失败', 'error');
+      onNotify(errorText(e, '保存跨项目模板失败'), 'error');
     }
   };
 

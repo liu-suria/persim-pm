@@ -3,6 +3,7 @@ import { BellRing, DollarSign, Play, Save } from 'lucide-react';
 import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { errorText } from '../../lib/error-text';
 
 interface DigestConfig {
   enabled: boolean;
@@ -50,7 +51,7 @@ export function GovernanceOpsCard({
     try {
       setDigestCfg(await requestJson<DigestConfig>('/api/system/digest-config'));
     } catch (err) {
-      setDigestError(err instanceof Error ? err.message : '读取巡检配置失败');
+      setDigestError(errorText(err, '读取巡检配置失败'));
     }
   }, []);
   const loadBudget = useCallback(async () => {
@@ -62,7 +63,7 @@ export function GovernanceOpsCard({
       setMonthlyBudgetUsd(String(data.config.monthlyBudgetUsd));
       setWarnThresholdPct(String(data.config.warnThresholdPct));
     } catch (err) {
-      setBudgetError(err instanceof Error ? err.message : '读取预算配置失败');
+      setBudgetError(errorText(err, '读取预算配置失败'));
     }
   }, []);
   useEffect(() => {
@@ -81,7 +82,7 @@ export function GovernanceOpsCard({
       setDigestCfg(saved);
       onNotify('项目健康日报配置已保存', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存失败', 'error');
+      onNotify(errorText(err, '保存失败'), 'error');
     } finally {
       setSavingDigest(false);
     }
@@ -99,7 +100,7 @@ export function GovernanceOpsCard({
       onNotify(res.webhookDispatched ? '已生成健康日报并加入 Webhook 发送队列' : '已生成项目健康日报', 'success');
       setDigestCfg(current => current && ({ ...current, lastRunAt: res.generatedAt }));
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '生成日报失败', 'error');
+      onNotify(errorText(err, '生成日报失败'), 'error');
     } finally {
       setRunningDigest(false);
     }
@@ -124,7 +125,7 @@ export function GovernanceOpsCard({
       setBudget(saved);
       onNotify('AI 成本预算配置已更新', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '更新预算失败', 'error');
+      onNotify(errorText(err, '更新预算失败'), 'error');
     } finally {
       setSavingBudget(false);
     }

@@ -15,6 +15,7 @@ import { isGuestLinkExpired, formatExpiry, normalizePublicOrigin, type NotifyFn,
 import { Button } from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
+import { errorText } from '../../lib/error-text';
 
 interface GuestLinksTabProps {
   /** v2.14.1: jump to 「发布正式版」 when nothing has been published yet. */
@@ -162,7 +163,7 @@ export function GuestLinksTab({
       setPasscode('');
       onNotify('已生成客户分享链接', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '生成访客链接失败', 'error');
+      onNotify(errorText(err, '生成访客链接失败'), 'error');
     } finally {
       setCreatingLink(false);
     }
@@ -185,7 +186,7 @@ export function GuestLinksTab({
       );
       onNotify('链接已失效', 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '撤销失败', 'error');
+      onNotify(errorText(err, '撤销失败'), 'error');
     } finally {
       setRevokingId(null);
     }

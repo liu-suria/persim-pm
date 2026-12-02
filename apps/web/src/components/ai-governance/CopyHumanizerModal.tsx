@@ -5,6 +5,7 @@ import { governanceApi, type PageCopyBundle } from './governanceApi';
 import { Button } from '../ui/Button';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
+import { errorText } from '../../lib/error-text';
 
 export function CopyHumanizerModal({
   open,
@@ -58,7 +59,7 @@ export function CopyHumanizerModal({
         );
       })
       .catch(err => {
-        if (current) setLoadError(err instanceof Error ? err.message : '读取页面文案包失败');
+        if (current) setLoadError(errorText(err, '读取页面文案包失败'));
       })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
@@ -82,7 +83,7 @@ export function CopyHumanizerModal({
       onApplied?.();
       onClose();
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '回写微文案失败', 'error');
+      onNotify?.(errorText(err, '回写微文案失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -134,7 +135,7 @@ export function CopyHumanizerModal({
       );
     } catch (err) {
       if (session !== sessionRef.current) return;
-      onNotify?.(err instanceof Error ? err.message : '内置 AI 微文案润色失败', 'error');
+      onNotify?.(errorText(err, '内置 AI 微文案润色失败'), 'error');
     } finally {
       if (session === sessionRef.current) setAiLoading(false);
     }

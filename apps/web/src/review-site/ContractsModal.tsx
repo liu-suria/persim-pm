@@ -27,6 +27,7 @@ import { formatTimestamp } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { saveTextFile } from '../lib/download';
 import { useFlash } from '../hooks/useFlash';
+import { errorText } from '../lib/error-text';
 
 interface ContractsModalProps {
   open: boolean;
@@ -184,7 +185,7 @@ export function ContractsModal({
       onContractAcked?.(contract.id, updated.acks);
       onNotify?.(`已确认消费契约「${contract.title}」v${contract.version}`);
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '确认消费失败');
+      onNotify?.(errorText(err, '确认消费失败'));
     } finally {
       setAckingId('');
     }

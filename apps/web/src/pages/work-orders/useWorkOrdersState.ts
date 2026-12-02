@@ -10,6 +10,7 @@ import {
 } from '../../lib/api';
 import { matchesStatusFilter, type ListStatusFilter } from './WorkOrderListView';
 import type { DetailWorkspaceTab, WorkOrdersPageProps } from './types';
+import { errorText } from '../../lib/error-text';
 
 /** Data, selection, preview and form state of the AI work-order (协作工单) page, plus its loaders. */
 export function useWorkOrdersState({
@@ -128,7 +129,7 @@ export function useWorkOrdersState({
     } catch (error) {
       if (current !== requestId.current) return;
       setLoadStatus('failed');
-      notify.current(error instanceof Error ? error.message : '工单列表加载失败', 'error');
+      notify.current(errorText(error, '工单列表加载失败'), 'error');
     } finally {
       if (current === requestId.current) setLoading(false);
     }

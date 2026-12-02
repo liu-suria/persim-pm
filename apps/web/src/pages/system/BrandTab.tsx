@@ -19,6 +19,7 @@ import { AdminSecurityCard } from './AdminSecurityCard';
 import { WebhooksAndUpdateCard } from './WebhooksAndUpdateCard';
 import { GovernanceOpsCard } from './GovernanceOpsCard';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 function resolvePreviewUrl(template: string, workbenchUrl: string, slug: string): string {
   const origin = workbenchUrl.replace(/\/+$/, '') || (typeof window !== 'undefined' ? window.location.origin : '');
@@ -90,7 +91,7 @@ export function BrandTab({
       onSystemSettingsUpdated(updated);
       onNotify('工作台设置已保存', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存系统配置失败', 'error');
+      onNotify(errorText(err, '保存系统配置失败'), 'error');
     } finally {
       setSavingSystem(false);
     }
@@ -112,7 +113,7 @@ export function BrandTab({
       setProxyTestResult(null);
       onNotify(updated.proxyConfigured ? '网络代理配置已保存' : '已清除系统网络代理', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存代理配置失败', 'error');
+      onNotify(errorText(err, '保存代理配置失败'), 'error');
     } finally {
       setSavingProxy(false);
     }
@@ -126,7 +127,7 @@ export function BrandTab({
       setProxyTestResult(res);
       onNotify(res.ok ? `代理连通成功 · ${res.latencyMs}ms` : `代理测试失败：${res.message}`, res.ok ? 'success' : 'error');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '代理测试失败';
+      const msg = errorText(err, '代理测试失败');
       setProxyTestResult({ ok: false, latencyMs: 0, message: msg });
       onNotify(msg, 'error');
     } finally {

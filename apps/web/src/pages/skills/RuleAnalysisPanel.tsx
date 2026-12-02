@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { deliveryRuleScene, resolveTaskRuleScene, type RuleCaseEvidence, type RuleReviewDraft } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
 import { api, type KnowledgeRuleItem, type WorkOrderItem } from '../../lib/api';
+import { errorText } from '../../lib/error-text';
 
 const verdictLabels = { supplement: '可补充', duplicate: '内容重复', conflict: '规则冲突', revise: '需要修改' };
 
@@ -70,7 +71,7 @@ export function RuleAnalysisPanel({ review, dirty, busy, overrideProject, onRevi
         setProof(result.evidence);
       }
     } catch (err) {
-      setError((err instanceof Error ? err.message : '操作失败') + '。草稿已保留，可继续编辑。');
+      setError((errorText(err, '操作失败')) + '。草稿已保留，可继续编辑。');
     } finally { inFlight.current = false; onBusy(false); }
   }
   return <section className="space-y-2 rounded-xl border border-line bg-canvas p-3 text-xs">

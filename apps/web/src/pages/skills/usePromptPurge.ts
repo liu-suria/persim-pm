@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { confirmMessage } from '../../components/ui/feedback';
 import { api, type PromptTemplateItem } from '../../lib/api';
+import { errorText } from '../../lib/error-text';
 
 type Result = { message: string; failed: boolean };
 
@@ -30,7 +31,7 @@ export function usePromptPurge(replacePrompts: (items: PromptTemplateItem[]) => 
         } catch (err) {
           // A lost response can follow a committed bulk delete. Reconcile before offering another write.
           setResult({
-            message: `清理未确认完成：${err instanceof Error ? err.message : '请求失败'}`,
+            message: `清理未确认完成：${errorText(err, '请求失败')}`,
             failed: true,
           });
         }

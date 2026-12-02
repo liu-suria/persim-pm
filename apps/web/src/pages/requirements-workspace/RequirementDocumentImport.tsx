@@ -10,6 +10,7 @@ import type {
 import { Button } from '../../components/ui/Button';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { requestJson } from '../../lib/api/client';
+import { errorText } from '../../lib/error-text';
 
 export function RequirementDocumentImport({
   projectId,
@@ -92,7 +93,7 @@ export function RequirementDocumentImport({
         onImported(result.importedCount, result.requirements[0]!.id);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '请求失败，已保留本次内容，可再次尝试。');
+      setError(errorText(err, '请求失败，已保留本次内容，可再次尝试。'));
     } finally {
       setBusy(false);
     }

@@ -48,6 +48,7 @@ import { ProjectCharterCard } from '../components/lifecycle/ProjectCharterCard';
 
 import { Button } from '../components/ui/Button';
 import { formatDate } from '../lib/format';
+import { errorText } from '../lib/error-text';
 
 
 interface ProjectOverviewPageProps {
@@ -222,7 +223,7 @@ export function ProjectOverviewPage({
       setAddingEndpoint(false);
       onNotify?.(`已添加产品端「${created.name}」`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '添加产品端失败', 'error');
+      onNotify?.(errorText(err, '添加产品端失败'), 'error');
     } finally {
       setSubmitting(false);
     }

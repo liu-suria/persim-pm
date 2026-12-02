@@ -9,6 +9,7 @@ import {
   type ShellVariant,
 } from '../../lib/api/v1-features';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 interface EndpointConsistencyPanelProps {
   projectId: string;
@@ -74,7 +75,7 @@ export function EndpointConsistencyPanel({
       setGoldenPages(res.goldenPages);
     } catch (err) {
       if (seq === loadSeqRef.current) {
-        const msg = err instanceof Error ? err.message : '加载端壳契约失败';
+        const msg = errorText(err, '加载端壳契约失败');
         setLoadError(msg);
         onNotify(msg, 'error');
       }
@@ -112,7 +113,7 @@ export function EndpointConsistencyPanel({
       }
       onNotify(`已保存端壳契约 v${res.shellContract.version}`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存端壳契约失败', 'error');
+      onNotify(errorText(err, '保存端壳契约失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -129,7 +130,7 @@ export function EndpointConsistencyPanel({
       }
       onNotify('已固定为视觉基准页', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '固定基准页失败', 'error');
+      onNotify(errorText(err, '固定基准页失败'), 'error');
     }
   };
 
@@ -143,7 +144,7 @@ export function EndpointConsistencyPanel({
       }
       onNotify('已取消基准页固定', 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '取消失败', 'error');
+      onNotify(errorText(err, '取消失败'), 'error');
     }
   };
 
@@ -158,7 +159,7 @@ export function EndpointConsistencyPanel({
       }
       onNotify(`端壳一致性检查完成：${res.passedCount}/${res.totalPages} 页通过`, 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '运行检查失败', 'error');
+      onNotify(errorText(err, '运行检查失败'), 'error');
     } finally {
       setLinting(false);
     }

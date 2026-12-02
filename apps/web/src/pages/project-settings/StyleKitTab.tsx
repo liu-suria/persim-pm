@@ -22,6 +22,7 @@ import { confirmMessage } from '../../components/ui/feedback';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
+import { errorText } from '../../lib/error-text';
 
 interface StyleKitTabProps {
   project: ProjectSummary;
@@ -64,7 +65,7 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
       setSelectedEpId(current => res.endpoints.some(e => e.endpoint.id === current)
         ? current : res.endpoints[0]?.endpoint.id ?? '');
     }).catch(err => {
-      if (live) setReadError(err instanceof Error ? err.message : '加载产品端样式库失败');
+      if (live) setReadError(errorText(err, '加载产品端样式库失败'));
     }).finally(() => {
       if (live) setLoading(false);
     });
@@ -154,7 +155,7 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
         'success'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存样式库失败', 'error');
+      onNotify(errorText(err, '保存样式库失败'), 'error');
     } finally {
       savingRequest.current = false;
       setSaving(false);

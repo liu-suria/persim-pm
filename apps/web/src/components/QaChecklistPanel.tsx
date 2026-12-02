@@ -6,6 +6,7 @@ import { useConfigAccess } from './workbench-access';
 import { requestJson } from '../lib/api/client';
 import { Button } from './ui/Button';
 import { saveBlob } from '../lib/download';
+import { errorText } from '../lib/error-text';
 
 export interface QaCaseItem {
   id: string;
@@ -68,7 +69,7 @@ export function QaChecklistPanel({
       );
       setCases(res.cases ?? []);
     } catch (err) {
-      setReadError(err instanceof Error ? err.message : '读取测试用例失败');
+      setReadError(errorText(err, '读取测试用例失败'));
     } finally {
       setLoading(false);
     }
@@ -96,7 +97,7 @@ export function QaChecklistPanel({
         'success'
       );
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '生成 QA 用例失败', 'error');
+      onNotify?.(errorText(err, '生成 QA 用例失败'), 'error');
     } finally {
       setGenerating(false);
     }
@@ -113,7 +114,7 @@ export function QaChecklistPanel({
       setCases((prev) => [...prev, res.qaCase]);
       setNewTitle(latest => latest === newTitle ? '' : latest);
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '添加用例失败', 'error');
+      onNotify?.(errorText(err, '添加用例失败'), 'error');
     } finally {
       setAdding(false);
     }
@@ -127,7 +128,7 @@ export function QaChecklistPanel({
       );
       setCases((prev) => prev.map((c) => (c.id === item.id ? res.qaCase : c)));
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '更新状态失败', 'error');
+      onNotify?.(errorText(err, '更新状态失败'), 'error');
     }
   };
 
@@ -141,7 +142,7 @@ export function QaChecklistPanel({
       );
       setCases((prev) => prev.filter((c) => c.id !== caseId));
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '删除用例失败', 'error');
+      onNotify?.(errorText(err, '删除用例失败'), 'error');
     }
   };
 

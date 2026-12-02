@@ -31,6 +31,7 @@ import { MarkdownRenderer } from '../components/MarkdownRenderer';
 
 import { requestJson } from '../lib/api/client';
 import { formatTimestamp } from '../lib/format';
+import { errorText } from '../lib/error-text';
 
 
 type EditorMode = 'edit' | 'split' | 'preview';
@@ -180,7 +181,7 @@ export function WorkbenchStandardsPage({
       setStandards(prev => prev.map(s => (s.dimension === standard.dimension ? standard : s)));
       onNotify(`已保存「${standard.title}」，所有项目将自动继承生效`, 'success');
     } catch (e) {
-      onNotify(e instanceof Error ? e.message : '保存失败', 'error');
+      onNotify(errorText(e, '保存失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -226,7 +227,7 @@ export function WorkbenchStandardsPage({
         },
       });
     } catch (e) {
-      onNotify(e instanceof Error ? e.message : '重置失败', 'error');
+      onNotify(errorText(e, '重置失败'), 'error');
     } finally {
       setResetting(false);
     }

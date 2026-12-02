@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, type PageGraphResponse } from '../../lib/api';
 import { saveTextFile } from '../../lib/download';
+import { errorText } from '../../lib/error-text';
 
 export type GraphSource = NonNullable<PageGraphResponse['view']>;
 type ExportFormat = 'markdown' | 'json';
@@ -81,7 +82,7 @@ export function usePageGraphView(projectId: string, slug: string, notify: (messa
     } catch (error) {
       if (controller.signal.aborted) return;
       if (lostAccess(error)) cancelDownload();
-      const message = error instanceof Error ? error.message : '加载页面关系网失败';
+      const message = errorText(error, '加载页面关系网失败');
       setView(prev => {
         const shown = lostAccess(error) ? null : prev.shown;
         return { query: shown?.query ?? query, shown, loading: false, failure: { query, message } };
@@ -127,7 +128,7 @@ export function usePageGraphView(projectId: string, slug: string, notify: (messa
         const message = error.message;
         setView({ query: view.query, shown: null, loading: false, failure: { query: view.query, message } });
       } else {
-        notify(error instanceof Error ? error.message : '导出菜单路由失败', 'error');
+        notify(errorText(error, '导出菜单路由失败'), 'error');
       }
     } finally {
       if (download.current === controller && !controller.signal.aborted) {

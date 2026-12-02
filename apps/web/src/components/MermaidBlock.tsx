@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { errorText } from '../lib/error-text';
 
 let mermaidInitialized = false;
 
@@ -32,7 +33,7 @@ export function MermaidBlock({ chart }: { chart: string }) {
       })
       .catch((err) => {
         if (alive) {
-          setError(err instanceof Error ? err.message : 'Mermaid 图表渲染失败');
+          setError(errorText(err, 'Mermaid 图表渲染失败'));
         }
       });
 

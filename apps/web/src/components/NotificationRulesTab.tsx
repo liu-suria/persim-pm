@@ -5,6 +5,7 @@ import { Bell, Loader2, RotateCcw, Save } from 'lucide-react';
 import type { ProjectSummary } from '@persim/shared';
 import { api, type ProjectMemberRole } from '../lib/api';
 import { Button } from './ui/Button';
+import { errorText } from '../lib/error-text';
 
 interface NotificationRulesConfig {
   options: {
@@ -84,7 +85,7 @@ export function NotificationRulesTab({ project, onNotify }: NotificationRulesTab
         );
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '加载通知规则失败', 'error');
+      onNotify(errorText(err, '加载通知规则失败'), 'error');
     } finally {
       setLoading(false);
     }
@@ -120,7 +121,7 @@ export function NotificationRulesTab({ project, onNotify }: NotificationRulesTab
       setRules(res.rules);
       onNotify('消息通知与路由规则已保存并即时生效', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存失败', 'error');
+      onNotify(errorText(err, '保存失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -134,7 +135,7 @@ export function NotificationRulesTab({ project, onNotify }: NotificationRulesTab
       setRules(res.rules);
       onNotify('已恢复默认通知路由规则', 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '恢复默认失败', 'error');
+      onNotify(errorText(err, '恢复默认失败'), 'error');
     } finally {
       setSaving(false);
     }

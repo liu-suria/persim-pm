@@ -7,6 +7,7 @@ import { ApiError, api, type WorkbenchUser, type WorkbenchUserRole } from '../..
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { errorText } from '../../lib/error-text';
 
 const ROLE_LABELS: Record<WorkbenchUserRole, string> = {
   admin: '管理员',
@@ -68,7 +69,7 @@ export function WorkbenchAccountsTab({
         setForbidden(true);
         setUsers([]);
       }
-      setReadError(err instanceof Error ? err.message : '加载工作台账号失败');
+      setReadError(errorText(err, '加载工作台账号失败'));
     } finally {
       if (attempt === generation.current) setLoading(false);
     }
@@ -79,7 +80,7 @@ export function WorkbenchAccountsTab({
   }, [load]);
 
   function writeFailed(err: unknown) {
-    const message = err instanceof Error ? err.message : '请求失败';
+    const message = errorText(err, '请求失败');
     if (err instanceof ApiError && [401, 403].includes(err.status)) {
       setForbidden(true);
       setUsers([]);

@@ -7,6 +7,7 @@ import {
   type PublicationReceipt as Receipt,
   type PublishInput as Input,
 } from './publication-receipts';
+import { errorText } from '../../lib/error-text';
 type Job = Awaited<ReturnType<typeof api.getProjectAsyncJob>>;
 
 // Keep the confirmed parameters intact through a lost POST response. The server owns the result.
@@ -121,7 +122,7 @@ export function useSnapshotPublication(projectId: string, userId: string, onSucc
         setRejected(definitive);
         setProblem(
           (definitive ? '' : '暂时查不到此次发布的结果。') +
-            (error instanceof Error ? error.message : '请重新查询'),
+            (errorText(error, '请重新查询')),
         );
       }
     }

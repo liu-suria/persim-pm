@@ -53,6 +53,7 @@ import type {
 
 import { useLinkedItemFocus } from '../lib/focus-linked-item';
 import { formatTimestamp } from '../lib/format';
+import { errorText } from '../lib/error-text';
 
 
 interface AnnotationDrawerProps {
@@ -334,7 +335,7 @@ export function AnnotationDrawer({
       }
       onNotify?.('评论已提交');
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : '发表评论失败');
+      setSubmitError(errorText(err, '发表评论失败'));
     } finally {
       setSubmitting(false);
     }
@@ -347,7 +348,7 @@ export function AnnotationDrawer({
       const nextStatus = await toggleReviewAnnotationStatus(projectId, ann, setAnnotations);
       onNotify?.(nextStatus === 'resolved' ? '已标记为完成' : '已重新打开');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '更新状态失败', 'err');
+      onNotify?.(errorText(err, '更新状态失败'), 'err');
     } finally {
       setBusyId(null);
     }
@@ -366,7 +367,7 @@ export function AnnotationDrawer({
       setEditingText('');
       onNotify?.('评论已修改');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '修改失败', 'err');
+      onNotify?.(errorText(err, '修改失败'), 'err');
     } finally {
       setBusyId(null);
     }
@@ -381,7 +382,7 @@ export function AnnotationDrawer({
       setConfirmDeleteId(null);
       onNotify?.('评论已删除');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '删除失败', 'err');
+      onNotify?.(errorText(err, '删除失败'), 'err');
     } finally {
       setBusyId(null);
     }

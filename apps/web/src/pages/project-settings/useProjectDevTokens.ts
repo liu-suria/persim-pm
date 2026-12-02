@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DevTokenViewer } from '@persim/shared';
 import { api, ApiError, type CreateDevTokenInput, type DevTokenItem } from '../../lib/api';
+import { errorText } from '../../lib/error-text';
 
 type Notify = (message: string, tone: 'success' | 'error') => void;
 type Receipt = { id: string; rawToken: string; owner: string };
@@ -68,7 +69,7 @@ export function useProjectDevTokens(projectId: string, canManage: boolean, canIs
         setTokens([]);
         setReceipt(null);
       }
-      setError(err instanceof Error ? err.message : '读取开发令牌失败');
+      setError(errorText(err, '读取开发令牌失败'));
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -140,7 +141,7 @@ export function useProjectDevTokens(projectId: string, canManage: boolean, canIs
           accessRevision.current++;
           dismiss();
         }
-        notify(err instanceof Error ? err.message : '生成令牌失败', 'error');
+        notify(errorText(err, '生成令牌失败'), 'error');
         void refresh();
       }
       return false;
@@ -166,7 +167,7 @@ export function useProjectDevTokens(projectId: string, canManage: boolean, canIs
       if (!active.current) return;
       if (lostAccess(err)) setReceipt(null);
       setLoading(true);
-      notify(err instanceof Error ? err.message : '撤销失败', 'error');
+      notify(errorText(err, '撤销失败'), 'error');
       // The server may have committed before the response was lost.
       await refresh();
     } finally {

@@ -4,6 +4,7 @@ import { api, ApiError } from '../../lib/api';
 import type { FinalizationItem } from '@persim/shared';
 import { type PageWithOrder, DEFAULT_PAGE_HTML } from './types';
 import type { WorkspaceState } from './useWorkspaceState';
+import { errorText } from '../../lib/error-text';
 
 /** Write actions of the requirements workspace: create, save/restore/confirm drafts, batch publish, delete, reorder. */
 export function useWorkspaceActions(ws: WorkspaceState) {
@@ -40,7 +41,7 @@ export function useWorkspaceActions(ws: WorkspaceState) {
       onProjectStatsChanged();
       onNotify(`已新建需求 ${created.code}`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '创建需求失败', 'error');
+      onNotify(errorText(err, '创建需求失败'), 'error');
     }
   };
 
@@ -250,7 +251,7 @@ export function useWorkspaceActions(ws: WorkspaceState) {
       const res = await api.checkRequirementConsistency(selectedReq.id);
       setConsistencyResult(res);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '一致性体检失败';
+      const msg = errorText(err, '一致性体检失败');
       setConsistencyError(msg);
       onNotify(msg, 'error');
     } finally {
@@ -272,7 +273,7 @@ export function useWorkspaceActions(ws: WorkspaceState) {
       if (currentSelection.current.req === reqId) setBatchChecklist(checklist);
     } catch (err) {
       if (currentSelection.current.req === reqId) {
-        setBatchChecklistError(err instanceof Error ? err.message : '读取定稿清单失败');
+        setBatchChecklistError(errorText(err, '读取定稿清单失败'));
       }
     }
   };
@@ -420,7 +421,7 @@ export function useWorkspaceActions(ws: WorkspaceState) {
         },
       });
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除需求失败', 'error');
+      onNotify(errorText(err, '删除需求失败'), 'error');
     } finally {
       setDeletingReq(false);
     }
@@ -466,7 +467,7 @@ export function useWorkspaceActions(ws: WorkspaceState) {
         },
       });
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除原型页失败', 'error');
+      onNotify(errorText(err, '删除原型页失败'), 'error');
     } finally {
       setDeletingPage(false);
     }
@@ -503,7 +504,7 @@ export function useWorkspaceActions(ws: WorkspaceState) {
       });
       onNotify(`已调整「${page.title}」顺序`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '调整页面顺序失败', 'error');
+      onNotify(errorText(err, '调整页面顺序失败'), 'error');
     } finally {
       setReorderingPageId(null);
     }

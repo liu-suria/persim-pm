@@ -22,6 +22,7 @@ import { CopyHumanizerModal } from './CopyHumanizerModal';
 
 import { governanceApi, type WorkOrderGovernanceState } from './governanceApi';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 type PanelKey = 'breaker' | 'delivery' | 'settings' | 'siblings';
@@ -103,7 +104,7 @@ export function WorkOrderGovernanceStrip({
       if (refreshOrder) onRefreshWorkOrder();
       onNotify(success, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存失败', 'error');
+      onNotify(errorText(err, '保存失败'), 'error');
     } finally {
       setBusy(false);
     }

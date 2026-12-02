@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isDevIssueStatusOpen, type DevIssueStatusDictItem } from '@persim/shared';
 import { api, type DevIssueItem, type DevIssueTrack } from '../../lib/api';
+import { errorText } from '../../lib/error-text';
 
 type Notify = (message: string, tone?: 'success' | 'error' | 'info') => void;
 
@@ -61,7 +62,7 @@ export function useDevIssues({ projectId, onNotify, onProjectStatsChanged }: {
       setIssues(list);
       setErrorIssues('');
     } catch (err) {
-      setErrorIssues(err instanceof Error ? err.message : '读取失败');
+      setErrorIssues(errorText(err, '读取失败'));
     } finally {
       setLoadingIssues(false);
     }
@@ -94,7 +95,7 @@ export function useDevIssues({ projectId, onNotify, onProjectStatsChanged }: {
       onProjectStatsChanged();
       onNotify(nextStatus === 'resolved' ? '联调问题已标记解决' : '联调问题已重新打开', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '更新状态失败', 'error');
+      onNotify(errorText(err, '更新状态失败'), 'error');
     } finally {
       setBusyIssueId(null);
     }
@@ -118,7 +119,7 @@ export function useDevIssues({ projectId, onNotify, onProjectStatsChanged }: {
       setReplyDraft('');
       onNotify('已提交研发回复', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '提交回复失败', 'error');
+      onNotify(errorText(err, '提交回复失败'), 'error');
     } finally {
       setBusyIssueId(null);
     }
@@ -138,7 +139,7 @@ export function useDevIssues({ projectId, onNotify, onProjectStatsChanged }: {
       onProjectStatsChanged();
       onNotify(`${created ? '已转为' : '已关联'}协作工单「${wo.title}」`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '转换协作工单失败', 'error');
+      onNotify(errorText(err, '转换协作工单失败'), 'error');
     } finally {
       setBusyIssueId(null);
     }

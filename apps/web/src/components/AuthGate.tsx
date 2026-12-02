@@ -5,6 +5,7 @@ import { ApiError } from '../lib/api-types';
 import { api, type AuthMeResponse, type AuthUser } from '../lib/api';
 import { APP_VERSION } from '../lib/app-version';
 import { PersimmonHero, PersimmonMark } from './PersimmonArt';
+import { errorText } from '../lib/error-text';
 
 export interface AuthGateContext {
   user: AuthUser | null;
@@ -54,7 +55,7 @@ export function AuthGate({ children }: AuthGateProps) {
       setAuth(res);
     } catch (err) {
       setAuth(null);
-      setError(err instanceof Error ? err.message : '无法确认登录状态');
+      setError(errorText(err, '无法确认登录状态'));
     } finally {
       setChecking(false);
     }

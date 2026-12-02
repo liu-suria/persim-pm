@@ -46,6 +46,7 @@ import { Button } from '../components/ui/Button';
 
 import { SAMPLE_PRD, categoryBadge } from './skills-library/constants';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { errorText } from '../lib/error-text';
 
 interface SkillsLibraryPageProps {
   projects?: ProjectSummary[];
@@ -113,7 +114,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
       const list = await api.listKnowledgeRules({ methodsOnly: true });
       setRules(list.filter(rule => rule.category === 'rule'));
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '加载产品流程规则失败', 'error');
+      onNotify?.(errorText(err, '加载产品流程规则失败'), 'error');
     } finally {
       setLoadingRules(false);
     }
@@ -193,7 +194,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
       setRules((prev) => prev.map((r) => (r.id === rule.id ? updated : r)));
       onNotify?.(updated.enabled ? `已启用规则「${updated.title}」` : `已停用规则「${updated.title}」`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '切换状态失败', 'error');
+      onNotify?.(errorText(err, '切换状态失败'), 'error');
     } finally {
       setTogglingId(null);
     }
@@ -206,7 +207,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
       setRules((prev) => prev.filter((r) => r.id !== rule.id));
       onNotify?.(`已删除规则「${rule.title}」`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '删除失败', 'error');
+      onNotify?.(errorText(err, '删除失败'), 'error');
     }
   };
 
@@ -226,7 +227,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
       setShowArchivedRules(false);
       onNotify?.(`已清理 ${res.deletedCount} 条已停用旧规则`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '清理已停用规则失败', 'error');
+      onNotify?.(errorText(err, '清理已停用规则失败'), 'error');
     } finally {
       setPurgingRules(false);
     }

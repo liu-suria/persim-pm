@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link2, Plus, Trash2, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 interface RefItem {
   id: string;
@@ -94,7 +95,7 @@ export const RequirementPageRefsBar: React.FC<{
       setModalOpen(false);
       await loadRefs();
     } catch (err) {
-      toast(err instanceof Error ? err.message : '添加引用失败', { tone: 'error' });
+      toast(errorText(err, '添加引用失败'), { tone: 'error' });
     } finally {
       setSaving(false);
     }
@@ -106,7 +107,7 @@ export const RequirementPageRefsBar: React.FC<{
       await api.deleteRequirementPageRef(requirementId, refId);
       setRefs(prev => prev.filter(r => r.id !== refId));
     } catch (err) {
-      toast(err instanceof Error ? err.message : '移除页面引用失败', { tone: 'error' });
+      toast(errorText(err, '移除页面引用失败'), { tone: 'error' });
     }
   };
 

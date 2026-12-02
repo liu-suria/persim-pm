@@ -37,6 +37,7 @@ import { Button } from '../components/ui/Button';
 import { SegmentedToggle } from '../components/ui/SegmentedToggle';
 import { formatTimestamp } from '../lib/format';
 import { useStoredChoice } from '../lib/storage';
+import { errorText } from '../lib/error-text';
 
 
 type ProjectsViewMode = 'table' | 'cards';
@@ -87,7 +88,7 @@ export function ProjectsListPage({
       setTrashError('');
       setTrashedProjects(list);
     } catch (err) {
-      setTrashError(err instanceof Error ? err.message : '回收站读取失败');
+      setTrashError(errorText(err, '回收站读取失败'));
     } finally {
       setLoadingTrash(false);
     }
@@ -117,7 +118,7 @@ export function ProjectsListPage({
         'success'
       );
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '更新项目状态失败', 'error');
+      onNotify?.(errorText(err, '更新项目状态失败'), 'error');
     } finally {
       setTogglingId(null);
     }
@@ -131,7 +132,7 @@ export function ProjectsListPage({
       onProjectRestored?.(restored);
       onNotify?.(`已从回收站恢复项目「${p.name}」`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '恢复项目失败', 'error');
+      onNotify?.(errorText(err, '恢复项目失败'), 'error');
     } finally {
       setRestoringId(null);
     }
@@ -147,7 +148,7 @@ export function ProjectsListPage({
       setConfirmPurgeProject(null);
       onNotify?.(`已彻底删除项目「${target.name}」`, 'info');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '彻底删除失败', 'error');
+      onNotify?.(errorText(err, '彻底删除失败'), 'error');
     } finally {
       setPurgingId(null);
     }

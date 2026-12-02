@@ -13,6 +13,7 @@ import { useConfigAccess, useProjectReadonly } from '../../components/workbench-
 
 import { RolloutObservation } from './RolloutObservation';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 type RolloutIndex = {
@@ -100,7 +101,7 @@ export function VersionRollouts({
       setReload((n) => n + 1);
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '发布批次保存失败');
+      setError(errorText(err, '发布批次保存失败'));
     } finally {
       setBusy(false);
     }

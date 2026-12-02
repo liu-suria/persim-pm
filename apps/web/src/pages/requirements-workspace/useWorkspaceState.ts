@@ -12,6 +12,7 @@ import { useViewport } from '../../hooks/useViewport';
 import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { STATUS_META } from './WorkspaceModals';
 import { DEFAULT_PAGE_HTML, type MilestoneWithContent, type PageWithOrder, type RequirementsWorkspacePageProps, type WorkspaceTab } from './types';
+import { errorText } from '../../lib/error-text';
 
 /** State, derived selections and loaders of the requirements workspace. */
 export function useWorkspaceState({
@@ -176,7 +177,7 @@ export function useWorkspaceState({
       });
     } catch (error) {
       if (request === sequence.current.list)
-        setLoadError((e) => ({ ...e, list: error instanceof Error ? error.message : '需求列表读取失败' }));
+        setLoadError((e) => ({ ...e, list: errorText(error, '需求列表读取失败') }));
     } finally {
       if (request === sequence.current.list) setLoadingList(false);
     }
@@ -278,7 +279,7 @@ export function useWorkspaceState({
         // Keep the local buffer and the old base. A later retry can load the conflict.
       }
     }
-    onNotify(error instanceof Error ? error.message : fallback, 'error');
+    onNotify(errorText(error, fallback), 'error');
   }
 
   // Load selected requirement's PRD draft, milestones, and pages
@@ -312,7 +313,7 @@ export function useWorkspaceState({
         });
       } catch (error) {
         if (request === sequence.current.req && currentSelection.current.req === reqId)
-          setLoadError((e) => ({ ...e, req: error instanceof Error ? error.message : '需求内容读取失败' }));
+          setLoadError((e) => ({ ...e, req: errorText(error, '需求内容读取失败') }));
       } finally {
         if (request === sequence.current.req && currentSelection.current.req === reqId)
           setLoadingWorkspace(false);
@@ -363,7 +364,7 @@ export function useWorkspaceState({
       setPageMilestones(ms);
     } catch (error) {
       if (current())
-        setLoadError((e) => ({ ...e, page: error instanceof Error ? error.message : '页面内容读取失败' }));
+        setLoadError((e) => ({ ...e, page: errorText(error, '页面内容读取失败') }));
     } finally {
       if (current()) setPageLoading(false);
     }

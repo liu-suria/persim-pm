@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { api } from '../../lib/api';
 import { buildWorkbenchUrl } from '../../lib/workbench-router';
+import { errorText } from '../../lib/error-text';
 
 export function OutcomeFollowUps({ projectId, requirementId, data, canCreate, onCreated }: {
   projectId: string; requirementId: string; data: RequirementOutcomeResponse; canCreate: boolean;
@@ -24,7 +25,7 @@ export function OutcomeFollowUps({ projectId, requirementId, data, canCreate, on
       const order = await api.createWorkOrder(projectId, { title: '', goal: action.trim(), requirementId, outcomeRevision: outcome.revision });
       setAction('');
       onCreated(order, outcome.revision);
-    } catch (err) { setError(err instanceof Error ? err.message : '创建后续工单失败'); }
+    } catch (err) { setError(errorText(err, '创建后续工单失败')); }
     finally { setBusy(false); }
   }
   return <>

@@ -4,6 +4,7 @@ import { requestJson } from '../../lib/api/client';
 
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 type Receipt = { submissionId:string|null; id:string; kind:'submit'|'return'|'accept'; actor:string; at:string; note:string; sampleId:string|null;
@@ -20,7 +21,7 @@ export function WorkOrderReplayReceipts({projectId,orderId,updatedAt}:{projectId
     try {
       const {review}=await requestJson<{review:import('@persim/shared').CriterionReview|null}>('/api/work-orders/'+encodeURIComponent(orderId)+'/criterion-review?'+new URLSearchParams({receiptId}));
       setChecks(old=>({...old,[receiptId]:review}));
-    } catch(err) {setError(err instanceof Error ? err.message : '读取回执失败');}
+    } catch(err) {setError(errorText(err, '读取回执失败'));}
   }
   const path = '/api/projects/' + encodeURIComponent(projectId) + '/method-replays';
   const link = (sample?:string) => '/?tab=skills#' + new URLSearchParams({replayProject:projectId,...sample ? {sample} : {order:orderId}});
@@ -36,7 +37,7 @@ export function WorkOrderReplayReceipts({projectId,orderId,updatedAt}:{projectId
     try {
       const {id} = await requestJson<{id:string}>(path,{method:'POST',body:JSON.stringify({receiptId,workOrderId:orderId})});
       setHistory(h => h && ({...h,receipts:h.receipts.map(r => r.id === receiptId ? {...r,sampleId:id} : r)}));
-    } catch(err) { setError(err instanceof Error ? err.message : '创建样例失败'); }
+    } catch(err) { setError(errorText(err, '创建样例失败')); }
     finally { setBusy(false); }
   }
   return <details className="space-y-2 rounded-xl border border-line p-3 text-sm" onToggle={e => setOpened(e.currentTarget.open)}>

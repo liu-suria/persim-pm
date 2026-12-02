@@ -6,6 +6,7 @@ import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/Unsa
 import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
 import { Button } from '../../components/ui/Button';
 import type { NotifyFn } from './types';
+import { errorText } from '../../lib/error-text';
 
 interface VersionRetrospectiveTabProps {
   projectId: string;
@@ -47,7 +48,7 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
       if (seq === loadSeqRef.current) {
         setRetro(null);
         setBaseline('');
-        onNotify(err instanceof Error ? err.message : '加载版本复盘失败', 'error');
+        onNotify(errorText(err, '加载版本复盘失败'), 'error');
       }
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
@@ -87,7 +88,7 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
       }
       onNotify('版本复盘已保存', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存复盘失败', 'error');
+      onNotify(errorText(err, '保存复盘失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -162,7 +163,7 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
         'success'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '转入需求池失败', 'error');
+      onNotify(errorText(err, '转入需求池失败'), 'error');
     } finally {
       setPromotingKey(null);
     }

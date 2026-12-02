@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { errorText } from '../../lib/error-text';
 
 function fmtBytes(n: number): string {
   if (n >= 1024 * 1024 * 1024) return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
@@ -41,7 +42,7 @@ export function MetricsTab({ onNotify }: { onNotify: (message: string, tone?: 's
       if (seq === logSeqRef.current) setLogs(lg.entries);
     } catch (err) {
       if (seq === logSeqRef.current) {
-        setLogsError(err instanceof Error ? err.message : '读取系统日志失败');
+        setLogsError(errorText(err, '读取系统日志失败'));
       }
     }
   }, []);
@@ -58,7 +59,7 @@ export function MetricsTab({ onNotify }: { onNotify: (message: string, tone?: 's
       setAiUsage(ai);
       setStorage(st);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
+      const msg = errorText(err, '');
       if (/403|无权/.test(msg)) setForbidden(true);
       else onNotify(msg || '加载运行状态失败', 'error');
     } finally {
@@ -85,7 +86,7 @@ export function MetricsTab({ onNotify }: { onNotify: (message: string, tone?: 's
       onNotify(`已清理 ${res.removedCount} 个孤儿附件文件，释放 ${fmtBytes(res.freedBytes)}`, 'success');
       await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '清理孤儿文件失败', 'error');
+      onNotify(errorText(err, '清理孤儿文件失败'), 'error');
     } finally {
       setCleaningOrphans(false);
     }

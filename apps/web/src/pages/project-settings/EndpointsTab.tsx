@@ -9,6 +9,7 @@ import { ENDPOINT_KIND_META, ModalFrame } from "./shared";
 import { Button } from '../../components/ui/Button';
 import { readFileAsDataUrl } from '../../lib/files';
 import { saveTextFile } from '../../lib/download';
+import { errorText } from '../../lib/error-text';
 
 function splitRoleTokens(text: string): string[] {
   return text
@@ -69,7 +70,7 @@ export function EndpointsTab({
       setLoaded(true);
       setTemplates(tpls);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '加载产品端列表失败', 'error');
+      onNotify(errorText(err, '加载产品端列表失败'), 'error');
     } finally {
       setLoading(false);
     }
@@ -195,7 +196,7 @@ export function EndpointsTab({
       );
     } catch (err) {
       if (stale()) return;
-      onNotify(err instanceof Error ? err.message : '内置 AI 归纳端画像失败', 'error');
+      onNotify(errorText(err, '内置 AI 归纳端画像失败'), 'error');
     } finally {
       if (!stale()) setAiLoading(false);
     }
@@ -269,7 +270,7 @@ export function EndpointsTab({
       }
       setEditing(null);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存产品端配置失败', 'error');
+      onNotify(errorText(err, '保存产品端配置失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -306,7 +307,7 @@ export function EndpointsTab({
       setEndpoints((prev) => prev.filter((x) => x.id !== ep.id));
       onNotify(`已删除产品端「${ep.name}」`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除失败', 'error');
+      onNotify(errorText(err, '删除失败'), 'error');
     }
   };
 

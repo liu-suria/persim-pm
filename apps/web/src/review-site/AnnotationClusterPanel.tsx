@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { requestJson } from '../lib/api/client';
+import { errorText } from '../lib/error-text';
 
 type Cluster = {key:string; targetLabel:string; category:string; items:{id:string; content:string}[]};
 type Props = {
@@ -44,7 +45,7 @@ export function AnnotationClusterPanel({projectId, visibleIds, onConverted}:Prop
       setReceipt((result.created ? '已创建工单 ' : '已关联工单 ')+result.workOrderId);
       setSelected([]);
       await onConverted(ids, result.workOrderId);
-    } catch(err) { setError(err instanceof Error ? err.message : '批注转工单失败'); }
+    } catch(err) { setError(errorText(err, '批注转工单失败')); }
     finally { setBusy(false); }
   }
   return <section className="rounded-xl border border-line bg-white p-3 text-sm">

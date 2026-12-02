@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BellRing, ExternalLink, PlugZap, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 export function WebhooksAndUpdateCard({
   onNotify,
@@ -74,7 +75,7 @@ export function WebhooksAndUpdateCard({
       onNotify('出站 Webhook 已保存', 'success');
       await loadHooks();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存 Webhook 失败', 'error');
+      onNotify(errorText(err, '保存 Webhook 失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -87,7 +88,7 @@ export function WebhooksAndUpdateCard({
       onNotify(res.ok ? `${res.message} · ${res.latencyMs}ms` : `Webhook 测试失败：${res.message}`, res.ok ? 'success' : 'error');
       await loadHooks();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '测试失败', 'error');
+      onNotify(errorText(err, '测试失败'), 'error');
     } finally {
       setTestingId(null);
     }
@@ -99,7 +100,7 @@ export function WebhooksAndUpdateCard({
       onNotify('Webhook 已删除', 'success');
       await loadHooks();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除失败', 'error');
+      onNotify(errorText(err, '删除失败'), 'error');
     }
   };
 
@@ -272,7 +273,7 @@ function WebhookOutboxPanel({
       const data = await api.listWebhookDeliveries(20);
       setDeliveries(data.deliveries);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : '读取投递日志失败');
+      setLoadError(errorText(err, '读取投递日志失败'));
     } finally {
       setLoading(false);
     }
@@ -290,7 +291,7 @@ function WebhookOutboxPanel({
       else if (res.delivery.status === 'pending') onNotify('尚未送达，已排队再次重试', 'info');
       else onNotify('重发失败，请查看投递日志', 'error');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '重发失败', 'error');
+      onNotify(errorText(err, '重发失败'), 'error');
     } finally {
       await loadDeliveries();
       setRetryingId(null);

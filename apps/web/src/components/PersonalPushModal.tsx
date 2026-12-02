@@ -8,6 +8,7 @@ import { Button } from './ui/Button';
 
 import { requestJson } from '../lib/api/client';
 import { formatTimestamp } from '../lib/format';
+import { errorText } from '../lib/error-text';
 
 
 type PushChannelType =
@@ -129,7 +130,7 @@ export function PersonalPushModal({
       if (data.config) setConfig(data.config);
       if (data.channels) setChannels(data.channels);
     } catch (err) {
-      if (!signal.aborted) reportFeedback(err instanceof Error ? err.message : '加载推送配置失败', 'err');
+      if (!signal.aborted) reportFeedback(errorText(err, '加载推送配置失败'), 'err');
     } finally {
       if (!signal.aborted) setLoading(false);
     }
@@ -176,7 +177,7 @@ export function PersonalPushModal({
       reportFeedback('消息推送设置已保存', 'ok');
       onClose();
     } catch (err) {
-      reportFeedback(err instanceof Error ? err.message : '保存失败', 'err');
+      reportFeedback(errorText(err, '保存失败'), 'err');
     } finally {
       setSaving(false);
     }
@@ -198,7 +199,7 @@ export function PersonalPushModal({
       if (!savedChannel) setConfig((prev) => ({ ...prev, enabled: true }));
       reportFeedback('测试消息已发送！请检查您的飞书/企微/钉钉/手机通知', 'ok');
     } catch (err) {
-      reportFeedback(err instanceof Error ? err.message : '测试推送失败', 'err');
+      reportFeedback(errorText(err, '测试推送失败'), 'err');
     } finally {
       setTesting(false);
     }

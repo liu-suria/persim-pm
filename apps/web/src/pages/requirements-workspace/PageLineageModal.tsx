@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { ArrowDownLeft, ArrowUpRight, ExternalLink, FolderTree, GitBranch, History, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { api, type PageGraphNode, type PageItemWithMeta, type PageLineageResponse, type PageLinkType } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 const LINK_TYPE_META: Record<PageLinkType, { label: string; cls: string }> = {
   same_end: {
@@ -59,7 +60,7 @@ export function PageLineageModal({
       const res = await api.getPageLineage(page.id);
       setData(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '加载页面跳转与历史版本失败');
+      setError(errorText(err, '加载页面跳转与历史版本失败'));
     } finally {
       setLoading(false);
     }
@@ -145,7 +146,7 @@ export function PageLineageModal({
       await loadLineage();
       onNotify('已新增页面跳转关系', 'success');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '新增跳转关系失败';
+      const msg = errorText(err, '新增跳转关系失败');
       setFormError(msg);
       onNotify(msg, 'error');
     } finally {
@@ -161,7 +162,7 @@ export function PageLineageModal({
       await loadLineage();
       onNotify('已删除跳转关系', 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除跳转关系失败', 'error');
+      onNotify(errorText(err, '删除跳转关系失败'), 'error');
     } finally {
       setDeletingLinkId(null);
     }

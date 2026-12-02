@@ -31,6 +31,7 @@ import {
 } from './requirementDefinition';
 import { useElapsedSeconds } from '../../hooks/useElapsedSeconds';
 import { mergeAiProposal, type RequirementAiMode, type RequirementFieldKey } from './requirement-ai-merge';
+import { errorText } from '../../lib/error-text';
 
 export const STATUS_META: Record<string, { label: string; cls: string }> = {
   idea: { label: '想法', cls: 'bg-violet-50 text-violet-700' },
@@ -346,7 +347,7 @@ export function RequirementFormModal({
         setAiQuestions(Array.isArray(res.missingQuestions) ? res.missingQuestions : []);
       } catch (err) {
         if (stale()) return;
-        setAiError(err instanceof Error ? err.message : '调用内置 AI 失败，请稍后重试');
+        setAiError(errorText(err, '调用内置 AI 失败，请稍后重试'));
       } finally {
         if (!stale()) {
           setAiLoading(false);
@@ -574,7 +575,7 @@ export function RequirementFormModal({
       }
     } catch (err) {
       if (session !== sessionRef.current) return;
-      setError(err instanceof Error ? err.message : isEdit ? '更新需求失败' : '创建需求失败');
+      setError(errorText(err, isEdit ? '更新需求失败' : '创建需求失败'));
       setConflict(isEdit && (err as { status?: number })?.status === 409);
     } finally {
       if (savingSession.current === session && sessionRef.current === session) {
@@ -987,7 +988,7 @@ export function RequirementFormModal({
                         else setError('这条需求已不存在，请关闭弹窗');
                       } catch (e) {
                         if (!stillHere()) return;
-                        setError(e instanceof Error ? e.message : '载入最新内容失败');
+                        setError(errorText(e, '载入最新内容失败'));
                       }
                     }}
                     className="font-semibold underline underline-offset-2 hover:text-rose-900"

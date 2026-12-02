@@ -7,6 +7,7 @@ import { confirmMessage } from '../../components/ui/feedback';
 import { Button } from '../../components/ui/Button';
 import { RuleAnalysisPanel } from './RuleAnalysisPanel';
 import { RuleProjectSelect, RuleSceneSelect } from './RuleScopeControls';
+import { errorText } from '../../lib/error-text';
 
 const field = 'w-full rounded-xl border border-line px-3 py-2 text-sm';
 
@@ -68,7 +69,7 @@ export function RuleDraftEditor({ initial, projects, projectOnly, ruleNames, onS
       setContent(current => current === content ? draft.content : current);
       setScene(current => current === scene ? draft.scene ?? '' : current);
       setMessage('草稿已保存');
-    } catch (err) { setMessage(err instanceof Error ? err.message : '保存失败'); }
+    } catch (err) { setMessage(errorText(err, '保存失败')); }
     finally { writing.current = false; setSaving(false); }
   }
 

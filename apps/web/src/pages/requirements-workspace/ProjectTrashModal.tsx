@@ -9,6 +9,7 @@ import { api } from '../../lib/api';
 
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 /**
@@ -36,7 +37,7 @@ export function ProjectTrashModal({
     try {
       setTrash(await api.listProjectTrash(projectId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '加载回收站失败');
+      setError(errorText(err, '加载回收站失败'));
     }
   }, [projectId]);
 
@@ -57,7 +58,7 @@ export function ProjectTrashModal({
       onRestored();
       await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '恢复失败', 'error');
+      onNotify(errorText(err, '恢复失败'), 'error');
     } finally {
       setBusyId(null);
     }
@@ -72,7 +73,7 @@ export function ProjectTrashModal({
       onNotify(`已彻底删除「${label}」`, 'info');
       await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '彻底删除失败', 'error');
+      onNotify(errorText(err, '彻底删除失败'), 'error');
     } finally {
       setBusyId(null);
     }

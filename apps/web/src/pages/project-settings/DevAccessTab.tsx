@@ -46,6 +46,7 @@ import { TRACK_META, ModalFrame } from "./shared";
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
 import { useFlash } from '../../hooks/useFlash';
+import { errorText } from '../../lib/error-text';
 
 
 function normalizePublicOrigin(raw?: string | null): string | null {
@@ -98,7 +99,7 @@ export function DevAccessTab({
       setRepos(await api.listProjectSpecs(project.id, 'repository'));
       setRepoError('');
     } catch (err) {
-      setRepoError(err instanceof Error ? err.message : '读取代码仓库失败');
+      setRepoError(errorText(err, '读取代码仓库失败'));
     } finally {
       setRepoLoading(false);
     }
@@ -168,7 +169,7 @@ export function DevAccessTab({
       setRepoUrl('');
       setRepoBranch('main');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : editingRepo ? '更新仓库失败' : '添加仓库失败', 'error');
+      onNotify(errorText(err, editingRepo ? '更新仓库失败' : '添加仓库失败'), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -181,7 +182,7 @@ export function DevAccessTab({
       setRepos((prev) => prev.filter((r) => r.id !== repo.id));
       onNotify('已移除代码仓库', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '移除失败', 'error');
+      onNotify(errorText(err, '移除失败'), 'error');
     }
   };
 

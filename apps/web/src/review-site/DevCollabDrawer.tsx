@@ -17,6 +17,7 @@ import { useReviewStatusConfig } from './statusConfig';
 import type { ReviewDevIssue, ReviewRequirement } from './types';
 import { requestJson } from '../lib/api/client';
 import { formatTimestamp } from '../lib/format';
+import { errorText } from '../lib/error-text';
 
 
 interface DevCollabDrawerProps {
@@ -194,7 +195,7 @@ export function DevCollabDrawer({
       setIssues((data.issues ?? []).map(normalizeIssue));
     } catch (err) {
       setReadFailed(true);
-      setError(err instanceof Error ? err.message : '加载联调问题清单失败');
+      setError(errorText(err, '加载联调问题清单失败'));
     } finally {
       setLoading(false);
     }
@@ -247,7 +248,7 @@ export function DevCollabDrawer({
       onNotify?.('已创建联调问题');
     } catch (err) {
       setReadFailed(false);
-      setError(err instanceof Error ? err.message : '创建联调问题失败');
+      setError(errorText(err, '创建联调问题失败'));
     } finally {
       setSubmitting(false);
     }
@@ -290,7 +291,7 @@ export function DevCollabDrawer({
       }
     } catch (err) {
       setReadFailed(false);
-      setError(err instanceof Error ? err.message : '更新联调问题失败');
+      setError(errorText(err, '更新联调问题失败'));
     } finally {
       setPatchingId(null);
     }

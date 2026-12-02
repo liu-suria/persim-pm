@@ -11,11 +11,12 @@ import { copyText } from '../../lib/clipboard';
 
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 const field = 'block w-full rounded-lg border border-line bg-white p-2 text-sm';
 const card = 'space-y-3 rounded-xl border border-line bg-white p-4';
-const errorText = (error: unknown) => error instanceof Error ? error.message : '操作失败';
+const failure = (error: unknown) => errorText(error, '操作失败');
 
 export function MethodReplays({ projects }: { projects: ProjectSummary[] }) {
   const [selected, setSelected] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('replayProject') ?? '');
@@ -52,7 +53,7 @@ function ProjectReplays({ projectId }: { projectId: string }) {
       }
       setOrders(orders); setIndex(index);
       setSelected((linked && index.samples.find(s => s.id === hint.get('sample'))?.id) || index.samples[0]?.id || '');
-    }).catch(err => { if (current) setError(errorText(err)); });
+    }).catch(err => { if (current) setError(failure(err)); });
     return () => { current = false; };
   }, [projectId, path]);
 
@@ -62,7 +63,7 @@ function ProjectReplays({ projectId }: { projectId: string }) {
       const { id } = await requestJson<{ id: string }>(path, { method: 'POST',
         body: JSON.stringify({ workOrderId: order, criteria: criteria.split('\n').map(s => s.trim()).filter(Boolean) }) });
       setIndex(await requestJson<ReplayIndex>(path)); setSelected(id); setCriteria('');
-    } catch (err) { setError(errorText(err)); }
+    } catch (err) { setError(failure(err)); }
     finally { setBusy(false); }
   }
   return <>
@@ -102,7 +103,7 @@ function SampleView({ path, models, onDerived, canManage }: { canManage: boolean
   useEffect(() => {
     let current = true;
     requestJson<{ sample: ReplaySample }>(path).then(r => { if (current) setSample(r.sample); })
-      .catch(err => { if (current) setMessage(errorText(err)); });
+      .catch(err => { if (current) setMessage(failure(err)); });
     return () => { current = false; };
   }, [path]);
   async function refresh() { setSample((await requestJson<{ sample: ReplaySample }>(path)).sample); }
@@ -118,7 +119,7 @@ function SampleView({ path, models, onDerived, canManage }: { canManage: boolean
       if (!configured) setDelivery('');
       await refresh();
       if (configured) requestKey.current = null;
-    } catch (err) { setMessage(errorText(err)); }
+    } catch (err) { setMessage(failure(err)); }
     finally { setBusy(false); }
   }
   if (!sample) return <p role="status">{message || '读取样例中…'}</p>;
@@ -129,7 +130,7 @@ function SampleView({ path, models, onDerived, canManage }: { canManage: boolean
     try {
       const next = await requestJson<{ id: string }>(path + '/refresh-rules', { method: 'POST', body: '{}' });
       await onDerived(next.id);
-    } catch (err) { setMessage(errorText(err)); }
+    } catch (err) { setMessage(failure(err)); }
     finally { setBusy(false); }
   }
   return <div className="space-y-4 text-sm">
@@ -192,7 +193,7 @@ function RunReview({ run, criteria, path, refresh, canManage }: { canManage: boo
     try {
       await requestJson(path + '/runs/' + encodeURIComponent(run.id) + '/assessment', { method: 'PUT', body: JSON.stringify({ items }) });
       await refresh(); setEditing(false);
-    } catch (err) { setError(errorText(err)); }
+    } catch (err) { setError(failure(err)); }
     finally { setBusy(false); }
   }
   return <article className={card}>

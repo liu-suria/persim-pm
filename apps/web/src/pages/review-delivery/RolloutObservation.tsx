@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { RequirementOutcomeChange, RequirementOutcomeResponse } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
+import { errorText } from '../../lib/error-text';
 
 export function RolloutObservation({
   projectId,
@@ -48,7 +49,7 @@ export function RolloutObservation({
       setError('');
       window.dispatchEvent(new Event('persim:collaboration-changed'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '回看安排保存失败');
+      setError(errorText(err, '回看安排保存失败'));
     } finally {
       setBusy(false);
     }

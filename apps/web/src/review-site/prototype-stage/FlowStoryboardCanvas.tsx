@@ -51,6 +51,7 @@ import {
   TrailingFlowBranchPortals,
   type StoryboardZoom,
 } from './FlowPortalCards';
+import { errorText } from '../../lib/error-text';
 
 export interface FlowStoryboardCanvasProps {
   projectId?: string;
@@ -318,7 +319,7 @@ export function FlowStoryboardCanvas({
         }
         return res.flow ?? null;
       } catch (err) {
-        setCanvasError(err instanceof Error ? err.message : '画布保存失败');
+        setCanvasError(errorText(err, '画布保存失败'));
         return null;
       } finally {
         setCanvasSaving(false);

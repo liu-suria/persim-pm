@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 export function useFlowResources<T>(read: (signal: AbortSignal) => Promise<T>) {
   const [data, setData] = useState<T | null>(null);
@@ -15,7 +16,7 @@ export function useFlowResources<T>(read: (signal: AbortSignal) => Promise<T>) {
       const next = await read(active.signal);
       if (!active.signal.aborted) setData(next);
     } catch (err) {
-      if (!active.signal.aborted) setError(err instanceof Error ? err.message : '读取流程失败');
+      if (!active.signal.aborted) setError(errorText(err, '读取流程失败'));
     }
   }, [read]);
   useEffect(() => {

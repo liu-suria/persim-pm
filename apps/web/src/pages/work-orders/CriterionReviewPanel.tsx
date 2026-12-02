@@ -3,6 +3,7 @@ import type { CriterionEvidence, CriterionReview } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
 import { useConfigAccess } from '../../components/workbench-access';
 import { requestJson } from '../../lib/api/client';
+import { errorText } from '../../lib/error-text';
 
 type View = {
   sources: Array<{ id: string; label: string }>;
@@ -91,7 +92,7 @@ export function CriterionReviewPanel({
       await refresh();
       setEpoch((e) => e + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '审核失败');
+      setError(errorText(err, '审核失败'));
     } finally {
       setBusy(false);
     }

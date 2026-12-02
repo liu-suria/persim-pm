@@ -17,6 +17,7 @@ import { formatBytes } from './format';
 import { Button } from '../../components/ui/Button';
 import { confirmMessage } from '../../components/ui/feedback';
 import { readFileAsBase64 } from '../../lib/files';
+import { errorText } from '../../lib/error-text';
 
 
 export function DatabaseBackupWalCard({
@@ -134,7 +135,7 @@ export function DatabaseBackupWalCard({
         setOffsiteStatus(off.status);
       }
     } catch (err) {
-      setHealthError(err instanceof Error ? err.message : '数据库状态读取失败');
+      setHealthError(errorText(err, '数据库状态读取失败'));
     } finally {
       setLoading(false);
     }
@@ -161,7 +162,7 @@ export function DatabaseBackupWalCard({
         onNotify(`WAL 日志整理完成（当前 WAL 体积：${formatBytes(res.walSizeBytes)}）`, 'success');
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '数据库维护操作失败', 'error');
+      onNotify(errorText(err, '数据库维护操作失败'), 'error');
     } finally {
       setBusyAction(null);
     }
@@ -189,7 +190,7 @@ export function DatabaseBackupWalCard({
       await loadAll();
       onNotify('云端异地备份配置已保存', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存异地备份配置失败', 'error');
+      onNotify(errorText(err, '保存异地备份配置失败'), 'error');
     } finally {
       setBusyAction(null);
     }
@@ -202,7 +203,7 @@ export function DatabaseBackupWalCard({
       const res = await api.testOffsiteBackup();
       onNotify(res.ok ? `${res.message} · ${res.latencyMs}ms` : `连接测试失败：${res.message}`, res.ok ? 'success' : 'error');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '连接测试失败', 'error');
+      onNotify(errorText(err, '连接测试失败'), 'error');
     } finally {
       setBusyAction(null);
     }
@@ -219,7 +220,7 @@ export function DatabaseBackupWalCard({
     } catch (err) {
       const off = await api.getOffsiteBackup().catch(() => null);
       if (off) setOffsiteStatus(off.status);
-      onNotify(err instanceof Error ? err.message : '异地备份上传失败', 'error');
+      onNotify(errorText(err, '异地备份上传失败'), 'error');
     } finally {
       setBusyAction(null);
     }
@@ -238,7 +239,7 @@ export function DatabaseBackupWalCard({
       onNotify(`${res.message}，正在重新载入工作台…`, 'success');
       window.setTimeout(() => window.location.reload(), 600);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '数据库恢复失败', 'error');
+      onNotify(errorText(err, '数据库恢复失败'), 'error');
     } finally {
       setBusyAction(null);
     }
@@ -261,7 +262,7 @@ export function DatabaseBackupWalCard({
       onNotify(`${res.message}，正在重新载入工作台…`, 'success');
       window.setTimeout(() => window.location.reload(), 600);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '上传恢复失败', 'error');
+      onNotify(errorText(err, '上传恢复失败'), 'error');
     } finally {
       if (restoreInputRef.current) restoreInputRef.current.value = '';
       setBusyAction(null);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Loader2, LogOut, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { api } from '../../lib/api';
 import { confirmMessage } from '../../components/ui/feedback';
+import { errorText } from '../../lib/error-text';
 
 export function AdminSecurityCard({
   onNotify,
@@ -40,7 +41,7 @@ export function AdminSecurityCard({
       onNotify('已踢出该登录会话', 'success');
       await loadSessions();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '踢出会话失败', 'error');
+      onNotify(errorText(err, '踢出会话失败'), 'error');
     } finally {
       setRevokingId(null);
     }
@@ -58,7 +59,7 @@ export function AdminSecurityCard({
       onNotify(`已吊销 ${res.revokedCount} 个其他活跃会话`, 'success');
       await loadSessions();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '批量吊销会话失败', 'error');
+      onNotify(errorText(err, '批量吊销会话失败'), 'error');
     } finally {
       setRevokingId(null);
     }
@@ -86,7 +87,7 @@ export function AdminSecurityCard({
       setConfirmPassword('');
       onNotify('管理员密码已更新', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '修改密码失败', 'error');
+      onNotify(errorText(err, '修改密码失败'), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -99,7 +100,7 @@ export function AdminSecurityCard({
       window.location.reload();
     } catch (err) {
       setLoggingOut(false);
-      onNotify(err instanceof Error ? err.message : '退出登录失败', 'error');
+      onNotify(errorText(err, '退出登录失败'), 'error');
     }
   };
 

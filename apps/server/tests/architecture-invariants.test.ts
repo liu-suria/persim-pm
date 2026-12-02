@@ -279,6 +279,17 @@ test('architecture ratchet: brief confirmations use useFlash', () => {
   assert.deepEqual(violations, [], `Use useFlash (hooks/useFlash.ts):\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: failure messages come from errorText', () => {
+  // Over three hundred copies of `err instanceof Error ? err.message : '…'` became errorText(err, '…').
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (rel === 'apps/web/src/lib/error-text.ts') continue;
+    if (/\b(\w+) instanceof Error \? \1\.message\b/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Use errorText (lib/error-text.ts):\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {
   // overlay-behavior.ts gives every `.ui-overlay` Esc-to-close, focus return and the unsaved-input
   // guard. A hand-made `fixed inset-0` scrim silently opts out of all three.

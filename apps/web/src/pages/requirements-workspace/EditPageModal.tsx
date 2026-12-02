@@ -14,6 +14,7 @@ import type {
 } from '@persim/shared';
 import { api, type PageItemWithMeta } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 type PageWithOrder = PageItemWithMeta;
 
@@ -126,7 +127,7 @@ export function EditPageModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '更新页面失败');
+      setError(errorText(err, '更新页面失败'));
     } finally {
       setBusy(false);
     }
@@ -330,7 +331,7 @@ export function EditPageModal({
                       setAiModel(res.model || '内置 AI');
                     } catch (err) {
                       if (session !== sessionRef.current) return;
-                      setError(err instanceof Error ? err.message : '内置 AI 生成页面说明失败');
+                      setError(errorText(err, '内置 AI 生成页面说明失败'));
                     } finally {
                       if (session === sessionRef.current) setAiPolishing(false);
                     }

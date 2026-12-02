@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { WorkOrderOutputRecord } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 export function WorkOrderFlowOutputs({
   projectId,
@@ -35,7 +36,7 @@ export function WorkOrderFlowOutputs({
       if (!requirementId) throw new Error('该画板已删除或不在当前可见范围。');
       if (!active.signal.aborted) onOpen(requirementId, undefined, output.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '打开画板失败，可重试');
+      setError(errorText(err, '打开画板失败，可重试'));
     } finally {
       setLoading('');
     }

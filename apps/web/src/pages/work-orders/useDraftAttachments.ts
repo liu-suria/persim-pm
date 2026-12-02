@@ -3,6 +3,7 @@ import type { WorkOrderAttachmentItem } from '../../lib/api';
 import { ApiError, api } from '../../lib/api';
 import { confirmMessage } from '../../components/ui/feedback';
 import { readFileAsDataUrl } from '../../lib/files';
+import { errorText } from '../../lib/error-text';
 
 /**
  * Reference files of a work-order draft, stored on the server as they are added. Each file
@@ -107,7 +108,7 @@ export function useDraftAttachments({ projectId, submitting, mounted, setError }
       }
       if (mounted.current) updateAttachments(attachmentList.current.filter(a => a.id !== attId));
     } catch (err) {
-      if (mounted.current) setError(err instanceof Error ? err.message : '删除附件失败，请重试');
+      if (mounted.current) setError(errorText(err, '删除附件失败，请重试'));
     } finally {
       removing.current.delete(attId);
       finishFileOperation();

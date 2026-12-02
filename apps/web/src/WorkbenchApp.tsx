@@ -27,6 +27,7 @@ import { useViewport } from './hooks/useViewport';
 import { DesktopShell } from './layouts/DesktopShell';
 import { MobileShell } from './layouts/MobileShell';
 import type { AppLocation, CentralRoute, ProjectRoute } from './types/nav';
+import { errorText } from './lib/error-text';
 
 const DEFAULT_SYSTEM_SETTINGS: SystemSettings = browserSiteSettings();
 
@@ -159,7 +160,7 @@ export function WorkbenchApp({
     } catch (err) {
       if (generation !== projectGeneration.current) return;
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) setProjects([]);
-      setProjectsError(err instanceof Error ? err.message : '项目读取失败');
+      setProjectsError(errorText(err, '项目读取失败'));
     } finally {
       if (generation === projectGeneration.current) setLoadingProjects(false);
     }

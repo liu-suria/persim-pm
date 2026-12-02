@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Image as ImageIcon, Loader2, Trash2, Upload } from 'lucide-react';
 import { readFileAsDataUrl } from '../lib/files';
+import { errorText } from '../lib/error-text';
 
 interface LogoUploadFieldProps {
   label: string;
@@ -81,7 +82,7 @@ export function LogoUploadField({
       onChange(dataUrl);
       onNotify?.(`已载入本地 Logo（${file.name}），请点击底部保存按钮生效`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : 'Logo 上传失败', 'error');
+      onNotify?.(errorText(err, 'Logo 上传失败'), 'error');
     } finally {
       setUploading(false);
     }

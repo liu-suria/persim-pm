@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { prefersReducedMotion } from '../../motion';
+import { errorText } from '../../lib/error-text';
 
 /**
  * v2.13 one feedback layer for the whole app (workbench + review site):
@@ -210,7 +211,7 @@ function ToastView({ item }: { item: ToastItem }) {
               await item.action?.onClick();
               dismissToast(item.id);
             } catch (cause) {
-              setError(cause instanceof Error ? cause.message : '操作失败，请重试');
+              setError(errorText(cause, '操作失败，请重试'));
             } finally {
               locked.current = false;
               setRunning(false);

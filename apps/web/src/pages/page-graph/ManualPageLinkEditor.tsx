@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { api, type PageGraphNode, type PageLinkType } from '../../lib/api';
+import { errorText } from '../../lib/error-text';
 
 interface LinkDraft {
   targetPageId: string;
@@ -61,7 +62,7 @@ export function ManualPageLinkEditor({ projectId, node, nodes, edgeCount, readOn
       }
       onSaved();
     } catch (error) {
-      const message = error instanceof Error ? error.message : '添加连线失败';
+      const message = errorText(error, '添加连线失败');
       onError(mounted.current ? message : `「${node.title}」的连线保存失败。${message}`);
     } finally {
       if (mounted.current) setSaving(false);

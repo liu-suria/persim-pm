@@ -6,6 +6,7 @@ import { COLLABORATION_STATES, type CollaborationActivity } from '@persim/shared
 
 import { requestJson } from '../lib/api/client';
 import { formatTimestamp } from '../lib/format';
+import { errorText } from '../lib/error-text';
 
 
 export function CollaborationActivityCard() {
@@ -30,7 +31,7 @@ export function CollaborationActivityCard() {
     } catch (err) {
       if (!controller.signal.aborted) {
         setRows(null);
-        setError(err instanceof Error ? err.message : '读取失败');
+        setError(errorText(err, '读取失败'));
       }
     }
   }, []);

@@ -15,6 +15,7 @@ import { SpecPackTab } from './review-delivery/SpecPackTab';
 import { VersionRetrospectiveTab } from './review-delivery/VersionRetrospectiveTab';
 import { VersionsTab } from './review-delivery/VersionsTab';
 import type { ReviewTab, ShareDraft } from './review-delivery/types';
+import { errorText } from '../lib/error-text';
 
 export type ReviewDeliverySection = 'versions' | 'delivery';
 
@@ -83,7 +84,7 @@ function useDeliveryRead<T>(projectId: string | null, read: (id: string) => Prom
       const result = await read(projectId);
       if (request === generation.current) { setData(result); setError(''); }
     } catch (err) {
-      if (request === generation.current) setError(err instanceof Error ? err.message : '读取失败');
+      if (request === generation.current) setError(errorText(err, '读取失败'));
     } finally {
       if (request === generation.current) setLoading(false);
     }

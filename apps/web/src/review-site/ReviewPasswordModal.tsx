@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, Loader2, X } from 'lucide-react';
 import { requestJson } from '../lib/api/client';
+import { errorText } from '../lib/error-text';
 
 interface ReviewPasswordModalProps {
   open: boolean;
@@ -61,7 +62,7 @@ export function ReviewPasswordModal({
       onClose();
       onSuccess('密码已修改，下次登录请使用新密码');
     } catch (err) {
-      setError(err instanceof Error ? err.message : '修改密码失败');
+      setError(errorText(err, '修改密码失败'));
     } finally {
       setSubmitting(false);
     }

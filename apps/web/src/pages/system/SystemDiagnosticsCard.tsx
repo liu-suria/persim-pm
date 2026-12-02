@@ -17,6 +17,7 @@ import { api, type SystemDiagnostics } from '../../lib/api';
 import { formatBytes } from './format';
 import { Button } from '../../components/ui/Button';
 import { formatPreciseTime } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 export function SystemDiagnosticsCard({
@@ -39,7 +40,7 @@ export function SystemDiagnosticsCard({
           onNotify(res.integrityOk ? '系统健康巡检通过' : '巡检发现数据库异常，请检查', res.integrityOk ? 'success' : 'error');
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : '获取系统健康自检失败';
+        const msg = errorText(err, '获取系统健康自检失败');
         setErrorMsg(msg);
         if (manual) onNotify(msg, 'error');
       } finally {

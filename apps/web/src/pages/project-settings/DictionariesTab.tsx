@@ -33,6 +33,7 @@ import {
   renderSimpleListEditor,
   type DictSectionKey,
 } from './DictionaryListEditors';
+import { errorText } from '../../lib/error-text';
 
 export function DictionariesTab({
   project,
@@ -56,7 +57,7 @@ export function DictionariesTab({
       setSaved(res.dictionaries);
       setDefaults(res.defaults);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '加载项目字典配置失败', 'error');
+      onNotify(errorText(err, '加载项目字典配置失败'), 'error');
     } finally {
       setLoading(false);
     }
@@ -75,7 +76,7 @@ export function DictionariesTab({
       setSaved(res.dictionaries);
       onNotify('已保存项目字典与枚举配置（工作台、评审站与 AI 提示词实时生效）', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存失败', 'error');
+      onNotify(errorText(err, '保存失败'), 'error');
     } finally {
       setSaving(false);
     }

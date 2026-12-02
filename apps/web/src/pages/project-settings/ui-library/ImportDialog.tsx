@@ -5,6 +5,7 @@ import { api } from '../../../lib/api';
 import { uiLibraryIssues } from '../../../lib/api/ui-library';
 import { Button } from '../../../components/ui/Button';
 import { ModalFrame } from '../shared';
+import { errorText } from '../../../lib/error-text';
 
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_PACKAGE_BYTES = 7 * 1024 * 1024;
@@ -85,7 +86,7 @@ export function ImportDialog({
     } catch (err) {
       if (mine !== seq.current) return;
       const issues = uiLibraryIssues(err);
-      setErrors(issues.length ? issues : [{ path: '', message: err instanceof Error ? err.message : '预检失败' }]);
+      setErrors(issues.length ? issues : [{ path: '', message: errorText(err, '预检失败') }]);
     } finally {
       if (mine === seq.current) setBusy(false);
     }
@@ -152,7 +153,7 @@ export function ImportDialog({
     } catch (err) {
       const issues = uiLibraryIssues(err);
       setReport(null);
-      setErrors(issues.length ? issues : [{ path: '', message: err instanceof Error ? err.message : '导入失败' }]);
+      setErrors(issues.length ? issues : [{ path: '', message: errorText(err, '导入失败') }]);
     } finally {
       setBusy(false);
     }

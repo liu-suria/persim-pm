@@ -6,6 +6,7 @@ import type { PageItem } from '@persim/shared';
 import { api, type AnnotationItem } from '../../lib/api';
 import { CATEGORY_OPTIONS, circledIndex } from './constants';
 import { Button } from '../../components/ui/Button';
+import { errorText } from '../../lib/error-text';
 
 export interface WorkOrderAnnotationsCardProps {
   focusId?: string;
@@ -54,7 +55,7 @@ export function WorkOrderAnnotationsCard({
       onAnnotationsChange((prev) => prev.map((a) => (a.id === ann.id ? updated : a)));
       onNotify(nextStatus === 'resolved' ? '评论已标记完成' : '评论已重新打开', 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '更新评论状态失败', 'error');
+      onNotify(errorText(err, '更新评论状态失败'), 'error');
     }
   };
 
@@ -68,7 +69,7 @@ export function WorkOrderAnnotationsCard({
       setEditingAnnText('');
       onNotify('评论内容已修改', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '修改评论失败', 'error');
+      onNotify(errorText(err, '修改评论失败'), 'error');
     }
   };
 
@@ -79,7 +80,7 @@ export function WorkOrderAnnotationsCard({
       onAnnotationsChange((prev) => prev.filter((a) => a.id !== ann.id));
       onNotify('评论已删除', 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除评论失败', 'error');
+      onNotify(errorText(err, '删除评论失败'), 'error');
     }
   };
 
@@ -96,7 +97,7 @@ export function WorkOrderAnnotationsCard({
       onAnnotationsChange((prev) => prev.map((a) => (a.id === ann.id ? updated : a)));
       setAnnCommentDrafts((prev) => ({ ...prev, [ann.id]: '' }));
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '发送回复失败', 'error');
+      onNotify(errorText(err, '发送回复失败'), 'error');
     } finally {
       setAnnCommentBusyId(null);
     }

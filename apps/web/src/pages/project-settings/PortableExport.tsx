@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { saveBlob } from '../../lib/download';
+import { errorText } from '../../lib/error-text';
 
 interface Count {
   label: string;
@@ -26,7 +27,7 @@ export function PortableExport({ projectId, slug }: { projectId: string; slug: s
       const { manifest } = JSON.parse(await blob.text());
       setFile({ blob, template, included: manifest.included, excluded: manifest.excluded });
     } catch (e) {
-      setError(e instanceof Error ? e.message : '便携包读取失败');
+      setError(errorText(e, '便携包读取失败'));
     } finally {
       setBusy(false);
     }

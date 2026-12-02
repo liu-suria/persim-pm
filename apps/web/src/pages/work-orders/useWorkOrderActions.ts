@@ -8,6 +8,7 @@ import { STATUS_META } from './constants';
 import { type StageActionType } from './WorkOrderPipelineBar';
 import type { WorkOrdersState } from './useWorkOrdersState';
 import { copyText } from '../../lib/clipboard';
+import { errorText } from '../../lib/error-text';
 
 /** Write actions of the work-order page: batch accept, rescope, lessons, status, rework, AI brief, stage actions. */
 export function useWorkOrderActions(ws: WorkOrdersState) {
@@ -129,7 +130,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
         res.failedCount > 0 ? 'info' : 'success'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '批量验收失败', 'error');
+      onNotify(errorText(err, '批量验收失败'), 'error');
     } finally {
       setBatchAccepting(false);
     }
@@ -153,7 +154,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       setRescopeKeepPageIds(scopePages.map((p) => p.id));
       setRescopeModalOpen(true);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '读取工单范围失败', 'error');
+      onNotify(errorText(err, '读取工单范围失败'), 'error');
     }
   };
 
@@ -205,7 +206,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
         onNotify('打开后有人调整了页面，已刷新列表（新页面默认保留），请再确认一次', 'info');
         return;
       }
-      onNotify(err instanceof Error ? err.message : '范围调整失败', 'error');
+      onNotify(errorText(err, '范围调整失败'), 'error');
     } finally {
       setRescopeBusy(false);
     }
@@ -252,12 +253,12 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
           try {
             await convert(free);
           } catch (err2) {
-            onNotify(err2 instanceof Error ? err2.message : '评论转协作工单失败', 'error');
+            onNotify(errorText(err2, '评论转协作工单失败'), 'error');
           }
         }
         return;
       }
-      onNotify(err instanceof Error ? err.message : '评论转协作工单失败', 'error');
+      onNotify(errorText(err, '评论转协作工单失败'), 'error');
     } finally {
       setConvertingAnnotations(false);
     }
@@ -273,7 +274,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       const label = STATUS_META[nextStatus]?.label ?? nextStatus;
       onNotify(`协作工单状态已更新为「${label}」`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '状态更新失败', 'error');
+      onNotify(errorText(err, '状态更新失败'), 'error');
     } finally {
       setStatusBusy(false);
     }
@@ -290,7 +291,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       setDeclaredVersion('');
       onNotify('已提交验收，等待负责人验收', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '提交验收失败', 'error');
+      onNotify(errorText(err, '提交验收失败'), 'error');
     } finally {
       setStatusBusy(false);
     }
@@ -314,7 +315,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       void loadComments();
       onNotify('工单已重新打开', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '重新打开失败', 'error');
+      onNotify(errorText(err, '重新打开失败'), 'error');
     } finally {
       setStatusBusy(false);
     }
@@ -333,7 +334,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       onProjectStatsChanged();
       onNotify(`已删除协作工单「${selectedOrder.title}」`, 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除协作工单失败', 'error');
+      onNotify(errorText(err, '删除协作工单失败'), 'error');
     } finally {
       setDeletingOrder(false);
     }
@@ -355,7 +356,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       onProjectStatsChanged();
       onNotify(`已带着 ${openAnnotations.length} 条评论发起 AI 返工`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '发起返工失败', 'error');
+      onNotify(errorText(err, '发起返工失败'), 'error');
     } finally {
       setReworkBusy(false);
     }
@@ -386,7 +387,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
         'success'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '验收操作失败', 'error');
+      onNotify(errorText(err, '验收操作失败'), 'error');
     } finally {
       setAcceptBusy(false);
     }
@@ -423,7 +424,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       setBriefData(result);
       return result;
     } catch (err) {
-      if (generation === briefGeneration.current) onNotify(err instanceof Error ? err.message : '组装 AI 接力指令失败', 'error');
+      if (generation === briefGeneration.current) onNotify(errorText(err, '组装 AI 接力指令失败'), 'error');
       return null;
     } finally {
       if (generation === briefGeneration.current) setBriefBusy(false);
@@ -496,7 +497,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
       }
       return true;
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '更新工作流阶段失败', 'error');
+      onNotify(errorText(err, '更新工作流阶段失败'), 'error');
       return false;
     } finally {
       setStageActionBusy(null);

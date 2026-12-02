@@ -23,6 +23,7 @@ import { api, type TodoInboxItem, type TodosSummary } from '../lib/api';
 
 import { Button } from '../components/ui/Button';
 import { formatRelativeTime } from '../lib/format';
+import { errorText } from '../lib/error-text';
 
 
 type TodoFilter = 'owner_decision' | 'all' | 'work_order_review' | 'work_order_scope' | 'annotation' | 'dev_issue' | 'review_verdict' | 'outcome_review';
@@ -132,7 +133,7 @@ export function TodosInboxCard({
         if(request!==generation.current || background) return;
         setItems([]);
         setSummary(EMPTY_SUMMARY);
-        setLoadError(err instanceof Error ? err.message : '加载待处理事项失败，请稍后重试');
+        setLoadError(errorText(err, '加载待处理事项失败，请稍后重试'));
       } finally {
         if(request===generation.current){setLoading(false);setRefreshing(false);}
       }

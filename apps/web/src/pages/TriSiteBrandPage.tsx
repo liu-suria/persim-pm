@@ -14,6 +14,7 @@ import { api, type SystemSettings } from '../lib/api';
 import { BrandTab, type TriSiteBrandPageProps } from './system/BrandTab';
 import { IntegrationsTab } from './system/IntegrationsTab';
 import { AuditsTab } from './system/AuditsTab';
+import { errorText } from '../lib/error-text';
 
 export type { TriSiteBrandPageProps };
 
@@ -47,7 +48,7 @@ export function TriSiteBrandPage({
         setSettingsLoaded(true);
       })
       .catch(error => {
-        if (active) setSettingsError(error instanceof Error ? error.message : '读取站点设置失败');
+        if (active) setSettingsError(errorText(error, '读取站点设置失败'));
       });
     return () => {
       active = false;

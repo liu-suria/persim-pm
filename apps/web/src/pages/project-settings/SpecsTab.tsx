@@ -26,6 +26,7 @@ import {
   renderFieldExamplePreview,
 } from './spec-field-presets';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 export function SpecsTab({
@@ -88,7 +89,7 @@ export function SpecsTab({
       const list = await api.listProjectSpecs(project.id);
       setSpecs(list);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '加载规范条目失败', 'error');
+      onNotify(errorText(err, '加载规范条目失败'), 'error');
     } finally {
       setLoading(false);
     }
@@ -116,7 +117,7 @@ export function SpecsTab({
       setAiCandidateKind(res.kind);
       onNotify(`内置 AI（${res.model}）提炼出 ${res.candidates.length} 条候选规范，请勾选后导入`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '内置 AI 提炼候选规范失败', 'error');
+      onNotify(errorText(err, '内置 AI 提炼候选规范失败'), 'error');
     } finally {
       setAiExtracting(false);
     }
@@ -268,7 +269,7 @@ export function SpecsTab({
       setSpecs((prev) => [...createdList, ...prev]);
       onNotify(`已一键导入 ${createdList.length} 条常用字段规则（订单号/金额/手机号/时间/状态等）`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '导入字段规则失败', 'error');
+      onNotify(errorText(err, '导入字段规则失败'), 'error');
     } finally {
       setImportingPresets(false);
     }
@@ -339,7 +340,7 @@ export function SpecsTab({
       setEditingSpec(null);
     } catch (err) {
       onNotify(
-        err instanceof Error ? err.message : editingSpec ? '更新条目失败' : '新增条目失败',
+        errorText(err, editingSpec ? '更新条目失败' : '新增条目失败'),
         'error'
       );
     } finally {
@@ -354,7 +355,7 @@ export function SpecsTab({
       setSpecs((prev) => prev.filter((x) => x.id !== item.id));
       onNotify(`已删除「${item.label}」`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除失败', 'error');
+      onNotify(errorText(err, '删除失败'), 'error');
     }
   };
 

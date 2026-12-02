@@ -33,6 +33,7 @@ import {
   type StatusScope,
   type StatusUsage,
 } from './status-config-presets';
+import { errorText } from '../../lib/error-text';
 
 interface StatusConfigTabProps {
   project: ProjectSummary;
@@ -83,7 +84,7 @@ export function StatusConfigTab({ project, onNotify }: StatusConfigTabProps) {
         )
         .catch(() => setMemberRoles([]));
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '加载状态配置失败', 'error');
+      onNotify(errorText(err, '加载状态配置失败'), 'error');
     } finally {
       setLoading(false);
     }
@@ -139,7 +140,7 @@ export function StatusConfigTab({ project, onNotify }: StatusConfigTabProps) {
       onNotify(`已将「${from}」改为「${to}」，并迁移 ${res.migrated} 条数据`, 'success');
       void loadUsage();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '修改编码失败', 'error');
+      onNotify(errorText(err, '修改编码失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -156,7 +157,7 @@ export function StatusConfigTab({ project, onNotify }: StatusConfigTabProps) {
       onNotify(`已迁移 ${res.migrated} 条数据到「${to}」`, 'success');
       await loadUsage();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '迁移失败', 'error');
+      onNotify(errorText(err, '迁移失败'), 'error');
     } finally {
       setMigratingKey(null);
     }
@@ -312,7 +313,7 @@ export function StatusConfigTab({ project, onNotify }: StatusConfigTabProps) {
       setExpandedRowIdx(null);
       onNotify(`已恢复「${scopeName}」为系统默认配置`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '恢复默认失败', 'error');
+      onNotify(errorText(err, '恢复默认失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -351,7 +352,7 @@ export function StatusConfigTab({ project, onNotify }: StatusConfigTabProps) {
       onNotify('状态与流转样式已保存，评审站与工作台已同步生效', 'success');
       void loadUsage();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存状态配置失败', 'error');
+      onNotify(errorText(err, '保存状态配置失败'), 'error');
     } finally {
       setSaving(false);
     }

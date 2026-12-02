@@ -24,6 +24,7 @@ import { ProposalReviewEditor, sourceKey, type SourceCard } from './ProposalRevi
 
 import { ProposalRoundSetup, proposalField } from './ProposalRoundSetup';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 const statusLabel = { open: '征稿中', signed: '已签发', superseded: '已改题', closed: '已结束' };
@@ -138,7 +139,7 @@ export function ProposalWorkspaceDialog({
       setReceipt('');
       setMessage('');
     }
-    setError(e instanceof Error ? e.message : '竞稿操作失败，请重新加载。');
+    setError(errorText(e, '竞稿操作失败，请重新加载。'));
   }
   async function refresh(id?: string) {
     const w = await requestJson<ProposalWorkspace>(path);

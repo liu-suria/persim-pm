@@ -33,6 +33,7 @@ import { ItemEditor, draftFromItem, draftToPayload, newDraft, type ItemDraft } f
 
 import { ImportDialog } from './ui-library/ImportDialog';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 interface UiLibraryTabProps {
@@ -99,7 +100,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
         return res.endpoints[0]?.endpoint.id ?? '';
       });
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : '加载界面库失败');
+      setLoadError(errorText(err, '加载界面库失败'));
     }
   }, [project.id, onNotify]);
 
@@ -138,7 +139,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
       .then(res => {
         if (!cancelled) applyDetail(res);
       })
-      .catch(err => { if (!cancelled) setLoadError(err instanceof Error ? err.message : '加载界面库失败'); })
+      .catch(err => { if (!cancelled) setLoadError(errorText(err, '加载界面库失败')); })
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
@@ -226,7 +227,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
       applyDetail(res);
       onNotify(res.warnings?.length ? `已创建草稿；${res.warnings.join('；')}` : '已创建界面库草稿', res.warnings?.length ? 'info' : 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '创建失败', 'error');
+      onNotify(errorText(err, '创建失败'), 'error');
     } finally {
       setBusy(false);
     }
@@ -254,7 +255,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
       onNotify('已保存草稿', 'success');
     } catch (err) {
       const list = uiLibraryIssues(err);
-      setIssues(list.length ? list : [{ path: '', message: err instanceof Error ? err.message : '保存失败' }]);
+      setIssues(list.length ? list : [{ path: '', message: errorText(err, '保存失败') }]);
     } finally {
       setSaving(false);
     }
@@ -270,7 +271,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
       setDraft(null);
       setSelection(null);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除失败', 'error');
+      onNotify(errorText(err, '删除失败'), 'error');
     }
   };
 
@@ -296,7 +297,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
       onNotify(`已发布 v${res.version}${res.resolvedGaps ? `，补齐 ${res.resolvedGaps} 个待补控件` : ''}`, 'success');
     } catch (err) {
       const list = uiLibraryIssues(err);
-      onNotify(list.length ? `${err instanceof Error ? err.message : '发布失败'}：${list[0]!.message}` : err instanceof Error ? err.message : '发布失败', 'error');
+      onNotify(list.length ? `${errorText(err, '发布失败')}：${list[0]!.message}` : errorText(err, '发布失败'), 'error');
     } finally {
       setBusy(false);
     }
@@ -318,7 +319,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
         );
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '补全标准控件失败', 'error');
+      onNotify(errorText(err, '补全标准控件失败'), 'error');
     } finally {
       setBusy(false);
     }
@@ -334,7 +335,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
       setSelection(null);
       onNotify(`草稿已换成 v${version} 的内容`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '恢复失败', 'error');
+      onNotify(errorText(err, '恢复失败'), 'error');
     }
   };
 
@@ -344,7 +345,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
       await api.setUiLibraryGapStatus(project.id, endpoint.id, gap.id, status);
       applyDetail(await api.getUiLibrary(project.id, endpoint.id));
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '操作失败', 'error');
+      onNotify(errorText(err, '操作失败'), 'error');
     }
   };
 

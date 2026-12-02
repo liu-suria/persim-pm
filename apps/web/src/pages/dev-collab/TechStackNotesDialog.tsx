@@ -4,6 +4,7 @@ import type { EndpointItem } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
 import { api } from '../../lib/api';
 import { endpointKindLabel } from '../../lib/labels';
+import { errorText } from '../../lib/error-text';
 
 /**
  * Optional per-endpoint tech-stack notes handed to dev handoffs and Dev MCP. Drafts are kept while
@@ -30,7 +31,7 @@ export function TechStackNotesDialog({ open, projectId, endpoints, editable, onC
       setTechStackDrafts((prev) => ({ ...prev, [ep.id]: updated.techStack || '' }));
       onNotify(`已保存「${ep.name}」研发技术栈备注`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存技术栈备注失败', 'error');
+      onNotify(errorText(err, '保存技术栈备注失败'), 'error');
     } finally {
       setSavingEndpointId(null);
     }

@@ -10,6 +10,7 @@ import type { KnowledgeRuleItem } from '../../lib/api';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { governanceApi } from './governanceApi';
+import { errorText } from '../../lib/error-text';
 
 type BuilderMode = 'preset' | 'example' | 'advanced';
 
@@ -141,7 +142,7 @@ export function LintGuardBuilder({
           await governanceApi.dryRunLintGuard({ projectId, pattern, matchMode, targetType, endpointKind })
         );
       } catch (err) {
-        setDryRunError(err instanceof Error ? err.message : '试跑失败');
+        setDryRunError(errorText(err, '试跑失败'));
       } finally {
         setDryRunning(false);
       }

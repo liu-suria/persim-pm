@@ -26,6 +26,7 @@ import { Button } from '../../components/ui/Button';
 import { LogoUploadField } from '../../components/LogoUploadField';
 import { useConfigAccess } from '../../components/workbench-access';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
+import { errorText } from '../../lib/error-text';
 
 function buildHttpsUrl(domain: string): string {
   const trimmed = domain.trim();
@@ -182,14 +183,14 @@ export function ProfileAndBrandTab({
             if (!mountedRef.current) return;
             stopPolling();
             setProvisioning(false);
-            onNotify(err instanceof Error ? err.message : '轮询域名配置进度失败', 'error');
+            onNotify(errorText(err, '轮询域名配置进度失败'), 'error');
           }
         })();
       }, 800);
     } catch (err) {
       if (!mountedRef.current) return;
       setProvisioning(false);
-      onNotify(err instanceof Error ? err.message : '启动域名验证失败', 'error');
+      onNotify(errorText(err, '启动域名验证失败'), 'error');
     }
   };
 
@@ -211,7 +212,7 @@ export function ProfileAndBrandTab({
       await refreshProjectFromServer(null);
       onNotify('已解除评审站域名绑定', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '解除绑定失败', 'error');
+      onNotify(errorText(err, '解除绑定失败'), 'error');
     } finally {
       setUnbinding(false);
     }
@@ -237,7 +238,7 @@ export function ProfileAndBrandTab({
       onProjectUpdated(updated);
       onNotify('基础档案与品牌配置已保存', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '保存失败', 'error');
+      onNotify(errorText(err, '保存失败'), 'error');
     } finally {
       setSaving(false);
     }
@@ -256,7 +257,7 @@ export function ProfileAndBrandTab({
         'success'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '更新项目状态失败', 'error');
+      onNotify(errorText(err, '更新项目状态失败'), 'error');
     } finally {
       setArchiving(false);
     }
@@ -275,7 +276,7 @@ export function ProfileAndBrandTab({
       await api.deleteProject(project.id);
       onProjectDeleted?.(project.id);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '删除项目失败', 'error');
+      onNotify(errorText(err, '删除项目失败'), 'error');
     } finally {
       setDeleting(false);
     }
@@ -384,7 +385,7 @@ export function ProfileAndBrandTab({
                       onNotify(`已由内置 AI（${res.model}）汇总多端与需求生成项目简介，确认后请点击保存`, 'success');
                     } catch (err) {
                       if (session !== aiSessionRef.current) return;
-                      onNotify(err instanceof Error ? err.message : '内置 AI 生成项目简介失败', 'error');
+                      onNotify(errorText(err, '内置 AI 生成项目简介失败'), 'error');
                     } finally {
                       if (session === aiSessionRef.current) setAiPolishingSummary(false);
                     }

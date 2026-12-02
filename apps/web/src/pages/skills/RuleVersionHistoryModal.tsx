@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button';
 
 import { confirmMessage } from '../../components/ui/feedback';
 import { formatTimestamp } from '../../lib/format';
+import { errorText } from '../../lib/error-text';
 
 
 interface RuleVersionHistoryModalProps {
@@ -53,7 +54,7 @@ export function RuleVersionHistoryModal({
       })
       .catch((err) => {
         if (seq !== loadSeqRef.current || activeRuleIdRef.current !== targetRuleId) return;
-        onNotify?.(err instanceof Error ? err.message : '加载规则版本历史失败', 'error');
+        onNotify?.(errorText(err, '加载规则版本历史失败'), 'error');
       })
       .finally(() => {
         if (seq === loadSeqRef.current) setLoading(false);
@@ -81,7 +82,7 @@ export function RuleVersionHistoryModal({
       }
       onNotify?.(`已将 v${version} 保存为待审草稿`, 'success');
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : '回滚规则版本失败', 'error');
+      onNotify?.(errorText(err, '回滚规则版本失败'), 'error');
     } finally {
       setRollingBackVersion(null);
     }
