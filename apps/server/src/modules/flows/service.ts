@@ -865,7 +865,7 @@ export function updateFlowCanvas(
     .prepare('SELECT id, updated_at FROM requirement_flows WHERE id = ? AND project_id = ?')
     .get(flowId, projectId) as { id: string; updated_at: string } | undefined;
   if (!existing) {
-    throw Object.assign(new Error('Flow not found'), { statusCode: 404 });
+    throw Object.assign(new Error('流程不存在'), { statusCode: 404 });
   }
 
   if (

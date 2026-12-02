@@ -310,7 +310,7 @@ export async function registerAiGovernanceRoutes(
     const existing = app.db
       .prepare('SELECT * FROM custom_lint_guards WHERE id = ?')
       .get(request.params.id) as unknown as Parameters<typeof mapCustomLintGuardRow>[0] | undefined;
-    if (!existing) return reply.code(404).send({ error: 'Lint guard not found' });
+    if (!existing) return reply.code(404).send({ error: '检查规则不存在' });
 
     const body = request.body ?? {};
     if (typeof body.pattern === 'string') {
@@ -385,7 +385,7 @@ export async function registerAiGovernanceRoutes(
     '/api/ai-governance/lint-guards/:id/scan-baseline',
     async (request, reply) => {
       const res = scanAndLockGuardBaseline(app.db, request.params.id, request.body?.projectId);
-      if (!res) return reply.code(404).send({ error: 'Lint guard not found' });
+      if (!res) return reply.code(404).send({ error: '检查规则不存在' });
       return res;
     }
   );
@@ -396,7 +396,7 @@ export async function registerAiGovernanceRoutes(
       const existing = app.db
         .prepare('SELECT id, project_id, linked_rule_id FROM custom_lint_guards WHERE id = ?')
         .get(request.params.id) as { id: string; project_id: string | null; linked_rule_id: string | null } | undefined;
-      if (!existing) throw new CommandError('Lint guard not found', 404);
+      if (!existing) throw new CommandError('检查规则不存在', 404);
       if (existing.linked_rule_id) {
         const linked = app.db
           .prepare('SELECT enforced_by_guard_id FROM knowledge_rules WHERE id = ?')

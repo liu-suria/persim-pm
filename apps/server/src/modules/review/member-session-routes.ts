@@ -35,7 +35,7 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
     const username = String(body.username ?? '').trim();
     const password = String(body.password ?? '');
     if (!username || !password) {
-      return reply.code(400).send({ error: 'Username and password are required' });
+      return reply.code(400).send({ error: '请输入用户名和密码' });
     }
 
     if (!activeReviewProject(app.db, project.id)) return reply.code(404).send({ error: '项目已停用' });

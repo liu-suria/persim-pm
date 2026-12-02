@@ -157,20 +157,20 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
   // ── Delete impact (for the web confirmation dialog) ─────────────────────────
   app.get<{ Params: { id: string } }>('/api/requirements/:id/delete-impact', async (request, reply) => {
     const req = getReq(request.params.id);
-    if (!req || req.deleted_at) return reply.code(404).send({ error: 'Requirement not found' });
+    if (!req || req.deleted_at) return reply.code(404).send({ error: '需求不存在' });
     return { impact: requirementDeleteImpact(app.db, req.id) } satisfies TrashDeleteImpactResponse;
   });
 
   app.get<{ Params: { id: string } }>('/api/pages/:id/delete-impact', async (request, reply) => {
     const page = getPage(request.params.id);
-    if (!page || page.deleted_at) return reply.code(404).send({ error: 'Page not found' });
+    if (!page || page.deleted_at) return reply.code(404).send({ error: '页面不存在' });
     return { impact: pageDeleteImpact(app.db, page.id) } satisfies TrashDeleteImpactResponse;
   });
 
   // ── Soft delete ─────────────────────────────────────────────────────────────
   app.delete<{ Params: { id: string } }>('/api/requirements/:id', async (request, reply) => {
     const req = getReq(request.params.id);
-    if (!req || req.deleted_at) return reply.code(404).send({ error: 'Requirement not found' });
+    if (!req || req.deleted_at) return reply.code(404).send({ error: '需求不存在' });
     const ts = nowIso();
     const batch = randomUUID();
     const impact = requirementDeleteImpact(app.db, req.id);
@@ -194,7 +194,7 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
 
   app.delete<{ Params: { id: string } }>('/api/pages/:id', async (request, reply) => {
     const page = getPage(request.params.id);
-    if (!page || page.deleted_at) return reply.code(404).send({ error: 'Page not found' });
+    if (!page || page.deleted_at) return reply.code(404).send({ error: '页面不存在' });
     const ts = nowIso();
     const impact = pageDeleteImpact(app.db, page.id);
     return runTransaction(app.db, () => {
@@ -273,7 +273,7 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
   app.post<{ Params: { id: string } }>('/api/requirements/:id/restore', async (request, reply) => {
     return runTransaction(app.db, () => {
       const req = getReq(request.params.id);
-      if (!req) return reply.code(404).send({ error: 'Requirement not found' });
+      if (!req) return reply.code(404).send({ error: '需求不存在' });
       if (!req.deleted_at) return reply.code(409).send({ error: '该需求不在回收站中' });
       const ts = nowIso();
       const unavailable=app.db.prepare(`SELECT 1 FROM requirement_flows f JOIN requirement_flow_nodes n ON n.flow_id=f.id
@@ -302,7 +302,7 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
   app.post<{ Params: { id: string } }>('/api/pages/:id/restore', async (request, reply) => {
     return runTransaction(app.db, () => {
       const page = getPage(request.params.id);
-      if (!page) return reply.code(404).send({ error: 'Page not found' });
+      if (!page) return reply.code(404).send({ error: '页面不存在' });
       if (!page.deleted_at) return reply.code(409).send({ error: '该页面不在回收站中' });
       const parent = getReq(page.requirement_id);
       if (!parent || parent.deleted_at) {
@@ -328,7 +328,7 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
   // ── Permanent purge (only from the trash) ───────────────────────────────────
   app.delete<{ Params: { id: string } }>('/api/requirements/:id/purge', async (request, reply) => {
     const req = getReq(request.params.id);
-    if (!req) return reply.code(404).send({ error: 'Requirement not found' });
+    if (!req) return reply.code(404).send({ error: '需求不存在' });
     if (!req.deleted_at) return reply.code(409).send({ error: '请先将需求移入回收站' });
     const ts = nowIso();
     return runTransaction(app.db, () => {
@@ -351,7 +351,7 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
 
   app.delete<{ Params: { id: string } }>('/api/pages/:id/purge', async (request, reply) => {
     const page = getPage(request.params.id);
-    if (!page) return reply.code(404).send({ error: 'Page not found' });
+    if (!page) return reply.code(404).send({ error: '页面不存在' });
     if (!page.deleted_at) return reply.code(409).send({ error: '请先将页面移入回收站' });
     const ts = nowIso();
     return runTransaction(app.db, () => {

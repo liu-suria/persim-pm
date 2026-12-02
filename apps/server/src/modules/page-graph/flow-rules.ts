@@ -88,14 +88,14 @@ export class FlowError extends Error {
 export function projectPage(db: DatabaseSync, projectId: string, id: string) {
   const row = db.prepare('SELECT id, requirement_id, endpoint_id, code FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL')
     .get(id, projectId) as { id: string; requirement_id: string; endpoint_id: string | null; code: string } | undefined;
-  if (!row) throw new FlowError(404, 'Page not found in this project');
+  if (!row) throw new FlowError(404, '该项目中不存在此页面');
   return row;
 }
 
 export function checkRequirement(db: DatabaseSync, projectId: string, id: string | null, scope?: Set<string> | null) {
   if (!id) return;
   if (!db.prepare('SELECT 1 FROM requirements WHERE id=? AND project_id=? AND deleted_at IS NULL').get(id, projectId)) {
-    throw new FlowError(404, 'Requirement not found in this project');
+    throw new FlowError(404, '该项目中不存在此需求');
   }
   if (scope && !scope.has(id)) throw new FlowError(403, '当前账号无权操作该需求范围');
 }
@@ -108,7 +108,7 @@ export function checkRelatedPage(db: DatabaseSync, projectId: string, owner: Ret
 
 export function readFlowRule(db: DatabaseSync, projectId: string, id: string) {
   const row = db.prepare(`${SELECT_FLOW_RULES_SQL} WHERE r.project_id=? AND r.id=?`).get(projectId, id) as unknown as FlowRuleRow | undefined;
-  if (!row) throw new FlowError(404, 'Flow rule not found');
+  if (!row) throw new FlowError(404, '流程规则不存在');
   return mapFlowRuleRow(row);
 }
 
@@ -207,7 +207,7 @@ export function deleteFlowRules(
     SELECT id FROM page_flow_rules WHERE ${where}
     UNION SELECT r.id FROM page_flow_rules r JOIN descendants d ON r.parent_rule_id=d.id
   ) SELECT r.* FROM page_flow_rules r JOIN descendants d ON r.id=d.id`).all(...args) as unknown as FlowRuleRow[];
-  if (byId && !affected.length) throw new FlowError(404, 'Flow rule not found');
+  if (byId && !affected.length) throw new FlowError(404, '流程规则不存在');
   const pages = new Set<string>();
   for (const rule of affected) {
     if (rule.project_id !== projectId) throw new FlowError(409, '级联涉及其他项目的旧规则');

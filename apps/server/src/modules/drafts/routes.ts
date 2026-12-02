@@ -185,7 +185,7 @@ export async function registerDraftRoutes(
   }>('/api/drafts/:entityType/:entityId', async (request, reply) => {
     const { entityType, entityId } = request.params;
     if (!isDraftEntityType(entityType)) {
-      return reply.code(400).send({ error: `Invalid entityType: ${entityType}` });
+      return reply.code(400).send({ error: `entityType 无效：${entityType}` });
     }
     draftProjectId(entityType, entityId, undefined, request.workbenchProjectScope);
     return readEditableDraft(app.db, entityType, entityId, assetsRootDir) satisfies DraftResponse;
@@ -197,11 +197,11 @@ export async function registerDraftRoutes(
   }>('/api/drafts/:entityType/:entityId', async (request, reply) => {
     const { entityType, entityId } = request.params;
     if (!isDraftEntityType(entityType)) {
-      return reply.code(400).send({ error: `Invalid entityType: ${entityType}` });
+      return reply.code(400).send({ error: `entityType 无效：${entityType}` });
     }
     const body = request.body ?? {};
     if (typeof body.content !== 'string') {
-      return reply.code(400).send({ error: 'content must be a string' });
+      return reply.code(400).send({ error: 'content 必须是字符串' });
     }
 
     const projectId = draftProjectId(entityType, entityId, body.projectId, request.workbenchProjectScope);
@@ -258,7 +258,7 @@ export async function registerDraftRoutes(
   }>('/api/drafts/:entityType/:entityId/confirm', async (request, reply) => {
     const { entityType, entityId } = request.params;
     if (!isDraftEntityType(entityType)) {
-      return reply.code(400).send({ error: `Invalid entityType: ${entityType}` });
+      return reply.code(400).send({ error: `entityType 无效：${entityType}` });
     }
     return confirmDraft(request, reply, entityType, entityId, request.body ?? {});
   });
@@ -279,7 +279,7 @@ export async function registerDraftRoutes(
     }>(path, async (request, reply) => {
       const { entityType, entityId } = request.params;
       if (!isDraftEntityType(entityType)) {
-        return reply.code(400).send({ error: `Invalid entityType: ${entityType}` });
+        return reply.code(400).send({ error: `entityType 无效：${entityType}` });
       }
       const body = request.body ?? {};
       const projectId = draftProjectId(entityType, entityId, body.projectId, request.workbenchProjectScope);
@@ -316,7 +316,7 @@ export async function registerDraftRoutes(
     const entityType = String(body.entityType ?? '');
     const entityId = String(body.entityId ?? '');
     if (!isDraftEntityType(entityType) || !entityId) {
-      return reply.code(400).send({ error: 'Valid entityType and entityId are required' });
+      return reply.code(400).send({ error: '请提供有效的 entityType 和 entityId' });
     }
     return confirmDraft(request, reply, entityType, entityId, body);
   });

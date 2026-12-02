@@ -45,7 +45,7 @@ export function registerWorkOrderGovernanceStateRoutes(app: FastifyInstance): vo
             human_delivery_json?: string;
           }
         | undefined;
-      if (!wo) return reply.code(404).send({ error: 'Work order not found' });
+      if (!wo) return reply.code(404).send({ error: '工单不存在' });
 
       let reqRiskFlags: RiskFlagKey[] = [];
       let pageCount = wo.page_id ? 1 : 0;

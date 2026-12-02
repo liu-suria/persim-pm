@@ -35,7 +35,7 @@ export async function registerEndpointConsistencyRoutes(app: FastifyInstance): P
       const project = resolveProject(request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const summary = getEndpointConsistencySummary(app.db, project.id, request.params.epId);
-      if (!summary) return reply.code(404).send({ error: 'Endpoint not found' });
+      if (!summary) return reply.code(404).send({ error: '产品端不存在' });
       return summary;
     }
   );
@@ -49,7 +49,7 @@ export async function registerEndpointConsistencyRoutes(app: FastifyInstance): P
     const ep = app.db
       .prepare('SELECT id, name, kind FROM endpoints WHERE id = ? AND project_id = ?')
       .get(request.params.epId, project.id) as { id: string; name: string; kind: string } | undefined;
-    if (!ep) return reply.code(404).send({ error: 'Endpoint not found' });
+    if (!ep) return reply.code(404).send({ error: '产品端不存在' });
 
     const body = request.body ?? {};
     if (body.variant !== undefined && !VALID_VARIANTS.has(body.variant)) {
@@ -128,7 +128,7 @@ export async function registerEndpointConsistencyRoutes(app: FastifyInstance): P
       const ep = app.db
         .prepare('SELECT id FROM endpoints WHERE id = ? AND project_id = ?')
         .get(request.params.epId, project.id) as { id: string } | undefined;
-      if (!ep) return reply.code(404).send({ error: 'Endpoint not found' });
+      if (!ep) return reply.code(404).send({ error: '产品端不存在' });
 
       const pageId = String(request.body?.pageId ?? '').trim();
       if (!pageId) return reply.code(400).send({ error: '缺少 pageId' });
@@ -185,7 +185,7 @@ export async function registerEndpointConsistencyRoutes(app: FastifyInstance): P
       const ep = app.db
         .prepare('SELECT id FROM endpoints WHERE id = ? AND project_id = ?')
         .get(request.params.epId, project.id) as { id: string } | undefined;
-      if (!ep) return reply.code(404).send({ error: 'Endpoint not found' });
+      if (!ep) return reply.code(404).send({ error: '产品端不存在' });
       app.db
         .prepare('DELETE FROM endpoint_golden_pages WHERE project_id = ? AND endpoint_id = ? AND page_id = ?')
         .run(project.id, request.params.epId, request.params.pageId);
@@ -199,7 +199,7 @@ export async function registerEndpointConsistencyRoutes(app: FastifyInstance): P
       const project = resolveProject(request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const summary = getEndpointConsistencySummary(app.db, project.id, request.params.epId);
-      if (!summary) return reply.code(404).send({ error: 'Endpoint not found' });
+      if (!summary) return reply.code(404).send({ error: '产品端不存在' });
 
       const pages = app.db
         .prepare(

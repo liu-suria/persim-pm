@@ -78,7 +78,7 @@ export function confirmMilestoneInTx(
   const currentRow = readCurrentDraft(db,entityType,entityId,input.assetsRootDir);
   if(input.expectedRevision !== undefined && input.expectedRevision !== (currentRow?.revision ?? null))
     throw new DraftError(409,'草稿版本已变化，请核对最新稿后重试。');
-  if (!currentRow) throw new DraftError(400,'No current working draft exists to confirm as a milestone');
+  if (!currentRow) throw new DraftError(400,'当前没有可确认为里程碑的工作草稿');
   const {basis,latest,decision}=inspectMilestone(db,entityType,entityId,0,currentRow,input.assetsRootDir,options.sharedFiles);
   if (input.expectedFinalizationRevision !== undefined && input.expectedFinalizationRevision !== basis.revision) {
     throw new DraftError(409, '页面包已变化，请重新核对后定稿');

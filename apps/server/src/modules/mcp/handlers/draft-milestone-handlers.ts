@@ -24,11 +24,11 @@ export function handleGetWorkingDraft(
   const type = String(args.entityType ?? '');
   const id = String(args.entityId ?? '');
   if (!id || !isDraftEntityType(type)) {
-    return toolResult({ error: 'Invalid draft target' }, true);
+    return toolResult({ error: '草稿目标无效' }, true);
   }
   const projectId = resolveEntityProjectId(db, type, id);
   if (!projectId || (auth.tokenProjectId && projectId !== auth.tokenProjectId)) {
-    return toolResult({ error: 'Draft not found in this project' }, true);
+    return toolResult({ error: '该项目中不存在此草稿' }, true);
   }
   const allowed = auth.allowedRequirementIds;
   if (type === 'requirement_prd' ? (auth.canViewPrd === false || (allowed && !allowed.has(id))) : !pageInScope(db, auth, id)) {
@@ -64,7 +64,7 @@ export function handleCreateOrUpdateRequirement(
         .prepare('SELECT * FROM work_orders WHERE id = ?')
         .get(workOrderId) as unknown as WorkOrderRow | undefined;
       if (!wo) {
-        return toolResult({ error: `Work order not found: ${workOrderId}` }, true);
+        return toolResult({ error: `工单不存在：${workOrderId}` }, true);
       }
       if (!projectId) projectId = wo.project_id;
       if (requirementId && wo.requirement_id && requirementId !== wo.requirement_id) {
@@ -95,7 +95,7 @@ export function handleCreateOrUpdateRequirement(
         .prepare('SELECT * FROM requirements WHERE id = ? AND deleted_at IS NULL')
         .get(requirementId) as unknown as RequirementPatchTarget | undefined;
       if (!existingReq) {
-        return toolResult({ error: `Requirement not found: ${requirementId}` }, true);
+        return toolResult({ error: `需求不存在：${requirementId}` }, true);
       }
       updateRequirement(db, existingReq, args, options);
     } else {
@@ -129,7 +129,7 @@ export function handleCreateOrUpdatePage(
         .prepare('SELECT * FROM work_orders WHERE id = ?')
         .get(workOrderId) as unknown as WorkOrderRow | undefined;
       if (!wo) {
-        return toolResult({ error: `Work order not found: ${workOrderId}` }, true);
+        return toolResult({ error: `工单不存在：${workOrderId}` }, true);
       }
       if (requirementId && wo.requirement_id && requirementId !== wo.requirement_id) {
         return toolResult({ error: '工单与目标需求不一致' }, true);
@@ -161,7 +161,7 @@ export function handleCreateOrUpdatePage(
         .prepare('SELECT * FROM pages WHERE id = ? AND deleted_at IS NULL')
         .get(pageId) as unknown as PagePatchTarget | undefined;
       if (!existingPage) {
-        return toolResult({ error: `Page not found: ${pageId}` }, true);
+        return toolResult({ error: `页面不存在：${pageId}` }, true);
       }
       if (requirementId && requirementId !== existingPage.requirement_id) {
         return toolResult({ error: '页面属于其他需求，请在目标需求下新建独立页面' }, true);
@@ -184,7 +184,7 @@ export function handleCreateOrUpdatePage(
         | { id: string; project_id: string; endpoint_id: string | null }
         | undefined;
       if (!reqRow) {
-        return toolResult({ error: `Requirement not found: ${requirementId}` }, true);
+        return toolResult({ error: `需求不存在：${requirementId}` }, true);
       }
       pageId = createPage(db, reqRow, args, options);
       createdNew = true;
@@ -245,7 +245,7 @@ export function handleSavePrdDraft(
   }
   const projectId = resolveEntityProjectId(db, 'requirement_prd', requirementId);
   if (!projectId) {
-    return toolResult({ error: `Requirement not found: ${requirementId}` }, true);
+    return toolResult({ error: `需求不存在：${requirementId}` }, true);
   }
 
   const editError = workOrderEditError(db, workOrderId, { projectId, requirementId });
@@ -321,7 +321,7 @@ export function handleSavePageDraft(
   }
   const projectId = resolveEntityProjectId(db, 'page_html', pageId);
   if (!projectId) {
-    return toolResult({ error: `Page not found: ${pageId}` }, true);
+    return toolResult({ error: `页面不存在：${pageId}` }, true);
   }
 
   const editError = workOrderEditError(db, workOrderId);

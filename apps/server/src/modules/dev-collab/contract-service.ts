@@ -85,15 +85,15 @@ export function parseOpenApiSpec(
     } catch (err) {
       return {
         ok: false,
-        error: `Invalid JSON OpenAPI spec: ${errorText(err, 'parse error')}`
+        error: `JSON 格式的 OpenAPI 文档无效：${errorText(err, '解析失败')}`
       };
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ok: false, error: 'OpenAPI JSON must be an object' };
+      return { ok: false, error: 'OpenAPI JSON 必须是对象' };
     }
     const obj = parsed as Record<string, unknown>;
     if (!obj.openapi && !obj.swagger && !obj.paths) {
-      return { ok: false, error: 'OpenAPI JSON must contain "openapi", "swagger", or "paths"' };
+      return { ok: false, error: 'OpenAPI JSON 必须包含 "openapi"、"swagger" 或 "paths"' };
     }
 
     const pathsSummary: PathSummaryItem[] = [];
@@ -122,7 +122,7 @@ export function parseOpenApiSpec(
   // Lightweight YAML OpenAPI validation & extraction
   const hasHeader = /^\s*(openapi|swagger|paths)\s*:/m.test(trimmed);
   if (!hasHeader) {
-    return { ok: false, error: 'Invalid YAML OpenAPI spec: missing openapi, swagger, or paths key' };
+    return { ok: false, error: 'YAML 格式的 OpenAPI 文档无效：缺少 openapi、swagger 或 paths 字段' };
   }
 
   const lines = trimmed.split(/\r?\n/);
@@ -429,14 +429,14 @@ export function savePublishedContractAck(
   }
   if (typeof specHash !== 'string' || !specHash) return { ok: false as const, statusCode: 400, error: 'specHash is required' };
   if (existing.status !== 'published' || existing.version !== expectedVersion || sha256(existing.spec_text) !== specHash) {
-    return { ok: false as const, statusCode: 409, error: 'Contract changed or is not published. Refresh before acknowledging.' };
+    return { ok: false as const, statusCode: 409, error: '接口契约已变更或尚未发布，请刷新后再确认' };
   }
   const row = db.prepare(`UPDATE api_contracts SET paths_summary_json=?, updated_at=?
     WHERE id=? AND project_id=? AND requirement_id IS ? AND status='published' AND version=?
       AND spec_text=? AND paths_summary_json=? RETURNING *`)
     .get(summary, ts, existing.id, existing.project_id, existing.requirement_id, expectedVersion,
       existing.spec_text, existing.paths_summary_json) as unknown as ContractRow | undefined;
-  if (!row) return { ok: false as const, statusCode: 409, error: 'Contract changed or is not published. Refresh before acknowledging.' };
+  if (!row) return { ok: false as const, statusCode: 409, error: '接口契约已变更或尚未发布，请刷新后再确认' };
   return { ok: true as const, contract: mapContractRow(row) };
 }
 

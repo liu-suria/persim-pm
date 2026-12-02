@@ -44,7 +44,7 @@ export function registerSpecPolishRoutes(app: FastifyInstance, options: { assets
           spec_md: string;
         }
       | undefined;
-    if (!page) return reply.code(404).send({ error: 'Page not found' });
+    if (!page) return reply.code(404).send({ error: '页面不存在' });
 
     const llm = loadActiveLlmConfig(app, project.id);
     if (!llm) return reply.code(400).send(MISSING_LLM_ERROR);

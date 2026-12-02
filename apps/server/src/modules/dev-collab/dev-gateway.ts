@@ -258,7 +258,7 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
               const filtered = handoff;
               if (filtered.confirmedRequirements.length === 0) {
                 result = mcpToolResult(
-                  { error: `Confirmed requirement not found: ${reqFilter}` },
+                  { error: `未找到已确认的需求：${reqFilter}` },
                   true
                 );
               } else {

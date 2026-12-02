@@ -13,14 +13,14 @@ export function handleExtractPageCopyBundle(
     .prepare('SELECT project_id FROM pages WHERE id = ? AND deleted_at IS NULL')
     .get(pageId) as { project_id: string } | undefined;
   if (!pageProj) {
-    return toolResult({ error: `Page not found: ${pageId}` }, true);
+    return toolResult({ error: `页面不存在：${pageId}` }, true);
   }
   if (ctx.auth.tokenProjectId && pageProj.project_id !== ctx.auth.tokenProjectId) {
     return toolResult({ error: '目标项目超出当前产品令牌的授权范围' }, true);
   }
   const bundle = extractPageCopyBundle(ctx.db, pageId, ctx.assetsRootDir);
   if (!bundle) {
-    return toolResult({ error: `Page not found: ${pageId}` }, true);
+    return toolResult({ error: `页面不存在：${pageId}` }, true);
   }
   return toolResult(bundle);
 }

@@ -63,7 +63,7 @@ export async function registerAccountRoutes(
   }>('/api/auth/setup', async (request, reply) => {
     const countRow = app.db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number };
     if (Number(countRow.c) > 0) {
-      return reply.code(409).send({ error: 'Initial admin user already exists' });
+      return reply.code(409).send({ error: '初始管理员已存在' });
     }
 
     let setupDigest: string | undefined;
@@ -85,7 +85,7 @@ export async function registerAccountRoutes(
     const displayName = String(body.displayName ?? username).trim() || username;
 
     if (username.length < 2) {
-      return reply.code(400).send({ error: 'Username must be at least 2 characters' });
+      return reply.code(400).send({ error: '用户名至少 2 个字符' });
     }
     const policyError = validateWorkbenchPassword(password, username);
     if (policyError) {
@@ -96,7 +96,7 @@ export async function registerAccountRoutes(
     const ts = nowIso();
     const passwordHash = await hashPasswordAsync(password);
     if (app.db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
-      return reply.code(409).send({ error: 'Initial admin user already exists' });
+      return reply.code(409).send({ error: '初始管理员已存在' });
     }
 
     const cookieVal = runTransaction(app.db, () => {
@@ -136,7 +136,7 @@ export async function registerAccountRoutes(
     const password = String(body.password ?? '');
 
     if (!username || !password) {
-      return reply.code(400).send({ error: 'Username and password are required' });
+      return reply.code(400).send({ error: '请输入用户名和密码' });
     }
 
     const attempt = loginThrottle(request, username);
@@ -222,7 +222,7 @@ export async function registerAccountRoutes(
 
     if (options.requireAuth) {
       if (!resolved) {
-        return reply.code(401).send({ error: 'Authentication required' });
+        return reply.code(401).send({ error: '请先登录' });
       }
       targetUser = app.db
         .prepare('SELECT * FROM users WHERE id = ?')
@@ -238,7 +238,7 @@ export async function registerAccountRoutes(
     }
 
     if (!targetUser) {
-      return reply.code(404).send({ error: 'Admin user not found' });
+      return reply.code(404).send({ error: '管理员账号不存在' });
     }
 
     const body = request.body ?? {};
@@ -246,7 +246,7 @@ export async function registerAccountRoutes(
     const newPassword = String(body.newPassword ?? '');
 
     if (!currentPassword) {
-      return reply.code(400).send({ error: 'Current password is required' });
+      return reply.code(400).send({ error: '请输入当前密码' });
     }
     const newPolicyError = validateWorkbenchPassword(newPassword, targetUser.username);
     if (newPolicyError) {
@@ -256,7 +256,7 @@ export async function registerAccountRoutes(
     if (attempt.limited) return reply.code(429).send({ error: '请稍后重试' });
     if (!await attempt.verify(currentPassword, targetUser.password_hash)) {
       attempt.failed();
-      return reply.code(401).send({ error: 'Current password is incorrect' });
+      return reply.code(401).send({ error: '当前密码不正确' });
     }
 
     const nextHash = await hashPasswordAsync(newPassword);
@@ -292,7 +292,7 @@ export async function registerAccountRoutes(
 
   app.get('/api/auth/2fa', async (request, reply) => {
     const me = requireSelf(request);
-    if (!me) return reply.code(401).send({ error: 'Authentication required' });
+    if (!me) return reply.code(401).send({ error: '请先登录' });
     const row = app.db.prepare('SELECT totp_enabled_at FROM users WHERE id = ?').get(me.user.id) as
       | { totp_enabled_at: string | null }
       | undefined;
@@ -301,7 +301,7 @@ export async function registerAccountRoutes(
 
   app.post('/api/auth/2fa/setup', async (request, reply) => {
     const me = requireSelf(request);
-    if (!me) return reply.code(401).send({ error: 'Authentication required' });
+    if (!me) return reply.code(401).send({ error: '请先登录' });
     const row = app.db.prepare('SELECT totp_enabled_at FROM users WHERE id = ?').get(me.user.id) as
       | { totp_enabled_at: string | null }
       | undefined;
@@ -313,7 +313,7 @@ export async function registerAccountRoutes(
 
   app.post<{ Body: { code?: string } }>('/api/auth/2fa/enable', async (request, reply) => {
     const me = requireSelf(request);
-    if (!me) return reply.code(401).send({ error: 'Authentication required' });
+    if (!me) return reply.code(401).send({ error: '请先登录' });
     const row = app.db.prepare('SELECT totp_secret FROM users WHERE id = ?').get(me.user.id) as
       | { totp_secret: string | null }
       | undefined;
@@ -329,7 +329,7 @@ export async function registerAccountRoutes(
 
   app.post<{ Body: { code?: string; password?: string } }>('/api/auth/2fa/disable', async (request, reply) => {
     const me = requireSelf(request);
-    if (!me) return reply.code(401).send({ error: 'Authentication required' });
+    if (!me) return reply.code(401).send({ error: '请先登录' });
     const row = app.db.prepare('SELECT password_hash, totp_secret FROM users WHERE id = ?').get(me.user.id) as
       | { password_hash: string; totp_secret: string | null }
       | undefined;

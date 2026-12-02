@@ -117,7 +117,7 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
     const body = request.body ?? {};
     const label = String(body.label ?? '').trim();
     if (!label) {
-      return reply.code(400).send({ error: 'Token label is required' });
+      return reply.code(400).send({ error: '请填写令牌名称' });
     }
 
     if (body.track !== undefined && !VALID_TOKEN_TRACKS.includes(body.track)) {
@@ -174,7 +174,7 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
         .prepare('SELECT * FROM dev_tokens WHERE id = ? AND project_id = ?')
         .get(request.params.tokenId, project.id) as unknown as DevTokenRow | undefined;
       if (!existing) {
-        return reply.code(404).send({ error: 'Dev token not found' });
+        return reply.code(404).send({ error: '开发令牌不存在' });
       }
 
       const revokedAt = existing.revoked_at ?? nowIso();

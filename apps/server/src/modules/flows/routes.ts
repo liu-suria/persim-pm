@@ -144,7 +144,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
       .get(request.params.pfId, project.id) as
       | { id: string; code: string; title: string; description: string; endpoint_id: string | null; sort_order: number; updated_at: string }
       | undefined;
-    if (!existing) return reply.code(404).send({ error: 'Project flow not found' });
+    if (!existing) return reply.code(404).send({ error: '主流程不存在' });
 
     const body = request.body ?? {};
     const title = body.title !== undefined ? String(body.title).trim() : existing.title;
@@ -203,7 +203,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     const existing = app.db
       .prepare('SELECT id, code, title, updated_at FROM project_flows WHERE id = ? AND project_id = ?')
       .get(request.params.pfId, project.id) as { id: string; code: string; title: string; updated_at: string } | undefined;
-    if (!existing) return reply.code(404).send({ error: 'Project flow not found' });
+    if (!existing) return reply.code(404).send({ error: '主流程不存在' });
 
     runTransaction(app.db, () => {
       nextBoardRevision(existing.updated_at, request.body?.expectedUpdatedAt ?? request.query.expectedUpdatedAt, true);
@@ -233,7 +233,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const req = resolveRequirement(app.db, project.id, request.params.reqId);
-    if (!req) return reply.code(404).send({ error: 'Requirement not found' });
+    if (!req) return reply.code(404).send({ error: '需求不存在' });
 
     const pfId = String(request.body?.projectFlowId ?? '').trim();
     if (!pfId) return reply.code(400).send({ error: '请选择要绑定的项目主流程' });
@@ -350,7 +350,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const req = resolveRequirement(app.db, project.id, request.params.reqId);
-    if (!req) return reply.code(404).send({ error: 'Requirement not found' });
+    if (!req) return reply.code(404).send({ error: '需求不存在' });
     const flows = listProjectFlows(app.db, project.id, {
       requirementId: req.id,
       endpointId: request.query.endpointId
@@ -373,7 +373,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const req = resolveRequirement(app.db, project.id, request.params.reqId);
-    if (!req) return reply.code(404).send({ error: 'Requirement not found' });
+    if (!req) return reply.code(404).send({ error: '需求不存在' });
 
     const body = request.body ?? {};
     if (body.nodes !== undefined && !Array.isArray(body.nodes)) return reply.code(400).send({error:'nodes 必须是数组'});
@@ -446,13 +446,13 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
   }>('/api/projects/:id/requirements/:reqId/flows/:flowId', boardWriteOptions, async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
-    if (!resolveRequirement(app.db, project.id, request.params.reqId)) return reply.code(404).send({ error: 'Requirement not found' });
+    if (!resolveRequirement(app.db, project.id, request.params.reqId)) return reply.code(404).send({ error: '需求不存在' });
     const existing = app.db
       .prepare('SELECT id, title, description, endpoint_id, sort_order, updated_at FROM requirement_flows WHERE id = ? AND project_id = ? AND requirement_id = ?')
       .get(request.params.flowId, project.id, request.params.reqId) as
       | { id: string; title: string; description: string; endpoint_id: string | null; sort_order: number; updated_at: string }
       | undefined;
-    if (!existing) return reply.code(404).send({ error: 'Flow not found' });
+    if (!existing) return reply.code(404).send({ error: '流程不存在' });
 
     const body = request.body ?? {};
     if (body.nodes !== undefined && !Array.isArray(body.nodes)) return reply.code(400).send({error:'nodes 必须是数组'});
@@ -507,11 +507,11 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
   }>('/api/projects/:id/requirements/:reqId/flows/:flowId', boardWriteOptions, async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
-    if (!resolveRequirement(app.db, project.id, request.params.reqId)) return reply.code(404).send({error:'Requirement not found'});
+    if (!resolveRequirement(app.db, project.id, request.params.reqId)) return reply.code(404).send({error:'需求不存在'});
     const existing = app.db
       .prepare('SELECT id, title, updated_at FROM requirement_flows WHERE id = ? AND project_id = ? AND requirement_id = ?')
       .get(request.params.flowId, project.id, request.params.reqId) as { id: string; title: string; updated_at: string } | undefined;
-    if (!existing) return reply.code(404).send({ error: 'Flow not found' });
+    if (!existing) return reply.code(404).send({ error: '流程不存在' });
 
     runTransaction(app.db, () => {
       nextBoardRevision(existing.updated_at, request.body?.expectedUpdatedAt ?? request.query.expectedUpdatedAt, true);
@@ -537,7 +537,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const req = resolveRequirement(app.db, project.id, request.params.reqId);
-    if (!req) return reply.code(404).send({ error: 'Requirement not found' });
+    if (!req) return reply.code(404).send({ error: '需求不存在' });
 
     const sourceFlowId = String(request.body?.sourceFlowId ?? '').trim();
     if (!sourceFlowId) return reply.code(400).send({ error: '请指定要继承的源流程 sourceFlowId' });
@@ -610,7 +610,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({error:PROJECT_NOT_FOUND});
     const req = resolveRequirement(app.db,project.id,request.params.reqId);
-    if (!req) return reply.code(404).send({error:'Requirement not found'});
+    if (!req) return reply.code(404).send({error:'需求不存在'});
     const {allowedRequirementIds} = resolveReviewActor(app.db,request,project.id);
     const {created,...result}=upgradeFlowNode(app.db,resolveAssetsRootDir(app.db.location()),project,req,
       request.params.flowId,request.params.nodeId,request.body ?? {},workbenchActor(request),allowedRequirementIds);
@@ -643,7 +643,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
       });
     });
     const updated = listProjectFlows(app.db, project.id).find(f => f.id === request.params.flowId);
-    if (!updated) return reply.code(404).send({ error: 'Flow not found' });
+    if (!updated) return reply.code(404).send({ error: '流程不存在' });
     return { flow: updated };
   });
 

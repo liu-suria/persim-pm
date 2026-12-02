@@ -197,15 +197,15 @@ export async function registerReviewRoutes(
     const syncMatchingPages = body.syncMatchingPages === true;
 
     if (kind !== 'requirement' && kind !== 'page' && kind !== 'version' && kind !== 'flow') {
-      return reply.code(400).send({ error: 'Invalid kind: must be "version", "requirement", "page" or "flow"' });
+      return reply.code(400).send({ error: 'kind 无效：只能是 "version"、"requirement"、"page" 或 "flow"' });
     }
     if (!targetId) {
-      return reply.code(400).send({ error: 'Target id is required' });
+      return reply.code(400).send({ error: '请提供目标 ID' });
     }
 
     if (kind === 'flow') {
       if (!status || !isValidProjectStatus(app.db, projectId, 'page', status)) {
-        return reply.code(400).send({ error: `Invalid flow review status: ${String(status ?? '')}` });
+        return reply.code(400).send({ error: `流程评审状态无效：${String(status ?? '')}` });
       }
       const denial = memberStatusDenial(
         app.db,
@@ -228,7 +228,7 @@ export async function registerReviewRoutes(
         | { id: string; requirement_id: string; title: string; code: string; review_status: string }
         | undefined;
       if (!existingFlow) {
-        return reply.code(404).send({ error: 'Flow not found' });
+        return reply.code(404).send({ error: '流程不存在' });
       }
       if (
         actorInfo.allowedRequirementIds &&
@@ -266,7 +266,7 @@ export async function registerReviewRoutes(
 
     if (kind === 'version') {
       if (!status || !isValidProjectStatus(app.db, projectId, 'version', status)) {
-        return reply.code(400).send({ error: `Invalid version status: ${String(status ?? '')}` });
+        return reply.code(400).send({ error: `版本状态无效：${String(status ?? '')}` });
       }
       if (
         !actorInfo.workbenchSession &&
@@ -289,7 +289,7 @@ export async function registerReviewRoutes(
         return reply.code(403).send({ error: '当前账号无权修改该版本' });
       }
       if (!existingVer) {
-        return reply.code(404).send({ error: 'Version not found' });
+        return reply.code(404).send({ error: '版本不存在' });
       }
       const ts = nowIso();
       if ((existingVer.status || '').trim().toLowerCase() !== status.trim().toLowerCase()) {
@@ -338,7 +338,7 @@ export async function registerReviewRoutes(
     }
 
     if (!status || !isValidProjectStatus(app.db, projectId, kind, status)) {
-      return reply.code(400).send({ error: `Invalid review status: ${String(status ?? '')}` });
+      return reply.code(400).send({ error: `评审状态无效：${String(status ?? '')}` });
     }
     const denial = memberStatusDenial(app.db, projectId, kind, status,
       actorInfo.workbenchSession ? undefined : actorInfo.rolePermissions);
@@ -356,7 +356,7 @@ export async function registerReviewRoutes(
     if (!existing) {
       return reply
         .code(404)
-        .send({ error: kind === 'requirement' ? 'Requirement not found' : 'Page not found' });
+        .send({ error: kind === 'requirement' ? '需求不存在' : '页面不存在' });
     }
     const entityReqId = kind === 'requirement' ? existing.id : existing.requirement_id;
     if (actorInfo.allowedRequirementIds && entityReqId && !actorInfo.allowedRequirementIds.has(entityReqId)) {

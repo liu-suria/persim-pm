@@ -190,10 +190,10 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const content = String(body.content ?? '').trim();
     const title = String(body.title ?? '').trim() || Array.from(content.split('\n')[0] ?? '').slice(0, 48).join('');
     if (!title) {
-      return reply.code(400).send({ error: 'Rule title is required' });
+      return reply.code(400).send({ error: '请填写规则标题' });
     }
     if (!content) {
-      return reply.code(400).send({ error: 'Rule content is required' });
+      return reply.code(400).send({ error: '请填写规则内容' });
     }
 
     const category: KnowledgeCategory =
@@ -319,7 +319,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       .prepare('SELECT * FROM knowledge_rules WHERE id = ?')
       .get(request.params.id) as unknown as KnowledgeRuleRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Knowledge rule not found' });
+      return reply.code(404).send({ error: '知识规则不存在' });
     }
 
     const body = request.body ?? {};
@@ -469,7 +469,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       .get(request.params.id) as { id: string; category: string; project_id: string | null; first_public_version: number | null } | undefined;
     const publishedOnly = existing?.category === 'rule' && !isBuiltinKnowledgeRule(existing.id) && !canReadRuleDraft(request, existing.project_id);
     if (!existing || (publishedOnly && existing.first_public_version === null)) {
-      return reply.code(404).send({ error: 'Knowledge rule not found' });
+      return reply.code(404).send({ error: '知识规则不存在' });
     }
 
     const rows = app.db
@@ -498,13 +498,13 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       .prepare('SELECT * FROM knowledge_rules WHERE id = ?')
       .get(request.params.id) as unknown as KnowledgeRuleRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Knowledge rule not found' });
+      return reply.code(404).send({ error: '知识规则不存在' });
     }
 
     const body = request.body ?? {};
     const targetVersion = Number(body.version);
     if (!Number.isInteger(targetVersion) || targetVersion < 1) {
-      return reply.code(400).send({ error: 'Valid target version is required' });
+      return reply.code(400).send({ error: '请提供有效的目标版本' });
     }
 
     const target = app.db
@@ -515,7 +515,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       )
       .get(existing.id, targetVersion) as unknown as RuleVersionRow | undefined;
     if (!target) {
-      return reply.code(404).send({ error: 'Rule version not found' });
+      return reply.code(404).send({ error: '规则版本不存在' });
     }
 
     const reason =
@@ -613,7 +613,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
   ) => {
     const builtin = BUILTIN_KNOWLEDGE_RULES.find(r => r.id === request.params.id);
     if (!builtin) {
-      return reply.code(404).send({ error: 'Built-in knowledge rule not found' });
+      return reply.code(404).send({ error: '内置知识规则不存在' });
     }
     const changedBy = workbenchActor(request, request.body?.changedBy);
     const ts = nowIso();
@@ -699,7 +699,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       .prepare('SELECT id, project_id, title FROM knowledge_rules WHERE id = ?')
       .get(request.params.id) as { id: string; project_id: string | null; title: string } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Knowledge rule not found' });
+      return reply.code(404).send({ error: '知识规则不存在' });
     }
 
     if (isBuiltinKnowledgeRule(existing.id)) {

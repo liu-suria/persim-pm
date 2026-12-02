@@ -20,7 +20,7 @@ export function registerPageCopyRoutes(app: FastifyInstance, options: { assetsRo
     '/api/ai-governance/pages/:pageId/copy-bundle',
     async (request, reply) => {
       const bundle = extractPageCopyBundle(app.db, request.params.pageId, assetsRootDir);
-      if (!bundle) return reply.code(404).send({ error: 'Page not found' });
+      if (!bundle) return reply.code(404).send({ error: '页面不存在' });
       return bundle satisfies PageCopyBundleResponse;
     }
   );
@@ -37,7 +37,7 @@ export function registerPageCopyRoutes(app: FastifyInstance, options: { assetsRo
     const page = app.db
       .prepare('SELECT p.id, p.project_id, p.spec_md, e.kind FROM pages p LEFT JOIN endpoints e ON e.id=p.endpoint_id WHERE p.id = ? AND p.deleted_at IS NULL')
       .get(request.params.pageId) as { id: string; project_id: string; spec_md: string; kind: string } | undefined;
-    if (!page) return reply.code(404).send({ error: 'Page not found' });
+    if (!page) return reply.code(404).send({ error: '页面不存在' });
 
     const body = request.body ?? {};
     const html = readPageCopyHtml(app.db, page.id, assetsRootDir);
@@ -76,12 +76,12 @@ export function registerPageCopyRoutes(app: FastifyInstance, options: { assetsRo
     };
   }>('/api/ai-governance/pages/:pageId/humanize-copy', async (request, reply) => {
     const bundle = extractPageCopyBundle(app.db, request.params.pageId, assetsRootDir);
-    if (!bundle) return reply.code(404).send({ error: 'Page not found' });
+    if (!bundle) return reply.code(404).send({ error: '页面不存在' });
 
     const pageRow = app.db
       .prepare('SELECT project_id FROM pages WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.pageId) as { project_id: string } | undefined;
-    if (!pageRow) return reply.code(404).send({ error: 'Page not found' });
+    if (!pageRow) return reply.code(404).send({ error: '页面不存在' });
 
     const llm = loadActiveLlmConfig(app, pageRow.project_id);
     if (!llm) return reply.code(400).send(MISSING_LLM_ERROR);

@@ -86,7 +86,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
       | { id: string; code: string; title: string; endpoint_id: string | null; requirement_id?: string | null }
       | undefined;
     if (!sourcePage) {
-      return reply.code(404).send({ error: 'Source page not found in this project' });
+      return reply.code(404).send({ error: '该项目中不存在源页面' });
     }
 
     let targetPage:
@@ -100,7 +100,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
         )
         .get(String(body.targetPageId).trim(), project.id) as typeof targetPage;
       if (!targetPage) {
-        return reply.code(404).send({ error: 'Target page not found in this project' });
+        return reply.code(404).send({ error: '该项目中不存在目标页面' });
       }
     } else if (body.targetCode && String(body.targetCode).trim()) {
       const codeNeedle = String(body.targetCode).trim();
@@ -209,7 +209,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
         .prepare('SELECT id, project_id, rule_id FROM page_links WHERE id = ?')
         .get(request.params.linkId) as { id: string; project_id: string; rule_id: string | null } | undefined;
       if (!existing) {
-        return reply.code(404).send({ error: 'Page link not found' });
+        return reply.code(404).send({ error: '页面链接不存在' });
       }
 
       if (existing.rule_id) {
@@ -234,7 +234,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
     const pageId = request.params.id;
     const projectId = request.reviewSiteProjectId ??
       app.db.prepare('SELECT project_id FROM pages WHERE id=?').get(pageId)?.project_id;
-    if (typeof projectId !== 'string') return reply.code(404).send({ error: 'Page not found' });
+    if (typeof projectId !== 'string') return reply.code(404).send({ error: '页面不存在' });
     const { actorInfo, snapshot, guestSession } = reviewReadContext(app.db, request, projectId, requireAuth, true);
     const project = app.db.prepare('SELECT id, slug FROM projects WHERE id = ?').get(projectId) as { id: string; slug: string } | undefined;
     const readSources = project
@@ -244,7 +244,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
       : undefined;
     const lineage = getPageLineageAndImpact(app.db, projectId, pageId, actorInfo.allowedRequirementIds, snapshot, readSources);
     if (!lineage) {
-      return reply.code(404).send({ error: 'Page not found' });
+      return reply.code(404).send({ error: '页面不存在' });
     }
     return lineage;
   });

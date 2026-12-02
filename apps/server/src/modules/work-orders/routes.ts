@@ -203,7 +203,7 @@ export async function registerWorkOrderRoutes(
     const rawTitle = String(body.title ?? '').trim();
     const title = rawTitle || (goal ? goal.split(/[。；;！!？?\n]/)[0].slice(0, 60) : '');
     if (!title) {
-      return reply.code(400).send({ error: 'Work order title is required' });
+      return reply.code(400).send({ error: '请填写工单标题' });
     }
 
     const id = createId('wo');
@@ -476,7 +476,7 @@ export async function registerWorkOrderRoutes(
       .prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`)
       .get(request.params.id) as unknown as WorkOrderRow | undefined;
     if (!row) {
-      return reply.code(404).send({ error: 'Work order not found' });
+      return reply.code(404).send({ error: '工单不存在' });
     }
 
     const access = orderAccess(app.db, request, row.project_id);
@@ -591,7 +591,7 @@ export async function registerWorkOrderRoutes(
     let nextStatus = existing.status;
     if (!command && body.status !== undefined && body.status !== existing.status) {
       if (!VALID_WORK_ORDER_STATUSES.includes(body.status)) {
-        return reply.code(400).send({ error: `Invalid work order status: ${body.status}` });
+        return reply.code(400).send({ error: `工单状态无效：${body.status}` });
       }
 
       if (!event) {
@@ -766,7 +766,7 @@ export async function registerWorkOrderRoutes(
       .prepare('SELECT id, project_id, title FROM work_orders WHERE id = ?')
       .get(request.params.id) as { id: string; project_id: string; title: string } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Work order not found' });
+      return reply.code(404).send({ error: '工单不存在' });
     }
 
     runTransaction(app.db, () => {
@@ -785,7 +785,7 @@ export async function registerWorkOrderRoutes(
       .prepare('SELECT id FROM work_orders WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Work order not found' });
+      return reply.code(404).send({ error: '工单不存在' });
     }
 
     const rows = app.db
@@ -824,13 +824,13 @@ export async function registerWorkOrderRoutes(
       .prepare('SELECT id FROM work_orders WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Work order not found' });
+      return reply.code(404).send({ error: '工单不存在' });
     }
 
     const body = request.body ?? {};
     const content = String(body.content ?? '').trim();
     if (!content) {
-      return reply.code(400).send({ error: 'Comment content is required' });
+      return reply.code(400).send({ error: '请填写评论内容' });
     }
 
     const id = createId('woc');

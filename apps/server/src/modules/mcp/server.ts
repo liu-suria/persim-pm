@@ -309,7 +309,7 @@ export async function registerProductMcpServer(
     }
     const auth = authenticateProductMcp(app.db, request);
     if (!auth) {
-      return reply.code(401).send({ error: 'Unauthorized: valid Bearer product token or session required' });
+      return reply.code(401).send({ error: '未授权：需要有效的 Bearer 产品令牌或登录会话' });
     }
     return reply.code(405).header('Allow', 'POST').send({ error: 'Use POST for JSON-RPC Streamable HTTP requests' });
   });
@@ -325,7 +325,7 @@ export async function registerProductMcpServer(
         return reply.code(401).send({
           jsonrpc: '2.0',
           id: null,
-          error: { code: -32001, message: 'Unauthorized: valid Bearer product token or session cookie required' }
+          error: { code: -32001, message: '未授权：需要有效的 Bearer 产品令牌或登录会话' }
         });
       }
     }
@@ -344,7 +344,7 @@ export async function registerProductMcpServer(
         id,
         error: {
           code: -32001,
-          message: 'Unauthorized: valid Bearer product token or session cookie required'
+          message: '未授权：需要有效的 Bearer 产品令牌或登录会话'
         }
       });
     }

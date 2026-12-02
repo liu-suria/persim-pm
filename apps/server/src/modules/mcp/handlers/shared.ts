@@ -36,7 +36,7 @@ export function executionViewer(auth: ProductMcpActor, selected?: unknown) {
 export function workOrderEditError(db: DatabaseSync, id: string, target?: { projectId: string; requirementId: string }) {
   if (!id) return null;
   const order = db.prepare('SELECT status, project_id, requirement_id FROM work_orders WHERE id=?').get(id);
-  if (!order) return 'Work order not found';
+  if (!order) return '工单不存在';
   if (isFinalWorkOrderStatus(String(order.status))) return '工单已结束，请先重开再修改';
   if (target && (target.projectId !== order.project_id || order.requirement_id && target.requirementId !== order.requirement_id)) {
     return '目标不属于工单的项目或需求';

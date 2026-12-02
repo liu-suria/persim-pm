@@ -233,10 +233,10 @@ export function handleImportOrUpdateUiLibrary(ctx: ProductToolContext, args: Rec
     args.deleteCodes !== undefined;
 
   if (isDocImport && isPkgImport) {
-    return toolResult({ error: 'Provide either document or package (files/manifest), not both' }, true);
+    return toolResult({ error: 'document 与 package（files/manifest）只能提供其一' }, true);
   }
   if ((isDocImport || isPkgImport) && hasIncremental) {
-    return toolResult({ error: 'Cannot combine document/package import with incremental fields in one call' }, true);
+    return toolResult({ error: '整份导入（document/package）不能与增量字段在同一次请求中混用' }, true);
   }
   if (!isDocImport && !isPkgImport && !hasIncremental) {
     if (dryRun) {
@@ -248,7 +248,7 @@ export function handleImportOrUpdateUiLibrary(ctx: ProductToolContext, args: Rec
       });
     }
     return toolResult({
-      error: 'Provide document, package files, or incremental fields (component/components/scene/scenes/baseCss/baseJs/rules/glossary/name/deleteCodes)'
+      error: '请提供 document、package 文件或增量字段（component/components/scene/scenes/baseCss/baseJs/rules/glossary/name/deleteCodes）'
     }, true);
   }
 

@@ -208,7 +208,7 @@ interface ReviewInput {
 
 function authorizeDevice(db: DatabaseSync, request: FastifyRequest, body: ReviewInput) {
   const session = resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
-  if (!session) return { status: 401, payload: { error: 'Authentication required' } };
+  if (!session) return { status: 401, payload: { error: '请先登录' } };
   const { user, sid } = session;
   if (!canPairDevice(user.role)) {
     return { status: 403, payload: { error: 'pairing_role_required', message: '仅工作台管理员或产品经理可以配对设备。' } };
@@ -431,7 +431,7 @@ export async function registerDevicePairingRoutes(app: FastifyInstance): Promise
     if (rejectNonWorkbenchHost(app.db, request, reply)) return reply;
     const user = resolveSessionUser(app.db, request.cookies?.[SESSION_COOKIE_NAME])?.user;
     if (!user) {
-      return sendNoStore(reply, 401, { error: 'Authentication required' });
+      return sendNoStore(reply, 401, { error: '请先登录' });
     }
 
     const rows = app.db
@@ -463,7 +463,7 @@ export async function registerDevicePairingRoutes(app: FastifyInstance): Promise
       if (rejectNonWorkbenchHost(app.db, request, reply)) return reply;
       const user = resolveSessionUser(app.db, request.cookies?.[SESSION_COOKIE_NAME])?.user;
       if (!user) {
-        return sendNoStore(reply, 401, { error: 'Authentication required' });
+        return sendNoStore(reply, 401, { error: '请先登录' });
       }
 
       const existing = app.db
@@ -472,7 +472,7 @@ export async function registerDevicePairingRoutes(app: FastifyInstance): Promise
         | { key_id: string; name: string; revoked_at: string | null }
         | undefined;
       if (!existing) {
-        return sendNoStore(reply, 404, { error: 'Device credential not found' });
+        return sendNoStore(reply, 404, { error: '设备凭据不存在' });
       }
 
       const revokedAt = existing.revoked_at ?? nowIso();

@@ -27,10 +27,10 @@ export function publishProjectContract(
   const title = String(body.title ?? '').trim();
   const specText = String(body.specText ?? '');
   if (!title) {
-    return { ok: false, statusCode: 400, error: 'Contract title is required' };
+    return { ok: false, statusCode: 400, error: '请填写接口契约标题' };
   }
   if (!specText.trim()) {
-    return { ok: false, statusCode: 400, error: 'Contract specText is required' };
+    return { ok: false, statusCode: 400, error: '请填写接口契约正文（specText）' };
   }
 
   const requirementId =
@@ -45,7 +45,7 @@ export function publishProjectContract(
       .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
       .get(requirementId, token.projectId) as { id: string } | undefined;
     if (!reqExists) {
-      return { ok: false, statusCode: 404, error: 'Requirement not found in this project' };
+      return { ok: false, statusCode: 404, error: '该项目中不存在此需求' };
     }
   }
 
@@ -143,7 +143,7 @@ export function ackProjectContract(
     .prepare('SELECT * FROM api_contracts WHERE id = ? AND project_id = ?')
     .get(contractId, token.projectId) as unknown as ContractRow | undefined;
   if (!existing) {
-    return { ok: false, statusCode: 404, error: 'API contract not found in this project' };
+    return { ok: false, statusCode: 404, error: '该项目中不存在此接口契约' };
   }
 
   if (token.canViewContracts === false || (token.allowedRequirementIds && existing.requirement_id && !token.allowedRequirementIds.has(existing.requirement_id))) {
@@ -236,7 +236,7 @@ export function createProjectDevIssue(
 ): { ok: true; issue: ReturnType<typeof mapDevIssueRow>; notificationCreated: boolean } | { ok: false; statusCode: number; error: string } {
   const title = String(body.title ?? '').trim();
   if (!title) {
-    return { ok: false, statusCode: 400, error: 'Issue title is required' };
+    return { ok: false, statusCode: 400, error: '请填写问题标题' };
   }
 
   if (token.canViewDevIssues === false || !canAccessIssue(db, token.projectId,
@@ -306,7 +306,7 @@ export function updateProjectDevIssue(
     .prepare('SELECT * FROM dev_issues WHERE id = ? AND project_id = ?')
     .get(issueId, token.projectId) as unknown as DevIssueRow | undefined;
   if (!existing) {
-    return { ok: false, statusCode: 404, error: 'Dev issue not found' };
+    return { ok: false, statusCode: 404, error: '研发问题不存在' };
   }
 
   if (token.canViewDevIssues === false || !canAccessIssue(db, token.projectId,
@@ -319,7 +319,7 @@ export function updateProjectDevIssue(
   if (body.status !== undefined) {
     const nextStatus = String(body.status).trim();
     if (!isValidDevIssueStatus(db, token.projectId, nextStatus)) {
-      return { ok: false, statusCode: 400, error: `Invalid dev issue status: ${body.status}` };
+      return { ok: false, statusCode: 400, error: `研发问题状态无效：${body.status}` };
     }
     updates.push('status = ?');
     params.push(nextStatus.slice(0, 32));
@@ -392,7 +392,7 @@ export function updateEntityDevStatus(
     return { ok: false, statusCode: 400, error: 'id (ID or code) is required' };
   }
   if (!isValidProjectStatus(db, token.projectId, kind, status)) {
-    return { ok: false, statusCode: 400, error: `Invalid dev status: ${status}` };
+    return { ok: false, statusCode: 400, error: `研发状态无效：${status}` };
   }
 
   const denial = memberStatusDenial(db, token.projectId, kind, status, token.memberPermissions);
@@ -488,7 +488,7 @@ export function reportEntityDevProgress(
     return { ok: false, statusCode: 400, error: 'status is required' };
   }
   if (!isValidProjectStatus(db, token.projectId, entityType, status)) {
-    return { ok: false, statusCode: 400, error: `Invalid dev status: ${status}` };
+    return { ok: false, statusCode: 400, error: `研发状态无效：${status}` };
   }
 
   const denial = memberStatusDenial(db, token.projectId, entityType, status, token.memberPermissions);

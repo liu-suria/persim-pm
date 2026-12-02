@@ -571,7 +571,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
         const existing = app.db
           .prepare('SELECT * FROM review_snapshots WHERE id = ? AND project_id = ?')
           .get(request.params.snapId, project.id) as unknown as SnapshotRow | undefined;
-        if (!existing) return reply.code(404).send({ error: 'Snapshot not found' });
+        if (!existing) return reply.code(404).send({ error: '快照不存在' });
         if (existing.status !== checked.snapshotStatus) {
           return reply.code(409).send({ error: '快照状态在激活前已发生变化，请刷新后重试' });
         }
@@ -650,10 +650,10 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
       const existing = app.db
         .prepare('SELECT * FROM review_snapshots WHERE id = ? AND project_id = ?')
         .get(request.params.snapId, project.id) as unknown as SnapshotRow | undefined;
-      if (!existing) return reply.code(404).send({ error: 'Snapshot not found' });
+      if (!existing) return reply.code(404).send({ error: '快照不存在' });
 
       if (existing.status === 'active') {
-        return reply.code(400).send({ error: 'Cannot delete currently active snapshot' });
+        return reply.code(400).send({ error: '不能删除当前生效的快照' });
       }
 
       runTransaction(app.db, () => {

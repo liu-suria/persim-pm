@@ -116,7 +116,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     const body = request.body ?? {};
     const title = String(body.title ?? '').trim();
     if (!title) {
-      return reply.code(400).send({ error: 'Issue title is required' });
+      return reply.code(400).send({ error: '请填写问题标题' });
     }
 
     if (!canAccessReviewTarget(app.db, projectId, actorInfo, body.requirementId, body.pageId)) {
@@ -203,7 +203,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       .prepare('SELECT * FROM dev_issues WHERE id = ? AND project_id = ?')
       .get(request.params.issueId, projectId) as unknown as DevIssueRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Dev issue not found' });
+      return reply.code(404).send({ error: '研发问题不存在' });
     }
 
     if (!canAccessIssue(app.db, projectId, actorInfo, existing)) {
@@ -216,7 +216,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     if (body.status !== undefined) {
       const nextStatus = String(body.status).trim();
       if (!isValidDevIssueStatus(app.db, projectId, nextStatus)) {
-        return reply.code(400).send({ error: `Invalid dev issue status: ${body.status}` });
+        return reply.code(400).send({ error: `研发问题状态无效：${body.status}` });
       }
       updates.push('status = ?');
       params.push(nextStatus.slice(0, 32));
@@ -287,7 +287,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       .prepare('SELECT * FROM api_contracts WHERE id = ? AND project_id = ?')
       .get(request.params.contractId, projectId) as unknown as ContractRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'API contract not found' });
+      return reply.code(404).send({ error: '接口契约不存在' });
     }
 
     if (!canAccessReviewTarget(app.db, projectId, actorInfo, existing.requirement_id)) {
@@ -444,7 +444,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       | undefined;
 
     if (!reqRow) {
-      return reply.code(404).send({ error: 'Requirement not found' });
+      return reply.code(404).send({ error: '需求不存在' });
     }
     if (actorInfo.allowedRequirementIds && !actorInfo.allowedRequirementIds.has(reqRow.id)) {
       return reply.code(403).send({ error: '当前账号无权访问该需求' });

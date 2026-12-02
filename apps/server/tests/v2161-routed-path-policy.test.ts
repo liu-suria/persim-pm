@@ -118,7 +118,7 @@ describe('v2.16.1 guards decide on the routed path', () => {
     assert.deepEqual(response.json(), { username: 'scoped2161', role: 'pm', projects: [projectA] });
     const anonymous = await send('GET', route);
     assert.equal(anonymous.statusCode, 401);
-    assert.deepEqual(anonymous.json(), { error: 'Authentication required' });
+    assert.deepEqual(anonymous.json(), { error: '请先登录' });
   });
 
   it('anonymous requests cannot reach workbench handlers through an encoded /api prefix', async () => {

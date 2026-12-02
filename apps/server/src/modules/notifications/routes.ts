@@ -139,7 +139,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       .prepare(`SELECT id, project_id FROM notifications n WHERE id = ? AND ${workbenchInbox}`)
       .get(request.params.id) as { id: string; project_id: string | null } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Notification not found' });
+      return reply.code(404).send({ error: '通知不存在' });
     }
     if (existing.project_id) assertWorkbenchProjectAccess(request.workbenchProjectScope, existing.project_id);
 
@@ -223,7 +223,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       entityId = String(rows[0].id);
       entityType = 'release_log';
     }
-    if (!title) return reply.code(400).send({ error: 'Notification title is required' });
+    if (!title) return reply.code(400).send({ error: '请填写通知标题' });
 
     const result = runTransaction(app.db, () => {
       const intent = body.useSavedAudience === true && entityType === 'release_log' && entityId
@@ -356,14 +356,14 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
 
     const reader = resolveReviewReader(app.db, request, project.id);
     if (!reader) {
-      return reply.code(401).send({ error: 'Authentication required' });
+      return reply.code(401).send({ error: '请先登录' });
     }
 
     const existing = app.db
       .prepare(`SELECT * FROM notifications n WHERE id = ? AND project_id = ? ${reader.isWorkbench ? 'AND ' + workbenchInbox : ''}`)
       .get(request.params.ntfId, project.id) as unknown as NotificationRow | undefined;
     if (!existing || visibleReviewRows(app.db, project.id, [existing], reader).next().done) {
-      return reply.code(404).send({ error: 'Notification not found' });
+      return reply.code(404).send({ error: '通知不存在' });
     }
 
     app.db
@@ -386,7 +386,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
 
     const reader = resolveReviewReader(app.db, request, project.id);
     if (!reader) {
-      return reply.code(401).send({ error: 'Authentication required' });
+      return reply.code(401).send({ error: '请先登录' });
     }
 
     const rawRows = app.db

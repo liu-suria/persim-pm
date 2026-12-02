@@ -76,10 +76,10 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     const title = String(body.title ?? '').trim();
     const specText = String(body.specText ?? '');
     if (!title) {
-      return reply.code(400).send({ error: 'Contract title is required' });
+      return reply.code(400).send({ error: '请填写接口契约标题' });
     }
     if (!specText.trim()) {
-      return reply.code(400).send({ error: 'Contract specText is required' });
+      return reply.code(400).send({ error: '请填写接口契约正文（specText）' });
     }
 
     const format: 'json' | 'yaml' =
@@ -266,7 +266,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       .prepare('SELECT * FROM api_contracts WHERE id = ?')
       .get(request.params.id) as unknown as ContractRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Contract not found' });
+      return reply.code(404).send({ error: '接口契约不存在' });
     }
 
     const body = request.body ?? {};
@@ -284,7 +284,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     if (body.status !== undefined) {
       const normalizedStatus = body.status === 'active' ? 'published' : body.status;
       if (!VALID_CONTRACT_STATUSES.includes(normalizedStatus as 'draft' | 'published' | 'deprecated')) {
-        return reply.code(400).send({ error: `Invalid contract status: ${body.status}` });
+        return reply.code(400).send({ error: `接口契约状态无效：${body.status}` });
       }
       updates.push('status = ?');
       params.push(normalizedStatus);
@@ -327,7 +327,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       if (checkSummary) params.push(existing.paths_summary_json, existing.spec_text);
       const changed = app.db.prepare(`UPDATE api_contracts SET ${updates.join(', ')} WHERE id = ?
         ${checkSummary ? 'AND paths_summary_json=? AND spec_text=?' : ''}`).run(...params);
-      if (!changed.changes) return reply.code(409).send({ error: 'Contract changed. Refresh before editing.' });
+      if (!changed.changes) return reply.code(409).send({ error: '接口契约已被修改，请刷新后再编辑' });
 
       logAudit(app.db, {
         projectId: existing.project_id,
@@ -353,7 +353,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       .prepare('SELECT * FROM api_contracts WHERE id = ?')
       .get(request.params.id) as unknown as ContractRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Contract not found' });
+      return reply.code(404).send({ error: '接口契约不存在' });
     }
 
     const body = request.body ?? {};
@@ -403,7 +403,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       .prepare('SELECT id, project_id, title FROM api_contracts WHERE id = ?')
       .get(request.params.id) as { id: string; project_id: string; title: string } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Contract not found' });
+      return reply.code(404).send({ error: '接口契约不存在' });
     }
 
     app.db.prepare('DELETE FROM api_contracts WHERE id = ?').run(existing.id);
@@ -481,7 +481,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     const body = request.body ?? {};
     const title = String(body.title ?? '').trim();
     if (!title) {
-      return reply.code(400).send({ error: 'Issue title is required' });
+      return reply.code(400).send({ error: '请填写问题标题' });
     }
 
     const id = createId('iss');
@@ -550,7 +550,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       .prepare('SELECT id, project_id, title, reply FROM dev_issues WHERE id = ?')
       .get(request.params.id) as { id: string; project_id: string; title: string; reply: string } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Dev issue not found' });
+      return reply.code(404).send({ error: '研发问题不存在' });
     }
 
     const body = request.body ?? {};
@@ -560,7 +560,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     if (body.status !== undefined) {
       const nextStatus = String(body.status).trim();
       if (!isValidDevIssueStatus(app.db, existing.project_id, nextStatus)) {
-        return reply.code(400).send({ error: `Invalid dev issue status: ${body.status}` });
+        return reply.code(400).send({ error: `研发问题状态无效：${body.status}` });
       }
       updates.push('status = ?');
       params.push(nextStatus.slice(0, 32));
@@ -612,7 +612,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       .prepare('SELECT * FROM dev_issues WHERE id = ?')
       .get(request.params.id) as unknown as DevIssueRow | undefined;
     if (!issue) {
-      return reply.code(404).send({ error: 'Dev issue not found' });
+      return reply.code(404).send({ error: '研发问题不存在' });
     }
 
     // Idempotent if already linked to an existing work order

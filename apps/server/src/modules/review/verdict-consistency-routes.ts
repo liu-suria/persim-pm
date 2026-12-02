@@ -295,7 +295,7 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
     const body = request.body ?? {};
     const verdict = body.verdict;
     if (verdict !== 'approved' && verdict !== 'changes_requested') {
-      return reply.code(400).send({ error: 'Invalid verdict: must be "approved" or "changes_requested"' });
+      return reply.code(400).send({ error: '评审结论无效：只能是 "approved" 或 "changes_requested"' });
     }
 
     return runTransaction(app.db, () => {
@@ -311,7 +311,7 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
 
       if (!['project', 'requirement', 'page'].includes(targetType) ||
           (targetType === 'project' ? targetId && targetId !== project.id : !targetId)) {
-        return reply.code(400).send({ error: 'Invalid verdict target' });
+        return reply.code(400).send({ error: '评审结论的对象无效' });
       }
       const snapshot = activeReviewSnapshot(app.db, project.id);
       const snapshotId = snapshot?.id ?? null;
@@ -409,7 +409,7 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
       | { id: string; project_id: string; code: string; title: string; project_slug?: string | null }
       | undefined;
     if (!reqRow) {
-      return reply.code(404).send({ error: 'Requirement not found' });
+      return reply.code(404).send({ error: '需求不存在' });
     }
 
     const prdDraft = app.db

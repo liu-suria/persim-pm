@@ -142,7 +142,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       return reply.code(400).send({ error: 'projectId is required' });
     }
     if (!content) {
-      return reply.code(400).send({ error: 'Annotation content is required' });
+      return reply.code(400).send({ error: '请填写批注内容' });
     }
 
     const project = app.db
@@ -157,7 +157,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       page_id: body.pageId ?? null, target_type: body.targetType ?? 'prototype',
       anchor_text: body.anchorText ?? '', work_order_id: body.workOrderId ?? null, milestone_id: body.milestoneId ?? null
     }, { allowedRequirementIds: null, publishedPageIds: null })) {
-      return reply.code(400).send({ error: 'Invalid annotation target for project' });
+      return reply.code(400).send({ error: '批注目标不属于该项目' });
     }
     const id = createId('ann');
     const ts = nowIso();
@@ -212,7 +212,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       .prepare('SELECT id FROM annotations WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Annotation not found' });
+      return reply.code(404).send({ error: '批注不存在' });
     }
 
     const body = request.body ?? {};
@@ -221,7 +221,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
 
     if (body.status !== undefined) {
       if (!VALID_ANNOTATION_STATUSES.includes(body.status)) {
-        return reply.code(400).send({ error: `Invalid annotation status: ${body.status}` });
+        return reply.code(400).send({ error: `批注状态无效：${body.status}` });
       }
       updates.push('status = ?');
       params.push(body.status);
@@ -257,7 +257,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       .prepare('SELECT id, project_id FROM annotations WHERE id = ?')
       .get(request.params.id) as { id: string; project_id: string } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Annotation not found' });
+      return reply.code(404).send({ error: '批注不存在' });
     }
     app.db.prepare('DELETE FROM annotations WHERE id = ?').run(existing.id);
     logAudit(app.db, {
@@ -279,11 +279,11 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       .prepare('SELECT * FROM annotations WHERE id = ?')
       .get(request.params.id) as unknown as AnnotationAnchorRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Annotation not found' });
+      return reply.code(404).send({ error: '批注不存在' });
     }
     const content = String(request.body?.content ?? '').trim();
     if (!content) {
-      return reply.code(400).send({ error: 'Comment content is required' });
+      return reply.code(400).send({ error: '请填写评论内容' });
     }
     const id = createId('annc');
     const ts = nowIso();
@@ -412,7 +412,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     const body = request.body ?? {};
     const content = String(body.content ?? '').trim();
     if (!content) {
-      return reply.code(400).send({ error: 'Annotation content is required' });
+      return reply.code(400).send({ error: '请填写批注内容' });
     }
 
     assertWorkbenchProjectAccess(request.workbenchProjectScope, project.id);
@@ -514,7 +514,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       .prepare('SELECT * FROM annotations WHERE id = ? AND project_id = ?')
       .get(request.params.annId, project.id) as unknown as AnnotationAnchorRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Annotation not found' });
+      return reply.code(404).send({ error: '批注不存在' });
     }
 
     const actorInfo = resolveReviewTargetActor(app.db, request, project.id);
@@ -528,7 +528,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
 
     if (body.status !== undefined) {
       if (!VALID_ANNOTATION_STATUSES.includes(body.status)) {
-        return reply.code(400).send({ error: `Invalid annotation status: ${body.status}` });
+        return reply.code(400).send({ error: `批注状态无效：${body.status}` });
       }
       updates.push('status = ?');
       params.push(body.status);
@@ -578,7 +578,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       .prepare('SELECT * FROM annotations WHERE id = ? AND project_id = ?')
       .get(request.params.annId, project.id) as unknown as AnnotationAnchorRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Annotation not found' });
+      return reply.code(404).send({ error: '批注不存在' });
     }
 
     const actorInfo = resolveReviewTargetActor(app.db, request, project.id);
@@ -609,7 +609,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       .prepare('SELECT * FROM annotations WHERE id = ? AND project_id = ?')
       .get(request.params.annId, project.id) as unknown as AnnotationAnchorRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Annotation not found' });
+      return reply.code(404).send({ error: '批注不存在' });
     }
     const actor = resolveReviewTargetActor(app.db, request, project.id);
     if (actor.allowedRequirementIds && !isAnnotationWithinActorScope(app.db, project.id, existing, actor)) {
@@ -631,7 +631,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       .prepare('SELECT * FROM annotations WHERE id = ? AND project_id = ?')
       .get(request.params.annId, project.id) as unknown as AnnotationAnchorRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Annotation not found' });
+      return reply.code(404).send({ error: '批注不存在' });
     }
 
     const actorInfo = resolveReviewTargetActor(app.db, request, project.id);

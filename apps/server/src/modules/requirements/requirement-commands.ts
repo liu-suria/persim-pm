@@ -120,7 +120,7 @@ export function createRequirement(db: DatabaseSync, projectId: string, body: Req
   const mcp = options.source === 'mcp';
   const title = String(body.title ?? (mcp ? options.workOrder?.title : '') ?? '').trim();
   if (!title) {
-    throw new RequirementCommandError(mcp ? 'title is required when creating a new requirement' : 'Requirement title is required');
+    throw new RequirementCommandError(mcp ? 'title is required when creating a new requirement' : '请填写需求标题');
   }
   const { id, code, ts, priority, status, reviewStatus, summary, endpointIds, endpointId } = createFields(db, projectId, body, options);
   const docMode = body.docMode === 'quick_spec' ? 'quick_spec' : 'prd';

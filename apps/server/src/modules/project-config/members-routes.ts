@@ -64,7 +64,7 @@ export async function registerMemberRoutes(app: FastifyInstance): Promise<void> 
     const username = String(body.username ?? '').trim();
     const password = String(body.password ?? '');
     if (!username) {
-      return reply.code(400).send({ error: 'Username is required' });
+      return reply.code(400).send({ error: '请输入用户名' });
     }
     const passwordError = validateMemberPassword(password);
     if (passwordError) return reply.code(400).send({ error: passwordError });
@@ -74,7 +74,7 @@ export async function registerMemberRoutes(app: FastifyInstance): Promise<void> 
       .prepare('SELECT id FROM project_members WHERE project_id = ? AND username = ?')
       .get(project.id, username) as { id: string } | undefined;
     if (existing) {
-      return reply.code(409).send({ error: 'Member username already exists in this project' });
+      return reply.code(409).send({ error: '该项目中已有同名成员账号' });
     }
 
     const role: ProjectMemberRole = normalizeMemberRole(body.role);
@@ -160,7 +160,7 @@ export async function registerMemberRoutes(app: FastifyInstance): Promise<void> 
       .prepare('SELECT id,scope_type,scope_ids_json FROM project_members WHERE id = ? AND project_id = ?')
       .get(request.params.memberId, project.id) as { id: string; scope_type: string; scope_ids_json: string } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Member not found' });
+      return reply.code(404).send({ error: '成员不存在' });
     }
 
     const body = request.body ?? {};
@@ -273,7 +273,7 @@ export async function registerMemberRoutes(app: FastifyInstance): Promise<void> 
         .prepare('SELECT id, username FROM project_members WHERE id = ? AND project_id = ?')
         .get(request.params.memberId, project.id) as { id: string; username: string } | undefined;
       if (!existing) {
-        return reply.code(404).send({ error: 'Member not found' });
+        return reply.code(404).send({ error: '成员不存在' });
       }
 
       runTransaction(app.db, () => {

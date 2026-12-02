@@ -21,7 +21,7 @@ export function registerWorkOrderBriefRoutes(app: FastifyInstance): void {
       dialect: request.query?.dialect
     }, request.query?.briefVersionId);
     if (!assembled) {
-      return reply.code(404).send({ error: 'Work order not found' });
+      return reply.code(404).send({ error: '工单不存在' });
     }
     const { briefVersionId, taskId } = request.query;
     if (briefVersionId && !taskId) return assembled satisfies WorkOrderBriefResponse;

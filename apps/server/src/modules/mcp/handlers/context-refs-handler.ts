@@ -43,7 +43,7 @@ export function handleLinkRequirementContextPages(
       .get(auth.tokenProjectId, rawReqId) as { id: string; project_id: string } | undefined;
   }
   if (!req || (auth.tokenProjectId && req.project_id !== auth.tokenProjectId)) {
-    return toolResult({ error: `Requirement not found: ${rawReqId}` }, true);
+    return toolResult({ error: `需求不存在：${rawReqId}` }, true);
   }
 
   if (auth.allowedRequirementIds && !auth.allowedRequirementIds.has(req.id)) return toolResult({ error: '需求超出当前令牌的授权范围' }, true);
@@ -116,7 +116,7 @@ export function handleLinkRequirementContextPages(
           ) as TargetPageRow | undefined;
       }
       if (!targetPage) {
-        return toolResult({ error: `Target page not found in project: ${rawPageId}` }, true);
+        return toolResult({ error: `该项目中不存在目标页面：${rawPageId}` }, true);
       }
     } else {
       targetPage = db
@@ -151,7 +151,7 @@ export function handleLinkRequirementContextPages(
           req.id
         ) as TargetPageRow | undefined;
       if (!targetPage) {
-        return toolResult({ error: `Target page not found in project: ${rawPageCode}` }, true);
+        return toolResult({ error: `该项目中不存在目标页面：${rawPageCode}` }, true);
       }
     }
 
@@ -256,7 +256,7 @@ export function handleGetPrototypeTemplate(
       .prepare('SELECT * FROM prototype_templates WHERE id = ? OR slug = ?')
       .get(tplId, tplId) as Record<string, unknown> | undefined;
     if (!row) {
-      return toolResult({ error: `Prototype template not found: ${tplId}` }, true);
+      return toolResult({ error: `原型模板不存在：${tplId}` }, true);
     }
     return toolResult({
       template: {
@@ -306,12 +306,12 @@ export function handleGetProjectSpecs(
 
   if (args.ruleId !== undefined) {
     const [rule] = readProjectRules(db, project.id, { ruleId: String(args.ruleId) });
-    if (!rule) return toolResult({ error: 'Rule not found in project' }, true);
+    if (!rule) return toolResult({ error: '该项目中不存在此规则' }, true);
     const { id, title, content, category, version, scope } = rule;
     return toolResult({ projectId: project.id, rule: { id, title, content, category, version, scope } });
   }
   if (args.ruleScene !== undefined) {
-    if (!isTaskRuleScene(args.ruleScene)) return toolResult({ error: 'Unknown rule scene' }, true);
+    if (!isTaskRuleScene(args.ruleScene)) return toolResult({ error: '未知的规则场景' }, true);
     return toolResult({ projectId: project.id, ...previewTaskRules(db, project.id, args.ruleScene) });
   }
 
@@ -343,7 +343,7 @@ export function handleGetProjectSpecs(
     ? endpoints.filter((ep) => ep.id === requestedEndpointId || ep.code === requestedEndpointId)
     : endpoints;
   if (requestedEndpointId && filteredEndpoints.length === 0) {
-    return toolResult({ error: `Endpoint not found: ${requestedEndpointId}` }, true);
+    return toolResult({ error: `产品端不存在：${requestedEndpointId}` }, true);
   }
   const resolvedEndpointId = filteredEndpoints[0]?.id ?? '';
   const endpointConsistency =

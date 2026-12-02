@@ -92,7 +92,7 @@ export function registerWorkflowActions(app: FastifyInstance) {
       checkExecutionWrite(app.db,existing,'advance_work_order_task',{taskId},{key:'',actor,source:'manual',human:true});
       const targetIdx = pipeline.tasks.findIndex(t => t.id === taskId);
       if (targetIdx < 0) {
-        return reply.code(400).send({ error: `Unknown baseline task: ${taskId}` });
+        return reply.code(400).send({ error: `未知的基线任务：${taskId}` });
       }
       const curr = pipeline.tasks[targetIdx];
       let nextTaskStatus: WorkOrderTaskStatus;
@@ -210,7 +210,7 @@ export function registerWorkflowActions(app: FastifyInstance) {
     const wo = app.db
       .prepare('SELECT * FROM work_orders WHERE id=?')
       .get(request.params.id) as unknown as WorkOrderRow;
-    if (!wo) return reply.code(404).send({ error: 'Work order not found' });
+    if (!wo) return reply.code(404).send({ error: '工单不存在' });
     const access = orderAccess(app.db, request, wo.project_id);
     assertAcceptanceAccess(app.db, wo, access);
     return acceptancePreview(app.db,wo,access,request.query.confirmMilestones!=='false');

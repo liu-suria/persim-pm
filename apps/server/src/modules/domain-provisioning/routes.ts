@@ -672,7 +672,7 @@ export async function registerDomainProvisioningRoutes(
 
     const entry = jobs.get(request.params.jobId);
     if (!entry || entry.job.projectId !== project.id) {
-      return reply.code(404).send({ error: 'Provisioning job not found' });
+      return reply.code(404).send({ error: '域名配置任务不存在' });
     }
 
     return cloneJob(entry.job);

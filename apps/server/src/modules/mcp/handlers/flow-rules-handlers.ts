@@ -103,7 +103,7 @@ export function handleListPageFlowRules(
       .prepare('SELECT project_id FROM pages WHERE id = ? AND deleted_at IS NULL')
       .get(pageId) as { project_id: string } | undefined;
     if (!pg) {
-      return toolResult({ error: `Page not found: ${pageId}` }, true);
+      return toolResult({ error: `页面不存在：${pageId}` }, true);
     }
     projectId = pg.project_id;
   } else if (requirementId) {
@@ -111,7 +111,7 @@ export function handleListPageFlowRules(
       .prepare('SELECT project_id FROM requirements WHERE id = ? AND deleted_at IS NULL')
       .get(requirementId) as { project_id: string } | undefined;
     if (!req) {
-      return toolResult({ error: `Requirement not found: ${requirementId}` }, true);
+      return toolResult({ error: `需求不存在：${requirementId}` }, true);
     }
     projectId = req.project_id;
   } else if (auth.tokenProjectId) {
@@ -212,7 +212,7 @@ export function handleUpsertPageFlowRules(
     | { id: string; project_id: string; requirement_id: string | null; code: string; title: string }
     | undefined;
   if (!pageRow) {
-    return toolResult({ error: `Page not found: ${pageId}` }, true);
+    return toolResult({ error: `页面不存在：${pageId}` }, true);
   }
 
   const rawProjectId = typeof args.projectId === 'string' ? args.projectId.trim() : '';
@@ -222,7 +222,7 @@ export function handleUpsertPageFlowRules(
       return toolResult({ error: `${PROJECT_NOT_FOUND}：${rawProjectId}` }, true);
     }
     if (proj.id !== pageRow.project_id) {
-      return toolResult({ error: `Page ${pageId} does not belong to project ${rawProjectId}` }, true);
+      return toolResult({ error: `页面 ${pageId} 不属于项目 ${rawProjectId}` }, true);
     }
   }
 
@@ -265,7 +265,7 @@ export function handleUpsertPageFlowRules(
       if (typeof id === 'string' && id.trim()) return id.trim();
       if (typeof code !== 'string' || !code.trim()) return null;
       const page = resolvePageByCodeInProject(ctx, pageRow!.project_id, code.trim());
-      if (!page) throw new FlowError(404, `rules[${i}]: Page code not found in project: ${code}`);
+      if (!page) throw new FlowError(404, `rules[${i}]：该项目中不存在页面编码 ${code}`);
       return page.id;
     }
     const sourcePageId = resolveRef(item.sourcePageId, item.sourcePageCode) ?? (sourceType === 'page' ? pageId : null);
@@ -306,7 +306,7 @@ export function handleUpsertPageFlowRules(
 
     const id = createId('fr');
     const alias = typeof item.id === 'string' ? item.id.trim() : '';
-    if (alias && aliases.has(alias)) throw new FlowError(400, `Duplicate batch rule id: ${alias}`);
+    if (alias && aliases.has(alias)) throw new FlowError(400, `批量规则 ID 重复：${alias}`);
     if (alias) aliases.set(alias, id);
     preparedRules.push({ id, parent: String(item.parentRuleId ?? '').trim() || null, input: {
       requirementId: item.requirementId === undefined ? pageRow.requirement_id : String(item.requirementId ?? '').trim() || null,

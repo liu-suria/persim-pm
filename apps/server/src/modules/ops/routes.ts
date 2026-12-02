@@ -88,7 +88,7 @@ export async function registerOpsRoutes(
       .get() as { id: string; username: string; display_name: string; role: string } | undefined;
 
     if (!adminUser) {
-      return reply.code(400).send({ error: 'No enabled administrator is available' });
+      return reply.code(400).send({ error: '没有可用的已启用管理员' });
     }
 
     const now = Date.now();

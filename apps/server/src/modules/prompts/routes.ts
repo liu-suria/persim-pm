@@ -158,15 +158,15 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
     const title = String(body.title ?? '').trim();
     const content = String(body.content ?? '').trim();
     if (!title) {
-      return reply.code(400).send({ error: 'Prompt title is required' });
+      return reply.code(400).send({ error: '请填写提示词标题' });
     }
     if (!content) {
-      return reply.code(400).send({ error: 'Prompt content is required' });
+      return reply.code(400).send({ error: '请填写提示词内容' });
     }
 
     const role: PromptRole = body.role ?? 'product';
     if (!VALID_PROMPT_ROLES.includes(role)) {
-      return reply.code(400).send({ error: `Invalid prompt role: ${role}` });
+      return reply.code(400).send({ error: `提示词角色无效：${role}` });
     }
 
     const slug = slugify(String(body.slug ?? '').trim() || title, 'prompt');
@@ -174,7 +174,7 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
       .prepare('SELECT id FROM prompt_templates WHERE slug = ?')
       .get(slug) as { id: string } | undefined;
     if (existing) {
-      return reply.code(409).send({ error: `Prompt slug already exists: ${slug}` });
+      return reply.code(409).send({ error: `提示词标识已存在：${slug}` });
     }
 
     const id = createId('prm');
@@ -218,7 +218,7 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
       .prepare('SELECT * FROM prompt_templates WHERE id = ? OR slug = ?')
       .get(request.params.id, request.params.id) as unknown as PromptTemplateRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Prompt template not found' });
+      return reply.code(404).send({ error: '提示词模板不存在' });
     }
 
     const body = request.body ?? {};
@@ -234,14 +234,14 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
         .prepare('SELECT id FROM prompt_templates WHERE slug = ? AND id != ?')
         .get(nextSlug, existing.id) as { id: string } | undefined;
       if (conflict) {
-        return reply.code(409).send({ error: `Prompt slug already exists: ${nextSlug}` });
+        return reply.code(409).send({ error: `提示词标识已存在：${nextSlug}` });
       }
       updates.push('slug = ?');
       params.push(nextSlug);
     }
     if (body.role !== undefined) {
       if (!VALID_PROMPT_ROLES.includes(body.role)) {
-        return reply.code(400).send({ error: `Invalid prompt role: ${body.role}` });
+        return reply.code(400).send({ error: `提示词角色无效：${body.role}` });
       }
       updates.push('role = ?');
       params.push(body.role);
@@ -292,7 +292,7 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
       | { id: string; slug: string; title: string }
       | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Prompt template not found' });
+      return reply.code(404).send({ error: '提示词模板不存在' });
     }
 
     if (builtinIds.includes(existing.id)) return reply.code(409).send({ error: '内置模板可停用，停用状态跨重启保留' });

@@ -117,7 +117,7 @@ export async function registerPrototypeTemplateRoutes(app: FastifyInstance): Pro
       .prepare('SELECT * FROM prototype_templates WHERE id = ? OR slug = ?')
       .get(request.params.id, request.params.id) as unknown as PrototypeTemplateRow | undefined;
     if (!row) {
-      return reply.code(404).send({ error: 'Prototype template not found' });
+      return reply.code(404).send({ error: '原型模板不存在' });
     }
     return { template: mapPrototypeTemplateRow(row) } satisfies PrototypeTemplateResponse;
   });
@@ -137,7 +137,7 @@ export async function registerPrototypeTemplateRoutes(app: FastifyInstance): Pro
     const body = request.body ?? {};
     const name = String(body.name ?? '').trim();
     if (!name) {
-      return reply.code(400).send({ error: 'Template name is required' });
+      return reply.code(400).send({ error: '请填写模板名称' });
     }
     const endpointKind: TemplateEndpointKind =
       body.endpointKind && VALID_ENDPOINT_KINDS.includes(body.endpointKind)
@@ -202,7 +202,7 @@ export async function registerPrototypeTemplateRoutes(app: FastifyInstance): Pro
       .prepare('SELECT * FROM prototype_templates WHERE id = ? OR slug = ?')
       .get(request.params.id, request.params.id) as unknown as PrototypeTemplateRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Prototype template not found' });
+      return reply.code(404).send({ error: '原型模板不存在' });
     }
 
     const body = request.body ?? {};
@@ -258,7 +258,7 @@ export async function registerPrototypeTemplateRoutes(app: FastifyInstance): Pro
       | { id: string; slug: string; name: string; is_builtin: number }
       | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Prototype template not found' });
+      return reply.code(404).send({ error: '原型模板不存在' });
     }
     if (existing.is_builtin) return reply.code(409).send({ error: '内置模板不能删除' });
     runTransaction(app.db, () => {
@@ -303,7 +303,7 @@ export async function registerPrototypeTemplateRoutes(app: FastifyInstance): Pro
       | { id: string; code: string; name: string; kind: string; brand_color: string }
       | undefined;
     if (!ep) {
-      return reply.code(404).send({ error: 'Endpoint not found' });
+      return reply.code(404).send({ error: '产品端不存在' });
     }
 
     const body = request.body ?? {};

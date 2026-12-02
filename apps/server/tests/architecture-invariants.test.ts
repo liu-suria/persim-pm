@@ -303,6 +303,32 @@ test('architecture ratchet: a missing project is reported with PROJECT_NOT_FOUND
   assert.deepEqual(violations, [], `Use PROJECT_NOT_FOUND from utils/primitives.ts:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: HTTP error messages shown to people are Chinese', () => {
+  // About 270 English messages ("Requirement not found", "Authentication required") reached the Chinese
+  // workbench verbatim. Kept in English on purpose: the opaque 404 that must look like an unknown route,
+  // JSON-RPC protocol replies, the ops channel, and MCP tool-argument errors read by agents.
+  const KEEP = new Set([
+    'Not Found', 'Not found',
+    'Invalid JSON-RPC 2.0 request', 'Tool name is required', 'Use POST for JSON-RPC Streamable HTTP requests',
+    'Invalid X-Suria-Ops-Secret', 'Missing X-Suria-Ops-Secret header', 'Ops API not configured', 'Invalid, expired or consumed ops code'
+  ]);
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (rel.startsWith('apps/server/src/modules/mcp/handlers/')) continue;
+    const src = readFileSync(file, 'utf8');
+    const pattern = /(?:\b(?:error|message):\s*|new [A-Z]\w*Error\((?:\d+,\s*)?)(['`])([A-Z][a-z][^'`]*)\1/g;
+    for (const m of src.matchAll(pattern)) {
+      if (m[0].startsWith('new Error(')) continue;
+      const text = m[2];
+      if (KEEP.has(text) || /[一-鿿]/.test(text)) continue;
+      if (/^(?:Unknown tool|Method not found|HTTP \$\{)/.test(text)) continue;
+      violations.push(`${rel}: ${text}`);
+    }
+  }
+  assert.deepEqual(violations, [], `Write these messages in Chinese:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {
   // overlay-behavior.ts gives every `.ui-overlay` Esc-to-close, focus return and the unsaved-input
   // guard. A hand-made `fixed inset-0` scrim silently opts out of all three.

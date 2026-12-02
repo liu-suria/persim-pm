@@ -192,7 +192,7 @@ export function executeSnapshotWorkerOp(
     const existing = db
       .prepare('SELECT * FROM review_snapshots WHERE id = ? AND project_id = ?')
       .get(input.snapId, project.id) as unknown as SnapshotRow | undefined;
-    if (!existing) throw Object.assign(new Error('Snapshot not found'), { statusCode: 404 });
+    if (!existing) throw Object.assign(new Error('快照不存在'), { statusCode: 404 });
 
     const manifest = safeParseJson<Partial<SnapshotManifest> & { catalog?: unknown; confirmedOnly?: boolean }>(
       existing.manifest_json,

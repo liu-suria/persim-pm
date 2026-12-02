@@ -90,10 +90,10 @@ export async function registerLessonRoutes(app: FastifyInstance): Promise<void> 
       return reply.code(400).send({ error: 'projectId is required' });
     }
     if (!title) {
-      return reply.code(400).send({ error: 'Lesson title is required' });
+      return reply.code(400).send({ error: '请填写经验标题' });
     }
     if (!summary) {
-      return reply.code(400).send({ error: 'Lesson summary is required' });
+      return reply.code(400).send({ error: '请填写经验摘要' });
     }
 
     const proj = app.db
@@ -112,7 +112,7 @@ export async function registerLessonRoutes(app: FastifyInstance): Promise<void> 
         .prepare('SELECT id FROM work_orders WHERE id = ? AND project_id = ?')
         .get(workOrderId, projectId) as { id: string } | undefined;
       if (!wo) {
-        return reply.code(404).send({ error: 'Work order not found' });
+        return reply.code(404).send({ error: '工单不存在' });
       }
     }
 
@@ -236,7 +236,7 @@ export async function registerLessonRoutes(app: FastifyInstance): Promise<void> 
     });
 
     if (!outcome) {
-      return reply.code(404).send({ error: 'Lesson not found' });
+      return reply.code(404).send({ error: '经验条目不存在' });
     }
 
     return {
@@ -251,7 +251,7 @@ export async function registerLessonRoutes(app: FastifyInstance): Promise<void> 
       .prepare('SELECT * FROM work_order_lessons WHERE id = ?')
       .get(request.params.id) as unknown as WorkOrderLessonRow | undefined;
     if (!lesson) {
-      return reply.code(404).send({ error: 'Lesson not found' });
+      return reply.code(404).send({ error: '经验条目不存在' });
     }
 
     app.db

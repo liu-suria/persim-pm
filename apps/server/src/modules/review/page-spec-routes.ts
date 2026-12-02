@@ -42,7 +42,7 @@ export function registerPageSpecRoutes(app: FastifyInstance) {
           FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL`).get(request.params.pageId, project.id) as {
           id: string; code: string; title: string; requirement_id: string; spec_md: string | null; change_items_json: string | null;
         } | undefined;
-        if (!page) throw new SpecEditError(404, 'Page not found');
+        if (!page) throw new SpecEditError(404, '页面不存在');
         if (actor.allowedRequirementIds && !actor.allowedRequirementIds.has(page.requirement_id)) {
           throw new SpecEditError(403, '当前账号无权操作该需求范围');
         }

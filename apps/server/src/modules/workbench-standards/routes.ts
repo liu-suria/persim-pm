@@ -23,7 +23,7 @@ export async function registerWorkbenchStandardsRoutes(app: FastifyInstance): Pr
     return runTransaction(app.db, () => {
       const row = app.db.prepare('SELECT * FROM workbench_standards WHERE dimension = ?')
         .get(dim) as WorkbenchStandardRow | undefined;
-      if (!row) throw Object.assign(new Error('Standard dimension not found'), { statusCode: 404 });
+      if (!row) throw Object.assign(new Error('规范维度不存在'), { statusCode: 404 });
       if (body.expectedUpdatedAt == null || body.expectedUpdatedAt === '') {
         throw Object.assign(new Error('缺少规范更新时间，请刷新页面后再保存'), { statusCode: 428 });
       }
@@ -49,7 +49,7 @@ export async function registerWorkbenchStandardsRoutes(app: FastifyInstance): Pr
   app.put<{ Params: { dimension: string }; Body: StandardUpdate }>(
     '/api/workbench/standards/:dimension', async (request, reply) => {
       const dim = request.params.dimension as WorkbenchStandardDimension;
-      if (!VALID_STANDARD_DIMENSIONS.has(dim)) return reply.code(400).send({ error: 'Invalid standard dimension' });
+      if (!VALID_STANDARD_DIMENSIONS.has(dim)) return reply.code(400).send({ error: '规范维度无效' });
       return saveStandard(dim, request.body ?? {}, workbenchActor(request));
     }
   );
@@ -57,7 +57,7 @@ export async function registerWorkbenchStandardsRoutes(app: FastifyInstance): Pr
   app.post<{ Params: { dimension: string }; Body: { expectedUpdatedAt?: string } }>(
     '/api/workbench/standards/:dimension/reset', async (request, reply) => {
       const def = DEFAULT_WORKBENCH_STANDARDS.find(d => d.dimension === request.params.dimension);
-      if (!def) return reply.code(404).send({ error: 'Standard dimension not found' });
+      if (!def) return reply.code(404).send({ error: '规范维度不存在' });
       return saveStandard(def.dimension, { ...def, enabled: true, expectedUpdatedAt: request.body?.expectedUpdatedAt },
         workbenchActor(request), true);
     }

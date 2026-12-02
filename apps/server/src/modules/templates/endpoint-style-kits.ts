@@ -35,7 +35,7 @@ export function persistEndpointStyleKit(
       ? input.presetKey.trim()
       : stored?.presetKey ??
         (ep.kind === 'mobile' || ep.kind === 'miniprogram' ? 'mobile_consumer' : 'enterprise_admin');
-  if (input.customCss !== undefined && typeof input.customCss !== 'string') throw new UiLibraryError('customCss must be a string');
+  if (input.customCss !== undefined && typeof input.customCss !== 'string') throw new UiLibraryError('customCss 必须是字符串');
   const customCss = input.customCss ?? stored?.customCss ?? '';
   const issues = validateEndpointCustomCss(customCss);
   if (issues.length) throw new UiLibraryError(issues[0]!.message, 400, issues);

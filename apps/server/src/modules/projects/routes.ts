@@ -250,7 +250,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     const body = request.body ?? {};
     const name = String(body.name ?? '').trim();
     if (!name) {
-      return reply.code(400).send({ error: 'Project name is required' });
+      return reply.code(400).send({ error: '请填写项目名称' });
     }
 
     const timeZone = body.timeZone === undefined ? DEFAULT_PROJECT_TIME_ZONE : canonicalTimeZone(body.timeZone);
@@ -630,7 +630,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     const body = request.body ?? {};
     const name = String(body.name ?? '').trim();
     if (!name) {
-      return reply.code(400).send({ error: 'Endpoint name is required' });
+      return reply.code(400).send({ error: '请填写产品端名称' });
     }
 
     const id = createId('ep');

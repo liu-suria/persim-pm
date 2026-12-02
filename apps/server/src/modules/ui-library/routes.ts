@@ -59,7 +59,7 @@ export async function registerUiLibraryRoutes(app: FastifyInstance): Promise<voi
     }
     const ep = loadEndpoint(app.db, project.id, params.epId);
     if (!ep) {
-      void reply.code(404).send({ error: 'Endpoint not found' });
+      void reply.code(404).send({ error: '产品端不存在' });
       return null;
     }
     return ep;
@@ -357,7 +357,7 @@ export async function registerUiLibraryRoutes(app: FastifyInstance): Promise<voi
     const project = resolveProject(request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const status = pageUiLibraryStatus(app.db, project.id, request.params.pageId);
-    if (!status) return reply.code(404).send({ error: 'Page not found' });
+    if (!status) return reply.code(404).send({ error: '页面不存在' });
     return status;
   });
 }

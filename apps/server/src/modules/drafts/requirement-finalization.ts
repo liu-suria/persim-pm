@@ -21,7 +21,7 @@ export interface BatchConfirmRequirementResult {
 
 export function requirementChecklist(db: DatabaseSync, requirementId: string, assetsRoot: string, sharedFiles: SharedPackageFiles = new Map()): FinalizationItem[] {
   const req = db.prepare('SELECT id, code, title, confirmed_version FROM requirements WHERE id=? AND deleted_at IS NULL').get(requirementId);
-  if (!req) throw new DraftError(404, 'Requirement not found');
+  if (!req) throw new DraftError(404, '需求不存在');
   const pages = db.prepare(`SELECT id, code, title, confirmed_version FROM pages
     WHERE requirement_id=? AND deleted_at IS NULL ORDER BY sort_order, created_at, id`).all(requirementId);
   return [req, ...pages].map((row, i) => {

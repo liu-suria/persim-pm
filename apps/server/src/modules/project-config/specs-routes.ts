@@ -144,15 +144,15 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
     const kind = String(body.kind ?? '').trim();
     const label = String(body.label ?? '').trim();
     if (!kind) {
-      return reply.code(400).send({ error: 'Spec kind is required' });
+      return reply.code(400).send({ error: '请选择规范类型' });
     }
     if (!PUBLIC_SPEC_KINDS.some(publicKind => publicKind === kind)) {
-      return reply.code(400).send({ error: 'Unsupported public spec kind' });
+      return reply.code(400).send({ error: '不支持公开此类规范' });
     }
     if (THEME_SPEC_KINDS.has(kind)) return reply.code(400).send({ error: THEME_SPEC_MESSAGE });
     if (configWriteDenied(request, kind)) return reply.code(403).send({ error: CONFIG_SPEC_MESSAGE });
     if (!label) {
-      return reply.code(400).send({ error: 'Spec label is required' });
+      return reply.code(400).send({ error: '请填写规范名称' });
     }
 
     const id = createId('spc');
@@ -189,7 +189,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
           return { status: 200, data: { spec: mapSpecRow(existing.row) } };
         }
         if (app.db.prepare('SELECT id FROM project_release_logs WHERE project_id=? AND log_key=?').get(project.id, key)) {
-          if (explicitKey) return { status: 409, data: { error: 'Spec key already exists for this kind' } };
+          if (explicitKey) return { status: 409, data: { error: '该类规范中已有相同的标识' } };
           key = `${key}-${id.slice(-4)}`;
         }
         app.db.prepare(`INSERT INTO project_release_logs (id, project_id, log_key, label, value_json, updated_at)
@@ -213,7 +213,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
 
     if (conflict) {
       if (explicitKey) {
-        return reply.code(409).send({ error: 'Spec key already exists for this kind' });
+        return reply.code(409).send({ error: '该类规范中已有相同的标识' });
       }
       key = `${key}-${id.slice(-4)}`;
     }
@@ -262,7 +262,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
     }
     const found = findSpecRowAcrossTables(app.db, request.params.specId, project.id);
     if (!found) {
-      return reply.code(404).send({ error: 'Spec not found' });
+      return reply.code(404).send({ error: '规范不存在' });
     }
     const { table, row: existing } = found;
     if (THEME_SPEC_KINDS.has(existing.kind)) return reply.code(400).send({ error: THEME_SPEC_MESSAGE });
@@ -291,7 +291,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
                 .prepare(`SELECT id FROM ${table} WHERE project_id = ? AND ${keyCol} = ? AND id != ?`)
                 .get(project.id, nextKey, existing.id) as { id: string } | undefined);
         if (conflict) {
-          return reply.code(409).send({ error: 'Spec key already exists for this kind' });
+          return reply.code(409).send({ error: '该类规范中已有相同的标识' });
         }
         updates.push(`${keyCol} = ?`);
         params.push(nextKey);
@@ -327,7 +327,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
             });
           }
         } catch {
-          return reply.code(400).send({ error: 'Invalid release log value or audience' });
+          return reply.code(400).send({ error: '发布日志的取值或读者范围无效' });
         }
       }
       updates.push('value_json = ?');
@@ -342,7 +342,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
       if (checkAudience) params.push(existing.value_json);
       const result = app.db.prepare(`UPDATE ${table} SET ${updates.join(', ')} WHERE id = ?${checkAudience ? ' AND value_json = ?' : ''}`)
         .run(...params);
-      if (!result.changes) return reply.code(409).send({ error: 'Spec changed. Refresh before editing.' });
+      if (!result.changes) return reply.code(409).send({ error: '规范已被修改，请刷新后再编辑' });
 
       logAudit(app.db, {
         projectId: project.id,
@@ -365,7 +365,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
       }
       const found = findSpecRowAcrossTables(app.db, request.params.specId, project.id);
       if (!found) {
-        return reply.code(404).send({ error: 'Spec not found' });
+        return reply.code(404).send({ error: '规范不存在' });
       }
       if (THEME_SPEC_KINDS.has(found.row.kind)) return reply.code(400).send({ error: THEME_SPEC_MESSAGE });
       if (configWriteDenied(request, found.row.kind)) return reply.code(403).send({ error: CONFIG_SPEC_MESSAGE });

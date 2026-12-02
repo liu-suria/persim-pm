@@ -112,7 +112,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
     }
 
     const created = listProjectVersionsWithBindings(app.db, project.id).find(v => v.id === id);
-    if (!created) return reply.code(500).send({ error: 'Version not found after save' });
+    if (!created) return reply.code(500).send({ error: '保存后未找到该版本' });
     return reply.code(201).send({ version: created } satisfies ProjectVersionResponse);
   });
 
@@ -137,7 +137,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
     const existing = app.db
       .prepare('SELECT * FROM project_versions WHERE id = ? AND project_id = ?')
       .get(request.params.versionId, project.id) as ProjectVersionRow | undefined;
-    if (!existing) return reply.code(404).send({ error: 'Version not found' });
+    if (!existing) return reply.code(404).send({ error: '版本不存在' });
 
     const body = request.body ?? {};
     if (body.launchedDate !== undefined && body.launchedDate !== existing.launched_date &&
@@ -230,7 +230,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
     }
 
     const updated = listProjectVersionsWithBindings(app.db, project.id).find(v => v.id === existing.id);
-    if (!updated) return reply.code(500).send({ error: 'Version not found after save' });
+    if (!updated) return reply.code(500).send({ error: '保存后未找到该版本' });
     return {
       version: updated,
       ...(draftRequirementCodes.length > 0 ? { draftRequirementCodes } : {}),
@@ -250,7 +250,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       const res = app.db
         .prepare('DELETE FROM project_versions WHERE id = ? AND project_id = ?')
         .run(request.params.versionId, project.id);
-      if (res.changes === 0) return reply.code(404).send({ error: 'Version not found' });
+      if (res.changes === 0) return reply.code(404).send({ error: '版本不存在' });
       return { deleted: true, id: request.params.versionId } satisfies ProjectVersionDeleteResponse;
     }
   );

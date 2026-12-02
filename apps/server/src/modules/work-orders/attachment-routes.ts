@@ -178,7 +178,7 @@ export function registerWorkOrderAttachmentRoutes(
     const strippedB64 = rawB64.replace(/^data:[^;]+;base64,/, '');
     const buf = Buffer.from(strippedB64, 'base64');
     if (buf.length === 0) {
-      return reply.code(400).send({ error: 'Empty file payload' });
+      return reply.code(400).send({ error: '文件内容为空' });
     }
     if (buf.length > MAX_ATTACHMENT_BYTES) {
       return reply.code(413).send({ error: TOO_LARGE });
@@ -189,7 +189,7 @@ export function registerWorkOrderAttachmentRoutes(
 
     const workOrderId = parsedWoId?.trim() || null;
     if (workOrderId && !app.db.prepare('SELECT 1 FROM work_orders WHERE id = ? AND project_id = ?').get(workOrderId, project.id)) {
-      return reply.code(404).send({ error: 'Work order not found in project' });
+      return reply.code(404).send({ error: '该项目中不存在此工单' });
     }
 
     const attId = createId('woa');
@@ -252,11 +252,11 @@ export function registerWorkOrderAttachmentRoutes(
     Params: { id: string; attId: string };
   }>('/api/projects/:id/work-orders/attachments/:attId/file', async (request, reply) => {
     const row = accessibleAttachment(request.params.attId, request.params.id, request);
-    if (!row) return reply.code(404).send({ error: 'Attachment not found' });
+    if (!row) return reply.code(404).send({ error: '附件不存在' });
 
     const buf = readAttachment(row);
     if (!buf) {
-      return reply.code(404).send({ error: 'Attachment file missing on disk' });
+      return reply.code(404).send({ error: '附件文件已丢失' });
     }
     return reply
       .header('Content-Type', ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'].includes(row.mime_type)
@@ -273,7 +273,7 @@ export function registerWorkOrderAttachmentRoutes(
     Params: { id: string; attId: string };
   }>('/api/projects/:id/work-orders/attachments/:attId', async (request, reply) => {
     const row = accessibleAttachment(request.params.attId, request.params.id, request);
-    if (!row) return reply.code(404).send({ error: 'Attachment not found' });
+    if (!row) return reply.code(404).send({ error: '附件不存在' });
 
     app.db.prepare('DELETE FROM work_order_attachments WHERE id = ?').run(row.id);
     removeDeletedAttachmentFiles(app.db, assetsRootDir);

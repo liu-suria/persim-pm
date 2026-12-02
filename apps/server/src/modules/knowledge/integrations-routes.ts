@@ -77,10 +77,10 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
     const kind = String(body.kind ?? body.provider ?? '').trim();
     const name = String(body.name ?? '').trim();
     if (!kind) {
-      return reply.code(400).send({ error: 'Integration kind is required' });
+      return reply.code(400).send({ error: '请选择集成类型' });
     }
     if (!name) {
-      return reply.code(400).send({ error: 'Integration name is required' });
+      return reply.code(400).send({ error: '请填写集成名称' });
     }
 
     const projectId =
@@ -210,7 +210,7 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
       | { id: string; project_id: string | null; provider: string; name: string }
       | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Integration not found' });
+      return reply.code(404).send({ error: '集成不存在' });
     }
 
     app.db.prepare('DELETE FROM integrations WHERE id = ?').run(existing.id);
@@ -229,7 +229,7 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
       .prepare('SELECT * FROM integrations WHERE id = ?')
       .get(request.params.id) as unknown as IntegrationRow | undefined;
     if (!row) {
-      return reply.code(404).send({ error: 'Integration not found' });
+      return reply.code(404).send({ error: '集成不存在' });
     }
 
     const start = Date.now();

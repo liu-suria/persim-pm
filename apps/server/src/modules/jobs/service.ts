@@ -291,7 +291,7 @@ export function registerAsyncJobRoutes(app: FastifyInstance): void {
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const job = getAsyncJob(app.db, project.id, request.params.jobId);
-      if (!job) return reply.code(404).send({ error: 'Job not found' });
+      if (!job) return reply.code(404).send({ error: '任务不存在' });
       return { job };
     }
   );

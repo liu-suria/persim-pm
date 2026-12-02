@@ -233,7 +233,7 @@ export async function registerQaCasesRoutes(app: FastifyInstance): Promise<void>
     const existing = app.db
       .prepare('SELECT * FROM requirement_qa_cases WHERE id = ? AND project_id = ? AND requirement_id = ?')
       .get(request.params.caseId, request.params.id, request.params.reqId) as unknown as QaCaseRow | undefined;
-    if (!existing) return reply.code(404).send({ error: 'QA case not found' });
+    if (!existing) return reply.code(404).send({ error: '测试用例不存在' });
 
     const body = request.body ?? {};
     const updates: string[] = [];
@@ -286,7 +286,7 @@ export async function registerQaCasesRoutes(app: FastifyInstance): Promise<void>
       const res = app.db
         .prepare('DELETE FROM requirement_qa_cases WHERE id = ? AND project_id = ? AND requirement_id = ?')
         .run(request.params.caseId, request.params.id, request.params.reqId);
-      if (!res.changes) return reply.code(404).send({ error: 'QA case not found' });
+      if (!res.changes) return reply.code(404).send({ error: '测试用例不存在' });
       return { ok: true };
     }
   );
@@ -299,7 +299,7 @@ export async function registerQaCasesRoutes(app: FastifyInstance): Promise<void>
         .get(request.params.reqId, request.params.id) as
         | { id: string; code: string; title: string; summary: string; jtbd_json: string | null }
         | undefined;
-      if (!reqRow) return reply.code(404).send({ error: 'Requirement not found' });
+      if (!reqRow) return reply.code(404).send({ error: '需求不存在' });
 
       const prdText = getDraftPair(app.db, 'requirement_prd', reqRow.id).current?.content.trim() ?? '';
       const criteria = readAcceptanceItems(app.db, request.params.id, reqRow.id);

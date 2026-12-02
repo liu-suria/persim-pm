@@ -41,12 +41,12 @@ export function extractBearerToken(request: FastifyRequest): string | null {
 export function authenticateDevToken(db: DatabaseSync, request: FastifyRequest): DevAuthResult {
   const rawToken = extractBearerToken(request);
   if (!rawToken) {
-    return { ok: false, statusCode: 401, error: 'Authorization: Bearer <dev_token> is required' };
+    return { ok: false, statusCode: 401, error: '需要在 Authorization 中提供 Bearer <dev_token>' };
   }
 
   const row = resolveDevToken(db, rawToken);
   if (!row) {
-    return { ok: false, statusCode: 401, error: 'Invalid or revoked dev token' };
+    return { ok: false, statusCode: 401, error: '开发令牌无效或已撤销' };
   }
 
   // Hard Project Pinning on Formal Review Site Host

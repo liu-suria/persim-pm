@@ -185,7 +185,7 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
     const attachments: WorkOrderAttachmentRow[] = [];
     for (const aid of attIds) {
       const r = accessibleAttachment(aid, project.id, request);
-      if (!r) return reply.code(404).send({ error: 'Attachment not found' });
+      if (!r) return reply.code(404).send({ error: '附件不存在' });
       attachments.push(r);
     }
 
@@ -380,7 +380,7 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
     const reqRow = app.db
       .prepare('SELECT id, code, title FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
       .get(request.params.reqId, project.id) as { id: string; code: string; title: string } | undefined;
-    if (!reqRow) return reply.code(404).send({ error: 'Requirement not found' });
+    if (!reqRow) return reply.code(404).send({ error: '需求不存在' });
 
     const body = (request.body ?? {}) as { content?: unknown; tone?: unknown };
     let sourceContent = typeof body.content === 'string' ? body.content.trim() : '';

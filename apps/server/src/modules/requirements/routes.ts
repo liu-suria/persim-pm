@@ -102,7 +102,7 @@ export async function registerRequirementRoutes(
       .prepare(`${REQUIREMENT_SELECT} WHERE r.project_id = ? AND r.id = ?`)
       .get(request.params.id, request.params.reqId) as unknown as RequirementRow | undefined;
     if (!row) {
-      return reply.code(404).send({ error: 'Requirement not found' });
+      return reply.code(404).send({ error: '需求不存在' });
     }
 
     const draft = getDraftPair(app.db, 'requirement_prd', row.id);
@@ -144,7 +144,7 @@ export async function registerRequirementRoutes(
       )
       .get(request.params.id, request.params.reqId) as RequirementPatchTarget | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Requirement not found' });
+      return reply.code(404).send({ error: '需求不存在' });
     }
     return commandReply(reply, () => {
       updateRequirement(app.db, existing, request.body ?? {}, { source: 'rest', actor: 'pm' });
@@ -172,7 +172,7 @@ export async function registerRequirementRoutes(
       .prepare('SELECT id, project_id, code, title, status, review_status FROM requirements WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.reqId) as RequirementPatchTarget | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Requirement not found' });
+      return reply.code(404).send({ error: '需求不存在' });
     }
     return commandReply(reply, () => {
       updateRequirement(app.db, existing, request.body ?? {}, { source: 'rest', actor: 'pm' });
@@ -193,7 +193,7 @@ export async function registerRequirementRoutes(
       .prepare('SELECT id, project_id FROM requirements WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.reqId) as { id: string; project_id: string } | undefined;
     if (!req) {
-      return reply.code(404).send({ error: 'Requirement not found' });
+      return reply.code(404).send({ error: '需求不存在' });
     }
     const rows = app.db
       .prepare(
@@ -248,18 +248,18 @@ export async function registerRequirementRoutes(
       .prepare('SELECT id, project_id FROM requirements WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.reqId) as { id: string; project_id: string } | undefined;
     if (!req) {
-      return reply.code(404).send({ error: 'Requirement not found' });
+      return reply.code(404).send({ error: '需求不存在' });
     }
     const body = request.body ?? {};
     const pageId = String(body.pageId ?? '').trim();
     if (!pageId) {
-      return reply.code(400).send({ error: 'pageId is required' });
+      return reply.code(400).send({ error: '请提供 pageId' });
     }
     const page = app.db
       .prepare('SELECT id, project_id, requirement_id FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
       .get(pageId, req.project_id) as { id: string; project_id: string; requirement_id: string } | undefined;
     if (!page) {
-      return reply.code(404).send({ error: 'Target page not found in this project' });
+      return reply.code(404).send({ error: '该项目中不存在目标页面' });
     }
     if (page.requirement_id === req.id) {
       return reply.code(400).send({ error: '该页面已属于当前需求，无需重复引用' });
@@ -303,7 +303,7 @@ export async function registerRequirementRoutes(
         .prepare('DELETE FROM requirement_page_refs WHERE id = ? AND requirement_id = ?')
         .run(request.params.refId, request.params.reqId);
       if (result.changes === 0) {
-        return reply.code(404).send({ error: 'Page reference not found' });
+        return reply.code(404).send({ error: '引用的页面不存在' });
       }
       return { ok: true, id: request.params.refId } satisfies OkIdResponse;
     }

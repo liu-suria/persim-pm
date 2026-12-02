@@ -42,11 +42,11 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const { visible, scope, snapshot } = readAccess(request, project.id);
       const pid = request.query.pageId?.trim();
-      if (pid && !visible.has(pid)) return reply.code(404).send({ error: 'Page not visible' });
+      if (pid && !visible.has(pid)) return reply.code(404).send({ error: '页面不可见' });
       const rid = request.query.requirementId?.trim();
       if (rid) {
         if (snapshot) {
-          if (!snapshotRows(snapshot, 'requirements').some(r => r.id === rid)) throw new FlowError(404, 'Requirement not found');
+          if (!snapshotRows(snapshot, 'requirements').some(r => r.id === rid)) throw new FlowError(404, '需求不存在');
           if (scope && !scope.has(rid)) throw new FlowError(403, '当前账号无权查看该需求');
         } else {
           checkRequirement(app.db, project.id, rid, scope);
@@ -113,7 +113,7 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const { visible, snapshot } = readAccess(request, project.id);
-      if (!visible.has(request.params.pageId)) return reply.code(404).send({ error: 'Page not visible' });
+      if (!visible.has(request.params.pageId)) return reply.code(404).send({ error: '页面不可见' });
       const rows = reviewNotificationRows(app.db, project.id, snapshot, request.params.pageId);
       return { notifications: visibleNotifications(rows, visible) };
     }
@@ -195,7 +195,7 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
       const res = app.db
         .prepare('DELETE FROM page_notifications WHERE id = ? AND project_id = ? AND page_id = ?')
         .run(request.params.notifId, project.id, request.params.pageId);
-      if (Number(res.changes) === 0) return reply.code(404).send({ error: 'Notification not found' });
+      if (Number(res.changes) === 0) return reply.code(404).send({ error: '通知不存在' });
       return { ok: true, id: request.params.notifId };
     }
   );

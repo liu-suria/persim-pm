@@ -78,7 +78,7 @@ export function handleUpdateEndpointTheme(
     }
     const hex = normalizeHex(args.brandColor);
     if (!hex) {
-      return toolResult({ error: `Invalid brandColor "${args.brandColor}": must be #RRGGBB or #RGB` }, true);
+      return toolResult({ error: `brandColor "${args.brandColor}" 无效：必须是 #RRGGBB 或 #RGB` }, true);
     }
     brandColor = hex;
   }
@@ -91,7 +91,7 @@ export function handleUpdateEndpointTheme(
     const key = args.presetKey.trim();
     if (!Object.hasOwn(STYLE_PRESETS, key)) {
       return toolResult({
-        error: `Unknown presetKey "${key}"; available: ${Object.keys(STYLE_PRESETS).join(', ')}`
+        error: `未知的 presetKey "${key}"，可选：${Object.keys(STYLE_PRESETS).join('、')}`
       }, true);
     }
     presetKey = key;
@@ -108,7 +108,7 @@ export function handleUpdateEndpointTheme(
   let customCss: string | undefined;
   if (args.customCss !== undefined) {
     if (typeof args.customCss !== 'string') {
-      return toolResult({ error: 'customCss must be a string' }, true);
+      return toolResult({ error: 'customCss 必须是字符串' }, true);
     }
     customCss = args.customCss;
   }
@@ -170,10 +170,10 @@ export function handleUpdateEndpointTheme(
       if (rawKey.startsWith('--ui-fs-')) {
         const step = rawKey.slice(8);
         if (!(UI_FONT_SCALE_KEYS as readonly string[]).includes(step)) {
-          return toolResult({ error: `Unsupported font scale variable "${rawKey}"` }, true);
+          return toolResult({ error: `不支持的字号变量 "${rawKey}"` }, true);
         }
         if (typeof rawVal !== 'string' || !LENGTH_RE.test(rawVal.trim())) {
-          return toolResult({ error: `Invalid ${rawKey}: must be a length with px/rem/em` }, true);
+          return toolResult({ error: `${rawKey} 无效：必须是带 px/rem/em 单位的长度` }, true);
         }
         fontSizesPatch[step] = rawVal.trim();
         continue;
@@ -181,10 +181,10 @@ export function handleUpdateEndpointTheme(
       if (rawKey.startsWith('--ui-sp-')) {
         const step = rawKey.slice(8);
         if (!(UI_SPACE_SCALE_KEYS as readonly string[]).includes(step)) {
-          return toolResult({ error: `Unsupported space scale variable "${rawKey}"` }, true);
+          return toolResult({ error: `不支持的间距变量 "${rawKey}"` }, true);
         }
         if (typeof rawVal !== 'string' || !LENGTH_RE.test(rawVal.trim())) {
-          return toolResult({ error: `Invalid ${rawKey}: must be a length with px/rem/em` }, true);
+          return toolResult({ error: `${rawKey} 无效：必须是带 px/rem/em 单位的长度` }, true);
         }
         spacingPatch[step] = rawVal.trim();
         continue;
@@ -192,22 +192,22 @@ export function handleUpdateEndpointTheme(
 
       const key = resolveTokenKey(rawKey);
       if (!key) {
-        return toolResult({ error: `Unsupported token "${rawKey}" (not in UI token contract v2)` }, true);
+        return toolResult({ error: `不支持的变量 "${rawKey}"（不在界面变量契约 v2 中）` }, true);
       }
       if (rawVal === null) {
         if (!DERIVED_KEY_SET.has(key)) {
-          return toolResult({ error: `Cannot clear base token "${rawKey}" with null` }, true);
+          return toolResult({ error: `基础变量 "${rawKey}" 不能设为 null` }, true);
         }
         restoreKeys.add(key);
         continue;
       }
       const normalized = normalizeTokenValue(key, rawVal);
       if (normalized === null) {
-        return toolResult({ error: `Invalid value for ${rawKey}: ${tokenFormatHint(key)}` }, true);
+        return toolResult({ error: `${rawKey} 的取值无效：${tokenFormatHint(key)}` }, true);
       }
       const prev = seenKeys.get(key);
       if (prev !== undefined && prev !== normalized) {
-        return toolResult({ error: `Conflicting values for token "${key}" in tokens object` }, true);
+        return toolResult({ error: `tokens 中变量 "${key}" 的取值相互冲突` }, true);
       }
       seenKeys.set(key, normalized);
       tokenPatch[key] = normalized;
@@ -232,7 +232,7 @@ export function handleUpdateEndpointTheme(
     componentNotes !== undefined;
   if (!hasMutation) {
     return toolResult({
-      error: 'At least one update field (brandColor, tokens, restoreAuto, presetKey, customCss, or componentNotes) is required'
+      error: '请至少提供一项要更新的内容（brandColor、tokens、restoreAuto、presetKey、customCss 或 componentNotes）'
     }, true);
   }
 

@@ -222,19 +222,19 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
       const head = raw.split('/')[0]!;
       if (!slug || !raw || raw.includes('..') || raw.includes('\\') || raw.split('/').some(seg => seg === '' || seg === '.') ||
         (/^(?:pages|__review)$/i.test(head) && !/^(?:pages|__review)$/.test(head))) {
-        return reply.code(400).send({ error: 'Invalid asset path' });
+        return reply.code(400).send({ error: '资源路径无效' });
       }
       // Authorise and read the same normalised path: `./pages/x` or `pages//x` must not skip the
       // page checks below and still resolve to that page's file on disk.
       const rel = posix.normalize(raw);
-      if (rel === '.' || rel.startsWith('/')) return reply.code(400).send({ error: 'Invalid asset path' });
+      if (rel === '.' || rel.startsWith('/')) return reply.code(400).send({ error: '资源路径无效' });
       const pin = /^__review\/([^/]+)\/(.+)$/.exec(rel);
       const projectRow = app.db.prepare('SELECT id FROM projects WHERE slug=?').get(slug);
       if (!projectRow || (request.reviewSiteProjectId && request.reviewSiteProjectId !== projectRow.id))
         return reply.code(404).send({error:PROJECT_NOT_FOUND});
       const projectId = String(projectRow.id);
       const filePath = pin ? pin[2] : rel;
-      if (!isReviewAssetPath(filePath)) return reply.code(404).send({ error: 'Asset not found' });
+      if (!isReviewAssetPath(filePath)) return reply.code(404).send({ error: '资源不存在' });
       if (request.workbenchProjectScope && !request.workbenchProjectScope.has(projectId))
         return reply.code(403).send({ error: '当前账号无权访问该项目' });
       const snap = activeReviewSnapshot(app.db, projectId);
@@ -249,7 +249,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
         const [, id = '', ...inPage] = filePath.split('/');
         const page = app.db.prepare('SELECT requirement_id FROM pages WHERE project_id=? AND id=? AND deleted_at IS NULL').get(projectId,id);
         const scope = resolveReviewActor(app.db,request,projectId).allowedRequirementIds;
-        if (!page || (scope && !scope.has(String(page.requirement_id)))) return reply.code(404).send({error:'Page asset not found'});
+        if (!page || (scope && !scope.has(String(page.requirement_id)))) return reply.code(404).send({error:'页面资源不存在'});
         // Live page files are unconfirmed: same version rule as the formal render entry.
         if (!mayReadLivePageFile(app.db, request, projectId, String(id), inPage.join('/'), requireAuth, assetsRootDir))
           return reply.code(404).header('Cache-Control', 'no-store').send({ error: '页面尚未定稿' });
@@ -261,7 +261,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
           const pg = snapshotRows(snap, 'pages').find((p) => p.id === file.split('/')[1]);
           const scope = resolveReviewActor(app.db, request, projectId, snap.manifest.catalog).allowedRequirementIds;
           if (!pg || (scope && !scope.has(String(pg.requirement_id))))
-            return reply.code(404).send({ error: 'Page asset not found' });
+            return reply.code(404).send({ error: '页面资源不存在' });
         }
         let bytes = snapshotFile(app.db, snap.id, 'assets/' + file);
         if (!bytes) {
@@ -302,7 +302,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
           }
         }
       }
-      if (!bytes) return reply.code(404).send({error:'Asset not found'});
+      if (!bytes) return reply.code(404).send({error:'资源不存在'});
       const mime = ASSET_MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
       const hash = createHash('sha256').update(bytes).digest('hex');
       const cacheControl = projectAssetCacheControl(rel,hash);

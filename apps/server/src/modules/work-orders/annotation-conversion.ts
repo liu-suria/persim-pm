@@ -33,10 +33,10 @@ export function convertAnnotationSelection(app: FastifyInstance, request: Fastif
       : [];
 
     if (!projectId) {
-      return reply.code(400).send({ error: 'projectId is required' });
+      return reply.code(400).send({ error: '请提供 projectId' });
     }
     if (annotationIds.length === 0) {
-      return reply.code(400).send({ error: 'annotationIds must be a non-empty array' });
+      return reply.code(400).send({ error: 'annotationIds 必须是非空数组' });
     }
 
     const project = app.db
@@ -57,7 +57,7 @@ export function convertAnnotationSelection(app: FastifyInstance, request: Fastif
       .all(projectId, selectedIds) as unknown as AnnotationAnchorRow[];
 
     if (rows.length !== annotationIds.length) {
-      return reply.code(404).send({ error: 'Annotations not found in project' });
+      return reply.code(404).send({ error: '该项目中不存在这些批注' });
     }
 
     // Idempotency: if all selected annotations are already bound to the same existing work order, return it
@@ -105,7 +105,7 @@ export function convertAnnotationSelection(app: FastifyInstance, request: Fastif
     const inferredRequirementId = body.requirementId ?? pageOwners.get(pages[0]) ?? requirements.values().next().value ?? null;
     const firstPageId = pages.find(id => pageOwners.get(id) === inferredRequirementId) ?? null;
     if (!canAccessReviewTarget(app.db, projectId, reader, inferredRequirementId, firstPageId)) {
-      return reply.code(400).send({ error: 'Invalid work order target for project' });
+      return reply.code(400).send({ error: '工单目标不属于该项目' });
     }
 
     const woId = createId('wo');

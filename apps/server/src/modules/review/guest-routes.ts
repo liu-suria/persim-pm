@@ -128,7 +128,7 @@ export function registerGuestRoutes(app: FastifyInstance): void {
       .prepare('SELECT id, project_id FROM guest_links WHERE id = ?')
       .get(request.params.id) as { id: string; project_id: string } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Guest link not found' });
+      return reply.code(404).send({ error: '访客链接不存在' });
     }
 
     const ts = nowIso();

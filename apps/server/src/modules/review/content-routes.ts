@@ -50,7 +50,7 @@ export function registerReviewContentRoutes(
         : (app.db
             .prepare('SELECT id, requirement_id FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
             .get(request.params.pageId, project.id) as { id: string; requirement_id: string } | undefined);
-      if (!page) return reply.code(404).send({ error: 'Page not found' });
+      if (!page) return reply.code(404).send({ error: '页面不存在' });
 
       if (
         actorInfo.allowedRequirementIds &&
@@ -144,7 +144,7 @@ export function registerReviewContentRoutes(
               endpoint_id?: string | null;
             }
           | undefined);
-    if (!page) return reply.code(404).type('text/plain').send('Page not found');
+    if (!page) return reply.code(404).type('text/plain').send('页面不存在');
 
     if (
       actorInfo.allowedRequirementIds &&
@@ -322,7 +322,7 @@ export function registerReviewContentRoutes(
       }
       const pageRow = app.db.prepare('SELECT requirement_id FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL')
         .get(request.params.pageId, project.id) as {requirement_id: string}|undefined;
-      if (!pageRow) return reply.code(404).send({error: 'Page not found'});
+      if (!pageRow) return reply.code(404).send({error: '页面不存在'});
       if (actorInfo.allowedRequirementIds && !actorInfo.allowedRequirementIds.has(pageRow.requirement_id)) {
         return reply.code(403).send({error: '该页面资源超出当前账号的授权范围'});
       }
@@ -340,7 +340,7 @@ export function registerReviewContentRoutes(
         const shared = canonical && readReviewAsset(app.db, assetsRootDir, slug, canonical, request.params.pageId);
         if (canonical && shared) bytes = verifiedLegacyContent(canonical, shared);
       }
-      if (!bytes) return reply.code(404).header('Cache-Control','no-store').send({error:'Page asset not found'});
+      if (!bytes) return reply.code(404).header('Cache-Control','no-store').send({error:'页面资源不存在'});
       const ext = rel.slice(rel.lastIndexOf('.')).toLowerCase();
       const etag = `W/"${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}"`;
       if (request.headers['if-none-match'] === etag) {
@@ -397,7 +397,7 @@ export function registerReviewContentRoutes(
         : (app.db
             .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
             .get(request.params.reqId, project.id) as { id: string } | undefined);
-      if (!reqRow) return reply.code(404).send({ error: 'Requirement not found' });
+      if (!reqRow) return reply.code(404).send({ error: '需求不存在' });
       if (actorInfo.allowedRequirementIds && !actorInfo.allowedRequirementIds.has(String(reqRow.id))) {
         return reply.code(403).send({ error: '该需求超出当前账号的授权范围' });
       }

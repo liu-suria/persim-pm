@@ -157,7 +157,7 @@ export function handleGetWorkOrderRelay(
     .prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`)
     .get(workOrderId) as unknown as WorkOrderRow | undefined;
   if (!wo) {
-    return toolResult({ error: `Work order not found: ${workOrderId}` }, true);
+    return toolResult({ error: `工单不存在：${workOrderId}` }, true);
   }
 
   const pipeline = ensureWorkOrderPipeline(db, wo);

@@ -326,7 +326,7 @@ export function restorePreviousDraft(
     const previousRow = rows.find(r => r.slot === 'previous');
 
     if (!previousRow) {
-      throw new DraftError(404, 'No previous working draft available to restore');
+      throw new DraftError(404, '没有可恢复的上一版工作草稿');
     }
 
     // Move previous -> current

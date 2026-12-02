@@ -166,7 +166,7 @@ export function updatePage(db: DatabaseSync, existing: PagePatchTarget, body: Pa
   if (code) {
     if (!mcp && db.prepare('SELECT id FROM pages WHERE project_id = ? AND requirement_id = ? AND code = ? AND id != ?')
       .get(existing.project_id, existing.requirement_id, code, existing.id)) {
-      throw new RequirementCommandError(`Page code "${code}" already exists in this requirement`, 409);
+      throw new RequirementCommandError(`该需求中已有页面编码 "${code}"`, 409);
     }
     fields.code = code;
   }

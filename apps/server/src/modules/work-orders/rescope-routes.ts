@@ -32,7 +32,7 @@ export function registerOrderRescope(app: FastifyInstance) {
       .prepare('SELECT * FROM work_orders WHERE id = ?')
       .get(request.params.id) as unknown as WorkOrderRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Work order not found' });
+      return reply.code(404).send({ error: '工单不存在' });
     }
 
     const access = orderAccess(app.db, request, existing.project_id);

@@ -35,7 +35,7 @@ export function handleRecordWorkOrderConversation(
     .prepare('SELECT * FROM work_orders WHERE id = ?')
     .get(workOrderId) as unknown as WorkOrderRow | undefined;
   if (!wo) {
-    return toolResult({ error: `Work order not found: ${workOrderId}` }, true);
+    return toolResult({ error: `工单不存在：${workOrderId}` }, true);
   }
   try {
     if(args.questionId!==undefined || args.decisionQuestion!==undefined) {
@@ -146,7 +146,7 @@ export function handleConfirmWorkOrderScope(
     .prepare('SELECT * FROM work_orders WHERE id = ?')
     .get(workOrderId) as unknown as WorkOrderRow | undefined;
   if (!wo) {
-    return toolResult({ error: `Work order not found: ${workOrderId}` }, true);
+    return toolResult({ error: `工单不存在：${workOrderId}` }, true);
   }
   const blockedByStatus = ['awaiting_review', 'submitted'].includes(wo.status)
     ? '工单已提交验收，请先申请返工' : transitionError(wo.status, 'progress');
@@ -250,7 +250,7 @@ export function handleAdvanceWorkOrderTask(
     .prepare('SELECT * FROM work_orders WHERE id = ?')
     .get(workOrderId) as unknown as WorkOrderRow | undefined;
   if (!wo) {
-    return toolResult({ error: `Work order not found: ${workOrderId}` }, true);
+    return toolResult({ error: `工单不存在：${workOrderId}` }, true);
   }
   const blockedByStatus = ['awaiting_review', 'submitted'].includes(wo.status)
     ? '工单已提交验收，请先申请返工' : transitionError(wo.status, 'progress');
@@ -261,7 +261,7 @@ export function handleAdvanceWorkOrderTask(
   const pipeline = ensureWorkOrderPipeline(db, wo);
   const idx = pipeline.tasks.findIndex(t => t.id === taskId);
   if (idx < 0) {
-    return toolResult({ error: `Unknown baseline taskId: ${taskId}` }, true);
+    return toolResult({ error: `未知的基线任务：${taskId}` }, true);
   }
 
   const action = String(args.action ?? '').trim();
@@ -342,7 +342,7 @@ export function handleResolveWorkOrderAnnotation(
     .prepare('SELECT * FROM annotations WHERE id = ?')
     .get(annotationId) as unknown as AnnotationAnchorRow | undefined;
   if (!ann) {
-    return toolResult({ error: `Annotation not found: ${annotationId}` }, true);
+    return toolResult({ error: `批注不存在：${annotationId}` }, true);
   }
 
   const suppliedOrder = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
@@ -450,7 +450,7 @@ export function handleGetWorkOrderBrief(
   }
   const assembled = readBrief(db, workOrderId, { access: ctx.auth, origin: ctx.origin }, args.briefVersionId as string | undefined);
   if (!assembled) {
-    return toolResult({ error: `Work order not found: ${workOrderId}` }, true);
+    return toolResult({ error: `工单不存在：${workOrderId}` }, true);
   }
   const mode = typeof args.mode === 'string' ? args.mode.trim() : 'full';
   return toolResult(mode === 'relay' ? assembled.relayPrompt : assembled.fullBrief);

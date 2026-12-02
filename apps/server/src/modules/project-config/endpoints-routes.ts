@@ -92,7 +92,7 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
       .prepare('SELECT * FROM endpoints WHERE id = ? AND project_id = ?')
       .get(request.params.epId, project.id) as unknown as EndpointRow | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Endpoint not found' });
+      return reply.code(404).send({ error: '产品端不存在' });
     }
 
     const body = request.body ?? {};
@@ -110,7 +110,7 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
           .prepare('SELECT id FROM endpoints WHERE project_id = ? AND code = ? AND id != ?')
           .get(project.id, nextCode, existing.id) as { id: string } | undefined;
         if (conflict) {
-          return reply.code(409).send({ error: 'Endpoint code already exists in this project' });
+          return reply.code(409).send({ error: '该项目中已有相同编码的产品端' });
         }
         updates.push('code = ?');
         params.push(nextCode);
@@ -244,7 +244,7 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
         .prepare('SELECT id, code FROM endpoints WHERE id = ? AND project_id = ?')
         .get(request.params.epId, project.id) as { id: string; code: string } | undefined;
       if (!existing) {
-        return reply.code(404).send({ error: 'Endpoint not found' });
+        return reply.code(404).send({ error: '产品端不存在' });
       }
 
       // v2.15: an endpoint's UI library (draft + every published version) goes with it.

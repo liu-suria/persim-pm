@@ -519,7 +519,7 @@ export async function registerWebhooksAndUpdateRoutes(app: FastifyInstance): Pro
     const existing = app.db
       .prepare('SELECT id FROM outbound_webhook_deliveries WHERE id = ?')
       .get(request.params.id);
-    if (!existing) return reply.code(404).send({ error: 'Delivery record not found' });
+    if (!existing) return reply.code(404).send({ error: '投递记录不存在' });
     const now = nowIso();
     const ready = app.db.prepare(`UPDATE outbound_webhook_deliveries
       SET status='pending', next_retry_at=?, updated_at=?, lease_token=NULL

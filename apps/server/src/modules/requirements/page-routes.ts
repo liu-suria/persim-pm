@@ -70,7 +70,7 @@ export function registerPageRoutes(
       .prepare('SELECT id, project_id FROM requirements WHERE project_id = ? AND id = ? AND deleted_at IS NULL')
       .get(request.params.id, request.params.reqId) as { id: string; project_id: string } | undefined;
     if (!req) {
-      return reply.code(404).send({ error: 'Requirement not found' });
+      return reply.code(404).send({ error: '需求不存在' });
     }
     const rows = app.db
       .prepare(`${PAGE_SELECT} WHERE pg.requirement_id = ? ORDER BY pg.sort_order ASC, pg.created_at ASC`)
@@ -101,7 +101,7 @@ export function registerPageRoutes(
       | { id: string; project_id: string; endpoint_id: string | null }
       | undefined;
     if (!req) {
-      return reply.code(404).send({ error: 'Requirement not found' });
+      return reply.code(404).send({ error: '需求不存在' });
     }
 
     const body = request.body ?? {};
@@ -119,7 +119,7 @@ export function registerPageRoutes(
       .prepare('SELECT id, project_id FROM requirements WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.reqId) as { id: string; project_id: string } | undefined;
     if (!req) {
-      return reply.code(404).send({ error: 'Requirement not found' });
+      return reply.code(404).send({ error: '需求不存在' });
     }
     const rows = app.db
       .prepare(`${PAGE_SELECT} WHERE pg.requirement_id = ? ORDER BY pg.sort_order ASC, pg.created_at ASC`)
@@ -155,7 +155,7 @@ export function registerPageRoutes(
       | { id: string; project_id: string; endpoint_id: string | null }
       | undefined;
     if (!req) {
-      return reply.code(404).send({ error: 'Requirement not found' });
+      return reply.code(404).send({ error: '需求不存在' });
     }
     const body = request.body ?? {};
     return commandReply(reply, () => {
@@ -186,13 +186,13 @@ export function registerPageRoutes(
           | { id: string; project_id: string; endpoint_id: string | null }
           | undefined;
         if (!req) {
-          return reply.code(404).send({ error: 'Requirement not found' });
+          return reply.code(404).send({ error: '需求不存在' });
         }
 
         const body = request.body ?? {};
         const sourcePageId = String(body.sourcePageId ?? '').trim();
         if (!sourcePageId) {
-          return reply.code(400).send({ error: 'sourcePageId is required' });
+          return reply.code(400).send({ error: '请提供 sourcePageId' });
         }
 
         const sourcePage = app.db
@@ -222,7 +222,7 @@ export function registerPageRoutes(
             }
           | undefined;
         if (!sourcePage) {
-          return reply.code(404).send({ error: 'Source page not found in this project' });
+          return reply.code(404).send({ error: '该项目中不存在源页面' });
         }
 
         let canonicalKey = String(sourcePage.canonical_key ?? '').trim();
@@ -254,7 +254,7 @@ export function registerPageRoutes(
           if (dup) {
             return reply
               .code(409)
-              .send({ error: `Page code "${requestedCode}" already exists in this requirement` });
+              .send({ error: `该需求中已有页面编码 "${requestedCode}"` });
           }
           code = requestedCode;
           const reqParsed = parseBaseCodeAndVersion(code);
@@ -425,7 +425,7 @@ export function registerPageRoutes(
       .prepare('SELECT id, project_id, requirement_id, endpoint_id, code, title, entry_file, review_status FROM pages WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.id) as unknown as PagePatchTarget | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Page not found' });
+      return reply.code(404).send({ error: '页面不存在' });
     }
 
     return commandReply(reply, () => {
@@ -449,7 +449,7 @@ export function registerPageRoutes(
     const page = app.db
       .prepare('SELECT id FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
       .get(request.params.pageId, project.id);
-    if (!page) return reply.code(404).send({ error: 'Page not found' });
+    if (!page) return reply.code(404).send({ error: '页面不存在' });
     const limit = request.query.limit ? Number(request.query.limit) : 20;
     const revisions = listPageSpecRevisions(app.db, project.id, request.params.pageId, Number.isFinite(limit) ? limit : 20);
     return { pageId: request.params.pageId, revisions };
@@ -472,7 +472,7 @@ export function registerPageRoutes(
         request.params.revisionId,
         actor
       );
-      if (!restored) return reply.code(404).send({ error: 'Spec revision not found' });
+      if (!restored) return reply.code(404).send({ error: '规范修订记录不存在' });
       logAudit(app.db, {
         projectId: project.id,
         actor,

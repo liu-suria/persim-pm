@@ -120,7 +120,7 @@ export function registerRequestAuthorization(app: FastifyInstance): void {
       }
     }
 
-    return reply.code(401).send({ error: 'Authentication required' });
+    return reply.code(401).send({ error: '请先登录' });
   };
   app.addHook('onRequest', authorize);
 
