@@ -14,6 +14,7 @@ import {
   registerWorkOrderAttachmentRoutes,
   type WorkOrderAttachmentRow,
 } from './attachment-routes.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export {
   attachmentOwner,
@@ -96,7 +97,7 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
       .get(request.params.id) as
       | { id: string; slug: string; name: string; company: string; summary: string }
       | undefined;
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const parsed = PolishWorkOrderPromptSchema.safeParse(request.body ?? {});
     if (!parsed.success) {
@@ -374,7 +375,7 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
     const project = app.db
       .prepare('SELECT id, slug, name, company FROM projects WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.id) as { id: string; slug: string; name: string; company: string } | undefined;
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const reqRow = app.db
       .prepare('SELECT id, code, title FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
@@ -484,7 +485,7 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
       .get(request.params.id) as
       | { id: string; slug: string; name: string; company: string; summary: string }
       | undefined;
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const body = request.body ?? {};
     const targetReq = typeof body.requirementId === 'string'

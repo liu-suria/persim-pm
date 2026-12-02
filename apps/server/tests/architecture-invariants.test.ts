@@ -290,6 +290,19 @@ test('architecture ratchet: failure messages come from errorText', () => {
   assert.deepEqual(violations, [], `Use errorText from @persim/shared:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: a missing project is reported with PROJECT_NOT_FOUND', () => {
+  // About two hundred spots said "Project not found", "项目不存在" or "项目不存在或已在回收站中" for the
+  // same condition; the workbench showed them as they came. One wording now lives in primitives.
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (rel === 'apps/server/src/utils/primitives.ts') continue;
+    const src = readFileSync(file, 'utf8').replace("'/* Project not found */'", '');
+    if (/Project not found|['"`]项目不存在(?:或已在回收站中)?['"`:：]/.test(src)) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Use PROJECT_NOT_FOUND from utils/primitives.ts:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {
   // overlay-behavior.ts gives every `.ui-overlay` Esc-to-close, focus return and the unsaved-input
   // guard. A hand-made `fixed inset-0` scrim silently opts out of all three.

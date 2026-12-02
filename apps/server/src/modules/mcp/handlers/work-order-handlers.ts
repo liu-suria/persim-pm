@@ -19,7 +19,7 @@ import { acceptOrder, prepareAcceptance, submitOrder } from '../../work-orders/w
 import { readOrder } from '../../work-order-model/order-access.js';
 import { createId, nowIso, sha256 } from '../../../utils/ids.js';
 import { transitionError } from '../../work-order-model/status-machine.js';
-import { resolveActiveProject } from '../../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
 
 export function handleRecordWorkOrderConversation(
   ctx: ProductToolContext,
@@ -409,7 +409,7 @@ export function handleListWorkOrders(
   }
   const project = resolveActiveProject(db, projectIdOrSlug);
   if (!project) {
-    return toolResult({ error: `Project not found: ${projectIdOrSlug}` }, true);
+    return toolResult({ error: `${PROJECT_NOT_FOUND}：${projectIdOrSlug}` }, true);
   }
 
   const clauses = ['wo.project_id = ?'];

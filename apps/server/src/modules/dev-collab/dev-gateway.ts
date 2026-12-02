@@ -4,6 +4,7 @@ import { ackProjectContract, createProjectDevIssue, listProjectDevIssues, publis
 import { authenticateDevToken } from '../review-access/dev-auth.js';
 import { DEV_MCP_TOOLS, type JsonRpcRequest, mcpToolResult } from './dev-mcp-protocol.js';
 import { buildConfirmedDevHandoff } from './confirmed-handoff.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { requirementId?: string; requirement?: string } }>(
@@ -16,7 +17,7 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
 
       const filter = (request.query?.requirementId ?? request.query?.requirement ?? '').trim();
       const handoff = buildConfirmedDevHandoff(app.db, auth.token.projectId, auth.token, filter);
-      if (!handoff) return reply.code(404).send({ error: 'Project not found' });
+      if (!handoff) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       return handoff;
     }
   );
@@ -241,7 +242,7 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
         case 'get_dev_handoff': {
           const filter = typeof toolArgs.requirementId === 'string' ? toolArgs.requirementId.trim() : '';
           const handoff = buildConfirmedDevHandoff(app.db, auth.token.projectId, auth.token, filter);
-          result = handoff ? mcpToolResult(handoff) : mcpToolResult({ error: 'Project not found' }, true);
+          result = handoff ? mcpToolResult(handoff) : mcpToolResult({ error: PROJECT_NOT_FOUND }, true);
           break;
         }
         case 'get_requirement_spec': {
@@ -252,7 +253,7 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
           } else {
             const handoff = buildConfirmedDevHandoff(app.db, auth.token.projectId, auth.token, reqFilter);
             if (!handoff) {
-              result = mcpToolResult({ error: 'Project not found' }, true);
+              result = mcpToolResult({ error: PROJECT_NOT_FOUND }, true);
             } else {
               const filtered = handoff;
               if (filtered.confirmedRequirements.length === 0) {

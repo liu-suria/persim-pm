@@ -6,7 +6,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
 import { parseJsonArray as safeParseArray } from '../../utils/json.js';
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export type ManualAudience = 'end_user' | 'ops' | 'internal';
 export type ManualVisibilityScope = 'project_all' | 'version_scoped' | 'internal_only';
@@ -221,7 +221,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
     '/api/projects/:id/manuals',
     async (request, reply) => {
       const project = resolveProject(request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const versionId = (request.query.versionId ?? '').trim();
       const rows = (
         versionId
@@ -248,7 +248,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
     '/api/projects/:id/manuals/:manualId',
     async (request, reply) => {
       const project = resolveProject(request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const row = app.db
         .prepare('SELECT * FROM version_manuals WHERE id = ? AND project_id = ?')
         .get(request.params.manualId, project.id) as unknown as ManualRow | undefined;
@@ -265,7 +265,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
     Body: { audience?: ManualAudience; title?: string; visibilityScope?: ManualVisibilityScope };
   }>('/api/projects/:id/versions/:versionId/manuals/generate', async (request, reply) => {
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const ver = app.db
       .prepare('SELECT id, code, title FROM project_versions WHERE id = ? AND project_id = ?')
       .get(request.params.versionId, project.id) as { id: string; code: string; title: string } | undefined;
@@ -381,7 +381,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
     };
   }>('/api/projects/:id/manuals/:manualId', { bodyLimit: 8 * 1024 * 1024 }, async (request, reply) => {
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const existing = app.db
       .prepare('SELECT * FROM version_manuals WHERE id = ? AND project_id = ?')
       .get(request.params.manualId, project.id) as unknown as ManualRow | undefined;
@@ -492,7 +492,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
     '/api/projects/:id/manuals/:manualId',
     async (request, reply) => {
       const project = resolveProject(request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const res = app.db
         .prepare('DELETE FROM version_manuals WHERE id = ? AND project_id = ?')
         .run(request.params.manualId, project.id);

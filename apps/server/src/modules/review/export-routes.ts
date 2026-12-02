@@ -7,7 +7,7 @@ import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildProtoSyncScript } from './proto-sync-script.js';
 import { buildSpecPackHtml } from './spec-pack.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export function registerReviewExportRoutes(app: FastifyInstance, requireAuth: boolean): void {
   // 7. Self-contained Print-Ready Spec Pack HTML Export (supports optional ?requirementId= scope)
@@ -17,7 +17,7 @@ export function registerReviewExportRoutes(app: FastifyInstance, requireAuth: bo
   }>('/api/projects/:id/export/spec-pack', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const projectId = String(project.id);
     const requirementId = request.query.requirementId?.trim() || undefined;
@@ -79,7 +79,7 @@ export function registerReviewExportRoutes(app: FastifyInstance, requireAuth: bo
   app.get<{ Params: { id: string } }>('/api/projects/:id/proto-sync.mjs', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const origin = resolveReviewPublicOrigin(request, project.public_domain);

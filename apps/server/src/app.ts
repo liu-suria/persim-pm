@@ -31,6 +31,7 @@ import { snapshotFile, pinAssetUrls } from './modules/review-access/snapshot-sto
 import { activeReviewSnapshot } from './modules/review-access/snapshot-store.js';
 import { isPageFolderPath, mayReadLivePageFile, resolveReviewActor } from './modules/review-access/review-actor.js';
 import { isReviewAssetPath, resolveAssetsRootDir } from './utils/assets-root.js';
+import { PROJECT_NOT_FOUND } from './utils/primitives.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -230,7 +231,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
       const pin = /^__review\/([^/]+)\/(.+)$/.exec(rel);
       const projectRow = app.db.prepare('SELECT id FROM projects WHERE slug=?').get(slug);
       if (!projectRow || (request.reviewSiteProjectId && request.reviewSiteProjectId !== projectRow.id))
-        return reply.code(404).send({error:'Project not found'});
+        return reply.code(404).send({error:PROJECT_NOT_FOUND});
       const projectId = String(projectRow.id);
       const filePath = pin ? pin[2] : rel;
       if (!isReviewAssetPath(filePath)) return reply.code(404).send({ error: 'Asset not found' });

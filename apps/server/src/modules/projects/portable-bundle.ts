@@ -16,7 +16,7 @@ import { loadProjectStatusConfigs } from '../project-config/status-config.js';
 import type { ProjectStatusConfigs, RequirementOutcome } from '@persim/shared';
 import { validatePageChangeItems } from '@persim/shared';
 import { sanitizeProjectRiskFlags } from '../ai-governance/risk-flags.js';
-import { safeJsonParse } from '../../utils/primitives.js';
+import { safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
 
@@ -60,7 +60,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
     const project = app.db
       .prepare('SELECT id, slug, name, company, summary, brand_color, time_zone, status FROM projects WHERE id = ? AND deleted_at IS NULL')
       .get(projectId) as Record<string, unknown> | undefined;
-    if (!project) return reply.code(404).send({ error: '项目不存在或已在回收站中' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const endpoints = app.db
       .prepare(

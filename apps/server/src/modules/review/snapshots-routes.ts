@@ -34,6 +34,7 @@ import { runSnapshotWorker, SnapshotWorkerError } from './snapshot-worker-runner
 import type { ActivateCheckResult, PreparedPublishResult } from './snapshot-worker-task.js';
 
 import { claimPublication, initializePublishRequests, publicationReceipt } from './publish-requests.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 class EmptyReleasePages extends Error {
   constructor(readonly pageCodes: string[]) { super('页面主入口为空：' + pageCodes.join('、')); }
@@ -268,7 +269,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
   // Path 1: Preflight (offloaded to Worker thread — zero event-loop blocking)
   app.get<{ Params: { id: string } }>('/api/projects/:id/snapshots/preflight', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     try {
       return await runSnapshotWorker<{ unconfirmed: unknown[] }>(app.db, {
         op: 'preflight',
@@ -285,7 +286,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
     '/api/projects/:id/review-snapshots/refreeze-changed',
     async (request, reply) => {
       const project = resolveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       if (projectArchived(app.db, project.id)) {
         return reply.code(423).send({ error: ARCHIVED_MESSAGE });
       }
@@ -355,7 +356,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
   // 1. List immutable review snapshots (omit heavy manifest_json)
   app.get<{ Params: { id: string } }>('/api/projects/:id/snapshots', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const rows = app.db
       .prepare(
@@ -375,7 +376,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
     '/api/projects/:id/snapshots/changelog-suggestions',
     async (request, reply) => {
       const project = resolveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       try {
         return await runSnapshotWorker<ChangelogSuggestionsResponse>(app.db, {
@@ -407,7 +408,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
     };
   }>('/api/projects/:id/snapshots', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const body = request.body ?? {};
     const changelog = body.publishChangelog;
@@ -534,7 +535,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
     '/api/projects/:id/snapshots/:snapId/activate',
     async (request, reply) => {
       const project = resolveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       const acknowledgeUnconfirmed = request.body?.acknowledgeUnconfirmed === true;
       let checked: ActivateCheckResult;
@@ -562,7 +563,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
         const liveProject = app.db
           .prepare('SELECT id, review_rev FROM projects WHERE id = ? AND deleted_at IS NULL')
           .get(project.id) as { id: string; review_rev: unknown } | undefined;
-        if (!liveProject) return reply.code(404).send({ error: 'Project not found' });
+        if (!liveProject) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
         if (liveProject.review_rev !== checked.projectReviewRev) {
           return reply.code(409).send({ error: '激活期间项目已变更，请重新预检后再激活' });
         }
@@ -644,7 +645,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
     '/api/projects/:id/snapshots/:snapId',
     async (request, reply) => {
       const project = resolveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       const existing = app.db
         .prepare('SELECT * FROM review_snapshots WHERE id = ? AND project_id = ?')

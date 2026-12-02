@@ -35,6 +35,7 @@ import {
   tryParseEncryptedObject,
 } from './knowledge-service.js';
 import { errorText } from '@persim/shared';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerIntegrationRoutes(app: FastifyInstance): Promise<void> {
   // ── 2. Integrations (with secret masking) ───────────────────────────────────
@@ -89,7 +90,7 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
         .prepare('SELECT id FROM projects WHERE id = ?')
         .get(projectId) as { id: string } | undefined;
       if (!proj) {
-        return reply.code(404).send({ error: 'Project not found' });
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }
     }
 

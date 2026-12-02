@@ -6,7 +6,7 @@ import type {
   UiLibraryListResponse
 } from '@persim/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { compileDesignSystemCss } from '../templates/design-system.js';
 import { loadSingleEndpointStyleKit } from '../templates/endpoint-style-kits.js';
@@ -54,7 +54,7 @@ export async function registerUiLibraryRoutes(app: FastifyInstance): Promise<voi
   const resolveEndpoint = (params: EpParams, reply: FastifyReply): EndpointRow | null => {
     const project = resolveProject(params.id);
     if (!project) {
-      void reply.code(404).send({ error: 'Project not found' });
+      void reply.code(404).send({ error: PROJECT_NOT_FOUND });
       return null;
     }
     const ep = loadEndpoint(app.db, project.id, params.epId);
@@ -90,7 +90,7 @@ export async function registerUiLibraryRoutes(app: FastifyInstance): Promise<voi
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/ui-libraries', async (request, reply) => {
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const endpoints = app.db
       .prepare(
         `SELECT id, project_id, code, name, kind, brand_color FROM endpoints
@@ -355,7 +355,7 @@ export async function registerUiLibraryRoutes(app: FastifyInstance): Promise<voi
 
   app.get<{ Params: { id: string; pageId: string } }>('/api/projects/:id/pages/:pageId/ui-library-status', async (request, reply) => {
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const status = pageUiLibraryStatus(app.db, project.id, request.params.pageId);
     if (!status) return reply.code(404).send({ error: 'Page not found' });
     return status;

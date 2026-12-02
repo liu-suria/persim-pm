@@ -5,7 +5,7 @@ import { runTransaction } from '../../db/connection.js';
 import { recordPageSpecRevision } from '../../db/page-storage-index.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { resolveActiveProject, safeJsonParse } from '../../utils/primitives.js';
+import { resolveActiveProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
 
 interface EditRequest {
@@ -30,7 +30,7 @@ export function registerPageSpecRoutes(app: FastifyInstance) {
     try {
       return runTransaction(app.db, () => {
         const project = resolveActiveProject(app.db, request.params.id);
-        if (!project) throw new SpecEditError(404, 'Project not found');
+        if (!project) throw new SpecEditError(404, PROJECT_NOT_FOUND);
         if (request.workbenchProjectScope && !request.workbenchProjectScope.has(project.id)) {
           throw new SpecEditError(403, '当前账号无权访问该项目');
         }

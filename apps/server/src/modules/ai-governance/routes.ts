@@ -11,7 +11,7 @@ import {
 } from './model-dialects.js';
 import { listProjectRiskFlags, projectRiskFlagMeta, sanitizeProjectRiskFlags } from './risk-flags.js';
 import { projectScopeSql } from '../auth/project-scope.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 function resolveProjectId(app: FastifyInstance, idOrSlug: string): string | null {
   const row = resolveActiveProject(app.db, idOrSlug);
@@ -56,7 +56,7 @@ export async function registerAiGovernanceRoutes(
     '/api/ai-governance/projects/:projectId/policy',
     async (request, reply) => {
       const pid = resolveProjectId(app, request.params.projectId);
-      if (!pid) return reply.code(404).send({ error: 'Project not found' });
+      if (!pid) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       return { policy: loadAskFirstPolicy(app.db, pid) } satisfies AskFirstPolicyResponse;
     }
   );
@@ -65,7 +65,7 @@ export async function registerAiGovernanceRoutes(
     '/api/ai-governance/projects/:projectId/policy',
     async (request, reply) => {
       const pid = resolveProjectId(app, request.params.projectId);
-      if (!pid) return reply.code(404).send({ error: 'Project not found' });
+      if (!pid) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const saved = saveAskFirstPolicy(app.db, pid, request.body ?? {});
       logAudit(app.db, {
         projectId: pid,
@@ -91,7 +91,7 @@ export async function registerAiGovernanceRoutes(
     };
   }>('/api/ai-governance/projects/:projectId/routing-preview', async (request, reply) => {
     const pid = resolveProjectId(app, request.params.projectId);
-    if (!pid) return reply.code(404).send({ error: 'Project not found' });
+    if (!pid) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const body = request.body ?? {};
     return {
       recommendation: recommendModelPersona({
@@ -277,7 +277,7 @@ export async function registerAiGovernanceRoutes(
   }>('/api/ai-governance/lint-guards/dry-run', async (request, reply) => {
     const body = request.body ?? {};
     const pid = body.projectId ? resolveProjectId(app, body.projectId) : null;
-    if (!pid) return reply.code(404).send({ error: 'Project not found' });
+    if (!pid) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const res = dryRunLintGuard(app.db, {
       projectId: pid,
       pattern: String(body.pattern ?? ''),

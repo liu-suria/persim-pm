@@ -4,7 +4,7 @@ import { allocateNextRequirementCode, createId, nowIso } from '../../utils/ids.j
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
-import { parseJsonArray, resolveActiveProject } from '../../utils/primitives.js';
+import { parseJsonArray, resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 const VALID_KPI_STATUSES = new Set(['on_track', 'at_risk', 'achieved', 'paused']);
 const VALID_AC_STATUSES = new Set(['pending', 'passed', 'failed', 'waived']);
@@ -27,7 +27,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
   app.get<{ Params: { id: string } }>('/api/projects/:id/charter', async (request, reply) => {
     if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const charterRow = app.db
       .prepare('SELECT * FROM project_charters WHERE project_id = ?')
@@ -127,7 +127,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
   }>('/api/projects/:id/charter', async (request, reply) => {
     if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const body = request.body ?? {};
     const now = nowIso();
@@ -180,7 +180,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
   }>('/api/projects/:id/kpis', async (request, reply) => {
     if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const name = String(request.body?.name ?? '').trim().slice(0, 120);
     if (!name) return reply.code(400).send({ error: '指标名称不能为空' });
@@ -216,7 +216,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
   }>('/api/projects/:id/kpis/:kpiId', async (request, reply) => {
     if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const existing = app.db
       .prepare('SELECT * FROM project_kpis WHERE id = ? AND project_id = ?')
       .get(request.params.kpiId, project.id) as Record<string, string> | undefined;
@@ -253,7 +253,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     async (request, reply) => {
       if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
       const project = resolveProject(request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const res = app.db
         .prepare('DELETE FROM project_kpis WHERE id = ? AND project_id = ?')
         .run(request.params.kpiId, project.id);
@@ -268,7 +268,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
   }>('/api/projects/:id/competitors', async (request, reply) => {
     if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const name = String(request.body?.name ?? '').trim().slice(0, 120);
     if (!name) return reply.code(400).send({ error: '竞品名称不能为空' });
 
@@ -298,7 +298,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     async (request, reply) => {
       if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
       const project = resolveProject(request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const res = app.db
         .prepare('DELETE FROM project_competitors WHERE id = ? AND project_id = ?')
         .run(request.params.compId, project.id);
@@ -323,7 +323,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
   }>('/api/projects/:id/backlog/promote', async (request, reply) => {
     if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const title = String(request.body?.title ?? '').trim().slice(0, 160);
     if (!title) return reply.code(400).send({ error: '需求标题不能为空' });
@@ -410,7 +410,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     '/api/projects/:id/requirements/:reqId/acceptance-items',
     async (request, reply) => {
       const project = resolveProject(request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const req = app.db
         .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
         .get(request.params.reqId, project.id);
@@ -425,7 +425,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     Body: { title?: string; givenText?: string; whenText?: string; thenText?: string };
   }>('/api/projects/:id/requirements/:reqId/acceptance-items', async (request, reply) => {
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const req = app.db
       .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
       .get(request.params.reqId, project.id);
@@ -468,7 +468,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     Body: { title?: string; givenText?: string; whenText?: string; thenText?: string; status?: string };
   }>('/api/projects/:id/requirements/:reqId/acceptance-items/:itemId', async (request, reply) => {
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const activeReq = app.db
       .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
       .get(request.params.reqId, project.id);
@@ -530,7 +530,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     '/api/projects/:id/requirements/:reqId/acceptance-items/:itemId',
     async (request, reply) => {
       const project = resolveProject(request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const activeReq = app.db
         .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
         .get(request.params.reqId, project.id);
@@ -550,7 +550,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     async (request, reply) => {
       if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
       const project = resolveProject(request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const ver = app.db
         .prepare('SELECT id FROM project_versions WHERE id = ? AND project_id = ?')
         .get(request.params.versionId, project.id);
@@ -611,7 +611,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
   }>('/api/projects/:id/versions/:versionId/retrospective', async (request, reply) => {
     if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const ver = app.db
       .prepare('SELECT id FROM project_versions WHERE id = ? AND project_id = ?')
       .get(request.params.versionId, project.id);
@@ -719,7 +719,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
   }>('/api/projects/:id/versions/:versionId/retrospective/promote-followup', async (request, reply) => {
     if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
     const project = resolveProject(request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const ver = app.db
       .prepare('SELECT id FROM project_versions WHERE id = ? AND project_id = ?')
       .get(request.params.versionId, project.id);

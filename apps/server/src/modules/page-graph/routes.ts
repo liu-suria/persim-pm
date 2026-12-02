@@ -1,4 +1,4 @@
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { runTransaction } from '../../db/connection.js';
 import { crossEndpoint } from './page-endpoint.js';
 import type { FastifyInstance } from 'fastify';
@@ -23,10 +23,10 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
   }>('/api/projects/:id/page-graph', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     if (request.reviewSiteProjectId && request.reviewSiteProjectId !== project.id) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const { actorInfo, snapshot, guestSession } = reviewReadContext(app.db, request, project.id, requireAuth, true);
@@ -69,7 +69,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
   }>('/api/projects/:id/page-links', async (request, reply) => runTransaction(app.db, () => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};
@@ -256,10 +256,10 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
   }>('/api/projects/:id/menu-blueprint', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     if (request.reviewSiteProjectId && request.reviewSiteProjectId !== project.id) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     // v2.15: same version rule as the page graph — reviewers (and ?source=published) get the active snapshot,
@@ -291,7 +291,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
   app.get<{ Params: { id: string } }>('/api/projects/:id/menu-paths', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const rows = app.db

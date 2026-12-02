@@ -55,6 +55,7 @@ import {
   safeParseJson,
   verifyMemberCookie
 } from './config-shared.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 /**
  * Called inside the rename transaction so status-keyed data owned elsewhere (notification rules)
@@ -71,7 +72,7 @@ export async function registerStatusConfigRoutes(
   app.get<{ Params: { id: string } }>('/api/projects/:id/status-configs', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const statusConfigs = loadProjectStatusConfigs(app.db, project.id);
     return {
@@ -95,7 +96,7 @@ export async function registerStatusConfigRoutes(
   }>('/api/projects/:id/status-configs', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};
@@ -146,7 +147,7 @@ export async function registerStatusConfigRoutes(
   app.get<{ Params: { id: string } }>('/api/projects/:id/status-configs/usage', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const configs = loadProjectStatusConfigs(app.db, project.id);
     const usage: Record<string, Array<{ key: string; count: number; configured: boolean; enabled: boolean }>> = {};
@@ -177,7 +178,7 @@ export async function registerStatusConfigRoutes(
   }>('/api/projects/:id/status-configs/migrate', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const body = request.body ?? {};
     const kind = body.kind === 'version' || body.kind === 'requirement' || body.kind === 'page' ? body.kind : null;
@@ -225,7 +226,7 @@ export async function registerStatusConfigRoutes(
   }>('/api/projects/:id/status-configs/rename', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const body = request.body ?? {};
     const kind = body.kind === 'version' || body.kind === 'requirement' || body.kind === 'page' ? body.kind : null;

@@ -5,7 +5,7 @@ import { syncPageLinksForPage } from '../../page-graph/flow-links.js';
 import type { FlowActionType, FlowExternalEntryType, FlowSourceType, PageFlowRule } from '@persim/shared';
 import { createId, sha256 } from '../../../utils/ids.js';
 import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
-import { resolveActiveProject } from '../../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
 
 const VALID_EXTERNAL_TYPES: FlowExternalEntryType[] = [
   'qrcode',
@@ -95,7 +95,7 @@ export function handleListPageFlowRules(
   if (rawProjectId) {
     const proj = resolveActiveProject(db, rawProjectId);
     if (!proj) {
-      return toolResult({ error: `Project not found: ${rawProjectId}` }, true);
+      return toolResult({ error: `${PROJECT_NOT_FOUND}：${rawProjectId}` }, true);
     }
     projectId = proj.id;
   } else if (pageId) {
@@ -219,7 +219,7 @@ export function handleUpsertPageFlowRules(
   if (rawProjectId) {
     const proj = resolveActiveProject(db, rawProjectId);
     if (!proj) {
-      return toolResult({ error: `Project not found: ${rawProjectId}` }, true);
+      return toolResult({ error: `${PROJECT_NOT_FOUND}：${rawProjectId}` }, true);
     }
     if (proj.id !== pageRow.project_id) {
       return toolResult({ error: `Page ${pageId} does not belong to project ${rawProjectId}` }, true);

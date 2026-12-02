@@ -4,7 +4,7 @@ import { hashPasswordAsync, logAudit, signToken } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { createCredentialThrottle } from '../../utils/login-guard.js';
 import { validateMemberPassword } from '../../utils/password-policy.js';
-import { resolveAnyProject } from '../../utils/primitives.js';
+import { resolveAnyProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { isSecureRequest } from '../../utils/request-origin.js';
 import {
   mapMemberRow,
@@ -28,7 +28,7 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
   }>('/api/projects/:id/review-login', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};
@@ -96,7 +96,7 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
   }>('/api/projects/:id/review-password', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const memberCookie = verifyMemberCookie(request.cookies?.[MEMBER_COOKIE_NAME], project.id);

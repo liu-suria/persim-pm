@@ -5,6 +5,7 @@ import { MISSING_LLM_ERROR, loadActiveLlmConfig } from './model-config.js';
 import { callBuiltinLlmJson, callBuiltinLlmText } from './core.js';
 import { extractPrioritizedPrdContext, formatEndpointProfileBrief } from './prompt-context.js';
 import { normalizeNumberedLines, normalizePlainParagraph, normalizeTargetUsersList } from './requirement-fields.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 
 export async function registerBuiltinAiRoutes(
@@ -26,7 +27,7 @@ export async function registerBuiltinAiRoutes(
       .get(request.params.id) as
       | { id: string; slug: string; name: string; company: string; summary: string }
       | undefined;
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const llm = loadActiveLlmConfig(app, project.id);
     if (!llm) return reply.code(400).send(MISSING_LLM_ERROR);
@@ -131,7 +132,7 @@ export async function registerBuiltinAiRoutes(
       .get(request.params.id) as
       | { id: string; slug: string; name: string; company: string; summary: string }
       | undefined;
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const llm = loadActiveLlmConfig(app, project.id);
     if (!llm) return reply.code(400).send(MISSING_LLM_ERROR);
@@ -320,7 +321,7 @@ export async function registerBuiltinAiRoutes(
     const project = app.db
       .prepare('SELECT id, name, company FROM projects WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.id) as { id: string; name: string; company: string } | undefined;
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const llm = loadActiveLlmConfig(app, project.id);
     if (!llm) return reply.code(400).send(MISSING_LLM_ERROR);
@@ -433,7 +434,7 @@ export async function registerBuiltinAiRoutes(
     const project = app.db
       .prepare('SELECT id, name, company, summary FROM projects WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.id) as { id: string; name: string; company: string; summary: string } | undefined;
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const llm = loadActiveLlmConfig(app, project.id);
     if (!llm) return reply.code(400).send(MISSING_LLM_ERROR);

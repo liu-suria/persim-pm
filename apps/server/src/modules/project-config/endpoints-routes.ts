@@ -57,6 +57,7 @@ import {
   safeParseJson,
   verifyMemberCookie
 } from './config-shared.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerEndpointConfigRoutes(app: FastifyInstance): Promise<void> {
   // ── 2. Endpoints Update / Delete ────────────────────────────────────────────
@@ -85,7 +86,7 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
   }>('/api/projects/:id/endpoints/:epId', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const existing = app.db
       .prepare('SELECT * FROM endpoints WHERE id = ? AND project_id = ?')
@@ -237,7 +238,7 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
     async (request, reply) => {
       const project = resolveProject(app.db, request.params.id);
       if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }
       const existing = app.db
         .prepare('SELECT id, code FROM endpoints WHERE id = ? AND project_id = ?')

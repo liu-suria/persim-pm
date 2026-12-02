@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { canAccessReviewTarget, isAnnotationWithinActorScope, annotationRequirementSql } from '../review-access/target-scope.js';
 import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
 import { resolveAnnotationManager } from './service.js';
@@ -14,7 +14,7 @@ export async function registerAnnotationClusterRoutes(app: FastifyInstance, requ
     '/api/projects/:id/annotations/summarize-and-cluster',
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       const actor = reader(request, project.id);
       if (!actor) return reply.code(403).send({error:'仅项目 PM 或管理员可以整理评审批注'});

@@ -20,7 +20,7 @@ import { registerPageSpecRoutes } from './page-spec-routes.js';
 import { registerReviewContentRoutes } from './content-routes.js';
 import { registerReviewExportRoutes } from './export-routes.js';
 import { BoundedCache } from '../../utils/bounded-cache.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 const reviewDataCache = new BoundedCache<string, string>({
   maxEntries: 32,
@@ -46,7 +46,7 @@ export async function registerReviewRoutes(
       const lite = request.query?.lite === '1' || request.query?.lite === 'true';
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }
       const projectId = String(project.id);
 
@@ -176,7 +176,7 @@ export async function registerReviewRoutes(
   ) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const projectId = project.id;
 

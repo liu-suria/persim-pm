@@ -58,6 +58,7 @@ import {
   safeParseJson,
   verifyMemberCookie
 } from './config-shared.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 /** Marks a token minted with no signed-in user (only possible while auth is off); revoked once auth is on. */
 export const ANONYMOUS_ISSUER_ROLE = 'anonymous-local';
@@ -89,7 +90,7 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
   app.get<{ Params: { id: string } }>('/api/projects/:id/dev-tokens', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const rows = app.db
       .prepare(
@@ -110,7 +111,7 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
   }>('/api/projects/:id/dev-tokens', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};
@@ -167,7 +168,7 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
     async (request, reply) => {
       const project = resolveProject(app.db, request.params.id);
       if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }
       const existing = app.db
         .prepare('SELECT * FROM dev_tokens WHERE id = ? AND project_id = ?')

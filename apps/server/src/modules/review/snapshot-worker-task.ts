@@ -13,6 +13,7 @@ import {
   type SnapshotManifest,
   type SnapshotRow,
 } from './snapshot-manifest.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export type SnapshotWorkerInput =
   | { op: 'preflight'; dbPath: string; projectId: string; assetsRootDir: string }
@@ -84,7 +85,7 @@ export function executeSnapshotWorkerOp(
 ): unknown {
   const project = resolveProject(db, input.projectId);
   if (!project) {
-    throw Object.assign(new Error('Project not found'), { statusCode: 404 });
+    throw Object.assign(new Error(PROJECT_NOT_FOUND), { statusCode: 404 });
   }
 
   if (input.op === 'preflight') {

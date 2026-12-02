@@ -12,6 +12,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { runTransaction } from '../../db/connection.js';
 import { errorText } from '@persim/shared';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 const instructions = '根据冻结的工单资料完成一次离线交付。按验收条件输出实际成果。仅使用给出的信息，不访问实时工单、执行工具或更改项目。';
 const summaryFields = 'id,family_id AS familyId,version,work_order_id AS workOrderId,title,created_at AS createdAt,created_by AS createdBy';
@@ -64,7 +65,7 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
 
   function requireFullAccess(req: FastifyRequest<Route>) {
     const id = req.params.id;
-    if (!db.prepare('SELECT id FROM projects WHERE id=? AND deleted_at IS NULL').get(id)) fail(404, '项目不存在');
+    if (!db.prepare('SELECT id FROM projects WHERE id=? AND deleted_at IS NULL').get(id)) fail(404, PROJECT_NOT_FOUND);
     const access = orderAccess(db, req, id);
     if (access.allowedRequirementIds !== null || access.canViewPrd === false) {
       fail(403, '冻结的完整简报需要项目范围和文档读取权限');

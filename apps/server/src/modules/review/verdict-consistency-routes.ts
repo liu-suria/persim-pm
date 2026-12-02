@@ -20,6 +20,7 @@ import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { canAccessReviewTarget, resolveReviewTargetActor } from '../review-access/target-scope.js';
 import { type VerdictRow, resolveProject, safeParseJson } from './snapshot-manifest.js';
 import { workbenchActor } from '../../utils/actor.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export function mapVerdictRow(row: VerdictRow) {
   return {
@@ -238,7 +239,7 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
   }>('/api/projects/:id/verdicts', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     assertWorkbenchProjectAccess(request.workbenchProjectScope, project.id);
@@ -288,7 +289,7 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
   }>('/api/projects/:id/verdicts', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};
@@ -356,7 +357,7 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
     app.post<{ Params: { id: string; verdictId: string } }>(`/api/projects/:id/verdicts/:verdictId/${action}`, async (request, reply) =>
       runTransaction(app.db, () => {
         const project = resolveProject(app.db, request.params.id);
-        if (!project) return reply.code(404).send({ error: 'Project not found' });
+        if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
         assertWorkbenchProjectAccess(request.workbenchProjectScope, project.id);
         const scope = resolveReviewTargetActor(app.db, request, project.id);
         const row = app.db.prepare('SELECT * FROM current_review_verdicts WHERE id=? AND project_id=?')

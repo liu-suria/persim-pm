@@ -10,6 +10,7 @@ import { buildGuestCookieValue, GUEST_COOKIE_NAME, type GuestLinkRow, mapGuestLi
 import { isSecureRequest } from '../../utils/request-origin.js';
 import { type GuestPageMeta, renderGuestHtmlPage, renderGuestPasscodeBody } from './guest-html.js';
 import { workbenchActor } from '../../utils/actor.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export function registerGuestRoutes(app: FastifyInstance): void {
   const loginThrottle = createCredentialThrottle(app.db);
@@ -19,7 +20,7 @@ export function registerGuestRoutes(app: FastifyInstance): void {
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const rows = app.db
@@ -47,7 +48,7 @@ export function registerGuestRoutes(app: FastifyInstance): void {
       .prepare('SELECT id, name FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string; name: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};

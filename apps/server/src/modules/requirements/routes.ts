@@ -21,6 +21,7 @@ import { registerPageRoutes } from './page-routes.js';
 import { registerSpecPolishRoutes } from './spec-polish-routes.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { registerRequirementTrashRoutes } from './trash.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerRequirementRoutes(
   app: FastifyInstance,
@@ -39,7 +40,7 @@ export async function registerRequirementRoutes(
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const clauses = ['r.project_id = ?'];
@@ -83,7 +84,7 @@ export async function registerRequirementRoutes(
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};

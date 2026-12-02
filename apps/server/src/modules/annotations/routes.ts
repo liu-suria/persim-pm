@@ -8,7 +8,7 @@ import { annotationRequirementId, resolveReviewTargetActor, isAnnotationWithinAc
 import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { VALID_ANNOTATION_STATUSES, loadAnnotationCommentsMap, mapAnnotationCommentRow, mapAnnotationRow, mapAnnotationRowsWithComments, visibleAnnotation, type AnnotationCommentRow } from './service.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerAnnotationRoutes(app: FastifyInstance): Promise<void> {
   app.get<{
@@ -149,7 +149,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(projectId) as { id: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     assertWorkbenchProjectAccess(request.workbenchProjectScope, project.id);
@@ -328,7 +328,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
   }>('/api/projects/:id/annotations', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const clauses = ['project_id = ?'];
@@ -406,7 +406,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
   }>('/api/projects/:id/annotations', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};
@@ -507,7 +507,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
   }>('/api/projects/:id/annotations/:annId', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const existing = app.db
@@ -571,7 +571,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
   }>('/api/projects/:id/annotations/:annId', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const existing = app.db
@@ -603,7 +603,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
   }>('/api/projects/:id/annotations/:annId/comments', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const existing = app.db
       .prepare('SELECT * FROM annotations WHERE id = ? AND project_id = ?')
@@ -625,7 +625,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
   }>('/api/projects/:id/annotations/:annId/comments', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const existing = app.db
       .prepare('SELECT * FROM annotations WHERE id = ? AND project_id = ?')

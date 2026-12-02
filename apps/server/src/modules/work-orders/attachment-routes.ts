@@ -6,6 +6,7 @@ import { removeDeletedAttachmentFiles } from './attachment-files.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { UploadWorkOrderAttachmentSchema } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024; // 8MB
 const TOO_LARGE = '单个附件不能超过 8 MB';
@@ -166,7 +167,7 @@ export function registerWorkOrderAttachmentRoutes(
     const project = app.db
       .prepare('SELECT id, slug FROM projects WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.id) as { id: string; slug: string } | undefined;
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const parsed = UploadWorkOrderAttachmentSchema.safeParse(request.body ?? {});
     if (!parsed.success) {

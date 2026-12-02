@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { createId, nowIso } from '../../utils/ids.js';
-import { resolveActiveProject, safeJsonParse } from '../../utils/primitives.js';
+import { resolveActiveProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export type AsyncJobKind =
   | 'snapshot_publish'
@@ -268,7 +268,7 @@ export function registerAsyncJobRoutes(app: FastifyInstance): void {
     '/api/projects/:id/jobs',
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const kind = request.query.kind as AsyncJobKind | undefined;
       let limit = 20;
       if (request.query.limit !== undefined && request.query.limit !== '') {
@@ -289,7 +289,7 @@ export function registerAsyncJobRoutes(app: FastifyInstance): void {
     '/api/projects/:id/jobs/:jobId',
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const job = getAsyncJob(app.db, project.id, request.params.jobId);
       if (!job) return reply.code(404).send({ error: 'Job not found' });
       return { job };

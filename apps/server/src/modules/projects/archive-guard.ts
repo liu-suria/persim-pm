@@ -5,7 +5,7 @@ import { projectIdForPath, projectIdsForRequestRefs } from '../auth/project-scop
 import { routedPath } from '../isolation/route-policy.js';
 import { extractBearerToken } from '../review-access/dev-auth.js';
 import { resolveDevToken } from '../review-access/token-access.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
@@ -44,7 +44,7 @@ export function registerProjectArchive(app: FastifyInstance) {
     async (req, reply) => {
       if (typeof req.body?.archived !== 'boolean') return reply.code(400).send({ error: '请明确选择归档或解除归档' });
       const project = resolveActiveProject(app.db, req.params.id);
-      if (!project) return reply.code(404).send({ error: '项目不存在' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const status = req.body.archived ? 'archived' : 'active';
       if (project.status !== status) {
         app.db.prepare('UPDATE projects SET status=?,updated_at=? WHERE id=?').run(status, nowIso(), project.id);

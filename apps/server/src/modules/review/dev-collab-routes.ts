@@ -21,7 +21,7 @@ import {
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   function tokenOwner(actor: ReturnType<typeof resolveReviewActor>): string {
@@ -58,7 +58,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   }>('/api/projects/:id/review-dev-issues', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const projectId = project.id;
     const actorInfo = resolveReviewTargetActor(app.db, request, projectId);
@@ -102,7 +102,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   }>('/api/projects/:id/review-dev-issues', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const projectId = project.id;
 
@@ -188,7 +188,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   }>('/api/projects/:id/review-dev-issues/:issueId', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const projectId = project.id;
 
@@ -272,7 +272,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   }>('/api/projects/:id/review-contracts/:contractId/ack', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const projectId = project.id;
 
@@ -343,7 +343,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   }>('/api/projects/:id/review-dev-prompt', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const actorInfo = resolveReviewActor(app.db, request, project.id);
@@ -404,7 +404,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   }>('/api/projects/:id/review-dev-prompt', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const actorInfo = resolveReviewActor(app.db, request, project.id);
@@ -582,7 +582,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   }>('/api/projects/:id/review-dev-token/revoke', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const actorInfo = resolveReviewActor(app.db, request, project.id);
@@ -625,7 +625,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }
 
       const actorInfo = resolveReviewActor(app.db, request, project.id);
@@ -681,7 +681,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }
 
       const actorInfo = resolveReviewActor(app.db, request, project.id);

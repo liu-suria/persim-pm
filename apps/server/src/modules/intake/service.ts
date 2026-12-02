@@ -6,6 +6,7 @@ import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../auth/content-scope.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
 import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export type TargetKind = 'requirement' | 'work_order';
 export type IntakeRow = {
@@ -31,7 +32,7 @@ export interface Candidate {
 export function context(db: DatabaseSync, request: FastifyRequest, project: string) {
   assertWorkbenchProjectAccess(request.workbenchProjectScope, project);
   if (!db.prepare('SELECT 1 FROM projects WHERE id=? AND deleted_at IS NULL').get(project))
-    throw new CommandError('项目不存在', 404);
+    throw new CommandError(PROJECT_NOT_FOUND, 404);
   const actor = resolveReviewActor(db, request, project);
   const user = request.workbenchUser;
   const owner = JSON.stringify([user?.id ?? 'local', actor.memberSession?.memberId ?? null]);

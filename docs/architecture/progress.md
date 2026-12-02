@@ -238,3 +238,4 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
 - 失败提示文案：前端三百一十一处 `err instanceof Error ? err.message : '…'` 连同服务端三十五处与 `formatError`，统一为 `@persim/shared` 的 `errorText`，行为不变；架构测试在前后端都拒绝再手写这种表达式，今后统一调整失败提示（例如附带请求编号）只需改一处。
 - 会话 Cookie 的 Secure 判定：工作台会话、项目配置、访客会话三处各有一份 `isSecureRequest`，收敛到 `utils/request-origin.ts`，并删除五个只导入未使用的引用。
 - “组件是否仍挂载”标记：四处写法完全一致的副本改用 `hooks/useMountedRef`；其余带额外清理逻辑或用 layout effect 的变体按原样保留。
+- 项目不存在的提示：服务端约两百处分别写着 “Project not found”“项目不存在”“项目不存在或已在回收站中”，工作台按原样显示，同一情况时中时英。统一为 `utils/primitives.ts` 的 `PROJECT_NOT_FOUND`（“项目不存在”，回收站中的项目按 ADR-020 同样视为不存在），状态码不变；架构测试拒绝再写字面量。

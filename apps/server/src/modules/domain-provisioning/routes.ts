@@ -17,7 +17,7 @@ import { requestHost } from '../../utils/request-origin.js';
 import { resolveSystemSettings } from '../system/site-settings.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { envSetting, parsePort } from '../../config/env.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { errorText } from '@persim/shared';
 
 const execFileAsync = promisify(execFile);
@@ -593,7 +593,7 @@ export async function registerDomainProvisioningRoutes(
 
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const domain = normalizeDomainInput(request.body?.domain);
@@ -667,7 +667,7 @@ export async function registerDomainProvisioningRoutes(
 
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const entry = jobs.get(request.params.jobId);
@@ -686,7 +686,7 @@ export async function registerDomainProvisioningRoutes(
   }>('/api/projects/:id/domain', async (request, reply) => serializeProxyChange(async () => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const previousDomain = project.public_domain;

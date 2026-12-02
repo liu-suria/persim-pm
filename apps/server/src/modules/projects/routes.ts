@@ -17,7 +17,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { isWorkbenchHost, normalizeHostname } from '../isolation/host-guard.js';
-import { resolveAnyProject, safeJsonParse } from '../../utils/primitives.js';
+import { resolveAnyProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 /** Another live project already serving this review domain (compared after host normalisation). */
 function reviewDomainOwner(db: FastifyInstance['db'], domain: string, exceptProjectId: string | null) {
@@ -346,7 +346,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       .prepare(`${PROJECT_SUMMARY_SELECT} WHERE (p.id = ? OR p.slug = ?) AND p.deleted_at IS NULL`)
       .get(request.params.id, request.params.id) as unknown as ProjectRow | undefined;
     if (!row) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const endpoints = app.db
       .prepare(
@@ -427,7 +427,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!existing) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};
@@ -506,7 +506,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   }>('/api/projects/:id', async (request, reply) => {
     const existing = resolveAnyProject(app.db, request.params.id);
     if (!existing) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const isPermanent =
@@ -544,7 +544,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   app.post<{ Params: { id: string } }>('/api/projects/:id/restore', async (request, reply) => {
     const existing = resolveAnyProject(app.db, request.params.id);
     if (!existing) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     runTransaction(app.db, () => {
@@ -574,7 +574,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   app.delete<{ Params: { id: string }; Querystring: { deletedAt?: string } }>('/api/projects/:id/purge', async (request, reply) => {
     const existing = resolveAnyProject(app.db, request.params.id);
     if (!existing) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     purgeProject(app, existing, 'project.purged', workbenchActor(request, undefined, 'admin'), request.query.deletedAt, sessionId(request));
@@ -586,7 +586,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const rows = app.db
       .prepare('SELECT * FROM endpoints WHERE project_id = ? ORDER BY created_at ASC, id ASC')
@@ -624,7 +624,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       .prepare('SELECT id, brand_color FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string; brand_color: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};

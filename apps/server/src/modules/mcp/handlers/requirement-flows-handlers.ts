@@ -1,4 +1,4 @@
-import { resolveActiveProject } from '../../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
 import { runTransaction } from '../../../db/connection.js';
 import { createId, nowIso } from '../../../utils/ids.js';
 import {
@@ -30,7 +30,7 @@ export function handleListRequirementFlows(
   }
   if (!projectId) return toolResult({ error: '缺少 projectId' }, true);
   const project = resolveActiveProject(ctx.db, projectId);
-  if (!project) return toolResult({ error: '项目不存在' }, true);
+  if (!project) return toolResult({ error: PROJECT_NOT_FOUND }, true);
 
   const endpointId = typeof args.endpointId === 'string' ? args.endpointId.trim() : undefined;
   const flows = listProjectFlows(ctx.db, project.id, {
@@ -64,7 +64,7 @@ export function handleSaveRequirementFlow(
     return toolResult({ error: '缺少 projectId 或 requirementId' }, true);
   }
   const project = resolveActiveProject(ctx.db, projectId);
-  if (!project) return toolResult({ error: '项目不存在' }, true);
+  if (!project) return toolResult({ error: PROJECT_NOT_FOUND }, true);
   const req = ctx.db
     .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
     .get(requirementId, project.id) as { id: string } | undefined;

@@ -1,6 +1,6 @@
 import { issuePriority, legacyApiDocFields, legacyApiDocsToImport } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
-import { resolveActiveProject, safeJsonParse } from '../../utils/primitives.js';
+import { resolveActiveProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { ensureDevIssueCategory, isValidDevIssueStatus } from '../project-config/dictionaries.js';
 import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssueToWorkOrderResponse, DevIssuesListResponse, ImportLegacyApiDocsResponse, OkIdResponse } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
@@ -33,7 +33,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const clauses = ['project_id = ?'];
@@ -69,7 +69,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};
@@ -165,7 +165,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       const resolved = resolveActiveProject(app.db, request.params.id);
       const project = resolved && resolved.id === request.params.id ? resolved : null;
       if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }
 
       const legacyRows = app.db
@@ -428,7 +428,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const clauses = ['project_id = ?'];
@@ -475,7 +475,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};

@@ -56,6 +56,7 @@ import {
   safeParseJson,
   verifyMemberCookie
 } from './config-shared.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 function findSpecRowAcrossTables(
   db: DatabaseSync,
@@ -111,7 +112,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
   }>('/api/projects/:id/specs', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const kind = request.query?.kind?.trim();
@@ -136,7 +137,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
   }>('/api/projects/:id/specs', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};
@@ -257,7 +258,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
   }>({ method: ['PATCH', 'PUT'], url: '/api/projects/:id/specs/:specId', handler: async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const found = findSpecRowAcrossTables(app.db, request.params.specId, project.id);
     if (!found) {
@@ -360,7 +361,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const project = resolveProject(app.db, request.params.id);
       if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }
       const found = findSpecRowAcrossTables(app.db, request.params.specId, project.id);
       if (!found) {

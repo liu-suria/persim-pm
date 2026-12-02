@@ -40,6 +40,7 @@ import { caseSource, requireCaseProject } from './rule-case-evidence.js';
 import type { RuleProposal } from './rule-analysis.js';
 import { analyzeDraft, closeReview, confirmDraft, evidenceReviewState, detachChangedRuleGuards, pendingReview, pendingReviews, proposalFor, proposeRule } from './rule-review.js';
 import { previewTaskRules } from './task-rules.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 type ReviewReader = Pick<FastifyRequest, 'workbenchUser' | 'workbenchProjectScope'>;
 
@@ -64,13 +65,13 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
 
   const projectExists = (id: string) => Boolean(app.db.prepare('SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL').get(id));
   app.get<{ Params: { id: string }; Querystring: { scene?: string } }>('/api/projects/:id/task-rules', async (request, reply) => {
-    if (!projectExists(request.params.id)) return reply.code(404).send({ error: 'Project not found' });
+    if (!projectExists(request.params.id)) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const scene = request.query.scene;
     if (scene !== undefined && !isTaskRuleScene(scene)) return reply.code(400).send({ error: '未知的规则场景' });
     return previewTaskRules(app.db, request.params.id, scene ?? null);
   });
   app.get<{ Params: { id: string } }>('/api/projects/:id/rule-overrides', async (request, reply) => {
-    if (!projectExists(request.params.id)) return reply.code(404).send({ error: 'Project not found' });
+    if (!projectExists(request.params.id)) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const rows = app.db.prepare('SELECT rule_id AS ruleId, enabled, content FROM project_rule_overrides WHERE project_id = ?')
       .all(request.params.id);
     return { overrides: rows.map(r => ({ ...r, enabled: Boolean(r.enabled) })), reviews: canReadRuleDraft(request, request.params.id) ? pendingReviews(app.db, request.params.id) : [] };
@@ -205,7 +206,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
         .prepare('SELECT id FROM projects WHERE id = ?')
         .get(projectId) as { id: string } | undefined;
       if (!proj) {
-        return reply.code(404).send({ error: 'Project not found' });
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }
     }
 

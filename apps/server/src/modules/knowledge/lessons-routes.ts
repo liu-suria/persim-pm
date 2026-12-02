@@ -34,6 +34,7 @@ import {
   snapshotRuleVersion,
 } from './knowledge-service.js';
 import { workbenchActor } from '../../utils/actor.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerLessonRoutes(app: FastifyInstance): Promise<void> {
   // ── 4. Experience Learning (work_order_lessons → Adopt to Global Rule) ──────
@@ -99,7 +100,7 @@ export async function registerLessonRoutes(app: FastifyInstance): Promise<void> 
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(projectId) as { id: string } | undefined;
     if (!proj) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const workOrderId =

@@ -1,7 +1,7 @@
 import { loadPageEntries } from '../../utils/page-entries.js';
 import { runTransaction } from '../../db/connection.js';
 import { listPageSpecRevisions, restorePageSpecRevision, searchProjectPages } from '../../db/page-storage-index.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { createPage, updatePage, type PagePatchTarget } from './page-commands.js';
 import { commandReply } from './command-reply.js';
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -40,7 +40,7 @@ export function registerPageRoutes(
       return reply.code(403).send({ error: '当前账号无权访问该项目' });
     }
     const project = app.db.prepare('SELECT slug FROM projects WHERE id=? AND deleted_at IS NULL').get(id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const { allowedRequirementIds } = resolveReviewActor(app.db, request, id);
     const scope = allowedRequirementIds ? 'AND r.id IN (SELECT value FROM json_each(?))' : '';
     const params = allowedRequirementIds ? [id, JSON.stringify([...allowedRequirementIds])] : [id];
@@ -442,7 +442,7 @@ export function registerPageRoutes(
     Querystring: { limit?: string };
   }>('/api/projects/:id/pages/:pageId/spec-revisions', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     if (request.workbenchProjectScope && !request.workbenchProjectScope.has(project.id)) {
       return reply.code(403).send({ error: '当前账号无权访问该项目' });
     }
@@ -460,7 +460,7 @@ export function registerPageRoutes(
   }>('/api/projects/:id/pages/:pageId/spec-revisions/:revisionId/restore', async (request, reply) =>
     runTransaction(app.db, () => {
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       if (request.workbenchProjectScope && !request.workbenchProjectScope.has(project.id)) {
         return reply.code(403).send({ error: '当前账号无权访问该项目' });
       }
@@ -490,7 +490,7 @@ export function registerPageRoutes(
     Querystring: { q?: string; limit?: string };
   }>('/api/projects/:id/search', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     if (request.workbenchProjectScope && !request.workbenchProjectScope.has(project.id)) {
       return reply.code(403).send({ error: '当前账号无权访问该项目' });
     }

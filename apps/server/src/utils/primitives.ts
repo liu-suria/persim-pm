@@ -63,3 +63,6 @@ export function buildCsvDocument(headers: readonly string[], rows: ReadonlyArray
   const bodyLines = rows.map(row => row.map(csvEscapeCell).join(','));
   return [headerLine, ...bodyLines].join('\n');
 }
+
+/** What every route, tool and job says when a project does not exist or is in the trash (ADR-020). */
+export const PROJECT_NOT_FOUND = '项目不存在';

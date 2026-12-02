@@ -5,7 +5,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 
 import { DEFAULT_WORKBENCH_STANDARDS, VALID_STANDARD_DIMENSIONS, ensureWorkbenchStandardsTable, listWorkbenchStandards, type WorkbenchStandardItem, type WorkbenchStandardDimension, type WorkbenchStandardRow } from './standards.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerWorkbenchStandardsRoutes(app: FastifyInstance): Promise<void> {
   ensureWorkbenchStandardsTable(app.db);
@@ -68,7 +68,7 @@ export async function registerWorkbenchStandardsRoutes(app: FastifyInstance): Pr
     '/api/projects/:id/effective-standards',
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       const standards = listWorkbenchStandards(app.db);
       const specCounts = app.db

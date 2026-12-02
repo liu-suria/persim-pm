@@ -54,6 +54,7 @@ import {
   safeParseJson,
   verifyMemberCookie
 } from './config-shared.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerDictionaryRoutes(app: FastifyInstance): Promise<void> {
   // ── 6. Project Flexible Dictionaries (Priorities, Roles, Categories, Snippets, etc.) ──
@@ -61,7 +62,7 @@ export async function registerDictionaryRoutes(app: FastifyInstance): Promise<vo
   app.get<{ Params: { id: string } }>('/api/projects/:id/dictionaries', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     return {
       dictionaries: loadProjectDictionaries(app.db, project.id),
@@ -75,7 +76,7 @@ export async function registerDictionaryRoutes(app: FastifyInstance): Promise<vo
   }>('/api/projects/:id/dictionaries', async (request, reply) => {
     const project = resolveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const body = request.body ?? {};
     const source =

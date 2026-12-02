@@ -8,7 +8,7 @@ import { runTransaction } from '../../db/connection.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { sha256 } from '../../utils/ids.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { isValidProjectPriority } from '../project-config/dictionaries.js';
 import { createRequirement, RequirementCommandError } from './requirement-commands.js';
@@ -94,7 +94,7 @@ export async function registerDocImportRoutes(app: FastifyInstance): Promise<voi
     },
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: '项目不存在' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       assertWorkbenchProjectAccess(request.workbenchProjectScope, project.id);
       const input = request.body;
       if (Buffer.byteLength(input.content) > 1024 * 1024)

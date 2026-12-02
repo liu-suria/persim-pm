@@ -1,4 +1,4 @@
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { join } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
@@ -53,7 +53,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Querystring: { endpointId?: string };
   }>('/api/projects/:id/project-flows', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const review = reviewBoard(app, request, project.id);
     const projectFlows = review
       ? review.projectFlows.filter(f => !request.query.endpointId || f.endpointId === request.query.endpointId)
@@ -73,7 +73,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     };
   }>('/api/projects/:id/project-flows', boardWriteOptions, async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const body = request.body ?? {};
     const title = String(body.title ?? '').trim();
     if (!title) return reply.code(400).send({ error: '主流程标题不能为空' });
@@ -138,7 +138,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     };
   }>('/api/projects/:id/project-flows/:pfId', boardWriteOptions, async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const existing = app.db
       .prepare('SELECT id, code, title, description, endpoint_id, sort_order, updated_at FROM project_flows WHERE id = ? AND project_id = ?')
       .get(request.params.pfId, project.id) as
@@ -199,7 +199,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Params: { id: string; pfId: string };
   }>('/api/projects/:id/project-flows/:pfId', boardWriteOptions, async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const existing = app.db
       .prepare('SELECT id, code, title, updated_at FROM project_flows WHERE id = ? AND project_id = ?')
       .get(request.params.pfId, project.id) as { id: string; code: string; title: string; updated_at: string } | undefined;
@@ -231,7 +231,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Body: { projectFlowId?: string; inheritLatest?: boolean };
   }>('/api/projects/:id/requirements/:reqId/flows/bind', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const req = resolveRequirement(app.db, project.id, request.params.reqId);
     if (!req) return reply.code(404).send({ error: 'Requirement not found' });
 
@@ -333,7 +333,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Querystring: { requirementId?: string; endpointId?: string };
   }>('/api/projects/:id/flows', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const review = reviewBoard(app, request, project.id);
     const flows = review
       ? review.requirementFlows.filter(f => (!request.query.endpointId || f.endpointId === request.query.endpointId) &&
@@ -348,7 +348,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Querystring: { endpointId?: string };
   }>('/api/projects/:id/requirements/:reqId/flows', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const req = resolveRequirement(app.db, project.id, request.params.reqId);
     if (!req) return reply.code(404).send({ error: 'Requirement not found' });
     const flows = listProjectFlows(app.db, project.id, {
@@ -371,7 +371,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     };
   }>('/api/projects/:id/requirements/:reqId/flows', boardWriteOptions, async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const req = resolveRequirement(app.db, project.id, request.params.reqId);
     if (!req) return reply.code(404).send({ error: 'Requirement not found' });
 
@@ -445,7 +445,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     };
   }>('/api/projects/:id/requirements/:reqId/flows/:flowId', boardWriteOptions, async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     if (!resolveRequirement(app.db, project.id, request.params.reqId)) return reply.code(404).send({ error: 'Requirement not found' });
     const existing = app.db
       .prepare('SELECT id, title, description, endpoint_id, sort_order, updated_at FROM requirement_flows WHERE id = ? AND project_id = ? AND requirement_id = ?')
@@ -506,7 +506,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Params: { id: string; reqId: string; flowId: string };
   }>('/api/projects/:id/requirements/:reqId/flows/:flowId', boardWriteOptions, async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     if (!resolveRequirement(app.db, project.id, request.params.reqId)) return reply.code(404).send({error:'Requirement not found'});
     const existing = app.db
       .prepare('SELECT id, title, updated_at FROM requirement_flows WHERE id = ? AND project_id = ? AND requirement_id = ?')
@@ -535,7 +535,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Body: { sourceFlowId?: string; title?: string };
   }>('/api/projects/:id/requirements/:reqId/flows/clone', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const req = resolveRequirement(app.db, project.id, request.params.reqId);
     if (!req) return reply.code(404).send({ error: 'Requirement not found' });
 
@@ -608,7 +608,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Body: UpgradeInput;
   }>('/api/projects/:id/requirements/:reqId/flows/:flowId/nodes/:nodeId/upgrade', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({error:'Project not found'});
+    if (!project) return reply.code(404).send({error:PROJECT_NOT_FOUND});
     const req = resolveRequirement(app.db,project.id,request.params.reqId);
     if (!req) return reply.code(404).send({error:'Requirement not found'});
     const {allowedRequirementIds} = resolveReviewActor(app.db,request,project.id);
@@ -624,7 +624,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Body: FlowCanvasUpdateInput;
   }>('/api/projects/:id/requirement-flows/:flowId/canvas', boardWriteOptions, async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const body = request.body ?? {};
     runTransaction(app.db, () => {
       updateFlowCanvas(app.db, project.id, request.params.flowId, body);
@@ -653,7 +653,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Body: { dryRun?: boolean };
   }>('/api/projects/:id/blobs/gc', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const assetsRoot = resolveAssetsRootDir(app.db.location());
     if (!/^[a-zA-Z0-9_-]+$/.test(project.slug)) return reply.code(409).send({error:'项目资源目录名无效'});
     const projectRoot = join(assetsRoot, project.slug);

@@ -15,6 +15,7 @@ import { REVIEWABLE_WORK_ORDER_STATUSES } from '@persim/shared';
 import { WORK_ORDER_SELECT, type WorkOrderRow, type WorkOrderScope, type WorkOrderStatus, type WorkOrderTaskStatus, ensureWorkOrderPipeline, mapOrderForReader } from '../work-order-model/work-order-pipeline.js';
 import { acceptancePreview, assertAcceptanceAccess, acceptOrder, prepareAcceptance, reopenOrder, returnOrder, submitOrder } from './work-order-commands.js';
 import { orderAccess, assertOrderAccess, readOrder } from '../work-order-model/order-access.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export function registerWorkflowActions(app: FastifyInstance) {
   // 1.9-style Stage & Baseline Task Action Endpoint
@@ -245,7 +246,7 @@ export function registerWorkflowActions(app: FastifyInstance) {
       const project = app.db.prepare('SELECT id FROM projects WHERE id = ?').get(request.params.id) as
         { id: string } | undefined;
       if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }
 
       const body = request.body ?? {};

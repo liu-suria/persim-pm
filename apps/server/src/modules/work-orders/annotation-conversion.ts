@@ -4,7 +4,7 @@ import { runTransaction } from '../../db/connection.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { mapAnnotationRowsWithComments, resolveAnnotationManager } from '../annotations/service.js';
 import { annotationRequirementId, canAccessReviewTarget, isAnnotationWithinActorScope, resolveReviewTargetActor } from '../review-access/target-scope.js';
@@ -43,7 +43,7 @@ export function convertAnnotationSelection(app: FastifyInstance, request: Fastif
       .prepare('SELECT id FROM projects WHERE id = ?')
       .get(projectId) as { id: string } | undefined;
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     assertWorkbenchProjectAccess(request.workbenchProjectScope, project.id);
@@ -201,7 +201,7 @@ export function registerAnnotationConversionRoutes(app: FastifyInstance, options
     Body: { annotationIds?: string[]; title?: string; priority?: string };
   }>('/api/projects/:id/annotations/batch-to-work-order', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const actor = resolveAnnotationManager(app.db, request, project.id, requireAuth);
     if (!actor) return reply.code(403).send({error:'仅项目 PM 或管理员可以合并转工单'});

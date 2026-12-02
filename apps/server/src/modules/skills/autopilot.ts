@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { TASK_RULE_SCENES, type TaskRuleScene } from '@persim/shared';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { readProjectRules } from '../knowledge/task-rules.js';
 
@@ -45,7 +45,7 @@ export function computeProjectAutopilotReadiness(db: DatabaseSync, projectId: st
 export async function registerAutopilotRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>('/api/projects/:id/autopilot-readiness', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({error:'Project not found'});
+    if (!project) return reply.code(404).send({error:PROJECT_NOT_FOUND});
     assertWorkbenchProjectAccess(request.workbenchProjectScope, project.id);
     return computeProjectAutopilotReadiness(app.db, project.id);
   });

@@ -13,7 +13,7 @@ import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-con
 import { previewBootstrap, sendPrototypeHtml } from './prototype-runtime.js';
 import { endpointRenderCss, endpointRuntimeJs, fillPageIdentity, frozenPageIdentity, withLibraryRuntime } from '../ui-library/render.js';
 import { buildRenderedPageHtml, PAGE_ASSET_MIME } from './helpers.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export function registerReviewContentRoutes(
   app: FastifyInstance,
@@ -26,7 +26,7 @@ export function registerReviewContentRoutes(
     '/api/projects/:id/review-pages/:pageId/content',
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       let snapshot = activeReviewSnapshot(app.db, project.id);
       let actorInfo = resolveReviewActor(app.db, request, project.id, snapshot?.manifest.catalog);
@@ -109,7 +109,7 @@ export function registerReviewContentRoutes(
     Querystring: { entry?: string; source?: string; viewport?: string; bootstrap?: string };
   }>('/api/projects/:id/review-pages/:pageId/render', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).type('text/plain').send('Project not found');
+    if (!project) return reply.code(404).type('text/plain').send(PROJECT_NOT_FOUND);
 
     let snapshot = activeReviewSnapshot(app.db, project.id);
     let actorInfo = resolveReviewActor(app.db, request, project.id, snapshot?.manifest.catalog);
@@ -289,7 +289,7 @@ export function registerReviewContentRoutes(
         return reply.code(404).send({ error: 'Not found' });
       }
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       const snap = activeReviewSnapshot(app.db, project.id);
       const actorInfo = resolveReviewActor(app.db, request, project.id, snap?.manifest.catalog);
@@ -363,7 +363,7 @@ export function registerReviewContentRoutes(
     '/api/projects/:id/review-requirements/:reqId/content',
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       let snapshot = activeReviewSnapshot(app.db, project.id);
       let actorInfo = resolveReviewActor(app.db, request, project.id, snapshot?.manifest.catalog);

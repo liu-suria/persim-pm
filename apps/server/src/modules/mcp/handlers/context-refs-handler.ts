@@ -10,7 +10,7 @@ import { projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/age
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import { getEndpointConsistencySummary } from '../../endpoints/consistency.js';
 import { safeParseJson, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
-import { parseJsonArray, resolveActiveProject, safeJsonParse } from '../../../utils/primitives.js';
+import { parseJsonArray, resolveActiveProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
 
 interface TargetPageRow {
   id: string;
@@ -301,7 +301,7 @@ export function handleGetProjectSpecs(
   }
   const project = resolveActiveProject(db, projectIdOrSlug);
   if (!project) {
-    return toolResult({ error: `Project not found: ${projectIdOrSlug}` }, true);
+    return toolResult({ error: `${PROJECT_NOT_FOUND}：${projectIdOrSlug}` }, true);
   }
 
   if (args.ruleId !== undefined) {

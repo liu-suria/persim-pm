@@ -6,7 +6,7 @@ import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config
 import { normalizeScopeType, parseScopeIdsJson, resolveProjectRolePermissions } from '../project-config/permissions.js';
 import { resolveSystemSettings } from '../system/site-settings.js';
 import { requestHost } from '../../utils/request-origin.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
 
 interface SiteContextProjectRow {
@@ -48,7 +48,7 @@ export function registerSiteContextRoutes(app: FastifyInstance): void {
       matchedProject = resolveActiveProject(app.db, pid) ?? undefined;
     }
 
-    if (!matchedProject && requestedProject && request.query.mode === 'formal-review') return reply.code(404).send({ error: '项目不存在' });
+    if (!matchedProject && requestedProject && request.query.mode === 'formal-review') return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     if (matchedProject) {
       const isGuestQuery = request.query.guest === '1' || request.query.guest === 'true';
       // Workbench session is ONLY honoured on the workbench host (e.g. pm.example.com/preview/:slug),

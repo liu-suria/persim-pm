@@ -22,7 +22,7 @@ import {
   savePersonalPushConfig,
   sendPushMessage
 } from './push-channels.js';
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 function resolveWorkbenchReaderKey(db: DatabaseSync, request: FastifyRequest): string {
   const resolved = resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
@@ -195,7 +195,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   }>('/api/projects/:id/release-notify', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const body = request.body ?? {};
@@ -276,7 +276,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
-        return reply.code(404).send({ error: 'Project not found' });
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }
       return {
         rules: getProjectNotificationRules(app.db, project.id),
@@ -291,7 +291,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   }>('/api/projects/:id/notification-rules', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     const body = request.body ?? {};
     const saved = saveProjectNotificationRules(
@@ -310,7 +310,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   }>('/api/projects/:id/review-notifications', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const reader = resolveReviewReader(app.db, request, project.id);
@@ -351,7 +351,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   }>('/api/projects/:id/review-notifications/:ntfId/read', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const reader = resolveReviewReader(app.db, request, project.id);
@@ -381,7 +381,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   }>('/api/projects/:id/review-notifications/read-all', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
-      return reply.code(404).send({ error: 'Project not found' });
+      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
 
     const reader = resolveReviewReader(app.db, request, project.id);
@@ -478,7 +478,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     '/api/projects/:id/review-push-channel',
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       const reader = resolveReviewReader(app.db, request, project.id);
       if (!reader) return reply.code(401).send({ error: '请先登录项目成员账号' });
@@ -494,7 +494,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     '/api/projects/:id/review-push-channel',
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       const reader = resolveReviewReader(app.db, request, project.id);
       if (!reader) return reply.code(401).send({ error: '请先登录项目成员账号' });
@@ -510,7 +510,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     '/api/projects/:id/review-push-channel/test',
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
-      if (!project) return reply.code(404).send({ error: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       const reader = resolveReviewReader(app.db, request, project.id);
       if (!reader) return reply.code(401).send({ error: '请先登录项目成员账号' });

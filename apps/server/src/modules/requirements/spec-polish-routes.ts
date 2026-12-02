@@ -4,6 +4,7 @@ import { MISSING_LLM_ERROR, loadActiveLlmConfig } from '../builtin-ai/model-conf
 import { extractHtmlPageSummary, formatEndpointProfileBrief } from '../builtin-ai/prompt-context.js';
 import { normalizePlainParagraph } from '../builtin-ai/requirement-fields.js';
 import { readEditableDraft } from '../drafts/service.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 const PAGE_SPEC_LIMIT = 12000;
 
@@ -26,7 +27,7 @@ export function registerSpecPolishRoutes(app: FastifyInstance, options: { assets
     const project = app.db
       .prepare('SELECT id, name, company, summary FROM projects WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.id) as { id: string; name: string; company: string; summary: string } | undefined;
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const page = app.db
       .prepare('SELECT * FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
