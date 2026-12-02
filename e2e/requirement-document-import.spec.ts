@@ -45,9 +45,12 @@ test('one command palette opens an active method rule and its deep link survives
   expect(rule?.title).toBeTruthy();
   await page.goto('/');
   await expect(page.getByRole('button', { name: /全局搜索项目或需求/ })).toBeVisible();
-  await page.keyboard.press('Control+k');
   const input = page.getByPlaceholder(/搜索项目、需求/);
-  await expect(input).toHaveCount(1);
+  // A cold dev server may reload the page once after optimizing dependencies, dropping a key press.
+  await expect(async () => {
+    if (!(await input.count())) await page.keyboard.press('Control+k');
+    await expect(input).toHaveCount(1, { timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await input.fill(rule.title);
   await page.locator('[data-palette-row]').filter({hasText: rule.title}).click();
   await expect(page).toHaveURL(new RegExp('target=' + rule.id));
