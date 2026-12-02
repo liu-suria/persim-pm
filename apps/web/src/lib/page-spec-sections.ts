@@ -37,6 +37,11 @@ export interface ParsedPageSpec {
   logicMd: string;
 }
 
+/** The standard logic heading `md` starts with, if any (what `stripDuplicateLogicHeading` removes). */
+export function logicHeadingOf(md: string): string | undefined {
+  return /^#{1,3}\s*(?:交互逻辑与页面说明|交互逻辑与规则|业务与交互规则|页面字段与交互规则|页面说明|交互说明)\s*(?=\r?\n|$)/.exec(md.trim())?.[0];
+}
+
 export function stripDuplicateLogicHeading(md: string): string {
   return md
     .replace(/^#{1,3}\s*(交互逻辑与页面说明|交互逻辑与规则|业务与交互规则|页面字段与交互规则|页面说明|交互说明)\s*\r?\n+/, '')
@@ -254,6 +259,8 @@ export function composeSpecMarkdown(input: {
   notifItems?: NotifNoteItem[];
   fieldItems?: FieldConstraintItem[];
   edgeItems?: EdgeStateItem[];
+  /** The logic heading the spec was written with, when `logicMd` has already lost it. */
+  logicHeading?: string;
 }): string {
   const blocks: string[] = [];
 
@@ -310,9 +317,9 @@ export function composeSpecMarkdown(input: {
   const cleanLogic = stripDuplicateLogicHeading(logicMd);
   if (cleanLogic) {
     // Keep the author's own logic heading; only a heading-less body gets the default one.
-    const ownHeading = /^#{1,3}\s+[^\n]+/.exec(logicMd)?.[0];
+    const heading = logicHeadingOf(logicMd) ?? input.logicHeading ?? '## 业务与交互规则';
     const startsWithHeading = /^#{1,3}\s+/.test(cleanLogic);
-    blocks.push(startsWithHeading ? cleanLogic : `${ownHeading ?? '## 业务与交互规则'}\n${cleanLogic}`);
+    blocks.push(startsWithHeading ? cleanLogic : `${heading}\n${cleanLogic}`);
   }
 
   return blocks.join('\n\n').trim();

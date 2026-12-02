@@ -22,6 +22,7 @@ import {
 import {
   composeSpecMarkdown,
   parseSpecSections,
+  logicHeadingOf,
   stripDuplicateLogicHeading,
   type CopyNoteItem,
   type DiffNoteItem,
@@ -93,6 +94,7 @@ export const PageSpecEditorDrawer: React.FC<{
   // Section 2 & 3: Structured 校验文案 + 交互逻辑 (backed by pages.spec_md)
   const [copyItems, setCopyItems] = useState<CopyNoteItem[]>([]);
   const [logicMd, setLogicMd] = useState('');
+  const [logicHeading, setLogicHeading] = useState<string | undefined>();
   // Preserve any legacy markdown-only diff/notif lines losslessly
   const [legacyMdDiffs, setLegacyMdDiffs] = useState<DiffNoteItem[]>([]);
   const [legacyMdNotifs, setLegacyMdNotifs] = useState<NotifNoteItem[]>([]);
@@ -102,6 +104,7 @@ export const PageSpecEditorDrawer: React.FC<{
   const applyParsedSpec = (parsed: ParsedPageSpec) => {
     setCopyItems(parsed.copyItems.map(c => ({ trigger: c.trigger, copyText: c.copyText })));
     setLogicMd(stripDuplicateLogicHeading(parsed.logicMd));
+    setLogicHeading(logicHeadingOf(parsed.logicMd));
     setLegacyMdDiffs(parsed.diffItems);
     setLegacyMdNotifs(parsed.notifItems);
     setMdFieldItems(parsed.fieldItems);
@@ -160,8 +163,8 @@ export const PageSpecEditorDrawer: React.FC<{
   }, [open, projectId, page?.id]);
 
   const visualMarkdown = useMemo(() => composeSpecMarkdown({
-    copyItems, logicMd, diffItems: legacyMdDiffs, notifItems: legacyMdNotifs, fieldItems: mdFieldItems, edgeItems: mdEdgeItems,
-  }), [copyItems, logicMd, legacyMdDiffs, legacyMdNotifs, mdFieldItems, mdEdgeItems]);
+    copyItems, logicMd, logicHeading, diffItems: legacyMdDiffs, notifItems: legacyMdNotifs, fieldItems: mdFieldItems, edgeItems: mdEdgeItems,
+  }), [copyItems, logicMd, logicHeading, legacyMdDiffs, legacyMdNotifs, mdFieldItems, mdEdgeItems]);
   const draft = useMemo(() => ({
     specMd: editorMode === 'raw' ? rawSpecMd.trim() : visualMarkdown,
     changeItems: changeItems.map(it => ({ ...it, tag: (it.tag || '变更').trim(), text: it.text.trim() }))

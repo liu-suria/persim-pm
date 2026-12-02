@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { composeSpecMarkdown, parseSpecSections } from '../src/lib/page-spec-sections.ts';
+import { composeSpecMarkdown, logicHeadingOf, parseSpecSections, stripDuplicateLogicHeading } from '../src/lib/page-spec-sections.ts';
 
 test('field and edge sections survive a parse → compose → parse round trip', () => {
   const md = [
@@ -30,4 +30,11 @@ test('field and edge sections survive a parse → compose → parse round trip',
 test('unbulleted colon lines in the field section stay separate items', () => {
   const parsed = parseSpecSections(['## 字段约束', '手机号：必填，11 位', '验证码：必填，6 位数字'].join('\n'));
   assert.deepEqual(parsed.fieldItems.map(f => f.field), ['手机号', '验证码']);
+});
+
+test('the author\'s logic heading survives the visual editor', () => {
+  const md = '## 交互逻辑与页面说明\n签收后更新状态';
+  const parsed = parseSpecSections(md);
+  assert.equal(composeSpecMarkdown({ ...parsed, logicMd: stripDuplicateLogicHeading(parsed.logicMd), logicHeading: logicHeadingOf(parsed.logicMd) }), md);
+  assert.equal(composeSpecMarkdown({ copyItems: [], logicMd: '无标题正文' }), '## 业务与交互规则\n无标题正文');
 });

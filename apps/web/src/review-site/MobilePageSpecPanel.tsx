@@ -25,6 +25,7 @@ import { PageSpecEditorDrawer, type SavedPageSpec } from '../components/PageSpec
 import {
   composeSpecMarkdown,
   parseSpecSections,
+  logicHeadingOf,
   stripDuplicateLogicHeading,
   type DiffNoteItem,
 } from '../lib/page-spec-sections';
@@ -163,6 +164,7 @@ export const MobilePageSpecPanel: React.FC<{
       copyItems,
       edgeItems,
       logicMd,
+      logicHeading: logicHeadingOf(rawLogicMd),
       notifItems: [
         ...structuredNotifs.map(n => ({ channel: getNotificationChannelLabel(n.channel), trigger: n.triggerEvent, content: n.bodyTemplate || n.title })),
         ...notifItems,
