@@ -217,6 +217,7 @@ export function FlowCanvas2D({
   const [measuredEntryRects, setMeasuredEntryRects] = useState<
     Record<string, { top: string; left: string; width: string; height: string }>
   >({});
+  const [measuredPortalYs, setMeasuredPortalYs] = useState<Record<string, number>>({});
 
   const layout = useMemo(
     () =>
@@ -336,26 +337,41 @@ export function FlowCanvas2D({
           maxBottom = Math.max(maxBottom, by + PORTAL_H_ROW + 56);
         });
       } else {
-        // Place portal stack as CLOSE as possible to the source card!
-        // If no sibling sits immediately to the right on the same row, place directly to the right.
-        // If a sibling card occupies the right slot on the same row, drop right below that sibling
-        // (still close to the source card's right edge — short ~100px line instead of 1500px!)
+        // Place portal stack right beside the REAL button's vertical center (measured via DOM getBoundingClientRect!)
+        // If a sibling card occupies the right slot on the same row, drop right below that sibling cleanly.
         const rightEdge = rowMaxRight.get(item.row) ?? item.x + item.width;
         const hasRightSiblings = rightEdge > item.x + item.width + 20;
         const bx = item.x + item.width + 68;
         const busX = bx - 30;
         const gap = 16;
-        let cursorY = hasRightSiblings ? item.y + item.height + 36 : item.y + 32;
-        const startX = hasRightSiblings
-          ? Math.round(item.x + item.width - 36)
-          : Math.round(item.x + item.width);
-        const startY = hasRightSiblings
-          ? Math.round(item.y + item.height)
-          : Math.round(item.y + Math.min(200, item.height * 0.3));
-        const dropY = hasRightSiblings ? Math.round(item.y + item.height + 24) : startY;
+        const phoneTopY = item.y + 34;
 
-        deduped.forEach(jump => {
-          let by = cursorY;
+        // Sort portals by their measured button Y ratio top-to-bottom so connectors never cross!
+        const orderedJumps = [...deduped].sort((a, b) => {
+          const ya = measuredPortalYs[`portal:${item.node.id}:${a.id}`] ?? 0.35;
+          const yb = measuredPortalYs[`portal:${item.node.id}:${b.id}`] ?? 0.35;
+          return ya - yb;
+        });
+
+        let cursorY = hasRightSiblings ? item.y + item.height + 36 : item.y + 32;
+        const dropY = Math.round(item.y + item.height + 24);
+
+        orderedJumps.forEach(jump => {
+          const pKey = `portal:${item.node.id}:${jump.id}`;
+          const yRatio = measuredPortalYs[pKey];
+          const anchorY =
+            !hasRightSiblings && yRatio != null
+              ? Math.round(phoneTopY + CANVAS_PHONE_H * yRatio)
+              : Math.round(item.y + Math.min(200, item.height * 0.3));
+
+          let by =
+            !hasRightSiblings && yRatio != null
+              ? Math.max(
+                  item.y + 28,
+                  Math.min(item.y + item.height - PORTAL_H_STACK, Math.round(anchorY - PORTAL_H_STACK / 2))
+                )
+              : cursorY;
+
           for (let guard = 0; guard < 40; guard++) {
             const hit = overlaps(bx, by, bx + PORTAL_W, by + PORTAL_H_STACK);
             if (!hit) break;
@@ -367,13 +383,21 @@ export function FlowCanvas2D({
             right: bx + PORTAL_W + 8,
             bottom: by + PORTAL_H_STACK + 8,
           });
-          cursorY = by + PORTAL_H_STACK + gap;
+          cursorY = Math.max(cursorY, by + PORTAL_H_STACK + gap);
           const endY = Math.round(by + PORTAL_H_STACK / 2);
+
+          const startX = hasRightSiblings
+            ? Math.round(item.x + item.width - 36)
+            : Math.round(item.x + item.width);
+          const startY = hasRightSiblings ? Math.round(item.y + item.height) : anchorY;
+
           const pathD = hasRightSiblings
             ? `M ${startX} ${startY} L ${startX} ${dropY} L ${busX} ${dropY} L ${busX} ${endY} L ${bx} ${endY}`
-            : `M ${startX} ${startY} L ${busX} ${startY} L ${busX} ${endY} L ${bx} ${endY}`;
+            : Math.abs(endY - startY) <= 4
+              ? `M ${startX} ${endY} L ${bx} ${endY}`
+              : `M ${startX} ${startY} L ${busX} ${startY} L ${busX} ${endY} L ${bx} ${endY}`;
           blocks.push({
-            key: `portal:${item.node.id}:${jump.id}`,
+            key: pKey,
             jump,
             sourceLabel: item.node.page ? `${item.node.page.code} ${item.node.page.title}` : '',
             x: bx,
@@ -382,7 +406,7 @@ export function FlowCanvas2D({
             height: PORTAL_H_STACK,
             pathD,
             labelX: Math.round((startX + busX) / 2),
-            labelY: dropY,
+            labelY: hasRightSiblings ? dropY : startY,
           });
           maxRight = Math.max(maxRight, bx + PORTAL_W + 48);
           maxBottom = Math.max(maxBottom, by + PORTAL_H_STACK + 48);
@@ -391,7 +415,7 @@ export function FlowCanvas2D({
     }
 
     return { blocks, canvasWidth: maxRight, canvasHeight: maxBottom };
-  }, [layout, jumpsByNodeId, trailingNextFlows, onJumpToFlow]);
+  }, [layout, jumpsByNodeId, trailingNextFlows, onJumpToFlow, measuredPortalYs]);
 
   // Compact module-box layout for the Right Global Navigator Map
   const navLayout = useMemo(
@@ -1059,6 +1083,36 @@ export function FlowCanvas2D({
                                           return prev;
                                         }
                                         return { ...prev, [node.id]: rect };
+                                      });
+                                    }
+                                  : undefined
+                              }
+                              portalTargets={
+                                cardJumps.length > 0
+                                  ? cardJumps.map(j => {
+                                      const raw = (j.triggerLabel || '').replace(/[›>→]/g, '').trim();
+                                      const parts = raw
+                                        .split(/[·・\-\s/]+/)
+                                        .map(s => s.trim())
+                                        .filter(s => s.length >= 2);
+                                      const kws = [...new Set([raw, ...parts].filter(Boolean))];
+                                      return { key: `portal:${node.id}:${j.id}`, keywords: kws };
+                                    })
+                                  : undefined
+                              }
+                              onPortalAnchorYs={
+                                cardJumps.length > 0
+                                  ? anchors => {
+                                      setMeasuredPortalYs(prev => {
+                                        let changed = false;
+                                        const next = { ...prev };
+                                        for (const [k, v] of Object.entries(anchors)) {
+                                          if (next[k] == null || Math.abs(next[k] - v) > 0.005) {
+                                            next[k] = v;
+                                            changed = true;
+                                          }
+                                        }
+                                        return changed ? next : prev;
                                       });
                                     }
                                   : undefined

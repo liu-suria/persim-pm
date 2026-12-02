@@ -13,6 +13,8 @@ export function LazyStoryboardFrame({
   onReady,
   entryKeywords,
   onEntryRect,
+  portalTargets,
+  onPortalAnchorYs,
 }: {
   src: string;
   title: string;
@@ -25,6 +27,9 @@ export function LazyStoryboardFrame({
   /** Optional entry keywords to locate the exact DOM element inside the iframe via getBoundingClientRect. */
   entryKeywords?: string[];
   onEntryRect?: (rect: { top: string; left: string; width: string; height: string } | null) => void;
+  /** Optional cross-flow portal targets to measure each button's exact vertical center ratio (0..1). */
+  portalTargets?: Array<{ key: string; keywords: string[] }>;
+  onPortalAnchorYs?: (anchors: Record<string, number>) => void;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -35,33 +40,70 @@ export function LazyStoryboardFrame({
   onReadyRef.current = onReady;
   const onEntryRectRef = useRef(onEntryRect);
   onEntryRectRef.current = onEntryRect;
+  const onPortalAnchorYsRef = useRef(onPortalAnchorYs);
+  onPortalAnchorYsRef.current = onPortalAnchorYs;
   const entryKeywordsKey = entryKeywords?.join('|') ?? '';
+  const portalTargetsKey = portalTargets
+    ? portalTargets.map(t => `${t.key}=${t.keywords.join(',')}`).join(';')
+    : '';
 
   useEffect(() => {
-    if (!loaded || !entryKeywordsKey || !frameRef.current?.contentWindow) return;
+    if (!loaded || (!entryKeywordsKey && !portalTargetsKey) || !frameRef.current?.contentWindow) return;
     let cancelled = false;
-    const probe = () => {
+    const queryRect = (win: Window, keywords: string[]) =>
+      new Promise<{ top: string; left: string; width: string; height: string } | null>(resolve => {
+        const ch = new MessageChannel();
+        const timer = window.setTimeout(() => {
+          ch.port1.close();
+          resolve(null);
+        }, 1200);
+        ch.port1.onmessage = ev => {
+          window.clearTimeout(timer);
+          ch.port1.close();
+          resolve(ev.data && typeof ev.data.top === 'string' ? ev.data : null);
+        };
+        win.postMessage({ type: 'suria:find-entry-rect', keywords }, '*', [ch.port2]);
+      });
+
+    const probe = async () => {
       const win = frameRef.current?.contentWindow;
       if (!win || cancelled) return;
-      const ch = new MessageChannel();
-      const timer = window.setTimeout(() => ch.port1.close(), 1200);
-      ch.port1.onmessage = ev => {
-        window.clearTimeout(timer);
-        ch.port1.close();
-        if (!cancelled && ev.data && typeof ev.data.top === 'string') {
-          onEntryRectRef.current?.(ev.data);
+      if (entryKeywordsKey) {
+        const rect = await queryRect(win, entryKeywordsKey.split('|'));
+        if (!cancelled && rect) onEntryRectRef.current?.(rect);
+      }
+      if (portalTargetsKey) {
+        const items = portalTargetsKey.split(';').filter(Boolean);
+        const anchors: Record<string, number> = {};
+        for (const item of items) {
+          if (cancelled) return;
+          const eq = item.indexOf('=');
+          if (eq <= 0) continue;
+          const key = item.slice(0, eq);
+          const kws = item.slice(eq + 1).split(',').filter(Boolean);
+          if (kws.length === 0) continue;
+          const rect = await queryRect(win, kws);
+          if (rect) {
+            const topNum = parseFloat(rect.top);
+            const hNum = parseFloat(rect.height);
+            if (Number.isFinite(topNum) && Number.isFinite(hNum)) {
+              anchors[key] = Math.max(0.06, Math.min(0.95, (topNum + hNum / 2) / 100));
+            }
+          }
         }
-      };
-      win.postMessage({ type: 'suria:find-entry-rect', keywords: entryKeywordsKey.split('|') }, '*', [ch.port2]);
+        if (!cancelled && Object.keys(anchors).length > 0) {
+          onPortalAnchorYsRef.current?.(anchors);
+        }
+      }
     };
-    const t1 = window.setTimeout(probe, 60);
-    const t2 = window.setTimeout(probe, 450);
+    const t1 = window.setTimeout(() => { void probe(); }, 80);
+    const t2 = window.setTimeout(() => { void probe(); }, 500);
     return () => {
       cancelled = true;
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, [loaded, src, entryKeywordsKey]);
+  }, [loaded, src, entryKeywordsKey, portalTargetsKey]);
 
   const mounted = canLoad && (eager || inView);
 
