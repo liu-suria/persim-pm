@@ -762,7 +762,7 @@ export function PageGraphPage({
       {cloneModalOpen && !readOnly && selectedNode && (
         <ClonePageModal node={selectedNode} requirements={requirements}
           upstreamCount={selectedUpstreamEdges.length} downstreamCount={selectedDownstreamEdges.length}
-          busyRef={cloneBusy} onClose={() => setCloneModalOpen(false)}
+          busyRef={cloneBusy} pageActive={pageActive} onClose={() => setCloneModalOpen(false)}
           onError={message => onNotify(message, 'error')}
           onCreated={(requirementId, cloned) => {
             setCloneModalOpen(false);

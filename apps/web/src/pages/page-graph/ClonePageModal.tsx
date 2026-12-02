@@ -10,7 +10,7 @@ import { useMountedRef } from '../../hooks/useMountedRef';
  * Starts a revision of a graph page: copies its prototype into a page of the chosen requirement (by
  * default another requirement than the source's) and records the source. The source page is untouched.
  */
-export function ClonePageModal({ node, requirements, upstreamCount, downstreamCount, onClose, onCreated, onError, busyRef }: {
+export function ClonePageModal({ node, requirements, upstreamCount, downstreamCount, onClose, onCreated, onError, busyRef, pageActive }: {
   node: PageGraphNode;
   requirements: RequirementItem[];
   upstreamCount: number;
@@ -20,6 +20,11 @@ export function ClonePageModal({ node, requirements, upstreamCount, downstreamCo
   onError: (message: string) => void;
   /** Set while a clone is in flight, so the page does not close the dialog under it. */
   busyRef: { current: boolean };
+  /**
+   * Whether the graph page is still open. Replies are delivered while it is, even if a switch to the
+   * read-only published view hid this dialog mid-request: the page was created either way.
+   */
+  pageActive: { current: boolean };
 }) {
   const mounted = useMountedRef();
   const [targetReqId, setTargetReqId] = useState(
@@ -41,10 +46,10 @@ export function ClonePageModal({ node, requirements, upstreamCount, downstreamCo
         menuPath: menuPath.trim(),
         endpointId: node.endpointId ?? undefined,
       });
-      if (!mounted.current) return;
+      if (!pageActive.current) return;
       onCreated(targetReqId, cloned);
     } catch (err) {
-      if (mounted.current) onError(errorText(err, '创建改版页失败'));
+      if (pageActive.current) onError(errorText(err, '创建改版页失败'));
     } finally {
       busyRef.current = false;
       if (mounted.current) setCloning(false);
