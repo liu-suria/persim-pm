@@ -7,20 +7,15 @@ import { confirmMessage } from '../../components/ui/feedback';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
-  BookOpen,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Copy,
   FileText,
   Image as ImageIcon,
-  Layers,
   Loader2,
   MessageSquareCode,
   Paperclip,
   RotateCcw,
-  Search,
   Sparkles,
   Terminal,
   Trash2,
@@ -34,6 +29,11 @@ import type { EndpointItem, PageItem, RequirementItem } from '@persim/shared';
 import { api, ApiError, type WorkOrderItem } from '../../lib/api';
 import { deriveWorkOrderTitle } from './constants';
 import { useDraftAttachments } from './useDraftAttachments';
+import { WorkOrderReferencePicker } from './WorkOrderReferencePicker';
+import {
+  dropRequirementPages, referenceSelection, toggleAllReferencePages, toggleReferencePage,
+  type CollabScene, type ReferenceSelection,
+} from './work-order-references';
 import { copyText } from '../../lib/clipboard';
 import { useElapsedSeconds } from '../../hooks/useElapsedSeconds';
 import { errorText } from '@persim/shared';
@@ -50,7 +50,6 @@ export interface CreateWorkOrderModalProps {
   onCreated: (order: WorkOrderItem) => void;
 }
 
-type CollabScene = 'new' | 'existing' | 'project_tidy';
 type ExistingModifyMode = 'refactor' | 'quick_fix';
 
 const TIDY_SCOPE_OPTIONS: Array<{ id: string; label: string; desc: string }> = [
@@ -116,11 +115,8 @@ function WorkOrderDraft({
   const [selectedEndpointIds, setSelectedEndpointIds] = useState<string[]>([]);
 
   // Reference context (multi-select requirements + multi-select pages, read-only for Agent reference)
-  const [refSectionOpen, setRefSectionOpen] = useState(false);
-  const [refSearch, setRefSearch] = useState('');
-  const [linkedRequirementIds, setLinkedRequirementIds] = useState<string[]>([]);
-  const [linkedPageIds, setLinkedPageIds] = useState<string[]>([]);
-  const [expandedRefReqIds, setExpandedRefReqIds] = useState<string[]>([]);
+  const [refs, setRefs] = useState<ReferenceSelection>(() => referenceSelection());
+  const { requirementIds: linkedRequirementIds, pageIds: linkedPageIds } = refs;
 
   // Goal, discipline, title, priority
   const [delegation,setDelegation]=useState<StepDelegation>({});
@@ -182,31 +178,23 @@ function WorkOrderDraft({
         setScene('existing');
         setExistingMode('refactor');
         setTargetReqId(defaultRequirementId);
-        if (defaultPageId) {
-          setLinkedPageIds([defaultPageId]);
-        } else {
-          setLinkedPageIds([]);
-        }
+        setRefs(referenceSelection(defaultPageId ? [defaultPageId] : []));
       } else {
         setScene('new');
         setExistingMode('refactor');
         setTargetReqId(requirements[0]?.id ?? '');
-        setLinkedPageIds([]);
+        setRefs(referenceSelection());
       }
       setTidyScopes(['brand', 'inventory', 'flow']);
       files.reset();
       setPolishedModel(null);
       setOriginalGoalBeforePolish(null);
       setPolishError(null);
-      setLinkedRequirementIds([]);
-      setExpandedRefReqIds([]);
       setSelectedEndpointIds([]);
       setNewReqTitle('');
       setGoal('');
       setTitle('');
       setPriority('');
-      setRefSectionOpen(false);
-      setRefSearch('');
     }
   }, [open, defaultRequirementId, defaultPageId]);
 
@@ -215,14 +203,6 @@ function WorkOrderDraft({
     [pages, targetReqId]
   );
 
-  const filteredRefRequirements = useMemo(() => {
-    const q = refSearch.trim().toLowerCase();
-    return requirements.filter((r) => {
-      if (scene === 'existing' && r.id === targetReqId) return false;
-      if (!q) return true;
-      return r.code.toLowerCase().includes(q) || r.title.toLowerCase().includes(q);
-    });
-  }, [requirements, refSearch, scene, targetReqId]);
 
   const dirty = open && step === 1 && Boolean(goal || title || newReqTitle || filesBusy || attachments.length ||
     selectedEndpointIds.length || linkedRequirementIds.length || priority !== '' || delegation.defaultAgent ||
@@ -250,48 +230,7 @@ function WorkOrderDraft({
   };
 
 
-  const toggleRefRequirement = (reqId: string) => {
-    setLinkedRequirementIds((prev) => {
-      const exists = prev.includes(reqId);
-      if (exists) {
-        const reqPageIds = new Set(pages.filter((p) => p.requirementId === reqId).map((p) => p.id));
-        setLinkedPageIds((pPrev) => pPrev.filter((pid) => !reqPageIds.has(pid)));
-        return prev.filter((id) => id !== reqId);
-      }
-      setExpandedRefReqIds((ePrev) => (ePrev.includes(reqId) ? ePrev : [...ePrev, reqId]));
-      return [...prev, reqId];
-    });
-  };
-
-  const toggleRefPage = (pageId: string, ownerReqId?: string) => {
-    setLinkedPageIds((prev) => {
-      const exists = prev.includes(pageId);
-      if (exists) return prev.filter((id) => id !== pageId);
-      if (ownerReqId && scene !== 'existing' && !linkedRequirementIds.includes(ownerReqId)) {
-        setLinkedRequirementIds((rPrev) => [...rPrev, ownerReqId]);
-      }
-      if (ownerReqId && scene === 'existing' && ownerReqId !== targetReqId && !linkedRequirementIds.includes(ownerReqId)) {
-        setLinkedRequirementIds((rPrev) => [...rPrev, ownerReqId]);
-      }
-      return [...prev, pageId];
-    });
-  };
-
-  const toggleAllPagesOfReq = (reqId: string) => {
-    const reqPages = pages.filter((p) => p.requirementId === reqId);
-    if (reqPages.length === 0) return;
-    const allSelected = reqPages.every((p) => linkedPageIds.includes(p.id));
-    if (allSelected) {
-      const removeSet = new Set(reqPages.map((p) => p.id));
-      setLinkedPageIds((prev) => prev.filter((id) => !removeSet.has(id)));
-    } else {
-      const addIds = reqPages.map((p) => p.id);
-      setLinkedPageIds((prev) => Array.from(new Set([...prev, ...addIds])));
-      if ((scene !== 'existing' || reqId !== targetReqId) && !linkedRequirementIds.includes(reqId)) {
-        setLinkedRequirementIds((prev) => [...prev, reqId]);
-      }
-    }
-  };
+  const refCtx = { pages, scene, targetReqId };
 
   const toggleTidyScope = (id: string) => {
     setTidyScopes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -650,12 +589,7 @@ function WorkOrderDraft({
                         value={targetReqId}
                         onChange={(e) => {
                           setTargetReqId(e.target.value);
-                          setLinkedPageIds((prev) =>
-                            prev.filter((pid) => {
-                              const pg = pages.find((p) => p.id === pid);
-                              return pg && pg.requirementId !== targetReqId;
-                            })
-                          );
+                          setRefs(dropRequirementPages(refs, { pages }, targetReqId));
                         }}
                         className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 focus:border-brand focus:outline-none"
                       >
@@ -677,7 +611,7 @@ function WorkOrderDraft({
                         </span>
                         <button
                           type="button"
-                          onClick={() => toggleAllPagesOfReq(targetReqId)}
+                          onClick={() => setRefs(toggleAllReferencePages(refs, refCtx, targetReqId))}
                           className="text-[11px] font-medium text-brand hover:underline"
                         >
                           {targetReqPages.every((p) => linkedPageIds.includes(p.id))
@@ -692,7 +626,7 @@ function WorkOrderDraft({
                             <button
                               key={pg.id}
                               type="button"
-                              onClick={() => toggleRefPage(pg.id, targetReqId)}
+                              onClick={() => setRefs(toggleReferencePage(refs, refCtx, pg.id, targetReqId))}
                               className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] transition ${
                                 checked
                                   ? 'border-brand bg-brand-soft text-brand-ink font-semibold'
@@ -914,159 +848,9 @@ function WorkOrderDraft({
                 )}
               </div>
 
-              {/* 4. Reference Requirements & Pages (Multi-select Read-Only Context) */}
               {requirements.length > 0 && (
-                <div className="rounded-xl border border-stone-200 bg-white overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setRefSectionOpen((prev) => !prev)}
-                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left bg-canvas/60 hover:bg-canvas transition"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <BookOpen className="w-3.5 h-3.5 text-brand shrink-0" />
-                      <span className="text-xs font-semibold text-stone-800">
-                        3. 关联参考需求与参考页面（可选 · 帮 Agent 对齐已有实现，不修改参考需求）
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {(linkedRequirementIds.length > 0 || linkedPageIds.length > 0) && (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand-soft text-brand-ink">
-                          {linkedRequirementIds.length} 需求 · {linkedPageIds.length} 页面
-                        </span>
-                      )}
-                      {refSectionOpen ? (
-                        <ChevronDown className="w-4 h-4 text-stone-400" />
-                      ) : (
-                        <ChevronRight className="w-4 h-4 text-stone-400" />
-                      )}
-                    </div>
-                  </button>
-
-                  {refSectionOpen && (
-                    <div className="p-3 border-t border-stone-100 space-y-2.5">
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={refSearch}
-                          onChange={(e) => setRefSearch(e.target.value)}
-                          placeholder="搜索要参考的需求编号或标题..."
-                          className="w-full rounded-lg border border-stone-200 bg-canvas/50 pl-8 pr-3 py-1.5 text-xs focus:bg-white focus:border-brand focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="max-h-48 overflow-y-auto space-y-1.5 pr-0.5">
-                        {filteredRefRequirements.length === 0 ? (
-                          <div className="py-4 text-center text-[11px] text-stone-400">
-                            没有匹配的可参考需求
-                          </div>
-                        ) : (
-                          filteredRefRequirements.map((req) => {
-                            const reqChecked = linkedRequirementIds.includes(req.id);
-                            const reqPages = pages.filter((p) => p.requirementId === req.id);
-                            const expanded = expandedRefReqIds.includes(req.id);
-                            const selectedPageCount = reqPages.filter((p) =>
-                              linkedPageIds.includes(p.id)
-                            ).length;
-
-                            return (
-                              <div
-                                key={req.id}
-                                className={`rounded-xl border transition ${
-                                  reqChecked
-                                    ? 'border-brand-border bg-brand-soft/35'
-                                    : 'border-stone-200/80 bg-white'
-                                }`}
-                              >
-                                <div className="px-2.5 py-2 flex items-center justify-between gap-2">
-                                  <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={reqChecked}
-                                      onChange={() => toggleRefRequirement(req.id)}
-                                      className="rounded border-stone-300 text-brand focus:ring-brand"
-                                    />
-                                    <span className="font-mono text-[10px] font-semibold text-stone-500 shrink-0">
-                                      {req.code}
-                                    </span>
-                                    <span className="text-xs font-medium text-stone-800 truncate">
-                                      {req.title}
-                                    </span>
-                                  </label>
-
-                                  {reqPages.length > 0 && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setExpandedRefReqIds((prev) =>
-                                          prev.includes(req.id)
-                                            ? prev.filter((id) => id !== req.id)
-                                            : [...prev, req.id]
-                                        )
-                                      }
-                                      className="inline-flex items-center gap-1 text-[10px] font-medium text-stone-500 hover:text-brand px-1.5 py-0.5 rounded bg-stone-100/80 shrink-0"
-                                    >
-                                      <Layers className="w-3 h-3" />
-                                      <span>
-                                        {selectedPageCount > 0
-                                          ? `已选 ${selectedPageCount}/${reqPages.length} 页`
-                                          : `${reqPages.length} 页`}
-                                      </span>
-                                      {expanded ? (
-                                        <ChevronDown className="w-3 h-3" />
-                                      ) : (
-                                        <ChevronRight className="w-3 h-3" />
-                                      )}
-                                    </button>
-                                  )}
-                                </div>
-
-                                {expanded && reqPages.length > 0 && (
-                                  <div className="px-3 pb-2.5 pt-1 border-t border-stone-100 space-y-1.5">
-                                    <div className="flex items-center justify-between">
-                                      <span className="text-[10px] text-stone-400">
-                                        勾选需要参考的具体页面：
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => toggleAllPagesOfReq(req.id)}
-                                        className="text-[10px] font-medium text-brand hover:underline"
-                                      >
-                                        {selectedPageCount === reqPages.length ? '取消全选' : '全选'}
-                                      </button>
-                                    </div>
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {reqPages.map((pg) => {
-                                        const pgChecked = linkedPageIds.includes(pg.id);
-                                        return (
-                                          <button
-                                            key={pg.id}
-                                            type="button"
-                                            onClick={() => toggleRefPage(pg.id, req.id)}
-                                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition ${
-                                              pgChecked
-                                                ? 'border-brand bg-brand text-white font-medium'
-                                                : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
-                                            }`}
-                                          >
-                                            <span className="font-mono text-[10px] opacity-85">
-                                              {pg.code}
-                                            </span>
-                                            <span className="truncate max-w-[140px]">{pg.title}</span>
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <WorkOrderReferencePicker requirements={requirements} pages={pages} scene={scene}
+                  targetReqId={targetReqId} selection={refs} onChange={setRefs} />
               )}
 
               <div className="space-y-1.5 rounded-xl border border-line p-3">

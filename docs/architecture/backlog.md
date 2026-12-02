@@ -6,7 +6,7 @@
 | --- | --- |
 | `apps/web/src/pages/PageGraphPage.tsx` | 版本、筛选、导出、手动连线输入，以及列布局、健康过滤与上下游计算（`graph-model.ts`）已有独立所有者。页面仍负责选中节点与侧栏渲染。后续改动布局时，先测大项目过滤、窄屏定位、选择与滚动的联动。 |
 | `SkillsLibraryPage.tsx`、`DevCollabPage.tsx` | 两页已移出超大文件名单：提示词模板库与联调问题各自有独立模型与视图并有浏览器用例。规则审核与覆盖已验证切换、重开、角色边界及未保存正文的放弃和重试。提示词实际批量入口为清理停用的自定义模板，已覆盖丢失回执与重读。研发令牌交接位于项目设置，已验证撤销和项目切换。DevCollabPage 的联调问题已拆为独立模型与面板并有浏览器用例；契约与技术栈视图仍在页面内，改动时按同样方式先补用例再拆。 |
-| `RequirementFormModal.tsx`、`CreateWorkOrderModal.tsx` | 需求表单已覆盖重复创建、编辑、取消和失败重试；定义与字段映射已收敛到 `requirementDefinition.ts`。九个文本字段已合并为一份字段记录，AI 建议合并规则已抽为纯函数并有浏览器用例；下一步把 AI 助手区的界面与请求状态拆成独立组件。创建工单的附件处理已拆为 `useDraftAttachments`；默认字段与简报内容是独立契约，后续改动时验证切换项目、手改内容与签发目标，并拆出 AI 润色区。 |
+| `RequirementFormModal.tsx`、`CreateWorkOrderModal.tsx` | 工单弹窗的参考需求与页面选择已拆出（纯函数 + 组件 + 浏览器用例）。需求表单已覆盖重复创建、编辑、取消和失败重试；定义与字段映射已收敛到 `requirementDefinition.ts`。九个文本字段已合并为一份字段记录，AI 建议合并规则已抽为纯函数并有浏览器用例；下一步把 AI 助手区的界面与请求状态拆成独立组件。创建工单的附件处理已拆为 `useDraftAttachments`；默认字段与简报内容是独立契约，后续改动时验证切换项目、手改内容与签发目标，并拆出 AI 润色区。 |
 | Flow Canvas 2.0（`FlowCanvas2D.tsx`、`FlowStoryboardCanvas.tsx`、`flow-dag-layout.ts`、`flows/service.ts`） | 合入时仍在开发中，四个文件超过 900 行，暂列豁免名单。功能稳定后先补画布布局与节点交互的浏览器用例，再按布局计算、节点渲染、服务端 DAG 组装拆分并移出名单。 |
 | `ReviewSidebar.tsx`、`PrdReader.tsx` | PRD 阅读器的章节目录与阅读进度已抽出并有浏览器用例。选中内容、定位及批注受访客授权和发布版本约束；拆分前先固定桌面/移动端导航、选区与批注回跳。 |
 | `apps/web/src/lib/api-types.ts` | 图谱响应已由同一份 shared DTO 约束生产者与工作台；2026-12-02 复核其余声明均为归一后的视图类型。新增响应类型时直接引用 shared 记录类型，仅在需要归一时另建视图类型。 |
