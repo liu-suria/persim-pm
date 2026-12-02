@@ -746,8 +746,11 @@ export function assembleWorkOrderBrief(
             .map((n, i) => {
               const br =
                 n.branches.length > 0
-                  ? `（分支：${n.branches.map(b => `${b.triggerLabel || '分支'}→${b.page.code}`).join(' / ')}）`
+                  ? `（分支：${n.branches.map(b => `${b.triggerLabel || '分支'}→${b.page ? b.page.code : (b.nodeLabel || b.nodeKind || '节点')}`).join(' / ')}）`
                   : '';
+              if (!n.page) {
+                return `${i + 1}.${n.nodeLabel || n.nodeKind || '节点'}${br}`;
+              }
               return `${i + 1}.${n.page.code} ${n.page.title}[${n.nodeRole}]${br}`;
             })
             .join(' → ');

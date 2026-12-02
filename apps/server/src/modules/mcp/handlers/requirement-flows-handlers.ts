@@ -104,7 +104,7 @@ export function handleSaveRequirementFlow(
           | undefined;
         if (!existing) throw new Error('指定的 flowId 不存在');
         if (Array.isArray(args.nodes) && ctx.auth.allowedRequirementIds) {
-          const pages = ctx.db.prepare('SELECT page_id FROM requirement_flow_nodes WHERE flow_id=?').all(targetFlowId);
+          const pages = ctx.db.prepare('SELECT page_id FROM requirement_flow_nodes WHERE flow_id=? AND page_id IS NOT NULL').all(targetFlowId);
           if (pages.some(p => !pageInScope(ctx.db, ctx.auth, String(p.page_id)))) throw new Error('画板含有授权范围外的页面，无法替换');
         }
         ts = nextBoardRevision(existing.updated_at, args.expectedUpdatedAt, args.nodes !== undefined);

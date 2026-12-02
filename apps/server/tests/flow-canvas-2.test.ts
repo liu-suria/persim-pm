@@ -232,7 +232,108 @@ describe('Flow Canvas 2.0: migration, multi-level legacy edge projection & canva
       assert.equal(reset008.isTerminal, true);
       assert.equal(reset007.branches[0].branches[0].posX, null);
 
-      // 7. Validation checks (self-loop & invalid edgeType)
+      // 7. Create entry & decision nodes via createNodes with tempId and wire edges in one request
+      const entryDecisionRes = await app.inject({
+        method: 'PUT',
+        url: `/api/projects/${projectId}/requirement-flows/${flowId}/canvas`,
+        payload: {
+          createNodes: [
+            { tempId: 'tmp-entry-1', nodeKind: 'entry', nodeLabel: '我的服务包入口', posX: 128, posY: 32 },
+            { tempId: 'tmp-dec-1', nodeKind: 'decision', nodeLabel: '是否已实名认证？', posX: 128, posY: 160 }
+          ],
+          edges: [
+            {
+              sourceNodeId: 'tmp-entry-1',
+              targetNodeId: 'node-m007',
+              edgeType: 'main',
+              conditionLabel: '',
+              triggerLabel: '点击去预约'
+            },
+            {
+              sourceNodeId: 'node-m007',
+              targetNodeId: 'tmp-dec-1',
+              edgeType: 'main',
+              conditionLabel: '',
+              triggerLabel: '提交订单'
+            },
+            {
+              sourceNodeId: 'tmp-dec-1',
+              targetNodeId: 'node-m008',
+              edgeType: 'main',
+              conditionLabel: '已实名',
+              triggerLabel: ''
+            },
+            {
+              sourceNodeId: 'tmp-dec-1',
+              targetNodeId: 'node-m012',
+              edgeType: 'branch',
+              conditionLabel: '未实名',
+              triggerLabel: ''
+            },
+            {
+              sourceNodeId: 'node-m012',
+              targetNodeId: 'node-m015',
+              edgeType: 'branch',
+              conditionLabel: 'OCR失败',
+              triggerLabel: ''
+            },
+            {
+              sourceNodeId: 'node-m015',
+              targetNodeId: 'node-m008',
+              edgeType: 'merge',
+              conditionLabel: '人工通过',
+              triggerLabel: ''
+            }
+          ]
+        }
+      });
+      assert.equal(entryDecisionRes.statusCode, 200, entryDecisionRes.body);
+      const edFlow = entryDecisionRes.json().flow;
+      const entryNode = edFlow.nodes.find((n: { nodeKind?: string }) => n.nodeKind === 'entry');
+      const decisionNode = edFlow.nodes.find((n: { nodeKind?: string }) => n.nodeKind === 'decision');
+      assert.ok(entryNode, 'entry node should be returned via LEFT JOIN');
+      assert.ok(decisionNode, 'decision node should be returned via LEFT JOIN');
+      assert.equal(entryNode.pageId, null);
+      assert.equal(entryNode.page, null);
+      assert.equal(entryNode.nodeLabel, '我的服务包入口');
+      assert.equal(decisionNode.pageId, null);
+      assert.equal(decisionNode.page, null);
+      assert.equal(decisionNode.nodeLabel, '是否已实名认证？');
+      assert.ok(
+        edFlow.edges.some(
+          (e: { sourceNodeId: string; targetNodeId: string }) =>
+            e.sourceNodeId === entryNode.id && e.targetNodeId === 'node-m007'
+        ),
+        'tempId edge from entry node should be wired to real node ID'
+      );
+      assert.ok(
+        edFlow.edges.some(
+          (e: { sourceNodeId: string; targetNodeId: string; conditionLabel: string }) =>
+            e.sourceNodeId === decisionNode.id && e.targetNodeId === 'node-m012' && e.conditionLabel === '未实名'
+        ),
+        'tempId edge from decision node should be wired to real node ID'
+      );
+
+      // Update nodeLabel and delete entry node via deleteNodeIds
+      const updateDeleteRes = await app.inject({
+        method: 'PUT',
+        url: `/api/projects/${projectId}/requirement-flows/${flowId}/canvas`,
+        payload: {
+          nodes: [{ id: decisionNode.id, nodeLabel: '是否完成实名？' }],
+          deleteNodeIds: [entryNode.id]
+        }
+      });
+      assert.equal(updateDeleteRes.statusCode, 200, updateDeleteRes.body);
+      const afterDelFlow = updateDeleteRes.json().flow;
+      assert.equal(
+        afterDelFlow.nodes.some((n: { id: string }) => n.id === entryNode.id),
+        false,
+        'deleted entry node should no longer exist'
+      );
+      const renamedDec = afterDelFlow.nodes.find((n: { id: string }) => n.id === decisionNode.id);
+      assert.equal(renamedDec?.nodeLabel, '是否完成实名？');
+
+      // 8. Validation checks (self-loop & invalid edgeType)
       const badEdgeRes = await app.inject({
         method: 'PUT',
         url: `/api/projects/${projectId}/requirement-flows/${flowId}/canvas`,

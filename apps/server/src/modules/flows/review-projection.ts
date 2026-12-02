@@ -16,14 +16,29 @@ export function projectReviewFlows(
   const allowed = (requirement: string, page?: string) =>
     (!requirements || requirements.has(requirement)) && (!page || !pages || pages.has(page));
   function visibleNodes(nodes: FlowNodeView[]): FlowNodeView[] {
-    return nodes.filter(n => allowed(n.page.requirementId, n.pageId)).map(n => {
-      const versionChain = n.versionChain.filter(v => allowed(v.requirementId, v.pageId));
-      const current = versionChain.findIndex(v => v.pageId === n.pageId);
-      const latest = versionChain.at(-1);
-      return { ...n, versionChain, previousVersion: versionChain[current - 1] ?? null,
-        latestVersion: latest && latest.pageId !== n.pageId && latest.versionNum >= n.page.versionNum ? latest : null,
-        branches: visibleNodes(n.branches) };
-    });
+    return nodes
+      .filter(n => !n.page || allowed(n.page.requirementId, n.pageId ?? undefined))
+      .map(n => {
+        if (!n.page || !n.pageId) {
+          return {
+            ...n,
+            versionChain: [],
+            previousVersion: null,
+            latestVersion: null,
+            branches: visibleNodes(n.branches)
+          };
+        }
+        const versionChain = n.versionChain.filter(v => allowed(v.requirementId, v.pageId));
+        const current = versionChain.findIndex(v => v.pageId === n.pageId);
+        const latest = versionChain.at(-1);
+        return {
+          ...n,
+          versionChain,
+          previousVersion: versionChain[current - 1] ?? null,
+          latestVersion: latest && latest.pageId !== n.pageId && latest.versionNum >= n.page.versionNum ? latest : null,
+          branches: visibleNodes(n.branches)
+        };
+      });
   }
   function collectNodeIds(nodes: FlowNodeView[], out: Set<string>): Set<string> {
     for (const n of nodes) {

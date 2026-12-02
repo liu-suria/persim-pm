@@ -40,8 +40,10 @@ export function resolveFlowGraphLinks(
   );
   const flowById = new Map(sameEndpointFlows.map(f => [f.id, f]));
   const jumpsByNodeId = new Map<string, ResolvedFlowJump[]>();
-  const firstPageId = activeFlow.nodes[0]?.pageId ?? null;
-  const lastNode = activeFlow.nodes[activeFlow.nodes.length - 1] ?? null;
+  const firstPageNode = activeFlow.nodes.find(n => Boolean(n.pageId && n.page)) ?? null;
+  const firstPageId = firstPageNode?.pageId ?? null;
+  const pageNodes = activeFlow.nodes.filter(n => Boolean(n.pageId && n.page));
+  const lastNode = pageNodes[pageNodes.length - 1] ?? null;
 
   // 1. Outgoing jumps per main step (explicit + auto-discovered shared-page starts)
   for (const node of activeFlow.nodes) {
@@ -83,20 +85,22 @@ export function resolveFlowGraphLinks(
     }
 
     // Auto-discovered shared-page handoff: any other same-endpoint flow starting on this step's page
-    for (const other of sameEndpointFlows) {
-      if (other.id === activeFlow.id || seenTargetIds.has(other.id)) continue;
-      const otherFirst = other.nodes[0];
-      if (!otherFirst || otherFirst.pageId !== node.pageId) continue;
-      seenTargetIds.add(other.id);
-      list.push({
-        id: `auto:${node.id}:${other.id}`,
-        targetFlow: other,
-        triggerLabel: other.nodes[1]?.triggerLabel || '同页进入',
-        source: 'auto',
-        crossEndpoint: Boolean(
-          activeFlow.endpointId && other.endpointId && activeFlow.endpointId !== other.endpointId
-        ),
-      });
+    if (node.pageId) {
+      for (const other of sameEndpointFlows) {
+        if (other.id === activeFlow.id || seenTargetIds.has(other.id)) continue;
+        const otherFirst = other.nodes.find(n => Boolean(n.pageId));
+        if (!otherFirst || otherFirst.pageId !== node.pageId) continue;
+        seenTargetIds.add(other.id);
+        list.push({
+          id: `auto:${node.id}:${other.id}`,
+          targetFlow: other,
+          triggerLabel: other.nodes[1]?.triggerLabel || '同页进入',
+          source: 'auto',
+          crossEndpoint: Boolean(
+            activeFlow.endpointId && other.endpointId && activeFlow.endpointId !== other.endpointId
+          ),
+        });
+      }
     }
 
     if (list.length > 0) {
@@ -141,7 +145,7 @@ export function resolveFlowGraphLinks(
         break;
       }
     }
-    if (explicitHit) {
+    if (explicitHit && explicitHit.node.pageId && explicitHit.node.page) {
       upstreamByKey.set(dedupKey, {
         sourceFlow: other,
         sourceNodeId: explicitHit.node.id,
@@ -156,9 +160,10 @@ export function resolveFlowGraphLinks(
       continue;
     }
     if (firstPageId) {
-      const lastIdx = other.nodes.length - 1;
-      const otherLast = other.nodes[lastIdx];
-      if (otherLast && otherLast.pageId === firstPageId && other.nodes.length > 1) {
+      const otherPageNodes = other.nodes.filter(n => Boolean(n.pageId && n.page));
+      const lastIdx = otherPageNodes.length - 1;
+      const otherLast = otherPageNodes[lastIdx];
+      if (otherLast && otherLast.pageId && otherLast.page && otherLast.pageId === firstPageId && otherPageNodes.length > 1) {
         upstreamByKey.set(dedupKey, {
           sourceFlow: other,
           sourceNodeId: otherLast.id,

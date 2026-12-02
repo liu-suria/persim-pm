@@ -1839,6 +1839,80 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         db.exec("ALTER TABLE requirement_flows ADD COLUMN layout_direction TEXT NOT NULL DEFAULT 'horizontal'");
       }
     }
+  },
+  {
+    version: '202612_v1_2_15_flow_entry_decision_nodes',
+    apply(db) {
+      const cols = db.prepare('PRAGMA table_info(requirement_flow_nodes)').all() as Array<{
+        name: string;
+        notnull: number;
+      }>;
+      if (cols.length === 0) return;
+      const pageIdCol = cols.find(c => c.name === 'page_id');
+      const hasNodeKind = hasColumn(db, 'requirement_flow_nodes', 'node_kind');
+      const hasNodeLabel = hasColumn(db, 'requirement_flow_nodes', 'node_label');
+
+      if (pageIdCol && Number(pageIdCol.notnull) === 1) {
+        const fkRow = db.prepare('PRAGMA foreign_keys').get() as { foreign_keys?: number } | undefined;
+        const fkWasOn = Boolean(fkRow?.foreign_keys);
+        if (fkWasOn) db.exec('PRAGMA foreign_keys = OFF');
+        try {
+          db.exec('BEGIN IMMEDIATE');
+          try {
+            db.exec(`
+              CREATE TABLE requirement_flow_nodes_v1215 (
+                id TEXT PRIMARY KEY,
+                flow_id TEXT NOT NULL REFERENCES requirement_flows(id) ON DELETE CASCADE,
+                page_id TEXT REFERENCES pages(id) ON DELETE RESTRICT,
+                parent_node_id TEXT REFERENCES requirement_flow_nodes(id) ON DELETE CASCADE,
+                node_kind TEXT NOT NULL DEFAULT 'page' CHECK (node_kind IN ('page', 'entry', 'decision')),
+                node_label TEXT NOT NULL DEFAULT '',
+                node_role TEXT NOT NULL DEFAULT 'reused' CHECK(node_role IN ('new', 'modified', 'reused')),
+                trigger_label TEXT NOT NULL DEFAULT '',
+                target_flow_id TEXT,
+                lane_id TEXT,
+                lane_label TEXT,
+                pos_x REAL,
+                pos_y REAL,
+                is_terminal INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+              );
+              INSERT INTO requirement_flow_nodes_v1215 (
+                id, flow_id, page_id, parent_node_id, node_kind, node_label,
+                node_role, trigger_label, target_flow_id, lane_id, lane_label,
+                pos_x, pos_y, is_terminal, sort_order, created_at, updated_at
+              )
+              SELECT
+                id, flow_id, page_id, parent_node_id,
+                ${hasNodeKind ? "COALESCE(node_kind, 'page')" : "'page'"},
+                ${hasNodeLabel ? "COALESCE(node_label, '')" : "''"},
+                node_role, trigger_label, target_flow_id, lane_id, lane_label,
+                pos_x, pos_y, COALESCE(is_terminal, 0), sort_order, created_at, updated_at
+              FROM requirement_flow_nodes;
+              DROP TABLE requirement_flow_nodes;
+              ALTER TABLE requirement_flow_nodes_v1215 RENAME TO requirement_flow_nodes;
+              CREATE INDEX IF NOT EXISTS idx_req_flow_nodes_flow ON requirement_flow_nodes(flow_id, sort_order);
+              CREATE INDEX IF NOT EXISTS idx_req_flow_nodes_page ON requirement_flow_nodes(page_id);
+            `);
+            db.exec('COMMIT');
+          } catch (err) {
+            db.exec('ROLLBACK');
+            throw err;
+          }
+        } finally {
+          if (fkWasOn) db.exec('PRAGMA foreign_keys = ON');
+        }
+      } else {
+        if (!hasNodeKind) {
+          db.exec("ALTER TABLE requirement_flow_nodes ADD COLUMN node_kind TEXT NOT NULL DEFAULT 'page' CHECK (node_kind IN ('page', 'entry', 'decision'))");
+        }
+        if (!hasNodeLabel) {
+          db.exec("ALTER TABLE requirement_flow_nodes ADD COLUMN node_label TEXT NOT NULL DEFAULT ''");
+        }
+      }
+    }
   }
 ];
 

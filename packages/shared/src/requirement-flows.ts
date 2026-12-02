@@ -1,4 +1,5 @@
 export type FlowNodeRole = 'new' | 'modified' | 'reused';
+export type FlowNodeKind = 'page' | 'entry' | 'decision';
 export type FlowEdgeType = 'main' | 'branch' | 'merge' | 'loop_back';
 export type FlowLayoutDirection = 'horizontal' | 'vertical';
 
@@ -27,8 +28,10 @@ export interface FlowVersionRef {
 export interface FlowNodeView {
   id: string;
   flowId: string;
-  pageId: string;
+  pageId: string | null;
   parentNodeId: string | null;
+  nodeKind?: FlowNodeKind;
+  nodeLabel?: string;
   nodeRole: FlowNodeRole;
   triggerLabel: string;
   targetFlowId?: string | null;
@@ -52,7 +55,7 @@ export interface FlowNodeView {
     entryFile: string;
     changeNote?: string;
     specBullets?: string[];
-  };
+  } | null;
   versionChain: FlowVersionRef[];
   latestVersion: FlowVersionRef | null;
   previousVersion: FlowVersionRef | null;

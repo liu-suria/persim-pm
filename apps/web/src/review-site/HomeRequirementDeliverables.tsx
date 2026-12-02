@@ -34,8 +34,8 @@ export function HomeRequirementDeliverables({
   const flowCoveredPageIds = new Set<string>();
   for (const fl of flows) {
     for (const n of fl.nodes) {
-      flowCoveredPageIds.add(n.pageId);
-      for (const b of n.branches) flowCoveredPageIds.add(b.pageId);
+      if (n.pageId) flowCoveredPageIds.add(n.pageId);
+      for (const b of n.branches) if (b.pageId) flowCoveredPageIds.add(b.pageId);
     }
   }
   const standalonePages =
@@ -44,14 +44,15 @@ export function HomeRequirementDeliverables({
   return (
     <div className="flex flex-wrap items-start gap-1.5 min-w-0">
       {flows.map(fl => {
-        const firstPageId = fl.nodes[0]?.pageId;
-        const totalScreens = fl.nodes.reduce((acc, n) => acc + 1 + n.branches.length, 0);
+        const firstPageNode = fl.nodes.find(n => Boolean(n.pageId));
+        const firstPageId = firstPageNode?.pageId ?? undefined;
+        const totalScreens = fl.nodes.reduce((acc, n) => acc + (n.pageId ? 1 : 0) + n.branches.filter(b => Boolean(b.pageId)).length, 0);
         return (
           <button
             key={fl.id}
             type="button"
             disabled={!firstPageId}
-            onMouseEnter={() => warmPage(firstPageId, fl.nodes[0]?.page?.entryFile, true)}
+            onMouseEnter={() => warmPage(firstPageId, firstPageNode?.page?.entryFile, true)}
             onClick={() => {
               if (firstPageId) {
                 onNavigateMode('requirements', {

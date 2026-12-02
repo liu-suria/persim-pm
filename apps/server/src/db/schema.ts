@@ -1123,8 +1123,10 @@ export function initSchema(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS requirement_flow_nodes (
       id TEXT PRIMARY KEY,
       flow_id TEXT NOT NULL REFERENCES requirement_flows(id) ON DELETE CASCADE,
-      page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE RESTRICT,
+      page_id TEXT REFERENCES pages(id) ON DELETE RESTRICT,
       parent_node_id TEXT REFERENCES requirement_flow_nodes(id) ON DELETE CASCADE,
+      node_kind TEXT NOT NULL DEFAULT 'page' CHECK (node_kind IN ('page', 'entry', 'decision')),
+      node_label TEXT NOT NULL DEFAULT '',
       node_role TEXT NOT NULL DEFAULT 'reused' CHECK(node_role IN ('new', 'modified', 'reused')),
       trigger_label TEXT NOT NULL DEFAULT '',
       target_flow_id TEXT,

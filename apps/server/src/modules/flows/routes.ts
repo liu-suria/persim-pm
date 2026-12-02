@@ -264,18 +264,22 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
           const [source] = listProjectFlows(app.db, project.id).filter(f => f.id === latestBound.id);
           if (source) {
             inheritedFromFlowId = source.id;
-            inheritedNodes = source.nodes.map((n, idx) => ({
-              pageId: n.pageId,
-              nodeRole: 'reused',
-              triggerLabel: n.triggerLabel,
-              sortOrder: idx,
-              branches: n.branches.map((b, bIdx) => ({
-                pageId: b.pageId,
+            inheritedNodes = source.nodes
+              .filter((n): n is typeof n & { pageId: string } => typeof n.pageId === 'string' && n.pageId.length > 0)
+              .map((n, idx) => ({
+                pageId: n.pageId,
                 nodeRole: 'reused',
-                triggerLabel: b.triggerLabel,
-                sortOrder: bIdx
-              }))
-            }));
+                triggerLabel: n.triggerLabel,
+                sortOrder: idx,
+                branches: n.branches
+                  .filter((b): b is typeof b & { pageId: string } => typeof b.pageId === 'string' && b.pageId.length > 0)
+                  .map((b, bIdx) => ({
+                    pageId: b.pageId,
+                    nodeRole: 'reused',
+                    triggerLabel: b.triggerLabel,
+                    sortOrder: bIdx
+                  }))
+              }));
           }
         }
       }
@@ -547,18 +551,22 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
       .get(req.id) as { m: number };
     const title = String(request.body?.title ?? '').trim() || source.title;
 
-    const clonedNodes: FlowNodeInput[] = source.nodes.map((n, idx) => ({
-      pageId: n.pageId,
-      nodeRole: 'reused',
-      triggerLabel: n.triggerLabel,
-      sortOrder: idx,
-      branches: n.branches.map((b, bIdx) => ({
-        pageId: b.pageId,
+    const clonedNodes: FlowNodeInput[] = source.nodes
+      .filter((n): n is typeof n & { pageId: string } => typeof n.pageId === 'string' && n.pageId.length > 0)
+      .map((n, idx) => ({
+        pageId: n.pageId,
         nodeRole: 'reused',
-        triggerLabel: b.triggerLabel,
-        sortOrder: bIdx
-      }))
-    }));
+        triggerLabel: n.triggerLabel,
+        sortOrder: idx,
+        branches: n.branches
+          .filter((b): b is typeof b & { pageId: string } => typeof b.pageId === 'string' && b.pageId.length > 0)
+          .map((b, bIdx) => ({
+            pageId: b.pageId,
+            nodeRole: 'reused',
+            triggerLabel: b.triggerLabel,
+            sortOrder: bIdx
+          }))
+      }));
 
     runTransaction(app.db, () => {
       app.db

@@ -89,9 +89,11 @@ export function useFlowStageState(params: {
     if (!activeRequirementFlow) return out;
     const visit = (n: (typeof activeRequirementFlow.nodes)[number]) => {
       if (n.targetFlowId) return;
-      out.total += 1;
-      out[n.nodeRole] += 1;
-      if (n.latestVersion && n.latestVersion.pageId !== n.pageId) out.updatable += 1;
+      if (n.pageId && n.page) {
+        out.total += 1;
+        out[n.nodeRole] += 1;
+        if (n.latestVersion && n.latestVersion.pageId !== n.pageId) out.updatable += 1;
+      }
       for (const b of n.branches) visit(b);
     };
     for (const n of activeRequirementFlow.nodes) visit(n);
@@ -105,12 +107,14 @@ export function useFlowStageState(params: {
     const showNewer = flowViewLatest && isNewestFlowVersion(activeRequirementFlow, requirementFlows);
     const pushNode = (n: (typeof activeRequirementFlow.nodes)[number]) => {
       if (n.targetFlowId) return;
-      const targetId = showNewer && n.latestVersion ? n.latestVersion.pageId : n.pageId;
-      const targetCode = showNewer && n.latestVersion ? n.latestVersion.code : n.page.code;
-      const targetTitle = showNewer && n.latestVersion ? n.latestVersion.title : n.page.title;
-      if (!seen.has(targetId)) {
-        seen.add(targetId);
-        list.push({ pageId: targetId, code: targetCode, title: targetTitle });
+      if (n.pageId && n.page) {
+        const targetId = showNewer && n.latestVersion ? n.latestVersion.pageId : n.pageId;
+        const targetCode = showNewer && n.latestVersion ? n.latestVersion.code : n.page.code;
+        const targetTitle = showNewer && n.latestVersion ? n.latestVersion.title : n.page.title;
+        if (!seen.has(targetId)) {
+          seen.add(targetId);
+          list.push({ pageId: targetId, code: targetCode, title: targetTitle });
+        }
       }
       for (const b of n.branches) pushNode(b);
     };
@@ -142,15 +146,16 @@ export function useFlowStageState(params: {
   const flowStepNavItems = useMemo<StepNavItem[]>(() => {
     if (!activeRequirementFlow) return [];
     const { jumpsByNodeId, trailingNextFlows } = flowGraphLinks;
-    return activeRequirementFlow.nodes.map((n, i) => ({
+    const pageNodes = activeRequirementFlow.nodes.filter(n => Boolean(n.pageId && n.page));
+    return pageNodes.map((n, i) => ({
       id: n.id,
-      code: n.page.code,
-      title: n.page.title,
+      code: n.page!.code,
+      title: n.page!.title,
       nodeRole: n.nodeRole,
       hasBranches: partitionPageBranches(n).length > 0,
       hasJumps:
         (jumpsByNodeId.get(n.id)?.length ?? 0) > 0 ||
-        (i === activeRequirementFlow.nodes.length - 1 && trailingNextFlows.length > 0),
+        (i === pageNodes.length - 1 && trailingNextFlows.length > 0),
     }));
   }, [activeRequirementFlow, flowGraphLinks]);
 

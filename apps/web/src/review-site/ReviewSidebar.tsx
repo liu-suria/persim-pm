@@ -464,8 +464,8 @@ export function ReviewSidebar({
         const flowPageIds = new Set<string>();
         for (const fl of epFlows) {
           for (const n of fl.nodes) {
-            flowPageIds.add(n.pageId);
-            for (const b of n.branches) flowPageIds.add(b.pageId);
+            if (n.pageId) flowPageIds.add(n.pageId);
+            for (const b of n.branches) if (b.pageId) flowPageIds.add(b.pageId);
           }
         }
         const ungroupedPages = epFlows.length > 0 ? eg.pages.filter(pg => !flowPageIds.has(pg.id)) : eg.pages;
@@ -639,8 +639,8 @@ export function ReviewSidebar({
     const flowCoveredPageIds = new Set<string>();
     for (const fl of reqFlows) {
       for (const n of fl.nodes) {
-        flowCoveredPageIds.add(n.pageId);
-        for (const b of n.branches) flowCoveredPageIds.add(b.pageId);
+        if (n.pageId) flowCoveredPageIds.add(n.pageId);
+        for (const b of n.branches) if (b.pageId) flowCoveredPageIds.add(b.pageId);
       }
     }
     const standalonePagesCount = reqPages.filter(pg => !flowCoveredPageIds.has(pg.id)).length;
@@ -1242,12 +1242,13 @@ export function ReviewSidebar({
                     if (matchFlow) return true;
                     return fl.nodes.some(
                       n =>
-                        n.page.code.toLowerCase().includes(q) ||
-                        n.page.title.toLowerCase().includes(q) ||
+                        (n.page?.code ?? '').toLowerCase().includes(q) ||
+                        (n.page?.title ?? n.nodeLabel ?? '').toLowerCase().includes(q) ||
                         n.branches.some(
                           b =>
                             !b.targetFlowId &&
-                            (b.page.code.toLowerCase().includes(q) || b.page.title.toLowerCase().includes(q))
+                            ((b.page?.code ?? '').toLowerCase().includes(q) ||
+                              (b.page?.title ?? b.nodeLabel ?? '').toLowerCase().includes(q))
                         )
                     );
                   })
