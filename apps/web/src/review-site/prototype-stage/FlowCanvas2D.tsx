@@ -661,20 +661,6 @@ export function FlowCanvas2D({
                       <span className="line-clamp-2 text-[12px] font-bold leading-tight text-slate-700">
                         {getFlowNodeLabel(node)}
                       </span>
-                      {canEditCanvas && (
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            onSelectNodeId(node.id);
-                            onSetConnectEditorNodeId(isConnectOpen ? null : node.id);
-                          }}
-                          title="连线 / 编辑入口"
-                          className="absolute -right-2 -top-2 hidden h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-xs hover:border-sky-400 hover:text-sky-600 group-hover:flex"
-                        >
-                          <Link2 className="h-2.5 w-2.5" />
-                        </button>
-                      )}
                     </div>
                   )}
 
@@ -703,20 +689,6 @@ export function FlowCanvas2D({
                       <span className="relative z-10 line-clamp-2 max-w-[116px] px-1 text-center text-[11px] font-semibold leading-tight text-slate-800">
                         {getFlowNodeLabel(node)}
                       </span>
-                      {canEditCanvas && (
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            onSelectNodeId(node.id);
-                            onSetConnectEditorNodeId(isConnectOpen ? null : node.id);
-                          }}
-                          title="连线 / 编辑判断节点"
-                          className="absolute -right-1 -top-1 z-20 hidden h-5 w-5 items-center justify-center rounded-full border border-sky-200 bg-white text-sky-600 shadow-xs hover:bg-sky-50 group-hover:flex"
-                        >
-                          <Link2 className="h-2.5 w-2.5" />
-                        </button>
-                      )}
                     </div>
                   )}
 
@@ -806,20 +778,6 @@ export function FlowCanvas2D({
                             >
                               <Maximize2 className="h-3 w-3" />
                             </button>
-                            {canEditCanvas && (
-                              <button
-                                type="button"
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  onSelectNodeId(node.id);
-                                  onSetConnectEditorNodeId(isConnectOpen ? null : node.id);
-                                }}
-                                title="连线 / 终点设置"
-                                className="rounded p-1 text-slate-400 hover:bg-sky-100 hover:text-sky-700"
-                              >
-                                <Link2 className="h-3 w-3" />
-                              </button>
-                            )}
                           </div>
                         </div>
 
