@@ -3,6 +3,7 @@ import type { ProjectDictionaries } from '@persim/shared';
 import { CLOSED_DEV_ISSUE_STATUS_KEYS } from '@persim/shared';
 import { createRevisionCache } from '../../db/revisions.js';
 import { createId } from '../../utils/ids.js';
+import { runTransaction } from '../../db/connection.js';
 import { RISK_FLAG_META } from '@persim/shared';
 
 export const PROJECT_DICTIONARY_SPEC_KIND = 'project_dictionary';
@@ -609,11 +610,38 @@ export function loadProjectDictionaries(db: DatabaseSync, projectId: string): Pr
   return JSON.parse(JSON.stringify(peekProjectDictionaries(db, projectId))) as ProjectDictionaries;
 }
 
-export function saveProjectDictionaries(
+/** Dictionaries the project has saved itself (defaults excluded), as stored and normalized. */
+export function projectDictionaryOverrides(db: DatabaseSync, projectId: string): Partial<ProjectDictionaries> {
+  const out: Partial<ProjectDictionaries> = {};
+  const rows = db
+    .prepare('SELECT key, value_json FROM project_standard_overrides WHERE project_id = ? AND kind = ?')
+    .all(projectId, PROJECT_DICTIONARY_SPEC_KIND) as Array<{ key: string; value_json: string }>;
+  const current = peekProjectDictionaries(db, projectId);
+  for (const r of rows) {
+    const k = r.key as ProjectDictionaryKey;
+    if (DICTIONARY_KEYS.includes(k)) (out as Record<string, unknown>)[k] = JSON.parse(JSON.stringify(current[k]));
+  }
+  return out;
+}
+
+/**
+ * Writes the given dictionaries without opening a transaction; the caller owns it.
+ * Returns whether anything was written.
+ */
+export function writeProjectDictionaries(
   db: DatabaseSync,
   projectId: string,
   partial: Partial<ProjectDictionaries>
-): ProjectDictionaries {
+): boolean {
+  const writes: Array<{ key: ProjectDictionaryKey; serialized: string }> = [];
+  for (const key of DICTIONARY_KEYS) {
+    const list = partial[key];
+    if (!Array.isArray(list) || list.length === 0) continue;
+    const cleaned = normalizeDictionaryList(key, list as unknown[]);
+    if (cleaned.length === 0) continue;
+    writes.push({ key, serialized: JSON.stringify(cleaned) });
+  }
+  if (writes.length === 0) return false;
   // Monotonic revision timestamp: two saves within the same millisecond must still
   // change projects.updated_at / project_standard_overrides.updated_at, or review-data ETags go stale.
   const prev = db
@@ -637,47 +665,24 @@ export function saveProjectDictionaries(
     `INSERT INTO project_standard_overrides (id, project_id, dimension, kind, key, label, value_json, updated_at)
      VALUES (?, ?, 'language_fields', ?, ?, ?, ?, ?)`
   );
-
-  const writes: Array<{ key: ProjectDictionaryKey; serialized: string }> = [];
-  for (const key of DICTIONARY_KEYS) {
-    const list = partial[key];
-    if (!Array.isArray(list) || list.length === 0) continue;
-    const cleaned = normalizeDictionaryList(key, list as unknown[]);
-    if (cleaned.length === 0) continue;
-    writes.push({ key, serialized: JSON.stringify(cleaned) });
-  }
-  if (writes.length === 0) return loadProjectDictionaries(db, projectId);
-
-  db.exec('BEGIN');
-  try {
-    for (const { key, serialized } of writes) {
-      const existing = findStmt.get(projectId, PROJECT_DICTIONARY_SPEC_KIND, key) as
-        | { id: string }
-        | undefined;
-      if (existing) {
-        updateStmt.run(`项目字典:${key}`, serialized, ts, existing.id);
-      } else {
-        insertStmt.run(
-          createId('dic'),
-          projectId,
-          PROJECT_DICTIONARY_SPEC_KIND,
-          key,
-          `项目字典:${key}`,
-          serialized,
-          ts
-        );
-      }
+  for (const { key, serialized } of writes) {
+    const existing = findStmt.get(projectId, PROJECT_DICTIONARY_SPEC_KIND, key) as { id: string } | undefined;
+    if (existing) {
+      updateStmt.run(`项目字典:${key}`, serialized, ts, existing.id);
+    } else {
+      insertStmt.run(createId('dic'), projectId, PROJECT_DICTIONARY_SPEC_KIND, key, `项目字典:${key}`, serialized, ts);
     }
-    db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, projectId);
-    db.exec('COMMIT');
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      // ignore
-    }
-    throw err;
   }
+  db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, projectId);
+  return true;
+}
+
+export function saveProjectDictionaries(
+  db: DatabaseSync,
+  projectId: string,
+  partial: Partial<ProjectDictionaries>
+): ProjectDictionaries {
+  runTransaction(db, () => writeProjectDictionaries(db, projectId, partial));
   return loadProjectDictionaries(db, projectId);
 }
 

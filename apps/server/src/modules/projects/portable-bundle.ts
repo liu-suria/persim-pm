@@ -13,7 +13,8 @@ import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { loadProjectStatusConfigs } from '../project-config/status-config.js';
-import type { ProjectStatusConfigs, RequirementOutcome } from '@persim/shared';
+import { projectDictionaryOverrides, writeProjectDictionaries } from '../project-config/dictionaries.js';
+import type { ProjectDictionaries, ProjectStatusConfigs, RequirementOutcome } from '@persim/shared';
 import { validatePageChangeItems } from '@persim/shared';
 import { sanitizeProjectRiskFlags } from '../ai-governance/risk-flags.js';
 import { safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
@@ -36,6 +37,8 @@ interface PortableProjectBundle extends PortableFlows {
   kpis: Array<Record<string, unknown>>;
   competitors: Array<Record<string, unknown>>;
   statusConfigs?: Partial<ProjectStatusConfigs>;
+  /** Dictionaries the source project customised (risk flags, page roles, priorities…); defaults are not carried. */
+  dictionaries?: Partial<ProjectDictionaries>;
 }
 
 function sanitizeSlug(raw: string): string {
@@ -123,6 +126,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       .all(projectId) as Array<Record<string, unknown>>;
 
     const statusConfigs = loadProjectStatusConfigs(app.db, projectId);
+    const dictionaries = projectDictionaryOverrides(app.db, projectId);
 
     const flows = exportFlows(app.db, projectId, liveReqIds, livePageIds);
     const bindingCount = flows.requirementFlows.filter(f => f.project_flow_id != null).length;
@@ -146,6 +150,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       kpis: isTemplateMode ? [] : kpis,
       competitors: isTemplateMode ? [] : competitors,
       statusConfigs,
+      dictionaries,
     };
 
     const safeFile = `${sanitizeSlug(String(project.slug || 'project'))}${isTemplateMode ? '-template' : ''}.persim.json`;
@@ -162,6 +167,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       ['回看后续单来源引用', (bundle.outcomes ?? []).reduce((n,o)=>n+(o.sources?.length ?? 0),0)],
       ['项目章程', Number(Boolean(charter))], ['项目指标', bundle.kpis.length],
       ['竞品记录', bundle.competitors.length], ['状态配置项', Object.values(statusConfigs).reduce((n, list) => n + list.length, 0)],
+      ['项目字典', Object.keys(dictionaries).length],
     ].map(([label,count]) => ({label,count}));
     const excluded = [
       ...(isTemplateMode ? [
@@ -285,6 +291,11 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
                 .run(createId('pso'), newProjectId, scope, scope, JSON.stringify(items), now);
             }
           }
+        }
+
+        // Custom dictionaries go in before requirements and pages, whose risk flags and change roles are checked against them.
+        if (bundle.dictionaries && typeof bundle.dictionaries === 'object' && !Array.isArray(bundle.dictionaries)) {
+          writeProjectDictionaries(app.db, newProjectId, bundle.dictionaries);
         }
 
         const epMap = new Map<string, string>();
