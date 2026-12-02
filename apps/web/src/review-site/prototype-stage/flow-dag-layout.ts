@@ -12,7 +12,7 @@ export const PAGE_NODE_SIZE = { width: 210, height: 56 } as const;
 
 export const PHONE_ENTRY_NODE_SIZE = { width: 188, height: 48 } as const;
 export const PHONE_DECISION_NODE_SIZE = { width: 196, height: 72 } as const;
-export const PHONE_PAGE_NODE_SIZE = { width: 248, height: 550 } as const;
+export const PHONE_PAGE_NODE_SIZE = { width: 248, height: 544 } as const;
 
 export type FlowchartRenderMode = 'compact' | 'phone';
 

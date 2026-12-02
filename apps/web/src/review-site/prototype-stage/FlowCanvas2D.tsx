@@ -107,7 +107,7 @@ const ROLE_ACCENT_COLOR: Record<PageChangeRole, string> = {
   reused: '#94a3b8',
 };
 
-/** Resolve dashed red highlight frame coordinates on reused entry pages (`nodeLabel` starts with `入口：`). */
+/** Resolve spotlight cutout coordinates on reused entry pages (`nodeLabel` starts with `入口：`). */
 function resolveEntryHighlight(nodeLabel?: string | null): {
   caption: string;
   style: { top: string; left: string; width: string; height: string };
@@ -116,19 +116,19 @@ function resolveEntryHighlight(nodeLabel?: string | null): {
   if (!raw.startsWith('入口：') && !raw.startsWith('入口:')) return null;
   const caption = raw.replace(/^入口[:：]\s*/, '') || '流程入口';
   if (/家庭维修/.test(caption)) {
-    return { caption, style: { top: '31%', left: '5%', width: '46%', height: '16%' } };
+    return { caption, style: { top: '50.5%', left: '3%', width: '19.5%', height: '10.5%' } };
   }
   if (/服务包/.test(caption) && /首页/.test(caption)) {
-    return { caption, style: { top: '31%', left: '50%', width: '45%', height: '16%' } };
+    return { caption, style: { top: '31%', left: '4%', width: '92%', height: '17%' } };
   }
   if (/服务包/.test(caption)) {
-    return { caption, style: { top: '21%', left: '5%', width: '90%', height: '16%' } };
+    return { caption, style: { top: '46%', left: '3%', width: '94%', height: '15.5%' } };
   }
   if (/订单/.test(caption)) {
-    return { caption, style: { top: '37%', left: '5%', width: '90%', height: '15%' } };
+    return { caption, style: { top: '27.5%', left: '3%', width: '94%', height: '16.5%' } };
   }
   if (/创建维修报价|报价/.test(caption)) {
-    return { caption, style: { top: '87%', left: '42%', width: '54%', height: '10%' } };
+    return { caption, style: { top: '87.5%', left: '42%', width: '54%', height: '9.5%' } };
   }
   return { caption, style: { top: '16%', left: '6%', width: '88%', height: '14%' } };
 }
@@ -222,6 +222,114 @@ export function FlowCanvas2D({
       }),
     [flow, edges, effectiveOverrides]
   );
+
+  // Compute standalone Cross-Flow Portal Blocks connected by orthogonal dashed indigo arrows (zero overlap!)
+  const portalLayout = useMemo(() => {
+    const blocks: Array<{
+      key: string;
+      jump: ResolvedFlowJump;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      pathD: string;
+      labelX: number;
+      labelY: number;
+    }> = [];
+    let maxRight = layout.canvasWidth;
+    let maxBottom = layout.canvasHeight;
+    if (!onJumpToFlow) return { blocks, canvasWidth: maxRight, canvasHeight: maxBottom };
+
+    const PORTAL_W = 232;
+    const PORTAL_H_ROW = 92;
+    const PORTAL_H_STACK = 78;
+    const lastPageLayout = [...layout.nodes].reverse().find(n => n.kind === 'page');
+    const hasDownstreamMain = new Set(
+      layout.edges.filter(e => e.edgeType === 'main').map(e => e.sourceNodeId)
+    );
+
+    // Track rightmost X occupied on each layout row so right-side portals never overlap branch cards
+    const rowMaxRight = new Map<number, number>();
+    for (const n of layout.nodes) {
+      rowMaxRight.set(n.row, Math.max(rowMaxRight.get(n.row) ?? 0, n.x + n.width));
+    }
+
+    for (const item of layout.nodes) {
+      if (item.kind !== 'page') continue;
+      const isLast = lastPageLayout?.node.id === item.node.id;
+      const rawJumps = [
+        ...(jumpsByNodeId?.get(item.node.id) ?? []),
+        ...(isLast ? (trailingNextFlows ?? []) : []),
+      ];
+      const deduped = rawJumps.filter(
+        (j, idx, arr) => arr.findIndex(x => x.targetFlow.id === j.targetFlow.id) === idx
+      );
+      if (deduped.length === 0) continue;
+
+      const placeBelow = isLast || !hasDownstreamMain.has(item.node.id);
+      if (placeBelow) {
+        // Pull line DOWN from bottom center of phone card into a clean horizontal row of big portal blocks
+        const startX = Math.round(item.x + item.width / 2);
+        const startY = Math.round(item.y + item.height);
+        const busY = startY + 34;
+        const targetY = startY + 68;
+        const gap = 24;
+        const baseX = Math.max(24, item.x);
+        deduped.forEach((jump, idx) => {
+          const bx = baseX + idx * (PORTAL_W + gap);
+          const by = targetY;
+          const endX = Math.round(bx + PORTAL_W / 2);
+          const pathD =
+            Math.abs(endX - startX) <= 2
+              ? `M ${startX} ${startY} L ${endX} ${by}`
+              : `M ${startX} ${startY} L ${startX} ${busY} L ${endX} ${busY} L ${endX} ${by}`;
+          blocks.push({
+            key: `portal:${item.node.id}:${jump.id}`,
+            jump,
+            x: bx,
+            y: by,
+            width: PORTAL_W,
+            height: PORTAL_H_ROW,
+            pathD,
+            labelX: Math.round((startX + endX) / 2),
+            labelY: busY,
+          });
+          maxRight = Math.max(maxRight, bx + PORTAL_W + 48);
+          maxBottom = Math.max(maxBottom, by + PORTAL_H_ROW + 56);
+        });
+      } else {
+        // Pull line RIGHT from right side of phone card past all branch cards on that row into a vertical stack
+        const startX = Math.round(item.x + item.width);
+        const startY = Math.round(item.y + Math.min(180, item.height * 0.35));
+        const rightEdge = rowMaxRight.get(item.row) ?? startX;
+        const bx = rightEdge + 76;
+        const busX = bx - 32;
+        const gap = 14;
+        const stackStartY = item.y + 32;
+        deduped.forEach((jump, idx) => {
+          const by = stackStartY + idx * (PORTAL_H_STACK + gap);
+          const endY = Math.round(by + PORTAL_H_STACK / 2);
+          const pathD = `M ${startX} ${startY} L ${busX} ${startY} L ${busX} ${endY} L ${bx} ${endY}`;
+          blocks.push({
+            key: `portal:${item.node.id}:${jump.id}`,
+            jump,
+            x: bx,
+            y: by,
+            width: PORTAL_W,
+            height: PORTAL_H_STACK,
+            pathD,
+            labelX: Math.round((startX + busX) / 2),
+            labelY: startY,
+          });
+          maxRight = Math.max(maxRight, bx + PORTAL_W + 48);
+          maxBottom = Math.max(maxBottom, by + PORTAL_H_STACK + 48);
+        });
+        rowMaxRight.set(item.row, bx + PORTAL_W);
+      }
+    }
+
+    return { blocks, canvasWidth: maxRight, canvasHeight: maxBottom };
+  }, [layout, jumpsByNodeId, trailingNextFlows, onJumpToFlow]);
 
   // Compact module-box layout for the Right Global Navigator Map
   const navLayout = useMemo(
@@ -498,15 +606,15 @@ export function FlowCanvas2D({
         <div
           className="relative"
           style={{
-            width: Math.round(layout.canvasWidth * scale),
-            height: Math.round(layout.canvasHeight * scale),
+            width: Math.round(portalLayout.canvasWidth * scale),
+            height: Math.round(portalLayout.canvasHeight * scale),
           }}
         >
           <div
             className="relative origin-top-left"
             style={{
-              width: layout.canvasWidth,
-              height: layout.canvasHeight,
+              width: portalLayout.canvasWidth,
+              height: portalLayout.canvasHeight,
               transform: `scale(${scale})`,
             }}
           >
@@ -531,10 +639,10 @@ export function FlowCanvas2D({
               </div>
             ))}
 
-            {/* 2. SVG 90° Orthogonal Blue Bus Edges */}
+            {/* 2. SVG 90° Orthogonal Blue Bus Edges + Cross-Flow Portal Connectors */}
             <svg
-              width={layout.canvasWidth}
-              height={layout.canvasHeight}
+              width={portalLayout.canvasWidth}
+              height={portalLayout.canvasHeight}
               className="pointer-events-none absolute inset-0 overflow-visible"
             >
               <defs>
@@ -588,6 +696,21 @@ export function FlowCanvas2D({
                   />
                 );
               })}
+
+              {/* Cross-Flow Portal Dashed Indigo Connectors */}
+              {portalLayout.blocks.map(pb => (
+                <path
+                  key={`line:${pb.key}`}
+                  d={pb.pathD}
+                  fill="none"
+                  stroke="#6366f1"
+                  strokeWidth={1.85}
+                  strokeDasharray="6 4"
+                  markerEnd="url(#flow-arrow-loop)"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              ))}
             </svg>
 
             {/* 3. Crisp White Condition / Trigger Pill Labels */}
@@ -786,17 +909,11 @@ export function FlowCanvas2D({
                         onMouseDown={startDrag}
                         onClick={handleClick}
                         onDoubleClick={handleDoubleClick}
-                        className={`group relative flex flex-col overflow-visible rounded-[20px] bg-white transition ${roleBorderClass} ${
-                          isSelected
-                            ? 'shadow-[0_12px_30px_rgba(2,132,199,0.24)] ring-4 ring-[#0284c7]/25'
-                            : isHighlighted
-                              ? 'shadow-lg ring-4 ring-violet-400/35'
-                              : 'shadow-[0_6px_20px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.13)]'
-                        }`}
+                        className="group relative flex flex-col overflow-visible"
                         style={{ width: item.width, height: item.height }}
                       >
-                        {/* Compact Top Header */}
-                        <div className="flex h-[36px] shrink-0 cursor-grab items-center justify-between gap-1 rounded-t-[17px] border-b border-slate-100 bg-slate-50/90 px-2.5 active:cursor-grabbing">
+                        {/* External Title Bar (outside the phone bezel so the phone keeps true iPhone proportions) */}
+                        <div className="mb-1 flex h-[26px] shrink-0 cursor-grab items-center justify-between gap-1 px-0.5 active:cursor-grabbing">
                           <div className="flex min-w-0 flex-1 items-center gap-1">
                             <span
                               className="h-2.5 w-1 shrink-0 rounded-full"
@@ -808,7 +925,7 @@ export function FlowCanvas2D({
                                     : ROLE_ACCENT_COLOR[role],
                               }}
                             />
-                            <span className="shrink-0 rounded bg-slate-200/70 px-1 py-0.2 font-mono text-[9.5px] font-semibold text-slate-600">
+                            <span className="shrink-0 rounded bg-white/90 px-1 py-0.2 font-mono text-[9.5px] font-semibold text-slate-600 ring-1 ring-slate-200/80">
                               {displayCode}
                             </span>
                             <span className="truncate text-[11px] font-bold text-slate-800" title={node.page.title}>
@@ -842,10 +959,18 @@ export function FlowCanvas2D({
                           </div>
                         </div>
 
-                        {/* Live Interactive Phone Screen */}
-                        <div className="flex flex-1 items-center justify-center rounded-b-[17px] bg-slate-100/70 p-1.5">
+                        {/* Phone-Only Bordered Bezel */}
+                        <div
+                          className={`relative flex flex-1 items-center justify-center rounded-[18px] bg-white p-1.5 transition ${roleBorderClass} ${
+                            isSelected
+                              ? 'shadow-[0_12px_30px_rgba(2,132,199,0.24)] ring-4 ring-[#0284c7]/25'
+                              : isHighlighted
+                                ? 'shadow-lg ring-4 ring-violet-400/35'
+                                : 'shadow-[0_6px_20px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.13)]'
+                          }`}
+                        >
                           <div
-                            className={`relative overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-xs ${
+                            className={`relative overflow-hidden rounded-[12px] border border-slate-200/80 bg-white ${
                               pinMode ? 'ring-2 ring-amber-400/80' : ''
                             }`}
                             style={{ width: CANVAS_PHONE_W, height: CANVAS_PHONE_H }}
@@ -858,8 +983,11 @@ export function FlowCanvas2D({
                             />
                             {entryHighlight && (
                               <div
-                                className="pointer-events-none absolute z-10 rounded-lg border-2 border-dashed border-rose-500 bg-rose-500/[0.11] shadow-[0_0_0_2px_rgba(255,255,255,0.85)]"
-                                style={entryHighlight.style}
+                                className="pointer-events-none absolute z-10 rounded-lg border-2 border-dashed border-rose-500 bg-transparent"
+                                style={{
+                                  ...entryHighlight.style,
+                                  boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.44)',
+                                }}
                               >
                                 <span className="absolute -top-5 left-0 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-600 px-2 py-0.5 text-[9px] font-bold text-white shadow-sm">
                                   <span>入口</span>
@@ -896,37 +1024,6 @@ export function FlowCanvas2D({
                             )}
                           </div>
                         </div>
-
-                        {/* Cross-Flow Jump Portal Chips */}
-                        {cardJumps.length > 0 && onJumpToFlow && (
-                          <div
-                            data-canvas-interactive
-                            onClick={e => e.stopPropagation()}
-                            onMouseDown={e => e.stopPropagation()}
-                            className="absolute -bottom-3 left-2 right-2 z-30 flex flex-wrap items-center justify-center gap-1"
-                          >
-                            {cardJumps.slice(0, 3).map(jump => (
-                              <button
-                                key={jump.id}
-                                type="button"
-                                onClick={() => onJumpToFlow(jump.targetFlow)}
-                                title={`跳转到流程：${jump.targetFlow.projectFlowCode ?? ''} ${jump.targetFlow.title}`}
-                                className="inline-flex max-w-full items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50/95 px-2 py-0.5 text-[9.5px] font-bold text-indigo-700 shadow-sm backdrop-blur-xs transition hover:border-indigo-400 hover:bg-indigo-600 hover:text-white"
-                              >
-                                <ArrowUpRight className="h-2.5 w-2.5 shrink-0" />
-                                <span className="truncate">
-                                  {jump.targetFlow.projectFlowCode ? `${jump.targetFlow.projectFlowCode} ` : ''}
-                                  {jump.targetFlow.title}
-                                </span>
-                              </button>
-                            ))}
-                            {cardJumps.length > 3 && (
-                              <span className="rounded-full border border-indigo-200 bg-white/95 px-1.5 py-0.5 text-[9px] font-bold text-indigo-600 shadow-sm">
-                                +{cardJumps.length - 3}
-                              </span>
-                            )}
-                          </div>
-                        )}
 
                         {/* Terminal Divider Badge */}
                         {item.isTerminal && cardJumps.length === 0 && (
@@ -1130,6 +1227,50 @@ export function FlowCanvas2D({
                 </div>
               );
             })}
+
+            {/* 5. Standalone Cross-Flow Portal Blocks (connected by dashed indigo lines) */}
+            {onJumpToFlow &&
+              portalLayout.blocks.map(pb => {
+                const target = pb.jump.targetFlow;
+                const pageCount = target.nodes.filter(n => Boolean(n.pageId)).length;
+                return (
+                  <button
+                    key={pb.key}
+                    type="button"
+                    data-canvas-interactive
+                    onClick={e => {
+                      e.stopPropagation();
+                      onJumpToFlow(target);
+                    }}
+                    onMouseDown={e => e.stopPropagation()}
+                    style={{
+                      left: pb.x,
+                      top: pb.y,
+                      width: pb.width,
+                      height: pb.height,
+                    }}
+                    title={`点击跳转到流程：${target.projectFlowCode ?? ''} ${target.title}`}
+                    className="group absolute z-20 flex flex-col justify-between rounded-2xl border-2 border-dashed border-indigo-300 bg-white/95 px-3.5 py-2.5 text-left shadow-[0_6px_18px_rgba(79,70,229,0.08)] transition hover:-translate-y-0.5 hover:border-solid hover:border-indigo-500 hover:bg-indigo-50/40 hover:shadow-[0_10px_24px_rgba(79,70,229,0.16)]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200/80">
+                        <span>跳转流程</span>
+                        {target.projectFlowCode && <span>· {target.projectFlowCode}</span>}
+                      </span>
+                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100/80 text-indigo-600 transition group-hover:bg-indigo-600 group-hover:text-white">
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </span>
+                    </div>
+                    <div className="truncate text-[12.5px] font-bold text-slate-900 group-hover:text-indigo-700">
+                      {target.title}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500">
+                      <span className="truncate">{pb.jump.triggerLabel || '点击进入下游流程'}</span>
+                      {pageCount > 0 && <span className="shrink-0 font-medium text-slate-400">{pageCount} 屏</span>}
+                    </div>
+                  </button>
+                );
+              })}
           </div>
         </div>
       </div>
