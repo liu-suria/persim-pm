@@ -30,6 +30,7 @@ import {
   splitTokens,
 } from './requirementDefinition';
 import { useElapsedSeconds } from '../../hooks/useElapsedSeconds';
+import { mergeAiProposal, type RequirementAiMode, type RequirementFieldKey } from './requirement-ai-merge';
 
 export const STATUS_META: Record<string, { label: string; cls: string }> = {
   idea: { label: '想法', cls: 'bg-violet-50 text-violet-700' },
@@ -41,18 +42,9 @@ export const STATUS_META: Record<string, { label: string; cls: string }> = {
   archived: { label: '已归档', cls: 'bg-stone-100 text-stone-400' },
 };
 
-export type RequirementAiMode = 'fill_empty' | 'polish_all' | 'from_prd';
+export type { RequirementAiMode } from './requirement-ai-merge';
 
-type EditableFieldKey =
-  | 'title'
-  | 'summary'
-  | 'background'
-  | 'goal'
-  | 'targetUsersText'
-  | 'metricsText'
-  | 'inScope'
-  | 'outOfScope'
-  | 'acceptanceText';
+type EditableFieldKey = RequirementFieldKey;
 
 type FieldSnapshot = Record<EditableFieldKey, string>;
 
@@ -344,38 +336,10 @@ export function RequirementFormModal({
 
         setAiSnapshot(prev => prev ?? { ...cur });
 
-        const changed = new Set<EditableFieldKey>(aiChangedFields);
-        const live = liveRef.current;
-        const applyField = (
-          key: EditableFieldKey,
-          protectExisting: boolean
-        ) => {
-          const val = proposed[key];
-          if (!val || !val.trim()) return;
-          // The user typed into this field while AI was thinking: their input wins.
-          if (live[key] !== cur[key]) return;
-          if (protectExisting && live[key].trim().length > 0) return;
-          if (val.trim() !== live[key].trim()) {
-            const prev = aiAppliedRef.current.get(key);
-            // If the user edited the field after an earlier AI run, that edit is the new baseline.
-            const before = prev && live[key] === prev.applied ? prev.before : live[key];
-            aiAppliedRef.current.set(key, { before, applied: val.trim() });
-            setField(key, val.trim());
-            changed.add(key);
-          }
-        };
-
-        const protect = runMode === 'fill_empty';
-        // Never overwrite a user's existing title in fill_empty or from_prd
-        applyField('title', runMode !== 'polish_all');
-        applyField('summary', protect);
-        applyField('background', protect);
-        applyField('goal', protect);
-        applyField('targetUsersText', protect);
-        applyField('metricsText', protect);
-        applyField('inScope', protect);
-        applyField('outOfScope', protect);
-        applyField('acceptanceText', protect);
+        const merged = mergeAiProposal(runMode, cur, liveRef.current, proposed, aiAppliedRef.current);
+        aiAppliedRef.current = merged.applied;
+        for (const key of merged.changed) setField(key, merged.updates[key]!);
+        const changed = new Set<EditableFieldKey>([...aiChangedFields, ...merged.changed]);
 
         setAiChangedFields(changed);
         setAiModel(res.model || '内置 AI');
