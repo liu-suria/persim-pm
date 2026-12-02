@@ -55,6 +55,8 @@ type EditableFieldKey =
 
 type FieldSnapshot = Record<EditableFieldKey, string>;
 
+const EMPTY_FIELDS: FieldSnapshot = definitionToFields(EMPTY_REQUIREMENT_DEFINITION, '', '');
+
 export interface RequirementFormModalProps {
   open: boolean;
   mode?: 'create' | 'edit';
@@ -91,18 +93,15 @@ export function RequirementFormModal({
   const isEdit = effectiveMode === 'edit' && Boolean(requirement);
 
   // Form fields
-  const [title, setTitle] = useState('');
+  // The nine text fields live in one record so loading, resetting, AI suggestions and undo treat them alike.
+  const [fields, setFields] = useState<FieldSnapshot>(EMPTY_FIELDS);
+  const setField = useCallback((key: EditableFieldKey, value: string) => {
+    setFields(prev => (prev[key] === value ? prev : { ...prev, [key]: value }));
+  }, []);
+  const { title, summary, background, goal, targetUsersText, metricsText, inScope, outOfScope, acceptanceText } = fields;
   const [status, setStatus] = useState<RequirementStatus>('draft');
   const [priority, setPriority] = useState<string>('p1');
   const [docMode, setDocMode] = useState<'prd' | 'quick_spec'>('prd');
-  const [summary, setSummary] = useState('');
-  const [background, setBackground] = useState('');
-  const [goal, setGoal] = useState('');
-  const [metricsText, setMetricsText] = useState('');
-  const [targetUsersText, setTargetUsersText] = useState('');
-  const [inScope, setInScope] = useState('');
-  const [outOfScope, setOutOfScope] = useState('');
-  const [acceptanceText, setAcceptanceText] = useState('');
   const [pinned, setPinned] = useState(false);
   const [endpointIds, setEndpointIds] = useState<string[]>([]);
   const [openWorkOrderAfterCreate, setOpenWorkOrderAfterCreate] = useState(false);
@@ -155,9 +154,7 @@ export function RequirementFormModal({
   const statusTouchedRef = useRef(false);
   // Per field: what it held before AI first touched it, and what AI last wrote.
   const aiAppliedRef = useRef<Map<EditableFieldKey, { before: string; applied: string }>>(new Map());
-  const liveFields: FieldSnapshot = {
-    title, summary, background, goal, targetUsersText, metricsText, inScope, outOfScope, acceptanceText,
-  };
+  const liveFields = fields;
   const liveRef = useRef<FieldSnapshot>(liveFields);
   liveRef.current = liveFields;
   const metaRef = useRef({ status: status as string, priority, docMode, pinned, endpointIds });
@@ -193,18 +190,10 @@ export function RequirementFormModal({
     const req = freshCopy && freshCopy.id === requirement?.id ? freshCopy : requirement;
     if (isEdit && req) {
       const def = parseRequirementDefinition(req.jtbdJson);
-      setTitle(req.title);
+      setFields(definitionToFields(def, req.title, req.summary || ''));
       setStatus((req.reviewStatus || req.status) as RequirementStatus);
       setPriority(req.priority || 'p1');
       setDocMode(req.docMode === 'quick_spec' ? 'quick_spec' : 'prd');
-      setSummary(req.summary || '');
-      setBackground(def.background);
-      setGoal(def.goal);
-      setMetricsText(def.metrics.join('，'));
-      setTargetUsersText(def.targetUsers.join('、'));
-      setInScope(def.inScope);
-      setOutOfScope(def.outOfScope);
-      setAcceptanceText(def.acceptance.join('\n'));
       setPinned(Boolean(req.pinned));
       const loadedEndpointIds =
         req.endpointIds && req.endpointIds.length > 0
@@ -225,18 +214,10 @@ export function RequirementFormModal({
       };
     } else {
       initialRef.current = null;
-      setTitle('');
+      setFields(EMPTY_FIELDS);
       setStatus('draft');
       setPriority('p1');
       setDocMode('prd');
-      setSummary('');
-      setBackground('');
-      setGoal('');
-      setMetricsText('');
-      setTargetUsersText('');
-      setInScope('');
-      setOutOfScope('');
-      setAcceptanceText('');
       setPinned(false);
       setEndpointIds(defaultEndpointId ? [defaultEndpointId] : []);
       setOpenWorkOrderAfterCreate(false);
@@ -378,7 +359,6 @@ export function RequirementFormModal({
         const live = liveRef.current;
         const applyField = (
           key: EditableFieldKey,
-          setter: (v: string) => void,
           protectExisting: boolean
         ) => {
           const val = proposed[key];
@@ -391,22 +371,22 @@ export function RequirementFormModal({
             // If the user edited the field after an earlier AI run, that edit is the new baseline.
             const before = prev && live[key] === prev.applied ? prev.before : live[key];
             aiAppliedRef.current.set(key, { before, applied: val.trim() });
-            setter(val.trim());
+            setField(key, val.trim());
             changed.add(key);
           }
         };
 
         const protect = runMode === 'fill_empty';
         // Never overwrite a user's existing title in fill_empty or from_prd
-        applyField('title', setTitle, runMode !== 'polish_all');
-        applyField('summary', setSummary, protect);
-        applyField('background', setBackground, protect);
-        applyField('goal', setGoal, protect);
-        applyField('targetUsersText', setTargetUsersText, protect);
-        applyField('metricsText', setMetricsText, protect);
-        applyField('inScope', setInScope, protect);
-        applyField('outOfScope', setOutOfScope, protect);
-        applyField('acceptanceText', setAcceptanceText, protect);
+        applyField('title', runMode !== 'polish_all');
+        applyField('summary', protect);
+        applyField('background', protect);
+        applyField('goal', protect);
+        applyField('targetUsersText', protect);
+        applyField('metricsText', protect);
+        applyField('inScope', protect);
+        applyField('outOfScope', protect);
+        applyField('acceptanceText', protect);
 
         setAiChangedFields(changed);
         setAiModel(res.model || '内置 AI');
@@ -513,22 +493,12 @@ export function RequirementFormModal({
 
   if (!open) return null;
 
-  const fieldSetters: Record<EditableFieldKey, (v: string) => void> = {
-    title: setTitle,
-    summary: setSummary,
-    background: setBackground,
-    goal: setGoal,
-    targetUsersText: setTargetUsersText,
-    metricsText: setMetricsText,
-    inScope: setInScope,
-    outOfScope: setOutOfScope,
-    acceptanceText: setAcceptanceText,
-  };
+
   // Restore a field only if it still holds what AI wrote; later manual edits are kept.
   const revertAiField = (key: EditableFieldKey) => {
     const entry = aiAppliedRef.current.get(key);
     aiAppliedRef.current.delete(key);
-    if (entry && liveRef.current[key] === entry.applied) fieldSetters[key](entry.before);
+    if (entry && liveRef.current[key] === entry.applied) setField(key, entry.before);
   };
 
   const undoSingleField = (key: EditableFieldKey) => {
@@ -1088,7 +1058,7 @@ export function RequirementFormModal({
                   type="text"
                   autoFocus={!isEdit}
                   value={title}
-                  onChange={e => setTitle(e.target.value)}
+                  onChange={e => setField('title', e.target.value)}
                   placeholder="输入清晰、具体的需求名称，例如：服务商月度自动对账与线上确认"
                   className={fieldCls(
                     'title',
@@ -1107,7 +1077,7 @@ export function RequirementFormModal({
                 <input
                   type="text"
                   value={summary}
-                  onChange={e => setSummary(e.target.value)}
+                  onChange={e => setField('summary', e.target.value)}
                   placeholder="简要概括核心用户价值与业务范围..."
                   className={fieldCls(
                     'summary',
@@ -1138,7 +1108,7 @@ export function RequirementFormModal({
                   <textarea
                     rows={3}
                     value={background}
-                    onChange={e => setBackground(e.target.value)}
+                    onChange={e => setField('background', e.target.value)}
                     placeholder="描述当前痛点、业务触发场景或现状瓶颈..."
                     className={fieldCls(
                       'background',
@@ -1154,7 +1124,7 @@ export function RequirementFormModal({
                   <textarea
                     rows={3}
                     value={goal}
-                    onChange={e => setGoal(e.target.value)}
+                    onChange={e => setField('goal', e.target.value)}
                     placeholder="明确本期要达成的业务流程或核心成果..."
                     className={fieldCls(
                       'goal',
@@ -1173,7 +1143,7 @@ export function RequirementFormModal({
                   <input
                     type="text"
                     value={targetUsersText}
-                    onChange={e => setTargetUsersText(e.target.value)}
+                    onChange={e => setField('targetUsersText', e.target.value)}
                     placeholder="如：平台财务运营、服务商管理员"
                     className={fieldCls(
                       'targetUsersText',
@@ -1191,7 +1161,7 @@ export function RequirementFormModal({
                           <button
                             type="button"
                             aria-label={`移除角色 ${role}`}
-                            onClick={() => setTargetUsersText(arr.filter((_, i) => i !== idx).join('、'))}
+                            onClick={() => setField('targetUsersText', arr.filter((_, i) => i !== idx).join('、'))}
                             className="text-stone-400 hover:text-rose-600 cursor-pointer"
                           >
                             ×
@@ -1209,7 +1179,7 @@ export function RequirementFormModal({
                   <input
                     type="text"
                     value={metricsText}
-                    onChange={e => setMetricsText(e.target.value)}
+                    onChange={e => setField('metricsText', e.target.value)}
                     placeholder="如：对账耗时 ≤ 1 天，线上确认率 ≥ 95%"
                     className={fieldCls(
                       'metricsText',
@@ -1227,7 +1197,7 @@ export function RequirementFormModal({
                           <button
                             type="button"
                             aria-label={`移除指标 ${metric}`}
-                            onClick={() => setMetricsText(arr.filter((_, i) => i !== idx).join('，'))}
+                            onClick={() => setField('metricsText', arr.filter((_, i) => i !== idx).join('，'))}
                             className="text-brand-ink/60 hover:text-rose-600 cursor-pointer"
                           >
                             ×
@@ -1261,7 +1231,7 @@ export function RequirementFormModal({
                   <textarea
                     rows={3}
                     value={inScope}
-                    onChange={e => setInScope(e.target.value)}
+                    onChange={e => setField('inScope', e.target.value)}
                     placeholder={'1. 本期包含的核心功能与页面\n2. ...'}
                     className={fieldCls(
                       'inScope',
@@ -1277,7 +1247,7 @@ export function RequirementFormModal({
                   <textarea
                     rows={3}
                     value={outOfScope}
-                    onChange={e => setOutOfScope(e.target.value)}
+                    onChange={e => setField('outOfScope', e.target.value)}
                     placeholder={'1. 本期明确排除的相邻能力\n2. ...'}
                     className={fieldCls(
                       'outOfScope',
@@ -1302,7 +1272,7 @@ export function RequirementFormModal({
               <textarea
                 rows={4}
                 value={acceptanceText}
-                onChange={e => setAcceptanceText(e.target.value)}
+                onChange={e => setField('acceptanceText', e.target.value)}
                 placeholder={'1. 运营可按账期生成对账单并支持人工调账\n2. 服务商后台可逐笔核对并提交确认或申诉'}
                 className={fieldCls(
                   'acceptanceText',
