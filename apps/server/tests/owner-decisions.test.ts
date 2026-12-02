@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
 import { executeProductTool } from '../src/modules/mcp/server.js';
-import { readBrief } from '../src/modules/prompts/brief-versions.js';
+import { readBrief } from '../src/modules/work-orders/brief/brief-versions.js';
 import { decisionsForOrder } from '../src/modules/work-orders/owner-decisions.js';
 
 test('owner can answer from the original conversation, share selected decisions and explicitly sign a changed acceptance basis', async (t) => {

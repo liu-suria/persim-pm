@@ -1,7 +1,7 @@
 import { commandTransaction } from '../../utils/command.js';
 import type { FastifyInstance } from 'fastify';
 import { workbenchActor } from '../../utils/actor.js';
-import { briefCriteria } from '../prompts/brief-versions.js';
+import { briefCriteria } from './brief/brief-versions.js';
 import { acceptanceWithBrief, assertAcceptanceAccess, returnOrder } from './work-order-commands.js';
 import { orderAccess, readOrder, readRequestedOrder } from './order-access.js';
 import { criterionSources, readCriterionReview, reviewCriteria } from './criterion-review.js';

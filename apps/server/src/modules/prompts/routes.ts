@@ -1,15 +1,8 @@
-import { handoffChanges } from '../work-orders/handoff-changes.js';
-import { executions } from '../work-orders/step-executions.js';
-import { readRequestedOrder } from '../work-orders/order-access.js';
 import { QA_BOUNDARY_CHECKLIST } from '@persim/shared';
-import type { WorkOrderBriefResponse } from '@persim/shared';
 import type { OkResponse, PromptTemplateResponse, PromptTemplatesListResponse, PurgeDisabledResponse } from '@persim/shared';
-import { requestHost, requestOrigin } from '../../utils/request-origin.js';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, slugify } from '../../utils/ids.js';
-import type { ModelPersonaDialect } from '@persim/shared';
-import { readBrief } from './brief-versions.js';
 import { upgradeBuiltinPrompt, VALID_PROMPT_ROLES, mapPromptTemplateRow, type PromptRole, type PromptTemplateRow } from './prompt-model.js';
 export async function registerPromptRoutes(app: FastifyInstance): Promise<void> {
   // Seed concise built-in baseline prompt_templates for core roles (idempotent INSERT OR IGNORE)
@@ -324,33 +317,4 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
     return { ok: true, deletedCount } satisfies PurgeDisabledResponse;
   });
 
-  app.get<{
-    Params: { id: string };
-    Querystring: { dialect?: ModelPersonaDialect; briefVersionId?: string; taskId?: string };
-  }>('/api/work-orders/:id/brief', async (request, reply) => {
-    const reqOrigin = requestHost(request) ? requestOrigin(request) : undefined;
-
-    const { order, access } = readRequestedOrder(app.db, request, request.params.id);
-    const assembled = readBrief(app.db, request.params.id, {
-      access,
-      origin: reqOrigin,
-      dialect: request.query?.dialect
-    }, request.query?.briefVersionId);
-    if (!assembled) {
-      return reply.code(404).send({ error: 'Work order not found' });
-    }
-    const { briefVersionId, taskId } = request.query;
-    if (briefVersionId && !taskId) return assembled satisfies WorkOrderBriefResponse;
-    const view = executions(app.db, order, access);
-    const instruction = taskId ? view.tasks.find(task => task.id === taskId)?.instruction : view.nextInstruction;
-    if (!instruction) return reply.code(404).send({error:'此步骤不可查看'});
-    const selected = taskId && view.tasks.find(t => t.id === taskId);
-    const supplement = selected && handoffChanges(app.db, order, access, selected, view.currentVersion);
-    const text = supplement ? {
-      fullBrief: assembled.fullBrief + '\n\n' + supplement,
-      relayPrompt: assembled.relayPrompt + '\n\n' + supplement,
-      brief: assembled.brief + '\n\n' + supplement
-    } : {};
-    return { ...assembled, ...text, executionInstruction:instruction } satisfies WorkOrderBriefResponse;
-  });
 }

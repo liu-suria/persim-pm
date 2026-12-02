@@ -15,7 +15,7 @@ import {
 } from '@persim/shared';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { workOrderRequirementIds, workOrderInScope, type AgentContentScope } from '../auth/content-scope.js';
-import { declaredBrief } from '../prompts/brief-versions.js';
+import { declaredBrief } from './brief/brief-versions.js';
 import { describePipelineProgress, type WorkOrderBaselineTask, ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderPipeline, type WorkOrderRow } from './work-order-pipeline.js';
 import { isFinalWorkOrderStatus, REVIEWABLE_WORK_ORDER_STATUSES } from './status-machine.js';
 

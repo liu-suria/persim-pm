@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { CriterionEvidence, CriterionReview, CriterionReviewItem, SubmissionReceipt } from '@persim/shared';
 import { createId, sha256 } from '../../utils/ids.js';
 import { workOrderInScope, type AgentContentScope } from '../auth/content-scope.js';
-import { briefCriteria } from '../prompts/brief-versions.js';
+import { briefCriteria } from './brief/brief-versions.js';
 import { acceptanceScope, type WorkOrderRow } from './work-order-pipeline.js';
 
 interface Row {

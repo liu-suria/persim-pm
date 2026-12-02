@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createApp } from '../src/app.js';
 import { executeProductTool } from '../src/modules/mcp/server.js';
 import { readOrder } from '../src/modules/work-orders/order-access.js';
-import { briefAlignment, readBrief } from '../src/modules/prompts/brief-versions.js';
+import { briefAlignment, readBrief } from '../src/modules/work-orders/brief/brief-versions.js';
 
 test('confirmed handoffs are immutable across REST, MCP, re-confirmation and delivery receipts', async t => {
   const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false });

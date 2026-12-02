@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { TaskRuleScene } from '@persim/shared';
-import { projectGuardHints } from '../knowledge/task-rules.js';
+import { projectGuardHints } from '../../knowledge/task-rules.js';
 
 export interface BriefRuleSelection {
   totalEnabledCount: number;

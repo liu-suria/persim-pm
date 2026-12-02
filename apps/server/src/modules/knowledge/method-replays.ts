@@ -1,8 +1,8 @@
-import { receiptBrief } from '../prompts/brief-versions.js';
+import { receiptBrief } from '../work-orders/brief/brief-versions.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ReplayAssessment, ReplayAssessmentItem, ReplayRun, ReplaySample, ReplaySampleSummary } from '@persim/shared';
-import { renderBriefLayout, type BriefLayout } from '../prompts/brief-rule-sections.js';
-import { assembleWorkOrderBrief, selectContextKnowledgeRules } from '../prompts/work-order-brief.js';
+import { renderBriefLayout, type BriefLayout } from '../work-orders/brief/brief-rule-sections.js';
+import { assembleWorkOrderBrief, selectContextKnowledgeRules } from '../work-orders/brief/work-order-brief.js';
 import { untrustedMaterial } from '../../utils/untrusted-material.js';
 import { callBuiltinLlmText, freezeBuiltinTextInput, type FrozenTextInput } from '../builtin-ai/core.js';
 import { listActiveLlmConfigs } from '../builtin-ai/model-config.js';

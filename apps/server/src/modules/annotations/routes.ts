@@ -4,20 +4,10 @@ import type { AnnotationCommentCreateResponse, AnnotationDeleteResponse, Annotat
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
-import { annotationRequirementId, canAccessReviewTarget, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
+import { annotationRequirementId, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
 import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
-import {
-  VALID_ANNOTATION_STATUSES,
-  convertAnnotationSelection,
-  loadAnnotationCommentsMap,
-  mapAnnotationCommentRow,
-  mapAnnotationRow,
-  mapAnnotationRowsWithComments,
-  visibleAnnotation,
-  type AnnotationCommentRow,
-  type ConversionInput,
-} from './service.js';
+import { VALID_ANNOTATION_STATUSES, loadAnnotationCommentsMap, mapAnnotationCommentRow, mapAnnotationRow, mapAnnotationRowsWithComments, visibleAnnotation, type AnnotationCommentRow } from './service.js';
 import { resolveAnyProject } from '../../utils/primitives.js';
 
 export async function registerAnnotationRoutes(app: FastifyInstance): Promise<void> {
@@ -322,8 +312,6 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     } satisfies AnnotationCommentCreateResponse);
   });
 
-  app.post<{Body: ConversionInput}>('/api/annotations/to-work-order', async (request, reply) =>
-    convertAnnotationSelection(app, request, reply, request.body ?? {}, workbenchActor(request, request.body?.actor)));
 
   // Project-scoped annotation routes (also accessible on formal review hosts for the matched project)
   app.get<{

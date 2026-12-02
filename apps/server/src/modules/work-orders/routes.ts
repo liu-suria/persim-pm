@@ -9,7 +9,7 @@ import { registerExecutionRoutes } from './execution-routes.js';
 import { ensureStepsClosed, initialDelegation } from './step-executions.js';
 import type { StepDelegation } from '@persim/shared';
 import { requestOrigin } from '../../utils/request-origin.js';
-import { freezeBrief } from '../prompts/brief-versions.js';
+import { freezeBrief } from './brief/brief-versions.js';
 import { proposeWorkOrderDelivery, type WorkOrderDeliveryReport } from '@persim/shared';
 import { isTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review-access/target-scope.js';

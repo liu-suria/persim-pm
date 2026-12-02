@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { assembleWorkOrderBrief } from '../src/modules/prompts/work-order-brief.js';
+import { assembleWorkOrderBrief } from '../src/modules/work-orders/brief/work-order-brief.js';
 import { withPageFileTransaction } from '../src/modules/drafts/page-files.js';
 import { resolveReviewSiteProject } from '../src/modules/isolation/host-guard.js';
 

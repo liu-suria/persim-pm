@@ -12,7 +12,7 @@ import { conversationStepOwner, recordDecisionProgress } from '../../work-orders
 import { selectDeliveryKind, mapOrderForReader, WORK_ORDER_SELECT, ensureWorkOrderPipeline, type AnnotationAnchorRow, type WorkOrderRow, type WorkOrderTaskStatus } from '../../work-orders/work-order-pipeline.js';
 import { activeOrder, answerDecision, askDecision, assertNoPendingDecision, requireDecision, textValue } from '../../work-orders/owner-decisions.js';
 import { ensureStepsClosed } from '../../work-orders/step-executions.js';
-import { freezeBrief, readBrief } from '../../prompts/brief-versions.js';
+import { freezeBrief, readBrief } from '../../work-orders/brief/brief-versions.js';
 import { logAudit } from '../../../utils/crypto.js';
 import { workOrderInScope } from '../../auth/content-scope.js';
 import { acceptOrder, prepareAcceptance, submitOrder } from '../../work-orders/work-order-commands.js';

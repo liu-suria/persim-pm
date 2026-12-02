@@ -3,7 +3,7 @@ import { decisionsForOrder } from '../../work-orders/owner-decisions.js';
 import { handoffChanges } from '../../work-orders/handoff-changes.js';
 import { readCriterionReview } from '../../work-orders/criterion-review.js';
 import { executions } from '../../work-orders/step-executions.js';
-import { readBrief, relayContract } from '../../prompts/brief-versions.js';
+import { readBrief, relayContract } from '../../work-orders/brief/brief-versions.js';
 import { deliveryRuleScene, formatStepInstruction } from '@persim/shared';
 import {
   standaloneGuidance,
@@ -28,7 +28,7 @@ import {
   editDraftGuidance,
   resolveTargetPromptRoles,
   selectContextKnowledgeRules
-} from '../../prompts/work-order-brief.js';
+} from '../../work-orders/brief/work-order-brief.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../../templates/design-system.js';
 import { pageLibraryUsage, projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/agent-guide.js';
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';

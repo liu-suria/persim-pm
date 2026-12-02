@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from '../src/app.js';
-import { assembleWorkOrderBrief } from '../src/modules/prompts/work-order-brief.js';
+import { assembleWorkOrderBrief } from '../src/modules/work-orders/brief/work-order-brief.js';
 import { buildRoleAgentGuide } from '../src/modules/review/prompt-builder.js';
 import { recommendModelPersona, saveAskFirstPolicy, loadAskFirstPolicy } from '../src/modules/ai-governance/model-dialects.js';
 import { buildConfirmedDevHandoff } from '../src/modules/dev-collab/confirmed-handoff.js';

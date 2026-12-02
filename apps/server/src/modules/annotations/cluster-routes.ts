@@ -1,24 +1,15 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { resolveActiveProject } from '../../utils/primitives.js';
-import { canAccessReviewTarget, isAnnotationWithinActorScope, resolveReviewTargetActor, annotationRequirementSql } from '../review-access/target-scope.js';
-import { GUEST_COOKIE_NAME } from '../review-access/guest-session.js';
-import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
+import { canAccessReviewTarget, isAnnotationWithinActorScope, annotationRequirementSql } from '../review-access/target-scope.js';
 import type { AnnotationAnchorRow } from '../work-orders/work-order-pipeline.js';
-import { convertAnnotationSelection } from './service.js';
+import { resolveAnnotationManager } from './service.js';
 
 type AnnotationClusterRow = AnnotationAnchorRow & {
   resolved_requirement_id: string | null; page_title: string | null; page_code: string | null; req_title: string | null; req_code: string | null;
 };
 
 export async function registerAnnotationClusterRoutes(app: FastifyInstance, requireAuth: boolean): Promise<void> {
-  function reader(request: FastifyRequest, projectId: string) {
-    const actor = resolveReviewTargetActor(app.db, request, projectId);
-    const role = actor.memberSession?.role ?? actor.workbenchSession?.user.role;
-    if (role === 'admin' || role === 'pm') return actor;
-    if (!requireAuth && !request.reviewSiteProjectId && !role &&
-        !request.cookies[MEMBER_COOKIE_NAME] && !request.cookies[GUEST_COOKIE_NAME]) return actor;
-    return null;
-  }
+  const reader = (request: FastifyRequest, projectId: string) => resolveAnnotationManager(app.db, request, projectId, requireAuth);
   app.post<{ Params: { id: string }; Body?: { status?: string; pageId?: string } }>(
     '/api/projects/:id/annotations/summarize-and-cluster',
     async (request, reply) => {
@@ -121,23 +112,4 @@ export async function registerAnnotationClusterRoutes(app: FastifyInstance, requ
     }
   );
 
-  app.post<{
-    Params: { id: string };
-    Body: { annotationIds?: string[]; title?: string; priority?: string };
-  }>('/api/projects/:id/annotations/batch-to-work-order', async (request, reply) => {
-    const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Project not found' });
-
-    const actor = reader(request, project.id);
-    if (!actor) return reply.code(403).send({error:'仅项目 PM 或管理员可以合并转工单'});
-    const result = convertAnnotationSelection(app, request, reply, {
-      projectId: project.id, annotationIds: request.body?.annotationIds, title: request.body?.title
-    }, actor.isMemberOrWorkbench ? actor.actor : 'pm');
-    if (!('workOrder' in result)) return result;
-    const order = result.workOrder;
-    return {workOrderId:order.id, title:order.title, linkedAnnotationCount:result.boundCount,
-      linkedPageIds:[...new Set([order.pageId,...order.linkedPageIds].filter(Boolean))],
-      linkedRequirementIds:[...new Set([order.requirementId,...order.linkedRequirementIds].filter(Boolean))],
-      created: result.created};
-  });
 }

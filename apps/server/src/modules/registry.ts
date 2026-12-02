@@ -44,6 +44,7 @@ import { registerManualRoutes } from './manuals/routes.js';
 import { registerMaterialsRoutes } from './materials/routes.js';
 import { registerKnowledgeRoutes } from './knowledge/routes.js';
 import { registerPromptRoutes } from './prompts/routes.js';
+import { registerWorkOrderBriefRoutes } from './work-orders/brief/brief-routes.js';
 import { registerPrototypeTemplateRoutes } from './templates/routes.js';
 import { registerUiLibraryRoutes } from './ui-library/routes.js';
 import { registerSkillImportRoutes } from './skills/routes.js';
@@ -51,6 +52,7 @@ import { registerAutopilotRoutes } from './skills/autopilot.js';
 import { registerWorkOrderRoutes } from './work-orders/routes.js';
 import { registerAnnotationRoutes } from './annotations/routes.js';
 import { registerAnnotationClusterRoutes } from './annotations/cluster-routes.js';
+import { registerAnnotationConversionRoutes } from './work-orders/annotation-conversion.js';
 import { registerReviewRoutes } from './review/routes.js';
 import { registerDevCollabRoutes } from './dev-collab/routes.js';
 import { registerDevGatewayRoutes } from './dev-collab/dev-gateway.js';
@@ -116,6 +118,7 @@ export async function registerCoreDomainModules(
   await registerKnowledgeRoutes(app);
   registerMaterialsRoutes(app);
   await registerPromptRoutes(app);
+  registerWorkOrderBriefRoutes(app);
   await registerPrototypeTemplateRoutes(app);
   await registerUiLibraryRoutes(app);
   await registerSkillImportRoutes(app);
@@ -139,6 +142,7 @@ export async function registerCoreDomainModules(
   registerWorkOrderGovernanceStateRoutes(app);
   await registerAnnotationRoutes(app);
   await registerAnnotationClusterRoutes(app, requireAuth);
+  registerAnnotationConversionRoutes(app, { requireAuth });
   await registerReviewRoutes(app, { dbPath, requireAuth });
 }
 

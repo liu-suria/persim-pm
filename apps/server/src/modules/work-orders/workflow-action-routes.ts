@@ -3,7 +3,7 @@ import { assertNoActiveProposal, confirmedScopePipeline } from './confirm-scope.
 import { recordDecisionProgress } from './decision-progress.js';
 import { checkExecutionWrite } from './step-executions.js';
 import { requestOrigin } from '../../utils/request-origin.js';
-import { freezeBrief } from '../prompts/brief-versions.js';
+import { freezeBrief } from './brief/brief-versions.js';
 import { type WorkOrderDeliveryReport } from '@persim/shared';
 import type { WorkOrderBatchAcceptResponse, WorkOrderResponse } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';

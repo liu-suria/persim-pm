@@ -1,9 +1,7 @@
 {
-  "annotations": ["work-orders"],
   "intake": ["work-orders"],
-  "knowledge": ["prompts", "work-orders"],
+  "knowledge": ["work-orders"],
   "materials": ["intake", "work-orders"],
-  "prompts": ["annotations", "intake", "knowledge", "materials", "work-orders"],
   "requirements": ["work-orders"],
-  "work-orders": ["intake", "knowledge", "materials", "prompts", "requirements"]
+  "work-orders": ["intake", "knowledge", "materials", "requirements"]
 }

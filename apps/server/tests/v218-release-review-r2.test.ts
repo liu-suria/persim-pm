@@ -6,7 +6,7 @@ import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { withPageFileTransaction } from '../src/modules/drafts/page-files.js';
-import { selectContextKnowledgeRules } from '../src/modules/prompts/work-order-brief.js';
+import { selectContextKnowledgeRules } from '../src/modules/work-orders/brief/work-order-brief.js';
 import { getLibrary, publishLibrary } from '../src/modules/ui-library/service.js';
 
 // v2.18.0 release review, round 2: one regression per remaining blocking finding.

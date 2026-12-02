@@ -1,6 +1,6 @@
 import { CommandError } from '../../utils/command.js';
 import { requestOrigin } from '../../utils/request-origin.js';
-import { freezeBrief } from '../prompts/brief-versions.js';
+import { freezeBrief } from './brief/brief-versions.js';
 import type { WorkOrderRescopeResponse } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';

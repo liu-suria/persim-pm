@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { WorkOrderExecutionView } from '@persim/shared';
 import type { AgentContentScope } from '../auth/content-scope.js';
-import { handoffBasis } from '../prompts/brief-versions.js';
+import { handoffBasis } from './brief/brief-versions.js';
 import { untrustedMaterial } from '../../utils/untrusted-material.js';
 import { handoffEvidenceGaps } from './criterion-review.js';
 import { decisionsForOrder } from './owner-decisions.js';

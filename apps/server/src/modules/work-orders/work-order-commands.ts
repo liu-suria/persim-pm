@@ -4,7 +4,7 @@ import { recordDecisionProgress } from './decision-progress.js';
 import { checkCriterionAcceptance, recordCriterionSubmission } from './criterion-review.js';
 import { ensureReadyForSubmission } from './step-executions.js';
 import { recordReplayDecision, recordReplaySubmission } from './replay-receipts.js';
-import { briefAlignment, declaredBrief } from '../prompts/brief-versions.js';
+import { briefAlignment, declaredBrief } from './brief/brief-versions.js';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import type { DatabaseSync } from 'node:sqlite';
