@@ -1,3 +1,4 @@
+import { REVIEW_STATUS_ALIASES } from '@persim/shared';
 import { doesPageStatusMatchForCascade } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
@@ -28,44 +29,12 @@ export function memberStatusDenial(db: DatabaseSync, projectId: string, kind: 'r
     ? null : '该状态仅限指定角色设置';
 }
 
-const SYNC_ALIASES: Record<string, string> = {
-  draft: 'draft',
-  todo: 'draft',
-  pending: 'draft',
-  organizing: 'organizing',
-  in_review: 'organizing',
-  reviewing: 'organizing',
-  designing: 'designing',
-  design: 'designing',
-  ready: 'ready',
-  confirmed: 'ready',
-  approved: 'ready',
-  in_progress: 'in_progress',
-  in_dev: 'in_progress',
-  developing: 'in_progress',
-  queued: 'queued',
-  ready_for_qa: 'queued',
-  testing: 'testing',
-  qa: 'testing',
-  defect: 'defect',
-  bug: 'defect',
-  retest: 'retest',
-  regression: 'regression',
-  accepting: 'accepting',
-  pending_acceptance: 'accepting',
-  done: 'done',
-  completed: 'done',
-  released: 'done',
-  deprecated: 'deprecated',
-  archived: 'deprecated',
-  cancelled: 'deprecated'
-};
 
 /** Collapses legacy aliases so "same status" comparisons survive renamed keys. */
 export function normalizeReviewStatusForSync(raw: string | null | undefined): string {
   const key = String(raw ?? '').trim().toLowerCase();
   if (!key) return 'ready';
-  return SYNC_ALIASES[key] ?? key;
+  return REVIEW_STATUS_ALIASES[key] ?? key;
 }
 
 export { lifecycleForReviewStatus };

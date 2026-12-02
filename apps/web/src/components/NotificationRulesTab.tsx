@@ -1,3 +1,4 @@
+import { builtinReviewStatusLabel } from '@persim/shared';
 import { confirmMessage } from './ui/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, Loader2, RotateCcw, Save } from 'lucide-react';
@@ -28,19 +29,19 @@ const ROLE_COLUMNS: Array<{ id: ProjectMemberRole; label: string }> = [
 ];
 
 const STATUS_ROWS: Array<{ key: string; label: string; desc: string }> = [
-  { key: 'draft', label: '待梳理', desc: '需求退回或待梳理' },
-  { key: 'organizing', label: '梳理中', desc: '产品细化方案阶段' },
-  { key: 'designing', label: '设计中', desc: '进入 UI/UX 设计阶段' },
+  { key: 'draft', label: builtinReviewStatusLabel('draft'), desc: '需求退回或待梳理' },
+  { key: 'organizing', label: builtinReviewStatusLabel('organizing'), desc: '产品细化方案阶段' },
+  { key: 'designing', label: builtinReviewStatusLabel('designing'), desc: '进入 UI/UX 设计阶段' },
   { key: 'ready', label: '可开发', desc: '定稿交付，研发与测试介入' },
   { key: 'queued', label: '排期中', desc: '已排期等待研发启动' },
-  { key: 'in_progress', label: '开发中', desc: '研发编码实现阶段' },
-  { key: 'testing', label: '测试中', desc: '研发提测，测试介入验证' },
+  { key: 'in_progress', label: builtinReviewStatusLabel('in_progress'), desc: '研发编码实现阶段' },
+  { key: 'testing', label: builtinReviewStatusLabel('testing'), desc: '研发提测，测试介入验证' },
   { key: 'defect', label: '缺陷修复', desc: '测试发现 Bug 打回研发' },
   { key: 'retest', label: '待复测', desc: '缺陷已修复，等待测试复测' },
-  { key: 'regression', label: '回归中', desc: '发版前全量回归测试' },
-  { key: 'accepting', label: '待验收', desc: '测试通过，等待产品/业务验收' },
-  { key: 'done', label: '已完成', desc: '验收通过并正式完成' },
-  { key: 'deprecated', label: '已废弃', desc: '需求/页面取消或废弃' },
+  { key: 'regression', label: builtinReviewStatusLabel('regression'), desc: '发版前全量回归测试' },
+  { key: 'accepting', label: builtinReviewStatusLabel('accepting'), desc: '测试通过，等待产品/业务验收' },
+  { key: 'done', label: builtinReviewStatusLabel('done'), desc: '验收通过并正式完成' },
+  { key: 'deprecated', label: builtinReviewStatusLabel('deprecated'), desc: '需求/页面取消或废弃' },
 ];
 
 const EVENT_ROWS: Array<{ key: string; label: string; desc: string }> = [

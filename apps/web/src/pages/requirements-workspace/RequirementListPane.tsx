@@ -1,3 +1,4 @@
+import { builtinReviewStatusLabel } from '@persim/shared';
 import { getPrdScoreMeta } from '../../lib/prd-score';
 
 import { usePagedList } from '../../components/ui/usePagedList';
@@ -14,12 +15,12 @@ import { formatTimestamp } from '../../lib/format';
 
 export const ALL_STATUS_FILTERS: Array<{ value: 'all' | RequirementStatus; label: string }> = [
   { value: 'all', label: '全部状态' },
-  { value: 'draft', label: '待梳理' },
-  { value: 'organizing', label: '梳理中' },
-  { value: 'designing', label: '设计中' },
+  { value: 'draft', label: builtinReviewStatusLabel('draft') },
+  { value: 'organizing', label: builtinReviewStatusLabel('organizing') },
+  { value: 'designing', label: builtinReviewStatusLabel('designing') },
   { value: 'ready', label: '可开发' },
-  { value: 'in_progress', label: '开发中' },
-  { value: 'done', label: '已完成' },
+  { value: 'in_progress', label: builtinReviewStatusLabel('in_progress') },
+  { value: 'done', label: builtinReviewStatusLabel('done') },
 ];
 
 export interface RequirementListPaneProps {

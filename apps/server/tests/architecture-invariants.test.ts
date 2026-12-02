@@ -152,6 +152,19 @@ test('architecture ratchet: shared web layers do not import pages or the review 
   assert.deepEqual(violations, [], `Move the shared piece down or the importer up:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: built-in review statuses and their aliases are defined once in @persim/shared', () => {
+  // The server defaults and the review site each kept the thirteen built-in statuses and the
+  // thirty legacy aliases; they had to be edited in lockstep.
+  const violations: string[] = [];
+  for (const root of ['apps/web/src', 'apps/server/src']) {
+    for (const file of walkTsFiles(join(REPO_ROOT, root))) {
+      const src = readFileSync(file, 'utf8');
+      if (/label: '梳理中'|ready_for_qa: 'queued'/.test(src)) violations.push(relative(REPO_ROOT, file).replace(/\\/g, '/'));
+    }
+  }
+  assert.deepEqual(violations, [], `Use BUILTIN_*_STATUS_ITEMS / REVIEW_STATUS_ALIASES:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: work-order status names come from @persim/shared', () => {
   const violations: string[] = [];
   for (const root of ['apps/web/src', 'apps/server/src']) {

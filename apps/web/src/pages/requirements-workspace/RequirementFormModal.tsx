@@ -1,3 +1,4 @@
+import { builtinReviewStatusLabel } from '@persim/shared';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
@@ -1008,12 +1009,12 @@ export function RequirementFormModal({
                   >
                     {(
                       customStatuses?.filter(s => s.enabled !== false) ?? [
-                        { key: 'draft', label: '待梳理' },
-                        { key: 'organizing', label: '梳理中' },
-                        { key: 'designing', label: '设计中' },
+                        { key: 'draft', label: builtinReviewStatusLabel('draft') },
+                        { key: 'organizing', label: builtinReviewStatusLabel('organizing') },
+                        { key: 'designing', label: builtinReviewStatusLabel('designing') },
                         { key: 'ready', label: '可开发' },
-                        { key: 'in_progress', label: '开发中' },
-                        { key: 'done', label: '已完成' },
+                        { key: 'in_progress', label: builtinReviewStatusLabel('in_progress') },
+                        { key: 'done', label: builtinReviewStatusLabel('done') },
                       ]
                     ).map(item => (
                       <option key={item.key} value={item.key}>
