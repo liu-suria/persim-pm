@@ -462,12 +462,13 @@ export function ReviewSidebar({
           f => f.requirementId === r.id && (epId ? f.endpointId === epId : !f.endpointId)
         );
         const flowPageIds = new Set<string>();
-        for (const fl of epFlows) {
-          for (const n of fl.nodes) {
+        const collectFlowPageIds = (nodes: ReviewRequirementFlow['nodes']) => {
+          for (const n of nodes) {
             if (n.pageId) flowPageIds.add(n.pageId);
-            for (const b of n.branches) if (b.pageId) flowPageIds.add(b.pageId);
+            if (n.branches?.length) collectFlowPageIds(n.branches);
           }
-        }
+        };
+        for (const fl of epFlows) collectFlowPageIds(fl.nodes);
         const ungroupedPages = epFlows.length > 0 ? eg.pages.filter(pg => !flowPageIds.has(pg.id)) : eg.pages;
 
         return (
@@ -665,12 +666,13 @@ export function ReviewSidebar({
     const pageCount = reqPages.length + reqRefs.length;
     const reqFlows = requirementFlows.filter(f => f.requirementId === r.id);
     const flowCoveredPageIds = new Set<string>();
-    for (const fl of reqFlows) {
-      for (const n of fl.nodes) {
+    const collectCovered = (nodes: ReviewRequirementFlow['nodes']) => {
+      for (const n of nodes) {
         if (n.pageId) flowCoveredPageIds.add(n.pageId);
-        for (const b of n.branches) if (b.pageId) flowCoveredPageIds.add(b.pageId);
+        if (n.branches?.length) collectCovered(n.branches);
       }
-    }
+    };
+    for (const fl of reqFlows) collectCovered(fl.nodes);
     const standalonePagesCount = reqPages.filter(pg => !flowCoveredPageIds.has(pg.id)).length;
     const countSummaryLabel =
       reqFlows.length > 0
