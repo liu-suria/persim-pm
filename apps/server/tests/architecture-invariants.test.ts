@@ -336,7 +336,9 @@ test('architecture ratchet: web and shared exports have a caller in another file
     .filter(f => f.endsWith('.mjs') && !f.includes('node_modules')).map(f => join(dir, f)) : [];
   const files = [...roots.flatMap(dir => walkTsFiles(dir)), ...scripts(join(REPO_ROOT, 'tools'))];
   const words = new Map<string, Set<string>>();
-  for (const file of files) words.set(file, new Set(readFileSync(file, 'utf8').match(/[A-Za-z_$][\w$]*/g) ?? []));
+  // Comments and plain strings do not count as a use; template literals stay (they hold code in \${}).
+  const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/.*$/gm, '$1').replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, "''");
+  for (const file of files) words.set(file, new Set(code(readFileSync(file, 'utf8')).match(/[A-Za-z_$][\w$]*/g) ?? []));
   const violations: string[] = [];
   for (const file of files) {
     const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');

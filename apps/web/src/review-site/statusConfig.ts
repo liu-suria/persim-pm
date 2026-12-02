@@ -268,10 +268,6 @@ const STATUS_MAP = new Map<string, ReviewStatusDef>(
   REVIEW_STATUSES.map(item => [item.key, item])
 );
 
-const VERSION_MAP = new Map<string, VersionStatusDef>(
-  VERSION_STATUSES.map(item => [item.key, item])
-);
-
 
 export function normalizeReviewStatus(raw?: string | null): ReviewStatusKey {
   const trimmed = (raw ?? '').trim();

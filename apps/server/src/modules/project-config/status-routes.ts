@@ -78,7 +78,7 @@ export async function registerStatusConfigRoutes(
     return {
       statusConfigs,
       defaults: DEFAULT_STATUS_CONFIGS
-    } satisfies StatusConfigsResponse;
+    } satisfies Required<StatusConfigsResponse>;
   });
 
   app.put<{

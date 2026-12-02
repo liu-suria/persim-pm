@@ -67,7 +67,7 @@ export async function registerDictionaryRoutes(app: FastifyInstance): Promise<vo
     return {
       dictionaries: loadProjectDictionaries(app.db, project.id),
       defaults: DEFAULT_PROJECT_DICTIONARIES
-    } satisfies DictionariesResponse;
+    } satisfies Required<DictionariesResponse>;
   });
 
   app.put<{

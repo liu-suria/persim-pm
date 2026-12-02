@@ -7,6 +7,14 @@ async function post(request: APIRequestContext, url: string, data: Record<string
   return res.json();
 }
 
+type SavedNode = { id: string; pageId?: string | null; nodeKind?: string; nodeLabel?: string; posX?: number | null; posY?: number | null; branches?: SavedNode[] };
+type SavedFlow = { nodes: SavedNode[]; edges?: Array<{ sourceNodeId: string; targetNodeId: string; conditionLabel?: string }> };
+const flatten = (nodes: SavedNode[]): SavedNode[] => nodes.flatMap(n => [n, ...flatten(n.branches ?? [])]);
+async function readFlow(request: APIRequestContext, boards: string): Promise<SavedFlow & { all: SavedNode[] }> {
+  const flow = ((await (await request.get(boards)).json()).flows as SavedFlow[])[0];
+  return { ...flow, all: flatten(flow.nodes) };
+}
+
 test('主流程画布：两屏流程在评审站以真机流程图呈现，可缩放、复位、切换屏旁批注视图', async ({ page, request }) => {
   const project = await post(request, '/api/projects', { name: '画布验证', slug: 'canvas-' + Date.now() });
   const base = '/api/projects/' + project.id;
@@ -99,12 +107,12 @@ test('主流程画布：可编辑成员添加入口框（连向首屏）与判�
   await expect(page.getByText('是否已签收？').first()).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: /失败|错误/ })).toHaveCount(0);
 
-  const flows = await (await request.get(boards)).json();
-  const flow = (flows.flows ?? flows)[0];
-  const labels = (flow.nodes ?? []).flatMap((n: { nodeLabel?: string; branches?: Array<{ nodeLabel?: string }> }) => [n.nodeLabel, ...(n.branches ?? []).map(b => b.nodeLabel)]);
-  expect(JSON.stringify(flow)).toContain('首页 Banner');
-  expect(JSON.stringify(flow)).toContain('是否已签收？');
-  expect(labels.length).toBeGreaterThan(0);
+  const flow = await readFlow(request, boards);
+  const entryNode = flow.all.find(n => n.nodeKind === 'entry' && n.nodeLabel === '首页 Banner');
+  const decisionNode = flow.all.find(n => n.nodeKind === 'decision' && n.nodeLabel === '是否已签收？');
+  const screenNode = flow.all.find(n => n.pageId === pg.id);
+  expect(entryNode && decisionNode && screenNode, JSON.stringify(flow)).toBeTruthy();
+  expect(flow.edges ?? []).toContainEqual(expect.objectContaining({ sourceNodeId: entryNode!.id, targetNodeId: screenNode!.id }));
 });
 
 test('主流程画布：选中入口框后手动连线到首屏，拖动保存坐标，重置排布清除坐标', async ({ page, request }) => {
@@ -122,7 +130,12 @@ test('主流程画布：选中入口框后手动连线到首屏，拖动保存�
   const password = 'Canvas-Linker-2468!';
   await post(request, base + '/members', { username: 'canvas-linker', role: 'pm', password });
   await post(page.request, base + '/review-login', { username: 'canvas-linker', password });
-  const savedFlow = async () => { const body = await (await request.get(boards)).json(); return JSON.stringify((body.flows ?? body)[0]); };
+  const entryOf = async () => {
+    const flow = await readFlow(request, boards);
+    const entry = flow.all.find(n => n.nodeKind === 'entry' && n.nodeLabel === '消息推送');
+    const screen = flow.all.find(n => n.pageId === pg.id);
+    return { flow, entry, screen };
+  };
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/?mode=formal-review&projectId=' + project.slug + '&view=requirements&req=' + req.id + '&page=' + pg.id);
@@ -142,7 +155,10 @@ test('主流程画布：选中入口框后手动连线到首屏，拖动保存�
   await targetSelect.selectOption({ label: screenOption! });
   await page.getByPlaceholder('条件（如：有 / 无）').fill('有新单');
   await page.getByRole('button', { name: '添加连线' }).click();
-  await expect.poll(savedFlow).toContain('有新单');
+  await expect.poll(async () => {
+    const { flow, entry, screen } = await entryOf();
+    return (flow.edges ?? []).some(e => e.sourceNodeId === entry?.id && e.targetNodeId === screen?.id && e.conditionLabel === '有新单');
+  }).toBe(true);
 
   // Drag the entry box: the new position is saved; resetting the layout clears it.
   await page.getByRole('button', { name: '连线', exact: true }).click();
@@ -151,7 +167,13 @@ test('主流程画布：选中入口框后手动连线到首屏，拖动保存�
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 60, { steps: 8 });
   await page.mouse.up();
-  await expect.poll(async () => /"pos_?[xX]":\s*-?\d/.test(await savedFlow())).toBe(true);
+  await expect.poll(async () => {
+    const { entry } = await entryOf();
+    return typeof entry?.posX === 'number' && typeof entry?.posY === 'number';
+  }).toBe(true);
   await page.getByRole('button', { name: '重置排布' }).click();
-  await expect.poll(async () => /"pos_?[xX]":\s*-?\d/.test(await savedFlow())).toBe(false);
+  await expect.poll(async () => {
+    const { flow } = await entryOf();
+    return flow.all.every(n => n.posX == null && n.posY == null);
+  }).toBe(true);
 });
