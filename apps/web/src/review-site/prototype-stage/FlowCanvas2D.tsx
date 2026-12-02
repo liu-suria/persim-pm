@@ -228,6 +228,7 @@ export function FlowCanvas2D({
     const blocks: Array<{
       key: string;
       jump: ResolvedFlowJump;
+      sourceLabel?: string;
       x: number;
       y: number;
       width: number;
@@ -329,14 +330,23 @@ export function FlowCanvas2D({
           maxBottom = Math.max(maxBottom, by + PORTAL_H_ROW + 56);
         });
       } else {
-        // Pull line RIGHT from right side of phone card past all branch cards on that row into a non-overlapping stack
-        const startX = Math.round(item.x + item.width);
-        const startY = Math.round(item.y + Math.min(200, item.height * 0.3));
-        const rightEdge = rowMaxRight.get(item.row) ?? startX;
-        const bx = rightEdge + 76;
-        const busX = bx - 32;
+        // Pull line RIGHT to a non-overlapping vertical stack.
+        // If sibling cards sit to the right on the same row, NEVER cut through them:
+        // route cleanly from the source card's bottom along the open inter-row gutter!
+        const rightEdge = rowMaxRight.get(item.row) ?? item.x + item.width;
+        const hasRightSiblings = rightEdge > item.x + item.width + 20;
+        const bx = rightEdge + 84;
+        const busX = bx - 34;
         const gap = 16;
         let cursorY = item.y + 32;
+        const gutterY = Math.round(item.y + item.height + 26);
+        const startX = hasRightSiblings
+          ? Math.round(item.x + Math.min(84, item.width * 0.25))
+          : Math.round(item.x + item.width);
+        const startY = hasRightSiblings
+          ? Math.round(item.y + item.height)
+          : Math.round(item.y + Math.min(200, item.height * 0.3));
+
         deduped.forEach(jump => {
           let by = cursorY;
           for (let guard = 0; guard < 40; guard++) {
@@ -352,17 +362,20 @@ export function FlowCanvas2D({
           });
           cursorY = by + PORTAL_H_STACK + gap;
           const endY = Math.round(by + PORTAL_H_STACK / 2);
-          const pathD = `M ${startX} ${startY} L ${busX} ${startY} L ${busX} ${endY} L ${bx} ${endY}`;
+          const pathD = hasRightSiblings
+            ? `M ${startX} ${startY} L ${startX} ${gutterY} L ${busX} ${gutterY} L ${busX} ${endY} L ${bx} ${endY}`
+            : `M ${startX} ${startY} L ${busX} ${startY} L ${busX} ${endY} L ${bx} ${endY}`;
           blocks.push({
             key: `portal:${item.node.id}:${jump.id}`,
             jump,
+            sourceLabel: item.node.page ? `${item.node.page.code} ${item.node.page.title}` : '',
             x: bx,
             y: by,
             width: PORTAL_W,
             height: PORTAL_H_STACK,
             pathD,
             labelX: Math.round((startX + busX) / 2),
-            labelY: startY,
+            labelY: hasRightSiblings ? gutterY : startY,
           });
           maxRight = Math.max(maxRight, bx + PORTAL_W + 48);
           maxBottom = Math.max(maxBottom, by + PORTAL_H_STACK + 48);
@@ -1308,7 +1321,10 @@ export function FlowCanvas2D({
                       {target.title}
                     </div>
                     <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500">
-                      <span className="truncate">{pb.jump.triggerLabel || '点击进入下游流程'}</span>
+                      <span className="truncate">
+                        {pb.sourceLabel ? `${pb.sourceLabel} → ` : ''}
+                        {pb.jump.triggerLabel || '点击进入下游流程'}
+                      </span>
                       {pageCount > 0 && <span className="shrink-0 font-medium text-slate-400">{pageCount} 屏</span>}
                     </div>
                   </button>
