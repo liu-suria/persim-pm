@@ -48,3 +48,31 @@ test('需求 AI 助手只补空白、不覆盖运行中的人工输入，并可�
   await expect(background).toHaveValue('');
   await expect(summary).toHaveValue('人工在 AI 运行时写的摘要');
 });
+
+test('需求 AI 助手逐项撤销：只还原仍是 AI 写入的字段，之后手改的保留；空表单先提示补充想法', async ({ page }) => {
+  await page.goto('/?project=persim-demo&tab=requirements');
+  await page.getByRole('button', { name: '新建需求', exact: true }).click();
+  await page.getByRole('button', { name: /仅补全空白/ }).click();
+  await expect(page.getByText('请先输入需求标题或几句想法，再点击内置 AI 完善')).toBeVisible();
+
+  await page.getByPlaceholder(/输入清晰、具体的需求名称/).fill('服务商月度对账');
+  await page.route('**/requirements/polish-definition', route => route.fulfill({ json: definition() }));
+  await page.getByRole('button', { name: /仅补全空白/ }).click();
+  const background = page.getByPlaceholder('描述当前痛点、业务触发场景或现状瓶颈...');
+  const goal = page.getByPlaceholder('明确本期要达成的业务流程或核心成果...');
+  await expect(background).toHaveValue('AI 背景');
+  await expect(page.getByText(/AI 已更新 \d+ 项/)).toBeVisible();
+  const before = Number((await page.getByText(/AI 已更新 \d+ 项/).textContent())!.match(/\d+/)![0]);
+
+  // Undo one field: it returns to empty and the count drops by one.
+  const undoButtons = page.getByRole('button', { name: '撤销', exact: true });
+  await expect(undoButtons).toHaveCount(before);
+  await goal.fill('人工改过的目标');
+  await undoButtons.first().click();
+  await expect(page.getByText(`AI 已更新 ${before - 1} 项`)).toBeVisible();
+
+  // Undo all: fields AI still holds go back; the goal edited by hand afterwards stays.
+  await page.getByRole('button', { name: /全部还原/ }).click();
+  await expect(background).toHaveValue('');
+  await expect(goal).toHaveValue('人工改过的目标');
+});

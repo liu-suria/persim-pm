@@ -2,14 +2,8 @@ import { builtinReviewStatusLabel } from '@persim/shared';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  FileText,
-  Lightbulb,
-  Loader2,
   Pencil,
   Plus,
-  RotateCcw,
-  Sparkles,
-  Wand2,
   X,
 } from 'lucide-react';
 import type {
@@ -29,8 +23,9 @@ import {
   serializeRequirementDefinition,
   splitTokens,
 } from './requirementDefinition';
-import { useElapsedSeconds } from '../../hooks/useElapsedSeconds';
-import { mergeAiProposal, type RequirementAiMode, type RequirementFieldKey } from './requirement-ai-merge';
+import { useRequirementAiCopilot } from './useRequirementAiCopilot';
+import { RequirementAiPanel } from './RequirementAiPanel';
+import type { RequirementAiMode, RequirementFieldKey } from './requirement-ai-merge';
 import { errorText } from '@persim/shared';
 
 export const STATUS_META: Record<string, { label: string; cls: string }> = {
@@ -112,24 +107,11 @@ export function RequirementFormModal({
   const [freshCopy, setFreshCopy] = useState<RequirementItem | null>(null);
 
   // Built-in AI copilot state
-  const [aiIdea, setAiIdea] = useState('');
-  const [includeSpecs, setIncludeSpecs] = useState(true);
-  const [includeRules, setIncludeRules] = useState(true);
-  const [includePages, setIncludePages] = useState(true);
-  const [aiLoading, setAiLoading] = useState(false);
-  const aiElapsedSec = useElapsedSeconds(aiLoading);
-  const [aiActiveMode, setAiActiveMode] = useState<RequirementAiMode | null>(null);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiModel, setAiModel] = useState<string | null>(null);
-  const [aiChangedFields, setAiChangedFields] = useState<Set<EditableFieldKey>>(new Set());
-  const [aiSnapshot, setAiSnapshot] = useState<FieldSnapshot | null>(null);
-  const [aiQuestions, setAiQuestions] = useState<string[]>([]);
 
   const autoTriggeredRef = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   // Bumped whenever the modal (re)opens for a requirement; an AI reply from an earlier session is dropped.
   const sessionRef = useRef(0);
-  const aiSeqRef = useRef(0);
   const savingSession = useRef<number | null>(null);
   const saveAttempt = useRef(0);
   // Values the editor loaded, so a save only sends what the user actually changed.
@@ -146,13 +128,15 @@ export function RequirementFormModal({
     jtbdJson: string | null;
   } | null>(null);
   const statusTouchedRef = useRef(false);
-  // Per field: what it held before AI first touched it, and what AI last wrote.
-  const aiAppliedRef = useRef<Map<EditableFieldKey, { before: string; applied: string }>>(new Map());
   const liveFields = fields;
   const liveRef = useRef<FieldSnapshot>(liveFields);
   liveRef.current = liveFields;
   const metaRef = useRef({ status: status as string, priority, docMode, pinned, endpointIds });
   metaRef.current = { status, priority, docMode, pinned, endpointIds };
+  const ai = useRequirementAiCopilot({
+    projectId: resolvedProjectId, requirementId: isEdit ? requirement?.id : undefined, fields, liveRef, setField,
+    docMode, endpointIds, sessionRef,
+  });
 
 
   // Reset form when opened
@@ -167,7 +151,6 @@ export function RequirementFormModal({
     }
     const session = ++sessionRef.current;
     statusTouchedRef.current = false;
-    aiAppliedRef.current = new Map();
 
     const req = freshCopy && freshCopy.id === requirement?.id ? freshCopy : requirement;
     if (isEdit && req) {
@@ -207,14 +190,7 @@ export function RequirementFormModal({
 
     setError(null);
     setConflict(false);
-    setAiIdea('');
-    setAiError(null);
-    setAiModel(null);
-    setAiChangedFields(new Set());
-    setAiSnapshot(null);
-    setAiQuestions([]);
-    setAiLoading(false);
-    setAiActiveMode(null);
+    ai.reset();
 
     setCustomStatuses(null);
     setCustomPriorities(null);
@@ -255,129 +231,6 @@ export function RequirementFormModal({
     return checks.filter(v => v.trim().length > 0).length;
   }, [summary, background, goal, targetUsersText, metricsText, inScope, outOfScope, acceptanceText]);
 
-  const runBuiltinAi = useCallback(
-    async (
-      runMode: RequirementAiMode,
-      overrideFields?: Partial<FieldSnapshot> & { requirementId?: string; docMode?: 'prd' | 'quick_spec'; endpointIds?: string[] }
-    ) => {
-      if (!resolvedProjectId) return;
-
-      const cur: FieldSnapshot = {
-        title: overrideFields?.title ?? title,
-        summary: overrideFields?.summary ?? summary,
-        background: overrideFields?.background ?? background,
-        goal: overrideFields?.goal ?? goal,
-        targetUsersText: overrideFields?.targetUsersText ?? targetUsersText,
-        metricsText: overrideFields?.metricsText ?? metricsText,
-        inScope: overrideFields?.inScope ?? inScope,
-        outOfScope: overrideFields?.outOfScope ?? outOfScope,
-        acceptanceText: overrideFields?.acceptanceText ?? acceptanceText,
-      };
-      const reqId = overrideFields?.requirementId ?? (isEdit ? requirement?.id : undefined);
-
-      if (
-        runMode === 'fill_empty' &&
-        cur.summary.trim() &&
-        cur.background.trim() &&
-        cur.goal.trim() &&
-        cur.targetUsersText.trim() &&
-        cur.metricsText.trim() &&
-        cur.inScope.trim() &&
-        cur.outOfScope.trim() &&
-        cur.acceptanceText.trim()
-      ) {
-        setAiError('当前 8 项结构化定义均已填写，如需整体优化请点击「全面梳理润色」或清空目标字段后再补全');
-        return;
-      }
-
-      if (
-        runMode !== 'from_prd' &&
-        !aiIdea.trim() &&
-        !cur.title.trim() &&
-        !cur.summary.trim() &&
-        !cur.background.trim() &&
-        !cur.goal.trim() &&
-        !cur.inScope.trim() &&
-        !reqId
-      ) {
-        setAiError('请先输入需求标题或几句想法，再点击内置 AI 完善');
-        return;
-      }
-
-      const session = sessionRef.current;
-      const seq = ++aiSeqRef.current;
-      const stale = () => session !== sessionRef.current || seq !== aiSeqRef.current;
-      setAiLoading(true);
-      setAiActiveMode(runMode);
-      setAiError(null);
-
-      try {
-        const res = await api.polishRequirementDefinition(resolvedProjectId, {
-          mode: runMode,
-          requirementId: reqId,
-          idea: aiIdea.trim() || undefined,
-          title: cur.title.trim(),
-          summary: cur.summary.trim(),
-          docMode: overrideFields?.docMode ?? docMode,
-          endpointIds: overrideFields?.endpointIds ?? endpointIds,
-          currentDefinition: fieldsToDefinition(cur),
-          includeSpecs,
-          includeRules,
-          includePages,
-        });
-        // The modal was closed, switched to another requirement, or a newer AI run started.
-        if (stale()) return;
-
-        const nextDef = res.definition;
-        // Empty suggestions leave the field as it is.
-        const proposed: Partial<FieldSnapshot> = Object.fromEntries(
-          Object.entries(definitionToFields(nextDef, nextDef.suggestedTitle || '', nextDef.summary || ''))
-            .map(([key, value]) => [key, value || undefined])
-        );
-
-        setAiSnapshot(prev => prev ?? { ...cur });
-
-        const merged = mergeAiProposal(runMode, cur, liveRef.current, proposed, aiAppliedRef.current);
-        aiAppliedRef.current = merged.applied;
-        for (const key of merged.changed) setField(key, merged.updates[key]!);
-        const changed = new Set<EditableFieldKey>([...aiChangedFields, ...merged.changed]);
-
-        setAiChangedFields(changed);
-        setAiModel(res.model || '内置 AI');
-        setAiQuestions(Array.isArray(res.missingQuestions) ? res.missingQuestions : []);
-      } catch (err) {
-        if (stale()) return;
-        setAiError(errorText(err, '调用内置 AI 失败，请稍后重试'));
-      } finally {
-        if (!stale()) {
-          setAiLoading(false);
-          setAiActiveMode(null);
-        }
-      }
-    },
-    [
-      resolvedProjectId,
-      isEdit,
-      requirement?.id,
-      aiIdea,
-      title,
-      summary,
-      background,
-      goal,
-      targetUsersText,
-      metricsText,
-      inScope,
-      outOfScope,
-      acceptanceText,
-      docMode,
-      endpointIds,
-      includeSpecs,
-      includeRules,
-      includePages,
-      aiChangedFields,
-    ]
-  );
-
   // Auto-trigger AI when launched from Overview empty-state "内置 AI 一键补全"
   useEffect(() => {
     if (!open || !autoTriggerAiMode || autoTriggeredRef.current) return;
@@ -392,14 +245,14 @@ export function RequirementFormModal({
       : defaultEndpointId
         ? [defaultEndpointId]
         : [];
-    void runBuiltinAi(autoTriggerAiMode, {
+    void ai.run(autoTriggerAiMode, {
       requirementId: requirement?.id,
       docMode: requirement?.docMode === 'quick_spec' ? 'quick_spec' : 'prd',
       endpointIds: epIds,
       ...definitionToFields(def ?? EMPTY_REQUIREMENT_DEFINITION, requirement?.title ?? '', requirement?.summary ?? ''),
     });
     onAutoTriggerConsumed?.();
-  }, [open, autoTriggerAiMode, requirement, defaultEndpointId, runBuiltinAi, onAutoTriggerConsumed]);
+  }, [open, autoTriggerAiMode, requirement, defaultEndpointId, ai.run, onAutoTriggerConsumed]);
 
   const requestClose = useCallback(async () => {
     if (savingSession.current !== null) return;
@@ -409,7 +262,7 @@ export function RequirementFormModal({
     const init = initAll?.fields;
     const live = liveRef.current;
     const meta = metaRef.current;
-    const dirty = aiIdea.trim() !== '' ||
+    const dirty = ai.idea.trim() !== '' ||
       (Object.keys(live) as EditableFieldKey[]).some(k => live[k].trim() !== (init ? init[k].trim() : '')) ||
       (initAll
         ? meta.status !== initAll.status ||
@@ -423,7 +276,7 @@ export function RequirementFormModal({
       confirmLabel: '放弃修改', danger: true,
     })) return;
     if (session === sessionRef.current && attempt === saveAttempt.current) onClose();
-  }, [aiIdea, defaultEndpointId, openWorkOrderAfterCreate, onClose]);
+  }, [ai.idea, defaultEndpointId, openWorkOrderAfterCreate, onClose]);
 
   // While open, ⌘/Ctrl+S saves this form (not the PRD behind it) and Esc closes it. Capture phase on
   // window runs before the workspace's own shortcut listener, and stopPropagation keeps it from firing.
@@ -448,36 +301,8 @@ export function RequirementFormModal({
   if (!open) return null;
 
 
-  // Restore a field only if it still holds what AI wrote; later manual edits are kept.
-  const revertAiField = (key: EditableFieldKey) => {
-    const entry = aiAppliedRef.current.get(key);
-    aiAppliedRef.current.delete(key);
-    if (entry && liveRef.current[key] === entry.applied) setField(key, entry.before);
-  };
-
-  const undoSingleField = (key: EditableFieldKey) => {
-    revertAiField(key);
-    setAiChangedFields(prev => {
-      const next = new Set(prev);
-      next.delete(key);
-      if (next.size === 0) {
-        setAiModel(null);
-        setAiQuestions([]);
-      }
-      return next;
-    });
-  };
-
-  const undoAllAi = () => {
-    for (const key of [...aiAppliedRef.current.keys()]) revertAiField(key);
-    setAiSnapshot(null);
-    setAiChangedFields(new Set());
-    setAiModel(null);
-    setAiQuestions([]);
-  };
-
   const renderFieldBadge = (key: EditableFieldKey) => {
-    if (!aiChangedFields.has(key)) return null;
+    if (!ai.changed.has(key)) return null;
     return (
       <span className="inline-flex items-center gap-1.5">
         <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
@@ -485,7 +310,7 @@ export function RequirementFormModal({
         </span>
         <button
           type="button"
-          onClick={() => undoSingleField(key)}
+          onClick={() => ai.undoField(key)}
           className="text-[10.5px] text-stone-400 hover:text-stone-700 underline underline-offset-2 cursor-pointer"
         >
           撤销
@@ -495,7 +320,7 @@ export function RequirementFormModal({
   };
 
   const fieldCls = (key: EditableFieldKey, base: string) =>
-    aiChangedFields.has(key)
+    ai.changed.has(key)
       ? `${base} border-indigo-400 bg-violet-50/60 ring-2 ring-indigo-200/70`
       : `${base} border-stone-200 bg-white`;
 
@@ -509,9 +334,7 @@ export function RequirementFormModal({
     const session = sessionRef.current;
     savingSession.current = session;
     saveAttempt.current += 1;
-    aiSeqRef.current += 1;
-    setAiLoading(false);
-    setAiActiveMode(null);
+    ai.stop();
     setBusy(true);
     setError(null);
     try {
@@ -667,174 +490,7 @@ export function RequirementFormModal({
         <div className="min-h-0 flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
           {/* LEFT RAIL: Built-in AI Copilot + Compact Basic Attributes (4 cols) */}
           <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-line/80 bg-canvas/80 p-4 space-y-4 lg:overflow-y-auto">
-            {/* Built-in AI Copilot Card */}
-            <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/90 via-violet-50/70 to-white p-3.5 space-y-3 shadow-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-2xs">
-                    <Sparkles className="w-3 h-3" />
-                  </span>
-                  <span className="text-xs font-bold text-indigo-950">内置 AI 完善需求定义</span>
-                </div>
-                <span className="rounded-full border border-indigo-200 bg-white/90 px-2 py-0.5 font-mono text-[10px] font-medium text-indigo-600">
-                  {aiModel || '工作台内置 LLM'}
-                </span>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-indigo-900/80 mb-1">
-                  补充想法 / 改动意图（可选，越具体越准）
-                </label>
-                <textarea
-                  rows={3}
-                  value={aiIdea}
-                  onChange={e => setAiIdea(e.target.value)}
-                  placeholder={
-                    isEdit
-                      ? '例如：把缺失的范围边界和验收标准补全，顺便去掉背景和目标里的套话...'
-                      : '例如：帮运营把每月的服务商对账改成线上自动出账，服务商在后台核对确认或提异议...'
-                  }
-                  className="w-full rounded-xl border border-indigo-200 bg-white/95 px-2.5 py-2 text-xs text-stone-800 leading-relaxed resize-none focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200/70"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-medium text-indigo-900/75">自动挂载项目上下文</div>
-                <div className="flex flex-wrap gap-1.5">
-                  <label className="inline-flex items-center gap-1 rounded-lg border border-indigo-200/80 bg-white px-2 py-1 text-[11px] text-indigo-900 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={includeSpecs}
-                      onChange={e => setIncludeSpecs(e.target.checked)}
-                      className="accent-indigo-600"
-                    />
-                    <span>项目规范 & 多端</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1 rounded-lg border border-indigo-200/80 bg-white px-2 py-1 text-[11px] text-indigo-900 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={includeRules}
-                      onChange={e => setIncludeRules(e.target.checked)}
-                      className="accent-indigo-600"
-                    />
-                    <span>知识库规则</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1 rounded-lg border border-indigo-200/80 bg-white px-2 py-1 text-[11px] text-indigo-900 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={includePages}
-                      onChange={e => setIncludePages(e.target.checked)}
-                      className="accent-indigo-600"
-                    />
-                    <span>{isEdit && pageCount > 0 ? `关联页面 (${pageCount}页)` : '已有需求/页面'}</span>
-                  </label>
-                </div>
-              </div>
-
-              <div className="space-y-1.5 pt-0.5">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    disabled={aiLoading}
-                    onClick={() => void runBuiltinAi('fill_empty')}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 px-2.5 py-2 text-xs font-bold text-white shadow-xs transition disabled:opacity-50 cursor-pointer"
-                    title="只填充尚未填写的空字段，绝不覆盖人工已写内容"
-                  >
-                    {aiLoading && aiActiveMode === 'fill_empty' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-3.5 h-3.5" />
-                    )}
-                    <span>仅补全空白</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={aiLoading}
-                    onClick={() => void runBuiltinAi('polish_all')}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 hover:border-indigo-400 px-2.5 py-2 text-xs font-semibold text-indigo-700 transition disabled:opacity-50 cursor-pointer"
-                    title="保留核心意图，整体去 AI 味润色并补全边界与验收标准"
-                  >
-                    {aiLoading && aiActiveMode === 'polish_all' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Wand2 className="w-3.5 h-3.5" />
-                    )}
-                    <span>全面梳理润色</span>
-                  </button>
-                </div>
-
-                {isEdit && hasPrdContent && (
-                  <button
-                    type="button"
-                    disabled={aiLoading}
-                    onClick={() => void runBuiltinAi('from_prd')}
-                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-gradient-to-r from-violet-50 to-indigo-50 hover:border-indigo-400 px-2.5 py-2 text-xs font-semibold text-indigo-700 transition disabled:opacity-50 cursor-pointer"
-                    title="直接读取当前需求的 PRD 正文与关联页面，忠实提炼结构化定义"
-                  >
-                    {aiLoading && aiActiveMode === 'from_prd' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <FileText className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      {prdBadgeText
-                        ? `从「${prdBadgeText}」反推定义`
-                        : '从当前 PRD 正文反推定义'}
-                    </span>
-                  </button>
-                )}
-              </div>
-
-              {aiLoading && (
-                <div className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-[11px] text-indigo-800">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 shrink-0" />
-                  <span className="ui-num">
-                    内置 AI 正在结合项目资料梳理定义…{aiElapsedSec > 0 ? ` ${aiElapsedSec}s` : ''}
-                  </span>
-                </div>
-              )}
-
-              {aiError && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700 leading-relaxed">
-                  {aiError}
-                </div>
-              )}
-
-              {aiModel && !aiLoading && (
-                <div className="rounded-xl border border-emerald-200 bg-white overflow-hidden text-[11px]">
-                  <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-                    <span className="font-semibold text-emerald-700">
-                      {aiChangedFields.size > 0
-                        ? `✓ AI 已更新 ${aiChangedFields.size} 项（可逐项撤销）`
-                        : '✓ 所有字段均已填写，未覆盖已有内容'}
-                    </span>
-                    {aiSnapshot && aiChangedFields.size > 0 && (
-                      <button
-                        type="button"
-                        onClick={undoAllAi}
-                        className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-800 underline underline-offset-2 shrink-0 cursor-pointer"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>全部还原</span>
-                      </button>
-                    )}
-                  </div>
-                  {aiQuestions.length > 0 && (
-                    <div className="border-t border-amber-100 bg-amber-50/75 px-2.5 py-2 space-y-1">
-                      <div className="flex items-center gap-1 font-bold text-amber-800">
-                        <Lightbulb className="w-3 h-3 shrink-0 text-amber-600" />
-                        <span>AI 建议人工确认的业务点：</span>
-                      </div>
-                      <ul className="list-disc pl-4 space-y-0.5 text-amber-900/85 leading-relaxed">
-                        {aiQuestions.map((q, idx) => (
-                          <li key={idx}>{q}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            <RequirementAiPanel ai={ai} isEdit={isEdit} pageCount={pageCount} hasPrdContent={hasPrdContent} prdBadgeText={prdBadgeText} />
 
             {/* Compact Basic Attributes Card */}
             <div className="rounded-2xl border border-line bg-white p-3.5 space-y-3">
