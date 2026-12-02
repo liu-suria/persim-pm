@@ -85,16 +85,17 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
 
   const estimatedSingleRowWidth = (() => {
     if (!isFlowStoryboardActive || !activeRequirementFlow) return 0;
-    let w = 320; // code + title + counts
-    if (!hideStatus && !isPagesView) w += 82;
-    if (showPrd) w += 108;
-    if (flowGraphLinks.upstreamLinks.length > 0) w += 98 * flowGraphLinks.upstreamLinks.length;
-    if (flowStepNavItems.length >= 4) w += 40 + 26 * flowStepNavItems.length;
+    let w = 360; // code + title + counts
+    if (!hideStatus && !isPagesView) w += 170; // status badge + change-role badge
+    if (showPrd) w += 130;
+    if (showSubViews) w += 180;
+    if (flowGraphLinks.upstreamLinks.length > 0) w += 104 * flowGraphLinks.upstreamLinks.length;
+    if (flowStepNavItems.length >= 4) w += 48 + 28 * flowStepNavItems.length;
     if (!isPagesView) {
-      w += 230;
-      if (activeFlowCounts.updatable > 0) w += 155;
+      w += 260;
+      if (activeFlowCounts.updatable > 0) w += 165;
     }
-    w += 300; // zoom + pin + single-screen toggle + padding
+    w += 420; // zoom + pin + single-screen toggle + history button + padding
     return w;
   })();
 
@@ -220,18 +221,22 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
           ) : (
             <Copy className="h-3 w-3 text-[#67757e]" />
           )}
-          <span>{displayCode}</span>
+          <span>
+            {isFlowStoryboardActive && activeRequirementFlow?.flowVersionCode
+              ? activeRequirementFlow.flowVersionCode
+              : displayCode}
+          </span>
         </button>
 
         {isFlowStoryboardActive && activeRequirementFlow ? (
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 shrink items-center gap-1.5">
             <h2
-              className="max-w-[260px] truncate text-xs font-bold text-[#1e293b]"
+              className="max-w-[240px] truncate text-xs font-bold text-[#1e293b]"
               title={activeRequirementFlow.description || activeRequirementFlow.title}
             >
-              {activeRequirementFlow.title}
+              {activeRequirementFlow.projectFlowTitle || activeRequirementFlow.title}
             </h2>
-            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
+            <span className="shrink-0 whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
               {activeRequirementFlow.nodes.length} 主步骤 · {activeFlowCounts.total} 屏
             </span>
           </div>

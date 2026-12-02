@@ -80,7 +80,7 @@ export function FlowStepQuickJump({
     return 'bg-slate-100/90 text-slate-500 ring-1 ring-inset ring-slate-200/80 hover:bg-slate-700 hover:text-white hover:ring-slate-700';
   };
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1">
+    <div className="flex shrink-0 flex-nowrap items-center gap-1 whitespace-nowrap">
       <span className="shrink-0 text-[10.5px] font-semibold text-slate-400">步骤</span>
       {steps.map((step, idx) => (
         <button
