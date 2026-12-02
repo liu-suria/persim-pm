@@ -217,6 +217,7 @@ export function FlowCanvas2D({
   const [measuredEntryRects, setMeasuredEntryRects] = useState<
     Record<string, { top: string; left: string; width: string; height: string }>
   >({});
+  const [measuredPortalYs, setMeasuredPortalYs] = useState<Record<string, number>>({});
 
   const layout = useMemo(
     () =>
@@ -250,7 +251,10 @@ export function FlowCanvas2D({
     const PORTAL_W = 280;
     const PORTAL_H_ROW = 104;
     const PORTAL_H_STACK = 88;
-    const lastPageLayout = [...layout.nodes].reverse().find(n => n.kind === 'page');
+    const lastPageLayout = [...layout.nodes]
+      .filter(n => n.kind === 'page')
+      .sort((a, b) => a.row - b.row || a.col - b.col)
+      .pop();
     const hasDownstreamMain = new Set(
       layout.edges.filter(e => e.edgeType === 'main').map(e => e.sourceNodeId)
     );
@@ -273,24 +277,24 @@ export function FlowCanvas2D({
       rowMaxRight.set(n.row, Math.max(rowMaxRight.get(n.row) ?? 0, n.x + n.width));
     }
 
-    // Sort nodes left-to-right, top-to-bottom for deterministic, tidy placement
-    const sortedPageNodes = [...layout.nodes]
-      .filter(n => n.kind === 'page')
+    // Sort page & decision nodes left-to-right, top-to-bottom for deterministic, tidy placement
+    const sortedPortalHosts = [...layout.nodes]
+      .filter(n => n.kind === 'page' || n.kind === 'decision')
       .sort((a, b) => a.row - b.row || a.x - b.x);
 
     let belowGroupIdx = 0;
-    for (const item of sortedPageNodes) {
+    for (const item of sortedPortalHosts) {
       const isLast = lastPageLayout?.node.id === item.node.id;
       const rawJumps = [
         ...(jumpsByNodeId?.get(item.node.id) ?? []),
         ...(isLast ? (trailingNextFlows ?? []) : []),
-      ];
+      ].filter(j => j.source === 'explicit');
       const deduped = rawJumps.filter(
         (j, idx, arr) => arr.findIndex(x => x.targetFlow.id === j.targetFlow.id) === idx
       );
       if (deduped.length === 0) continue;
 
-      const placeBelow = isLast || !hasDownstreamMain.has(item.node.id);
+      const placeBelow = item.kind === 'decision' || isLast || !hasDownstreamMain.has(item.node.id);
       if (placeBelow) {
         // Pull line DOWN from bottom center of phone card into a non-overlapping horizontal row
         const startX = Math.round(item.x + item.width / 2);
@@ -336,26 +340,41 @@ export function FlowCanvas2D({
           maxBottom = Math.max(maxBottom, by + PORTAL_H_ROW + 56);
         });
       } else {
-        // Place portal stack as CLOSE as possible to the source card!
-        // If no sibling sits immediately to the right on the same row, place directly to the right.
-        // If a sibling card occupies the right slot on the same row, drop right below that sibling
-        // (still close to the source card's right edge — short ~100px line instead of 1500px!)
+        // Place portal stack right beside the REAL button's vertical center (measured via DOM getBoundingClientRect!)
+        // If a sibling card occupies the right slot on the same row, drop right below that sibling cleanly.
         const rightEdge = rowMaxRight.get(item.row) ?? item.x + item.width;
         const hasRightSiblings = rightEdge > item.x + item.width + 20;
         const bx = item.x + item.width + 68;
         const busX = bx - 30;
         const gap = 16;
-        let cursorY = hasRightSiblings ? item.y + item.height + 36 : item.y + 32;
-        const startX = hasRightSiblings
-          ? Math.round(item.x + item.width - 36)
-          : Math.round(item.x + item.width);
-        const startY = hasRightSiblings
-          ? Math.round(item.y + item.height)
-          : Math.round(item.y + Math.min(200, item.height * 0.3));
-        const dropY = hasRightSiblings ? Math.round(item.y + item.height + 24) : startY;
+        const phoneTopY = item.y + 34;
 
-        deduped.forEach(jump => {
-          let by = cursorY;
+        // Sort portals by their measured button Y ratio top-to-bottom so connectors never cross!
+        const orderedJumps = [...deduped].sort((a, b) => {
+          const ya = measuredPortalYs[`portal:${item.node.id}:${a.id}`] ?? 0.35;
+          const yb = measuredPortalYs[`portal:${item.node.id}:${b.id}`] ?? 0.35;
+          return ya - yb;
+        });
+
+        let cursorY = hasRightSiblings ? item.y + item.height + 36 : item.y + 32;
+        const dropY = Math.round(item.y + item.height + 24);
+
+        orderedJumps.forEach(jump => {
+          const pKey = `portal:${item.node.id}:${jump.id}`;
+          const yRatio = measuredPortalYs[pKey];
+          const anchorY =
+            !hasRightSiblings && yRatio != null
+              ? Math.round(phoneTopY + CANVAS_PHONE_H * yRatio)
+              : Math.round(item.y + Math.min(200, item.height * 0.3));
+
+          let by =
+            !hasRightSiblings && yRatio != null
+              ? Math.max(
+                  item.y + 28,
+                  Math.min(item.y + item.height - PORTAL_H_STACK, Math.round(anchorY - PORTAL_H_STACK / 2))
+                )
+              : cursorY;
+
           for (let guard = 0; guard < 40; guard++) {
             const hit = overlaps(bx, by, bx + PORTAL_W, by + PORTAL_H_STACK);
             if (!hit) break;
@@ -367,13 +386,21 @@ export function FlowCanvas2D({
             right: bx + PORTAL_W + 8,
             bottom: by + PORTAL_H_STACK + 8,
           });
-          cursorY = by + PORTAL_H_STACK + gap;
+          cursorY = Math.max(cursorY, by + PORTAL_H_STACK + gap);
           const endY = Math.round(by + PORTAL_H_STACK / 2);
+
+          const startX = hasRightSiblings
+            ? Math.round(item.x + item.width - 36)
+            : Math.round(item.x + item.width);
+          const startY = hasRightSiblings ? Math.round(item.y + item.height) : anchorY;
+
           const pathD = hasRightSiblings
             ? `M ${startX} ${startY} L ${startX} ${dropY} L ${busX} ${dropY} L ${busX} ${endY} L ${bx} ${endY}`
-            : `M ${startX} ${startY} L ${busX} ${startY} L ${busX} ${endY} L ${bx} ${endY}`;
+            : Math.abs(endY - startY) <= 4
+              ? `M ${startX} ${endY} L ${bx} ${endY}`
+              : `M ${startX} ${startY} L ${busX} ${startY} L ${busX} ${endY} L ${bx} ${endY}`;
           blocks.push({
-            key: `portal:${item.node.id}:${jump.id}`,
+            key: pKey,
             jump,
             sourceLabel: item.node.page ? `${item.node.page.code} ${item.node.page.title}` : '',
             x: bx,
@@ -382,7 +409,7 @@ export function FlowCanvas2D({
             height: PORTAL_H_STACK,
             pathD,
             labelX: Math.round((startX + busX) / 2),
-            labelY: dropY,
+            labelY: hasRightSiblings ? dropY : startY,
           });
           maxRight = Math.max(maxRight, bx + PORTAL_W + 48);
           maxBottom = Math.max(maxBottom, by + PORTAL_H_STACK + 48);
@@ -391,7 +418,7 @@ export function FlowCanvas2D({
     }
 
     return { blocks, canvasWidth: maxRight, canvasHeight: maxBottom };
-  }, [layout, jumpsByNodeId, trailingNextFlows, onJumpToFlow]);
+  }, [layout, jumpsByNodeId, trailingNextFlows, onJumpToFlow, measuredPortalYs]);
 
   // Compact module-box layout for the Right Global Navigator Map
   const navLayout = useMemo(
@@ -959,12 +986,17 @@ export function FlowCanvas2D({
                             : 'border-[2.5px] border-slate-300';
 
                     const entryHighlight = resolveEntryHighlight(node.nodeLabel);
-                    const lastPageLayout = [...layout.nodes].reverse().find(n => n.kind === 'page');
+                    const lastPageLayout = [...layout.nodes]
+      .filter(n => n.kind === 'page')
+      .sort((a, b) => a.row - b.row || a.col - b.col)
+      .pop();
                     const isLastPageNode = lastPageLayout?.node.id === node.id;
                     const cardJumps = [
                       ...(jumpsByNodeId?.get(node.id) ?? []),
                       ...(isLastPageNode ? (trailingNextFlows ?? []) : []),
-                    ].filter((j, idx, arr) => arr.findIndex(x => x.targetFlow.id === j.targetFlow.id) === idx);
+                    ]
+                      .filter(j => j.source === 'explicit')
+                      .filter((j, idx, arr) => arr.findIndex(x => x.targetFlow.id === j.targetFlow.id) === idx);
 
                     return (
                       <div
@@ -1063,22 +1095,60 @@ export function FlowCanvas2D({
                                     }
                                   : undefined
                               }
+                              portalTargets={
+                                cardJumps.length > 0
+                                  ? cardJumps.map(j => {
+                                      const raw = (j.triggerLabel || '').replace(/[›>→]/g, '').trim();
+                                      const parts = raw
+                                        .split(/[·・\-\s/]+/)
+                                        .map(s => s.trim())
+                                        .filter(s => s.length >= 2);
+                                      const kws = [...new Set([raw, ...parts].filter(Boolean))];
+                                      return { key: `portal:${node.id}:${j.id}`, keywords: kws };
+                                    })
+                                  : undefined
+                              }
+                              onPortalAnchorYs={
+                                cardJumps.length > 0
+                                  ? anchors => {
+                                      setMeasuredPortalYs(prev => {
+                                        let changed = false;
+                                        const next = { ...prev };
+                                        for (const [k, v] of Object.entries(anchors)) {
+                                          if (next[k] == null || Math.abs(next[k] - v) > 0.005) {
+                                            next[k] = v;
+                                            changed = true;
+                                          }
+                                        }
+                                        return changed ? next : prev;
+                                      });
+                                    }
+                                  : undefined
+                              }
                             />
-                            {entryHighlight && (
-                              <div
-                                className="pointer-events-none absolute z-10 rounded-lg border-2 border-dashed border-rose-500 bg-transparent transition-all duration-150"
-                                style={{
-                                  ...(measuredEntryRects[node.id] ?? entryHighlight.style),
-                                  boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.44)',
-                                }}
-                              >
-                                <span className="absolute -top-5 left-0 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-600 px-2 py-0.5 text-[9px] font-bold text-white shadow-sm">
-                                  <span>入口</span>
-                                  <span className="opacity-75">·</span>
-                                  <span>{entryHighlight.caption}</span>
-                                </span>
-                              </div>
-                            )}
+                            {entryHighlight && (() => {
+                              const rect = measuredEntryRects[node.id] ?? entryHighlight.style;
+                              const alignRight = parseFloat(rect.left) > 45;
+                              return (
+                                <div
+                                  className="pointer-events-none absolute z-10 rounded-lg border-2 border-dashed border-rose-500 bg-transparent transition-all duration-150"
+                                  style={{
+                                    ...rect,
+                                    boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.44)',
+                                  }}
+                                >
+                                  <span
+                                    className={`absolute -top-5 ${
+                                      alignRight ? 'right-0' : 'left-0'
+                                    } inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-600 px-2 py-0.5 text-[9px] font-bold text-white shadow-sm`}
+                                  >
+                                    <span>入口</span>
+                                    <span className="opacity-75">·</span>
+                                    <span>{entryHighlight.caption}</span>
+                                  </span>
+                                </div>
+                              );
+                            })()}
                             {pagePins.map((pin, pIdx) => (
                               <button
                                 key={pin.id}
@@ -1668,9 +1738,11 @@ function GlobalFlowNavigatorPane({
                 )}
 
                 {/* Outgoing Cross-Flow Jump Chips in Navigator */}
-                {onJumpToFlow && (jumpsByNodeId?.get(node.id)?.length ?? 0) > 0 && (
+                {onJumpToFlow && (jumpsByNodeId?.get(node.id)?.filter(j => j.source === 'explicit').length ?? 0) > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1 pl-2">
-                    {(jumpsByNodeId?.get(node.id) ?? []).map(jump => (
+                    {(jumpsByNodeId?.get(node.id) ?? [])
+                      .filter(j => j.source === 'explicit')
+                      .map(jump => (
                       <button
                         key={jump.id}
                         type="button"
@@ -1692,11 +1764,13 @@ function GlobalFlowNavigatorPane({
           })}
 
           {/* Trailing Next-Flow Handoffs */}
-          {onJumpToFlow && (trailingNextFlows?.length ?? 0) > 0 && (
+          {onJumpToFlow && (trailingNextFlows?.filter(j => j.source === 'explicit').length ?? 0) > 0 && (
             <div className="mt-2 rounded-lg border border-indigo-200/80 bg-indigo-50/50 p-2">
               <div className="mb-1 text-[10px] font-bold text-indigo-700">下游衔接流程</div>
               <div className="space-y-1">
-                {trailingNextFlows!.map(jump => (
+                {trailingNextFlows!
+                  .filter(j => j.source === 'explicit')
+                  .map(jump => (
                   <button
                     key={jump.id}
                     type="button"
