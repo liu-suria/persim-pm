@@ -330,22 +330,23 @@ export function FlowCanvas2D({
           maxBottom = Math.max(maxBottom, by + PORTAL_H_ROW + 56);
         });
       } else {
-        // Pull line RIGHT to a non-overlapping vertical stack.
-        // If sibling cards sit to the right on the same row, NEVER cut through them:
-        // route cleanly from the source card's bottom along the open inter-row gutter!
+        // Place portal stack as CLOSE as possible to the source card!
+        // If no sibling sits immediately to the right on the same row, place directly to the right.
+        // If a sibling card occupies the right slot on the same row, drop right below that sibling
+        // (still close to the source card's right edge — short ~100px line instead of 1500px!)
         const rightEdge = rowMaxRight.get(item.row) ?? item.x + item.width;
         const hasRightSiblings = rightEdge > item.x + item.width + 20;
-        const bx = rightEdge + 84;
-        const busX = bx - 34;
+        const bx = item.x + item.width + 68;
+        const busX = bx - 30;
         const gap = 16;
-        let cursorY = item.y + 32;
-        const gutterY = Math.round(item.y + item.height + 26);
+        let cursorY = hasRightSiblings ? item.y + item.height + 36 : item.y + 32;
         const startX = hasRightSiblings
-          ? Math.round(item.x + Math.min(84, item.width * 0.25))
+          ? Math.round(item.x + item.width - 36)
           : Math.round(item.x + item.width);
         const startY = hasRightSiblings
           ? Math.round(item.y + item.height)
           : Math.round(item.y + Math.min(200, item.height * 0.3));
+        const dropY = hasRightSiblings ? Math.round(item.y + item.height + 24) : startY;
 
         deduped.forEach(jump => {
           let by = cursorY;
@@ -363,7 +364,7 @@ export function FlowCanvas2D({
           cursorY = by + PORTAL_H_STACK + gap;
           const endY = Math.round(by + PORTAL_H_STACK / 2);
           const pathD = hasRightSiblings
-            ? `M ${startX} ${startY} L ${startX} ${gutterY} L ${busX} ${gutterY} L ${busX} ${endY} L ${bx} ${endY}`
+            ? `M ${startX} ${startY} L ${startX} ${dropY} L ${busX} ${dropY} L ${busX} ${endY} L ${bx} ${endY}`
             : `M ${startX} ${startY} L ${busX} ${startY} L ${busX} ${endY} L ${bx} ${endY}`;
           blocks.push({
             key: `portal:${item.node.id}:${jump.id}`,
@@ -375,12 +376,11 @@ export function FlowCanvas2D({
             height: PORTAL_H_STACK,
             pathD,
             labelX: Math.round((startX + busX) / 2),
-            labelY: hasRightSiblings ? gutterY : startY,
+            labelY: dropY,
           });
           maxRight = Math.max(maxRight, bx + PORTAL_W + 48);
           maxBottom = Math.max(maxBottom, by + PORTAL_H_STACK + 48);
         });
-        rowMaxRight.set(item.row, bx + PORTAL_W);
       }
     }
 
