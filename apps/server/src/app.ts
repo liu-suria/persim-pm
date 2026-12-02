@@ -5,7 +5,6 @@ import { registerObservability, resolveRequestId } from './modules/observability
 import { registerRateLimiting } from './utils/rate-limiter.js';
 import { resolveRequireAuthDefault } from './config/startup-checks.js';
 import { createHash } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, extname, join, posix, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -159,31 +158,6 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   });
   registerObservability(app, { dbPath });
   registerRateLimiting(app);
-
-  // Built-in gzip compression for large text/JS/CSS/HTML/JSON payloads (>= 2KB)
-  app.addHook('onSend', async (request, reply, payload) => {
-    if (request.method === 'HEAD' || reply.statusCode < 200 || reply.statusCode === 204 || reply.statusCode === 304) {
-      return payload;
-    }
-    const ae = String(request.headers['accept-encoding'] ?? '');
-    if (!ae.includes('gzip') || reply.getHeader('content-encoding')) return payload;
-    const ct = String(reply.getHeader('content-type') ?? '');
-    if (!/(?:text\/|javascript|json|svg\+xml)/i.test(ct)) return payload;
-    let buf: Buffer | null = null;
-    if (typeof payload === 'string') buf = Buffer.from(payload);
-    else if (Buffer.isBuffer(payload)) buf = payload;
-    if (!buf || buf.length < 2048) return payload;
-    const zipped = gzipSync(buf, { level: 6 });
-    if (zipped.length >= buf.length) return payload;
-    reply.removeHeader('content-length');
-    reply.header('Content-Encoding', 'gzip');
-    reply.header('Content-Length', String(zipped.length));
-    const vary = String(reply.getHeader('vary') ?? '');
-    if (!/accept-encoding/i.test(vary)) {
-      reply.header('Vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
-    }
-    return zipped;
-  });
 
   await app.register(cors, {
     // The bundled clients (including Vite) use same-origin URLs. Sandbox assets
