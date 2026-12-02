@@ -285,7 +285,7 @@ export function FlowCanvas2D({
       const rawJumps = [
         ...(jumpsByNodeId?.get(item.node.id) ?? []),
         ...(isLast ? (trailingNextFlows ?? []) : []),
-      ];
+      ].filter(j => j.source === 'explicit');
       const deduped = rawJumps.filter(
         (j, idx, arr) => arr.findIndex(x => x.targetFlow.id === j.targetFlow.id) === idx
       );
@@ -988,7 +988,9 @@ export function FlowCanvas2D({
                     const cardJumps = [
                       ...(jumpsByNodeId?.get(node.id) ?? []),
                       ...(isLastPageNode ? (trailingNextFlows ?? []) : []),
-                    ].filter((j, idx, arr) => arr.findIndex(x => x.targetFlow.id === j.targetFlow.id) === idx);
+                    ]
+                      .filter(j => j.source === 'explicit')
+                      .filter((j, idx, arr) => arr.findIndex(x => x.targetFlow.id === j.targetFlow.id) === idx);
 
                     return (
                       <div
@@ -1722,9 +1724,11 @@ function GlobalFlowNavigatorPane({
                 )}
 
                 {/* Outgoing Cross-Flow Jump Chips in Navigator */}
-                {onJumpToFlow && (jumpsByNodeId?.get(node.id)?.length ?? 0) > 0 && (
+                {onJumpToFlow && (jumpsByNodeId?.get(node.id)?.filter(j => j.source === 'explicit').length ?? 0) > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1 pl-2">
-                    {(jumpsByNodeId?.get(node.id) ?? []).map(jump => (
+                    {(jumpsByNodeId?.get(node.id) ?? [])
+                      .filter(j => j.source === 'explicit')
+                      .map(jump => (
                       <button
                         key={jump.id}
                         type="button"
@@ -1746,11 +1750,13 @@ function GlobalFlowNavigatorPane({
           })}
 
           {/* Trailing Next-Flow Handoffs */}
-          {onJumpToFlow && (trailingNextFlows?.length ?? 0) > 0 && (
+          {onJumpToFlow && (trailingNextFlows?.filter(j => j.source === 'explicit').length ?? 0) > 0 && (
             <div className="mt-2 rounded-lg border border-indigo-200/80 bg-indigo-50/50 p-2">
               <div className="mb-1 text-[10px] font-bold text-indigo-700">下游衔接流程</div>
               <div className="space-y-1">
-                {trailingNextFlows!.map(jump => (
+                {trailingNextFlows!
+                  .filter(j => j.source === 'explicit')
+                  .map(jump => (
                   <button
                     key={jump.id}
                     type="button"
