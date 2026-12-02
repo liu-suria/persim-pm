@@ -6,7 +6,7 @@ import type { RequirementFlowView } from '@persim/shared';
 import { projectReviewFlows } from '../src/modules/flows/review-projection.js';
 import { DEFAULT_WORKBENCH_STANDARDS, upgradeShippedStandards } from '../src/modules/workbench-standards/standards.js';
 import { sha256 } from '../src/utils/ids.js';
-import { ensureFlowVersionNumbers } from '../src/db/flow-version-numbers.js';
+import { ensureFlowVersionNumbers, MAX_FLOW_VERSION_NO } from '../src/db/flow-version-numbers.js';
 
 test('main-flow version numbers are assigned once and never shift', async () => {
   const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: true, logger: false });
@@ -43,6 +43,14 @@ test('main-flow version numbers are assigned once and never shift', async () => 
     db.prepare("DELETE FROM requirement_flows WHERE id = 'flw_1'").run();
     delete expected.flw_1;
     assert.deepEqual(codes(), { ...expected, flw_3: 'F-C-01-v4' });
+
+    // A row an earlier definition missed is filled on the next run, and numbering stops at the bound.
+    db.prepare("UPDATE requirement_flows SET version_no = NULL WHERE id = 'flw_3'").run();
+    ensureFlowVersionNumbers(db);
+    assert.equal(codes().flw_3, 'F-C-01-v4');
+    db.prepare("UPDATE requirement_flows SET version_no = ? WHERE id = 'flw_3'").run(MAX_FLOW_VERSION_NO);
+    requirement('req_v4', 'GM-002');
+    assert.throws(() => bind('flw_4', 'req_v4'), /上限/);
   } finally {
     await app.close();
   }

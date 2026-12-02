@@ -1793,6 +1793,14 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
     apply(db) {
       ensureFlowVersionNumbers(db);
     }
+  },
+  {
+    // Re-runs the numbering for databases that ran the first definition: fills any row it missed
+    // and installs the bounded trigger. A later change to flow-version-numbers.ts needs a new step.
+    version: '202612_v1_2_13_flow_version_numbers_bounded',
+    apply(db) {
+      ensureFlowVersionNumbers(db);
+    }
   }
 ];
 

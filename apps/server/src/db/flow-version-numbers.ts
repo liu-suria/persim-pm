@@ -41,9 +41,15 @@ function install(db: DatabaseSync): void {
     }
   }
 
-  db.exec(`CREATE TRIGGER IF NOT EXISTS requirement_flows_version_no AFTER INSERT ON requirement_flows
+  // Recreated every time so a database that ran an earlier definition gets the current one.
+  // Numbers stop at MAX_FLOW_VERSION_NO, the same bound bundles are checked against, so anything
+  // this database exports can be imported again.
+  db.exec('DROP TRIGGER IF EXISTS requirement_flows_version_no');
+  db.exec(`CREATE TRIGGER requirement_flows_version_no AFTER INSERT ON requirement_flows
     WHEN NEW.project_flow_id IS NOT NULL AND NEW.version_no IS NULL
     BEGIN
+      SELECT RAISE(ABORT, '主流程版本号已达上限')
+        WHERE (SELECT COALESCE(MAX(version_no), 0) FROM requirement_flows WHERE project_flow_id = NEW.project_flow_id) >= ${MAX_FLOW_VERSION_NO};
       UPDATE requirement_flows SET version_no = (
         SELECT COALESCE(MAX(version_no), 0) + 1 FROM requirement_flows WHERE project_flow_id = NEW.project_flow_id
       ) WHERE id = NEW.id;
