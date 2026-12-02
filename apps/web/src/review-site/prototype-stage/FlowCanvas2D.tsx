@@ -92,9 +92,9 @@ const EDGE_TYPE_OPTIONS: Array<{ value: FlowEdgeType; label: string }> = [
 
 const NATIVE_PHONE_W = 390;
 const NATIVE_PHONE_H = 844;
-const PREVIEW_PHONE_W = 304;
-const PREVIEW_PHONE_SCALE = PREVIEW_PHONE_W / NATIVE_PHONE_W;
-const PREVIEW_PHONE_H = Math.round(NATIVE_PHONE_H * PREVIEW_PHONE_SCALE);
+const CANVAS_PHONE_W = 208;
+const CANVAS_PHONE_SCALE = CANVAS_PHONE_W / NATIVE_PHONE_W;
+const CANVAS_PHONE_H = Math.round(NATIVE_PHONE_H * CANVAS_PHONE_SCALE);
 
 const ROLE_ACCENT_COLOR: Record<PageChangeRole, string> = {
   new: '#16a34a',
@@ -174,15 +174,85 @@ export function FlowCanvas2D({
     };
   }, [nodeOverrides, dragging]);
 
+  // Real-time viewport tracking so the right-side Global Module Map highlights where you are
+  const [visibleNodeIds, setVisibleNodeIds] = useState<Set<string>>(() => new Set());
+  const [viewportFocusNodeId, setViewportFocusNodeId] = useState<string | null>(null);
+
   const layout = useMemo(
     () =>
       computeFlowchartTBLayout({
         flow,
         edgesOverride: edges,
         nodeOverrides: effectiveOverrides,
+        mode: 'phone',
       }),
     [flow, edges, effectiveOverrides]
   );
+
+  // Compact module-box layout for the Right Global Navigator Map
+  const navLayout = useMemo(
+    () =>
+      computeFlowchartTBLayout({
+        flow,
+        edgesOverride: edges,
+        ignoreManualPositions: true,
+        mode: 'compact',
+      }),
+    [flow, edges]
+  );
+
+  // Track which phone nodes are currently visible in the left canvas viewport
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    let raf = 0;
+    const syncViewport = () => {
+      raf = 0;
+      const vLeft = el.scrollLeft / scale;
+      const vTop = el.scrollTop / scale;
+      const vRight = (el.scrollLeft + el.clientWidth) / scale;
+      const vBottom = (el.scrollTop + el.clientHeight) / scale;
+      const centerX = (vLeft + vRight) / 2;
+      const centerY = (vTop + vBottom) / 2;
+
+      const vis = new Set<string>();
+      let bestId: string | null = null;
+      let bestDist = Infinity;
+
+      for (const item of layout.nodes) {
+        const overlaps =
+          item.x + item.width > vLeft &&
+          item.x < vRight &&
+          item.y + item.height > vTop &&
+          item.y < vBottom;
+        if (overlaps) {
+          vis.add(item.node.id);
+          const dist = Math.hypot(
+            item.x + item.width / 2 - centerX,
+            item.y + item.height / 2 - centerY
+          );
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestId = item.node.id;
+          }
+        }
+      }
+      setVisibleNodeIds(vis);
+      if (bestId) setViewportFocusNodeId(bestId);
+    };
+
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(syncViewport);
+    };
+    syncViewport();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      el.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [layout.nodes, scale]);
 
   // Keep lastPageNodeId synced whenever a page node is selected or flow changes
   useEffect(() => {
@@ -650,76 +720,163 @@ export function FlowCanvas2D({
                     </div>
                   )}
 
-                  {/* PAGE NODE (210 × 56 compact card with 4px left status accent bar) */}
-                  {kind === 'page' && node.page && (
-                    <div
-                      onMouseDown={startDrag}
-                      onClick={handleClick}
-                      onDoubleClick={handleDoubleClick}
-                      title={`单击预览「${node.page.title}」，双击进入全屏精审`}
-                      className={`group relative flex cursor-pointer overflow-hidden rounded-[8px] border bg-white transition ${
-                        isSelected
-                          ? 'border-[#0284c7] shadow-[0_4px_14px_rgba(2,132,199,0.18)] ring-2 ring-[#0284c7]/25'
-                          : isHighlighted
-                            ? 'border-violet-500 shadow-md ring-2 ring-violet-400/35'
-                            : 'border-slate-200/95 shadow-[0_1px_4px_rgba(15,23,42,0.06)] hover:border-sky-300 hover:shadow-[0_3px_10px_rgba(15,23,42,0.09)]'
-                      }`}
-                      style={{ width: item.width, height: item.height }}
-                    >
-                      {/* Left 4px status accent bar */}
+                  {/* PAGE NODE: Real Live Phone Screen + Header + Terminal Marker */}
+                  {kind === 'page' && node.page && node.pageId && (() => {
+                    const isPreviewingNewer = previewNewerScreens && Boolean(node.latestVersion);
+                    const displayPageId =
+                      isPreviewingNewer && node.latestVersion ? node.latestVersion.pageId : node.pageId;
+                    const displayCode =
+                      isPreviewingNewer && node.latestVersion ? node.latestVersion.code : node.page.code;
+                    const displaySrc = buildRenderUrl(
+                      displayPageId,
+                      isPreviewingNewer ? undefined : node.page.entryFile
+                    );
+                    const pagePins = annotations.filter(
+                      a =>
+                        a.pageId === displayPageId &&
+                        a.status !== 'dismissed' &&
+                        a.xPct != null &&
+                        a.yPct != null &&
+                        (a.xPct > 0 || a.yPct > 0)
+                    );
+                    const handlePhonePinClick = (e: MouseEvent<HTMLDivElement>) => {
+                      if (!pinMode || !onCapturePin) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      if (rect.width <= 0 || rect.height <= 0) return;
+                      const xPct = Math.min(98, Math.max(2, ((e.clientX - rect.left) / rect.width) * 100));
+                      const yPct = Math.min(98, Math.max(2, ((e.clientY - rect.top) / rect.height) * 100));
+                      onCapturePin({
+                        xPct,
+                        yPct,
+                        pageId: displayPageId,
+                        pageCode: displayCode,
+                        pageTitle: node.page!.title,
+                        entryFile: isPreviewingNewer ? undefined : node.page!.entryFile,
+                      });
+                    };
+
+                    return (
                       <div
-                        className="h-full w-1 shrink-0"
-                        style={{
-                          backgroundColor: assetMapMode ? '#94a3b8' : ROLE_ACCENT_COLOR[role],
-                        }}
-                      />
-                      <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-2.5 py-1.5">
-                        {/* Top row: code pill + change badge */}
-                        <div className="flex items-center justify-between gap-1">
-                          <div className="flex min-w-0 items-center gap-1">
-                            <span className="truncate rounded bg-slate-100 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-slate-600">
-                              {previewNewerScreens && node.latestVersion
-                                ? node.latestVersion.code
-                                : node.page.code}
+                        onMouseDown={startDrag}
+                        onClick={handleClick}
+                        onDoubleClick={handleDoubleClick}
+                        className={`group relative flex flex-col overflow-hidden rounded-[18px] border bg-white transition ${
+                          isSelected
+                            ? 'border-[#0284c7] shadow-[0_10px_28px_rgba(2,132,199,0.22)] ring-2 ring-[#0284c7]/30'
+                            : isHighlighted
+                              ? 'border-violet-500 shadow-lg ring-2 ring-violet-400/40'
+                              : 'border-slate-200/95 shadow-[0_6px_20px_rgba(15,23,42,0.08)] hover:border-sky-300 hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)]'
+                        }`}
+                        style={{ width: item.width, height: item.height }}
+                      >
+                        {/* Compact Top Header */}
+                        <div className="flex h-[36px] shrink-0 cursor-grab items-center justify-between gap-1 border-b border-slate-100 bg-slate-50/90 px-2.5 active:cursor-grabbing">
+                          <div className="flex min-w-0 flex-1 items-center gap-1">
+                            <span
+                              className="h-2.5 w-1 shrink-0 rounded-full"
+                              style={{
+                                backgroundColor: assetMapMode ? '#94a3b8' : ROLE_ACCENT_COLOR[role],
+                              }}
+                            />
+                            <span className="shrink-0 rounded bg-slate-200/70 px-1 py-0.2 font-mono text-[9.5px] font-semibold text-slate-600">
+                              {displayCode}
                             </span>
+                            <span className="truncate text-[11px] font-bold text-slate-800" title={node.page.title}>
+                              {node.page.title}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-0.5">
                             {!assetMapMode && (
                               <span
-                                className={`shrink-0 rounded px-1 py-0.2 text-[9px] font-bold ${roleMeta.badgeClass}`}
+                                className={`rounded px-1 py-0.2 text-[8.5px] font-bold ${roleMeta.badgeClass}`}
                               >
                                 {roleMeta.shortLabel}
                               </span>
                             )}
-                          </div>
-                          {item.isTerminal && (
-                            <span
-                              className="shrink-0 rounded bg-slate-100 px-1 py-0.2 text-[8.5px] font-semibold text-slate-500"
-                              title="流程终点"
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                onOpenSingle(node.pageId!);
+                              }}
+                              title="双击或点击进入全屏单屏精审"
+                              className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-800"
                             >
-                              终点
-                            </span>
-                          )}
+                              <Maximize2 className="h-3 w-3" />
+                            </button>
+                            {canEditCanvas && (
+                              <button
+                                type="button"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  onSelectNodeId(node.id);
+                                  onSetConnectEditorNodeId(isConnectOpen ? null : node.id);
+                                }}
+                                title="连线 / 终点设置"
+                                className="rounded p-1 text-slate-400 hover:bg-sky-100 hover:text-sky-700"
+                              >
+                                <Link2 className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        {/* Bottom row: bold truncated title */}
-                        <div className="truncate text-[12px] font-bold text-slate-800">
-                          {node.page.title}
+
+                        {/* Live Interactive Phone Screen */}
+                        <div className="flex flex-1 items-center justify-center bg-slate-100/70 p-1.5">
+                          <div
+                            className={`relative overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-xs ${
+                              pinMode ? 'ring-2 ring-amber-400/80' : ''
+                            }`}
+                            style={{ width: CANVAS_PHONE_W, height: CANVAS_PHONE_H }}
+                          >
+                            <LazyStoryboardFrame
+                              src={displaySrc}
+                              title={`${displayCode} ${node.page.title}`}
+                              scale={CANVAS_PHONE_SCALE}
+                              canLoad
+                            />
+                            {pagePins.map((pin, pIdx) => (
+                              <button
+                                key={pin.id}
+                                type="button"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  onOpenAnnotations?.();
+                                }}
+                                title={`${pin.authorName}: ${pin.content}`}
+                                style={{ left: `${pin.xPct}%`, top: `${pin.yPct}%` }}
+                                className={`absolute z-20 flex h-4 w-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white text-[8.5px] font-bold text-white shadow ${
+                                  pin.status === 'resolved' ? 'bg-emerald-500' : 'bg-rose-500'
+                                }`}
+                              >
+                                {pIdx + 1}
+                              </button>
+                            ))}
+                            {pinMode && (
+                              <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={handlePhonePinClick}
+                                title={`点击在 ${displayCode} ${node.page.title} 上打点`}
+                                className="absolute inset-0 z-30 cursor-crosshair bg-amber-400/[0.06] transition hover:bg-amber-400/[0.15]"
+                              />
+                            )}
+                          </div>
                         </div>
+
+                        {/* Terminal Divider Badge */}
+                        {item.isTerminal && (
+                          <div className="pointer-events-none absolute -bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap text-[9.5px] font-semibold text-slate-400">
+                            <span className="h-px w-4 bg-slate-300" />
+                            <span>流程闭环终点</span>
+                            <span className="h-px w-4 bg-slate-300" />
+                          </div>
+                        )}
                       </div>
-                      {canEditCanvas && (
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            onSelectNodeId(node.id);
-                            onSetConnectEditorNodeId(isConnectOpen ? null : node.id);
-                          }}
-                          title="连线 / 终点设置"
-                          className="absolute right-1 top-1 hidden h-5 w-5 items-center justify-center rounded border border-slate-200 bg-white/95 text-slate-500 shadow-2xs hover:border-sky-400 hover:text-sky-600 group-hover:flex"
-                        >
-                          <Link2 className="h-2.5 w-2.5" />
-                        </button>
-                      )}
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Inline Connect & Node Editor Popover */}
                   {isConnectOpen && canEditCanvas && (
@@ -915,310 +1072,288 @@ export function FlowCanvas2D({
         </div>
       </div>
 
-      {/* RIGHT AREA: Linked Live Phone Preview + Rules & Transitions Pane (collapsible) */}
+      {/* RIGHT AREA: Global Module Flowchart Navigator Map (shows where you are in the global flow!) */}
       {!rightPaneOpen ? (
         <div className="flex shrink-0 flex-col items-center border-l border-slate-200 bg-white px-1.5 py-3">
           <button
             type="button"
             onClick={() => setRightPaneOpen(true)}
-            title="展开右侧真机预览面板"
+            title="展开右侧全局流程导航"
             className="flex flex-col items-center gap-1.5 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <PanelRightOpen className="h-4 w-4" />
-            <span className="text-[10px] font-semibold [writing-mode:vertical-rl]">真机预览</span>
+            <span className="text-[10px] font-semibold [writing-mode:vertical-rl]">全局导航</span>
           </button>
         </div>
       ) : (
-        <aside className="flex w-[390px] xl:w-[420px] shrink-0 flex-col border-l border-slate-200/90 bg-white">
-          {previewNode && previewNode.page && previewNode.pageId ? (
-            <LinkedPhonePreviewPane
-              node={previewNode}
-              outgoingEdges={previewOutgoing}
-              nodeMap={layout.nodeMap}
-              assetMapMode={assetMapMode}
-              previewNewerScreens={previewNewerScreens}
-              pinMode={pinMode}
-              annotations={annotations}
-              onCapturePin={onCapturePin}
-              onOpenAnnotations={onOpenAnnotations}
-              buildRenderUrl={buildRenderUrl}
-              onOpenSingle={onOpenSingle}
-              onJumpToNode={handleJumpToTargetNode}
-              onCollapse={() => setRightPaneOpen(false)}
-            />
-          ) : (
-            <div className="flex flex-1 flex-col">
-              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
-                <span className="text-[12px] font-bold text-slate-700">联动真机预览</span>
-                <button
-                  type="button"
-                  onClick={() => setRightPaneOpen(false)}
-                  title="收起右侧面板"
-                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  <PanelRightClose className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="flex flex-1 items-center justify-center p-6 text-center text-[12px] text-slate-400">
-                点击左侧任意页面卡片即可在此查看实时真机原型与规则说明
-              </div>
-            </div>
-          )}
+        <aside className="flex w-[340px] xl:w-[380px] shrink-0 flex-col border-l border-slate-200/90 bg-white">
+          <GlobalFlowNavigatorPane
+            navLayout={navLayout}
+            activeNodeId={selectedNodeId || viewportFocusNodeId}
+            visibleNodeIds={visibleNodeIds}
+            selectedPageNode={previewNode}
+            assetMapMode={assetMapMode}
+            previewNewerScreens={previewNewerScreens}
+            onJumpToNode={handleJumpToTargetNode}
+            onOpenSingle={onOpenSingle}
+            onCollapse={() => setRightPaneOpen(false)}
+          />
         </aside>
       )}
     </div>
   );
 }
 
-function LinkedPhonePreviewPane({
-  node,
-  outgoingEdges,
-  nodeMap,
+function GlobalFlowNavigatorPane({
+  navLayout,
+  activeNodeId,
+  visibleNodeIds,
+  selectedPageNode,
   assetMapMode,
   previewNewerScreens,
-  pinMode,
-  annotations,
-  onCapturePin,
-  onOpenAnnotations,
-  buildRenderUrl,
-  onOpenSingle,
   onJumpToNode,
+  onOpenSingle,
   onCollapse,
 }: {
-  node: ReviewFlowNode;
-  outgoingEdges: RequirementFlowEdge[];
-  nodeMap: Map<string, FlowchartNodeLayout>;
+  navLayout: ReturnType<typeof computeFlowchartTBLayout>;
+  activeNodeId: string | null;
+  visibleNodeIds: Set<string>;
+  selectedPageNode: ReviewFlowNode | null;
   assetMapMode: boolean;
   previewNewerScreens: boolean;
-  pinMode: boolean;
-  annotations: ReviewAnnotation[];
-  onCapturePin?: (pin: PendingPin) => void;
-  onOpenAnnotations?: () => void;
-  buildRenderUrl: (pageId: string, entryFile?: string) => string;
-  onOpenSingle: (pageId: string) => void;
   onJumpToNode: (nodeId: string) => void;
+  onOpenSingle: (pageId: string) => void;
   onCollapse: () => void;
 }) {
-  if (!node.page || !node.pageId) return null;
+  const navEdges = useMemo(() => {
+    const outIdx = new Map<string, number>();
+    return navLayout.edges.map(edge => {
+      const src = navLayout.nodeMap.get(edge.sourceNodeId);
+      const dst = navLayout.nodeMap.get(edge.targetNodeId);
+      if (!src || !dst) return null;
+      const idx = outIdx.get(edge.sourceNodeId) ?? 0;
+      outIdx.set(edge.sourceNodeId, idx + 1);
+      const geom = computeOrthogonalEdgeGeometry(edge, src, dst, navLayout.nodes, idx);
+      return { edge, geom };
+    }).filter((x): x is { edge: RequirementFlowEdge; geom: ReturnType<typeof computeOrthogonalEdgeGeometry> } => Boolean(x));
+  }, [navLayout]);
 
-  const page = node.page;
-  const roleMeta = CHANGE_ROLE_META[node.nodeRole];
-  const isPreviewingNewer = previewNewerScreens && Boolean(node.latestVersion);
-  const displayPageId = isPreviewingNewer && node.latestVersion ? node.latestVersion.pageId : node.pageId;
-  const displayCode = isPreviewingNewer && node.latestVersion ? node.latestVersion.code : page.code;
-  const displaySrc = buildRenderUrl(displayPageId, isPreviewingNewer ? undefined : page.entryFile);
+  // Auto-fit module flowchart cleanly inside right panel width (~320px)
+  const navScale = Math.min(0.68, Math.max(0.32, 316 / Math.max(1, navLayout.canvasWidth)));
+  const scaledW = Math.round(navLayout.canvasWidth * navScale);
+  const scaledH = Math.round(navLayout.canvasHeight * navScale);
 
-  const pagePins = annotations.filter(
-    a =>
-      a.pageId === displayPageId &&
-      a.status !== 'dismissed' &&
-      a.xPct != null &&
-      a.yPct != null &&
-      (a.xPct > 0 || a.yPct > 0)
-  );
+  const pageNodesTotal = navLayout.nodes.filter(n => n.kind === 'page').length;
+  const visiblePageCount = navLayout.nodes.filter(n => n.kind === 'page' && visibleNodeIds.has(n.node.id)).length;
 
   const rules =
-    page.specBullets && page.specBullets.length > 0
-      ? page.specBullets
-      : page.changeNote
-        ? [page.changeNote]
-        : node.triggerLabel
-          ? [`入口触发：${node.triggerLabel}`]
-          : [];
-
-  const handlePhonePinClick = (e: MouseEvent<HTMLDivElement>) => {
-    if (!pinMode || !onCapturePin) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const xPct = Math.min(98, Math.max(2, ((e.clientX - rect.left) / rect.width) * 100));
-    const yPct = Math.min(98, Math.max(2, ((e.clientY - rect.top) / rect.height) * 100));
-    onCapturePin({
-      xPct,
-      yPct,
-      pageId: displayPageId,
-      pageCode: displayCode,
-      pageTitle: page.title,
-      entryFile: isPreviewingNewer ? undefined : page.entryFile,
-    });
-  };
+    selectedPageNode?.page?.specBullets && selectedPageNode.page.specBullets.length > 0
+      ? selectedPageNode.page.specBullets.slice(0, 3)
+      : selectedPageNode?.page?.changeNote
+        ? [selectedPageNode.page.changeNote]
+        : [];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Sticky Header */}
+      {/* Header */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3.5 py-2.5">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-slate-600">
-              {displayCode}
-            </span>
-            {!assetMapMode && (
-              <span className={`shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-bold ${roleMeta.badgeClass}`}>
-                {roleMeta.shortLabel}
-              </span>
-            )}
-            {pagePins.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onOpenAnnotations?.()}
-                className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200 hover:bg-rose-100"
-              >
-                <MessageSquare className="h-2.5 w-2.5" />
-                <span>{pagePins.length}</span>
-              </button>
-            )}
+            <span className="h-2 w-2 rounded-full bg-sky-500" />
+            <h3 className="text-[12.5px] font-bold text-slate-900">全局流程模块导航</h3>
           </div>
-          <h3 className="mt-0.5 truncate text-[13px] font-bold text-slate-900" title={page.title}>
-            {page.title}
-          </h3>
+          <p className="mt-0.5 text-[10.5px] text-slate-500">
+            蓝框为当前视野（{visiblePageCount}/{pageNodesTotal} 屏）· 点击模块定位真机
+          </p>
         </div>
-
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => onOpenSingle(node.pageId!)}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-slate-800"
-            title="打开全屏单屏精审与完整规格说明"
-          >
-            <Maximize2 className="h-3 w-3" />
-            <span>全屏精审</span>
-          </button>
-          <button
-            type="button"
-            onClick={onCollapse}
-            title="收起右侧真机面板"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-          >
-            <PanelRightClose className="h-4 w-4" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onCollapse}
+          title="收起全局导航"
+          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+        >
+          <PanelRightClose className="h-4 w-4" />
+        </button>
       </div>
 
-      {/* Scrollable Body: Live Phone Frame + Linked Rules & Transitions */}
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-3.5">
-        {/* Live Interactive Phone Frame */}
-        <div className="flex justify-center">
-          <div className="relative overflow-hidden rounded-[26px] border-[4px] border-slate-800 bg-white shadow-[0_12px_32px_rgba(15,23,42,0.14)]">
-            <div
-              className={`relative overflow-hidden bg-white ${pinMode ? 'ring-2 ring-inset ring-amber-400/80' : ''}`}
-              style={{ width: PREVIEW_PHONE_W, height: PREVIEW_PHONE_H }}
+      {/* Scrollable Global Module Flowchart Map */}
+      <div className="min-h-0 flex-1 overflow-auto bg-[#f8fafc] p-3">
+        <div className="mx-auto relative" style={{ width: scaledW, height: scaledH }}>
+          <div
+            className="relative origin-top-left"
+            style={{
+              width: navLayout.canvasWidth,
+              height: navLayout.canvasHeight,
+              transform: `scale(${navScale})`,
+            }}
+          >
+            {/* 90° Orthogonal Lines */}
+            <svg
+              width={navLayout.canvasWidth}
+              height={navLayout.canvasHeight}
+              className="pointer-events-none absolute inset-0 overflow-visible"
             >
-              <LazyStoryboardFrame
-                key={displaySrc}
-                src={displaySrc}
-                title={`${displayCode} ${page.title}`}
-                scale={PREVIEW_PHONE_SCALE}
-                eager
-                canLoad
-              />
-
-              {/* Existing pins */}
-              {pagePins.map((pin, pIdx) => (
-                <button
-                  key={pin.id}
-                  type="button"
-                  onClick={e => {
-                    e.stopPropagation();
-                    onOpenAnnotations?.();
-                  }}
-                  title={`${pin.authorName}: ${pin.content}`}
-                  style={{ left: `${pin.xPct}%`, top: `${pin.yPct}%` }}
-                  className={`absolute z-20 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[9.5px] font-bold text-white shadow-md transition hover:scale-110 ${
-                    pin.status === 'resolved' ? 'bg-emerald-500' : 'bg-rose-500'
-                  }`}
-                >
-                  {pIdx + 1}
-                </button>
-              ))}
-
-              {/* Pin capture overlay */}
-              {pinMode && (
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={handlePhonePinClick}
-                  title={`点击在 ${displayCode} ${page.title} 上打点`}
-                  className="absolute inset-0 z-30 cursor-crosshair bg-amber-400/[0.06] transition hover:bg-amber-400/[0.14]"
-                />
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Linked Rules & Transitions Section */}
-        <div className="mt-4 space-y-3 border-t border-slate-100 pt-3.5">
-          {/* Outgoing Transitions */}
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
-                后续流转与分支 ({outgoingEdges.length})
-              </span>
-            </div>
-            {outgoingEdges.length > 0 ? (
-              <div className="space-y-1.5">
-                {outgoingEdges.map(edge => {
-                  const target = nodeMap.get(edge.targetNodeId);
-                  const style = EDGE_STYLE_META[edge.edgeType] ?? EDGE_STYLE_META.main;
-                  const condText = [edge.conditionLabel, edge.triggerLabel].filter(Boolean).join(' · ');
-                  return (
-                    <button
-                      key={edge.id}
-                      type="button"
-                      onClick={() => onJumpToNode(edge.targetNodeId)}
-                      className="group flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-2 text-left transition hover:border-sky-300 hover:bg-sky-50/60"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className="shrink-0 rounded border px-1.5 py-0.2 text-[9.5px] font-bold"
-                            style={{
-                              backgroundColor: style.pillBg,
-                              borderColor: style.pillBorder,
-                              color: style.pillText,
-                            }}
-                          >
-                            {condText || style.label}
-                          </span>
-                          <span className="truncate text-[11.5px] font-semibold text-slate-800 group-hover:text-sky-700">
-                            {target ? getFlowNodeShortRef(target.node) : edge.targetNodeId}
+              <defs>
+                <marker id="nav-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#0ea5e9" />
+                </marker>
+              </defs>
+              {navEdges.map(({ edge, geom }) => {
+                const isLit =
+                  edge.sourceNodeId === activeNodeId ||
+                  edge.targetNodeId === activeNodeId ||
+                  (visibleNodeIds.has(edge.sourceNodeId) && visibleNodeIds.has(edge.targetNodeId));
+                const cond = [edge.conditionLabel, edge.triggerLabel].filter(Boolean).join(' · ');
+                return (
+                  <g key={edge.id}>
+                    <path
+                      d={geom.d}
+                      fill="none"
+                      stroke={isLit ? '#0284c7' : '#7dd3fc'}
+                      strokeWidth={isLit ? 2.6 : 1.8}
+                      strokeDasharray={edge.edgeType === 'loop_back' ? '5 3' : undefined}
+                      markerEnd="url(#nav-arrow)"
+                    />
+                    {cond && (
+                      <foreignObject
+                        x={geom.labelX - 60}
+                        y={geom.labelY - 12}
+                        width={120}
+                        height={24}
+                        className="overflow-visible"
+                      >
+                        <div className="flex justify-center">
+                          <span className="truncate rounded border border-sky-200 bg-white/95 px-1.5 py-0.2 text-[10px] font-semibold text-sky-700 shadow-2xs">
+                            {cond}
                           </span>
                         </div>
-                      </div>
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-sky-600" />
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 px-3 py-2 text-[11px] text-slate-400">
-                当前节点为流程终点，无后续流转
-              </div>
-            )}
-          </div>
+                      </foreignObject>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
 
-          {/* Key Rules / Spec Bullets */}
-          <div>
-            <div className="mb-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
-              关键规则与交互说明
-            </div>
-            {rules.length > 0 ? (
-              <ul className="space-y-1.5 rounded-lg border border-slate-200/70 bg-slate-50/60 p-2.5 text-[11.5px] leading-relaxed text-slate-700">
-                {rules.map((line, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" />
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 px-3 py-2 text-[11px] text-slate-400">
-                暂无补充交互规则，可点击「全屏精审」查看完整文档
-              </div>
-            )}
+            {/* Module Boxes / Entry Boxes / Decision Diamonds */}
+            {navLayout.nodes.map(item => {
+              const { node, kind } = item;
+              const isActive = node.id === activeNodeId;
+              const isVisible = visibleNodeIds.has(node.id);
+              const role = node.nodeRole;
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  onClick={() => onJumpToNode(node.id)}
+                  title={`点击定位到：${getFlowNodeShortRef(node)}`}
+                  style={{ left: item.x, top: item.y, width: item.width, height: item.height }}
+                  className="absolute text-left transition"
+                >
+                  {kind === 'entry' && (
+                    <div
+                      className={`flex h-full w-full items-center justify-center rounded-[6px] border px-2 text-center text-[12px] font-bold ${
+                        isActive
+                          ? 'border-sky-600 bg-sky-100 text-sky-900 ring-2 ring-sky-400/50'
+                          : isVisible
+                            ? 'border-sky-400 bg-sky-50 text-slate-800'
+                            : 'border-slate-300 bg-slate-200/80 text-slate-700 hover:border-sky-400'
+                      }`}
+                    >
+                      <span className="line-clamp-2 leading-tight">{getFlowNodeLabel(node)}</span>
+                    </div>
+                  )}
+
+                  {kind === 'decision' && (
+                    <div className="relative flex h-full w-full items-center justify-center">
+                      <svg
+                        width={item.width}
+                        height={item.height}
+                        viewBox={`0 0 ${item.width} ${item.height}`}
+                        className="absolute inset-0 overflow-visible"
+                      >
+                        <polygon
+                          points={`${item.width / 2},2 ${item.width - 2},${item.height / 2} ${item.width / 2},${item.height - 2} 2,${item.height / 2}`}
+                          fill={isActive ? '#e0f2fe' : isVisible ? '#f0f9ff' : '#ffffff'}
+                          stroke={isActive ? '#0284c7' : isVisible ? '#0ea5e9' : '#38bdf8'}
+                          strokeWidth={isActive ? 2.8 : 1.8}
+                        />
+                      </svg>
+                      <span className="relative z-10 line-clamp-2 max-w-[110px] text-center text-[11px] font-semibold leading-tight text-slate-800">
+                        {getFlowNodeLabel(node)}
+                      </span>
+                    </div>
+                  )}
+
+                  {kind === 'page' && node.page && (
+                    <div
+                      className={`flex h-full w-full overflow-hidden rounded-[6px] border bg-white transition ${
+                        isActive
+                          ? 'border-sky-600 bg-sky-50/70 shadow-md ring-3 ring-sky-400/45'
+                          : isVisible
+                            ? 'border-sky-400 bg-sky-50/30 shadow-xs'
+                            : 'border-slate-300 hover:border-sky-400'
+                      }`}
+                    >
+                      <div
+                        className="h-full w-1.5 shrink-0"
+                        style={{ backgroundColor: assetMapMode ? '#94a3b8' : ROLE_ACCENT_COLOR[role] }}
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col justify-center px-2 py-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="truncate font-mono text-[10px] font-semibold text-slate-500">
+                            {previewNewerScreens && node.latestVersion ? node.latestVersion.code : node.page.code}
+                          </span>
+                          {isActive && (
+                            <span className="shrink-0 rounded bg-sky-600 px-1 py-0.2 text-[9px] font-bold text-white">
+                              当前
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-[12px] font-bold text-slate-800">
+                          {node.page.title}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
+
+      {/* Bottom Compact Active Page Quick Card */}
+      {selectedPageNode?.page && selectedPageNode.pageId && (
+        <div className="shrink-0 border-t border-slate-200/80 bg-white px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                  {selectedPageNode.page.code}
+                </span>
+                <span className="truncate text-[12px] font-bold text-slate-900">
+                  {selectedPageNode.page.title}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenSingle(selectedPageNode.pageId!)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-semibold text-white hover:bg-slate-800"
+            >
+              <Maximize2 className="h-2.5 w-2.5" />
+              <span>全屏精审</span>
+            </button>
+          </div>
+          {rules.length > 0 && (
+            <ul className="mt-1.5 space-y-0.5 text-[10.5px] leading-snug text-slate-600">
+              {rules.map((r, i) => (
+                <li key={i} className="truncate">· {r}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }

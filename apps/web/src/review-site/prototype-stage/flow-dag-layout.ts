@@ -10,6 +10,12 @@ export const ENTRY_NODE_SIZE = { width: 160, height: 48 } as const;
 export const DECISION_NODE_SIZE = { width: 164, height: 64 } as const;
 export const PAGE_NODE_SIZE = { width: 210, height: 56 } as const;
 
+export const PHONE_ENTRY_NODE_SIZE = { width: 188, height: 48 } as const;
+export const PHONE_DECISION_NODE_SIZE = { width: 196, height: 72 } as const;
+export const PHONE_PAGE_NODE_SIZE = { width: 224, height: 492 } as const;
+
+export type FlowchartRenderMode = 'compact' | 'phone';
+
 export interface FlowchartNodeLayout {
   node: ReviewFlowNode;
   kind: FlowNodeKind;
@@ -124,7 +130,15 @@ export function getFlowNodeShortRef(node: ReviewFlowNode): string {
   return node.page ? `${node.page.code} ${node.page.title}` : getFlowNodeLabel(node);
 }
 
-export function getNodeDimensions(kind: FlowNodeKind): { width: number; height: number } {
+export function getNodeDimensions(
+  kind: FlowNodeKind,
+  mode: FlowchartRenderMode = 'compact'
+): { width: number; height: number } {
+  if (mode === 'phone') {
+    if (kind === 'entry') return PHONE_ENTRY_NODE_SIZE;
+    if (kind === 'decision') return PHONE_DECISION_NODE_SIZE;
+    return PHONE_PAGE_NODE_SIZE;
+  }
   if (kind === 'entry') return ENTRY_NODE_SIZE;
   if (kind === 'decision') return DECISION_NODE_SIZE;
   return PAGE_NODE_SIZE;
@@ -242,8 +256,12 @@ export function computeFlowchartTBLayout(params: {
     }
   >;
   ignoreManualPositions?: boolean;
+  mode?: FlowchartRenderMode;
 }): FlowchartLayoutResult {
-  const { flow, edgesOverride, nodeOverrides, ignoreManualPositions } = params;
+  const { flow, edgesOverride, nodeOverrides, ignoreManualPositions, mode = 'compact' } = params;
+  const colStep = mode === 'phone' ? 308 : COL_STEP;
+  const rowGap = mode === 'phone' ? 76 : 48;
+  const basePageWidth = mode === 'phone' ? PHONE_PAGE_NODE_SIZE.width : PAGE_NODE_SIZE.width;
 
   const rawFlat = flattenFlowNodes(flow.nodes).filter(n => !n.parentNodeId || !n.targetFlowId);
   const flatNodes = rawFlat.map(n => {
@@ -275,193 +293,115 @@ export function computeFlowchartTBLayout(params: {
   const indexLabels = buildIndexLabels(flow.nodes);
   const nodeById = new Map(flatNodes.map(n => [n.id, n]));
 
-  // 1. Forward DAG adjacency over `main`, `branch`, AND `merge` edges (excluding only `loop_back`)
-  const outForward = new Map<string, RequirementFlowEdge[]>();
-  const inForward = new Map<string, RequirementFlowEdge[]>();
+  // 1. Separate main-spine edges (go DOWN: row + 1, same col) vs side-branch edges (go RIGHT: same row, col + 1)
+  const outMain = new Map<string, RequirementFlowEdge[]>();
+  const outBranch = new Map<string, RequirementFlowEdge[]>();
+  const inMain = new Map<string, RequirementFlowEdge[]>();
+  const inBranch = new Map<string, RequirementFlowEdge[]>();
   for (const n of flatNodes) {
-    outForward.set(n.id, []);
-    inForward.set(n.id, []);
+    outMain.set(n.id, []);
+    outBranch.set(n.id, []);
+    inMain.set(n.id, []);
+    inBranch.set(n.id, []);
   }
   for (const e of edges) {
-    if (e.edgeType === 'loop_back') continue;
+    if (e.edgeType === 'loop_back' || e.edgeType === 'merge') continue;
     if (!nodeById.has(e.sourceNodeId) || !nodeById.has(e.targetNodeId)) continue;
-    outForward.get(e.sourceNodeId)!.push(e);
-    inForward.get(e.targetNodeId)!.push(e);
-  }
-
-  // 2. Longest-Path Topological Row Assignment (cycle-safe)
-  const rowMap = new Map<string, number>();
-  const roots = flatNodes.filter(n => (inForward.get(n.id)?.length ?? 0) === 0);
-  const queue: string[] = roots.length > 0 ? roots.map(r => r.id) : [flatNodes[0].id];
-  for (const id of queue) rowMap.set(id, 0);
-
-  const maxDepth = flatNodes.length;
-  let head = 0;
-  let safety = 0;
-  const maxSteps = flatNodes.length * flatNodes.length + 24;
-  while (head < queue.length && safety < maxSteps) {
-    safety++;
-    const cur = queue[head++];
-    const curRow = rowMap.get(cur) ?? 0;
-    for (const edge of outForward.get(cur) ?? []) {
-      const nextRow = Math.min(maxDepth, curRow + 1);
-      const prev = rowMap.get(edge.targetNodeId);
-      if (prev === undefined || nextRow > prev) {
-        rowMap.set(edge.targetNodeId, nextRow);
-        queue.push(edge.targetNodeId);
-      }
+    if (e.edgeType === 'main') {
+      outMain.get(e.sourceNodeId)!.push(e);
+      inMain.get(e.targetNodeId)!.push(e);
+    } else {
+      outBranch.get(e.sourceNodeId)!.push(e);
+      inBranch.get(e.targetNodeId)!.push(e);
     }
   }
-  for (const n of flatNodes) {
-    if (!rowMap.has(n.id)) rowMap.set(n.id, 0);
-  }
 
-  // 3. Balanced Column Assignment (row by row, top to bottom)
-  const maxRow = Math.max(0, ...Array.from(rowMap.values()));
-  const nodesByRow = new Map<number, ReviewFlowNode[]>();
-  for (const n of flatNodes) {
-    const r = rowMap.get(n.id) ?? 0;
-    const list = nodesByRow.get(r) ?? [];
-    list.push(n);
-    nodesByRow.set(r, list);
-  }
-
+  // 2. Assign (row, col):
+  //    - Main spine flows strictly TOP -> BOTTOM (col = 0, row += 1)
+  //    - Side branches extend to the RIGHT of their parent (same row, col += 1), stacking down only if a parent has multiple sibling branches
+  const rowMap = new Map<string, number>();
   const colMap = new Map<string, number>();
+  const occupied = new Set<string>();
+  const claim = (id: string, r: number, c: number) => {
+    let curR = r;
+    let curC = c;
+    while (occupied.has(`${curR}:${curC}`)) {
+      curC += 1;
+    }
+    occupied.add(`${curR}:${curC}`);
+    rowMap.set(id, curR);
+    colMap.set(id, curC);
+  };
 
-  // Row 0: place entry/root nodes left-to-right, centered around 0
-  const row0 = nodesByRow.get(0) ?? [];
-  row0.sort((a, b) => {
+  // Identify main-spine roots (nodes with no incoming main or branch edges)
+  const roots = flatNodes.filter(
+    n => (inMain.get(n.id)?.length ?? 0) === 0 && (inBranch.get(n.id)?.length ?? 0) === 0
+  );
+  const orderedRoots = (roots.length > 0 ? roots : [flatNodes[0]]).sort((a, b) => {
     const aEntry = getFlowNodeKind(a) === 'entry' ? 0 : 1;
     const bEntry = getFlowNodeKind(b) === 'entry' ? 0 : 1;
     if (aEntry !== bEntry) return aEntry - bEntry;
     return a.sortOrder - b.sortOrder;
   });
-  const half0 = (row0.length - 1) / 2;
-  row0.forEach((n, i) => {
-    colMap.set(n.id, i - half0);
+
+  // Walk main spine first so the vertical main backbone stays cleanly aligned at col 0
+  const visited = new Set<string>();
+  const walkMain = (nodeId: string, r: number, c: number) => {
+    if (visited.has(nodeId)) return;
+    visited.add(nodeId);
+    claim(nodeId, r, c);
+    const mains = [...(outMain.get(nodeId) ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+    mains.forEach((edge, idx) => {
+      walkMain(edge.targetNodeId, r + 1, c + idx);
+    });
+  };
+  orderedRoots.forEach((root, idx) => {
+    walkMain(root.id, 0, idx);
   });
 
-  // Subsequent rows: position under parents, spreading decision branches symmetrically
-  for (let r = 1; r <= maxRow; r++) {
-    const members = nodesByRow.get(r) ?? [];
-    const desired = new Map<string, number>();
-
-    for (const n of members) {
-      const incoming = inForward.get(n.id) ?? [];
-      if (incoming.length === 0) {
-        desired.set(n.id, 0);
-        continue;
-      }
-      if (incoming.length === 1) {
-        const edge = incoming[0];
-        const parent = nodeById.get(edge.sourceNodeId);
-        const parentCol = colMap.get(edge.sourceNodeId) ?? 0;
-        const siblings = (outForward.get(edge.sourceNodeId) ?? []).filter(
-          e => (rowMap.get(e.targetNodeId) ?? 0) === r
-        );
-        if (siblings.length > 1) {
-          // Order siblings: main edge centered if 2-3 siblings, branches flanking
-          const ordered = [...siblings].sort((a, b) => {
-            if (parent && getFlowNodeKind(parent) === 'decision') {
-              if (a.edgeType === 'main' && b.edgeType !== 'main') return -1;
-              if (b.edgeType === 'main' && a.edgeType !== 'main') return 1;
-            }
-            return a.sortOrder - b.sortOrder;
-          });
-          const idx = ordered.findIndex(e => e.targetNodeId === n.id);
-          if (ordered.length === 2) {
-            if (ordered[0].edgeType === 'main' && ordered[1].edgeType !== 'main') {
-              desired.set(n.id, idx === 0 ? parentCol : parentCol + 1);
-            } else {
-              desired.set(n.id, idx === 0 ? parentCol - 0.55 : parentCol + 0.55);
-            }
-          } else {
-            const offset = idx - (ordered.length - 1) / 2;
-            desired.set(n.id, parentCol + offset);
+  // Walk side branches rightward from their placed parent (same row, col + 1; nested branches continue rightward)
+  const walkBranches = (parentId: string) => {
+    const pRow = rowMap.get(parentId) ?? 0;
+    const pCol = colMap.get(parentId) ?? 0;
+    const branches = [...(outBranch.get(parentId) ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+    branches.forEach((edge, idx) => {
+      const tid = edge.targetNodeId;
+      if (!visited.has(tid)) {
+        visited.add(tid);
+        // First branch sits directly to the right on the exact same row; additional sibling branches extend further right
+        claim(tid, pRow, pCol + 1 + idx);
+        // If a branch itself has main/branch children, keep them extending cleanly to the right on the same row
+        const subMain = [...(outMain.get(tid) ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+        subMain.forEach((se, sIdx) => {
+          if (!visited.has(se.targetNodeId)) {
+            visited.add(se.targetNodeId);
+            claim(se.targetNodeId, rowMap.get(tid) ?? pRow, (colMap.get(tid) ?? pCol + 1) + 1 + sIdx);
+            walkBranches(se.targetNodeId);
           }
-        } else {
-          desired.set(n.id, parentCol);
-        }
-      } else {
-        // Merge node: center under all incoming parents
-        let sum = 0;
-        let count = 0;
-        for (const edge of incoming) {
-          const pc = colMap.get(edge.sourceNodeId);
-          if (pc !== undefined) {
-            sum += pc;
-            count++;
-          }
-        }
-        desired.set(n.id, count > 0 ? sum / count : 0);
+        });
+        walkBranches(tid);
       }
-    }
+    });
+  };
 
-    // Sort by desired column and enforce minimum separation of 1.0 unit
-    members.sort((a, b) => (desired.get(a.id) ?? 0) - (desired.get(b.id) ?? 0) || a.sortOrder - b.sortOrder);
-    const placed: number[] = [];
-    for (let i = 0; i < members.length; i++) {
-      let c = desired.get(members[i].id) ?? 0;
-      if (i > 0 && c < placed[i - 1] + 1) {
-        c = placed[i - 1] + 1;
-      }
-      placed.push(c);
-    }
-    // Re-center row if collision resolution shifted it heavily rightward
-    if (members.length > 1) {
-      const avgDesired = members.reduce((acc, m) => acc + (desired.get(m.id) ?? 0), 0) / members.length;
-      const avgPlaced = placed.reduce((acc, c) => acc + c, 0) / placed.length;
-      const shift = avgDesired - avgPlaced;
-      if (Math.abs(shift) > 0.1) {
-        for (let i = 0; i < placed.length; i++) placed[i] += shift;
-      }
-    }
-    members.forEach((m, i) => colMap.set(m.id, placed[i]));
+  for (const n of flatNodes) {
+    if (visited.has(n.id)) walkBranches(n.id);
   }
+  // Catch any disconnected nodes cleanly below the spine
+  let maxRow = Math.max(0, ...Array.from(rowMap.values()));
+  for (const n of flatNodes) {
+    if (!visited.has(n.id)) {
+      maxRow += 1;
+      visited.add(n.id);
+      claim(n.id, maxRow, 0);
+      walkBranches(n.id);
+    }
+  }
+  maxRow = Math.max(0, ...Array.from(rowMap.values()));
 
-  // 4. Optional Scenario Lanes (vertical bands when laneLabel is set)
-  const hasLanes = flatNodes.some(n => Boolean(n.laneLabel?.trim()));
+  // 4. Optional Scenario Lanes (disabled when auto-placing main vertical + right branches to preserve clean grid)
+  const hasLanes = false;
   const lanes: FlowchartLaneBand[] = [];
-  if (hasLanes) {
-    const laneOrder: string[] = [];
-    const nodesByLane = new Map<string, ReviewFlowNode[]>();
-    for (const n of flatNodes) {
-      const label = n.laneLabel?.trim() || '主路径';
-      if (!nodesByLane.has(label)) {
-        laneOrder.push(label);
-        nodesByLane.set(label, []);
-      }
-      nodesByLane.get(label)!.push(n);
-    }
-
-    let cursor = 0;
-    for (const label of laneOrder) {
-      const members = nodesByLane.get(label) ?? [];
-      const localOcc = new Set<string>();
-      let maxLocalCol = 0;
-      for (const m of members) {
-        const r = rowMap.get(m.id) ?? 0;
-        let lc = 0;
-        while (localOcc.has(`${r}:${lc}`)) lc++;
-        localOcc.add(`${r}:${lc}`);
-        maxLocalCol = Math.max(maxLocalCol, lc);
-        colMap.set(m.id, cursor + lc);
-      }
-      const span = maxLocalCol + 1;
-      const x = CANVAS_PAD_X + cursor * COL_STEP - LANE_PAD;
-      const width = span * COL_STEP - (COL_STEP - PAGE_NODE_SIZE.width) + LANE_PAD * 2;
-      const height = (maxRow + 1) * ROW_STEP + LANE_HEADER_H + LANE_PAD;
-      lanes.push({
-        id: `lane:${label}`,
-        label,
-        x,
-        y: CANVAS_PAD_Y - LANE_PAD / 2,
-        width: Math.max(width, PAGE_NODE_SIZE.width + LANE_PAD * 2),
-        height: Math.max(height, 260),
-      });
-      cursor += span;
-    }
-  }
 
   // Normalize columns so minCol >= 0
   const allCols = Array.from(colMap.values());
@@ -472,8 +412,22 @@ export function computeFlowchartTBLayout(params: {
     }
   }
 
-  // 5. Compute final pixel (x, y) coordinates
+  // 5. Compute final pixel (x, y) coordinates with per-row adaptive heights
   const laneTopShift = hasLanes ? LANE_HEADER_H + 10 : 0;
+  const rowMaxHeight = new Map<number, number>();
+  for (const n of flatNodes) {
+    const r = rowMap.get(n.id) ?? 0;
+    const h = getNodeDimensions(getFlowNodeKind(n), mode).height;
+    rowMaxHeight.set(r, Math.max(rowMaxHeight.get(r) ?? 0, h));
+  }
+  const rowTopY = new Map<number, number>();
+  let cursorY = CANVAS_PAD_Y + laneTopShift;
+  for (let r = 0; r <= maxRow; r++) {
+    rowTopY.set(r, cursorY);
+    const rh = rowMaxHeight.get(r) ?? getNodeDimensions('decision', mode).height;
+    cursorY += rh + rowGap;
+  }
+
   const layoutNodes: FlowchartNodeLayout[] = [];
   const nodeMap = new Map<string, FlowchartNodeLayout>();
 
@@ -482,12 +436,14 @@ export function computeFlowchartTBLayout(params: {
 
   for (const n of flatNodes) {
     const kind = getFlowNodeKind(n);
-    const { width, height } = getNodeDimensions(kind);
+    const { width, height } = getNodeDimensions(kind, mode);
     const row = rowMap.get(n.id) ?? 0;
     const col = colMap.get(n.id) ?? 0;
 
-    const slotCenterX = CANVAS_PAD_X + col * COL_STEP + PAGE_NODE_SIZE.width / 2;
-    const slotCenterY = CANVAS_PAD_Y + laneTopShift + row * ROW_STEP + DECISION_NODE_SIZE.height / 2;
+    const slotCenterX = CANVAS_PAD_X + col * colStep + basePageWidth / 2;
+    const rTop = rowTopY.get(row) ?? CANVAS_PAD_Y + laneTopShift;
+    const rH = rowMaxHeight.get(row) ?? height;
+    const slotCenterY = rTop + rH / 2;
     const autoX = Math.round(slotCenterX - width / 2);
     const autoY = Math.round(slotCenterY - height / 2);
 
@@ -634,6 +590,77 @@ export function computeOrthogonalEdgeGeometry(
   const dstMidX = dst.x + dst.width / 2;
   const dstMidY = dst.y + dst.height / 2;
   const exclude = new Set([src.node.id, dst.node.id]);
+
+  // 0. Same-row horizontal side-branch (left -> right) or merge-return (right -> left)
+  const sameRow = Math.abs(dstMidY - srcMidY) < Math.max(44, Math.min(src.height, dst.height) * 0.45);
+  if (sameRow && edge.edgeType !== 'loop_back') {
+    const goRight = dstMidX > srcMidX;
+    if (goRight) {
+      const y = srcMidY - 12;
+      const sx = src.x + src.width;
+      const tx = dst.x - 2;
+      // Check if an intermediate node sits horizontally between src and dst
+      const hasMidObstacle = allNodes.some(
+        n =>
+          !exclude.has(n.node.id) &&
+          n.x < tx - 4 &&
+          n.x + n.width > sx + 4 &&
+          n.y < y + 12 &&
+          n.y + n.height > y - 12
+      );
+      if (!hasMidObstacle) {
+        return {
+          d: buildRoundedOrthogonalPath([{ x: sx, y }, { x: tx, y }], 4),
+          labelX: (sx + tx) / 2,
+          labelY: y - 14,
+        };
+      }
+      const railY = Math.min(src.y, dst.y) - 22 - (siblingIndex % 3) * 14;
+      const pts: Pt[] = [
+        { x: srcMidX, y: src.y },
+        { x: srcMidX, y: railY },
+        { x: dstMidX, y: railY },
+        { x: dstMidX, y: dst.y - 2 },
+      ];
+      return {
+        d: buildRoundedOrthogonalPath(pts, 6),
+        labelX: (srcMidX + dstMidX) / 2,
+        labelY: railY - 12,
+      };
+    } else {
+      // Return merge from right side branch back to left main spine on same row
+      const y = srcMidY + 22;
+      const sx = src.x;
+      const tx = dst.x + dst.width + 2;
+      const hasMidObstacle = allNodes.some(
+        n =>
+          !exclude.has(n.node.id) &&
+          n.x < sx - 4 &&
+          n.x + n.width > tx + 4 &&
+          n.y < y + 12 &&
+          n.y + n.height > y - 12
+      );
+      if (!hasMidObstacle) {
+        return {
+          d: buildRoundedOrthogonalPath([{ x: sx, y }, { x: tx, y }], 4),
+          labelX: (sx + tx) / 2,
+          labelY: y + 14,
+        };
+      }
+      const railY = Math.max(src.y + src.height, dst.y + dst.height) + 22 + (siblingIndex % 3) * 14;
+      const pts: Pt[] = [
+        { x: srcMidX, y: src.y + src.height },
+        { x: srcMidX, y: railY },
+        { x: dstMidX + 18, y: railY },
+        { x: dstMidX + 18, y: dst.y + dst.height + 2 },
+      ];
+      return {
+        d: buildRoundedOrthogonalPath(pts, 6),
+        labelX: (srcMidX + dstMidX) / 2,
+        labelY: railY + 12,
+      };
+    }
+  }
 
   // 1. Loop-back edge (routes cleanly along outer gutter outside all nodes in vertical span)
   if (edge.edgeType === 'loop_back' || dst.y + dst.height <= src.y + 4) {
