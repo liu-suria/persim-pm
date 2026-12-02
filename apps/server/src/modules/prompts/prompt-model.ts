@@ -50,18 +50,26 @@ export function mapPromptTemplateRow(row: PromptTemplateRow) {
 }
 
 // Match the shipped text exactly. Enabling, disabling or editing a built-in must survive upgrades.
-const priorContentHashes: Record<string, string> = {
+const priorContentHashes: Record<string, string | string[]> = {
   prm_product_default: '5b31af7e4a5438f6d0c25e1413315910c448e1a70297cc7ab5176ef3d960561f',
   prm_prd_default: '6530c2a7c3dd7ceaf5026fade67a009b265cae23a6c819e852e393f924ac9327',
-  prm_prototype_default: '5f51f0cc93810d794f714e2b47a963fe2e7cb3e5706eb9aec745101cd27c4469',
+  prm_prototype_default: [
+    '5f51f0cc93810d794f714e2b47a963fe2e7cb3e5706eb9aec745101cd27c4469',
+    '75f63dedb3726df2b5b0e541a6d85657b6f14b1db7f22ea6bdf01bb3a64fe469',
+  ],
   prm_rework_default: '765874795994b67206261f1067652f47ec3c1f11e13c5c00847c9f7e7ef72993',
-  prm_qa_boundary_verification: 'ae1a36e0c424f1604c7fbb9d57a08d4523342bdc0b8652d579a39ce6110afc46',
+  prm_qa_boundary_verification: [
+    'ae1a36e0c424f1604c7fbb9d57a08d4523342bdc0b8652d579a39ce6110afc46',
+    '17fb24c0734bece4e0ca34fa587fbe0ae9630a9967d1f063a4150b2afabdd430',
+  ],
   prm_ui_copy_humanizer: '1c7c7715429e7fe83248a78f0eddab4a51ac62ab34021765784a9d1b78760354',
 };
 
 export function upgradeBuiltinPrompt(db: DatabaseSync, id: string, content: string, now: string) {
   const previous = db.prepare('SELECT content FROM prompt_templates WHERE id=?').get(id);
-  if (previous && previous.content !== content && sha256(String(previous.content)) === priorContentHashes[id]) {
+  const expected = priorContentHashes[id];
+  const allowed = Array.isArray(expected) ? expected : expected ? [expected] : [];
+  if (previous && previous.content !== content && allowed.includes(sha256(String(previous.content)))) {
     db.prepare('UPDATE prompt_templates SET content=?, version=version+1, updated_at=? WHERE id=?').run(content, now, id);
   }
 }
