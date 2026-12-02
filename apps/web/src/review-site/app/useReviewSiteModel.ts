@@ -44,8 +44,9 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   const isGuest = authType === 'guest';
   // Internal preview (/preview/{slug}) always reads live data & drafts so PMs can inspect/pin
   // ongoing work even when a frozen snapshot is published for the formal review site.
+  // A project's own domain is never an internal preview, whatever the path says.
   const isInternalPreview =
-    !isGuest && typeof window !== 'undefined' && window.location.pathname.startsWith('/preview/');
+    !isGuest && !initialContext.hostPinned && typeof window !== 'undefined' && window.location.pathname.startsWith('/preview/');
   const guestScopeType = guest?.scopeType || reviewData?.guestSession?.scopeType;
   const guestScopeIds = useMemo(() => {
     const ids = guest?.scopeIds ?? reviewData?.guestSession?.scopeIds;

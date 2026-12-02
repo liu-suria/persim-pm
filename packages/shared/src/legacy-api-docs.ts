@@ -17,7 +17,8 @@ export function legacyApiDocFields(doc: LegacyApiDocValue): { title: string; url
   return {
     title: text(doc.value.type) || doc.label.trim() || doc.key.trim(),
     url: text(doc.value.url),
-    note: text(doc.value.note) || text(doc.value.description),
+    // A note that exists wins even when blank, as the original import did.
+    note: typeof doc.value.note === 'string' ? doc.value.note.trim() : text(doc.value.description),
   };
 }
 
@@ -30,7 +31,8 @@ export function legacyApiDocsToImport<T extends LegacyApiDocValue>(
   docs: readonly T[],
   contracts: ReadonlyArray<{ title: string; specText: string }>
 ): T[] {
-  const titles = new Set(contracts.map((c) => c.title.trim().toLowerCase()).filter(Boolean));
+  // Untitled contracts count too: an untitled doc imported once must not be imported again.
+  const titles = new Set(contracts.map((c) => c.title.trim().toLowerCase()));
   const keys = new Set<string>();
   for (const c of contracts) {
     try {

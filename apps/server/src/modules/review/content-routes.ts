@@ -45,6 +45,8 @@ export function registerReviewContentRoutes(
         snapshot = undefined;
         actorInfo = resolveReviewActor(app.db, request, project.id);
       }
+      // A project's own domain serves the published snapshot only; before it exists there is nothing to read.
+      if (!snapshot && isFormalReviewHost) return reply.code(404).send({ error: '正式评审站尚未发布版本' });
       const page = snapshot
         ? snapshotRows(snapshot, 'pages').find((p) => p.id === request.params.pageId)
         : (app.db
@@ -128,6 +130,7 @@ export function registerReviewContentRoutes(
       snapshot = undefined;
       actorInfo = resolveReviewActor(app.db, request, project.id);
     }
+    if (!snapshot && isFormalReviewHost) return reply.code(404).type('text/plain').send('正式评审站尚未发布版本');
     const page = snapshot
       ? snapshotRows(snapshot, 'pages').find((p) => p.id === request.params.pageId)
       : (app.db
@@ -382,6 +385,8 @@ export function registerReviewContentRoutes(
         snapshot = undefined;
         actorInfo = resolveReviewActor(app.db, request, project.id);
       }
+      // A project's own domain serves the published snapshot only; before it exists there is nothing to read.
+      if (!snapshot && isFormalReviewHost) return reply.code(404).send({ error: '正式评审站尚未发布版本' });
 
       if (
         (guestSession &&

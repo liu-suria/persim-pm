@@ -161,7 +161,9 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
   app.post<{ Params: { id: string } }>(
     '/api/projects/:id/api-contracts/import-legacy-docs',
     async (request, reply) => {
-      const project = resolveActiveProject(app.db, request.params.id);
+      // Exact id only: authorization was checked for this id, never for a slug it might match.
+      const resolved = resolveActiveProject(app.db, request.params.id);
+      const project = resolved && resolved.id === request.params.id ? resolved : null;
       if (!project) {
         return reply.code(404).send({ error: 'Project not found' });
       }

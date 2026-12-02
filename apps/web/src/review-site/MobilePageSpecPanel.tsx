@@ -147,14 +147,11 @@ export const MobilePageSpecPanel: React.FC<{
     totalNotifCount > 0 ||
     logicMd.length > 0;
 
-  const handleCopy = (text: string, key: string) => {
-    try {
-      void copyText(text);
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(prev => (prev === key ? null : prev)), 1500);
-    } catch {
-      // ignore
-    }
+  // The "copied" tick only appears when the text really reached the clipboard.
+  const handleCopy = async (text: string, key: string) => {
+    if (!(await copyText(text))) return;
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey(prev => (prev === key ? null : prev)), 1500);
   };
 
   const handleCopySpecMarkdown = () => {

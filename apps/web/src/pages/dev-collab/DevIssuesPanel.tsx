@@ -4,11 +4,10 @@ import {
 import { Button } from '../../components/ui/Button';
 import { ReadError } from '../../components/ui/ReadError';
 import type { DevIssueCategory, DevIssueTrack } from '../../lib/api';
-import { CreateDevIssueModal } from './CreateDevIssueModal';
 import { CATEGORY_META, TRACK_LABELS } from './issue-labels';
 import type { DevIssuesModel } from './useDevIssues';
 
-/** The dev-issue tab: filters, issue cards with reply / resolve / convert, and the create dialog. */
+/** The dev-issue tab: filters and issue cards with reply / resolve / convert. */
 export function DevIssuesPanel({ model, projectId, highlightedIssueId, collaborate, manage, onGoToWorkOrders }: {
   model: DevIssuesModel;
   projectId: string;
@@ -272,13 +271,6 @@ export function DevIssuesPanel({ model, projectId, highlightedIssueId, collabora
               </div>
             )}
           </div>
-      {/* Create Dev Issue Modal */}
-        <CreateDevIssueModal
-          open={issueModalOpen}
-          projectId={projectId}
-          onClose={() => setIssueModalOpen(false)}
-          onCreated={addIssue}
-        />
     </>
   );
 }

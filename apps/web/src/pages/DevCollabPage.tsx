@@ -34,6 +34,7 @@ import {
 import { ApiDocModal } from './dev-collab/ApiDocModal';
 import { PublishContractModal } from './dev-collab/PublishContractModal';
 import { DevIssuesPanel } from './dev-collab/DevIssuesPanel';
+import { CreateDevIssueModal } from './dev-collab/CreateDevIssueModal';
 import { TechStackNotesDialog } from './dev-collab/TechStackNotesDialog';
 import { useDevIssues } from './dev-collab/useDevIssues';
 import { Button } from '../components/ui/Button';
@@ -802,6 +803,14 @@ export function DevCollabPage({
           onGoToWorkOrders={onGoToWorkOrders}
         />
       )}
+
+      {/* Kept on the page so a half-written issue survives switching tabs. */}
+      <CreateDevIssueModal
+        open={issueModel.issueModalOpen}
+        projectId={project.id}
+        onClose={() => issueModel.setIssueModalOpen(false)}
+        onCreated={issueModel.addIssue}
+      />
 
       {/* Publish / Edit Contract Modal */}
       <PublishContractModal
