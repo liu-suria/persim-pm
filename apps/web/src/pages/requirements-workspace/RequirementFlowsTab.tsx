@@ -15,6 +15,7 @@ import type { ReviewRequirementFlow } from '../../review-site/types';
 import { useFlowResources } from '../flows/editor';
 import { RequirementFlowEditor, type ProjectPageOption } from '../flows/RequirementFlowEditor';
 import { errorText } from '@persim/shared';
+import { useMountedRef } from '../../hooks/useMountedRef';
 
 export function RequirementFlowsTab({
   project,
@@ -59,13 +60,7 @@ export function RequirementFlowsTab({
     [base, reqBase, requirementId, readonly],
   );
   const { data, setData, load, error } = useFlowResources(read);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMountedRef();
   const [selected, setSelected] = useState(initialFlowId ?? '');
   const [name, setName] = useState('');
   const [endpoint, setEndpoint] = useState(endpoints.length === 1 ? endpoints[0].id : '');

@@ -237,3 +237,4 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
 - 需求表单 AI 助手：先补浏览器用例（仅补空白不覆盖已填内容、运行中的人工输入优先、整体还原），再把 AI 建议并入表单的规则抽为纯函数 `requirement-ai-merge.ts` 的 `mergeAiProposal`，有单测；AI 模式与字段键类型只定义一次。表单仍在超大文件名单内。
 - 失败提示文案：前端三百一十一处 `err instanceof Error ? err.message : '…'` 连同服务端三十五处与 `formatError`，统一为 `@persim/shared` 的 `errorText`，行为不变；架构测试在前后端都拒绝再手写这种表达式，今后统一调整失败提示（例如附带请求编号）只需改一处。
 - 会话 Cookie 的 Secure 判定：工作台会话、项目配置、访客会话三处各有一份 `isSecureRequest`，收敛到 `utils/request-origin.ts`，并删除五个只导入未使用的引用。
+- “组件是否仍挂载”标记：四处写法完全一致的副本改用 `hooks/useMountedRef`；其余带额外清理逻辑或用 layout effect 的变体按原样保留。

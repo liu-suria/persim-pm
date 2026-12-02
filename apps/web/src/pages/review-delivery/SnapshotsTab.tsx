@@ -31,6 +31,7 @@ import { useSnapshotPublication } from './use-snapshot-publication';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
 import { errorText } from '@persim/shared';
+import { useMountedRef } from '../../hooks/useMountedRef';
 
 interface SnapshotsTabProps {
   currentUserId: string;
@@ -143,11 +144,7 @@ export function SnapshotsTab({
     void onChanged().catch(() => onNotify('快照已生成，目录暂未刷新，请重新读取。','info'));
   });
   const preflighting = useRef(false);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
+  const mounted = useMountedRef();
   useEffect(() => { void loadData(); }, [loadData]);
 
   const handleCreateSnapshot = async (e: FormEvent) => {

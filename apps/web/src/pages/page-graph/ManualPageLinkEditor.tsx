@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { api, type PageGraphNode, type PageLinkType } from '../../lib/api';
 import { errorText } from '@persim/shared';
+import { useMountedRef } from '../../hooks/useMountedRef';
 
 interface LinkDraft {
   targetPageId: string;
@@ -31,11 +32,7 @@ export function ManualPageLinkEditor({ projectId, node, nodes, edgeCount, readOn
   const [saving, setSaving] = useState(false);
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
+  const mounted = useMountedRef();
 
   async function submit(event: FormEvent) {
     event.preventDefault();

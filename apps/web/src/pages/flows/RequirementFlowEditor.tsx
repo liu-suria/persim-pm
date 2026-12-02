@@ -8,6 +8,7 @@ import { FlowConflict, useFlowDraft } from './editor';
 import type { ReviewFlowNode, ReviewRequirementFlow } from '../../review-site/types';
 import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
 import { errorText } from '@persim/shared';
+import { useMountedRef } from '../../hooks/useMountedRef';
 
 export interface ProjectPageOption {
   id: string;
@@ -94,13 +95,7 @@ export function RequirementFlowEditor({
   }, [draft.dirty, onDirty]);
   const { title: draftTitle, description: draftDesc, nodes: draftNodes } = draft.fields;
   const setDraftNodes = (nodes: DraftNode[]) => draft.change({ nodes });
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMountedRef();
   const [saving, setSaving] = useState(false);
   const [upgradingNodeId, setUpgradingNodeId] = useState<string | null>(null);
   const [error, setError] = useState('');
