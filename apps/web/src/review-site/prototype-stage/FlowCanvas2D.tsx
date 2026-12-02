@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import {
   ArrowRight,
+  ArrowUpRight,
   Check,
   Flag,
   Link2,
@@ -24,6 +25,7 @@ import type {
 } from '../types';
 import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
 import { LazyStoryboardFrame } from './LazyStoryboardFrame';
+import type { ResolvedFlowJump } from './flow-links';
 import {
   computeFlowchartTBLayout,
   computeOrthogonalEdgeGeometry,
@@ -81,6 +83,9 @@ export interface FlowCanvas2DProps {
   onDeleteEdge: (edgeId: string) => void;
   buildRenderUrl: (pageId: string, entryFile?: string) => string;
   onOpenSingle: (pageId: string) => void;
+  jumpsByNodeId?: Map<string, ResolvedFlowJump[]>;
+  trailingNextFlows?: ResolvedFlowJump[];
+  onJumpToFlow?: (targetFlow: ReviewRequirementFlow, targetPageId?: string) => void;
 }
 
 const EDGE_TYPE_OPTIONS: Array<{ value: FlowEdgeType; label: string }> = [
@@ -101,6 +106,32 @@ const ROLE_ACCENT_COLOR: Record<PageChangeRole, string> = {
   modified: '#f59e0b',
   reused: '#94a3b8',
 };
+
+/** Resolve dashed red highlight frame coordinates on reused entry pages (`nodeLabel` starts with `入口：`). */
+function resolveEntryHighlight(nodeLabel?: string | null): {
+  caption: string;
+  style: { top: string; left: string; width: string; height: string };
+} | null {
+  const raw = (nodeLabel ?? '').trim();
+  if (!raw.startsWith('入口：') && !raw.startsWith('入口:')) return null;
+  const caption = raw.replace(/^入口[:：]\s*/, '') || '流程入口';
+  if (/家庭维修/.test(caption)) {
+    return { caption, style: { top: '31%', left: '5%', width: '46%', height: '16%' } };
+  }
+  if (/服务包/.test(caption) && /首页/.test(caption)) {
+    return { caption, style: { top: '31%', left: '50%', width: '45%', height: '16%' } };
+  }
+  if (/服务包/.test(caption)) {
+    return { caption, style: { top: '21%', left: '5%', width: '90%', height: '16%' } };
+  }
+  if (/订单/.test(caption)) {
+    return { caption, style: { top: '37%', left: '5%', width: '90%', height: '15%' } };
+  }
+  if (/创建维修报价|报价/.test(caption)) {
+    return { caption, style: { top: '87%', left: '42%', width: '54%', height: '10%' } };
+  }
+  return { caption, style: { top: '16%', left: '6%', width: '88%', height: '14%' } };
+}
 
 export function FlowCanvas2D({
   flow,
@@ -132,6 +163,9 @@ export function FlowCanvas2D({
   onDeleteEdge,
   buildRenderUrl,
   onOpenSingle,
+  jumpsByNodeId,
+  trailingNextFlows,
+  onJumpToFlow,
 }: FlowCanvas2DProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [isPanning, setIsPanning] = useState(false);
@@ -739,12 +773,20 @@ export function FlowCanvas2D({
                             ? 'border-[3px] border-dashed border-amber-500'
                             : 'border-[2.5px] border-slate-300';
 
+                    const entryHighlight = resolveEntryHighlight(node.nodeLabel);
+                    const lastPageLayout = [...layout.nodes].reverse().find(n => n.kind === 'page');
+                    const isLastPageNode = lastPageLayout?.node.id === node.id;
+                    const cardJumps = [
+                      ...(jumpsByNodeId?.get(node.id) ?? []),
+                      ...(isLastPageNode ? (trailingNextFlows ?? []) : []),
+                    ].filter((j, idx, arr) => arr.findIndex(x => x.targetFlow.id === j.targetFlow.id) === idx);
+
                     return (
                       <div
                         onMouseDown={startDrag}
                         onClick={handleClick}
                         onDoubleClick={handleDoubleClick}
-                        className={`group relative flex flex-col overflow-hidden rounded-[20px] bg-white transition ${roleBorderClass} ${
+                        className={`group relative flex flex-col overflow-visible rounded-[20px] bg-white transition ${roleBorderClass} ${
                           isSelected
                             ? 'shadow-[0_12px_30px_rgba(2,132,199,0.24)] ring-4 ring-[#0284c7]/25'
                             : isHighlighted
@@ -754,12 +796,16 @@ export function FlowCanvas2D({
                         style={{ width: item.width, height: item.height }}
                       >
                         {/* Compact Top Header */}
-                        <div className="flex h-[36px] shrink-0 cursor-grab items-center justify-between gap-1 border-b border-slate-100 bg-slate-50/90 px-2.5 active:cursor-grabbing">
+                        <div className="flex h-[36px] shrink-0 cursor-grab items-center justify-between gap-1 rounded-t-[17px] border-b border-slate-100 bg-slate-50/90 px-2.5 active:cursor-grabbing">
                           <div className="flex min-w-0 flex-1 items-center gap-1">
                             <span
                               className="h-2.5 w-1 shrink-0 rounded-full"
                               style={{
-                                backgroundColor: assetMapMode ? '#94a3b8' : ROLE_ACCENT_COLOR[role],
+                                backgroundColor: entryHighlight
+                                  ? '#cc1f1f'
+                                  : assetMapMode
+                                    ? '#94a3b8'
+                                    : ROLE_ACCENT_COLOR[role],
                               }}
                             />
                             <span className="shrink-0 rounded bg-slate-200/70 px-1 py-0.2 font-mono text-[9.5px] font-semibold text-slate-600">
@@ -770,6 +816,11 @@ export function FlowCanvas2D({
                             </span>
                           </div>
                           <div className="flex shrink-0 items-center gap-0.5">
+                            {entryHighlight && (
+                              <span className="rounded bg-rose-50 px-1 py-0.2 text-[8.5px] font-bold text-rose-700 ring-1 ring-rose-300/80">
+                                入口
+                              </span>
+                            )}
                             {!assetMapMode && (
                               <span
                                 className={`rounded px-1 py-0.2 text-[8.5px] font-bold ${roleMeta.badgeClass}`}
@@ -792,7 +843,7 @@ export function FlowCanvas2D({
                         </div>
 
                         {/* Live Interactive Phone Screen */}
-                        <div className="flex flex-1 items-center justify-center bg-slate-100/70 p-1.5">
+                        <div className="flex flex-1 items-center justify-center rounded-b-[17px] bg-slate-100/70 p-1.5">
                           <div
                             className={`relative overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-xs ${
                               pinMode ? 'ring-2 ring-amber-400/80' : ''
@@ -805,6 +856,18 @@ export function FlowCanvas2D({
                               scale={CANVAS_PHONE_SCALE}
                               canLoad
                             />
+                            {entryHighlight && (
+                              <div
+                                className="pointer-events-none absolute z-10 rounded-lg border-2 border-dashed border-rose-500 bg-rose-500/[0.11] shadow-[0_0_0_2px_rgba(255,255,255,0.85)]"
+                                style={entryHighlight.style}
+                              >
+                                <span className="absolute -top-5 left-0 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-600 px-2 py-0.5 text-[9px] font-bold text-white shadow-sm">
+                                  <span>入口</span>
+                                  <span className="opacity-75">·</span>
+                                  <span>{entryHighlight.caption}</span>
+                                </span>
+                              </div>
+                            )}
                             {pagePins.map((pin, pIdx) => (
                               <button
                                 key={pin.id}
@@ -834,8 +897,39 @@ export function FlowCanvas2D({
                           </div>
                         </div>
 
+                        {/* Cross-Flow Jump Portal Chips */}
+                        {cardJumps.length > 0 && onJumpToFlow && (
+                          <div
+                            data-canvas-interactive
+                            onClick={e => e.stopPropagation()}
+                            onMouseDown={e => e.stopPropagation()}
+                            className="absolute -bottom-3 left-2 right-2 z-30 flex flex-wrap items-center justify-center gap-1"
+                          >
+                            {cardJumps.slice(0, 3).map(jump => (
+                              <button
+                                key={jump.id}
+                                type="button"
+                                onClick={() => onJumpToFlow(jump.targetFlow)}
+                                title={`跳转到流程：${jump.targetFlow.projectFlowCode ?? ''} ${jump.targetFlow.title}`}
+                                className="inline-flex max-w-full items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50/95 px-2 py-0.5 text-[9.5px] font-bold text-indigo-700 shadow-sm backdrop-blur-xs transition hover:border-indigo-400 hover:bg-indigo-600 hover:text-white"
+                              >
+                                <ArrowUpRight className="h-2.5 w-2.5 shrink-0" />
+                                <span className="truncate">
+                                  {jump.targetFlow.projectFlowCode ? `${jump.targetFlow.projectFlowCode} ` : ''}
+                                  {jump.targetFlow.title}
+                                </span>
+                              </button>
+                            ))}
+                            {cardJumps.length > 3 && (
+                              <span className="rounded-full border border-indigo-200 bg-white/95 px-1.5 py-0.5 text-[9px] font-bold text-indigo-600 shadow-sm">
+                                +{cardJumps.length - 3}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         {/* Terminal Divider Badge */}
-                        {item.isTerminal && (
+                        {item.isTerminal && cardJumps.length === 0 && (
                           <div className="pointer-events-none absolute -bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap text-[9.5px] font-semibold text-slate-400">
                             <span className="h-px w-4 bg-slate-300" />
                             <span>流程闭环终点</span>
@@ -1065,6 +1159,9 @@ export function FlowCanvas2D({
             onJumpToNode={handleJumpToTargetNode}
             onOpenSingle={onOpenSingle}
             onCollapse={() => setRightPaneOpen(false)}
+            jumpsByNodeId={jumpsByNodeId}
+            trailingNextFlows={trailingNextFlows}
+            onJumpToFlow={onJumpToFlow}
           />
         </aside>
       )}
@@ -1092,6 +1189,9 @@ function GlobalFlowNavigatorPane({
   onJumpToNode,
   onOpenSingle,
   onCollapse,
+  jumpsByNodeId,
+  trailingNextFlows,
+  onJumpToFlow,
 }: {
   navLayout: ReturnType<typeof computeFlowchartTBLayout>;
   activeNodeId: string | null;
@@ -1102,6 +1202,9 @@ function GlobalFlowNavigatorPane({
   onJumpToNode: (nodeId: string) => void;
   onOpenSingle: (pageId: string) => void;
   onCollapse: () => void;
+  jumpsByNodeId?: Map<string, ResolvedFlowJump[]>;
+  trailingNextFlows?: ResolvedFlowJump[];
+  onJumpToFlow?: (targetFlow: ReviewRequirementFlow, targetPageId?: string) => void;
 }) {
   // Build a crisp, 1:1 native-scale vertical flow outline (zero horizontal clipping, zero tiny text!)
   const rows = useMemo<NavTreeRow[]>(() => {
@@ -1336,9 +1439,53 @@ function GlobalFlowNavigatorPane({
                     ))}
                   </div>
                 )}
+
+                {/* Outgoing Cross-Flow Jump Chips in Navigator */}
+                {onJumpToFlow && (jumpsByNodeId?.get(node.id)?.length ?? 0) > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1 pl-2">
+                    {(jumpsByNodeId?.get(node.id) ?? []).map(jump => (
+                      <button
+                        key={jump.id}
+                        type="button"
+                        onClick={() => onJumpToFlow(jump.targetFlow)}
+                        title={`跳转至 ${jump.targetFlow.projectFlowCode ?? ''} ${jump.targetFlow.title}`}
+                        className="inline-flex max-w-full items-center gap-0.5 truncate rounded bg-indigo-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-indigo-700 ring-1 ring-indigo-200/80 transition hover:bg-indigo-600 hover:text-white"
+                      >
+                        <ArrowUpRight className="h-2.5 w-2.5 shrink-0" />
+                        <span className="truncate">
+                          {jump.targetFlow.projectFlowCode ? `${jump.targetFlow.projectFlowCode} ` : ''}
+                          {jump.targetFlow.title}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
+
+          {/* Trailing Next-Flow Handoffs */}
+          {onJumpToFlow && (trailingNextFlows?.length ?? 0) > 0 && (
+            <div className="mt-2 rounded-lg border border-indigo-200/80 bg-indigo-50/50 p-2">
+              <div className="mb-1 text-[10px] font-bold text-indigo-700">下游衔接流程</div>
+              <div className="space-y-1">
+                {trailingNextFlows!.map(jump => (
+                  <button
+                    key={jump.id}
+                    type="button"
+                    onClick={() => onJumpToFlow(jump.targetFlow)}
+                    className="flex w-full items-center justify-between gap-1.5 rounded-md border border-indigo-200/80 bg-white px-2 py-1 text-left text-[10.5px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white"
+                  >
+                    <span className="truncate">
+                      {jump.targetFlow.projectFlowCode ? `${jump.targetFlow.projectFlowCode} · ` : ''}
+                      {jump.targetFlow.title}
+                    </span>
+                    <ArrowUpRight className="h-3 w-3 shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

@@ -40,13 +40,14 @@ export function resolveFlowGraphLinks(
   );
   const flowById = new Map(sameEndpointFlows.map(f => [f.id, f]));
   const jumpsByNodeId = new Map<string, ResolvedFlowJump[]>();
-  const firstPageNode = activeFlow.nodes.find(n => Boolean(n.pageId && n.page)) ?? null;
+  const flatActiveNodes = flattenFlowNodes(activeFlow.nodes).filter(n => !n.parentNodeId || !n.targetFlowId);
+  const firstPageNode = flatActiveNodes.find(n => Boolean(n.pageId && n.page)) ?? null;
   const firstPageId = firstPageNode?.pageId ?? null;
-  const pageNodes = activeFlow.nodes.filter(n => Boolean(n.pageId && n.page));
+  const pageNodes = flatActiveNodes.filter(n => Boolean(n.pageId && n.page));
   const lastNode = pageNodes[pageNodes.length - 1] ?? null;
 
-  // 1. Outgoing jumps per main step (explicit + auto-discovered shared-page starts)
-  for (const node of activeFlow.nodes) {
+  // 1. Outgoing jumps per step (both main spine and branch pages; explicit + auto-discovered shared-page starts)
+  for (const node of flatActiveNodes) {
     const list: ResolvedFlowJump[] = [];
     const seenTargetIds = new Set<string>();
 

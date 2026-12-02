@@ -1065,6 +1065,9 @@ export function FlowStoryboardCanvas({
           onDeleteEdge={handleDeleteEdge}
           buildRenderUrl={buildRenderUrl}
           onOpenSingle={onOpenSingle}
+          jumpsByNodeId={jumpsByNodeId}
+          trailingNextFlows={trailingNextFlows}
+          onJumpToFlow={handleJumpToFlow}
         />
       ) : boardViewMode === 'gallery' ? (
         /* VIEW 2: Vertical Phone Gallery (zero horizontal overflow, responsive 2-3 cols) */
