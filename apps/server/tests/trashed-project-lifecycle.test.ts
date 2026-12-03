@@ -3,6 +3,7 @@ import { afterEach, beforeEach, it } from 'node:test';
 import { createApp } from '../src/app.js';
 import { createSessionCookieForUser } from '../src/modules/auth/workbench-session.js';
 import { hashPassword } from '../src/utils/crypto.js';
+import { setUserProjectIds } from '../src/modules/auth/project-scope.js';
 
 // ADR-020: one guard refuses every project-scoped request while the project is in the trash,
 // so a page opened before the delete cannot change, push or hard-delete anything.
@@ -158,4 +159,44 @@ it('a project whose slug is "trash" does not hide the trash list', async () => {
   const list = await call('GET', '/api/projects/trash');
   assert.equal(list.statusCode, 200);
   assert.deepEqual(list.json().projects.map((p: { id: string }) => p.id), ['a']);
+});
+
+it('a project slugged like a collection route keeps its own authorization', async () => {
+  app.db.exec("UPDATE projects SET slug='trash' WHERE id='b'");
+  app.db.prepare("INSERT INTO users(id,username,display_name,role,password_hash,created_at) VALUES('pm','pm','PM','pm',?,?)").run(hashPassword(password), ts);
+  setUserProjectIds(app.db, 'pm', 'selected', ['a'], ts);
+  const pm = 'suria_v2_session=' + createSessionCookieForUser(app.db, 'pm');
+  assert.equal((await call('DELETE', '/api/projects/trash', pm)).statusCode, 403);
+  assert.equal(app.db.prepare("SELECT deleted_at FROM projects WHERE id='b'").get()?.deleted_at, null);
+  assert.equal((await call('GET', '/api/projects/trash', pm)).statusCode, 200);
+});
+
+it('a review member revokes their own dev tokens while the project is in the trash', async () => {
+  app.db.prepare('INSERT INTO project_members(id,project_id,username,display_name,role,password_hash,scope_type,scope_ids_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+    .run('m', 'a', 'alice', 'Alice', 'pm', hashPassword(password), 'project', '[]', ts, ts);
+  const login = await call('POST', '/api/projects/a/review-login', '', { username: 'alice', password }, 'a.example.test');
+  const member = login.cookies[0].name + '=' + login.cookies[0].value;
+  app.db.exec(`INSERT INTO dev_tokens(id,project_id,label,track,token_hash,token_prefix,created_at,review_owner,review_token_kind) VALUES('mine','a','x','fullstack','h','p','${ts}','member:m','requirement')`);
+  assert.equal((await call('DELETE', '/api/projects/a')).statusCode, 200);
+  const res = await call('POST', '/api/projects/a/review-dev-token/revoke', member, {}, 'a.example.test');
+  assert.equal(res.statusCode, 200, res.body);
+  assert.ok(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='mine'").get()?.revoked_at);
+  // Without a valid member cookie nothing is revoked.
+  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', '', {}, 'a.example.test')).statusCode, 403);
+});
+
+it('integrations of a trashed project are neither listed nor saved by id', async () => {
+  app.db.exec(`INSERT INTO integrations(id,project_id,provider,name,config_json,updated_at) VALUES('hook','a','feishu','群','{}','${ts}')`);
+  assert.equal((await call('DELETE', '/api/projects/a')).statusCode, 200);
+  assert.equal((await call('GET', '/api/integrations')).json().integrations.length, 0);
+  const save = await call('POST', '/api/integrations', admin, { id: 'hook', kind: 'feishu', name: '群', config: { webhookUrl: 'https://example.test/other' } });
+  assert.equal(save.statusCode, 404);
+  assert.equal((app.db.prepare("SELECT config_json FROM integrations WHERE id='hook'").get() as { config_json: string }).config_json, '{}');
+});
+
+it('an unconfirmed release request from an old page is refused', async () => {
+  // The conflict the old dialog saw is gone; `true` would restore with the domain still bound.
+  assert.equal((await call('DELETE', '/api/projects/a')).statusCode, 200);
+  assert.equal((await call('POST', '/api/projects/a/restore', admin, { releaseDomain: true })).statusCode, 409);
+  assert.ok(app.db.prepare("SELECT deleted_at FROM projects WHERE id='a'").get()?.deleted_at);
 });

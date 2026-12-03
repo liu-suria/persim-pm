@@ -84,9 +84,13 @@ export const ENTITY_ROUTES: Array<{ re: RegExp; table: string }> = [
  * The project a workbench URL acts on, or null when the URL is not project-bound.
  * Unknown entity ids resolve to null so the route itself answers 404.
  */
+/**
+ * Registered routes under /api/projects/ that act on no single project. Matched by route template,
+ * never by path: `DELETE /api/projects/trash` still names the project slugged "trash".
+ */
+export const PROJECT_COLLECTION_ROUTES: ReadonlySet<string> = new Set(['/api/projects/trash', '/api/projects/import-portable']);
+
 export function projectIdForPath(db: DatabaseSync, pathOnly: string): string | null {
-  // Collection routes that share the /api/projects/ prefix; never a project named like them.
-  if (/^\/api\/projects\/(?:trash|import-portable)$/.test(pathOnly)) return null;
   const proj = /^\/api\/(?:agent\/|ai-governance\/)?projects\/([^/]+)/.exec(pathOnly);
   if (proj) {
     const ref = decodeURIComponent(proj[1]);

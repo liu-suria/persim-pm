@@ -14,6 +14,8 @@ import {
 } from './knowledge-service.js';
 import { errorText } from '@persim/shared';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { projectInTrash } from '../../utils/project-archive.js';
+import { liveProjectSql } from '../auth/project-scope.js';
 
 export async function registerIntegrationRoutes(app: FastifyInstance): Promise<void> {
   // ── 2. Integrations (with secret masking) ───────────────────────────────────
@@ -33,6 +35,7 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
           .prepare(
             `SELECT id, project_id, provider, name, config_json, enabled, updated_at
              FROM integrations
+             WHERE ${liveProjectSql('project_id')}
              ORDER BY updated_at DESC, id DESC`
           )
           .all() as unknown as IntegrationRow[]);
@@ -113,6 +116,10 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
       existing = app.db
         .prepare('SELECT * FROM integrations WHERE id = ?')
         .get(body.id.trim()) as unknown as IntegrationRow | undefined;
+      // Saving by id writes to the row's own project, which the request need not name (ADR-020).
+      if (existing?.project_id && projectInTrash(app.db, existing.project_id)) {
+        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
+      }
     }
     if (!existing) {
       existing = projectId

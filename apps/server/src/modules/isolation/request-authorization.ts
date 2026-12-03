@@ -11,6 +11,7 @@ import {
   filterPayloadByScope,
   getWorkbenchProjectScope,
   isGlobalGuardMutation,
+  PROJECT_COLLECTION_ROUTES,
   projectIdForPath,
   projectIdsForRequestRefs,
   SCOPED_LIST_ROUTES
@@ -106,7 +107,7 @@ export function registerRequestAuthorization(app: FastifyInstance): void {
         }
         const pid = hit?.policy.projectFrom === 'page' && request.reviewSiteProjectId
           ? request.reviewSiteProjectId : projectIdForPath(app.db, pathOnly);
-        if (pid && request.routeOptions.url !== '/api/projects/trash') assertWorkbenchProjectAccess(scope, pid);
+        if (pid && !PROJECT_COLLECTION_ROUTES.has(request.routeOptions.url ?? '')) assertWorkbenchProjectAccess(scope, pid);
       }
       return;
     }

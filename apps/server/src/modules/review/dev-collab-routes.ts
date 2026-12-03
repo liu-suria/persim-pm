@@ -20,6 +20,8 @@ import {
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';
+import { memberForOwnRevocation } from '../review-access/review-credentials.js';
+import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import { PROJECT_NOT_FOUND, resolveActiveProject, resolveAnyProject } from '../../utils/primitives.js';
 
 export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
@@ -586,21 +588,27 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     }
 
     const actorInfo = resolveReviewActor(app.db, request, project.id);
-    if (!actorInfo.isMemberOrWorkbench) {
+    // The session hooks drop a member cookie once the project is in the trash; the member can still
+    // revoke their own tokens with it, or a leaked token would return with a restore.
+    const trashedMember = !actorInfo.isMemberOrWorkbench && project.deleted_at
+      ? memberForOwnRevocation(app.db, app.parseCookie(String(request.headers.cookie ?? ''))[MEMBER_COOKIE_NAME], project.id)
+      : null;
+    if (!actorInfo.isMemberOrWorkbench && !trashedMember) {
       return reply
         .code(403)
         .send({ error: '请先以项目成员或工作台账号登录' });
     }
+    const owner = trashedMember ? 'member:' + trashedMember.memberId : tokenOwner(actorInfo);
 
     const ts = nowIso();
     const revoked = Number(app.db.prepare(`UPDATE dev_tokens SET revoked_at = ?
       WHERE project_id = ? AND review_owner = ? AND review_token_kind = 'requirement' AND revoked_at IS NULL`)
-      .run(ts, project.id, tokenOwner(actorInfo)).changes);
+      .run(ts, project.id, owner).changes);
 
     if (revoked > 0) {
       logAudit(app.db, {
         projectId: project.id,
-        actor: actorInfo.actor,
+        actor: trashedMember ? trashedMember.username : actorInfo.actor,
         action: 'review_dev_token.revoked_mine',
         entityType: 'dev_token',
         entityId: project.id,

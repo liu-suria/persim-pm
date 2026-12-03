@@ -152,9 +152,10 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
   app.addHook('onRequest', async (request, reply) => {
     const matched = resolveReviewSiteProject(app.db, requestHost(request));
     const healthProbe = routedPath(request) === '/api/health' && ['GET', 'HEAD'].includes(request.method);
-    // Signing out only revokes the caller's own signed review cookies and clears them, so it reaches its
-    // handler even on the domain of a project that is archived or in the trash (ADR-020).
-    const signOut = request.method === 'POST' && /^\/api\/projects\/[^/]+\/review-logout$/.test(routedPath(request));
+    // Signing out and revoking one's own review dev tokens only act on the caller's own signed
+    // credentials, so they reach their handlers even on the domain of a project that is archived or in
+    // the trash, or whose domain moved to another project (ADR-020).
+    const signOut = request.method === 'POST' && /^\/api\/projects\/[^/]+\/(?:review-logout|review-dev-token\/revoke)$/.test(routedPath(request));
     if (!matched) {
       // With sign-in on, a guest link is a review-site identity: it only counts on its project's own
       // review host, where the workbench session is dropped below. Elsewhere the browser's workbench

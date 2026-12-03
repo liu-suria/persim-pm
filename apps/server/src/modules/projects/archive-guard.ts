@@ -1,6 +1,6 @@
 import { ARCHIVED_MESSAGE, projectArchived, projectInTrash } from '../../utils/project-archive.js';
 import type { FastifyInstance } from 'fastify';
-import { projectIdForPath, projectIdsForRequestRefs } from '../auth/project-scope.js';
+import { PROJECT_COLLECTION_ROUTES, projectIdForPath, projectIdsForRequestRefs } from '../auth/project-scope.js';
 import { routedPath } from '../isolation/route-policy.js';
 import { extractBearerToken } from '../review-access/dev-auth.js';
 import { resolveDevToken } from '../review-access/token-access.js';
@@ -28,6 +28,7 @@ export function registerProjectArchive(app: FastifyInstance) {
   app.addHook('preHandler', async (req, reply) => {
     const path = routedPath(req);
     if (!path.startsWith('/api/') || /^\/api\/(?:device|auth|ops)\//.test(path)) return;
+    if (PROJECT_COLLECTION_ROUTES.has(req.routeOptions.url ?? '')) return;
     let ids: string[];
     if (path.startsWith('/api/dev/')) {
       const credential = extractBearerToken(req);

@@ -47,12 +47,17 @@ test('queries scoped to the caller\'s projects also leave trashed projects out',
     }
   };
   walk(root);
-  const missing = files
-    .filter(file => !file.endsWith('auth/project-scope.ts'))
-    .filter(file => {
-      const text = readFileSync(file, 'utf8');
-      return /\bprojectScopeSql\(/.test(text) && !/\bliveProjectSql\(|deleted_at IS NULL/.test(text);
-    })
-    .map(file => file.slice(root.length));
+  // Each call is checked on its own: the trash filter must sit in the same query, within the next
+  // 900 characters, so an unrelated `deleted_at IS NULL` elsewhere in the file does not count.
+  const missing: string[] = [];
+  for (const file of files.filter(f => !f.endsWith('auth/project-scope.ts'))) {
+    const text = readFileSync(file, 'utf8');
+    for (const call of text.matchAll(/\bprojectScopeSql\(/g)) {
+      const window = text.slice(call.index, call.index + 900);
+      if (!/\bliveProjectSql\(|deleted_at IS (?:NOT )?NULL/.test(window)) {
+        missing.push(`${file.slice(root.length)}:${text.slice(0, call.index).split('\n').length}`);
+      }
+    }
+  }
   assert.deepEqual(missing, [], 'Add liveProjectSql(column) next to projectScopeSql');
 });

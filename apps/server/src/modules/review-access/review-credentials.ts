@@ -38,6 +38,17 @@ export function activeMemberSession(db: DatabaseSync, raw: string | undefined, p
     memberSessionCurrent(db, member.projectId, member.memberId, member.version) ? member : null;
 }
 
+/**
+ * The member a signed cookie still speaks for, whatever state the project is in. Only for revoking
+ * that member's own credentials, which must work while the project is in the trash (ADR-020).
+ */
+export function memberForOwnRevocation(db: DatabaseSync, raw: string | undefined, projectId: string) {
+  const member = verifyMemberCookie(raw, projectId);
+  if (!raw || !member || cookieRevoked(db, sha256(raw))) return null;
+  return db.prepare('SELECT 1 FROM project_members WHERE project_id=? AND id=? AND enabled=1 AND session_version=?')
+    .get(projectId, member.memberId, member.version ?? 0) ? member : null;
+}
+
 export function activeGuestSession(db: DatabaseSync, raw: string | undefined, projectId?: string) {
   const guest = verifyGuestCookie(raw, projectId);
   if (!raw || !guest || cookieRevoked(db, sha256(raw)) || !activeReviewProject(db, guest.projectId)) return null;

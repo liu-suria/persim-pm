@@ -547,10 +547,14 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   // and the confirmed retry releases the binding in the same transaction. The retry names the domain
   // and trash batch the user confirmed: if either changed since, it is refused rather than restoring
   // something other than what the dialog promised, and when it succeeds the project has no domain.
-  app.post<{ Params: { id: string }; Body: { releaseDomain?: string; deletedAt?: string } }>('/api/projects/:id/restore', async (request, reply) => {
+  app.post<{ Params: { id: string }; Body: { releaseDomain?: unknown; deletedAt?: string } }>('/api/projects/:id/restore', async (request, reply) => {
     const existing = resolveAnyProject(app.db, request.params.id);
     if (!existing) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
+    }
+    // An unconfirmed `releaseDomain: true` would restore whatever the state is now; ask for a refresh.
+    if (request.body?.releaseDomain !== undefined && typeof request.body.releaseDomain !== 'string') {
+      return reply.code(409).send({ error: '项目的回收状态或评审域名已变更，请刷新后重试', code: 'RESTORE_STATE_CHANGED' });
     }
     const release = typeof request.body?.releaseDomain === 'string' ? request.body.releaseDomain : undefined;
 

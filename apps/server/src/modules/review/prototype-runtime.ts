@@ -1,5 +1,5 @@
 import { sha256 } from '../../utils/ids.js';
-import { projectInTrash } from '../../utils/project-archive.js';
+import { projectLive } from '../../utils/project-archive.js';
 import { activeReviewProject, cookieRevoked, memberSessionCurrent } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -132,8 +132,8 @@ function sessionMayRead(db: DatabaseSync, sessionId: string, projectId: string):
 
 function mayRead(db: DatabaseSync, g: Grant): boolean {
   const now = new Date().toISOString();
-  // A grant issued before the project went to the trash stops working with it (ADR-020).
-  if (projectInTrash(db, g.projectId)) return false;
+  // A grant issued before the project went to the trash, or was purged, stops working with it (ADR-020).
+  if (!projectLive(db, g.projectId)) return false;
   if ((g.subject.kind === 'member' || g.subject.kind === 'guest') && !activeReviewProject(db, g.projectId)) return false;
   if (g.loginFingerprint && cookieRevoked(db, g.loginFingerprint)) return false;
   if (g.subject.kind === 'member' && !memberSessionCurrent(db, g.projectId, g.subject.id, g.memberVersion)) return false;

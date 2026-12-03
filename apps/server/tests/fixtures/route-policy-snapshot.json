@@ -270,7 +270,7 @@
   "PATCH /api/projects/:id/review-dev-issues/:issueId -> dev-issue-item [admin,pm,dev]",
   "GET /api/projects/:id/review-dev-prompt -> dev-prompt",
   "POST /api/projects/:id/review-dev-prompt -> dev-prompt [admin,pm]",
-  "POST /api/projects/:id/review-dev-token/revoke -> dev-token-revoke [admin,pm]",
+  "POST /api/projects/:id/review-dev-token/revoke -> dev-token-revoke",
   "POST /api/projects/:id/review-login -> review-login",
   "POST /api/projects/:id/review-logout -> review-logout",
   "GET /api/projects/:id/review-notifications -> review-notifications",

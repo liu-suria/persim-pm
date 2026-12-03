@@ -10,3 +10,9 @@ export function projectArchived(db: DatabaseSync, id: string) {
 export function projectInTrash(db: DatabaseSync, id: string) {
   return Boolean(db.prepare('SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NOT NULL').get(id));
 }
+
+/** The project row exists and is not in the trash. Credentials issued for a project check this, not
+ * `!projectInTrash`, so they also stop once the project is purged. */
+export function projectLive(db: DatabaseSync, id: string) {
+  return Boolean(db.prepare('SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL').get(id));
+}

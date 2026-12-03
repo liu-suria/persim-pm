@@ -80,7 +80,9 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'dev-issues-create', methods: ['POST'], pattern: proj('review-dev-issues'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'dev-issue-item', methods: ['PATCH'], pattern: proj('review-dev-issues/[^/]+'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'dev-prompt', methods: ['GET', 'POST'], pattern: proj('review-dev-prompt'), review: 'project', projectFrom: 'param', auth: 'member' },
-  { id: 'dev-token-revoke', methods: ['POST'], pattern: proj('review-dev-token/revoke'), review: 'project', projectFrom: 'param', auth: 'member' },
+  // Like sign-out, revoking one's own tokens checks the caller's credential in the handler, so it also
+  // works while the project is in the trash (ADR-020).
+  { id: 'dev-token-revoke', methods: ['POST'], pattern: proj('review-dev-token/revoke'), review: 'project', projectFrom: 'param', auth: 'public' },
   { id: 'agent-guide', methods: ['GET'], pattern: proj('review-agent-guide'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'agent-token-rotate', methods: ['POST'], pattern: proj('review-agent-token/rotate'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'push-channel', methods: ['GET', 'PUT'], pattern: proj('review-push-channel'), review: 'project', projectFrom: 'param', auth: 'member' },
