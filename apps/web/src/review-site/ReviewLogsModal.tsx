@@ -57,6 +57,8 @@ const ACTOR_LABELS: Record<string, string> = {
   suriapm: memberRoleLabel('pm'),
 };
 
+const ROLE_CODE_ACTORS = new Set(['admin', 'pm', 'dev', 'qa']);
+
 function formatActorLabel(actor: string | undefined | null): string {
   const raw = String(actor ?? '').trim();
   if (!raw) return '系统记录';
@@ -65,7 +67,8 @@ function formatActorLabel(actor: string | undefined | null): string {
     const parts = raw.split(':');
     return `研发令牌 (${parts[parts.length - 1] || parts[1] || 'Dev'})`;
   }
-  return memberRoleLabel(raw);
+  // Only a bare role code is named; anything else is a username and stays as written.
+  return ROLE_CODE_ACTORS.has(raw) ? memberRoleLabel(raw) : raw;
 }
 
 function matchesQuery(query: string, fields: Array<string | undefined | null>): boolean {
