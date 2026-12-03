@@ -1,7 +1,6 @@
-import type { ProjectStatusConfigs } from '@persim/shared';
+import type { ProjectStatusConfigs, StatusScope } from '@persim/shared';
 import { BUILTIN_REVIEW_STATUS_KEYS, BUILTIN_VERSION_STATUS_KEYS } from '@persim/shared';
 
-export type StatusScope = 'version' | 'requirement' | 'page';
 export type StatusUsage = Record<StatusScope, Array<{ key: string; count: number; configured: boolean; enabled: boolean }>>;
 
 export const SCOPE_META: Array<{

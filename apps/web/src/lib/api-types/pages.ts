@@ -5,7 +5,6 @@ export type DraftPairWithLint = DraftPair & {
   lint?: DraftLintResult;
 };
 
-export type EndpointKind = 'mobile' | 'desktop' | 'miniprogram' | 'h5' | 'tablet' | (string & {});
 
 export type PageItemWithMeta = PageItem & {
   isReusable?: boolean;

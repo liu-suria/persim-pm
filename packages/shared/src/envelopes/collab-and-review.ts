@@ -362,6 +362,8 @@ export interface SnapshotDiffRequirementEntry {
 
 export interface SnapshotDiffPageEntry {
   placementChanges?: string[];
+  /** Only the page's jump rules / links / notifications changed (content and version unchanged). */
+  relationsOnly?: boolean;
   id: string;
   requirementId: string;
   code: string;
@@ -374,6 +376,8 @@ export interface SnapshotDiffPageEntry {
 export interface SnapshotDiffSummary {
   incomparablePages?: Array<{ id: string; fields: string[] }>;
   sharedAssetsChanged?: boolean;
+  /** Endpoints whose style kit changed since the base snapshot. */
+  changedEndpointStyles?: string[];
   baseSnapshotId: string | null;
   baseVersionLabel: string | null;
   addedRequirements: SnapshotDiffRequirementEntry[];

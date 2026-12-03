@@ -91,7 +91,6 @@ export type {
   SystemDiagnosticsDoctor,
   SystemDiagnostics,
   DraftPairWithLint,
-  EndpointKind,
   PageItemWithMeta,
   CreatePageInput,
   UpdatePageInput,

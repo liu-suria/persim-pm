@@ -1,3 +1,4 @@
+import type { SnapshotDiffPageEntry, SnapshotDiffRequirementEntry, SnapshotDiffSummary } from '@persim/shared';
 /** Review snapshot manifests: build the current manifest, diff two manifests, list-item mapping. */
 import type { UnconfirmedReleaseItem } from '@persim/shared';
 import { parseJsonOr } from '../../utils/json.js';
@@ -79,42 +80,6 @@ export interface SnapshotManifest {
   endpointStyleHashes?: Record<string, string>;
   requirements: SnapshotRequirementItem[];
   pages: SnapshotPageItem[];
-}
-
-export interface DiffRequirementEntry {
-  id: string;
-  code: string;
-  title: string;
-  confirmedVersion: number;
-  previousVersion?: number;
-  previousTitle?: string;
-}
-
-export interface DiffPageEntry {
-  id: string;
-  requirementId: string;
-  code: string;
-  title: string;
-  confirmedVersion: number;
-  previousVersion?: number;
-  previousTitle?: string;
-  /** Only the page's jump rules / links / notifications changed (content and version unchanged). */
-  relationsOnly?: boolean;
-  placementChanges?: string[];
-}
-
-export interface SnapshotDiffSummary {
-  incomparablePages?: Array<{ id: string; fields: string[] }>;
-  sharedAssetsChanged?: boolean;
-  changedEndpointStyles?: string[];
-  baseSnapshotId: string | null;
-  baseVersionLabel: string | null;
-  addedRequirements: DiffRequirementEntry[];
-  changedRequirements: DiffRequirementEntry[];
-  removedRequirements: DiffRequirementEntry[];
-  addedPages: DiffPageEntry[];
-  changedPages: DiffPageEntry[];
-  removedPages: DiffPageEntry[];
 }
 
 export interface VerdictRow {
@@ -365,9 +330,9 @@ export function diffManifests(
   const prevReqMap = new Map(previous.requirements.map(r => [r.id, r]));
   const currReqMap = new Map(current.requirements.map(r => [r.id, r]));
 
-  const addedRequirements: DiffRequirementEntry[] = [];
-  const changedRequirements: DiffRequirementEntry[] = [];
-  const removedRequirements: DiffRequirementEntry[] = [];
+  const addedRequirements: SnapshotDiffRequirementEntry[] = [];
+  const changedRequirements: SnapshotDiffRequirementEntry[] = [];
+  const removedRequirements: SnapshotDiffRequirementEntry[] = [];
 
   for (const r of current.requirements) {
     const prev = prevReqMap.get(r.id);
@@ -415,9 +380,9 @@ export function diffManifests(
   const prevPageMap = new Map(previous.pages.map(p => [p.id, p]));
   const currPageMap = new Map(current.pages.map(p => [p.id, p]));
 
-  const addedPages: DiffPageEntry[] = [];
-  const changedPages: DiffPageEntry[] = [];
-  const removedPages: DiffPageEntry[] = [];
+  const addedPages: SnapshotDiffPageEntry[] = [];
+  const changedPages: SnapshotDiffPageEntry[] = [];
+  const removedPages: SnapshotDiffPageEntry[] = [];
 
   const itemsChangedSince = (prev: SnapshotPageItem) => {
     const before = previousChangeItems(previous, prev);

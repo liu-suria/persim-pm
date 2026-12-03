@@ -1,3 +1,4 @@
+import type { EndpointKind } from '@persim/shared';
 import { EndpointKindIcon } from '../components/EndpointKindIcon';
 import { indexById } from '../lib/collections';
 import { brandBadgeStyle } from '../lib/brand';
@@ -29,7 +30,6 @@ import type { EndpointItem, PageItem, ProjectCompleteness, ProjectSummary, Requi
 import { ProjectHealthCard, type HealthFixes } from './project-overview/ProjectHealthCard';
 import {
   api,
-  type EndpointKind,
   type ProjectVersionItem,
   type TodoInboxItem,
   type WorkOrderItem,

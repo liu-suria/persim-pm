@@ -1,5 +1,6 @@
 import type { EndpointDeviceFrame, EndpointItem, ProjectSummary } from '@persim/shared';
-import { type EndpointKind, type TrashedProjectSummary } from '../api-types';
+import { type TrashedProjectSummary } from '../api-types';
+import type { EndpointKind } from '@persim/shared';
 import { requestJson } from './client';
 import type {
   EndpointCreateResponse,
