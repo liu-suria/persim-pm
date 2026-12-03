@@ -329,7 +329,7 @@ test('architecture ratchet: a request is refused with CommandError', () => {
   ]);
   // UiLibraryError carries the validation issue list both REST and MCP return; the snapshot worker errors are
   // matched by type across the worker boundary. All are listed in the task pool to move onto CommandError details.
-  const STATUS_ERROR_EXCEPTIONS = new Set(['CommandError', 'UiLibraryError', 'SnapshotWorkerError', 'RetiredPageDependency']);
+  const STATUS_ERROR_EXCEPTIONS = new Set(['CommandError', 'SnapshotWorkerError', 'RetiredPageDependency']);
   const violations: string[] = [];
   for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
     const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
@@ -343,6 +343,26 @@ test('architecture ratchet: a request is refused with CommandError', () => {
     }
   }
   assert.deepEqual(violations, [], `Use CommandError or refuse() from utils/command.ts:\n${violations.join('\n')}`);
+});
+
+test('architecture ratchet: markup text is escaped by the shared escapeHtml', () => {
+  // Seven hand-written copies (server, workbench, shared) disagreed on quotes. Kept apart on purpose: text
+  // fenced for a model prompt (quotes stay readable), copy replacement that escapes text and attribute
+  // slots differently, and the prototype frame whose attribute bytes are part of frozen page fingerprints.
+  const ALLOWED = new Set([
+    'packages/shared/src/plain-text.ts',
+    'packages/shared/src/prototype-frame.ts',
+    'apps/server/src/modules/drafts/page-copy.ts',
+    'apps/server/src/utils/untrusted-material.ts',
+  ]);
+  const violations: string[] = [];
+  for (const dir of ['apps/server/src', 'apps/web/src', 'packages/shared/src']) {
+    for (const file of walkTsFiles(join(REPO_ROOT, dir))) {
+      const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+      if (!ALLOWED.has(rel) && /(['"`])&lt;\1/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+    }
+  }
+  assert.deepEqual(violations, [], `Use escapeHtml from @persim/shared:\n${violations.join('\n')}`);
 });
 
 test('architecture ratchet: exports have a caller in another file', () => {

@@ -91,15 +91,6 @@ export function verifySignedToken<T extends Record<string, unknown>>(
   }
 }
 
-export function escapeHtml(input: string): string {
-  return String(input)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
 const auditCredential = new AsyncLocalStorage<string>();
 
 /** Attribute all audit events from one authenticated command, including nested style-kit updates. */

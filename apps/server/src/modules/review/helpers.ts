@@ -1,7 +1,7 @@
 import { reviewScrollbarCss } from '@persim/shared';
 import { mobileNativeChromeCss, mobileNativeChromeScript } from './mobile-chrome.js';
 import { mobileViewport } from './mobile-viewport.js';
-import { escapeHtml } from '../../utils/crypto.js';
+import { escapeHtml } from '@persim/shared';
 export const PAGE_ASSET_MIME: Record<string, string> = {
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',

@@ -1,4 +1,4 @@
-import { UI_TOKEN_SPECS } from '@persim/shared';
+import { escapeHtml, UI_TOKEN_SPECS } from '@persim/shared';
 import { UI_LIBRARY_AGENT_RULES } from '../../ui-library/agent-guide.js';
 import { convertLibraryPackage, isSafePackageFileKey, listPackageEndpoints } from '../../ui-library/package.js';
 import {
@@ -14,12 +14,12 @@ import {
   reportGap,
   resolveProjectEndpoint,
   restoreVersionToDraft,
-  UiLibraryError,
   type EndpointRow
 } from '../../ui-library/service.js';
 import { SHARED_UI_KIT_GUIDE } from '../../templates/design-system.js';
 import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
+import { UiLibraryError } from '../../templates/template-validation.js';
 
 const MAX_PACKAGE_BYTES = 8 * 1024 * 1024;
 
@@ -150,7 +150,7 @@ export function handleReportMissingUiComponent(ctx: ProductToolContext, args: Re
       workOrderId: typeof args.workOrderId === 'string' && args.workOrderId.trim() ? args.workOrderId.trim() : null,
       actor: ctx.auth.actor
     });
-    const purposeAttr = gap.purpose.replace(/[&"<>]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]!);
+    const purposeAttr = escapeHtml(gap.purpose);
     return toolResult({
       ok: true,
       gapId: gap.id,

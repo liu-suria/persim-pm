@@ -1,6 +1,6 @@
 /** HTML shell and passcode form for guest (share-link) review pages. */
 import { readableOn } from '@persim/shared';
-import { escapeHtml } from '../../utils/crypto.js';
+import { escapeHtml } from '@persim/shared';
 
 export interface GuestPageMeta {
   title: string;

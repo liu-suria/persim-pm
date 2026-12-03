@@ -68,7 +68,6 @@ import {
   handlePublishUiLibrary,
   handleReportMissingUiComponent
 } from './handlers/ui-library-handlers.js';
-import { UiLibraryError } from '../ui-library/service.js';
 import { registerDevMcpToolPolicy, PRODUCT_TOOL_PERMISSIONS, projectIdsReferencedByToolArgs, productToolDenial, productContentViolation, toolScopeViolation, UI_CONFIG_WRITE_TOOLS } from './tool-scope.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 
@@ -459,13 +458,8 @@ export async function registerProductMcpServer(
           result = call();
         }
       } catch (error) {
-        if (error instanceof UiLibraryError) {
-          result = toolResult({ status: error.statusCode, error: error.message, ...(error.issues.length ? { issues: error.issues } : {}) }, true);
-        } else if (!(error instanceof CommandError)) {
-          throw error;
-        } else {
-          result = toolResult({ status: error.statusCode, error: error.message, ...(error instanceof CommandError ? error.details : {}) }, true);
-        }
+        if (!(error instanceof CommandError)) throw error;
+        result = toolResult({ status: error.statusCode, error: error.message, ...error.details }, true);
       }
       return {
         jsonrpc: '2.0',

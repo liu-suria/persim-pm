@@ -1,3 +1,4 @@
+import { escapeHtml } from './plain-text.js';
 /**
  * v2.15 endpoint colour contract ("端配色契约 v2").
  *
@@ -533,9 +534,6 @@ export interface EndpointIdentity {
   logoUrl?: string | null;
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-}
 
 /**
  * Fills `data-slot="endpoint.logo|endpoint.name|project.name"` elements with the endpoint's

@@ -11,7 +11,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { MANUAL_MAX_PAYLOAD_BYTES } from '@persim/shared';
+import { escapeHtml, MANUAL_MAX_PAYLOAD_BYTES } from '@persim/shared';
 import { reviewRenderHref } from '../../lib/review-links';
 import { type ProjectVersionItem } from '../../lib/api';
 import {
@@ -50,14 +50,6 @@ const MAX_IMAGE_DATA_URL_CHARS = 1024 * 1024;
 
 function isSafeImageDataUrl(raw: string | null | undefined): raw is string {
   return typeof raw === 'string' && raw.length <= MAX_IMAGE_DATA_URL_CHARS && SAFE_IMAGE_DATA_URL_RE.test(raw);
-}
-
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 function buildManualMarkdown(title: string, chunks: ManualChunkItem[], includeImages = true): string {

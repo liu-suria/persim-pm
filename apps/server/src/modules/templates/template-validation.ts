@@ -1,12 +1,14 @@
 import { UI_PROTECTED_COLOR_VARS, type UiLibraryIssue } from '@persim/shared';
+import { CommandError } from '../../utils/command.js';
 
-export class UiLibraryError extends Error {
+/** A refused UI library or style kit change; REST answers carry `issues`, MCP gets them through `details`. */
+export class UiLibraryError extends CommandError {
   constructor(
     message: string,
-    readonly statusCode = 400,
+    statusCode = 400,
     readonly issues: UiLibraryIssue[] = []
   ) {
-    super(message);
+    super(message, statusCode, undefined, issues.length ? { issues } : undefined);
   }
 }
 

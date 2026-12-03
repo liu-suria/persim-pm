@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { escapeHtml } from '@persim/shared';
 
 interface WatermarkOverlayProps {
   text?: string | null;
@@ -9,12 +10,7 @@ export function WatermarkOverlay({ text }: WatermarkOverlayProps) {
 
   const backgroundImage = useMemo(() => {
     if (!cleanText) return null;
-    const escaped = cleanText
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+    const escaped = escapeHtml(cleanText);
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">
       <g transform="translate(160 100) rotate(-24)">

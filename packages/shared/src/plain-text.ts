@@ -30,3 +30,8 @@ export function visibleSearchText(...fields: Array<string | null | undefined>): 
   const first = fields.find(f => typeof f === 'string' && f.trim());
   return plainTextPreview(first).toLowerCase();
 }
+
+/** Text placed in HTML or SVG markup, in element content or a quoted attribute. */
+export function escapeHtml(value: string): string {
+  return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}

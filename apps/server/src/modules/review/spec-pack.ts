@@ -1,7 +1,7 @@
 import type { PublishedAcceptanceItem } from '../requirements/acceptance-items.js';
 /** Print-ready spec pack HTML: one generator for the live workbench data and the active review snapshot. */
 import type { DatabaseSync } from 'node:sqlite';
-import { escapeHtml } from '../../utils/crypto.js';
+import { escapeHtml } from '@persim/shared';
 import { nowIso } from '../../utils/ids.js';
 import { matchRequirement, snapshotRows } from '../review-access/snapshot-store.js';
 import { snapshotConfirmedPrd, snapshotDocument, snapshotFile } from '../review-access/snapshot-store.js';

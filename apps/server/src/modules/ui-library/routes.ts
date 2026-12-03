@@ -13,7 +13,6 @@ import { loadSingleEndpointStyleKit } from '../templates/endpoint-style-kits.js'
 import { UI_LIBRARY_LIMITS } from './document.js';
 import { convertLibraryPackage } from './package.js';
 import {
-  UiLibraryError,
   backupEndpointLibrary,
   buildDraftDocument,
   compileLibraryCss,
@@ -37,6 +36,7 @@ import {
   updateLibraryMeta,
   type EndpointRow
 } from './service.js';
+import { UiLibraryError } from '../templates/template-validation.js';
 
 type EpParams = { id: string; epId: string };
 

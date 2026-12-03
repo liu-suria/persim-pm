@@ -1,13 +1,5 @@
 import type { SiteMode } from './types.js';
-
-function escapeXml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
+import { escapeHtml } from './plain-text.js';
 
 /**
  * 三站独立 Favicon SVG 生成器：
@@ -19,7 +11,7 @@ export function buildSiteFaviconSvg(
   mode: SiteMode,
   options: { brandColor?: string; monogram?: string } = {}
 ): string {
-  const safeMono = escapeXml(([...(options.monogram || '柿')][0] || '柿').toUpperCase());
+  const safeMono = escapeHtml(([...(options.monogram || '柿')][0] || '柿').toUpperCase());
   const customColor = /^#[0-9a-fA-F]{6}$/.test(options.brandColor || '') ? options.brandColor! : '';
 
   if (mode === 'workbench') {
