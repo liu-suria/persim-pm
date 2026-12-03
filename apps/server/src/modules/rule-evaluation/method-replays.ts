@@ -14,6 +14,7 @@ import { runTransaction } from '../../db/connection.js';
 import { errorText } from '@persim/shared';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { refuse } from '../../utils/command.js';
+import { isConfigAdmin } from '@persim/shared';
 
 const instructions = '根据冻结的工单资料完成一次离线交付。按验收条件输出实际成果。仅使用给出的信息，不访问实时工单、执行工具或更改项目。';
 const summaryFields = 'id,family_id AS familyId,version,work_order_id AS workOrderId,title,created_at AS createdAt,created_by AS createdBy';
@@ -80,7 +81,7 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
 
   app.get<Route>(base, req => {
     requireFullAccess(req);
-    return { canManage: !req.workbenchRole || req.workbenchRole === 'admin' || req.workbenchRole === 'pm', samples: db.prepare(`SELECT ${summaryFields} FROM method_replay_samples WHERE project_id=? ORDER BY created_at DESC,id`).all(req.params.id),
+    return { canManage: !req.workbenchRole || isConfigAdmin(req.workbenchRole), samples: db.prepare(`SELECT ${summaryFields} FROM method_replay_samples WHERE project_id=? ORDER BY created_at DESC,id`).all(req.params.id),
       models: listActiveLlmConfigs(app, req.params.id).map(({ integrationId, model }) => ({ integrationId, model })) };
   });
   function receiptRows(project: string, orderId: string) {
@@ -95,7 +96,7 @@ export function registerMethodReplayRoutes(app: FastifyInstance) {
     const wo = readOrder(db,readText(req.query.workOrderId,200,'工单 ID'));
     if (wo.project_id !== req.params.id) refuse('项目中没有该工单', 404);
     assertOrderAccess(db,wo,access);
-    return { receipts: receiptRows(req.params.id,wo.id), canManage: !req.workbenchRole || ['admin','pm'].includes(req.workbenchRole) };
+    return { receipts: receiptRows(req.params.id,wo.id), canManage: !req.workbenchRole || isConfigAdmin(req.workbenchRole) };
   });
   function fromReceipt(req: FastifyRequest<Route>, receiptId: string) {
     const access = requireFullAccess(req);

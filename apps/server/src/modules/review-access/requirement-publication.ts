@@ -6,6 +6,7 @@ import { MEMBER_SCOPE_TYPES, memberRoleEnabled, normalizeScopeType, parseScopeId
 import { resolveReviewActor } from './review-actor.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
 import { activeReviewSnapshot } from './snapshot-store.js';
+import { isConfigAdmin } from '@persim/shared';
 
 export function requirementPublication(
   db: DatabaseSync, request: FastifyRequest, projectId: string, requirementId: string
@@ -19,7 +20,7 @@ export function requirementPublication(
   const actor = resolveReviewActor(db, request, projectId, manifest.catalog);
   if (actor.allowedRequirementIds && !actor.allowedRequirementIds.has(requirementId)) return null;
 
-  const canInspectAudience = (!request.workbenchRole || ['admin', 'pm'].includes(request.workbenchRole))
+  const canInspectAudience = (!request.workbenchRole || isConfigAdmin(request.workbenchRole))
     && !actor.memberSession && !verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId);
   let audience = null;
   if (canInspectAudience) {

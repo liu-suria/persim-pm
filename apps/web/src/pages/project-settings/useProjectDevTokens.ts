@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DevTokenViewer } from '@persim/shared';
 import { api, ApiError, type CreateDevTokenInput, type DevTokenItem } from '../../lib/api';
-import { errorText } from '@persim/shared';
+import { errorText, isConfigAdmin } from '@persim/shared';
 
 type Notify = (message: string, tone: 'success' | 'error') => void;
 type Receipt = { id: string; rawToken: string; owner: string };
@@ -13,7 +13,7 @@ function viewerKey(viewer: DevTokenViewer) {
 // Before list/issue responses identified the viewer, auth/me already reported the active account.
 async function legacyViewer(): Promise<DevTokenViewer> {
   const { user, authRequired, needsSetup } = await api.getAuthMe();
-  if (user) return user.role === 'admin' || user.role === 'pm' ? { userId: user.id } : null;
+  if (user) return isConfigAdmin(user.role) ? { userId: user.id } : null;
   return !authRequired && needsSetup ? 'local' : null;
 }
 

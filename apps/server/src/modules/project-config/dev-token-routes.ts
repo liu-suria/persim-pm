@@ -1,7 +1,7 @@
 import type { DevTokenCreateResponse, DevTokenRevokeResponse, DevTokensListResponse, DevTokenViewer } from '@persim/shared';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { assertWorkbenchProjectAccess, getWorkbenchProjectScope } from '../auth/project-scope.js';
-import { CONFIG_ADMINS } from '../auth/workbench-roles.js';
+import { isConfigAdmin } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
@@ -30,7 +30,7 @@ export function retireAuthOffCredentials(db: import('node:sqlite').DatabaseSync)
 }
 
 function devTokenViewer(app: FastifyInstance, user: { id: string; role: string } | undefined): DevTokenViewer {
-  if (user) return CONFIG_ADMINS.some(role => role === user.role) ? { userId: user.id } : null;
+  if (user) return isConfigAdmin(user.role) ? { userId: user.id } : null;
   return !app.authRequired && !app.db.prepare('SELECT 1 FROM users LIMIT 1').get() ? 'local' : null;
 }
 

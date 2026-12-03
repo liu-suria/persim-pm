@@ -5,6 +5,7 @@ import { GUEST_COOKIE_NAME } from '../review-access/guest-session.js';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { annotationRequirementId, isAnnotationWithinActorScope, resolveReviewTargetActor } from '../review-access/target-scope.js';
+import { isConfigAdmin } from '@persim/shared';
 
 export const VALID_ANNOTATION_STATUSES = ['open', 'resolved', 'dismissed'] as const;
 
@@ -170,7 +171,7 @@ export function loadWorkOrderRelatedAnnotations(
 export function resolveAnnotationManager(db: DatabaseSync, request: FastifyRequest, projectId: string, requireAuth: boolean) {
   const actor = resolveReviewTargetActor(db, request, projectId);
   const role = actor.memberSession?.role ?? actor.workbenchSession?.user.role;
-  if (role === 'admin' || role === 'pm') return actor;
+  if (isConfigAdmin(role)) return actor;
   if (!requireAuth && !request.reviewSiteProjectId && !role &&
       !request.cookies[MEMBER_COOKIE_NAME] && !request.cookies[GUEST_COOKIE_NAME]) return actor;
   return null;

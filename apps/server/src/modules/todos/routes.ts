@@ -1,4 +1,4 @@
-import { DEV_ISSUE_TRACK_LABELS } from '@persim/shared';
+import { DEV_ISSUE_TRACK_LABELS, isConfigAdmin } from '@persim/shared';
 import { annotationRequirementSql } from '../review-access/target-scope.js';
 import { hiddenTodoTargets } from './reader-scope.js';
 import { readTodoPage, issueWindow, finishTodoPage } from './paging.js';
@@ -202,7 +202,7 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
     }));
 
     const observationItems: TodoItem[] = [];
-    if (!request.workbenchRole || ['admin', 'pm'].includes(request.workbenchRole)) {
+    if (!request.workbenchRole || isConfigAdmin(request.workbenchRole)) {
       const now = nowIso();
       const dates = new Map<string,string>();
       const scopes = new Map<string, Set<string> | null>();
@@ -225,7 +225,7 @@ export async function registerTodoRoutes(app: FastifyInstance): Promise<void> {
       }
     }
     const ownerItems:TodoItem[]=[];
-    if (!request.workbenchRole || ['admin','pm'].includes(request.workbenchRole)) {
+    if (!request.workbenchRole || isConfigAdmin(request.workbenchRole)) {
       const pending=app.db.prepare(`SELECT DISTINCT w.id,w.project_id,p.name,w.priority FROM work_orders w
         JOIN work_order_decisions d ON d.source_order_id=w.id JOIN projects p ON p.id=w.project_id
         WHERE p.deleted_at IS NULL AND d.answered_at='' AND w.status IN ('open','in_progress','rework')${projectFilterSql}`).all(...projectParams);

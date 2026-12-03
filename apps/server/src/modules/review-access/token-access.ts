@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { sha256 } from '../../utils/ids.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { mayIssueMemberToken, normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
+import { isContractEditor } from '@persim/shared';
 
 export function resolveDevToken(db: DatabaseSync, raw: string) {
   const row = db.prepare(`SELECT id, project_id, label, track, token_prefix, review_owner, review_token_kind, review_requirement_id, issued_by_user_id, issued_by_role
@@ -33,8 +34,8 @@ export function resolveDevToken(db: DatabaseSync, raw: string) {
     userRole = user.role;
     const scope = getWorkbenchProjectScope(db, user);
     if (scope && !scope.has(row.project_id)) return null;
-    canViewContracts = ['admin', 'pm', 'dev'].includes(user.role);
-    canViewDevIssues = ['admin', 'pm', 'dev'].includes(user.role);
+    canViewContracts = isContractEditor(user.role);
+    canViewDevIssues = isContractEditor(user.role);
   } else if (owner || row.review_token_kind) {
     return null;
   } else if (row.label.startsWith('review:') && !db.prepare(

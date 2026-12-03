@@ -1,4 +1,4 @@
-import { isFinalWorkOrderStatus } from '@persim/shared';
+import { isFinalWorkOrderStatus, isConfigAdmin } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import type { StagePageFiles } from '../../drafts/page-files.js';
 
@@ -44,7 +44,7 @@ export function workOrderEditError(db: DatabaseSync, id: string, target?: { proj
 }
 
 export function canPairDevice(role: string | undefined): boolean {
-  return role === 'admin' || role === 'pm';
+  return isConfigAdmin(role);
 }
 
 export function canAcceptWorkOrder(actor: ProductMcpActor): boolean {

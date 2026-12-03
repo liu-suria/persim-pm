@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type { WorkbenchUser, WorkbenchUsersResponse } from '@persim/shared';
+import { WORKBENCH_ROLES, isWorkbenchRole, type WorkbenchUser, type WorkbenchUserRole, type WorkbenchUsersResponse } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { validateWorkbenchPassword } from '../../utils/password-policy.js';
@@ -17,14 +17,12 @@ import { listUserProjectIds, setUserProjectIds, type ProjectScopeMode } from './
  * add the business guards: never lock out the last active admin, never disable yourself.
  */
 
-const WORKBENCH_ROLES = ['admin', 'pm', 'designer', 'dev', 'reviewer'] as const;
-type WorkbenchRole = (typeof WORKBENCH_ROLES)[number];
 
 interface UserRow {
   id: string;
   username: string;
   display_name: string;
-  role: WorkbenchRole;
+  role: WorkbenchUserRole;
   created_at: string;
   updated_at: string | null;
   disabled_at: string | null;
@@ -46,10 +44,6 @@ function mapUser(row: UserRow, projectIds: string[] = []): WorkbenchUser {
     updatedAt: row.updated_at,
     createdWhileAuthOff: Boolean(row.created_auth_off)
   };
-}
-
-function isRole(raw: unknown): raw is WorkbenchRole {
-  return typeof raw === 'string' && (WORKBENCH_ROLES as readonly string[]).includes(raw);
 }
 
 function validateScopeInput(body: { projectIds?: unknown; projectScopeMode?: unknown }): string | undefined {
@@ -103,7 +97,7 @@ export async function registerWorkbenchUserRoutes(app: FastifyInstance): Promise
     if (policyError) {
       return reply.code(400).send({ error: policyError });
     }
-    if (!isRole(role)) {
+    if (!isWorkbenchRole(role)) {
       return reply.code(400).send({ error: `无效的角色：${String(role)}` });
     }
     const passwordHash = await hashManagedPassword(app, request, password);
@@ -167,7 +161,7 @@ export async function registerWorkbenchUserRoutes(app: FastifyInstance): Promise
       params.push(body.displayName.trim().slice(0, 60));
     }
     if (body.role !== undefined) {
-      if (!isRole(body.role)) return reply.code(400).send({ error: `无效的角色：${String(body.role)}` });
+      if (!isWorkbenchRole(body.role)) return reply.code(400).send({ error: `无效的角色：${String(body.role)}` });
       if (existing.role === 'admin' && body.role !== 'admin' && activeAdminCount(existing.id) === 0) {
         return reply.code(400).send({ error: '至少需要保留 1 个启用的管理员' });
       }

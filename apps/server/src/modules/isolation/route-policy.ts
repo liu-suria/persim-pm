@@ -1,6 +1,5 @@
-import { CONFIG_ADMINS, CONTRACT_EDITORS, type WorkbenchRole } from '../auth/workbench-roles.js';
+import { CONFIG_ADMINS, CONTRACT_EDITORS, PRODUCT_EDITORS, WORKBENCH_ROLES, type WorkbenchUserRole } from '@persim/shared';
 
-export type { WorkbenchRole };
 /**
  * Single source of truth for "who may call which route from where".
  *
@@ -29,13 +28,12 @@ export interface RoutePolicy {
   review: false | 'any' | 'project';
   projectFrom?: 'param' | 'page';
   auth: RoutePrincipal;
-  workbenchRoles?: readonly WorkbenchRole[];
+  workbenchRoles?: readonly WorkbenchUserRole[];
 }
 
 const ANY = '*' as const;
 const P = '([^/]+)';
 const proj = (suffix: string) => new RegExp(`^/api/projects/${P}/${suffix}$`);
-const PRODUCT_EDITORS: readonly WorkbenchRole[] = ['admin', 'pm', 'designer'];
 
 export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   // ── Infrastructure / self-authenticating endpoints ──────────────────────────
@@ -111,8 +109,8 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   // Shared templates contain no project ownership column.
   { id: 'global-template-write', methods: ['POST', 'PATCH', 'PUT', 'DELETE'], pattern: /^\/api\/(?:prompts|prototype-templates)(?:\/[^/]+)?$/, review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'share-management', methods: ANY, pattern: proj('guest-links'), review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
-  { id: 'project-intake-capture', methods: ['POST'], pattern: proj('intake'), review: false, auth: 'workbench', projectFrom:'param', workbenchRoles: ['admin','pm','designer','dev','reviewer'] },
-  { id: 'workbench-collaboration', methods: ['POST', 'PATCH', 'DELETE'], pattern: /^\/api\/(?:annotations(?:\/(?!to-work-order$)[^/]+(?:\/comments)?)?|work-orders\/[^/]+\/comments|notifications\/(?:read-all|[^/]+\/read))$/, review: false, auth: 'workbench', workbenchRoles: ['admin', 'pm', 'designer', 'dev', 'reviewer'] },
+  { id: 'project-intake-capture', methods: ['POST'], pattern: proj('intake'), review: false, auth: 'workbench', projectFrom:'param', workbenchRoles: WORKBENCH_ROLES },
+  { id: 'workbench-collaboration', methods: ['POST', 'PATCH', 'DELETE'], pattern: /^\/api\/(?:annotations(?:\/(?!to-work-order$)[^/]+(?:\/comments)?)?|work-orders\/[^/]+\/comments|notifications\/(?:read-all|[^/]+\/read))$/, review: false, auth: 'workbench', workbenchRoles: WORKBENCH_ROLES },
   { id: 'dev-collaboration', methods: ['POST', 'PATCH'], pattern: /^\/api\/(?:projects\/[^/]+\/dev-issues|dev-issues\/[^/]+|contracts\/[^/]+\/ack)$/, review: false, auth: 'workbench', workbenchRoles: CONTRACT_EDITORS },
   { id: 'designer-draft', methods: ['PUT'], pattern: /^\/api\/drafts\/page_html\/[^/]+$/, review: false, auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   // ── Operations (admin only) ─────────────────────────────────────────────────
@@ -185,7 +183,6 @@ function methodAllowed(policy: RoutePolicy, method: string): boolean {
 }
 
 const MUTATIONS = ['POST', 'PUT', 'PATCH', 'DELETE'];
-const ALL_ROLES: readonly WorkbenchRole[] = ['admin', 'pm', 'designer', 'dev', 'reviewer'];
 const COLLABORATION_POLICIES = new Set(['annotations', 'annotation-item', 'annotation-comments-write',
   'review-notifications-read-all', 'review-notification-read', 'verdicts', 'push-channel', 'push-channel-test',
   'review-password', 'page-notifications-write']);
@@ -194,7 +191,7 @@ const PRODUCT_POLICIES = new Set(['flow-rules-create', 'flow-rules-edit', 'revie
 
 function writePolicy(policy: RoutePolicy, method: string): RoutePolicy {
   if (!MUTATIONS.includes(method) || policy.auth === 'public' || policy.workbenchRoles) return policy;
-  const roles = COLLABORATION_POLICIES.has(policy.id) ? ALL_ROLES :
+  const roles = COLLABORATION_POLICIES.has(policy.id) ? WORKBENCH_ROLES :
     DEV_POLICIES.has(policy.id) ? CONTRACT_EDITORS : PRODUCT_POLICIES.has(policy.id) ? PRODUCT_EDITORS : CONFIG_ADMINS;
   return { ...policy, workbenchRoles: roles };
 }

@@ -1,7 +1,7 @@
 import { BUILTIN_KNOWLEDGE_RULES, isBuiltinKnowledgeRule } from './product-methods.js';
 import { projectScopeSql } from '../auth/project-scope.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { isTaskRuleScene, type TaskRuleScene, type RuleCaseSelection } from '@persim/shared';
+import { isTaskRuleScene, type TaskRuleScene, type RuleCaseSelection, isConfigAdmin } from '@persim/shared';
 import type { KnowledgeRuleOkResponse, KnowledgeRuleResponse, KnowledgeRulesListResponse, OkResponse, PurgeDisabledResponse, RuleVersionsListResponse } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
@@ -30,7 +30,7 @@ type ReviewReader = Pick<FastifyRequest, 'workbenchUser' | 'workbenchProjectScop
 
 function canReadRuleDraft(request: ReviewReader, projectId: string | null) {
   const role = request.workbenchUser?.role;
-  return (!role || role === 'admin' || role === 'pm')
+  return (!role || isConfigAdmin(role))
     && (!request.workbenchProjectScope || Boolean(projectId && request.workbenchProjectScope.has(projectId)));
 }
 

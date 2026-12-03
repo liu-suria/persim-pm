@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { BUILTIN_REVIEW_STATUS_KEYS, BUILTIN_VERSION_STATUS_KEYS } from '@persim/shared';
+import { BUILTIN_REVIEW_STATUS_KEYS, BUILTIN_VERSION_STATUS_KEYS, isConfigAdmin } from '@persim/shared';
 import { loadProjectDictionaries } from './dictionaries.js';
 import { peekProjectStatusConfigs } from './status-config.js';
 import { CommandError } from '../../utils/command.js';
@@ -242,7 +242,7 @@ export function enrichRolePermissionsWithCustomStatuses(
   const builtinReview = new Set<string>(BUILTIN_REVIEW_STATUS_KEYS);
   const builtinVersion = new Set<string>(BUILTIN_VERSION_STATUS_KEYS);
   const canEditCustomVersion =
-    role === 'admin' || role === 'pm' || perms.allowedVersionStatuses.length > 0;
+    isConfigAdmin(role) || perms.allowedVersionStatuses.length > 0;
 
   // Review statuses: requirement + page scopes share one list. A key stays usable when at
   // least one scope enables it for this role (the status route re-checks per scope).

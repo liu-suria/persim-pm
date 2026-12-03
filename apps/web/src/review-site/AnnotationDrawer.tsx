@@ -46,7 +46,7 @@ import type { MainSelection, PendingPin, ReviewAnnotation, ReviewPage, ReviewReq
 
 import { useLinkedItemFocus } from '../lib/focus-linked-item';
 import { formatTimestamp } from '../lib/format';
-import { errorText } from '@persim/shared';
+import { errorText, isConfigAdmin } from '@persim/shared';
 
 
 interface AnnotationDrawerProps {
@@ -470,7 +470,7 @@ export function AnnotationDrawer({
 
         {/* Annotations List */}
         <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3">
-          {!error && !isGuest && ['admin','pm'].includes(authorRole.toLowerCase()) && (
+          {!error && !isGuest && isConfigAdmin(authorRole.toLowerCase()) && (
             <AnnotationClusterPanel key={projectId} projectId={projectId}
               visibleIds={new Set(visibleAnnotations.filter(a => a.status === 'open' && !a.workOrderId).map(a => a.id))}
               onConverted={(ids, workOrderId) => {

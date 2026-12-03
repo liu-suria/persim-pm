@@ -205,6 +205,30 @@ test('architecture ratchet: times and sizes are displayed through lib/format.ts'
   assert.deepEqual(violations, [], `Use formatTimestamp, formatDate, formatPreciseTime, formatRelativeTime or formatBytes:\n${violations.join('\n')}`);
 });
 
+// A hand-written workbench role group: an array of exactly admin, pm and optional later workbench
+// roles, a role compared against admin and then pm, or the full role union typed out again.
+const HAND_WRITTEN_ROLE_GROUP = /\[\s*'admin'\s*,\s*'pm'\s*(?:,\s*'(?:designer|dev|reviewer)'\s*)*\]|=== 'admin' \|\| [\w.?]+ === 'pm'|'admin' \| 'pm' \| 'designer'/;
+
+test('architecture ratchet: role groups come from @persim/shared roles', () => {
+  // The manager check (admin or pm) was written by hand in fourteen places across server and
+  // web, the full role list in four, next to a CONFIG_ADMINS constant few of them used.
+  assert.equal(HAND_WRITTEN_ROLE_GROUP.test("if (!['admin', 'pm'].includes(user.role))"), true);
+  assert.equal(HAND_WRITTEN_ROLE_GROUP.test("return role === 'admin' || role === 'pm';"), true);
+  assert.equal(HAND_WRITTEN_ROLE_GROUP.test("const x = new Set(['admin', 'pm', 'designer']);"), true);
+  // Member roles are another list; SQL CHECK constraints are the schema itself.
+  assert.equal(HAND_WRITTEN_ROLE_GROUP.test("['admin', 'pm', 'designer', 'fullstack', 'qa'].includes(r)"), false);
+  assert.equal(HAND_WRITTEN_ROLE_GROUP.test("CHECK (role IN ('admin', 'pm', 'designer', 'dev', 'reviewer'))"), false);
+  const violations: string[] = [];
+  for (const root of ['apps/server/src', 'apps/web/src', 'packages/shared/src']) {
+    for (const file of walkTsFiles(join(REPO_ROOT, root))) {
+      const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+      if (rel === 'packages/shared/src/roles.ts') continue;
+      if (HAND_WRITTEN_ROLE_GROUP.test(readFileSync(file, 'utf8'))) violations.push(rel);
+    }
+  }
+  assert.deepEqual(violations, [], `Use isConfigAdmin, isProductEditor, CONFIG_ADMINS, WORKBENCH_ROLES… from @persim/shared:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: browser files are read through lib/files.ts', () => {
   // Five hand-written FileReader copies disagreed on read errors (two ignored them).
   const violations: string[] = [];

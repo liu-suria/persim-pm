@@ -7,6 +7,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { ProjectSpecRow, mapSpecRow, resolveProject } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { isConfigAdmin } from '@persim/shared';
 
 function findSpecRowAcrossTables(
   db: DatabaseSync,
@@ -50,7 +51,7 @@ const CONFIG_SPEC_KINDS = new Set([
   'project_dictionary', 'dictionary', 'dictionaries', 'status_config', 'notification_rules', 'ask_first_policy', 'model_dialect'
 ]);
 const configWriteDenied = (request: { workbenchUser?: { role: string } }, kind: string) =>
-  CONFIG_SPEC_KINDS.has(kind) && Boolean(request.workbenchUser) && !['admin', 'pm'].includes(request.workbenchUser!.role);
+  CONFIG_SPEC_KINDS.has(kind) && Boolean(request.workbenchUser) && !isConfigAdmin(request.workbenchUser!.role);
 const CONFIG_SPEC_MESSAGE = '仅管理员或产品经理可以修改项目配置';
 
 export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {

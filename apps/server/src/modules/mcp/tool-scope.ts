@@ -10,6 +10,7 @@ import { isAnnotationWithinActorScope } from '../review-access/target-scope.js';
 import { pageInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { resolveAnyProject } from '../../utils/primitives.js';
+import { isProductEditor } from '@persim/shared';
 
 /**
  * v2.7.14: one project-boundary check for every Product MCP tool call.
@@ -99,16 +100,15 @@ export function toolScopeViolation(
   return outside.length > 0 ? 'Forbidden: the requested resource belongs to a project outside this token scope' : null;
 }
 
-const UI_EDITOR_ROLES = new Set(['admin', 'pm', 'designer']);
 /** Held tokens use the current role. Unowned product tokens require a recorded editor at issuance. */
 export function canMutateUiConfig(actor: ProductMcpActor): boolean {
   if (actor.source === 'session') {
-    return Boolean(actor.workbenchRole && UI_EDITOR_ROLES.has(actor.workbenchRole));
+    return Boolean(actor.workbenchRole && isProductEditor(actor.workbenchRole));
   }
   if (actor.allowedRequirementIds) return false;
-  if (actor.workbenchRole) return UI_EDITOR_ROLES.has(actor.workbenchRole);
+  if (actor.workbenchRole) return isProductEditor(actor.workbenchRole);
   if (actor.memberRole) return false;
-  return actor.tokenTrack === 'product' && UI_EDITOR_ROLES.has(actor.issuerRole ?? '');
+  return actor.tokenTrack === 'product' && isProductEditor(actor.issuerRole ?? '');
 }
 
 type ProductPermission = 'read' | 'product' | 'design' | 'ui' | 'accept';
