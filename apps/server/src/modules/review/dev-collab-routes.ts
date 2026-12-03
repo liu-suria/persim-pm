@@ -575,39 +575,46 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     // The route is public so it reaches here in that state; the caller's identity is checked below.
     const project = resolveAnyProject(app.db, request.params.id);
     const actorInfo = project ? resolveReviewActor(app.db, request, project.id) : null;
-    // A session hook can filter a signed member cookie on a read-only or trashed project.
-    // Revalidate that cookie for self-revocation only, using the same owner selection as issuance.
-    const member = actorInfo?.memberSession ?? (project && (project.deleted_at || project.status !== 'active')
-      ? memberForOwnRevocation(app.db, app.parseCookie(request.headers.cookie ?? '')[MEMBER_COOKIE_NAME], project.id)
-      : null);
     const scoped = actorInfo?.workbenchSession ?? null;
     const scope = scoped ? getWorkbenchProjectScope(app.db, scoped.user) : null;
     const workbench = project && (!scope || scope.has(project.id)) ? scoped : null;
-    let owner = project && tokenOwner({ memberSession: member, workbenchSession: workbench });
+    const expected = request.headers['x-expected-viewer'];
     // One answer for every caller without a usable identity, so the response does not reveal
     // whether the project exists.
-    if (!project || !actorInfo || !owner) {
-      return reply
-        .code(403)
-        .send({ error: '请先以项目成员或工作台账号登录' });
-    }
+    const refuse = () => reply.code(403).send({ error: '请先以项目成员或工作台账号登录' });
+    if (!project || !actorInfo) return refuse();
 
-    const viewer = reviewViewerKeyFor(app.db, request, project.id, actorInfo);
-    // A page opened before archival can still carry the viewer that included this member.
-    const previousViewer = member && !actorInfo.memberSession ? reviewViewerKey({
-      projectId: project.id, memberId: member.memberId, workbenchUserId: scoped?.user.id
-    }) : undefined;
-    if (!acceptsReviewViewer(request, reply, viewer, previousViewer)) return reply;
-    // Revoke the tokens of the identity the page shows, the ones its count used. A page reopened after
-    // archival shows the identity without the filtered member. A page without the header (one loaded
-    // before the 1.2.31 upgrade) on an archived project counted that identity too, as 1.2.30 did.
-    // Such a page, loaded before the upgrade, gets exactly 1.2.30's choice, including its refusal.
-    const expected = request.headers['x-expected-viewer'];
-    const showsFiltered = expected ? expected === viewer && viewer !== previousViewer : !project.deleted_at;
-    if (previousViewer && showsFiltered) {
-      owner = tokenOwner({ memberSession: null, workbenchSession: workbench });
-      if (!owner) return reply.code(403).send({ error: '请先以项目成员或工作台账号登录' });
+    let owner: string | null;
+    if (!expected) {
+      // A page loaded before 1.2.31 sends no viewer. It gets exactly 1.2.30's answer: the sessions as
+      // filtered, no trash, and a workbench account outside its project scope is refused.
+      if (project.deleted_at || (scoped && !workbench)) return refuse();
+      owner = tokenOwner(actorInfo);
+      if (!owner) return refuse();
+    } else {
+      // A session hook filters a signed member cookie on a read-only or trashed project. Revalidate
+      // that cookie for self-revocation only, with the same member-first order as issuance.
+      const member = actorInfo.memberSession ?? (project.deleted_at || project.status !== 'active'
+        ? memberForOwnRevocation(app.db, app.parseCookie(request.headers.cookie ?? '')[MEMBER_COOKIE_NAME], project.id)
+        : null);
+      owner = tokenOwner({ memberSession: member, workbenchSession: workbench });
+      if (!owner) return refuse();
+      const viewer = reviewViewerKeyFor(app.db, request, project.id, actorInfo);
+      // A page opened before archival carries the viewer that included this member.
+      const previousViewer = member && !actorInfo.memberSession ? reviewViewerKey({
+        projectId: project.id, memberId: member.memberId, workbenchUserId: scoped?.user.id
+      }) : undefined;
+      if (!acceptsReviewViewer(request, reply, viewer, previousViewer)) return reply;
+      // Revoke the tokens of the identity the page shows, the ones its count used. A page reopened
+      // after archival shows the identity without the filtered member.
+      if (previousViewer && expected === viewer && viewer !== previousViewer) {
+        owner = tokenOwner({ memberSession: null, workbenchSession: workbench });
+        if (!owner) return refuse();
+      }
     }
+    const signer = owner.startsWith('member:') ? actorInfo.memberSession?.username
+      ?? memberForOwnRevocation(app.db, app.parseCookie(request.headers.cookie ?? '')[MEMBER_COOKIE_NAME], project.id)?.username
+      : undefined;
 
     const ts = nowIso();
     const revoked = Number(app.db.prepare(`UPDATE dev_tokens SET revoked_at = ?
@@ -617,7 +624,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     if (revoked > 0) {
       logAudit(app.db, {
         projectId: project.id,
-        actor: owner.startsWith('member:') && member ? member.username : actorInfo.actor,
+        actor: signer ?? actorInfo.actor,
         action: 'review_dev_token.revoked_mine',
         entityType: 'dev_token',
         entityId: project.id,
