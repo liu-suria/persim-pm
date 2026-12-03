@@ -2,7 +2,7 @@ import { commandTransaction } from '../../utils/command.js';
 import { collaborationTimings } from './collaboration-timings.js';
 import { registerCollaborationActivity } from './collaboration-activity.js';
 import type { FastifyInstance } from 'fastify';
-import { proposeWorkOrderDelivery } from '@persim/shared';
+import { proposeWorkOrderDelivery, isConfigAdmin } from '@persim/shared';
 import { workbenchActor } from '../../utils/actor.js';
 import { buildDefaultPipeline, selectDeliveryKind } from '../work-order-model/work-order-pipeline.js';
 import { orderAccess, readOrder, readRequestedOrder } from '../work-order-model/order-access.js';
@@ -24,7 +24,7 @@ export function registerExecutionRoutes(app: FastifyInstance) {
   );
   app.get<{ Params: { id: string }; Querystring:{view?:string} }>('/api/work-orders/:id/executions', async (request) => {
     const { order: wo, access } = readRequestedOrder(app.db, request, request.params.id);
-    if(request.query.view==='timing') return collaborationTimings(app.db,wo,access,!request.workbenchRole || ['pm','admin'].includes(request.workbenchRole));
+    if(request.query.view==='timing') return collaborationTimings(app.db,wo,access,!request.workbenchRole || isConfigAdmin(request.workbenchRole));
     return executions(app.db, wo, access);
   });
   app.post<{ Params: { id: string }; Body: Record<string, unknown> }>(

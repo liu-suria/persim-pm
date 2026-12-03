@@ -17,6 +17,7 @@ import {
 } from '../auth/project-scope.js';
 import { isGuardedPath, matchRoutePolicy, routedPath, type RoutePolicyMatch } from './route-policy.js';
 import { resolveAnyProject } from '../../utils/primitives.js';
+import { isConfigAdmin } from '@persim/shared';
 
 function readDevToken(request: FastifyRequest): string {
   const authHeader = String(request.headers.authorization ?? '').trim();
@@ -138,7 +139,7 @@ export function registerRequestAuthorization(app: FastifyInstance): void {
     const scope = request.workbenchProjectScope;
     const role = request.workbenchRole;
     if (
-      (scope || (role && role !== 'admin' && role !== 'pm')) &&
+      (scope || (role && !isConfigAdmin(role))) &&
       (globalStandards || isGlobalGuardMutation(app.db, request.method, pathOnly, request.body))
     ) {
       return reply.code(403).send({ error: globalStandards ? '工作台通用规范需要全局管理员或产品经理权限' : '全局守卫仅管理员或产品经理可以修改，请改为项目级守卫或联系管理员' });

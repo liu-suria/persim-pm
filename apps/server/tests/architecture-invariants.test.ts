@@ -207,7 +207,7 @@ test('architecture ratchet: times and sizes are displayed through lib/format.ts'
 
 // A hand-written workbench role group: an array of exactly admin, pm and optional later workbench
 // roles, a role compared against admin and then pm, or the full role union typed out again.
-const HAND_WRITTEN_ROLE_GROUP = /\[\s*'admin'\s*,\s*'pm'\s*(?:,\s*'(?:designer|dev|reviewer)'\s*)*\]|=== 'admin' \|\| [\w.?]+ === 'pm'|'admin' \| 'pm' \| 'designer'/;
+const HAND_WRITTEN_ROLE_GROUP = /\[\s*'(?:admin|pm)'\s*,\s*'(?:admin|pm)'\s*(?:,\s*'(?:designer|dev|reviewer)'\s*)*\]\.(?:includes|some)\(|new Set\(\[\s*'(?:admin|pm)'\s*,\s*'(?:admin|pm)'\s*(?:,\s*'(?:designer|dev|reviewer)'\s*)*\]|readonly \w+\[\] = \[\s*'(?:admin|pm)'\s*,\s*'(?:admin|pm)'\s*(?:,\s*'(?:designer|dev|reviewer)'\s*)*\]|[!=]== '(admin|pm)' (?:\|\||&&) [\w.?]+ [!=]== '(?!\1)(?:admin|pm)'|'admin' \| 'pm' \| 'designer'/;
 
 test('architecture ratchet: role groups come from @persim/shared roles', () => {
   // The manager check (admin or pm) was written by hand in fourteen places across server and
@@ -215,6 +215,12 @@ test('architecture ratchet: role groups come from @persim/shared roles', () => {
   assert.equal(HAND_WRITTEN_ROLE_GROUP.test("if (!['admin', 'pm'].includes(user.role))"), true);
   assert.equal(HAND_WRITTEN_ROLE_GROUP.test("return role === 'admin' || role === 'pm';"), true);
   assert.equal(HAND_WRITTEN_ROLE_GROUP.test("const x = new Set(['admin', 'pm', 'designer']);"), true);
+  assert.equal(HAND_WRITTEN_ROLE_GROUP.test("if (role && role !== 'admin' && role !== 'pm') deny();"), true);
+  assert.equal(HAND_WRITTEN_ROLE_GROUP.test("['pm','admin'].includes(request.workbenchRole)"), true);
+  assert.equal(HAND_WRITTEN_ROLE_GROUP.test("if (user.role !== 'admin' && !(projectId && user.role === 'pm'))"), false);
+  assert.equal(HAND_WRITTEN_ROLE_GROUP.test("if (existing.role === 'admin' && body.role !== 'admin' && last)"), false);
+  // Default notification recipients are member-role data, not a check.
+  assert.equal(HAND_WRITTEN_ROLE_GROUP.test("    accepting: ['pm', 'admin'],"), false);
   // Member roles are another list; SQL CHECK constraints are the schema itself.
   assert.equal(HAND_WRITTEN_ROLE_GROUP.test("['admin', 'pm', 'designer', 'fullstack', 'qa'].includes(r)"), false);
   assert.equal(HAND_WRITTEN_ROLE_GROUP.test("CHECK (role IN ('admin', 'pm', 'designer', 'dev', 'reviewer'))"), false);
