@@ -20,7 +20,8 @@ function commentAuthorLabel(role: string): string {
   const code = role.toLowerCase();
   if (code === 'ai' || code === 'agent') return 'AI Agent';
   if (code === 'client') return memberRoleLabel('customer');
-  return isWorkbenchRole(code) ? workbenchRoleLabel(code) : memberRoleLabel(code);
+  // An unknown role is shown as it was written.
+  return isWorkbenchRole(code) ? workbenchRoleLabel(code) : memberRoleLabel(role);
 }
 
 type Conversation = Pick<
