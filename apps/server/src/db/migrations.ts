@@ -1912,6 +1912,15 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
         }
       }
     }
+  },
+  {
+    // A v2.7.1 upgrade interrupted between adding change_note and copying reason left notes only in
+    // reason. Fill them in so change_note is the one source; safe to run again (only fills gaps).
+    version: '202612_v1_2_26_rule_version_change_note_backfill',
+    apply(db) {
+      if (!hasColumn(db, 'rule_versions', 'change_note') || !hasColumn(db, 'rule_versions', 'reason')) return;
+      db.exec("UPDATE rule_versions SET change_note = reason WHERE change_note = '' AND reason != ''");
+    }
   }
 ];
 

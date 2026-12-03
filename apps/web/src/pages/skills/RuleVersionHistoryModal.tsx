@@ -149,7 +149,7 @@ export function RuleVersionHistoryModal({
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-500">
                   <span>操作人：{ver.changedBy || 'pm'}</span>
                   <span>时间：{formatTimestamp(ver.createdAt)}</span>
-                  {ver.reason && <span>说明：{ver.reason}</span>}
+                  {ver.changeNote && <span>说明：{ver.changeNote}</span>}
                 </div>
                 <pre className="rounded-lg border border-line/80 bg-white p-3 text-[11px] font-mono text-stone-700 whitespace-pre-wrap break-words max-h-40 overflow-y-auto leading-relaxed">
                   {ver.content}

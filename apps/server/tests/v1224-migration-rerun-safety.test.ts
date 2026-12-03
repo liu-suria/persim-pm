@@ -49,3 +49,16 @@ test('a step with no record still runs, as on a database from before it shipped'
   assert.equal(JSON.parse(draft.log_json).title, 'pending');
   assert.ok(db.prepare("SELECT 1 FROM schema_migrations WHERE version='202611_v2_28_candidate_release_drafts'").get());
 });
+
+test('a rule version whose note only reached the old reason column gets it in change_note, once', () => {
+  const db = new DatabaseSync(':memory:');
+  initSchema(db);
+  db.prepare("INSERT INTO knowledge_rules(id,title,content,category,updated_at) VALUES('r','规则','内容','rule',?)").run(at);
+  const insert = db.prepare("INSERT INTO rule_versions(id,rule_id,version,title,content,category,reason,change_note,changed_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)");
+  insert.run('v1', 'r', 1, '规则', '内容', 'rule', '收紧适用范围', '', 'pm', at);
+  insert.run('v2', 'r', 2, '规则', '内容', 'rule', '旧说明', '新说明', 'pm', at);
+  db.prepare("DELETE FROM schema_migrations WHERE version='202612_v1_2_26_rule_version_change_note_backfill'").run();
+  runSchemaMigrations(db);
+  const notes = db.prepare('SELECT id, change_note FROM rule_versions ORDER BY id').all();
+  assert.deepEqual(notes.map(r => [r.id, r.change_note]), [['v1', '收紧适用范围'], ['v2', '新说明']]);
+});

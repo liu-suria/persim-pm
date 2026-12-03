@@ -196,7 +196,7 @@ export const knowledgePromptsApi = {
   async rollbackRuleVersion(
     ruleId: string,
     version: number,
-    reason?: string
+    changeNote?: string
   ): Promise<KnowledgeRuleItem> {
     const data = await requestJson<KnowledgeRuleOkResponse>(
       `/api/knowledge/rules/${encodeURIComponent(ruleId)}/rollback`,
@@ -204,7 +204,7 @@ export const knowledgePromptsApi = {
         method: 'POST',
         body: JSON.stringify({
           version,
-          ...(reason?.trim() ? { reason: reason.trim() } : {}),
+          ...(changeNote?.trim() ? { changeNote: changeNote.trim() } : {}),
         }),
       }
     );

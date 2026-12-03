@@ -35,8 +35,7 @@ export interface RuleVersionRow {
   title: string;
   content: string;
   category: string;
-  reason: string;
-  change_note?: string;
+  change_note: string;
   changed_by: string;
   created_at: string;
 }
@@ -212,7 +211,6 @@ export function mapRuleRow(row: KnowledgeRuleRow) {
 }
 
 export function mapRuleVersionRow(row: RuleVersionRow) {
-  const note = row.change_note || row.reason || '';
   return {
     id: row.id,
     ruleId: row.rule_id,
@@ -220,8 +218,7 @@ export function mapRuleVersionRow(row: RuleVersionRow) {
     title: row.title,
     content: row.content,
     category: row.category,
-    reason: note,
-    changeNote: note,
+    changeNote: row.change_note,
     changedBy: row.changed_by,
     createdAt: row.created_at
   };
@@ -254,8 +251,8 @@ export function snapshotRuleVersion(
   const nextVersion = Number(maxRow?.max_version ?? 0) + 1;
   const normalizedNote = String(changeNote ?? '').trim();
   db.prepare(
-    `INSERT INTO rule_versions (id, rule_id, version, title, content, category, reason, change_note, changed_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO rule_versions (id, rule_id, version, title, content, category, change_note, changed_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     createId('rv'),
     rule.id,
@@ -263,7 +260,6 @@ export function snapshotRuleVersion(
     rule.title,
     rule.content,
     rule.category,
-    normalizedNote,
     normalizedNote,
     changedBy,
     nowIso()

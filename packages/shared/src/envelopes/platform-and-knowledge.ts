@@ -82,7 +82,6 @@ export type RuleVersionRecord = {
   title: string;
   content: string;
   category: string;
-  reason: string;
   changeNote: string;
   changedBy: string;
   createdAt: string;

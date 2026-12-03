@@ -181,7 +181,6 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       scene?: TaskRuleScene | null;
       enabled?: boolean;
       changeNote?: string;
-      reason?: string;
       changedBy?: string;
     };
   }>('/api/knowledge/rules', async (request, reply) => {
@@ -218,7 +217,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
           : 'global';
     if ((scope === 'project') !== Boolean(projectId)) return reply.code(400).send({ error: '规则范围与项目不匹配' });
     const enabled = category !== 'rule' && body.enabled !== false ? 1 : 0;
-    const changeNote = String(body.changeNote ?? body.reason ?? '初始创建').trim() || '初始创建';
+    const changeNote = String(body.changeNote ?? '初始创建').trim() || '初始创建';
     const changedBy = workbenchActor(request, body.changedBy);
 
     const id = createId('knw');
@@ -308,7 +307,6 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
         title?: string;
         content?: string;
         enabled?: boolean;
-        reason?: string;
         changeNote?: string;
         changedBy?: string;
       };
@@ -390,7 +388,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
 
     if (updates.length > 0) {
       const changeNote =
-        String(body.changeNote ?? body.reason ?? '更新规则内容').trim() || '更新规则内容';
+        String(body.changeNote ?? '更新规则内容').trim() || '更新规则内容';
       const changedBy = workbenchActor(request, body.changedBy);
 
       const snapshotVersion = runTransaction(app.db, () => {
@@ -441,7 +439,6 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       title?: string;
       content?: string;
       enabled?: boolean;
-      reason?: string;
       changeNote?: string;
       changedBy?: string;
     };
@@ -454,7 +451,6 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       title?: string;
       content?: string;
       enabled?: boolean;
-      reason?: string;
       changeNote?: string;
       changedBy?: string;
     };
@@ -474,7 +470,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
 
     const rows = app.db
       .prepare(
-        `SELECT id, rule_id, version, title, content, category, reason, change_note, changed_by, created_at
+        `SELECT id, rule_id, version, title, content, category, change_note, changed_by, created_at
          FROM rule_versions
          WHERE rule_id = ? AND version >= ?
          ORDER BY version DESC`
@@ -490,7 +486,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
   const handleRollbackRule = async (
     request: ActorSource & {
       params: { id: string };
-      body: { version?: number; reason?: string; changeNote?: string; changedBy?: string };
+      body: { version?: number; changeNote?: string; changedBy?: string };
     },
     reply: { code: (statusCode: number) => { send: (payload: unknown) => unknown } }
   ) => {
@@ -509,7 +505,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
 
     const target = app.db
       .prepare(
-        `SELECT id, rule_id, version, title, content, category, reason, change_note, changed_by, created_at
+        `SELECT id, rule_id, version, title, content, category, change_note, changed_by, created_at
          FROM rule_versions
          WHERE rule_id = ? AND version = ?`
       )
@@ -518,11 +514,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       return reply.code(404).send({ error: '规则版本不存在' });
     }
 
-    const reason =
-      typeof (body.changeNote ?? body.reason) === 'string' &&
-      String(body.changeNote ?? body.reason).trim()
-        ? String(body.changeNote ?? body.reason).trim()
-        : `Rollback to v${targetVersion}`;
+    const changeNote = String(body.changeNote ?? '').trim() || `回滚到 v${targetVersion}`;
     const changedBy = workbenchActor(request, body.changedBy);
 
     const restoredCategory: KnowledgeCategory = (VALID_CATEGORIES as string[]).includes(
@@ -563,7 +555,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       return snapshotRuleVersion(
         app.db,
         { id: existing.id, title: target.title, content: target.content, category: restoredCategory },
-        reason,
+        changeNote,
         changedBy
       );
     });
@@ -574,7 +566,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       action: 'knowledge_rule.rollback',
       entityType: 'knowledge_rule',
       entityId: existing.id,
-      payload: { targetVersion, snapshotVersion, reason }
+      payload: { targetVersion, snapshotVersion, changeNote }
     });
 
     const row = app.db
@@ -585,12 +577,12 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
 
   app.post<{
     Params: { id: string };
-    Body: { version?: number; reason?: string; changeNote?: string; changedBy?: string };
+    Body: { version?: number; changeNote?: string; changedBy?: string };
   }>('/api/knowledge/rules/:id/rollback', handleRollbackRule);
 
   app.post<{
     Params: { id: string };
-    Body: { version?: number; reason?: string; changeNote?: string; changedBy?: string };
+    Body: { version?: number; changeNote?: string; changedBy?: string };
   }>('/api/knowledge-rules/:id/rollback', handleRollbackRule);
 
   function restoreBuiltin(builtin: (typeof BUILTIN_KNOWLEDGE_RULES)[number], changedBy: string, ts: string) {
