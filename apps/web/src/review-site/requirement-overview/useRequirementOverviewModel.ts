@@ -11,6 +11,7 @@ import type { MainSelection, RequirementTab, ReviewContract, ReviewEndpoint, Rev
 import { parsePrdInsights } from './parsePrdInsights';
 import { requestJson } from '../../lib/api/client';
 import { byNewestConfirmation } from '../../lib/milestones';
+import { useTabDrafts } from '../review-session';
 import { useFlash } from '../../hooks/useFlash';
 import { errorText } from '@persim/shared';
 
@@ -40,8 +41,6 @@ export interface RequirementOverviewViewProps {
   onCopySuccess: (msg: string) => void;
 }
 
-const devPromptStateCache = new Map<string, { note: string; fallbackPrompt: string }>();
-
 export function useRequirementOverviewModel(props: RequirementOverviewViewProps) {
   const {
   requirement,
@@ -69,7 +68,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
   onCopySuccess,
   } = props;
   const [copiedCode, flashCopiedCode, setCopiedCode] = useFlash(false);
-  const cachedPromptState = devPromptStateCache.get(requirement.id);
+
   const [devStatus, setDevStatus] = useState<{
     enabled: boolean;
     canPrompt: boolean;
@@ -80,35 +79,16 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
   } | null>(null);
   const [issuedToken, setIssuedToken] = useState<{ requirementId: string; value: string } | null>(null);
   const [devBusy, setDevBusy] = useState(false);
-  const [devNote, setDevNoteState] = useState(cachedPromptState?.note ?? '');
-  const [devFallbackPrompt, setDevFallbackPromptState] = useState(
-    cachedPromptState?.fallbackPrompt ?? ''
-  );
-
-  const setDevNote = (val: string) => {
-    devPromptStateCache.set(requirement.id, {
-      note: val,
-      fallbackPrompt: devPromptStateCache.get(requirement.id)?.fallbackPrompt ?? '',
-    });
-    setDevNoteState(val);
-  };
-
-  const setDevFallbackPrompt = (val: string) => {
-    devPromptStateCache.set(requirement.id, {
-      note: devPromptStateCache.get(requirement.id)?.note ?? '',
-      fallbackPrompt: val,
-    });
-    setDevFallbackPromptState(val);
-  };
+  const promptDrafts = useTabDrafts(`${requirement.projectId}:dev-prompt:${requirement.id}`);
+  const devNote = promptDrafts.read('note');
+  const devFallbackPrompt = promptDrafts.read('fallback');
+  const setDevNote = (value: string) => promptDrafts.write('note', value);
+  const setDevFallbackPrompt = (value: string) => promptDrafts.write('fallback', value);
 
   useEffect(() => {
     setIssuedToken(null);
     if (isGuest) return;
     let live = true;
-    const saved = devPromptStateCache.get(requirement.id);
-    setDevNoteState(saved?.note ?? '');
-    setDevFallbackPromptState(saved?.fallbackPrompt ?? '');
-
     requestJson<typeof devStatus>(
       `/api/projects/${encodeURIComponent(requirement.projectId)}/review-dev-prompt?requirementId=${encodeURIComponent(requirement.id)}`
     )
@@ -193,7 +173,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
     setDevNote('');
     setDevFallbackPrompt('');
     try {
-      const body = await requestJson<{ revoked?: number } | null>(
+      const body = await requestJson<{ revoked: number; activeTokenCount: number }>(
         `/api/projects/${encodeURIComponent(requirement.projectId)}/review-dev-token/revoke`,
         {
           method: 'POST',
@@ -203,9 +183,10 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
           }),
         }
       );
-      const count = Number(body?.revoked ?? 0);
-      setDevStatus(prev => (prev ? { ...prev, activeTokenCount: 0 } : prev));
-      const msg = count > 0 ? `已撤销 ${count} 个个人开发令牌。` : '当前没有生效中的个人开发令牌。';
+      const count = body.revoked;
+      setDevStatus(prev => (prev ? { ...prev, activeTokenCount: body.activeTokenCount } : prev));
+      const msg = count > 0 ? `已撤销 ${count} 个个人开发令牌。`
+        : body.activeTokenCount ? `当前仍有 ${body.activeTokenCount} 个生效中的个人开发令牌。` : '当前没有生效中的个人开发令牌。';
       setDevNote(msg);
       onCopySuccess(msg);
     } catch (err) {
@@ -374,16 +355,13 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
     onCopySuccess,
     copiedCode,
     setCopiedCode,
-    cachedPromptState,
     devStatus,
     setDevStatus,
     devBusy,
     setDevBusy,
     devNote,
-    setDevNoteState,
     devFallbackPrompt,
     issuedToken: issuedToken?.requirementId === requirement.id ? issuedToken.value : '',
-    setDevFallbackPromptState,
     setDevNote,
     setDevFallbackPrompt,
     handleCopyDevPrompt,

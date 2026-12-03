@@ -6,7 +6,10 @@ import { captureRecoveryFiles, verifyRecoveryFiles, verifyCopiedInventory } from
 import { closeSync, openSync, readSync, copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { initSchema } from './schema.js';
+import { tmpdir } from 'node:os';
+import { hasPendingSchemaMigrations } from './migrations.js';
+import { verifyPersimDatabaseBeforeWrite } from './v1-extensions.js';
+import { initSchema, RESTORE_CORE_TABLES } from './schema.js';
 import { getJournalMode, listTables } from './connection.js';
 import { envRaw } from '../config/env.js';
 
@@ -381,7 +384,7 @@ function requiredBackupSchema() {
 }
 
 /**
- * v2.7.10 restore drill: open a backup read-only, run quick_check and count core tables.
+ * Verify the recovery point, exercising pending upgrades on a private SQLite snapshot.
  * Proves the backup is restorable without touching the live database.
  */
 export function runRestoreDrill(backupFile: string): RestoreDrillReport {
@@ -397,8 +400,27 @@ export function runRestoreDrill(backupFile: string): RestoreDrillReport {
   const schema = requiredBackupSchema();
   const required = [...schema.keys()];
   let copy: DatabaseSync | null = null;
+  let stage: string | undefined;
   try {
     copy = new DatabaseSync(backupFile, { readOnly: true });
+    const initial = new Set(listTables(copy));
+    const restorable = RESTORE_CORE_TABLES.every(table => initial.has(table));
+    if (!initial.has('suria_redacted_export') && restorable) {
+      verifyPersimDatabaseBeforeWrite(backupFile);
+      // A complete migration ledger means the source must already have the current schema.
+      // Running setup on a damaged current backup could silently recreate a lost table empty.
+      if (hasPendingSchemaMigrations(copy)) {
+        const check = copy.prepare('PRAGMA quick_check').get();
+        if (check?.quick_check !== 'ok') throw new Error('备份文件完整性校验失败：' + check?.quick_check);
+        stage = mkdtempSync(join(tmpdir(), 'persim-drill-'));
+        const stagedPath = join(stage, 'candidate.sqlite');
+        // VACUUM INTO includes committed WAL pages even for a source that is still open.
+        copy.prepare('VACUUM INTO ?').run(stagedPath);
+        copy.close();
+        copy = new DatabaseSync(stagedPath);
+        initSchema(copy);
+      }
+    }
     for (const [table,columns] of schema) {
       try {
         const fields = columns.map(c => `typeof(t."${c}")`).join(', ');
@@ -432,6 +454,7 @@ export function runRestoreDrill(backupFile: string): RestoreDrillReport {
     } catch {
       // ignore
     }
+    if (stage) rmSync(stage, { recursive: true, force: true });
   }
   return report;
 }

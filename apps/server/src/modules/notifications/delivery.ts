@@ -6,6 +6,11 @@ import { triggerExternalPushesAsync } from './push-channels.js';
 import { parseJsonArray } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
 
+export interface NotificationActor {
+  name: string;
+  memberId: string | null;
+}
+
 export interface NotificationRow {
   id: string;
   project_id: string | null;
@@ -133,8 +138,7 @@ export function dispatchRoutedNotification(
     entityType?: CreateNotificationInput['entityType'];
     entityId?: string | null;
     annotationId?: string;
-    excludeMemberId?: string | null;
-    excludeActorUsername?: string | null;
+    actor?: NotificationActor;
   }
 ) {
   const rules = getProjectNotificationRules(db, input.projectId);
@@ -164,10 +168,8 @@ export function dispatchRoutedNotification(
     return null;
   }
 
-  const targetMemberIds = resolveTargetMemberIdsByRoles(db, input.projectId, targetRoles, {
-    excludeMemberId: rules.options.excludeActor ? input.excludeMemberId : null,
-    excludeActorUsername: rules.options.excludeActor ? input.excludeActorUsername : null
-  });
+  const targetMemberIds = resolveTargetMemberIdsByRoles(db, input.projectId, targetRoles,
+    rules.options.excludeActor ? input.actor?.memberId : null);
 
   // Always create the notification record (workbench admin sees it, and review site filters by targetMemberIds).
   // If no member matches, store a sentinel ['__none__'] so unintended members don't receive a broadcast!

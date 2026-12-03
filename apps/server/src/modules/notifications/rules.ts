@@ -190,28 +190,22 @@ export function resolveTargetMemberIdsByRoles(
   db: DatabaseSync,
   projectId: string,
   roles: ProjectMemberRole[],
-  options?: { excludeMemberId?: string | null; excludeActorUsername?: string | null }
+  excludeMemberId?: string | null
 ): string[] {
   if (!roles || roles.length === 0) return [];
   const roleSet = new Set<ProjectMemberRole>(roles);
   const members = db
     .prepare(
-      `SELECT id, username, role FROM project_members
+      `SELECT id, role FROM project_members
        WHERE project_id = ? AND enabled = 1`
     )
-    .all(projectId) as Array<{ id: string; username: string; role: string }>;
+    .all(projectId) as Array<{ id: string; role: string }>;
 
   const ids: string[] = [];
   for (const m of members) {
     const normRole = normalizeMemberRole(m.role);
     if (!roleSet.has(normRole)) continue;
-    if (options?.excludeMemberId && m.id === options.excludeMemberId) continue;
-    if (
-      options?.excludeActorUsername &&
-      m.username.toLowerCase() === options.excludeActorUsername.toLowerCase()
-    ) {
-      continue;
-    }
+    if (m.id === excludeMemberId) continue;
     ids.push(m.id);
   }
   return ids;

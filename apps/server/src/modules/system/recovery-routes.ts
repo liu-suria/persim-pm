@@ -9,7 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { privateFile } from '../../db/private-storage.js';
 import { buildFullRecoveryArchive, extractAndVerifyRecoveryArchive, isGzipBuffer } from '../../db/recovery-archive.js';
 import { formatBackupTimestamp, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
-import { initSchema } from '../../db/schema.js';
+import { initSchema, RESTORE_CORE_TABLES } from '../../db/schema.js';
 import { runSchemaMigrations } from '../../db/migrations.js';
 import { ensurePersimV1Baseline, PERSIM_SCHEMA_VERSION } from '../../db/v1-extensions.js';
 import { workbenchActor } from '../../utils/actor.js';
@@ -131,7 +131,7 @@ export function registerRecoveryRoutes(app: FastifyInstance, dbPath?: string) {
               error: '检测到脱敏导出快照（不含密码与密钥），为防止锁死管理员账号已拒绝直接还原，请使用完整备份快照'
             });
           }
-          for (const reqTbl of ['users', 'projects', 'endpoints', 'requirements', 'pages', 'system_settings']) {
+          for (const reqTbl of RESTORE_CORE_TABLES) {
             if (!initialTables.includes(reqTbl)) {
               return reply.code(400).send({ error: `备份文件缺少核心数据表 ${reqTbl}，已拒绝恢复` });
             }

@@ -112,10 +112,12 @@ export function useTabDrafts(namespace: string) {
   }, []);
   const id = useCallback((key: string) => `${namespace}\u0000${key}`, [namespace]);
   const read = useCallback((key: string) => store.get(id(key))?.text ?? '', [id]);
+  const renderEpoch = epoch;
   const write = useCallback((key: string, text: string) => {
+    if (renderEpoch !== epoch) return;
     if (text) store.set(id(key), { text, version: ++versions }); else store.delete(id(key));
     notify();
-  }, [id]);
+  }, [id, renderEpoch]);
   /** Taken when a draft is sent: which entry, in which state, for which viewer. */
   const receipt = useCallback((key: string): DraftReceipt => {
     const entryId = id(key);

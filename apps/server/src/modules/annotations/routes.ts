@@ -470,14 +470,13 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
         projectId: project.id,
         eventKey: 'review_annotation',
         annotationId: id,
-        title: `收到新的批注（${authorName}）`,
+        title: `收到新的批注（${actorInfo.notificationActor.displayName ?? authorName}）`,
         body: content.slice(0, 140),
         targetTab: 'work-orders',
         targetId: resolvedPageId || rawTargetId || null,
         entityType: resolvedPageId ? 'page' : targetType === 'requirement' ? 'requirement' : 'annotation',
         entityId: resolvedPageId || (targetType === 'requirement' ? requirementId : id),
-        excludeMemberId: actorInfo.memberSession?.memberId ?? null,
-        excludeActorUsername: actorInfo.memberSession?.username ?? null
+        actor: actorInfo.notificationActor
       });
     } catch {
       // Best-effort notification: never break annotation creation
@@ -659,14 +658,13 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
         projectId: project.id,
         eventKey: 'review_annotation_comment',
         annotationId: existing.id,
-        title: `批注有新回复（${authorName}）`,
+        title: `批注有新回复（${actorInfo.notificationActor.displayName ?? authorName}）`,
         body: content.slice(0, 140),
         targetTab: 'work-orders',
         targetId: existing.page_id || existing.id,
         entityType: existing.page_id ? 'page' : reqId ? 'requirement' : 'annotation',
         entityId: existing.page_id || reqId || existing.id,
-        excludeMemberId: actorInfo.memberSession?.memberId ?? null,
-        excludeActorUsername: actorInfo.memberSession?.username ?? null
+        actor: actorInfo.notificationActor
       });
     } catch {
       // best effort

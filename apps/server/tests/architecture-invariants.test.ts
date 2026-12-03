@@ -786,3 +786,12 @@ test('domain ratchet allows acyclic growth and requires review for new or retire
     'Remove retired domain cycle allowance: c -> a'
   ]);
 });
+
+test('runtime dev-token queries never select owners by label', () => {
+  const violations = walkTsFiles(join(REPO_ROOT, 'apps/server/src/modules')).filter(file => {
+    // Check predicates, allowing label in projections and INSERT values.
+    const sql = readFileSync(file, 'utf8');
+    return /\b(?:FROM|UPDATE|JOIN)\s+dev_tokens\b[^`;)]*?\bWHERE\b[^`;)]*?\blabel\s*(?:=|LIKE\b|GLOB\b|IN\s*\()/i.test(sql);
+  });
+  assert.deepEqual(violations.map(file => relative(REPO_ROOT, file)), []);
+});

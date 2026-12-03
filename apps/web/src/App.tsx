@@ -1,4 +1,5 @@
 import { browserSiteSettings } from './lib/review-links';
+import { ReviewViewerBoundary } from './review-site/app/ReviewViewerBoundary';
 import { PrototypePrincipal } from './components/prototype-principal';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ReadError } from './components/ui/ReadError';
@@ -150,21 +151,9 @@ export function App() {
           </div>
         }
       >
-        <PrototypePrincipal.Provider
-          value={
-            ctx.authType === 'workbench'
-              ? 'workbench:' + (ctx.member?.id ?? 'local')
-              : ctx.authType === 'member'
-                ? 'member:' + ctx.member?.id
-                : 'guest:' + ctx.guest?.linkId
-          }
-        >
-          <ReviewSiteApp
-            key={JSON.stringify([ctx.project.id, ctx.authenticated, ctx.authType, ctx.member, ctx.guest])}
-            initialContext={ctx}
-            onRefreshContext={refreshSiteContext}
-          />
-        </PrototypePrincipal.Provider>
+        <ReviewViewerBoundary context={ctx}>
+          <ReviewSiteApp initialContext={ctx} onRefreshContext={refreshSiteContext} />
+        </ReviewViewerBoundary>
       </Suspense>
     );
 

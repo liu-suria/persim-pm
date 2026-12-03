@@ -7,11 +7,12 @@ import { listEnabledProjectStatuses } from '../project-config/status-config.js';
 import { isValidDevIssueStatus } from '../project-config/dictionaries.js';
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
+import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { type ContractRow, type DevIssueRow, mapContractRow, mapDevIssueRow, serializeContractSummaryPayload, savePublishedContractAck, loadDevIssue } from '../dev-collab/contract-service.js';
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
-import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
+import { tokenOwner, resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';
 import { memberForOwnRevocation } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
@@ -19,10 +20,6 @@ import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import { PROJECT_NOT_FOUND, resolveActiveProject, resolveAnyProject } from '../../utils/primitives.js';
 
 export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
-  function tokenOwner(actor: ReturnType<typeof resolveReviewActor>): string {
-    return actor.memberSession ? 'member:' + actor.memberSession.memberId : 'user:' + actor.workbenchSession!.user.id;
-  }
-
   function activeRequirementTokens(projectId: string, owner: string): number {
     const row = app.db.prepare(`SELECT count(*) AS count FROM dev_tokens WHERE project_id = ?
       AND review_owner = ? AND review_token_kind = 'requirement' AND revoked_at IS NULL`).get(projectId, owner);
@@ -164,8 +161,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       targetId: id,
       entityType: body.requirementId ? 'requirement' : body.pageId ? 'page' : '',
       entityId: body.requirementId || body.pageId || null,
-      excludeMemberId: actorInfo.memberSession?.memberId ?? null,
-      excludeActorUsername: actorInfo.memberSession?.username ?? null
+      actor: actorInfo.notificationActor
     });
 
     const row = loadDevIssue(app.db, id)!;
@@ -338,7 +334,8 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     }
 
     const actorInfo = resolveReviewActor(app.db, request, project.id);
-    if (!actorInfo.isMemberOrWorkbench || !actorInfo.rolePermissions.canUseDevPrompt) {
+    const owner = tokenOwner(actorInfo);
+    if (!owner || !actorInfo.rolePermissions.canUseDevPrompt) {
       return {
         enabled: false,
         canPrompt: false,
@@ -382,7 +379,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       siteReady: true,
       published,
       track,
-      activeTokenCount: activeRequirementTokens(project.id, tokenOwner(actorInfo))
+      activeTokenCount: activeRequirementTokens(project.id, owner)
     };
   });
 
@@ -399,7 +396,8 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     }
 
     const actorInfo = resolveReviewActor(app.db, request, project.id);
-    if (!actorInfo.isMemberOrWorkbench || !actorInfo.rolePermissions.canUseDevPrompt) {
+    const owner = tokenOwner(actorInfo);
+    if (!owner || !actorInfo.rolePermissions.canUseDevPrompt) {
       return reply
         .code(403)
         .send({ error: '当前角色无权生成开发/测试提示词' });
@@ -457,35 +455,36 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
           ? defaultRoleTrack
           : resolveActorDevTrack(app.db, project.id, actorInfo);
 
-    // Issue a fresh personal dev token for this member & requirement (revoking older ones for this requirement by the same member so there isn't token sprawl)
+    // Labels are for display. Rotate by stable owner and requirement in one transaction.
     const tokenLabel = `review:${actorInfo.actor}:${reqRow.code}`;
     const ts = nowIso();
-    app.db
-      .prepare(
-        `UPDATE dev_tokens SET revoked_at = ?
-         WHERE project_id = ? AND review_owner = ? AND review_token_kind = 'requirement' AND label = ? AND revoked_at IS NULL`
-      )
-      .run(ts, project.id, tokenOwner(actorInfo), tokenLabel);
-
     const rawToken = `suria_dev_${randomBytes(24).toString('hex')}`;
     const tokenHash = sha256(rawToken);
     const tokenPrefix = rawToken.slice(0, 18);
     const tokenId = createId('dtk');
 
-    app.db
-      .prepare(
-        `INSERT INTO dev_tokens (id, project_id, label, track, token_hash, token_prefix, created_at, review_owner, review_token_kind, review_requirement_id, issued_auth_off)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'requirement', ?, ?)`
-      )
-      .run(tokenId, project.id, tokenLabel, track, tokenHash, tokenPrefix, ts, tokenOwner(actorInfo), reqRow.id, app.authRequired ? 0 : 1);
+    runTransaction(app.db, () => {
+      app.db
+        .prepare(
+          `UPDATE dev_tokens SET revoked_at = ?
+           WHERE project_id = ? AND review_owner = ? AND review_token_kind = 'requirement' AND review_requirement_id = ? AND revoked_at IS NULL`
+        )
+        .run(ts, project.id, owner, reqRow.id);
+      app.db
+        .prepare(
+          `INSERT INTO dev_tokens (id, project_id, label, track, token_hash, token_prefix, created_at, review_owner, review_token_kind, review_requirement_id, issued_auth_off)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'requirement', ?, ?)`
+        )
+        .run(tokenId, project.id, tokenLabel, track, tokenHash, tokenPrefix, ts, owner, reqRow.id, app.authRequired ? 0 : 1);
 
-    logAudit(app.db, {
-      projectId: project.id,
-      actor: actorInfo.actor,
-      action: 'review_dev_prompt.issued',
-      entityType: 'dev_token',
-      entityId: tokenId,
-      payload: { reviewOwner: tokenOwner(actorInfo), requirementId: reqRow.id, requirementCode: reqRow.code, track, tokenPrefix }
+      logAudit(app.db, {
+        projectId: project.id,
+        actor: actorInfo.actor,
+        action: 'review_dev_prompt.issued',
+        entityType: 'dev_token',
+        entityId: tokenId,
+        payload: { reviewOwner: owner, requirementId: reqRow.id, requirementCode: reqRow.code, track, tokenPrefix }
+      });
     });
 
     const pages = (snapshot ? snapshotRows(snapshot, 'pages', reqRow.id).map(page => {
@@ -563,7 +562,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       prompt,
       track,
       tokenPrefix,
-      activeTokenCount: activeRequirementTokens(project.id, tokenOwner(actorInfo))
+      activeTokenCount: activeRequirementTokens(project.id, owner)
     };
   });
 
@@ -575,18 +574,16 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     // The route is public so it reaches here in that state; the caller's identity is checked below.
     const project = resolveAnyProject(app.db, request.params.id);
     const actorInfo = project ? resolveReviewActor(app.db, request, project.id) : null;
-    // Same owner order as issuing (tokenOwner): the member before the workbench account. The session
-    // hooks drop a member cookie once the project is in the trash, so the signed cookie as sent is
-    // checked as well; otherwise a browser holding both would revoke the workbench account's tokens.
-    const member = !project || !actorInfo ? null
-      : actorInfo.memberSession ?? (project.deleted_at
-        ? memberForOwnRevocation(app.db, app.parseCookie(String(request.headers.cookie ?? ''))[MEMBER_COOKIE_NAME], project.id)
-        : null);
-    const workbenchUser = !member && project && actorInfo?.workbenchSession ? actorInfo.workbenchSession.user : null;
-    const workbenchScope = workbenchUser ? getWorkbenchProjectScope(app.db, workbenchUser) : null;
-    const owner = member ? 'member:' + member.memberId
-      : workbenchUser && project && (!workbenchScope || workbenchScope.has(project.id)) ? 'user:' + workbenchUser.id
-      : null;
+    // A session hook can filter a signed member cookie on a read-only or trashed project.
+    // Revalidate that cookie for self-revocation only, using the same owner selection as issuance.
+    const member = project && (actorInfo?.memberSession ?? memberForOwnRevocation(
+      app.db, app.parseCookie(request.headers.cookie ?? '')[MEMBER_COOKIE_NAME], project.id
+    ));
+    const workbench = actorInfo?.workbenchSession ?? null;
+    const scope = workbench && !member ? getWorkbenchProjectScope(app.db, workbench.user) : null;
+    const owner = project && tokenOwner({
+      memberSession: member, workbenchSession: !scope || scope.has(project.id) ? workbench : null
+    });
     // One answer for every caller without a usable identity, so the response does not reveal
     // whether the project exists.
     if (!project || !actorInfo || !owner) {
@@ -618,7 +615,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     return {
       ok: true,
       revoked,
-      activeTokenCount: 0
+      activeTokenCount: activeRequirementTokens(project.id, owner)
     };
   });
 
@@ -632,7 +629,8 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       }
 
       const actorInfo = resolveReviewActor(app.db, request, project.id);
-      if (!actorInfo.isMemberOrWorkbench) {
+      const owner = tokenOwner(actorInfo);
+      if (!owner) {
         return reply.code(401).send({ error: '请先登录项目成员账号查看 Agent 接入指南' });
       }
 
@@ -648,7 +646,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
            WHERE project_id = ? AND review_owner = ? AND review_token_kind = 'personal' AND revoked_at IS NULL
            ORDER BY created_at DESC, id DESC LIMIT 1`
         )
-        .get(project.id, tokenOwner(actorInfo)) as
+        .get(project.id, owner) as
         | {
             id: string;
             token_prefix: string;
@@ -688,7 +686,8 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       }
 
       const actorInfo = resolveReviewActor(app.db, request, project.id);
-      if (!actorInfo.isMemberOrWorkbench) {
+      const owner = tokenOwner(actorInfo);
+      if (!owner) {
         return reply.code(401).send({ error: '请先登录项目成员账号' });
       }
 
@@ -713,7 +712,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
           `UPDATE dev_tokens SET revoked_at = ?
            WHERE project_id = ? AND review_owner = ? AND review_token_kind = 'personal' AND revoked_at IS NULL`
         )
-        .run(ts, project.id, tokenOwner(actorInfo));
+        .run(ts, project.id, owner);
 
       const rawToken = `suria_dev_${randomBytes(24).toString('hex')}`;
       const tokenHash = sha256(rawToken);
@@ -725,7 +724,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
           `INSERT INTO dev_tokens (id, project_id, label, track, token_hash, token_prefix, created_at, review_owner, review_token_kind, issued_auth_off)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'personal', ?)`
         )
-        .run(tokenId, project.id, personalLabel, track, tokenHash, tokenPrefix, ts, tokenOwner(actorInfo), app.authRequired ? 0 : 1);
+        .run(tokenId, project.id, personalLabel, track, tokenHash, tokenPrefix, ts, owner, app.authRequired ? 0 : 1);
 
       logAudit(app.db, {
         projectId: project.id,
@@ -733,7 +732,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
         action: 'review_agent_token.rotated',
         entityType: 'dev_token',
         entityId: tokenId,
-        payload: { reviewOwner: tokenOwner(actorInfo), role, track, tokenPrefix }
+        payload: { reviewOwner: owner, role, track, tokenPrefix }
       });
 
       const origin = resolveReviewPublicOrigin(request, project.public_domain);

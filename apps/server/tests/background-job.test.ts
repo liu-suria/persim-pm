@@ -17,7 +17,10 @@ it('a failing background job is logged by name and keeps running until close', a
     runs += 1;
     return runs % 2 ? Promise.reject(new Error('down')) : Promise.resolve();
   });
-  await new Promise(resolve => setTimeout(resolve, 40));
+  // Wait for runs, not wall-clock time: a loaded machine delays timers.
+  for (const deadline = Date.now() + 5000; runs < 3 && Date.now() < deadline;) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
   for (const close of closers) await close();
   const after = runs;
   await new Promise(resolve => setTimeout(resolve, 20));

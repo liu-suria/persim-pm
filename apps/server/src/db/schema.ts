@@ -14,6 +14,9 @@ import { ensurePageSpecRevisionsAndFts } from './page-storage-index.js';
 import { ensurePersimV1Baseline } from './v1-extensions.js';
 
 
+/** A restore candidate must contain these tables before any upgrade can create new ones. */
+export const RESTORE_CORE_TABLES = ['users', 'projects', 'endpoints', 'requirements', 'pages', 'system_settings'] as const;
+
 export const CORE_TABLES = [
   'users',
   'sessions',

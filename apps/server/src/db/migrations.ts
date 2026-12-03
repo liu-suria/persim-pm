@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { nowIso } from '../utils/ids.js';
-import { hasColumn, type SchemaMigrationStep } from './migrations/helpers.js';
+import { getTableSql, hasColumn, type SchemaMigrationStep } from './migrations/helpers.js';
 import { STEPS_2026_H1 } from './migrations/steps-2026-h1.js';
 import { STEPS_2026_11A } from './migrations/steps-2026-11a.js';
 import { STEPS_2026_11B } from './migrations/steps-2026-11b.js';
@@ -14,6 +14,12 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
   ...STEPS_2026_11B,
   ...STEPS_2026_12,
 ];
+
+export function hasPendingSchemaMigrations(db: DatabaseSync): boolean {
+  if (!getTableSql(db, 'schema_migrations')) return true;
+  const applied = new Set(db.prepare('SELECT version FROM schema_migrations').all().map(row => row.version));
+  return SCHEMA_MIGRATION_STEPS.some(step => !applied.has(step.version));
+}
 
 function stepChecksum(step: { version: string; apply: (db: DatabaseSync) => void }): string {
   return createHash('sha1').update(step.version).update(step.apply.toString()).digest('hex').slice(0, 16);

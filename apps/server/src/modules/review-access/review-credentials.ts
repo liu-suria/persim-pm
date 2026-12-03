@@ -40,7 +40,7 @@ export function activeMemberSession(db: DatabaseSync, raw: string | undefined, p
 
 /**
  * The member a signed cookie still speaks for, whatever state the project is in. Only for revoking
- * that member's own credentials, which must work while the project is in the trash (ADR-020).
+ * that member's own credentials, including on read-only archives and in the trash (ADR-020).
  */
 export function memberForOwnRevocation(db: DatabaseSync, raw: string | undefined, projectId: string) {
   const member = verifyMemberCookie(raw, projectId);

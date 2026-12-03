@@ -141,8 +141,8 @@ it('restore drill rejects an inaccessible administrator and incomplete business 
   try {
     app.db.exec("INSERT INTO users(id,username,display_name,role,password_hash,created_at) VALUES('admin','a','a','admin','','t')");
     assert.equal(runRestoreDrill(path).ok,false);
-    app.db.exec('DELETE FROM users; DROP TABLE workbench_standards');
-    assert.ok(runRestoreDrill(path).missingTables.includes('workbench_standards'));
+    app.db.exec('DELETE FROM users; DROP TABLE workbench_standards; DROP TABLE ui_library_archives');
+    assert.deepEqual(runRestoreDrill(path).missingTables.sort(), ['ui_library_archives', 'workbench_standards']);
   } finally { await app.close(); }
 });
 
@@ -258,4 +258,20 @@ it('hardens pre-existing rolling backups when opening the data directory', t => 
     assert.equal(statSync(folder).mode & 0o777,0o700);
     assert.equal(statSync(backup).mode & 0o777,0o600);
   } finally { db.close(); }
+});
+
+it('restore drill migrates a pre-archive backup without changing the source', t => {
+  const path = join(root(t), 'before-upgrade.sqlite');
+  const db = openDatabase(path);
+  try {
+    initSchema(db);
+    db.exec("DELETE FROM schema_migrations WHERE version='202612_v1_2_31_ui_library_archives'");
+    db.exec("DROP TABLE ui_library_archives; INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','Project','t','t')");
+  } finally { db.close(); }
+  const original = readFileSync(path);
+  const report = runRestoreDrill(path);
+  assert.equal(report.ok, true, report.error);
+  assert.equal(report.tables.ui_library_archives, 0);
+  assert.equal(report.tables.projects, 1);
+  assert.deepEqual(readFileSync(path), original);
 });
