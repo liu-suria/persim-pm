@@ -96,7 +96,7 @@ test('G06 G09 G15 project settings renders product endpoints and real configurat
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { EndpointsTab } = await import('../apps/web/src/pages/project-settings/EndpointsTab');
   const html = renderToStaticMarkup(createElement(EndpointsTab, {
-    project: { id: 'test', slug: 'example' } as Parameters<typeof EndpointsTab>[0]['project'], onNotify() {}
+    project: { id: 'test', slug: 'example' } as Parameters<typeof EndpointsTab>[0]['project'], onCountChange() {}, onNotify() {}
   }));
   expect(html).toContain('产品端配置');
   expect(html).toMatch(/技术栈备注.*研发协同/);
@@ -189,7 +189,7 @@ test('C29 retry sends the same saved log to the original audience', async ({ pag
 });
 
 test('C31 the shared review palette has AA contrast at brand extremes', async () => {
-  const { reviewLoginPalette } = await import('../apps/web/src/review-site/ReviewLoginView');
+  const { reviewLoginPalette } = await import('../apps/web/src/lib/brand');
   for (const brand of ['#ffffff', '#ffff00', '#ffefed', '#059669', '#777777', '#000000']) {
     const fill = reviewLoginPalette(brand).ink;
     const [r, g, b] = fill.slice(1).match(/../g)!.map(hex => {
@@ -203,16 +203,17 @@ test('C31 the shared review palette has AA contrast at brand extremes', async ()
 test('G06 G10 project links and mobile pending counts reflect the active project', async () => {
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
-  const { reviewSiteHref, livePreviewHref } = await import('../apps/web/src/lib/review-links');
+  const { reviewSiteOrigin, livePreviewHref } = await import('../apps/web/src/lib/review-links');
   const { MobileShell } = await import('../apps/web/src/layouts/MobileShell');
   type Props = Parameters<typeof MobileShell>[0];
   const active = { id: 'p', name: '示例项目', slug: 'sample', openWorkOrderCount: 7 } as NonNullable<Props['activeProject']>;
   const props: Props = { activeProject: active, projects: [active], user: null, children: null,
+    notifications: [], notificationStatus: 'ready', markingAllRead: false, onRefreshNotifications() {},
     location: { scope: 'project', projectId: 'p', route: 'overview' },
     onLogout: async () => {}, onNavigateCentral() {}, onNavigateProject() {}, onOpenSearch() {}, onOpenNewProject() {} };
   expect(livePreviewHref(active.slug)).toBe('/preview/sample');
-  expect(reviewSiteHref('review.example.com')).toBe('https://review.example.com');
-  expect(reviewSiteHref('https://review.example.com')).toBe('https://review.example.com');
+  expect(reviewSiteOrigin('review.example.com')).toBe('https://review.example.com');
+  expect(reviewSiteOrigin('https://review.example.com')).toBe('https://review.example.com');
   const mobile = renderToStaticMarkup(createElement(MobileShell, props));
   expect(mobile).toContain('aria-label="7 项待处理"');
 });

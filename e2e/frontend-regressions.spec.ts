@@ -241,7 +241,7 @@ test('C05 a failed endpoint change hides the previous library editor', async ({ 
 test('C06 a mismatched relay cannot be displayed or copied', () => {
   const props: ComponentProps<typeof WorkOrderBriefModal> = {
     open: true, workOrderId: 'B', orderTitle: 'B', briefData: { workOrderId: 'A', relayPrompt: 'foreign relay' } as ComponentProps<typeof WorkOrderBriefModal>['briefData'],
-    briefBusy: false, briefCopied: false, briefPreviewMode: 'relay', onChangeMode: noop, onRefresh: noop, onCopied: noop, onNotify: noop, onClose: noop
+    briefBusy: false, briefCopied: false, briefPreviewMode: 'relay', onChangeMode: noop, onRefresh: async () => null, onCopied: noop, onNotify: noop, onClose: noop
   };
   const html = renderToStaticMarkup(createElement(WorkOrderBriefModal, props));
   expect(html.includes('foreign relay')).toBe(false);

@@ -1,0 +1,10 @@
+{
+  "extends": "../apps/web/tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "noUnusedLocals": false,
+    "typeRoots": ["../node_modules/@types"],
+    "types": ["node"]
+  },
+  "include": ["**/*.ts"]
+}
