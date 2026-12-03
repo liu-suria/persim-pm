@@ -171,9 +171,34 @@ test('C04d a sign-in made in another tab drops the previous viewer\'s unsent dra
   await expect(page.getByPlaceholder('输入针对本项目的全局评论...')).toHaveCount(0);
   answer();
   // A click made while loading may open the drawer once the data is confirmed; either way it is empty.
-  await expect(page.getByRole('button', { name: '评论', exact: true }).or(box).first()).toBeVisible();
-  if (!(await box.isVisible())) await page.getByRole('button', { name: '评论', exact: true }).click();
+  // The queued click can open the drawer a moment later (the page behind it then turns inert), so
+  // open it only while it is still closed and settle on the drawer itself.
+  await expect(async () => {
+    if (!(await box.isVisible())) await page.getByRole('button', { name: '评论', exact: true }).click({ timeout: 1000 });
+    await expect(box).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await expect(box).toHaveValue('');
+});
+
+test('C04g a hover-opened top-bar menu stays open when its button is then clicked', async ({ page }) => {
+  await page.route('**/api/site-context*', route => route.fulfill({ json: {
+    mode: 'formal-review', project: { id: 'proj', slug: 'proj', name: 'Review' }, authenticated: true,
+    authType: 'member', member: { id: 'member', username: 'm', displayName: '成员', role: 'pm', canViewPrd: true }
+  } }));
+  await page.route('**/review-data?**', route => route.fulfill({
+    json: { project: { id: 'proj', name: 'Review', summary: '' }, pages: [], requirements: [], activeSnapshot: { id: 'snap' } }
+  }));
+  await page.route('**/api/projects/*/annotations', route => route.fulfill({ json: { annotations: [] } }));
+  await page.goto('/?mode=formal-review');
+  const account = page.getByRole('button', { name: '账号：成员' });
+  const refresh = page.getByRole('button', { name: '刷新评审数据' });
+  await account.hover();
+  await expect(refresh).toBeVisible();
+  await account.click();
+  await expect(refresh).toBeVisible();
+  // A second click on a menu the click now owns closes it.
+  await account.click();
+  await expect(refresh).toHaveCount(0);
 });
 
 test('C04e a late send receipt keeps text typed after the send, even when it reads the same', async ({ page }) => {

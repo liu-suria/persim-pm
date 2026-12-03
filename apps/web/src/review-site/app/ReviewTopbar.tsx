@@ -30,9 +30,21 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
   const hoverTimerRef = useRef<number | null>(null);
   const viewTabsRef = useRef<HTMLElement>(null);
   const viewIndicator = useSlidingIndicator(viewTabsRef, m.effectiveViewMode);
+  // A menu that hover has just opened stays open when its button is then clicked; only a click on a
+  // menu the user opened by clicking closes it. A click also cancels a hover open still pending.
+  const openedByHover = useRef(false);
   const hoverIntent = (open: () => void) => {
     if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
-    hoverTimerRef.current = window.setTimeout(open, 280);
+    hoverTimerRef.current = window.setTimeout(() => {
+      openedByHover.current = true;
+      open();
+    }, 280);
+  };
+  const toggleOnClick = (setOpen: (update: (open: boolean) => boolean) => void) => {
+    if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+    const keepOpen = openedByHover.current;
+    openedByHover.current = false;
+    setOpen(open => keepOpen || !open);
   };
   const leaveWithGrace = (close: () => void) => {
     if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
@@ -516,7 +528,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                 title="研发工具"
                   onClick={() => {
                     setAccountMenuOpen(false);
-                    setToolsMenuOpen((v) => !v);
+                    toggleOnClick(setToolsMenuOpen);
                   }}
                   className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition ${
                     toolsMenuOpen
@@ -614,7 +626,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                     type="button"
                     onClick={() => {
                       setToolsMenuOpen(false);
-                      setAccountMenuOpen((v) => !v);
+                      toggleOnClick(setAccountMenuOpen);
                     }}
                     aria-label={`账号：${member.displayName || member.username}`}
                     className={`inline-flex h-8 items-center gap-2 rounded-full border px-2 pr-2.5 text-xs font-medium transition ${
