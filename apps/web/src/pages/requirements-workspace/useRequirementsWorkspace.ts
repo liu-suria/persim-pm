@@ -3,14 +3,13 @@ import type { RequirementsWorkspacePageProps } from './types';
 import { useWorkspaceActions } from './useWorkspaceActions';
 import { useWorkspaceState } from './useWorkspaceState';
 
-/** Requirements workspace controller: state + actions + Cmd/Ctrl+S / Esc shortcuts. */
+/** Requirements workspace controller: state + actions + Cmd/Ctrl+S shortcut (its dialogs close on Esc through Overlay). */
 export function useRequirementsWorkspace(props: RequirementsWorkspacePageProps) {
   const state = useWorkspaceState(props);
   const actions = useWorkspaceActions(state);
   const {
     selectedReqId, activeTab, savingPrd, savingPage,
-    diffModalKind, setDiffModalKind, consistencyModalOpen, setConsistencyModalOpen, batchConfirmModalOpen,
-    setBatchConfirmModalOpen, loadError, selectedReq, loadedEditor, selectedPage, handleSavePrdDraft,
+    loadError, selectedReq, loadedEditor, selectedPage, handleSavePrdDraft,
     handleSavePageDraft,
   } = { ...state, ...actions };
 
@@ -31,15 +30,11 @@ export function useRequirementsWorkspace(props: RequirementsWorkspacePageProps) 
           e.preventDefault();
           shortcutSaveRef.current();
         }
-      } else if (e.key === 'Escape') {
-        if (diffModalKind) setDiffModalKind(null);
-        else if (consistencyModalOpen) setConsistencyModalOpen(false);
-        else if (batchConfirmModalOpen) setBatchConfirmModalOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, diffModalKind, consistencyModalOpen, batchConfirmModalOpen]);
+  }, [activeTab]);
 
   const reqReady = Boolean(selectedReqId && loadedEditor.current.req === selectedReqId && !loadError.req);
   const pageReady = Boolean(

@@ -156,31 +156,6 @@ export function useWorkOrdersState({
     return () => { ++requestId.current; };
   }, [loadData]);
 
-  // Escape key closes topmost open modal/overlay
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (rescopeModalOpen && !rescopeBusy) {
-        setRescopeModalOpen(false);
-      } else if (reworkModalOpen && !reworkBusy) {
-        setReworkModalOpen(false);
-      } else if (briefPreviewOpen) {
-        setBriefPreviewOpen(false);
-      } else if (createModalOpen) {
-        setCreateModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    rescopeModalOpen,
-    rescopeBusy,
-    reworkModalOpen,
-    reworkBusy,
-    briefPreviewOpen,
-    createModalOpen,
-  ]);
-
   const selectedOrder = useMemo(
     () => workOrders.find((w) => w.id === activeDetailId) ?? null,
     [workOrders, activeDetailId]

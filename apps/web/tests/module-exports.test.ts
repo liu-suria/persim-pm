@@ -66,3 +66,24 @@ it('outside-press dismissal goes through useDismiss', () => {
     .map(([rel]) => rel);
   assert.deepEqual(offenders, []);
 });
+
+// Esc closes the topmost Overlay through overlay-behavior, which respects busy and unsaved-input
+// guards and steps aside for an open dropdown. A second hand-written Esc listener over the same
+// dialogs closed them anyway in those cases (work orders, requirements workspace). Other views use
+// hooks/useEscapeKey; the files below own their Esc for the reason given.
+it('Esc handling goes through Overlay or useEscapeKey', () => {
+  const allowed = new Set([
+    'overlay-behavior.ts', 'hooks/useEscapeKey.ts', 'hooks/useDismiss.ts',
+    'components/ui/feedback.tsx', // the confirm host, above every overlay
+    'components/ProjectPickerDialog.tsx', // restores focus to its opener
+    'components/CommandPalette.tsx', // closes without the unsaved-query question
+    'pages/requirements-workspace/RequirementFormModal.tsx', // Esc goes through its own guarded close
+    'review-site/PrdReader.tsx', // in-page column on desktop: blurs fields, leaves pin mode
+    'review-site/StatusMenu.tsx', // positioned menu
+    'review-site/prototype-stage/usePrototypeStageModel.ts', // spec drawer and flow view are not overlays
+  ]);
+  const offenders = sources(root)
+    .filter(([rel, text]) => !allowed.has(rel) && /addEventListener\('keydown'/.test(text) && /'Escape'/.test(text))
+    .map(([rel]) => rel);
+  assert.deepEqual(offenders, []);
+});

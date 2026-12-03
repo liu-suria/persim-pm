@@ -26,6 +26,7 @@ import { useFlowStageState } from './useFlowStageState';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
 import { useDismiss } from '../../hooks/useDismiss';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 /**
  * Module-level handoff flag that survives `<PrototypeStage key={activePage.id}>` remounts
@@ -508,14 +509,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     return () => window.removeEventListener('message', onMessage);
   }, [page.id, pageEntries, syncEntryParamInUrl]);
 
-  useEffect(() => {
-    if (!pinMode) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onTogglePinMode(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pinMode, onTogglePinMode]);
+  useEscapeKey(() => onTogglePinMode(false), pinMode);
 
   const currentEntryIdx = pageEntries.findIndex(e => e.file === activeEntryFile);
   const currentEntry = currentEntryIdx >= 0 ? pageEntries[currentEntryIdx] : pageEntries[0] ?? null;
