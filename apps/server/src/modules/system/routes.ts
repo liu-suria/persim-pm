@@ -69,7 +69,7 @@ export async function registerSystemRoutes(
   );
 
   // Background maintenance (v2.7.7): WAL checkpoint every 6h; a verified VACUUM INTO backup
-  // whenever the newest one is older than SURIA_V2_BACKUP_INTERVAL_HOURS — checked hourly.
+  // whenever the newest one is older than PERSIM_BACKUP_INTERVAL_HOURS — checked hourly.
   if (dbPath && dbPath !== ':memory:') {
     const schedule = resolveBackupSchedule();
     if (schedule.copyDir) {

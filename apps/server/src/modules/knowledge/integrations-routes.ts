@@ -121,7 +121,7 @@ export async function registerIntegrationRoutes(app: FastifyInstance): Promise<v
           }
           if (!isTrustedLocalTarget) {
             return reply.code(400).send({
-              error: 'AI 模型接口必须使用 HTTPS 协议，禁止明文传输 API Key 与项目内容（本地模型请通过 SURIA_V2_MODEL_TARGETS 显式授权）',
+              error: 'AI 模型接口必须使用 HTTPS 协议，禁止明文传输 API Key 与项目内容（本地模型请通过 PERSIM_MODEL_TARGETS 显式授权）',
             });
           }
         } else if (parsedUrl.protocol !== 'https:') {

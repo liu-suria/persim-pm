@@ -105,7 +105,7 @@ function isReservedIp(ip: string): boolean {
 
 /**
  * Plain-HTTP model origins an operator explicitly authorized, mapped to their pinned IP
- * (SURIA_V2_MODEL_TARGETS = {"http://host:port": "10.0.0.5"}). Throws on malformed JSON.
+ * (PERSIM_MODEL_TARGETS = {"http://host:port": "10.0.0.5"}). Throws on malformed JSON.
  */
 export function modelTargetMap(): Record<string, unknown> | undefined {
   const raw = envSetting('modelTargets');
@@ -127,7 +127,7 @@ export async function outboundTarget(raw: string, policy: DestinationPolicy = {}
     }
   }
   if (policy.model && !modelAddress && url.protocol !== 'https:') {
-    throw new Error('AI 模型出站请求必须使用 HTTPS 协议（本地 HTTP 服务请通过 SURIA_V2_MODEL_TARGETS 显式授权）');
+    throw new Error('AI 模型出站请求必须使用 HTTPS 协议（本地 HTTP 服务请通过 PERSIM_MODEL_TARGETS 显式授权）');
   }
   const addresses = modelAddress
     ? [modelAddress]

@@ -330,8 +330,8 @@ export interface BackupSchedule {
 }
 
 /**
- * SURIA_V2_BACKUP_INTERVAL_HOURS (default 24, 0 disables), SURIA_V2_BACKUP_KEEP (default 14),
- * SURIA_V2_BACKUP_COPY_DIR (optional off-site copy target).
+ * PERSIM_BACKUP_INTERVAL_HOURS (default 24, 0 disables), PERSIM_BACKUP_KEEP (default 14),
+ * PERSIM_BACKUP_COPY_DIR (optional off-site copy target).
  */
 /** Reads the alias table in config/env.ts; `env` defaults to the process environment. */
 export function resolveBackupSchedule(env?: NodeJS.ProcessEnv): BackupSchedule {

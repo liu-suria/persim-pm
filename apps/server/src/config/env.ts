@@ -69,9 +69,9 @@ export const ENV_ALIASES = {
   host: ['PERSIM_HOST', 'HOST'],
   dbPath: ['PERSIM_DB_PATH', 'DB_PATH'],
   staticDir: ['PERSIM_STATIC_DIR', 'STATIC_DIR'],
-  modelTargets: ['SURIA_V2_MODEL_TARGETS'],
+  modelTargets: ['PERSIM_MODEL_TARGETS', 'SURIA_V2_MODEL_TARGETS'],
   disableRateLimit: ['PERSIM_DISABLE_RATE_LIMIT'],
-  allowHttpPush: ['ALLOW_HTTP_PUSH'],
+  allowHttpPush: ['PERSIM_ALLOW_HTTP_PUSH', 'ALLOW_HTTP_PUSH'],
   releaseRepo: ['PERSIM_RELEASE_REPO'],
   githubToken: ['PERSIM_GITHUB_TOKEN'],
   upstream: ['PERSIM_UPSTREAM', 'SURIA_V2_UPSTREAM'],
@@ -79,9 +79,9 @@ export const ENV_ALIASES = {
   caddySitesFile: ['PERSIM_CADDY_SITES_FILE', 'SURIA_V2_CADDY_SITES_FILE'],
   caddyMainConfig: ['PERSIM_CADDY_MAIN_CONFIG', 'SURIA_V2_CADDY_MAIN_CONFIG'],
   caddyAdminUrl: ['PERSIM_CADDY_ADMIN_URL', 'SURIA_V2_CADDY_ADMIN_URL'],
-  backupIntervalHours: ['SURIA_V2_BACKUP_INTERVAL_HOURS'],
-  backupKeep: ['SURIA_V2_BACKUP_KEEP'],
-  backupCopyDir: ['SURIA_V2_BACKUP_COPY_DIR'],
+  backupIntervalHours: ['PERSIM_BACKUP_INTERVAL_HOURS', 'SURIA_V2_BACKUP_INTERVAL_HOURS'],
+  backupKeep: ['PERSIM_BACKUP_KEEP', 'SURIA_V2_BACKUP_KEEP'],
+  backupCopyDir: ['PERSIM_BACKUP_COPY_DIR', 'SURIA_V2_BACKUP_COPY_DIR'],
   nodeEnv: ['NODE_ENV']
 } as const satisfies Record<string, readonly string[]>;
 
