@@ -39,9 +39,6 @@
 ## 评审会话第二步（ADR-024）
 - 评论列表、发送回执和打点仍分散在 `useReviewAnnotations`、`AnnotationDrawer`、`ReviewMemberOverlays`、`PrdCommentComposer`。服务端已拒绝写给旧查看者的评论，剩下的只是显示层的一致性，优先级中。做法：把评论列表和带回执的发送接口移入 `review-session`，删除各组件里的 `latest` 比对。
 
-## 工作台预览同时持有工作台账号和成员 Cookie 时的身份优先级（审查发现，早于 ADR-024 就存在）
-- 工作台域名的预览页上，如果浏览器同时持有工作台账号 A 和同项目成员 B 的 Cookie，页面显示 A（`site-context` 以工作台账号优先），评论和转工单路由却以成员 B 为操作者（`resolveReviewActor` 以成员优先）。两人都有权限时，工单创建人和审计记为 B。查看者校验覆盖不了这里：两边用的是同一组 Cookie。修法是让两处用同一个优先级，需要先定哪个优先，涉及评审身份规则，待负责人决定。
-
 ## 待负责人确认
 
 - 是否删除旧环境变量别名（`SURIA_V2_*`、`SESSION_SECRET`、`WORKBENCH_URL`、`OPS_SECRET`、`SEED_DEMO`、`PORT`、`HOST`、`DB_PATH`、`STATIC_DIR`、`ALLOW_HTTP_PUSH`）。它们集中在 `config/env.ts` 的 `ENV_ALIASES` 一处，每项都以 `PERSIM_` 名为准；线上已只用 `PERSIM_` 名，但其他部署可能还在用旧名，删除前需负责人确认不再支持。

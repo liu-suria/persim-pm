@@ -121,10 +121,13 @@ export function resolveReviewActor(
 
   const isMemberOrWorkbench = Boolean(memberSession || workbenchSession);
   const canChangeStatus = Boolean(workbenchSession || rolePermissions.canChangeStatus);
+  // Who acted, for records (work order creator, audit): on the workbench host a signed-in workbench
+  // account, as the page shows it (owner decision 2026-12-04), even if the browser also holds a member
+  // cookie. What may be done is unchanged: a member cookie still narrows the combined session.
   const actor =
+    workbenchSession?.user.username ||
     memberSession?.username ||
     memberSession?.displayName ||
-    workbenchSession?.user.username ||
     'guest';
 
   return {
