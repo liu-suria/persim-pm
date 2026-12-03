@@ -250,7 +250,7 @@ Agent 遇到影响执行的问题时，指定工单和步骤，登记问题并�
 
 - 单独回滚服务时，优先回滚到 1.2.24 或更新的版本，并保留现有数据库与 `schema_migrations` 表。
 - 任何版本都不要设置 `SURIA_V2_FORCE_MIGRATIONS`，回滚前确认服务进程与 `.env` 中都没有它。
-- 不得不回滚到 1.2.23 或更早时，先用该版本的构建在数据库副本上启动一次，对比 `schema_migrations`、`project_release_logs`、`review_release_drafts` 与 `notifications` 启动前后是否逐行相同；不同就停止回滚，改为恢复对应时间点的数据库备份。
+- 不得不回滚到 1.2.23 或更早时，先用该版本的构建在数据库副本上启动一次，对比 `schema_migrations`、`project_release_logs`、`review_release_drafts` 与 `notifications` 启动前后是否逐行相同；有任何不同就停止服务回滚。若另行决定恢复数据库备份，先确认可接受的恢复时间点：恢复会丢掉备份之后的全部生产写入。
 
 ## 项目资料与知识
 
