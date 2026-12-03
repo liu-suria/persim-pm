@@ -28,7 +28,7 @@ export interface EnrichedMemberPermissions extends RolePermissionSet {
 }
 
 /** The review site marks calls made from a guest-link view with `?guest=1` (it only narrows access). */
-function isGuestViewRequest(request: FastifyRequest): boolean {
+export function isGuestViewRequest(request: FastifyRequest): boolean {
   const guest = (request.query as { guest?: unknown } | undefined)?.guest;
   return guest === '1' || guest === 'true';
 }
@@ -125,6 +125,9 @@ export function resolveReviewActor(
     const guest = verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId);
     if (guest && guest.scopeType !== 'project') {
       allowedRequirementIds = resolveMemberAllowedRequirementIds(db, projectId, normalizeScopeType(guest.scopeType), guest.scopeIds, catalog);
+    } else if (!guest && isGuestViewRequest(request)) {
+      // A guest view whose link was revoked or expired sees nothing, not what an anonymous caller would.
+      allowedRequirementIds = new Set();
     }
   }
 

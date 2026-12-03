@@ -6,18 +6,11 @@
  * message and, for 5xx, its request ID.
  */
 import { requestJson } from '../lib/api/client';
-import { parseSiteContextParams } from '../lib/router';
 import { normalizeReviewAnnotation } from './annotation-utils';
 import type { ReviewAnnotation } from './types';
 
 const enc = encodeURIComponent;
-/**
- * A page opened from a guest link (`?guest=1`) acts as that guest on every call, as /api/site-context
- * does, even if the browser also holds a workbench session for the project.
- */
-const guestView = () => ['1', 'true'].includes(parseSiteContextParams().guest ?? '');
-const projectPath = (projectId: string, path: string) =>
-  `/api/projects/${enc(projectId)}/${path}${guestView() ? (path.includes('?') ? '&' : '?') + 'guest=1' : ''}`;
+const projectPath = (projectId: string, path: string) => `/api/projects/${enc(projectId)}/${path}`;
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 type AnnotationEnvelope = { annotation?: Record<string, unknown> };

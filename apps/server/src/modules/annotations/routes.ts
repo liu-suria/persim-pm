@@ -519,6 +519,9 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     }
 
     const actorInfo = resolveReviewTargetActor(app.db, request, project.id);
+    if (!actorInfo.isMemberOrWorkbench) {
+      return reply.code(401).send({ error: '访客只能评论和回复，不能修改批注' });
+    }
     if (!annotationVisibleTo(app.db, project.id, existing, actorInfo)) {
       return reply.code(403).send({ error: '无权修改权限范围外的批注' });
     }
@@ -583,6 +586,9 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     }
 
     const actorInfo = resolveReviewTargetActor(app.db, request, project.id);
+    if (!actorInfo.isMemberOrWorkbench) {
+      return reply.code(401).send({ error: '访客只能评论和回复，不能删除批注' });
+    }
     if (!annotationVisibleTo(app.db, project.id, existing, actorInfo)) {
       return reply.code(403).send({ error: '无权删除权限范围外的批注' });
     }

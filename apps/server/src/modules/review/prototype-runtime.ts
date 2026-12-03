@@ -15,7 +15,8 @@ import {
   type PrototypeBootstrap
 } from '@persim/shared';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
-import { confirmedLivePageFile, isPageFolderPath, memberRoleMayViewDrafts, resolveReviewActor } from '../review-access/review-actor.js';
+import { confirmedLivePageFile, isGuestViewRequest, isPageFolderPath, memberRoleMayViewDrafts, resolveReviewActor } from '../review-access/review-actor.js';
+import { CommandError } from '../../utils/command.js';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import {
   normalizeScopeType,
@@ -112,7 +113,9 @@ function issuingSubject(app: FastifyInstance, request: FastifyRequest, project: 
     return { kind: 'member', id: actor.memberSession.memberId, until: actor.memberSession.exp };
   const guest = verifyGuestCookie(request.cookies[GUEST_COOKIE_NAME], project);
   // On the formal review host the review identity decides (canViewUnconfirmedDrafts, site-context).
-  if (guest && request.reviewSiteProjectId) return { kind: 'guest', id: guest.linkId, until: guest.exp };
+  if (guest && (request.reviewSiteProjectId || isGuestViewRequest(request))) return { kind: 'guest', id: guest.linkId, until: guest.exp };
+  // A guest view never falls back to the workbench or to anonymous local credentials.
+  if (isGuestViewRequest(request)) throw new CommandError('访客链接已失效，请重新打开分享链接', 401);
   if (actor.workbenchSession) return { kind: 'session', id: actor.workbenchSession.sid, until };
   if (guest) return { kind: 'guest', id: guest.linkId, until: guest.exp };
   // The entry route has already passed authentication. Anonymous issuance is

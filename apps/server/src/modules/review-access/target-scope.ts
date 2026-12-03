@@ -1,7 +1,7 @@
 import { workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
-import { resolveReviewActor } from './review-actor.js';
+import { isGuestViewRequest, resolveReviewActor } from './review-actor.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
 import { snapshotRows } from './snapshot-store.js';
 import { activeReviewSnapshot } from './snapshot-store.js';
@@ -29,6 +29,8 @@ export interface ReviewTargetScope {
   publishedRequirementIds?: Set<string> | null;
   /** A guest-link reader: always restricted, even on a project-wide link. */
   isGuest?: boolean;
+  /** With an active snapshot: the newest version of each `page_html:<id>` / `requirement_prd:<id>` it publishes. */
+  publishedVersions?: Map<string, number> | null;
 }
 
 /** A scope that limits what the reader sees; an unrestricted reader (workbench, project-wide member) has none. */
@@ -45,15 +47,20 @@ export function resolveReviewTargetActor(db: DatabaseSync, request: FastifyReque
   const snapshot = activeReviewSnapshot(db, projectId);
   const actor = resolveReviewActor(db, request, projectId, snapshot?.manifest.catalog);
   const allowed = actor.allowedRequirementIds;
-  const isGuest = !actor.isMemberOrWorkbench && Boolean(verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId));
+  const isGuest = !actor.isMemberOrWorkbench &&
+    (Boolean(verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId)) || isGuestViewRequest(request));
   const inScope = (requirementId: unknown) => !allowed || allowed.has(String(requirementId));
-  const publishedPageIds = snapshot && (allowed || isGuest)
-    ? new Set(snapshotRows(snapshot, 'pages').filter(p => inScope(p.requirement_id)).map(p => String(p.id)))
-    : null;
-  const publishedRequirementIds = snapshot && isGuest
-    ? new Set(snapshotRows(snapshot, 'requirements').map(r => String(r.id)).filter(inScope))
-    : null;
-  return { ...actor, isGuest, publishedPageIds, publishedRequirementIds };
+  const limited = Boolean(snapshot && (allowed || isGuest));
+  const pages = limited ? snapshotRows(snapshot!, 'pages').filter(p => inScope(p.requirement_id)) : [];
+  const requirements = limited ? snapshotRows(snapshot!, 'requirements').filter(r => inScope(r.id)) : [];
+  const publishedPageIds = limited ? new Set(pages.map(p => String(p.id))) : null;
+  const publishedRequirementIds = limited && isGuest ? new Set(requirements.map(r => String(r.id))) : null;
+  // The review site shows each page or PRD up to the version the snapshot froze, so later versions stay internal.
+  const publishedVersions = limited ? new Map<string, number>([
+    ...requirements.map(r => [`requirement_prd:${r.id}`, Number(r.confirmed_version ?? 0)] as const),
+    ...pages.map(p => [`page_html:${p.id}`, Number(p.confirmed_version ?? 0)] as const)
+  ]) : null;
+  return { ...actor, isGuest, publishedPageIds, publishedRequirementIds, publishedVersions };
 }
 
 /** Whether the reader may see (and so reply to or be notified about) this annotation. */
@@ -137,6 +144,8 @@ export function isAnnotationWithinActorScope(
   // A restricted reader needs a target it can verify: a project-wide comment, or one whose page was
   // purged (page_id cleared) with nothing else to place it, belongs to no requirement it may see.
   if (isRestrictedScope(scope) && !requirementId && !row.page_id && !row.work_order_id && !row.milestone_id) return false;
+  // Guests see review discussion on pages and PRDs; work-order threads are internal, whatever they link to.
+  if (scope.isGuest && (row.work_order_id || (!requirementId && !row.page_id))) return false;
   if (!canAccessReviewTarget(db, projectId, scope, requirementId, row.page_id)) return false;
   if (row.work_order_id) {
     const wo = db.prepare('SELECT requirement_id, page_id, linked_requirement_ids_json, linked_page_ids_json, pipeline_json FROM work_orders WHERE id = ? AND project_id = ?')
@@ -144,10 +153,14 @@ export function isAnnotationWithinActorScope(
     if (!wo || !workOrderInScope(db, scope, wo) || !canAccessReviewTarget(db, projectId, scope, wo.requirement_id, wo.page_id)) return false;
   }
   if (row.milestone_id) {
-    const ms = db.prepare('SELECT entity_type, entity_id FROM milestones WHERE id = ? AND project_id = ?').get(row.milestone_id, projectId);
+    const ms = db.prepare('SELECT entity_type, entity_id, version FROM milestones WHERE id = ? AND project_id = ?').get(row.milestone_id, projectId);
     if (!ms || !canAccessReviewTarget(db, projectId, scope,
       ms.entity_type === 'requirement_prd' ? String(ms.entity_id) : null,
       ms.entity_type === 'page_html' ? String(ms.entity_id) : null)) return false;
+    if (scope.publishedVersions) {
+      const limit = scope.publishedVersions.get(`${ms.entity_type}:${ms.entity_id}`);
+      if (limit === undefined || Number(ms.version) > limit) return false;
+    }
   }
   return true;
 }

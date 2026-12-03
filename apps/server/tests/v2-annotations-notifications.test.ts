@@ -706,6 +706,51 @@ describe('Suria PM v2 Annotations, Member Self-Service Password & Configurable N
     assert.equal(viaGuestView.statusCode, 201);
     assert.equal(viaGuestView.json().comment.authorRole, 'guest');
     assert.equal((await replyAs(both, onDraft, '?guest=1')).statusCode, 403);
+
+    // The guest view cannot edit or delete, even with a workbench session beside it.
+    const asGuestView = (method: 'PATCH' | 'DELETE', annId: string) => app.inject({
+      method, url: `/api/projects/${projectId}/annotations/${annId}?guest=1`, headers: both,
+      ...(method === 'PATCH' ? { payload: { status: 'resolved' } } : {})
+    });
+    assert.equal((await asGuestView('PATCH', onPublished)).statusCode, 401);
+    assert.equal((await asGuestView('DELETE', onPublished)).statusCode, 401);
+
+    // Work-order threads and discussion on a version the snapshot has not published stay internal.
+    const onWorkOrder = await annotate({ pageId, targetType: 'page', workOrderId, content: '工单内部讨论' });
+    app.db.prepare(
+      `INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, content, content_hash, confirmed_at)
+       VALUES ('ms_ann_v99', ?, 'page_html', ?, 99, 'v99', '<p>v99</p>', 'hash-ann-v99', '2026-12-02T00:00:00.000Z')`
+    ).run(projectId, pageId);
+    const onNewVersion = await annotate({ pageId, targetType: 'page', milestoneId: 'ms_ann_v99', content: '未发布新版本上的讨论' });
+    const guestNow = await listAs(guestHeaders);
+    assert.ok(guestNow.has(onPublished));
+    for (const hidden of [onWorkOrder, onNewVersion]) {
+      assert.ok(!guestNow.has(hidden), `guest must not see ${hidden}`);
+      assert.equal((await replyAs(guestHeaders, hidden)).statusCode, 403);
+    }
+
+    // The guest view reads review data as the guest: a requirement-scoped link never gets the other requirement.
+    const reqGuestView = await app.inject({
+      method: 'GET', url: `/api/projects/${projectId}/review-data?lite=1&guest=1`, headers: { cookie: `${adminCookie}; ${reqGuest}` }
+    });
+    assert.equal(reqGuestView.statusCode, 200, reqGuestView.body);
+    assert.ok(reqGuestView.body.includes(requirementId) && !reqGuestView.body.includes(otherReq));
+
+    // A guest view never gets workbench or anonymous prototype credentials.
+    const render = (cookie: string) => app.inject({
+      method: 'GET', url: `/api/projects/${projectId}/review-pages/${pageId}/render?bootstrap=1&guest=1`, headers: { cookie }
+    });
+    const refused = await render(adminCookie);
+    assert.ok([401, 403].includes(refused.statusCode), refused.body);
+    assert.ok(!refused.body.includes('assetRoot'));
+    const asGuest = await render(`${adminCookie}; ${projectGuest}`);
+    assert.equal(asGuest.statusCode, 200, asGuest.body);
+    assert.equal(app.db.prepare('SELECT count(*) AS n FROM guest_links WHERE revoked_at IS NULL').get()!.n > 0, true);
+
+    // Once the link is revoked, the guest view sees nothing instead of falling back to the workbench.
+    const linkId = app.db.prepare("SELECT id FROM guest_links WHERE label = '全项目访客'").get()!.id;
+    assert.equal((await app.inject({ method: 'POST', url: `/api/guest-links/${linkId}/revoke`, headers: { cookie: adminCookie } })).statusCode, 200);
+    assert.equal((await listAs(both, '?guest=1')).size, 0);
   });
 
   it('allows guests to create pin annotations and reply while blocking resolve/edit/delete', async () => {

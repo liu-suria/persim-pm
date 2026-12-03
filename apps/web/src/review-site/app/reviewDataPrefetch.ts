@@ -2,6 +2,8 @@
  * One-shot in-flight prefetch for `review-data?lite=1` started alongside `getSiteContext`
  * so cold opens of `/preview/:slug` or formal review hosts don't wait for 3 serial hops.
  */
+import { withGuestView } from '../../lib/api/guest-view';
+
 interface PrefetchEntry {
   key: string;
   startedAt: number;
@@ -19,7 +21,7 @@ export function prefetchReviewData(projectId: string, isInternalPreview: boolean
     return;
   }
   const sourceQuery = isInternalPreview ? '&source=live' : '';
-  const promise = fetch(`/api/projects/${encodeURIComponent(pid)}/review-data?lite=1${sourceQuery}`, {
+  const promise = fetch(withGuestView(`/api/projects/${encodeURIComponent(pid)}/review-data?lite=1${sourceQuery}`), {
     credentials: 'include',
   })
     .then(res => (res.ok ? res : null))

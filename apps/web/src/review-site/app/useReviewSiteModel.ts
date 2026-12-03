@@ -1,4 +1,5 @@
 import { indexById } from '../../lib/collections';
+import { withGuestView } from '../../lib/api/guest-view';
 import { setFavicon } from '../../lib/favicon';
 import { toast as globalToast } from '../../components/ui/feedback';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
@@ -206,7 +207,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       const prefetched = !cachedEtag ? prefetchedAny : null;
       const res =
         (prefetched ? await prefetched : null) ??
-        (await fetch(`/api/projects/${encodeURIComponent(project.id)}/review-data?lite=1${sourceQuery}`, {
+        (await fetch(withGuestView(`/api/projects/${encodeURIComponent(project.id)}/review-data?lite=1${sourceQuery}`), {
           credentials: 'include',
           headers,
         }));
