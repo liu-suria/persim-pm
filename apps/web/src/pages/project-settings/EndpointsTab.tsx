@@ -6,6 +6,7 @@ import { Edit3, Layers, Loader2, Plus, RotateCcw, Sparkles, Trash2, Wand2 } from
 import { type EndpointItem, type ProjectSummary } from '@persim/shared';
 import { api, type EndpointKind } from '../../lib/api';
 import { ApiError } from '../../lib/api-types';
+import { requestFile } from '../../lib/api/client';
 import { ENDPOINT_KIND_META, ModalFrame } from "./shared";
 import { Button } from '../../components/ui/Button';
 import { readFileAsDataUrl } from '../../lib/files';
@@ -292,8 +293,9 @@ export function EndpointsTab({
         if (!ok) return;
         {
           // Safety net: a full, verified copy is saved before anything is deleted.
-          const res = await fetch(api.uiLibraryExportUrl(project.id, ep.id, 'all'), { credentials: 'include' });
-          const text = res.ok ? await res.text() : '';
+          const text = await requestFile(api.uiLibraryExportUrl(project.id, ep.id, 'all'))
+            .then(res => res.text())
+            .catch((err: unknown) => { throw new Error(`界面库备份没有拿到，已取消删除：${errorText(err, '读取失败')}`); });
           let backup: { format?: string } | null = null;
           try {
             backup = JSON.parse(text) as { format?: string };

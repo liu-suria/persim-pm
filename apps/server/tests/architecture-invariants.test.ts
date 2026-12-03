@@ -551,11 +551,8 @@ test('architecture ratchet: browser JSON requests go through lib/api/client requ
   // Hand-rolled fetch + res.json() + error extraction lost the server's request ID on 5xx and the
   // status needed for auth decisions. Only responses with their own semantics may call fetch.
   const OWN_RESPONSE_SEMANTICS = new Set([
-    'apps/web/src/lib/api/client.ts', // the JSON transport itself
+    'apps/web/src/lib/api/client.ts', // the transport itself: requestJson and requestFile (downloads)
     'apps/web/src/lib/api/requirements-pages.ts', // menu blueprint text export
-    'apps/web/src/pages/review-delivery/SpecPackTab.tsx', // spec pack download
-    'apps/web/src/pages/project-settings/EndpointsTab.tsx', // UI library archive download
-    'apps/web/src/pages/project-settings/PortableExport.tsx', // portable project bundle download
     'apps/web/src/components/IsolatedPrototypeFrame.tsx', // prototype HTML bootstrap
     'apps/web/src/review-site/prototype-stage/useInnerPhoneShell.ts', // prototype shell probe
     'apps/web/src/review-site/app/pageRenderPrefetch.ts', // low-priority HTML warm-up
@@ -565,10 +562,12 @@ test('architecture ratchet: browser JSON requests go through lib/api/client requ
   const violations: string[] = [];
   for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
     const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
-    if (OWN_RESPONSE_SEMANTICS.has(rel)) continue;
-    if (/(?<![\w.])fetch\(/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+    const raw = /(?<![\w.])fetch\(/.test(readFileSync(file, 'utf8'));
+    if (OWN_RESPONSE_SEMANTICS.has(rel)) {
+      if (!raw) violations.push(rel + ' (no longer calls fetch: remove its exemption)');
+    } else if (raw) violations.push(rel);
   }
-  assert.deepEqual(violations, [], `Use requestJson (or a lib/api / review-api function):\n${violations.join('\n')}`);
+  assert.deepEqual(violations, [], `Use requestJson or requestFile (or a lib/api / review-api function):\n${violations.join('\n')}`);
 });
 
 test('architecture ratchet: notification channel labels have single source of truth in @persim/shared', () => {
