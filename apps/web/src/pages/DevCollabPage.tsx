@@ -137,7 +137,7 @@ export function DevCollabPage({
   const [apiDocModalOpen, setApiDocModalOpen] = useState(false);
   const [editingApiDoc, setEditingApiDoc] = useState<ProjectSpecItem | null>(null);
   const [busyApiDocId, setBusyApiDocId] = useState<string | null>(null);
-  const [copiedDocId, flashCopiedDocId, setCopiedDocId] = useFlash<string>('');
+  const [copiedDocId, flashCopiedDocId] = useFlash<string>('');
 
   // Optional dev-side tech stack notes per endpoint
   const [endpoints, setEndpoints] = useState<EndpointItem[]>([]);

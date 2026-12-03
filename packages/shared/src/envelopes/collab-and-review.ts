@@ -1,18 +1,5 @@
 import type { AcceptanceReceiptItem, MilestoneRecord } from './project-core.js';
-import type {
-  DraftPair,
-  HumanDeliveryCard,
-  ModelPersonaDialect,
-  RiskFlagKey,
-  EndpointItem,
-  MilestoneItem,
-  PageChangeRole,
-  PageItem,
-  PrdGradeResult,
-  ProjectSummary,
-  RequirementItem,
-  RequirementPageRefItem
-} from '../types.js';
+import type { HumanDeliveryCard, ModelPersonaDialect, RiskFlagKey } from '../types.js';
 
 // ── Work orders ──────────────────────────────────────────────────────────────
 

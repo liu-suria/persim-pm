@@ -7,9 +7,6 @@ import { PageContainer, PageHeader, SectionNav, type SectionNavGroup } from '../
 import { useEffect, useState } from 'react';
 import { Activity, Bot, Globe } from 'lucide-react';
 import { APP_VERSION } from '../lib/app-version';
-import {
-  type ProjectSummary,
-} from '@persim/shared';
 import { api, type SystemSettings } from '../lib/api';
 import { BrandTab, type TriSiteBrandPageProps } from './system/BrandTab';
 import { IntegrationsTab } from './system/IntegrationsTab';

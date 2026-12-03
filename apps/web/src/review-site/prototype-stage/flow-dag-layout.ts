@@ -236,12 +236,9 @@ function buildIndexLabels(roots: ReviewFlowNode[]): Map<string, string> {
   return labels;
 }
 
-const COL_STEP = 256;
-const ROW_STEP = 114;
 const CANVAS_PAD_X = 24;
 const CANVAS_PAD_Y = 28;
 const LANE_HEADER_H = 32;
-const LANE_PAD = 18;
 
 /**
  * Top-to-Bottom (TB) Orthogonal Flowchart Layout Engine.

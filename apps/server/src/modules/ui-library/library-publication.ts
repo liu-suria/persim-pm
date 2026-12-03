@@ -12,7 +12,7 @@ import {
 } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
-import { createId, nowIso, sha256 } from '../../utils/ids.js';
+import { createId, nowIso } from '../../utils/ids.js';
 import { persistEndpointStyleKit } from '../templates/endpoint-style-kits.js';
 import { UI_LIBRARY_LIMITS, normalizeComponent, normalizeScene, validateUiLibraryDocument } from './document.js';
 import { starterFamilyForKind, starterItems } from './starter-kit.js';

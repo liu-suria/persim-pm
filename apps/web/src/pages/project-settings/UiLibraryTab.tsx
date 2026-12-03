@@ -19,7 +19,6 @@ import { confirmMessage, promptAction } from '../../components/ui/feedback';
 
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 
-import { ENDPOINT_KIND_META } from './shared';
 
 import { ItemEditor, draftFromItem, draftToPayload, newDraft, type ItemDraft } from './ui-library/ItemEditor';
 

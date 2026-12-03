@@ -1,24 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ArrowUpRight, Maximize2, PanelRightOpen } from 'lucide-react';
 import type { FlowEdgeType, RequirementFlowEdge } from '@persim/shared';
-import type {
-  PendingPin,
-  ReviewAnnotation,
-  ReviewFlowNode,
-  ReviewRequirementFlow,
-} from '../types';
+import type { PendingPin, ReviewAnnotation, ReviewRequirementFlow } from '../types';
 import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
 import { LazyStoryboardFrame } from './LazyStoryboardFrame';
 import type { ResolvedFlowJump } from './flow-links';
 import {
   computeFlowchartTBLayout,
   EDGE_STYLE_META,
-  getFlowNodeKind,
   getFlowNodeLabel,
   type FlowchartNodeLayout,
   CANVAS_PHONE_W,
   CANVAS_PHONE_SCALE,
-  CANVAS_PHONE_H,
+  CANVAS_PHONE_H
 } from './flow-dag-layout';
 import { computeEdgeGeometries } from './flow-edge-routing';
 import { GlobalFlowNavigatorPane } from './GlobalFlowNavigatorPane';
@@ -280,7 +274,6 @@ export function FlowCanvas2D({
   }, [selectedNodeId, lastPageNodeId, layout.nodeMap, layout.nodes]);
 
   const previewNode = activePreviewNodeLayout?.node ?? null;
-  const previewOutgoing = previewNode ? outgoingByNode.get(previewNode.id) ?? [] : [];
 
   const handleJumpToTargetNode = (targetId: string) => {
     onSelectNodeId(targetId);

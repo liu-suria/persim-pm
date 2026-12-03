@@ -1,18 +1,3 @@
-import type {
-  DraftPair,
-  HumanDeliveryCard,
-  ModelPersonaDialect,
-  RiskFlagKey,
-  EndpointItem,
-  MilestoneItem,
-  PageChangeRole,
-  PageItem,
-  PrdGradeResult,
-  ProjectSummary,
-  RequirementItem,
-  RequirementPageRefItem
-} from '../types.js';
-
 // ── Prototype templates, knowledge rules, prompts, lessons ────────
 
 export type TemplateEndpointKind = 'desktop' | 'mobile' | 'miniprogram' | 'tablet';

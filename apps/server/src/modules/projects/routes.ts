@@ -12,7 +12,7 @@ import { getOpenDevIssueStatuses } from '../project-config/dictionaries.js';
 import { projectScopeSql } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { EndpointDeviceFrame, EndpointItem, ProjectSummary } from '@persim/shared';
+import type { EndpointDeviceFrame, ProjectSummary } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';

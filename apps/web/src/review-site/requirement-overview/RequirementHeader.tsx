@@ -47,7 +47,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
     openReqMenu,
   } = m;
   const tabIndicator = useSlidingIndicator(tabsRef, activeTab);
-  const [copiedLink, flashCopiedLink, setCopiedLink] = useFlash(false);
+  const [copiedLink, flashCopiedLink] = useFlash(false);
 
   const handleCopyReqLink = async () => {
     try {

@@ -21,7 +21,7 @@ import { maskProxyUrl, outbound, readSystemProxyConfig, sanitizeProxyUrlForAudit
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { getJournalMode, listTables, runTransaction } from '../../db/connection.js';
 import { dispatchOutboundWebhookEvent } from './webhooks-and-updates.js';

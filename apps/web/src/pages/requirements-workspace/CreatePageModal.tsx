@@ -1,23 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import {
-  CheckCircle2,
-  CopyPlus,
-  FolderTree,
-  GitBranch,
-  Layers,
-  Loader2,
-  Network,
-  Plus,
-  Search,
-  Sparkles,
-  X,
-} from 'lucide-react';
-import type { EndpointItem, PageChangeRoleDictItem, PageGraphNode, SpecSnippetDictItem } from '@persim/shared';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { CheckCircle2, CopyPlus, Layers, Loader2, Network, Plus, Search, X } from 'lucide-react';
+import type { EndpointItem, PageGraphNode } from '@persim/shared';
 import { api, type PageItemWithMeta, type PageLineageResponse } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
-
-type PageWithOrder = PageItemWithMeta;
 
 export function CreatePageModal({
   open,

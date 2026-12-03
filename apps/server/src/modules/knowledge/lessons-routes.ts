@@ -2,36 +2,18 @@ import { proposeRule } from './rule-review.js';
 import { projectScopeSql } from '../auth/project-scope.js';
 import type { FastifyInstance } from 'fastify';
 import type { LessonAdoptResponse, LessonDismissResponse, LessonResponse, LessonsListResponse } from '@persim/shared';
-import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import {
-  type AuditLogRow,
-  type IntegrationRow,
   type KnowledgeCategory,
   type KnowledgeRuleRow,
-  type KnowledgeScope,
-  type LessonStatus,
-  type RuleVersionRow,
-  SECRET_KEY_PATTERN,
   VALID_CATEGORIES,
   VALID_LESSON_STATUSES,
-  VALID_SCOPES,
   type WorkOrderLessonRow,
-  buildWorkbenchSkillMarkdown,
-  ensureBaselineRuleVersion,
-  mapAuditRow,
-  mapIntegrationRow,
   mapLessonRow,
   mapRuleRow,
-  mapRuleVersionRow,
-  maskSecretString,
-  maskSecretsDeep,
-  pickConfigString,
-  preserveMaskedSecrets,
-  safeParseObject,
-  snapshotRuleVersion,
+  snapshotRuleVersion
 } from './knowledge-service.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';

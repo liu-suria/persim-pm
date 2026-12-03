@@ -1,11 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { RISK_FLAG_META, type RiskFlagMetaMap } from '@persim/shared';
-import type {
-  AskFirstPolicyConfig,
-  ModelPersonaDialect,
-  ModelPersonaRecommendation,
-  RiskFlagKey
-} from '@persim/shared';
+import type { AskFirstPolicyConfig, ModelPersonaRecommendation, RiskFlagKey } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
 
 const ASK_FIRST_SPEC_KIND = 'ask_first_policy';

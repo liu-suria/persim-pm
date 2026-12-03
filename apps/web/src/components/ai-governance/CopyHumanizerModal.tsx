@@ -24,7 +24,7 @@ export function CopyHumanizerModal({
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [copied, flashCopied, setCopied] = useFlash(false);
+  const [copied, flashCopied] = useFlash(false);
   const [draftSpecMd, setDraftSpecMd] = useState('');
   const [replacements, setReplacements] = useState<Array<{ from: string; to: string }>>([]);
   const [saving, setSaving] = useState(false);

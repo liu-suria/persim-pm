@@ -16,7 +16,7 @@ interface SpecPackTabProps {
 
 export function SpecPackTab({ projectId, requirements = [], snapshotId, versionLabel, onRefresh }: SpecPackTabProps) {
   const [selectedReqId, setSelectedReqId] = useState<string>('');
-  const [copiedCmd, flashCopiedCmd, setCopiedCmd] = useFlash(false);
+  const [copiedCmd, flashCopiedCmd] = useFlash(false);
   const command = useRef<HTMLElement>(null);
   const [copyError, setCopyError] = useState(false);
   const [pack, setPack] = useState<{ id: string; href: string; filename: string } | null>(null);

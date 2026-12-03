@@ -63,7 +63,7 @@ export function GuestLinksTab({
   const [watermarkText, setWatermarkText] = useState('项目内部预览 · 请勿外传');
   const [creatingLink, setCreatingLink] = useState(false);
   const [newlyCreatedLink, setNewlyCreatedLink] = useState<{ id: string; label: string; url: string } | null>(null);
-  const [copiedId, flashCopiedId, setCopiedId] = useFlash<string | null>(null);
+  const [copiedId, flashCopiedId] = useFlash<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
 
   const publicOrigin = useMemo(() => normalizePublicOrigin(project.publicDomain), [project.publicDomain]);

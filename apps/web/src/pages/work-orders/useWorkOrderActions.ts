@@ -26,7 +26,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     setBatchAccepting, setRescopeModalOpen, rescopeTitle, setRescopeTitle, rescopeGoal, setRescopeGoal,
     rescopeKeepPageIds, setRescopeKeepPageIds, rescopeReason, setRescopeReason, setRescopeBusy,
     loadData, selectedOrder, loadComments,
-    openAnnotations, awaitingReviewOrders, selectedOrderReqPages,
+    openAnnotations, awaitingReviewOrders, 
     setRescopeRevision, rescopeRevision, setRescopePages, rescopePages,
   } = ws;
 

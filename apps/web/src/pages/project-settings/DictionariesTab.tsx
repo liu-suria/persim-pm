@@ -1,16 +1,7 @@
 import { confirmMessage } from '../../components/ui/feedback';
 import { isDevIssueStatusOpen } from '@persim/shared';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  ListChecks,
-  Loader2,
-  Plus,
-  RotateCcw,
-  Save,
-  Trash2,
-} from 'lucide-react';
+import { ListChecks, Loader2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import type {
   DevIssueStatusDictItem,
   AnnotationCategoryDictItem,
@@ -100,15 +91,6 @@ export function DictionariesTab({
       );
     }
     setDicts(next);
-  };
-
-  const moveItem = <T,>(arr: T[], idx: number, dir: -1 | 1): T[] => {
-    const target = idx + dir;
-    if (target < 0 || target >= arr.length) return arr;
-    const copy = [...arr];
-    const [picked] = copy.splice(idx, 1);
-    copy.splice(target, 0, picked);
-    return copy;
   };
 
   if (loading || !dicts) {

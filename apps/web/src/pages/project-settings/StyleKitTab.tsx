@@ -39,7 +39,7 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
   const savingRequest = useRef(false);
   const [readError, setReadError] = useState('');
   const [readAttempt, retryRead] = useState(0);
-  const [copiedGuide, flashCopiedGuide, setCopiedGuide] = useFlash(false);
+  const [copiedGuide, flashCopiedGuide] = useFlash(false);
 
   // Editable state for currently selected endpoint
   const [presetKey, setPresetKey] = useState('enterprise_admin');

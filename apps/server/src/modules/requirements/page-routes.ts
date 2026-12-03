@@ -6,7 +6,7 @@ import { createPage, updatePage, type PagePatchTarget } from './page-commands.js
 import { commandReply } from './command-reply.js';
 import { commandTransaction } from '../../utils/command.js';
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import type { PageItem, ProjectPagesResponse, OkIdResponse, PageCloneResponse, PageResponse, PagesListResponse } from '@persim/shared';
+import type { PageItem, ProjectPagesResponse, PageCloneResponse, PageResponse, PagesListResponse } from '@persim/shared';
 import { dirname, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { isValidPageChangeRole } from '../project-config/dictionaries.js';

@@ -59,7 +59,7 @@ function isTextLikeFile(fileName: string, mimeType: string): boolean {
   return ['.md', '.markdown', '.txt', '.json', '.csv', '.tsv', '.html', '.htm', '.xml', '.yaml', '.yml', '.sql'].includes(ext);
 }
 
-export function isImageFile(fileName: string, mimeType: string): boolean {
+function isImageFile(fileName: string, mimeType: string): boolean {
   if (mimeType.toLowerCase().startsWith('image/')) return true;
   const ext = extname(fileName).toLowerCase();
   return ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'].includes(ext);

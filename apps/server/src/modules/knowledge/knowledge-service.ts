@@ -2,9 +2,6 @@ import { isBuiltinKnowledgeRule } from './product-methods.js';
 import type { TaskRuleScene } from '@persim/shared';
 import { workbenchVersion } from '../../version.js';
 import type { FastifyInstance } from 'fastify';
-import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
-import { runTransaction } from '../../db/connection.js';
-import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { decryptSecretValue, isEncryptedSecret, safeDecryptSecretValue } from '../../utils/secret-box.js';
 
@@ -77,9 +74,9 @@ export interface AuditLogRow {
   created_at: string;
 }
 
-export const SECRET_KEY_PATTERN = /(apikey|api_key|secret|token|password|privatekey|private_key|device_?key|webhook_?url|^url$|^endpoint$)/i;
+const SECRET_KEY_PATTERN = /(apikey|api_key|secret|token|password|privatekey|private_key|device_?key|webhook_?url|^url$|^endpoint$)/i;
 
-export function maskSecretString(value: string): string {
+function maskSecretString(value: string): string {
   if (!value) return '';
   if (value.length >= 10) {
     return `${value.slice(0, 3)}***${value.slice(-2)}`;

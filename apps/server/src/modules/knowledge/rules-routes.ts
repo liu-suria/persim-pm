@@ -3,37 +3,21 @@ import { projectScopeSql } from '../auth/project-scope.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isTaskRuleScene, type TaskRuleScene, type RuleCaseSelection } from '@persim/shared';
 import type { KnowledgeRuleOkResponse, KnowledgeRuleResponse, KnowledgeRulesListResponse, OkResponse, PurgeDisabledResponse, RuleVersionsListResponse } from '@persim/shared';
-import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { workbenchActor, type ActorSource } from '../../utils/actor.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import {
-  type AuditLogRow,
-  type IntegrationRow,
   type KnowledgeCategory,
   type KnowledgeRuleRow,
   type KnowledgeScope,
-  type LessonStatus,
   type RuleVersionRow,
-  SECRET_KEY_PATTERN,
   VALID_CATEGORIES,
-  VALID_LESSON_STATUSES,
   VALID_SCOPES,
-  type WorkOrderLessonRow,
-  buildWorkbenchSkillMarkdown,
   ensureBaselineRuleVersion,
-  mapAuditRow,
-  mapIntegrationRow,
-  mapLessonRow,
   mapRuleRow,
   mapRuleVersionRow,
-  maskSecretString,
-  maskSecretsDeep,
-  pickConfigString,
-  preserveMaskedSecrets,
-  safeParseObject,
-  snapshotRuleVersion,
+  snapshotRuleVersion
 } from './knowledge-service.js';
 
 import { caseSource, requireCaseProject } from './rule-case-evidence.js';

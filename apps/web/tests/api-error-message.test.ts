@@ -17,3 +17,7 @@ test('apiErrorMessage: empty bodies fall back to the status, server errors carry
   assert.equal(apiErrorMessage(500, { error: '服务器内部错误', requestId: 'req-9' }), '服务器内部错误（Request ID: req-9）');
   assert.equal(apiErrorMessage(404, { error: 'Not found' }), 'Not found');
 });
+
+test('apiErrorMessage: a sentence in error is kept even when the body also carries a diagnostic message', () => {
+  assert.equal(apiErrorMessage(409, { statusCode: 409, error: '页面已被另一人修改', message: 'upstream diagnostic' }), '页面已被另一人修改');
+});

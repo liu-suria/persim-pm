@@ -61,7 +61,7 @@ export function VersionOverviewView({
   const tabsRef = useRef<HTMLDivElement>(null);
   const tabIndicator = useSlidingIndicator(tabsRef, activeTab);
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [copiedLink, flashCopiedLink, setCopiedLink] = useFlash(false);
+  const [copiedLink, flashCopiedLink] = useFlash(false);
 
   const handleCopyVersionLink = async () => {
     try {

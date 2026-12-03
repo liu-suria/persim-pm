@@ -1,5 +1,4 @@
 /** Skills library: prompt-role catalogue, category badges and the sample PRD used by the playground. */
-import { api } from '../../lib/api';
 
 export const SAMPLE_PRD = `# 扫码售后报修单
 

@@ -6,7 +6,7 @@ import { registerRateLimiting } from './utils/rate-limiter.js';
 import { resolveRequireAuthDefault } from './config/startup-checks.js';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, extname, join, posix, resolve } from 'node:path';
+import { extname, join, posix, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyLoggerOptions } from 'fastify';
 import cookie from '@fastify/cookie';

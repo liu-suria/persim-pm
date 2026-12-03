@@ -111,7 +111,7 @@ export function SnapshotsTab({
   // Auto-drafted changelog suggestion
   const [loadingChangelog, setLoadingChangelog] = useState(false);
   const [changelogDraft, setChangelogDraft] = useState<ChangelogSuggestionResult | null>(null);
-  const [copiedChangelog, flashCopiedChangelog, setCopiedChangelog] = useFlash(false);
+  const [copiedChangelog, flashCopiedChangelog] = useFlash(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);

@@ -35,22 +35,13 @@ import {
   MessageSquarePlus,
   Pencil,
   RotateCcw,
-  Send,
   Trash2,
-  X,
+  X
 } from 'lucide-react';
 
 import { useReviewStatusConfig } from './statusConfig';
 
-import type {
-  MainSelection,
-  PendingPin,
-  ReviewAnnotation,
-  ReviewAnnotationComment,
-  ReviewPage,
-  ReviewRequirement,
-  SelectionTarget,
-} from './types';
+import type { MainSelection, PendingPin, ReviewAnnotation, ReviewPage, ReviewRequirement, SelectionTarget } from './types';
 
 import { useLinkedItemFocus } from '../lib/focus-linked-item';
 import { formatTimestamp } from '../lib/format';

@@ -352,10 +352,6 @@ export function syncPipelinePhase(
   pipeline: WorkOrderPipeline,
   status: WorkOrderStatus
 ): WorkOrderPipeline {
-  const discoveryTasks = pipeline.tasks.filter(t => t.phase === 'discovery');
-  const discoveryDone =
-    pipeline.lane === 'quick_fix' ||
-    (discoveryTasks.length > 0 && discoveryTasks.every(t => t.status === 'completed'));
   const allDone = pipeline.tasks.length > 0 && pipeline.tasks.every(t => t.status === 'completed');
 
   if (['accepted', 'resolved', 'closed', 'submitted', 'awaiting_review'].includes(status)) {

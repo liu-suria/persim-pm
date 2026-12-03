@@ -62,7 +62,7 @@ export function AgentGuideModal({
   const [loading, setLoading] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [modeTab, setModeTab] = useState<'url' | 'json' | 'prompt'>('url');
-  const [copiedKey, flashCopiedKey, setCopiedKey] = useFlash<string | null>(null);
+  const [copiedKey, flashCopiedKey] = useFlash<string | null>(null);
 
   const guideGeneration = useRef(0);
   const loadGuide = useCallback(async () => {

@@ -1,38 +1,16 @@
 import { modelTargetMap, outbound, readSystemProxyConfig } from '../../utils/outbound.js';
 import type { FastifyInstance } from 'fastify';
 import type { IntegrationResponse, IntegrationTestResponse, IntegrationsListResponse, OkResponse } from '@persim/shared';
-import { requestHost, requestOrigin, requestProto } from '../../utils/request-origin.js';
-import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { encryptSecretValue } from '../../utils/secret-box.js';
 import {
-  type AuditLogRow,
   type IntegrationRow,
-  type KnowledgeCategory,
-  type KnowledgeRuleRow,
-  type KnowledgeScope,
-  type LessonStatus,
-  type RuleVersionRow,
-  SECRET_KEY_PATTERN,
-  VALID_CATEGORIES,
-  VALID_LESSON_STATUSES,
-  VALID_SCOPES,
-  type WorkOrderLessonRow,
-  buildWorkbenchSkillMarkdown,
-  ensureBaselineRuleVersion,
-  mapAuditRow,
   mapIntegrationRow,
-  mapLessonRow,
-  mapRuleRow,
-  mapRuleVersionRow,
-  maskSecretString,
-  maskSecretsDeep,
   pickConfigString,
   preserveMaskedSecrets,
   safeParseObject,
-  snapshotRuleVersion,
-  tryParseEncryptedObject,
+  tryParseEncryptedObject
 } from './knowledge-service.js';
 import { errorText } from '@persim/shared';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';

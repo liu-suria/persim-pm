@@ -43,7 +43,8 @@ export function apiErrorMessage(status: number, body: unknown, headers?: Headers
   const obj = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : undefined;
   const rawError = obj && typeof obj.error === 'string' ? obj.error.trim() : '';
   const rawMessage = obj && typeof obj.message === 'string' ? obj.message.trim() : '';
-  const statusNameOnly = typeof obj?.statusCode === 'number' || /^[A-Za-z][A-Za-z -]*$/.test(rawError);
+  // Only a bare English status name ("Conflict", "Precondition Required") gives way; a sentence in `error` stays.
+  const statusNameOnly = /^[A-Za-z][A-Za-z -]*$/.test(rawError);
   let msg = (statusNameOnly && rawMessage) ? rawMessage : (rawError || rawMessage || `请求失败 (${status})`);
   if (status >= 500) {
     const reqId = (obj && typeof obj.requestId === 'string' && obj.requestId.trim()) || headers?.get('x-request-id')?.trim() || '';

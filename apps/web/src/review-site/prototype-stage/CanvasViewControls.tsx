@@ -5,7 +5,6 @@ export function CanvasViewControls({ m }: { m: PrototypeStageModel }) {
   const {
     page,
     readOnly,
-    viewMode,
     relatedPageVersions,
     isMobile,
     setVersionModalOpen,

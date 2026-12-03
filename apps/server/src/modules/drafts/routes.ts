@@ -4,8 +4,6 @@ import { runTransaction } from '../../db/connection.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { withPageFileTransaction, type StagePageFiles } from './page-files.js';
 import type { FinalizationItem, ConfirmAllResponse, DraftResponse, DraftRestoreResponse, DraftSaveResponse, MilestoneResponse, MilestonesListResponse } from '@persim/shared';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';

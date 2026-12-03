@@ -3,59 +3,11 @@ import { workbenchActor } from '../../utils/actor.js';
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import type { EndpointUpdateResponse, OkResponse } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
-import { isBuiltinStatusKey } from '@persim/shared';
-import { randomBytes } from 'node:crypto';
-import { createLoginThrottle, loginThrottleKey, verifyPasswordConstantTime } from '../../utils/login-guard.js';
-import type { DatabaseSync } from 'node:sqlite';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { EndpointDeviceFrame, EndpointItem, ProjectDictionaries } from '@persim/shared';
-import {
-  DEFAULT_PROJECT_DICTIONARIES,
-  loadProjectDictionaries,
-  saveProjectDictionaries
-} from './dictionaries.js';
-import {
-  hashPassword,
-  logAudit,
-  signToken,
-  verifyPassword,
-  verifySignedToken
-} from '../../utils/crypto.js';
-import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
-import {
-  isValidMemberRoleInput,
-  normalizeMemberRole,
-  normalizeScopeType,
-  parseScopeIdsJson,
-  type LegacyProjectMemberRole,
-  type MemberScopeType,
-  type ProjectMemberRole
-} from './permissions.js';
-import {
-  DEFAULT_STATUS_CONFIGS,
-  isValidProjectStatus,
-  lifecycleForReviewStatus,
-  loadProjectStatusConfigs,
-  saveProjectStatusConfigs,
-  type StatusItemConfig
-} from './status-config.js';
-import {
-  DevTokenRow,
-  DevTokenTrack,
-  EndpointKind,
-  MEMBER_COOKIE_NAME,
-  MEMBER_SESSION_TTL_MS,
-  MemberSessionPayload,
-  ProjectMemberRow,
-  ProjectSpecRow,
-  VALID_TOKEN_TRACKS,
-  mapDevTokenRow,
-  mapMemberRow,
-  mapSpecRow,
-  resolveProject,
-  safeParseJson,
-  verifyMemberCookie
-} from './config-shared.js';
+import type { FastifyInstance } from 'fastify';
+import type { EndpointDeviceFrame } from '@persim/shared';
+import { logAudit } from '../../utils/crypto.js';
+import { nowIso } from '../../utils/ids.js';
+import { EndpointKind, resolveProject, safeParseJson } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerEndpointConfigRoutes(app: FastifyInstance): Promise<void> {

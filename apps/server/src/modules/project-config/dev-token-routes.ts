@@ -1,62 +1,13 @@
-import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import type { DevTokenCreateResponse, DevTokenRevokeResponse, DevTokensListResponse, DevTokenViewer } from '@persim/shared';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { assertWorkbenchProjectAccess, getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { CONFIG_ADMINS } from '../auth/workbench-roles.js';
 import { runTransaction } from '../../db/connection.js';
-import { isBuiltinStatusKey } from '@persim/shared';
 import { randomBytes } from 'node:crypto';
-import { createLoginThrottle, loginThrottleKey, verifyPasswordConstantTime } from '../../utils/login-guard.js';
-import type { DatabaseSync } from 'node:sqlite';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { EndpointDeviceFrame, EndpointItem, ProjectDictionaries } from '@persim/shared';
-import {
-  DEFAULT_PROJECT_DICTIONARIES,
-  loadProjectDictionaries,
-  saveProjectDictionaries
-} from './dictionaries.js';
-import {
-  hashPassword,
-  logAudit,
-  signToken,
-  verifyPassword,
-  verifySignedToken
-} from '../../utils/crypto.js';
-import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
-import {
-  isValidMemberRoleInput,
-  normalizeMemberRole,
-  normalizeScopeType,
-  parseScopeIdsJson,
-  type LegacyProjectMemberRole,
-  type MemberScopeType,
-  type ProjectMemberRole
-} from './permissions.js';
-import {
-  DEFAULT_STATUS_CONFIGS,
-  isValidProjectStatus,
-  lifecycleForReviewStatus,
-  loadProjectStatusConfigs,
-  saveProjectStatusConfigs,
-  type StatusItemConfig
-} from './status-config.js';
-import {
-  DevTokenRow,
-  DevTokenTrack,
-  EndpointKind,
-  MEMBER_COOKIE_NAME,
-  MEMBER_SESSION_TTL_MS,
-  MemberSessionPayload,
-  ProjectMemberRow,
-  ProjectSpecRow,
-  VALID_TOKEN_TRACKS,
-  mapDevTokenRow,
-  mapMemberRow,
-  mapSpecRow,
-  resolveProject,
-  safeParseJson,
-  verifyMemberCookie
-} from './config-shared.js';
+import type { FastifyInstance } from 'fastify';
+import { logAudit } from '../../utils/crypto.js';
+import { createId, nowIso, sha256 } from '../../utils/ids.js';
+import { DevTokenRow, DevTokenTrack, VALID_TOKEN_TRACKS, mapDevTokenRow, resolveProject } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 /** Marks a token minted with no signed-in user (only possible while auth is off); revoked once auth is on. */

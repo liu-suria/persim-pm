@@ -7,9 +7,8 @@ import {
   type ProposalInvitation,
   type ProposalInvitationTokens,
   type ProposalReviewView,
-  type ProposalRound,
   type ProposalWorkspace,
-  type ProposalInvite,
+  type ProposalInvite
 } from '@persim/shared';
 
 import { Button } from '../../components/ui/Button';

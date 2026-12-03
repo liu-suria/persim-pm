@@ -104,7 +104,7 @@ export function ContractsModal({
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'ops' | 'raw'>('ops');
-  const [copiedId, flashCopiedId, setCopiedId] = useFlash<string>('');
+  const [copiedId, flashCopiedId] = useFlash<string>('');
   const [ackingId, setAckingId] = useState<string>('');
 
   const reqById = useMemo(() => indexById(requirements), [requirements]);

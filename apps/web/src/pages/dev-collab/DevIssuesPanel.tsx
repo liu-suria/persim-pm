@@ -20,8 +20,8 @@ export function DevIssuesPanel({ model, projectId, highlightedIssueId, collabora
     issues, errorIssues, loadingIssues, loadIssues, filteredIssues, openIssueCount,
     issueFilter, setIssueFilter, issueTrackFilter, setIssueTrackFilter,
     issueCategoryDict, isIssueClosed, issueStatusLabel,
-    issueModalOpen, setIssueModalOpen, busyIssueId, replyingIssueId, setReplyingIssueId, replyDraft, setReplyDraft,
-    handleMarkIssueResolved, handleSubmitIssueReply, handleConvertToWorkOrder, addIssue,
+    setIssueModalOpen, busyIssueId, replyingIssueId, setReplyingIssueId, replyDraft, setReplyDraft,
+    handleMarkIssueResolved, handleSubmitIssueReply, handleConvertToWorkOrder, 
   } = model;
 
   return (

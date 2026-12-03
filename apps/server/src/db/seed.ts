@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { createId, nowIso } from '../utils/ids.js';
+import { createId } from '../utils/ids.js';
 import { confirmMilestone } from '../modules/drafts/milestones.js';
 import { saveWorkingDraft } from '../modules/drafts/service.js';
 
@@ -249,7 +249,6 @@ export function seedDemoIfEmpty(db: DatabaseSync): boolean {
   const seedBase = Date.now() - 10 * 60 * 1000;
   let seedSeq = 0;
   const tick = () => new Date(seedBase + seedSeq++ * 1000).toISOString();
-  const ts = nowIso();
   const projectId = createId('prj');
 
   db.prepare(

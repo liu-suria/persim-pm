@@ -3,7 +3,7 @@ import { reviewLoginPalette } from '../lib/brand';
 import { ReadError } from '../components/ui/ReadError';
 import { reviewScrollbarCss } from '@persim/shared';
 import { lazy, Suspense, useCallback, useState, type CSSProperties } from 'react';
-import { AlertCircle, CheckCircle2, Lock, LogIn, RefreshCw } from 'lucide-react';
+import { Lock, LogIn, RefreshCw } from 'lucide-react';
 import { WatermarkOverlay } from './WatermarkOverlay';
 import { ReviewStatusConfigProvider } from './statusConfig';
 import { ReviewMemberOverlays } from './app/ReviewMemberOverlays';

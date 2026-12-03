@@ -1,12 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { CONTRACT_EDITORS } from '../auth/workbench-roles.js';
-import { createId, nowIso, sha256 } from '../../utils/ids.js';
+import { sha256 } from '../../utils/ids.js';
 import { errorText } from '@persim/shared';
 
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head']);
 export const VALID_CONTRACT_STATUSES = ['draft', 'published', 'deprecated'] as const;
-export const VALID_ISSUE_STATUSES = ['open', 'triaged', 'in_progress', 'resolved', 'closed'] as const;
-
 export interface PathSummaryItem {
   method: string;
   path: string;

@@ -12,7 +12,7 @@ export function PromptLibraryView({ model, canEditRules, projectOnly, isMobile }
   isMobile: boolean;
 }) {
   const {
-    prompts, setPrompts, loadingPrompts, setLoadingPrompts, promptSearch, setPromptSearch, selectedRole, setSelectedRole, showArchivedPrompts, setShowArchivedPrompts, selectedPromptId, setSelectedPromptId, mobilePromptDetailOpen, setMobilePromptDetailOpen, editName, setEditName, editRole, setEditRole, editCode, setEditCode, editDesc, setEditDesc, editContent, setEditContent, savingPrompt, setSavingPrompt, togglingPromptId, setTogglingPromptId, copiedPromptId, setCopiedPromptId, createPromptOpen, setCreatePromptOpen, newPromptName, setNewPromptName, newPromptRole, setNewPromptRole, newPromptCode, setNewPromptCode, newPromptDesc, setNewPromptDesc, newPromptContent, setNewPromptContent, creatingPrompt, setCreatingPrompt, promptPurge, loadPrompts, enabledPromptsCount, archivedPromptsCount, promptsPool, filteredPrompts, selectedPrompt, isPromptDirty, openPrompt, handleSavePrompt, handleTogglePromptEnabled, handleCreatePrompt, handleDeletePrompt, handleOpenCreatePrompt, handleClonePrompt, handleCopyPromptContent,
+    prompts, loadingPrompts, promptSearch, setPromptSearch, selectedRole, setSelectedRole, showArchivedPrompts, setShowArchivedPrompts, selectedPromptId, mobilePromptDetailOpen, setMobilePromptDetailOpen, editName, setEditName, editRole, setEditRole, editCode, setEditCode, editDesc, setEditDesc, editContent, setEditContent, savingPrompt, togglingPromptId, copiedPromptId, promptPurge, enabledPromptsCount, archivedPromptsCount, promptsPool, filteredPrompts, selectedPrompt, isPromptDirty, openPrompt, handleSavePrompt, handleTogglePromptEnabled, handleDeletePrompt, handleOpenCreatePrompt, handleClonePrompt, handleCopyPromptContent,
   } = model;
 
   const renderPromptMasterList = () => (
@@ -421,7 +421,7 @@ export function PromptLibraryView({ model, canEditRules, projectOnly, isMobile }
 /** The dialog for a new prompt template; opened from several places on the page. */
 export function CreatePromptDialog({ model }: { model: PromptLibraryModel }) {
   const {
-    prompts, setPrompts, loadingPrompts, setLoadingPrompts, promptSearch, setPromptSearch, selectedRole, setSelectedRole, showArchivedPrompts, setShowArchivedPrompts, selectedPromptId, setSelectedPromptId, mobilePromptDetailOpen, setMobilePromptDetailOpen, editName, setEditName, editRole, setEditRole, editCode, setEditCode, editDesc, setEditDesc, editContent, setEditContent, savingPrompt, setSavingPrompt, togglingPromptId, setTogglingPromptId, copiedPromptId, setCopiedPromptId, createPromptOpen, setCreatePromptOpen, newPromptName, setNewPromptName, newPromptRole, setNewPromptRole, newPromptCode, setNewPromptCode, newPromptDesc, setNewPromptDesc, newPromptContent, setNewPromptContent, creatingPrompt, setCreatingPrompt, promptPurge, loadPrompts, enabledPromptsCount, archivedPromptsCount, promptsPool, filteredPrompts, selectedPrompt, isPromptDirty, openPrompt, handleSavePrompt, handleTogglePromptEnabled, handleCreatePrompt, handleDeletePrompt, handleOpenCreatePrompt, handleClonePrompt, handleCopyPromptContent,
+    createPromptOpen, setCreatePromptOpen, newPromptName, setNewPromptName, newPromptRole, setNewPromptRole, newPromptCode, setNewPromptCode, newPromptDesc, setNewPromptDesc, newPromptContent, setNewPromptContent, creatingPrompt, handleCreatePrompt, 
   } = model;
 
   return (

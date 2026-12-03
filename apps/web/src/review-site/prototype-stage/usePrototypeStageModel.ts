@@ -303,7 +303,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     return items;
   }, [isMobile, siblingPages, page, endpoint, requirement, allPages, requirementPageRefs]);
 
-  const [copied, flashCopied, setCopied] = useFlash(false);
+  const [copied, flashCopied] = useFlash(false);
   const [allMenuOpen, setAllMenuOpen] = useState(false);
   const frameContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollArea = useRef<HTMLDivElement | null>(null);

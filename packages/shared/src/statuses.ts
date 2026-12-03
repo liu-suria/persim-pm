@@ -1,4 +1,3 @@
-import type { StatusItemConfig } from './types.js';
 /**
  * Built-in status vocabulary shared by server and web (v2.7.6).
  *

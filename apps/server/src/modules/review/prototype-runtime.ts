@@ -2,7 +2,7 @@ import { activeReviewProject, cookieRevoked, memberSessionCurrent } from '../rev
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { requestOrigin } from '../../utils/request-origin.js';
-import { dirname, extname, join, resolve, sep } from 'node:path';
+import { extname, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';

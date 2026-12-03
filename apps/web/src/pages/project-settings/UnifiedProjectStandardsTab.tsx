@@ -1,15 +1,6 @@
 import { Collapse } from '../../components/ui/motion';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import {
-  BookMarked,
-  BookOpenText,
-  ChevronDown,
-  ChevronUp,
-  Layers,
-  ShieldCheck,
-  Sparkles,
-  SwatchBook,
-} from 'lucide-react';
+import { BookMarked, BookOpenText, ChevronDown, Layers, ShieldCheck, Sparkles, SwatchBook } from 'lucide-react';
 import type { ProjectSummary } from '@persim/shared';
 import { MarkdownRenderer } from '../../components/MarkdownRenderer';
 import type { WorkbenchStandardDimension, WorkbenchStandardItem } from '../WorkbenchStandardsPage';

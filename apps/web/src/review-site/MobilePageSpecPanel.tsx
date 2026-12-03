@@ -82,7 +82,7 @@ export const MobilePageSpecPanel: React.FC<{
   onNotificationsChanged,
   onSelectPage,
 }) => {
-  const [copiedKey, flashCopiedKey, setCopiedKey] = useFlash<string | null>(null);
+  const [copiedKey, flashCopiedKey] = useFlash<string | null>(null);
   const [specDrawerOpen, setSpecDrawerOpen] = useState(false);
 
   // Structured page notifications (preloaded from review-data when available)

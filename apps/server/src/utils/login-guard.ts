@@ -84,7 +84,7 @@ export function createLoginThrottle(
   };
 }
 
-export function loginThrottleKey(request: FastifyRequest, account: string): string {
+function loginThrottleKey(request: FastifyRequest, account: string): string {
   return `${request.ip}|${account.toLowerCase()}`;
 }
 
@@ -114,5 +114,3 @@ export function createCredentialThrottle(db: DatabaseSync) {
     };
   };
 }
-
-export const verifyPasswordConstantTime = verifyPasswordAsync;

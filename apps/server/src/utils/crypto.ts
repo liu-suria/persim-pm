@@ -55,27 +55,6 @@ export function hashPassword(password: string): string {
   return `scrypt$${salt}$${derived}`;
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
-  const parts = storedHash.split('$');
-  if (parts.length !== 3 || parts[0] !== 'scrypt') {
-    return false;
-  }
-  const [, salt, expectedHex] = parts;
-  if (!salt || !expectedHex) {
-    return false;
-  }
-  try {
-    const derived = scryptSync(password, salt, 64);
-    const expected = Buffer.from(expectedHex, 'hex');
-    if (derived.length !== expected.length) {
-      return false;
-    }
-    return timingSafeEqual(derived, expected);
-  } catch {
-    return false;
-  }
-}
-
 export function signToken(payload: Record<string, unknown>, secret = getAppSecret()): string {
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = createHmac('sha256', secret).update(encoded).digest('base64url');

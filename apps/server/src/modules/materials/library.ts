@@ -4,7 +4,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import type {
   MaterialDetail,
   MaterialFinding,
-  MaterialFormat,
   MaterialKnowledgePage,
   MaterialPolicy,
   MaterialReferenceTarget,

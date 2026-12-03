@@ -5,7 +5,6 @@ import { ensureDevIssueCategory, isValidDevIssueStatus } from '../project-config
 import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssueToWorkOrderResponse, DevIssuesListResponse, ImportLegacyApiDocsResponse, OkIdResponse } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
-import { CONTRACT_EDITORS } from '../auth/workbench-roles.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { createNotification } from '../notifications/delivery.js';
 import { WORK_ORDER_SELECT, mapWorkOrderRow, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';

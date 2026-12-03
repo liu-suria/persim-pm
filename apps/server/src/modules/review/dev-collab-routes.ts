@@ -15,8 +15,7 @@ import {
   mapContractRow,
   mapDevIssueRow,
   serializeContractSummaryPayload,
-  savePublishedContractAck,
-  VALID_ISSUE_STATUSES
+  savePublishedContractAck
 } from '../dev-collab/contract-service.js';
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';

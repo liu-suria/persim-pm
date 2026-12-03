@@ -1,8 +1,5 @@
 import type {
   DraftPair,
-  HumanDeliveryCard,
-  ModelPersonaDialect,
-  RiskFlagKey,
   EndpointItem,
   MilestoneItem,
   PageChangeRole,

@@ -2,7 +2,7 @@ import { getRawSystemSetting, setRawSystemSetting, getJsonSystemSetting, setJson
 import { createHash, createHmac } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { outbound } from '../../utils/outbound.js';
-import { decryptSecretValue, encryptSecretValue, isEncryptedSecret, safeDecryptSecretValue } from '../../utils/secret-box.js';
+import { decryptSecretValue, encryptSecretValue, isEncryptedSecret } from '../../utils/secret-box.js';
 
 export type OffsiteBackupProvider = 's3' | 'webdav';
 

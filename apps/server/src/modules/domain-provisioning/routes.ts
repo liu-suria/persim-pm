@@ -85,13 +85,6 @@ interface TrackedJob {
   createdAtMs: number;
 }
 
-interface ProjectLookupRow {
-  id: string;
-  slug: string;
-  name: string;
-  public_domain: string | null;
-}
-
 function normalizeDomainInput(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   let value = raw.trim().toLowerCase();

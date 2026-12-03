@@ -8,11 +8,10 @@ import { extractPrioritizedPrdContext, formatEndpointProfileBrief } from '../bui
 import { normalizeAcceptanceList, normalizeMetricsList, normalizeNumberedLines, normalizePlainParagraph, normalizeTargetUsersList } from '../builtin-ai/requirement-fields.js';
 import {
   attachmentOwner,
-  isImageFile,
   mapAttachmentRow,
   mayAccessAttachment,
   registerWorkOrderAttachmentRoutes,
-  type WorkOrderAttachmentRow,
+  type WorkOrderAttachmentRow
 } from './attachment-routes.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 

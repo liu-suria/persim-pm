@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import {
-  FolderTree,
-  Layers,
-  Loader2,
-  RotateCcw,
-  Sparkles,
-  X,
-} from 'lucide-react';
+import { Layers, Loader2, RotateCcw, Sparkles, X } from 'lucide-react';
 import type {
   EndpointItem,
   PageChangeRoleDictItem,

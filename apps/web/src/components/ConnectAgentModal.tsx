@@ -112,7 +112,7 @@ export function ConnectAgentModal({
   const [credentials, setCredentials] = useState<DeviceCredentialItem[]>([]);
   const [loadingCreds, setLoadingCreds] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
-  const [copiedKey, flashCopiedKey, setCopiedKey] = useFlash<string | null>(null);
+  const [copiedKey, flashCopiedKey] = useFlash<string | null>(null);
 
   const origin = (
     workbenchOrigin ||

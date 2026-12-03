@@ -10,7 +10,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Clock,
   Eye,
   FileText,
@@ -21,7 +20,7 @@ import {
   Save,
   ShieldCheck,
   Sparkles,
-  X,
+  X
 } from 'lucide-react';
 
 import { api } from '../../lib/api';

@@ -28,8 +28,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
     project,
     authorName,
     authorRole,
-    member,
-    guest,
+    
     brandColor,
     reviewData,
     setReviewData,

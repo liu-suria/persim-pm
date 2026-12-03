@@ -12,7 +12,7 @@ export async function registerBuiltinAiRoutes(
   app: FastifyInstance,
   opts: { assetsRootDir: string }
 ): Promise<void> {
-  const { assetsRootDir } = opts;
+  const { } = opts;
 
   // 1. POST /api/projects/:id/polish-summary — Built-in AI Project Summary Generator
   app.post<{

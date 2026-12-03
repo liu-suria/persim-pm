@@ -29,7 +29,7 @@ export function WorkOrdersPage(props: WorkOrdersPageProps) {
     setRescopeTitle, rescopeGoal, setRescopeGoal, rescopeKeepPageIds, setRescopeKeepPageIds, rescopeReason,
     setRescopeReason, rescopeBusy, loadData,
     selectedOrder, filteredOrders, openAnnotations,
-    awaitingReviewOrders, selectedOrderReqPages, rescopePages, toggleBatchSelect, handleBatchAccept, handleSubmitRescope,
+    awaitingReviewOrders, rescopePages, toggleBatchSelect, handleBatchAccept, handleSubmitRescope,
     handleSubmitRework, fetchWorkOrderBrief, markBriefCopied,
   } = ws;
 

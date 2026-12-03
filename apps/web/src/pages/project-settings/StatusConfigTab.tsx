@@ -1,24 +1,8 @@
 import { useConfigAccess } from '../../components/workbench-access';
-import { Collapse } from '../../components/ui/motion';
 import { confirmMessage, promptAction } from '../../components/ui/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  Loader2,
-  Lock,
-  Plus,
-  RotateCcw,
-  Save,
-  Sliders,
-  Trash2,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Loader2, Lock, Plus, RotateCcw, Save, Sliders, Trash2 } from 'lucide-react';
 import type { ProjectStatusConfigs, ProjectSummary, StatusItemConfig } from '@persim/shared';
-import { BUILTIN_REVIEW_STATUS_KEYS, BUILTIN_VERSION_STATUS_KEYS } from '@persim/shared';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 

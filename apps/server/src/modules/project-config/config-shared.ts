@@ -1,29 +1,9 @@
 import { resolveActiveProject } from '../../utils/primitives.js';
 import { safeParseJson } from '../../utils/json.js';
-import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
-import { runTransaction } from '../../db/connection.js';
-import { isBuiltinStatusKey } from '@persim/shared';
-import { randomBytes } from 'node:crypto';
-import { createLoginThrottle, loginThrottleKey, verifyPasswordConstantTime } from '../../utils/login-guard.js';
 import type { DatabaseSync } from 'node:sqlite';
-import type { FastifyInstance } from 'fastify';
-import type { EndpointDeviceFrame, EndpointItem, ProjectDictionaries } from '@persim/shared';
-import {
-  DEFAULT_PROJECT_DICTIONARIES,
-  loadProjectDictionaries,
-  saveProjectDictionaries
-} from './dictionaries.js';
-import {
-  hashPassword,
-  logAudit,
-  signToken,
-  verifyPassword,
-  verifySignedToken
-} from '../../utils/crypto.js';
-import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
+import { verifySignedToken } from '../../utils/crypto.js';
 import {
   MEMBER_SCOPE_TYPES,
-  isValidMemberRoleInput,
   normalizeMemberRole,
   normalizeScopeType,
   parseScopeIdsJson,
@@ -31,14 +11,6 @@ import {
   type MemberScopeType,
   type ProjectMemberRole
 } from './permissions.js';
-import {
-  DEFAULT_STATUS_CONFIGS,
-  isValidProjectStatus,
-  lifecycleForReviewStatus,
-  loadProjectStatusConfigs,
-  saveProjectStatusConfigs,
-  type StatusItemConfig
-} from './status-config.js';
 
 // Shared helpers for the project-config route modules (split out in v2.7.7).
 export const MEMBER_COOKIE_NAME = 'suria_v2_member';
