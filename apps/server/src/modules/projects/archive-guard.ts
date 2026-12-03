@@ -1,5 +1,4 @@
 import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
-export { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
 import type { FastifyInstance } from 'fastify';
 import { projectIdForPath, projectIdsForRequestRefs } from '../auth/project-scope.js';
 import { routedPath } from '../isolation/route-policy.js';

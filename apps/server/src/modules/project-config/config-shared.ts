@@ -14,11 +14,9 @@ import {
 export const MEMBER_COOKIE_NAME = 'suria_v2_member';
 export const MEMBER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-export type { MemberScopeType, ProjectMemberRole };
 export type DevTokenTrack = 'frontend' | 'backend' | 'fullstack' | 'product';
 
 export const VALID_TOKEN_TRACKS: DevTokenTrack[] = ['frontend', 'backend', 'fullstack', 'product'];
-export type { EndpointKind } from '@persim/shared';
 
 export interface ProjectMemberRow {
   id: string;

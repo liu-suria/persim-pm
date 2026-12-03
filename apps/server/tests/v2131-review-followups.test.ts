@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { runSchemaMigrations } from '../src/db/schema.js';
+import { runSchemaMigrations } from '../src/db/migrations.js';
 
 describe('v2.13 review follow-ups (authenticated, in-memory)', () => {
   let app: FastifyInstance;

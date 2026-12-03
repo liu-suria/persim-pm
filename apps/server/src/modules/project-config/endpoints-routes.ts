@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import type { EndpointDeviceFrame } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { EndpointKind } from './config-shared.js';
+import type { EndpointKind } from '@persim/shared';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { isProductEditor } from '@persim/shared';
 

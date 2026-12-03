@@ -13,7 +13,6 @@ import { ensureRevisionTriggers } from './revisions.js';
 import { ensurePageSpecRevisionsAndFts } from './page-storage-index.js';
 import { ensurePersimV1Baseline } from './v1-extensions.js';
 
-export { runSchemaMigrations } from './migrations.js';
 
 export const CORE_TABLES = [
   'users',

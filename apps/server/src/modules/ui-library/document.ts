@@ -27,7 +27,6 @@ import {
 } from '@persim/shared';
 import { errorText } from '@persim/shared';
 
-export { UiLibraryError, checkCssSafety, validateEndpointCustomCss } from '../templates/template-validation.js';
 
 export const UI_LIBRARY_LIMITS = {
   docBytes: 5 * 1024 * 1024,

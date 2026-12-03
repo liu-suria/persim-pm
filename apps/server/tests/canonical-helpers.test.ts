@@ -39,3 +39,26 @@ it('shared server helpers are defined, aliased and re-exported only in their hom
   walk(join(repo, 'apps/server/src'));
   assert.deepEqual(offenders, []);
 });
+
+// A module that re-exports another module's names gives callers two import paths for one thing;
+// renames then miss one of them and the domain graph shows an edge that does not exist. The only
+// facades are primitives.ts, which AGENTS.md names as the entry for JSON parsing, and the UI library's
+// service.ts, the one public surface other domains use for that domain's split store/publication files.
+const FACADES = new Set(['utils/primitives.ts', 'modules/ui-library/service.ts']);
+it('server modules do not forward exports from other modules', () => {
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const forward = /^export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s+from\s+'[^']+'/gm;
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      if (!name.endsWith('.ts')) continue;
+      const rel = path.slice(root.length + 1);
+      if (FACADES.has(rel)) continue;
+      for (const m of readFileSync(path, 'utf8').matchAll(forward)) offenders.push(`${rel}: ${m[0]}`);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});

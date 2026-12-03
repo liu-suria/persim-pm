@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { UpdateFlowRuleSchema } from '@persim/shared';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { initSchema, runSchemaMigrations } from '../src/db/schema.js';
+import { initSchema } from '../src/db/schema.js';
+import { runSchemaMigrations } from '../src/db/migrations.js';
 
 describe('v2.13 migration integrity', () => {
   it('01a compares every migrated field, rolls back key or ID conflicts, and accepts identical rows', () => {
