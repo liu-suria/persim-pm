@@ -42,10 +42,43 @@ it('review data names, opaquely, the viewer it was made for, on 200 and on 304',
   const other = await read(bob, String(first.headers.etag));
   assert.equal(other.statusCode, 200, 'another member never gets the first one\'s cached copy');
   assert.notEqual(other.headers['x-review-viewer'], aliceKey);
+  const bobKey = String(other.headers['x-review-viewer']);
+
+  // ADR-024: a write the page made for one viewer is refused once the cookies belong to another.
+  const post = (cookie: string, expected?: string) => app.inject({
+    method: 'POST', url: root + '/annotations',
+    headers: { cookie, host, ...(expected ? { 'x-expected-viewer': expected } : {}) },
+    payload: { targetType: 'project', targetId: null, pageId: null, content: 'viewer check', authorName: 'x', authorRole: 'pm', category: 'other' },
+  });
+  const stale = await post(bob, String(aliceKey));
+  assert.equal(stale.statusCode, 409, stale.body);
+  assert.equal(stale.json().code, 'VIEWER_CHANGED');
+  assert.equal(stale.headers['x-review-viewer'], bobKey);
+  const list = await app.inject({ method: 'GET', url: root + '/annotations', headers: { cookie: bob, host } });
+  assert.equal(list.statusCode, 200, list.body);
+  assert.equal(list.headers['x-review-viewer'], bobKey, 'comment reads name their viewer too');
+  assert.equal((list.json().annotations as unknown[]).length, 0, 'the refused write stored nothing');
+  const current = await post(bob, bobKey);
+  assert.equal(current.statusCode, 201, current.body);
+  const id = current.json().annotation.id as string;
+  const reply = await app.inject({
+    method: 'POST', url: `${root}/annotations/${id}/comments`,
+    headers: { cookie: bob, host, 'x-expected-viewer': String(aliceKey) },
+    payload: { content: 'stale reply', authorName: 'x', authorRole: 'pm' },
+  });
+  assert.equal(reply.statusCode, 409, 'replies are guarded as well');
+  const patch = await app.inject({
+    method: 'PATCH', url: `${root}/annotations/${id}`,
+    headers: { cookie: bob, host, 'x-expected-viewer': String(aliceKey) },
+    payload: { status: 'resolved' },
+  });
+  assert.equal(patch.statusCode, 409, 'status changes are guarded as well');
+  const legacy = await post(bob);
+  assert.equal(legacy.statusCode, 201, 'a write without the header is judged by the route alone');
 });
 
 it('the viewer key changes when any identity behind the request changes, and differs per project', async () => {
-  const { reviewViewerKey } = await import('../src/modules/review/review-etag.js');
+  const { reviewViewerKey } = await import('../src/modules/review/review-viewer.js');
   const base = { projectId: 'p1', memberId: 'm1', workbenchUserId: 'w1', guestLinkId: null };
   const key = reviewViewerKey(base);
   // A member session kept on the workbench domain must not hide a workbench account switch.

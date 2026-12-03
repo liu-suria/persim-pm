@@ -141,25 +141,3 @@ export function buildReviewActorScopeKey(params: {
     `reqs:${allowedSorted}`
   ].join('|');
 }
-
-/**
- * Names, opaquely, whom a review-data answer was made for: every identity behind the request (a
- * member, a workbench user and a guest link can all be present), so a change to any of them changes
- * the key. Review cookies are shared by every tab; the page compares the key with the last answer to
- * notice a sign-in made elsewhere and drop the previous viewer's unsent text. Derived per project, so
- * the same person cannot be linked across projects by it.
- */
-export function reviewViewerKey(params: {
-  projectId: string;
-  memberId?: string | null;
-  workbenchUserId?: string | null;
-  guestLinkId?: string | null;
-}): string {
-  const identity = [
-    params.projectId,
-    `m:${params.memberId ?? ''}`,
-    `w:${params.workbenchUserId ?? ''}`,
-    `g:${params.guestLinkId ?? ''}`
-  ].join('\u0000');
-  return createHash('sha256').update(identity).digest('hex').slice(0, 16);
-}

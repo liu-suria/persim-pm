@@ -60,7 +60,7 @@ import { formatTimestamp } from '../lib/format';
 import { saveTextFile } from '../lib/download';
 import { useStoredChoice } from '../lib/storage';
 import { useFlash } from '../hooks/useFlash';
-import { useTabDrafts } from './tab-drafts';
+import { useTabDrafts } from './review-session';
 
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 

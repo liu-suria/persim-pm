@@ -9,7 +9,7 @@ import { openPrdReader } from '../prdLink';
 import { buildPageDirectory, comparePageVersionsDesc, scopePagesToRequirements, normalizePageDedupeKey, type SidebarFilters } from '../page-directory';
 import type { PendingStatusSync } from '../SyncPagesStatusModal';
 import { resolveBrandColor, type MainSelection, type PendingPin, type RelatedPageVersion, type ReviewAnnotation, type ReviewDataResponse, type ReviewPage, type ReviewRequirement, type SelectionTarget, type StatusContextMenuState, type ViewMode } from '../types';
-import { bindTabDrafts, clearTabDrafts } from '../tab-drafts';
+import { bindReviewViewer, clearTabDrafts, onReviewViewerConflict } from '../review-session';
 import { clearReviewCaches, pruneStaleReviewCaches, readReviewCache, reviewCacheKey, writeReviewCache } from '../reviewCache';
 import { fetchReviewRequirementContent } from '../review-api';
 import type { SiteContextReview } from '../../lib/api-types';
@@ -214,7 +214,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       // and re-read who is signed in. The answer itself is the new viewer's and can be shown.
       if (res.ok || res.status === 304) {
         const viewer = res.headers.get('x-review-viewer');
-        if (viewer && bindTabDrafts(viewer)) {
+        if (viewer && bindReviewViewer(viewer)) {
           clearReviewCaches(project.id);
           clearAnnotations();
           await onRefreshContext();
@@ -282,6 +282,10 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     clearAnnotations();
     if (await fetchReviewData()) await fetchAnnotations();
   }, [clearAnnotations, fetchReviewData, fetchAnnotations]);
+
+  // A comment write the server refused because the cookies now belong to someone else: re-read
+  // the session, which binds the new viewer, drops the old one's drafts and re-reads comments.
+  useEffect(() => onReviewViewerConflict(() => { void reloadReviewData(); }), [reloadReviewData]);
 
   useEffect(() => {
     if (authenticated) {

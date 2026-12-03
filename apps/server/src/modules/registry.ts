@@ -13,6 +13,7 @@ import { registerWebhooksAndUpdateRoutes } from './system/webhooks-and-updates.j
 import { registerDigestRoutes } from './system/digest-routes.js';
 import { registerAuditAndBudgetRoutes } from './system/audit-and-budget-routes.js';
 import { registerProjectArchive } from './projects/archive-guard.js';
+import { registerReviewViewerGuard } from './review/review-viewer.js';
 import { registerNotificationRoutes } from './notifications/routes.js';
 import { registerOpsRoutes } from './ops/routes.js';
 import { registerFaviconRoutes } from './favicon/routes.js';
@@ -98,6 +99,7 @@ export async function registerCoreDomainModules(
   await registerWebhooksAndUpdateRoutes(app);
   await registerDigestRoutes(app);
   registerProjectArchive(app);
+  registerReviewViewerGuard(app);
   await registerAuditAndBudgetRoutes(app);
   await registerNotificationRoutes(app);
   await registerOpsRoutes(app, { dbPath });

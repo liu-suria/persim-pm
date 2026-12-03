@@ -36,6 +36,9 @@
 
 带项目编号的冷启动并行请求 `review-data` 与 `site-context`，若权限恰在两次请求之间（毫秒级）变化，会以新上下文显示上一刻仍有权看到的数据，直到下一次刷新。关闭它需要两个接口共享一份访问戳，复杂度与收益不相称，记为已接受。权限变化后的重新进入与刷新均已由服务端确认（见进度记录 1.2.29 之后）。
 
+## 评审会话第二步（ADR-024）
+- 评论列表、发送回执和打点仍分散在 `useReviewAnnotations`、`AnnotationDrawer`、`ReviewMemberOverlays`、`PrdCommentComposer`。服务端已拒绝写给旧查看者的评论，剩下的只是显示层的一致性，优先级中。做法：把评论列表和带回执的发送接口移入 `review-session`，删除各组件里的 `latest` 比对。
+
 ## 待负责人确认
 
 - 是否删除旧环境变量别名（`SURIA_V2_*`、`SESSION_SECRET`、`WORKBENCH_URL`、`OPS_SECRET`、`SEED_DEMO`、`PORT`、`HOST`、`DB_PATH`、`STATIC_DIR`、`ALLOW_HTTP_PUSH`）。它们集中在 `config/env.ts` 的 `ENV_ALIASES` 一处，每项都以 `PERSIM_` 名为准；线上已只用 `PERSIM_` 名，但其他部署可能还在用旧名，删除前需负责人确认不再支持。

@@ -7,11 +7,12 @@
  */
 import { requestJson } from '../lib/api/client';
 import { normalizeReviewAnnotation } from './annotation-utils';
+import { writeAsReviewViewer } from './review-session';
 import type { ReviewAnnotation } from './types';
 
 const enc = encodeURIComponent;
 const projectPath = (projectId: string, path: string) => `/api/projects/${enc(projectId)}/${path}`;
-const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+const json = (method: string, body: unknown, headers?: Record<string, string>): RequestInit => ({ method, body: JSON.stringify(body), headers });
 
 type AnnotationEnvelope = { annotation?: Record<string, unknown> };
 
@@ -52,7 +53,8 @@ export async function listReviewAnnotations(projectId: string): Promise<ReviewAn
 
 /** The created annotation, or null when the server did not echo it (callers then reload). */
 export async function createReviewAnnotation(projectId: string, input: NewReviewAnnotation): Promise<ReviewAnnotation | null> {
-  const data = await requestJson<AnnotationEnvelope>(projectPath(projectId, 'annotations'), json('POST', input));
+  const data = await writeAsReviewViewer(headers =>
+    requestJson<AnnotationEnvelope>(projectPath(projectId, 'annotations'), json('POST', input, headers)));
   return data?.annotation ? normalizeReviewAnnotation(data.annotation) : null;
 }
 
@@ -62,20 +64,22 @@ export async function updateReviewAnnotation(
   annotationId: string,
   patch: { status?: 'open' | 'resolved'; content?: string }
 ): Promise<ReviewAnnotation | null> {
-  const data = await requestJson<AnnotationEnvelope>(projectPath(projectId, `annotations/${enc(annotationId)}`), json('PATCH', patch));
+  const data = await writeAsReviewViewer(headers =>
+    requestJson<AnnotationEnvelope>(projectPath(projectId, `annotations/${enc(annotationId)}`), json('PATCH', patch, headers)));
   return data?.annotation ? normalizeReviewAnnotation(data.annotation) : null;
 }
 
 export async function deleteReviewAnnotation(projectId: string, annotationId: string): Promise<void> {
-  await requestJson(projectPath(projectId, `annotations/${enc(annotationId)}`), { method: 'DELETE' });
+  await writeAsReviewViewer(headers =>
+    requestJson(projectPath(projectId, `annotations/${enc(annotationId)}`), { method: 'DELETE', headers }));
 }
 
 /** The annotation with its new reply; the server echoes it on success. */
 export async function postReviewReply(projectId: string, annotationId: string, content: string, authorName: string, authorRole: string) {
-  const result = await requestJson<AnnotationEnvelope>(
+  const result = await writeAsReviewViewer(headers => requestJson<AnnotationEnvelope>(
     projectPath(projectId, `annotations/${enc(annotationId)}/comments`),
-    json('POST', { content, authorName, authorRole }),
-  );
+    json('POST', { content, authorName, authorRole }, headers),
+  ));
   if (!result?.annotation) throw new Error('回复已提交，但服务端未返回最新评论，请刷新查看');
   return normalizeReviewAnnotation(result.annotation);
 }

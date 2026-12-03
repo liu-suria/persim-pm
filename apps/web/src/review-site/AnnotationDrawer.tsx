@@ -47,7 +47,7 @@ import type { MainSelection, PendingPin, ReviewAnnotation, ReviewPage, ReviewReq
 import { useLinkedItemFocus } from '../lib/focus-linked-item';
 import { formatTimestamp } from '../lib/format';
 import { errorText, isConfigAdmin } from '@persim/shared';
-import { useTabDrafts } from './tab-drafts';
+import { useTabDrafts } from './review-session';
 
 
 interface AnnotationDrawerProps {

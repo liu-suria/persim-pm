@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useReducer } from 'react';
+import { ApiError } from '../lib/api-types';
 
 /**
+ * The review session of this tab (ADR-024): whom the server last answered for, and the text that
+ * viewer has typed but not sent. Review cookies are shared by every tab, so the viewer can change
+ * under the page; every answer names it (`X-Review-Viewer`), and every comment write names the viewer
+ * it was made for (`X-Expected-Viewer`), which the server refuses with 409 VIEWER_CHANGED when the
+ * cookies now belong to someone else.
+ *
  * Unsent comment and reply text, kept for the life of the tab rather than of the component.
  * A refresh that fails swaps the review site for its error page and unmounts the drawers;
  * the text the reviewer typed must survive that and be there again after the retry.
@@ -14,6 +21,7 @@ import { useCallback, useEffect, useReducer } from 'react';
 interface Entry { text: string; version: number }
 const store = new Map<string, Entry>();
 const listeners = new Set<() => void>();
+const conflictListeners = new Set<() => void>();
 let owner: string | null = null;
 let epoch = 0;
 let versions = 0;
@@ -28,12 +36,39 @@ export function clearTabDrafts(): void {
   notify();
 }
 
-/** Ties the drafts to the viewer the server answered for; returns true when that viewer changed. */
-export function bindTabDrafts(viewer: string): boolean {
+/** Ties the session to the viewer the server answered for; returns true when that viewer changed. */
+export function bindReviewViewer(viewer: string): boolean {
   const changed = owner !== null && owner !== viewer;
   if (changed) clearTabDrafts();
   owner = viewer;
   return changed;
+}
+
+/** The header every comment write carries, once the page knows whom it is writing for. */
+function expectedViewerHeaders(): Record<string, string> {
+  return owner ? { 'X-Expected-Viewer': owner } : {};
+}
+
+/**
+ * Runs a comment write for the bound viewer. A refusal because the viewer changed is reported to
+ * whoever re-reads the session (the review page reloads), and still thrown to the caller, whose
+ * draft stays as it was.
+ */
+export async function writeAsReviewViewer<T>(write: (headers: Record<string, string>) => Promise<T>): Promise<T> {
+  try {
+    return await write(expectedViewerHeaders());
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409 && err.data?.code === 'VIEWER_CHANGED') {
+      for (const listener of conflictListeners) listener();
+    }
+    throw err;
+  }
+}
+
+/** Subscribes to writes the server refused because the viewer changed; returns the unsubscribe. */
+export function onReviewViewerConflict(listener: () => void): () => void {
+  conflictListeners.add(listener);
+  return () => { conflictListeners.delete(listener); };
 }
 
 export function useTabDrafts(namespace: string) {
