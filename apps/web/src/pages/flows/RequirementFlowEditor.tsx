@@ -1,3 +1,4 @@
+import { indexById } from '../../lib/collections';
 import { createRequestId } from '../../lib/request-id';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, BookOpen, CornerDownRight, ExternalLink, GitBranch, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
@@ -104,7 +105,7 @@ export function RequirementFlowEditor({
   const filteredPages = flow.endpointId
     ? pages.filter((p) => !p.endpointId || p.endpointId === flow.endpointId)
     : pages;
-  const pageById = new Map(pages.map((p) => [p.id, p]));
+  const pageById = indexById(pages);
   async function handleSaveFlow() {
     if (readonly || saving || !draft.dirty || draft.stale) return;
     setSaving(true);

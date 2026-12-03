@@ -127,7 +127,7 @@ export function LintGuardBuilder({
       setSample(prev => (prev && prev !== example ? prev : example));
       if (!title && example.trim()) setTitle(`不要出现「${example.trim().slice(0, 16)}」`);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the mode or example changes; a typed title must not be replaced
   }, [mode, example]);
 
   // Debounced test run against the project's current drafts.

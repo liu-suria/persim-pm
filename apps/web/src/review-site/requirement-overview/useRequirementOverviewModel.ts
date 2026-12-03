@@ -1,3 +1,4 @@
+import { indexById } from '../../lib/collections';
 import { reviewStatusMenuOpener } from '../status-menu-event';
 import { copyText } from '../../lib/clipboard';
 import { confirmMessage } from '../../components/ui/feedback';
@@ -229,11 +230,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
     }
   };
 
-  const endpointById = useMemo(() => {
-    const map = new Map<string, ReviewEndpoint>();
-    for (const ep of endpoints) map.set(ep.id, ep);
-    return map;
-  }, [endpoints]);
+  const endpointById = useMemo(() => indexById(endpoints), [endpoints]);
 
   const reqPages = useMemo(
     () => pages.filter(p => p.requirementId === requirement.id),

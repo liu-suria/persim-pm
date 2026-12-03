@@ -1,3 +1,4 @@
+import { indexById } from '../../lib/collections';
 import type {
   FlowEdgeType,
   FlowNodeKind,
@@ -301,7 +302,7 @@ export function computeFlowchartTBLayout(params: {
 
   const edges = edgesOverride ?? resolveFlowEdges(flow, flatNodes);
   const indexLabels = buildIndexLabels(flow.nodes);
-  const nodeById = new Map(flatNodes.map(n => [n.id, n]));
+  const nodeById = indexById(flatNodes);
 
   // 1. Separate main-spine edges (go DOWN: row + 1, same col) vs side-branch edges (go RIGHT: same row, col + 1)
   const outMain = new Map<string, RequirementFlowEdge[]>();

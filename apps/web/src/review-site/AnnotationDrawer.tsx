@@ -1,3 +1,4 @@
+import { indexById } from '../lib/collections';
 import { getDisplayAnchorText } from './prd-reader-helpers';
 
 import { openPrdReader } from './prdLink';
@@ -169,17 +170,9 @@ export function AnnotationDrawer({
     }
   }, [pendingPin, selection]);
 
-  const pageMap = useMemo(() => {
-    const m = new Map<string, ReviewPage>();
-    for (const p of pages) m.set(p.id, p);
-    return m;
-  }, [pages]);
+  const pageMap = useMemo(() => indexById(pages), [pages]);
 
-  const reqMap = useMemo(() => {
-    const m = new Map<string, ReviewRequirement>();
-    for (const r of requirements) m.set(r.id, r);
-    return m;
-  }, [requirements]);
+  const reqMap = useMemo(() => indexById(requirements), [requirements]);
 
   // Canvas pins only belong to currently selected page
   const currentTargetAnnotations = useMemo(

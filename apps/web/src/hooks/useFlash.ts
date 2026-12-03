@@ -16,8 +16,7 @@ export function useFlash<T>(empty: T): [T, (value: T) => void, (value: T) => voi
     window.clearTimeout(timer.current);
     setValue(next);
     timer.current = window.setTimeout(() => setValue(empty), FLASH_MS);
-    // `empty` is a primitive sentinel (false, null or ''), stable across renders.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `empty` is a primitive sentinel (false, null or ''), stable across renders
   }, []);
   const set = useCallback((next: T) => {
     window.clearTimeout(timer.current);

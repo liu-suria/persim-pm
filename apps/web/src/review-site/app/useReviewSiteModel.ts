@@ -1,3 +1,4 @@
+import { indexById } from '../../lib/collections';
 import { setFavicon } from '../../lib/favicon';
 import { toast as globalToast } from '../../components/ui/feedback';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
@@ -489,7 +490,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   const relatedPageVersions = useMemo<RelatedPageVersion[]>(() => {
     if (!activePage) return [];
     const targetKey = normalizePageDedupeKey(activePage);
-    const reqById = new Map(scopedRequirements.map(r => [r.id, r]));
+    const reqById = indexById(scopedRequirements);
     const matched = scopedPages.filter(
       pg =>
         (pg.endpointId ?? '__none__') === (activePage.endpointId ?? '__none__') &&

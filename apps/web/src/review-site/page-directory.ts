@@ -1,4 +1,5 @@
 /** Review-site page directory: groups pages by endpoint and menu path, dedupes versions, and sums version progress. */
+import { indexById } from '../lib/collections';
 import { normalizeReviewStatus } from './statusConfig';
 import type { ReviewEndpoint, ReviewPage, ReviewRequirement } from './types';
 
@@ -236,8 +237,8 @@ export function buildPageDirectory(
   endpoints: ReviewEndpoint[],
   filters: SidebarFilters
 ): EndpointPageDirectoryGroup[] {
-  const requirementById = new Map(requirements.map(r => [r.id, r]));
-  const endpointById = new Map(endpoints.map(ep => [ep.id, ep]));
+  const requirementById = indexById(requirements);
+  const endpointById = indexById(endpoints);
   const q = filters.search.trim().toLowerCase();
 
   // Deduplicate by (endpointId, canonicalKey | code | title), keeping allInstances sorted newest first

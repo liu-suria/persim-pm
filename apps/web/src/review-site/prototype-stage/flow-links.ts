@@ -1,3 +1,4 @@
+import { indexById } from '../../lib/collections';
 import type { ReviewFlowNode, ReviewRequirementFlow } from '../types';
 
 export interface ResolvedFlowJump {
@@ -38,7 +39,7 @@ export function resolveFlowGraphLinks(
   const sameEndpointFlows = allFlows.filter(
     f => !activeFlow.endpointId || !f.endpointId || f.endpointId === activeFlow.endpointId
   );
-  const flowById = new Map(sameEndpointFlows.map(f => [f.id, f]));
+  const flowById = indexById(sameEndpointFlows);
   const jumpsByNodeId = new Map<string, ResolvedFlowJump[]>();
   const flatActiveNodes = flattenFlowNodes(activeFlow.nodes).filter(n => !n.parentNodeId || !n.targetFlowId);
   const firstPageNode = flatActiveNodes.find(n => Boolean(n.pageId && n.page)) ?? null;

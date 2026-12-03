@@ -1,3 +1,4 @@
+import { indexById } from '../lib/collections';
 import { isDevIssueStatusOpen } from '@persim/shared';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -177,11 +178,7 @@ export function DevCollabDrawer({
     }
   }, [defaultRequirementId]);
 
-  const reqById = useMemo(() => {
-    const map = new Map<string, ReviewRequirement>();
-    for (const r of requirements) map.set(r.id, r);
-    return map;
-  }, [requirements]);
+  const reqById = useMemo(() => indexById(requirements), [requirements]);
 
   const fetchIssues = useCallback(async () => {
     if (!projectId) return;

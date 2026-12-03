@@ -51,8 +51,10 @@ export function useViewportFocus(viewportRef: RefObject<HTMLDivElement | null>, 
   return { visibleNodeIds, viewportFocusNodeId };
 }
 
-/** Drag the empty canvas to scroll it. Presses on controls or `[data-canvas-interactive]` are left alone. */
-export function useBackgroundPan(viewportRef: RefObject<HTMLDivElement | null>) {
+const PAN_IGNORE = 'button, a, input, select, textarea, [role="button"], [data-canvas-interactive]';
+
+/** Drag the empty canvas to scroll it. Presses on anything matching `ignore` (controls by default) are left alone. */
+export function useBackgroundPan(viewportRef: RefObject<HTMLDivElement | null>, ignore: string = PAN_IGNORE) {
   const [isPanning, setIsPanning] = useState(false);
   const panRef = useRef<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null);
   useEffect(() => {
@@ -78,7 +80,7 @@ export function useBackgroundPan(viewportRef: RefObject<HTMLDivElement | null>) 
   const startPan = (e: MouseEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, a, input, select, textarea, [role="button"], [data-canvas-interactive]')) return;
+    if (target?.closest(ignore)) return;
     const el = viewportRef.current;
     if (!el) return;
     panRef.current = { startX: e.clientX, startY: e.clientY, scrollLeft: el.scrollLeft, scrollTop: el.scrollTop };

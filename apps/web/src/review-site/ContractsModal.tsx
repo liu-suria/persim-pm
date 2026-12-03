@@ -1,3 +1,4 @@
+import { indexById } from '../lib/collections';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -106,11 +107,7 @@ export function ContractsModal({
   const [copiedId, flashCopiedId, setCopiedId] = useFlash<string>('');
   const [ackingId, setAckingId] = useState<string>('');
 
-  const reqById = useMemo(() => {
-    const map = new Map<string, ReviewRequirement>();
-    for (const r of requirements) map.set(r.id, r);
-    return map;
-  }, [requirements]);
+  const reqById = useMemo(() => indexById(requirements), [requirements]);
 
   const filteredApiDocs = useMemo(
     () => apiDocs.filter(doc => matchesSearch(search, [doc.type, doc.url, doc.note])),

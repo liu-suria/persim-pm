@@ -1,3 +1,4 @@
+import { indexById } from '../lib/collections';
 import { compareRequirementListOrder } from '@persim/shared';
 import { computeVersionProgress, getEndpointLabel, type VersionProgressSummary } from './page-directory';
 import { normalizeReviewStatus } from './statusConfig';
@@ -47,7 +48,7 @@ export function buildVersionSections(input: {
   q: string;
 }): VersionSection[] {
   const { versions, requirements, pagesByReqId, versionFilter, q } = input;
-  const requirementById = new Map(requirements.map(r => [r.id, r]));
+  const requirementById = indexById(requirements);
   const matches = (r: ReviewRequirement) => matchesRequirementSearch(q, r, pagesByReqId.get(r.id) ?? []);
   const assigned = new Set<string>();
   const sections: VersionSection[] = [];

@@ -1,3 +1,4 @@
+import { indexById } from '../lib/collections';
 import { groupPagesByRequirement } from './page-directory';
 
 import { reviewStatusMenuOpener } from './status-menu-event';
@@ -80,11 +81,7 @@ export function VersionOverviewView({
     }
   };
 
-  const endpointById = useMemo(() => {
-    const map = new Map<string, ReviewEndpoint>();
-    for (const ep of endpoints) map.set(ep.id, ep);
-    return map;
-  }, [endpoints]);
+  const endpointById = useMemo(() => indexById(endpoints), [endpoints]);
 
   const boundReqSet = useMemo(() => new Set(version.requirementIds), [version.requirementIds]);
 

@@ -35,7 +35,7 @@ export function WorkspacePageModals({ ws }: { ws: RequirementsWorkspace }) {
   const batchReqId = batchConfirmModalOpen ? selectedReq?.id ?? null : null;
   useEffect(() => {
     if (batchReqId) void loadBatchChecklist(batchReqId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per opened requirement, not whenever the loader is recreated
   }, [batchReqId]);
   const counts = (batchChecklist ?? []).reduce(
     (acc, item) => ({ ...acc, [item.action]: (acc[item.action] ?? 0) + 1 }),

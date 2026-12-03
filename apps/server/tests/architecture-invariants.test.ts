@@ -347,6 +347,22 @@ test('architecture ratchet: exports have a caller in another file', () => {
   assert.deepEqual(violations, [], `Delete these exports, or drop "export" if the file uses them itself:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: every lint suppression says why', () => {
+  // An effect that leaves a dependency out on purpose is a rule the next editor must keep; without the
+  // reason it reads like a mistake and gets "fixed" into a loop or a stale read.
+  const violations: string[] = [];
+  for (const dir of ['apps/server/src', 'apps/web/src', 'packages/shared/src']) {
+    for (const file of walkTsFiles(join(REPO_ROOT, dir))) {
+      readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
+        if (/eslint-disable/.test(line) && !/eslint-disable(?:-next-line|-line)?\s+[\w/@-]+(?:,\s*[\w/@-]+)*\s+--\s+\S/.test(line)) {
+          violations.push(`${relative(REPO_ROOT, file).replace(/\\/g, '/')}:${i + 1}`);
+        }
+      });
+    }
+  }
+  assert.deepEqual(violations, [], `Name the rule and add "-- reason" to these suppressions:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: full-screen scrims use the shared ui-overlay behaviour', () => {
   // overlay-behavior.ts gives every `.ui-overlay` Esc-to-close, focus return and the unsaved-input
   // guard. A hand-made `fixed inset-0` scrim silently opts out of all three.

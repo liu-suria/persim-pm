@@ -1,3 +1,4 @@
+import { indexById } from '../lib/collections';
 import { brandBadgeStyle } from '../lib/brand';
 import { confirmMessage } from '../components/ui/feedback';
 import { CountBadge, PageContainer, PageHeader } from '../components/ui/PageLayout';
@@ -119,7 +120,7 @@ export function PageGraphPage({
   };
   const unfiledCount = health.unfiledCount ?? 0;
 
-  const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+  const nodeById = useMemo(() => indexById(nodes), [nodes]);
 
   // v2.17: the endpoint / requirement filters and the endpoint columns follow the version on screen
   // (the published one lists its frozen endpoints and requirements). The draft lists stay for writes.

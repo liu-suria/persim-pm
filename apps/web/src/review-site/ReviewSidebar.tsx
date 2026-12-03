@@ -1,3 +1,4 @@
+import { indexById } from '../lib/collections';
 import { reviewStatusMenuOpener } from './status-menu-event';
 import { smoothScroll } from '../motion';
 import { Collapse } from '../components/ui/motion';
@@ -154,19 +155,11 @@ export function ReviewSidebar({
     setExpandedVersionId(prev => (prev === versionId ? null : versionId));
     setExpandedReqId(null);
   };
-  const endpointById = useMemo(() => {
-    const map = new Map<string, ReviewEndpoint>();
-    for (const ep of endpoints) map.set(ep.id, ep);
-    return map;
-  }, [endpoints]);
+  const endpointById = useMemo(() => indexById(endpoints), [endpoints]);
 
   const pagesByReqId = useMemo(() => groupPagesByRequirement(pages), [pages]);
 
-  const pageById = useMemo(() => {
-    const map = new Map<string, ReviewPage>();
-    for (const pg of pages) map.set(pg.id, pg);
-    return map;
-  }, [pages]);
+  const pageById = useMemo(() => indexById(pages), [pages]);
 
   const refsByReqId = useMemo(() => {
     const map = new Map<string, Array<{ ref: ReviewRequirementPageRef; page: ReviewPage }>>();

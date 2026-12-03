@@ -1,3 +1,4 @@
+import { indexById } from '../lib/collections';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { resolvePageEntryCodes } from '@persim/shared';
 import { CornerDownLeft, FileText, GitBranch, Layers, Search, Tag, X } from 'lucide-react';
@@ -48,7 +49,7 @@ export const QuickJumpPalette: React.FC<{
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const epMap = useMemo(() => new Map(endpoints.map(e => [e.id, e.name])), [endpoints]);
-  const reqMap = useMemo(() => new Map(requirements.map(r => [r.id, r])), [requirements]);
+  const reqMap = useMemo(() => indexById(requirements), [requirements]);
 
   useEffect(() => {
     if (!open) return;

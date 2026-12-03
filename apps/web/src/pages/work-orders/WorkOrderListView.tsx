@@ -1,3 +1,4 @@
+import { indexById } from '../../lib/collections';
 import { useMemo } from 'react';
 
 import { usePagedList } from '../../components/ui/usePagedList';
@@ -170,7 +171,7 @@ export function WorkOrderListView({
   const readonly = useProjectReadonly();
   const {config: canManage} = useConfigAccess();
   const page = usePagedList(filteredOrders, JSON.stringify([searchQuery, statusFilter]));
-  const reqById = useMemo(() => new Map(requirements.map(r => [r.id, r])), [requirements]);
+  const reqById = useMemo(() => indexById(requirements), [requirements]);
   const pageCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of allPages) if (p.requirementId) counts.set(p.requirementId, (counts.get(p.requirementId) ?? 0) + 1);

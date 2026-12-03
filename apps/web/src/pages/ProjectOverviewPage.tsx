@@ -1,3 +1,4 @@
+import { indexById } from '../lib/collections';
 import { brandBadgeStyle } from '../lib/brand';
 
 import { ProjectIntake } from '../components/ProjectIntake';
@@ -152,11 +153,7 @@ export function ProjectOverviewPage({
     };
   }, [project.id, reloadKey]);
 
-  const endpointById = useMemo(() => {
-    const map = new Map<string, EndpointItem>();
-    for (const ep of endpoints) map.set(ep.id, ep);
-    return map;
-  }, [endpoints]);
+  const endpointById = useMemo(() => indexById(endpoints), [endpoints]);
 
   const pageCountByEndpoint = useMemo(() => {
     // Same rule as the project summary: one page per endpoint + normalised code, even when two

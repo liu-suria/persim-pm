@@ -1,3 +1,4 @@
+import { indexById } from '../lib/collections';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -170,11 +171,7 @@ export function EndpointsHubPage({
     [onEndpointChange]
   );
 
-  const reqById = useMemo(() => {
-    const map = new Map<string, RequirementItem>();
-    for (const r of requirements) map.set(r.id, r);
-    return map;
-  }, [requirements]);
+  const reqById = useMemo(() => indexById(requirements), [requirements]);
 
   const endpointStats = useMemo(() => {
     return endpoints.map((ep) => {

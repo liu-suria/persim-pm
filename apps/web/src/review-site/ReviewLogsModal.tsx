@@ -1,3 +1,4 @@
+import { indexById } from '../lib/collections';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -109,23 +110,11 @@ export function ReviewLogsModal({
 
   useEscapeKey(onClose, open);
 
-  const reqById = useMemo(() => {
-    const map = new Map<string, ReviewRequirement>();
-    for (const r of requirements) map.set(r.id, r);
-    return map;
-  }, [requirements]);
+  const reqById = useMemo(() => indexById(requirements), [requirements]);
 
-  const pageById = useMemo(() => {
-    const map = new Map<string, ReviewPage>();
-    for (const pg of pages) map.set(pg.id, pg);
-    return map;
-  }, [pages]);
+  const pageById = useMemo(() => indexById(pages), [pages]);
 
-  const verById = useMemo(() => {
-    const map = new Map<string, ReviewVersion>();
-    for (const v of versions) map.set(v.id, v);
-    return map;
-  }, [versions]);
+  const verById = useMemo(() => indexById(versions), [versions]);
 
   // Synthesize update records from release_log specs; never synthesize fallback records for restricted scopes.
   const effectiveUpdates = useMemo<ReviewUpdateRecord[]>(() => {

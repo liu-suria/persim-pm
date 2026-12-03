@@ -1,3 +1,4 @@
+import { indexById } from '../../lib/collections';
 import {
   ArrowDown,
   ArrowRight,
@@ -14,6 +15,7 @@ import { EDGE_STYLE_META, getFlowNodeKind, getFlowNodeShortRef, isTerminalFlowNo
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { RequirementFlowEdge } from '@persim/shared';
 import { useFlowCanvasEditor } from './useFlowCanvasEditor';
+import { useBackgroundPan } from './useCanvasPointer';
 import { FlowBoardToolbar, type BoardViewMode } from './FlowBoardToolbar';
 import type {
   PendingPin,
@@ -103,9 +105,8 @@ export function FlowStoryboardCanvas({
   const zoom: StoryboardZoom = zoomProp ?? 'lg';
   const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
-  const [isPanning, setIsPanning] = useState(false);
   const canvasScrollRef = useRef<HTMLDivElement | null>(null);
-  const panStateRef = useRef<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null);
+  const { isPanning, startPan } = useBackgroundPan(canvasScrollRef, 'button, a, input, select, textarea, iframe, [role="button"]');
   const [activeBranchIdx, setActiveBranchIdx] = useState<Record<string, number>>({});
   const [loadedSeqCount, setLoadedSeqCount] = useState(1);
   const [compareNode, setCompareNode] = useState<ReviewFlowNode | null>(null);
@@ -115,26 +116,6 @@ export function FlowStoryboardCanvas({
   const stepRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const branchRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  useEffect(() => {
-    if (!isPanning) return;
-    const onMove = (e: globalThis.MouseEvent) => {
-      const pan = panStateRef.current;
-      const el = canvasScrollRef.current;
-      if (!pan || !el) return;
-      el.scrollLeft = pan.scrollLeft - (e.clientX - pan.startX);
-      el.scrollTop = pan.scrollTop - (e.clientY - pan.startY);
-    };
-    const onUp = () => {
-      panStateRef.current = null;
-      setIsPanning(false);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, [isPanning]);
 
   const pulseNodeHighlight = useCallback((nodeId: string) => {
     setHighlightedNodeId(nodeId);
@@ -276,7 +257,7 @@ export function FlowStoryboardCanvas({
     onSelectFlowId?.(targetFlow.id);
   };
 
-  const nodeById = useMemo(() => new Map(allNodes.map(n => [n.id, n])), [allNodes]);
+  const nodeById = useMemo(() => indexById(allNodes), [allNodes]);
   const outgoingByNode = useMemo(() => {
     const map = new Map<string, RequirementFlowEdge[]>();
     for (const e of localEdges) {
@@ -718,18 +699,7 @@ export function FlowStoryboardCanvas({
         <div
           ref={canvasScrollRef}
           onMouseDown={e => {
-            if (e.button !== 0 || pinMode) return;
-            const target = e.target as HTMLElement | null;
-            if (target?.closest('button, a, input, select, textarea, iframe, [role="button"]')) return;
-            const el = canvasScrollRef.current;
-            if (!el) return;
-            panStateRef.current = {
-              startX: e.clientX,
-              startY: e.clientY,
-              scrollLeft: el.scrollLeft,
-              scrollTop: el.scrollTop,
-            };
-            setIsPanning(true);
+            if (!pinMode) startPan(e);
           }}
           className={`min-h-0 flex-1 overflow-auto px-5 py-4 ${
             isPanning ? 'cursor-grabbing select-none' : 'cursor-grab'
