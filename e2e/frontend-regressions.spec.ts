@@ -48,6 +48,36 @@ test('C04 a failed authorization refresh never opens the cached PRD', async ({ p
   await expect(page.getByText('Removed title')).toHaveCount(0);
 });
 
+test('C04b the review site shows cached data only after the server confirms it', async ({ page }) => {
+  await page.route('**/api/site-context*', route => route.fulfill({ json: {
+    mode: 'formal-review', project: { id: 'proj', slug: 'proj', name: 'Review' },
+    authenticated: true, authType: 'member', member: { id: 'member', role: 'pm', canViewPrd: true }
+  } }));
+  await page.addInitScript(() => localStorage.setItem('suria:review-cache:v276:proj:member:formal', JSON.stringify({
+    ts: Date.now(), etag: '"old-scope"',
+    data: { requirements: [{ id: 'restricted', title: 'Removed title', previewMarkdown: 'Removed text' }], pages: [], activeSnapshot: { id: 'snap' } }
+  })));
+  let answer: () => void = () => {};
+  const answered = new Promise<void>(resolve => { answer = resolve; });
+  await page.route('**/review-data?**', async route => {
+    await answered;
+    await route.fulfill({ status: 503, json: { error: '请重试' } });
+  });
+  const asked = page.waitForRequest('**/review-data?**');
+  await page.goto('/?mode=formal-review');
+  expect((await asked).headers()['if-none-match']).toBe('"old-scope"');
+  await expect(page.getByText('Removed title')).toHaveCount(0);
+  answer();
+  await expect(page.getByText('请重试')).toBeVisible();
+  await expect(page.getByText('Removed title')).toHaveCount(0);
+
+  // Once the server answers 304 for the same ETag, the cached copy is the confirmed one.
+  await page.unroute('**/review-data?**');
+  await page.route('**/review-data?**', route => route.fulfill({ status: 304, headers: { ETag: '"old-scope"' } }));
+  await page.reload();
+  await expect(page.getByText('Removed title').first()).toBeVisible();
+});
+
 test('C05 a failed endpoint change hides the previous library editor', async ({ page }) => {
   await page.goto(project + 'settings&section=ui-library');
   const endpoints = page.getByRole('tablist', { name: '选择产品端' }).getByRole('tab');

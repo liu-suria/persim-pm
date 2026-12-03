@@ -9,7 +9,7 @@ import { openPrdReader } from '../prdLink';
 import { buildPageDirectory, comparePageVersionsDesc, scopePagesToRequirements, normalizePageDedupeKey, type SidebarFilters } from '../page-directory';
 import type { PendingStatusSync } from '../SyncPagesStatusModal';
 import { resolveBrandColor, type MainSelection, type PendingPin, type RelatedPageVersion, type ReviewAnnotation, type ReviewDataResponse, type ReviewPage, type ReviewRequirement, type SelectionTarget, type StatusContextMenuState, type ViewMode } from '../types';
-import { clearReviewCaches, pruneStaleReviewCaches, readReviewCache, reviewCacheKey, reviewCachePrincipal, writeReviewCache } from '../reviewCache';
+import { clearReviewCaches, pruneStaleReviewCaches, readReviewCache, reviewCacheKey, writeReviewCache } from '../reviewCache';
 import { fetchReviewRequirementContent } from '../review-api';
 import type { SiteContextReview } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
@@ -177,25 +177,19 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   }, [project.id, project.name, project.brandLogoUrl]);
 
   const reviewGeneration = useRef(0);
-  // A string, so the callback below changes only when the viewer's access does.
-  const cachePrincipal = reviewCachePrincipal(member, guest, isInternalPreview);
   const fetchReviewData = useCallback(async () => {
     if (!authenticated) return;
-    const cacheKey = reviewCacheKey(project.id, cachePrincipal);
+    const cacheScope = `${member?.id || guest?.linkId || 'anon'}${isInternalPreview ? ':live' : ':formal'}`;
+    const cacheKey = reviewCacheKey(project.id, cacheScope);
     pruneStaleReviewCaches();
     const cached = readReviewCache<ReviewDataResponse>(cacheKey);
     const cachedEtag: string | null = cached?.etag ?? null;
     const generation = ++reviewGeneration.current;
-    // Stale-while-revalidate: render cached review data immediately on repeat visits while validating ETag in background.
-    // The standalone PRD reader waits for the server: it must never open a document the reader may have lost access to.
-    const showUnconfirmedCache = Boolean(cached?.data) && !new URLSearchParams(window.location.search).has('prd');
-    if (showUnconfirmedCache && cached?.data) {
-      setReviewData(cached.data);
-      setLoading(false);
-    } else {
-      setReviewData(null);
-      setLoading(true);
-    }
+    // The cache is shown only once the server confirms it (304). Its ETag covers the active snapshot
+    // and the viewer's effective scope, which can change without any change the browser can see
+    // (a snapshot moving a requirement out of a version, a scope narrowed and widened again).
+    // Data already confirmed in this tab stays on screen while a refresh is in flight.
+    setLoading(true);
     setError(null);
     try {
       const headers: Record<string, string> = {};
@@ -217,6 +211,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
         return;
       }
       if (res.status === 401 || res.status === 403) {
+        setReviewData(null);
         clearReviewCaches(project.id);
         clearAnnotations();
         setError('访问权限已变化，请重新登录或重试。');
@@ -248,14 +243,12 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       writeReviewCache(cacheKey, res.headers.get('etag'), nextData);
     } catch (err) {
       if (generation === reviewGeneration.current) {
-        // A failed revalidation leaves cached data unconfirmed: withdraw it and offer a retry.
-        if (showUnconfirmedCache) setReviewData(null);
         setError(errorText(err, '加载评审数据失败，请稍后重试'));
       }
     } finally {
       if (generation === reviewGeneration.current) setLoading(false);
     }
-  }, [isInternalPreview, authenticated, cachePrincipal, onRefreshContext, project.id, clearAnnotations]);
+  }, [isInternalPreview, authenticated, guest?.linkId, member?.id, onRefreshContext, project.id, clearAnnotations]);
 
 
   useEffect(() => {
@@ -643,6 +636,8 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   const handleLogout = async () => {
     setLoggingOut(true);
     // Cached review data holds PRD/spec content: never leave it behind on a shared device.
+    // Retire in-flight reads first, so none of them writes the cache back after it is cleared.
+    reviewGeneration.current++;
     clearReviewCaches(project.id);
     try {
       const logoutUrl =

@@ -6,45 +6,13 @@
  */
 const REVIEW_CACHE_ROOT = 'suria:review-cache:';
 // v276: page notifications are no longer cached (see writeReviewCache).
-// v277: the principal carries an access fingerprint (see reviewCachePrincipal).
-const CACHE_VERSION = 'v277';
+const CACHE_VERSION = 'v276';
 const REVIEW_CACHE_PREFIX = `${REVIEW_CACHE_ROOT}${CACHE_VERSION}:`;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 interface CachedReviewData<T> {
   etag: string | null;
   data: T;
-}
-
-type Viewer = { id?: string; linkId?: string } & Record<string, unknown>;
-
-function stableJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableJson).sort().join(',')}]`;
-  if (value && typeof value === 'object') {
-    return `{${Object.keys(value as object).sort().map(k => `${JSON.stringify(k)}:${stableJson((value as Record<string, unknown>)[k])}`).join(',')}}`;
-  }
-  return JSON.stringify(value ?? null);
-}
-
-function fnv1a(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(36);
-}
-
-/**
- * Who is viewing, with what access. The whole member or guest record from site-context
- * (role, scope, permissions) is fingerprinted, so a narrowed scope or a revoked permission
- * never renders the copy cached under the old access while the server is being asked.
- */
-export function reviewCachePrincipal(member: Viewer | null | undefined, guest: Viewer | null | undefined, live: boolean): string {
-  const mode = live ? 'live' : 'formal';
-  if (member?.id) return `m-${member.id}-${fnv1a(stableJson(member))}:${mode}`;
-  if (guest?.linkId) return `g-${guest.linkId}-${fnv1a(stableJson(guest))}:${mode}`;
-  return `anon:${mode}`;
 }
 
 export function reviewCacheKey(projectId: string, principal: string | null | undefined): string {
