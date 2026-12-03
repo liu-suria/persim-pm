@@ -1,3 +1,4 @@
+import { scheduleBackgroundJob } from '../../utils/background-job.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { workbenchActor } from '../../utils/actor.js';
@@ -168,15 +169,10 @@ export async function registerDigestRoutes(app: FastifyInstance): Promise<void> 
     return runHealthDigest(app.db, request.body ?? {});
   });
 
-  const tick = () => {
-    try { runHealthDigest(app.db); }
-    catch (err) { app.log.error({ err }, '项目健康巡检生成失败'); }
-  };
-  let timer: ReturnType<typeof setInterval>;
+  // Checked every minute; runHealthDigest itself decides whether a digest is due.
   app.addHook('onReady', async () => {
-    tick();
-    timer = setInterval(tick, 60_000);
-    timer.unref();
+    try { runHealthDigest(app.db); }
+    catch (err) { app.log.error({ err }, 'health digest failed'); }
   });
-  app.addHook('onClose', async () => { clearInterval(timer); });
+  scheduleBackgroundJob(app, 'health digest', 60_000, () => runHealthDigest(app.db));
 }

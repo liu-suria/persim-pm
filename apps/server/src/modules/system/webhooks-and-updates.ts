@@ -1,3 +1,4 @@
+import { scheduleBackgroundJob } from '../../utils/background-job.js';
 import { afterCommit } from '../../db/connection.js';
 import { createHmac } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -539,12 +540,6 @@ export async function registerWebhooksAndUpdateRoutes(app: FastifyInstance): Pro
 
   // Periodic background retry processor for pending webhook outbox deliveries
   if (!isTestRuntime()) {
-    const retryTimer = setInterval(() => {
-      void processPendingWebhookDeliveries(app.db, 10).catch(() => {});
-    }, 60_000);
-    retryTimer.unref();
-    app.addHook('onClose', async () => {
-      clearInterval(retryTimer);
-    });
+    scheduleBackgroundJob(app, 'webhook delivery retry', 60_000, () => processPendingWebhookDeliveries(app.db, 10));
   }
 }
