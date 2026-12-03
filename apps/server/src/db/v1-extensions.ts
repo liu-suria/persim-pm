@@ -1,3 +1,4 @@
+import { hasColumn } from './migrations/helpers.js';
 import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -274,10 +275,6 @@ const V1_EXTENSION_DDL = `
 
 const BASELINE_HASH = createHash('sha256').update(V1_EXTENSION_DDL).digest('hex');
 
-function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
-  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-  return rows.some(r => r.name === column);
-}
 
 function normalizeHostnameValue(raw: string | null | undefined): string | null {
   const trimmed = String(raw ?? '').trim();

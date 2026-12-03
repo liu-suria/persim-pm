@@ -1,3 +1,4 @@
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { PUBLIC_SPEC_KINDS, PUBLIC_SPEC_KIND_SQL, listProjectSpecs, specKindToDimension } from '../../db/project-specs.js';
 import type { ProjectSpecResponse, ProjectSpecsListResponse } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
@@ -5,7 +6,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
-import { ProjectSpecRow, mapSpecRow, resolveProject } from './config-shared.js';
+import { ProjectSpecRow, mapSpecRow } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { isConfigAdmin } from '@persim/shared';
 
@@ -61,7 +62,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
     Params: { id: string };
     Querystring: { kind?: string };
   }>('/api/projects/:id/specs', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -86,7 +87,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
       value?: unknown;
     };
   }>('/api/projects/:id/specs', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -207,7 +208,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
       acknowledgeScopeNarrowing?: boolean;
     };
   }>({ method: ['PATCH', 'PUT'], url: '/api/projects/:id/specs/:specId', handler: async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -310,7 +311,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
   app.delete<{ Params: { id: string; specId: string } }>(
     '/api/projects/:id/specs/:specId',
     async (request, reply) => {
-      const project = resolveProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }

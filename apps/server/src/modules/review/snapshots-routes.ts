@@ -1,3 +1,5 @@
+import { parseJsonOr } from '../../utils/json.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
 import { createHash } from 'node:crypto';
 import { initializeMilestonePackages } from '../drafts/milestone-packages.js';
@@ -14,15 +16,7 @@ import { captureSharedProjectFiles, RetiredPageDependency } from './snapshot-con
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
-import {
-  type SnapshotRow,
-  type SnapshotListRow,
-  snapshotListColumns,
-  type SnapshotManifest,
-  safeParseJson,
-  resolveProject,
-  mapSnapshotListItem
-} from './snapshot-manifest.js';
+import { type SnapshotRow, type SnapshotListRow, snapshotListColumns, type SnapshotManifest, mapSnapshotListItem } from './snapshot-manifest.js';
 import { registerVerdictAndConsistencyRoutes } from './verdict-consistency-routes.js';
 import { workbenchActor } from '../../utils/actor.js';
 import {
@@ -261,7 +255,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
   initializeMilestonePackages(app.db, assetsRootDir);
 
   app.get<{ Params:{id:string;requestId:string} }>('/api/projects/:id/snapshots/publish-requests/:requestId', async (request,reply) => {
-    const project = resolveProject(app.db,request.params.id);
+    const project = resolveActiveProject(app.db,request.params.id);
     const receipt = project && publicationReceipt(app.db,project.id,request.workbenchUser?.id ?? 'local',request.params.requestId);
     if (!receipt) return reply.code(404).send({error:'暂未找到此次确认的发布请求'});
     return {job:receipt.job};
@@ -269,7 +263,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
 
   // Path 1: Preflight (offloaded to Worker thread — zero event-loop blocking)
   app.get<{ Params: { id: string } }>('/api/projects/:id/snapshots/preflight', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     try {
       return await runSnapshotWorker<{ unconfirmed: unknown[] }>(app.db, {
@@ -286,7 +280,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
   app.post<{ Params: { id: string } }>(
     '/api/projects/:id/review-snapshots/refreeze-changed',
     async (request, reply) => {
-      const project = resolveProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       if (projectArchived(app.db, project.id)) {
         return reply.code(423).send({ error: ARCHIVED_MESSAGE });
@@ -356,7 +350,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
 
   // 1. List immutable review snapshots (omit heavy manifest_json)
   app.get<{ Params: { id: string } }>('/api/projects/:id/snapshots', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const rows = app.db
@@ -376,7 +370,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
   app.get<{ Params: { id: string } }>(
     '/api/projects/:id/snapshots/changelog-suggestions',
     async (request, reply) => {
-      const project = resolveProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       try {
@@ -408,7 +402,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
       requestId?: string;
     };
   }>('/api/projects/:id/snapshots', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const body = request.body ?? {};
@@ -535,7 +529,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
   app.post<{ Params: { id: string; snapId: string }; Body: { acknowledgeUnconfirmed?: boolean } }>(
     '/api/projects/:id/snapshots/:snapId/activate',
     async (request, reply) => {
-      const project = resolveProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       const acknowledgeUnconfirmed = request.body?.acknowledgeUnconfirmed === true;
@@ -578,9 +572,9 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
         }
 
         const ts = nowIso();
-        const manifest = safeParseJson<Partial<SnapshotManifest> & { catalog?: unknown; confirmedOnly?: boolean }>(existing.manifest_json, {});
+        const manifest = parseJsonOr<Partial<SnapshotManifest> & { catalog?: unknown; confirmedOnly?: boolean }>(existing.manifest_json, {});
         if (existing.status === 'candidate' && checked.unconfirmed.length) {
-          const frozen = safeParseJson<{ excludedUnconfirmed?: typeof checked.unconfirmed }>(existing.list_diff_json ?? '{}', {});
+          const frozen = parseJsonOr<{ excludedUnconfirmed?: typeof checked.unconfirmed }>(existing.list_diff_json ?? '{}', {});
           const excluded = [...new Map([...(frozen.excludedUnconfirmed ?? []), ...checked.unconfirmed].map(item => [item.id, item])).values()];
           app.db.prepare(
             `UPDATE review_snapshots
@@ -635,7 +629,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
             ...updated,
             requirement_count: updated.requirement_count ?? manifest.requirements?.length ?? 0,
             page_count: updated.page_count ?? manifest.pages?.length ?? 0
-          }, safeParseJson(existing.diff_summary_json, {}))
+          }, parseJsonOr(existing.diff_summary_json, {}))
         } satisfies ReviewSnapshotResponse;
       });
     }
@@ -645,7 +639,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
   app.delete<{ Params: { id: string; snapId: string } }>(
     '/api/projects/:id/snapshots/:snapId',
     async (request, reply) => {
-      const project = resolveProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
       const existing = app.db

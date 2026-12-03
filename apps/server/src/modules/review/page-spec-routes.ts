@@ -5,7 +5,7 @@ import { runTransaction } from '../../db/connection.js';
 import { recordPageSpecRevision } from '../../db/page-storage-index.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { resolveActiveProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { resolveActiveProject, parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
 import { CommandError } from '../../utils/command.js';
 
@@ -57,8 +57,8 @@ export function registerPageSpecRoutes(app: FastifyInstance) {
           throw new CommandError('页面说明已在别处更新，请重新打开规格后再修改', 409);
         }
         if (editItems) {
-          const base = typeof body.baseItems === 'string' ? safeJsonParse(body.baseItems, null) : body.baseItems;
-          if (!isDeepStrictEqual(base, safeJsonParse(page.change_items_json, []))) {
+          const base = typeof body.baseItems === 'string' ? parseJsonOr(body.baseItems, null) : body.baseItems;
+          if (!isDeepStrictEqual(base, parseJsonOr(page.change_items_json, []))) {
             throw new CommandError('改版要点已在别处更新，请刷新后再修改', 409);
           }
         }

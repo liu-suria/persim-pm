@@ -293,7 +293,7 @@ test('architecture ratchet: browser storage goes through lib/storage.ts', () => 
 });
 
 test('architecture ratchet: server JSON with a fallback is parsed through utils/json.ts', () => {
-  // A try/JSON.parse/catch that only returns a fallback is what parseJsonOr (safeJsonParse) and
+  // A try/JSON.parse/catch that only returns a fallback is what parseJsonOr (parseJsonOr) and
   // parseJsonArray do; twelve copies of it were removed. Parsing that rejects bad input stays local.
   const shape = /try\s*\{\s*(?:return|const \w+(?::[^=]+)? =|\w+ =)\s*JSON\.parse\([^;]{1,80}\)(?: as [^;]+)?;\s*(?:return [^;]+;\s*)?\}\s*catch\s*(?:\([^)]*\))?\s*\{\s*(?:return [^;]{1,60};|\/\*[^*]*\*\/|\/\/[^\n]*)?\s*\}/;
   const violations: string[] = [];
@@ -302,7 +302,7 @@ test('architecture ratchet: server JSON with a fallback is parsed through utils/
     if (rel === 'apps/server/src/utils/json.ts') continue;
     if (shape.test(readFileSync(file, 'utf8'))) violations.push(rel);
   }
-  assert.deepEqual(violations, [], `Use safeJsonParse / parseJsonArray from utils/primitives.ts:\n${violations.join('\n')}`);
+  assert.deepEqual(violations, [], `Use parseJsonOr / parseJsonArray from utils/primitives.ts:\n${violations.join('\n')}`);
 });
 
 test('architecture ratchet: server code logs through the app logger', () => {

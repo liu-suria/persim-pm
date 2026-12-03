@@ -1,3 +1,4 @@
+import { resolveActiveProject } from '../../utils/primitives.js';
 import type { FastifyInstance } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { hashPasswordAsync, logAudit, signToken } from '../../utils/crypto.js';
@@ -6,14 +7,7 @@ import { createCredentialThrottle } from '../../utils/login-guard.js';
 import { validateMemberPassword } from '../../utils/password-policy.js';
 import { resolveAnyProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { isSecureRequest } from '../../utils/request-origin.js';
-import {
-  mapMemberRow,
-  MEMBER_COOKIE_NAME,
-  MEMBER_SESSION_TTL_MS,
-  resolveProject,
-  verifyMemberCookie,
-  type ProjectMemberRow
-} from '../project-config/config-shared.js';
+import { mapMemberRow, MEMBER_COOKIE_NAME, MEMBER_SESSION_TTL_MS, verifyMemberCookie, type ProjectMemberRow } from '../project-config/config-shared.js';
 import { memberRoleEnabled } from '../project-config/permissions.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
 import { activeMemberSession, activeReviewProject, revokeReviewCookie } from '../review-access/review-credentials.js';
@@ -26,7 +20,7 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
     Params: { id: string };
     Body: { username?: string; password?: string };
   }>('/api/projects/:id/review-login', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -94,7 +88,7 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
     Params: { id: string };
     Body: { currentPassword?: string; newPassword?: string };
   }>('/api/projects/:id/review-password', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

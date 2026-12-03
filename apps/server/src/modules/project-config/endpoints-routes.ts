@@ -1,3 +1,5 @@
+import { safeParseJson } from '../../utils/json.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { loadSingleEndpointStyleKit, persistEndpointStyleKit } from '../templates/endpoint-style-kits.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
@@ -8,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import type { EndpointDeviceFrame } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { EndpointKind, resolveProject, safeParseJson } from './config-shared.js';
+import { EndpointKind } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { isProductEditor } from '@persim/shared';
 
@@ -37,7 +39,7 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
       status?: 'active' | 'archived';
     };
   }>('/api/projects/:id/endpoints/:epId', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -189,7 +191,7 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
   app.delete<{ Params: { id: string; epId: string }; Querystring: { withUiLibrary?: string } }>(
     '/api/projects/:id/endpoints/:epId',
     async (request, reply) => {
-      const project = resolveProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }

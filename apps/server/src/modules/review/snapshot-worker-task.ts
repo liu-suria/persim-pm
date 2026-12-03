@@ -1,3 +1,5 @@
+import { parseJsonOr } from '../../utils/json.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { DatabaseSync } from 'node:sqlite';
 import { parentPort, workerData } from 'node:worker_threads';
 import type { ChangelogSuggestionsResponse, UnconfirmedReleaseItem } from '@persim/shared';
@@ -5,14 +7,7 @@ import { snapshotListDiff } from '../../db/snapshot-summaries.js';
 import { nowIso } from '../../utils/ids.js';
 import { selectConfirmedRelease } from './confirmed-release.js';
 import { prepareReviewContent, RetiredPageDependency } from './snapshot-content.js';
-import {
-  diffManifests,
-  endpointStyleHashes,
-  resolveProject,
-  safeParseJson,
-  type SnapshotManifest,
-  type SnapshotRow,
-} from './snapshot-manifest.js';
+import { diffManifests, endpointStyleHashes, type SnapshotManifest, type SnapshotRow } from './snapshot-manifest.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
 
@@ -84,7 +79,7 @@ export function executeSnapshotWorkerOp(
   input: SnapshotWorkerInput,
   onProgress?: (pct: number, stage: string) => void
 ): unknown {
-  const project = resolveProject(db, input.projectId);
+  const project = resolveActiveProject(db, input.projectId);
   if (!project) {
     throw new CommandError(PROJECT_NOT_FOUND, 404);
   }
@@ -113,7 +108,7 @@ export function executeSnapshotWorkerOp(
     onProgress?.(75, '对比版本差异');
     const { catalog } = prepareReviewContent({ db }, project, currentManifest, milestones, input.assetsRootDir);
     currentManifest.endpointStyleHashes = endpointStyleHashes(catalog);
-    const prevManifest = activeRow ? safeParseJson<SnapshotManifest | null>(activeRow.manifest_json, null) : null;
+    const prevManifest = activeRow ? parseJsonOr<SnapshotManifest | null>(activeRow.manifest_json, null) : null;
     const diff = diffManifests(
       currentManifest,
       prevManifest,
@@ -195,7 +190,7 @@ export function executeSnapshotWorkerOp(
       .get(input.snapId, project.id) as unknown as SnapshotRow | undefined;
     if (!existing) throw new CommandError('快照不存在', 404);
 
-    const manifest = safeParseJson<Partial<SnapshotManifest> & { catalog?: unknown; confirmedOnly?: boolean }>(
+    const manifest = parseJsonOr<Partial<SnapshotManifest> & { catalog?: unknown; confirmedOnly?: boolean }>(
       existing.manifest_json,
       {}
     );
@@ -272,7 +267,7 @@ export function executeSnapshotWorkerOp(
     });
   }
 
-  const prevManifest = prevActive ? safeParseJson<SnapshotManifest | null>(prevActive.manifest_json, null) : null;
+  const prevManifest = prevActive ? parseJsonOr<SnapshotManifest | null>(prevActive.manifest_json, null) : null;
   const newBlobsMap = new Map<string, Buffer>();
 
   onProgress?.(45, '打包页面分屏、共享资源与依赖校验');

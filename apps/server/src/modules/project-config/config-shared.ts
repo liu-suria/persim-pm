@@ -1,6 +1,4 @@
-import { resolveActiveProject } from '../../utils/primitives.js';
 import { safeParseJson } from '../../utils/json.js';
-import type { DatabaseSync } from 'node:sqlite';
 import { verifySignedToken } from '../../utils/crypto.js';
 import {
   MEMBER_SCOPE_TYPES,
@@ -79,10 +77,6 @@ export interface MemberSessionPayload {
   version?: number;
 }
 
-export function resolveProject(db: DatabaseSync, idOrSlug: string): { id: string } | undefined {
-  const project = resolveActiveProject(db, idOrSlug);
-  return project ? { id: project.id } : undefined;
-}
 
 export function mapMemberRow(row: ProjectMemberRow) {
   const scopeType = normalizeScopeType(row.scope_type);
@@ -104,7 +98,6 @@ export function mapMemberRow(row: ProjectMemberRow) {
 }
 
 
-export { safeParseJson } from '../../utils/json.js';
 
 export function mapSpecRow(row: ProjectSpecRow) {
   return {

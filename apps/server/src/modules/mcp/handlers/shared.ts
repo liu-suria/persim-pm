@@ -64,7 +64,6 @@ export interface ProductToolContext {
   origin?: string;
 }
 
-export { safeParseJson } from '../../../utils/json.js';
 
 // Translate policy denials at the MCP result boundary, before serializing tool output.
 const scopeMessages = new Map([

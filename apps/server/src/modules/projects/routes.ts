@@ -18,7 +18,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { isWorkbenchHost, normalizeHostname } from '../isolation/host-guard.js';
-import { resolveAnyProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { resolveAnyProject, parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
 
 /** Another live project already serving this review domain (compared after host normalisation). */
@@ -55,7 +55,7 @@ interface ProjectRow {
 
 
 function countOpenIssues(raw: string | null, openStatuses: string[]): number {
-  const counts = safeJsonParse<Record<string, number> | null>(raw, null) ?? {};
+  const counts = parseJsonOr<Record<string, number> | null>(raw, null) ?? {};
   return openStatuses.reduce((sum, key) => sum + Number(counts[key] ?? 0), 0);
 }
 

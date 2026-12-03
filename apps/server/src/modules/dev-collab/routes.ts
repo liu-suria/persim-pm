@@ -1,6 +1,6 @@
 import { issuePriority, legacyApiDocFields, legacyApiDocsToImport } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
-import { resolveActiveProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { resolveActiveProject, parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { ensureDevIssueCategory, isValidDevIssueStatus } from '../project-config/dictionaries.js';
 import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssueToWorkOrderResponse, DevIssuesListResponse, ImportLegacyApiDocsResponse, OkIdResponse } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
@@ -714,6 +714,6 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
 
 /** A legacy doc's stored value as an object; anything else counts as empty. */
 function legacyDocValue(raw: string): Record<string, unknown> {
-  const parsed = safeJsonParse<unknown>(raw, null);
+  const parsed = parseJsonOr<unknown>(raw, null);
   return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
 }

@@ -1,4 +1,3 @@
-import { resolveActiveProject } from '../../utils/primitives.js';
 /** Review snapshot manifests: build the current manifest, diff two manifests, list-item mapping. */
 import type { UnconfirmedReleaseItem } from '@persim/shared';
 import { parseJsonOr } from '../../utils/json.js';
@@ -134,12 +133,7 @@ export interface VerdictRow {
   created_at: string;
 }
 
-export const safeParseJson = parseJsonOr;
 
-export function resolveProject(db: DatabaseSync, idOrSlug: string): { id: string; slug: string; name: string; review_rev: number } | undefined {
-  const project = resolveActiveProject(db, idOrSlug);
-  return project ? { id: project.id, slug: project.slug, name: project.name, review_rev: project.review_rev } : undefined;
-}
 
 /**
  * Per-page fingerprint of what the formal site shows around a page besides its content: the rules it owns,
@@ -267,7 +261,7 @@ export function buildCurrentManifest(
       id: r.id,
       projectId: r.project_id,
       endpointId: r.endpoint_id,
-      endpointIds: safeParseJson<string[]>(r.endpoint_ids_json, []),
+      endpointIds: parseJsonOr<string[]>(r.endpoint_ids_json, []),
       code: r.code,
       title: r.title,
       status: r.status,
@@ -367,7 +361,7 @@ export function diffManifests(
     themes?: Record<string, string>; runtimes?: Record<string, string>;
   }}).catalog;
   const frozenBindings = new Map(catalog?.requirements?.map(row => [String(row.id),
-    typeof row.endpoint_ids_json === 'string' ? safeParseJson<string[]>(row.endpoint_ids_json, []) : undefined]));
+    typeof row.endpoint_ids_json === 'string' ? parseJsonOr<string[]>(row.endpoint_ids_json, []) : undefined]));
   const prevReqMap = new Map(previous.requirements.map(r => [r.id, r]));
   const currReqMap = new Map(current.requirements.map(r => [r.id, r]));
 
@@ -515,7 +509,7 @@ export type SnapshotListRow = Omit<SnapshotRow, 'manifest_json' | 'diff_summary_
 export function mapSnapshotListItem(row: SnapshotListRow, fullDiff?: Record<string, unknown>) {
   const requirementCount = row.requirement_count ?? 0;
   const pageCount = row.page_count ?? 0;
-  const {excludedUnconfirmed, ...listDiff} = safeParseJson<Record<string, unknown>>(row.list_diff_json ?? '{}', {});
+  const {excludedUnconfirmed, ...listDiff} = parseJsonOr<Record<string, unknown>>(row.list_diff_json ?? '{}', {});
   return {
     id: row.id,
     projectId: row.project_id,

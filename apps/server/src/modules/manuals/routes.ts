@@ -202,13 +202,11 @@ function buildDeterministicManualChunks(
 }
 
 export async function registerManualRoutes(app: FastifyInstance): Promise<void> {
-  const resolveProject = (idOrSlug: string) =>
-    resolveActiveProject(app.db, idOrSlug);
 
   app.get<{ Params: { id: string }; Querystring: { versionId?: string } }>(
     '/api/projects/:id/manuals',
     async (request, reply) => {
-      const project = resolveProject(request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const versionId = (request.query.versionId ?? '').trim();
       const rows = (
@@ -235,7 +233,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
   app.get<{ Params: { id: string; manualId: string } }>(
     '/api/projects/:id/manuals/:manualId',
     async (request, reply) => {
-      const project = resolveProject(request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const row = app.db
         .prepare('SELECT * FROM version_manuals WHERE id = ? AND project_id = ?')
@@ -252,7 +250,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
     Params: { id: string; versionId: string };
     Body: { audience?: ManualAudience; title?: string; visibilityScope?: ManualVisibilityScope };
   }>('/api/projects/:id/versions/:versionId/manuals/generate', async (request, reply) => {
-    const project = resolveProject(request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const ver = app.db
       .prepare('SELECT id, code, title FROM project_versions WHERE id = ? AND project_id = ?')
@@ -368,7 +366,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
       }>;
     };
   }>('/api/projects/:id/manuals/:manualId', { bodyLimit: 8 * 1024 * 1024 }, async (request, reply) => {
-    const project = resolveProject(request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const existing = app.db
       .prepare('SELECT * FROM version_manuals WHERE id = ? AND project_id = ?')
@@ -479,7 +477,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
   app.delete<{ Params: { id: string; manualId: string } }>(
     '/api/projects/:id/manuals/:manualId',
     async (request, reply) => {
-      const project = resolveProject(request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const res = app.db
         .prepare('DELETE FROM version_manuals WHERE id = ? AND project_id = ?')
