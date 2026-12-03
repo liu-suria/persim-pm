@@ -1,3 +1,4 @@
+import { devTrackLabel } from '../../lib/labels';
 import type { RequirementFlowView } from '@persim/shared';
 import { indexById } from '../../lib/collections';
 import { reviewStatusMenuOpener } from '../status-menu-event';
@@ -38,12 +39,6 @@ export interface RequirementOverviewViewProps {
   onOpenStatusMenu: (menu: StatusContextMenuState) => void;
   onCopySuccess: (msg: string) => void;
 }
-
-const DEV_TRACK_LABELS: Record<string, string> = {
-  frontend: '前端',
-  backend: '后端',
-  fullstack: '全栈',
-};
 
 const devPromptStateCache = new Map<string, { note: string; fallbackPrompt: string }>();
 
@@ -154,7 +149,7 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
 
       if (body.rawToken) setIssuedToken({ requirementId: requirement.id, value: body.rawToken });
       const finalPrompt = String(body.prompt);
-      const trackLabel = DEV_TRACK_LABELS[body.track || devStatus?.track || 'fullstack'] || '全栈';
+      const trackLabel = devTrackLabel(body.track || devStatus?.track);
       const doneMsg = `已复制${trackLabel}提示词，可粘贴给研发 Agent。请单独在客户端配置本次需求令牌。`;
 
       setDevStatus(prev =>

@@ -11,6 +11,19 @@ const ENDPOINT_KIND_LABELS: Record<string, string> = {
   tablet: '平板/大屏',
 };
 
+/** Development tracks of dev tokens and review dev prompts. */
+const DEV_TRACK_LABELS: Record<string, string> = {
+  frontend: '前端',
+  backend: '后端',
+  fullstack: '全栈',
+  product: '产品',
+};
+
+export function devTrackLabel(track: string | null | undefined): string {
+  if (!track) return DEV_TRACK_LABELS.fullstack!;
+  return DEV_TRACK_LABELS[track] ?? track;
+}
+
 export function endpointKindLabel(kind: string | null | undefined): string {
   if (!kind) return '';
   return ENDPOINT_KIND_LABELS[kind] ?? kind;

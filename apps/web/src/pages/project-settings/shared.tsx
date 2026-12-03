@@ -3,6 +3,7 @@ import { memberRoleLabel } from '../../lib/labels';
 import { X } from 'lucide-react';
 import { type EndpointItem } from '@persim/shared';
 import { type DevTokenTrack } from '../../lib/api';
+import { devTrackLabel } from '../../lib/labels';
 import { Button } from '../../components/ui/Button';
 import { Overlay } from '../../components/ui/Overlay';
 
@@ -80,10 +81,10 @@ export const ENDPOINT_KIND_META: Record<EndpointItem['kind'], { label: string; c
 };
 
 export const TRACK_META: Record<DevTokenTrack, { label: string; cls: string }> = {
-  frontend: { label: '前端', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-  backend: { label: '后端', cls: 'bg-sky-50 text-sky-800 border-sky-200' },
-  fullstack: { label: '全栈', cls: 'bg-brand-soft text-brand-ink border-brand-border' },
-  product: { label: '产品', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  frontend: { label: devTrackLabel('frontend'), cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  backend: { label: devTrackLabel('backend'), cls: 'bg-sky-50 text-sky-800 border-sky-200' },
+  fullstack: { label: devTrackLabel('fullstack'), cls: 'bg-brand-soft text-brand-ink border-brand-border' },
+  product: { label: devTrackLabel('product'), cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
 };
 
 export const SPEC_SUBTABS: { id: SpecSubTab; label: string; placeholderKey: string; placeholderLabel: string }[] = [

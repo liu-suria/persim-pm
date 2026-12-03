@@ -87,3 +87,12 @@ it('Esc handling goes through Overlay or useEscapeKey', () => {
     .map(([rel]) => rel);
   assert.deepEqual(offenders, []);
 });
+
+// Development tracks are named once (lib/labels devTrackLabel); project settings and the review site
+// each kept their own copy, and the review site's lacked "product".
+it('development track names come from lib/labels', () => {
+  const offenders = sources(root)
+    .filter(([rel, text]) => rel !== 'lib/labels.ts' && /\bfullstack:\s*(?:\{\s*label:\s*)?'全栈/.test(text))
+    .map(([rel]) => rel);
+  assert.deepEqual(offenders, []);
+});
