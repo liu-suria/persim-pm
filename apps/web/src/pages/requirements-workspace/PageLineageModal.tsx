@@ -1,11 +1,12 @@
+import type { PageGraphNode, PageLinkKind } from '@persim/shared';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ExternalLink, FolderTree, GitBranch, History, Loader2, Plus, Trash2, X } from 'lucide-react';
-import { api, type PageGraphNode, type PageItemWithMeta, type PageLineageResponse, type PageLinkType } from '../../lib/api';
+import { api, type PageItemWithMeta, type PageLineageResponse } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
 
-const LINK_TYPE_META: Record<PageLinkType, { label: string; cls: string }> = {
+const LINK_TYPE_META: Record<PageLinkKind, { label: string; cls: string }> = {
   same_end: {
     label: '页面跳转',
     cls: 'bg-sky-50 text-sky-700 border-sky-200',
@@ -47,7 +48,7 @@ export function PageLineageModal({
   // Inline create link form
   const [targetPageId, setTargetPageId] = useState('');
   const [triggerLabel, setTriggerLabel] = useState('');
-  const [linkType, setLinkType] = useState<PageLinkType>('same_end');
+  const [linkType, setLinkType] = useState<PageLinkKind>('same_end');
   const [paramsNote, setParamsNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -379,7 +380,7 @@ export function PageLineageModal({
                     <div className="sm:col-span-3">
                       <select
                         value={linkType}
-                        onChange={(e) => setLinkType(e.target.value as PageLinkType)}
+                        onChange={(e) => setLinkType(e.target.value as PageLinkKind)}
                         className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs text-stone-800 focus:border-brand focus:outline-none"
                         aria-label="跳转类型"
                       >

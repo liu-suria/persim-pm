@@ -1,6 +1,7 @@
+import type { MemberRoleKey } from '@persim/shared';
 import { X } from 'lucide-react';
 import { type EndpointItem } from '@persim/shared';
-import { type DevTokenTrack, type ProjectMemberRole } from '../../lib/api';
+import { type DevTokenTrack } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 
 export type SpecSubTab = "glossary" | "persona" | "field_constraint" | "reference_material";
@@ -16,7 +17,7 @@ export const PRESET_COLORS = [
   '#1C1917',
 ];
 
-export const ROLE_LABELS: Record<ProjectMemberRole, { label: string; cls: string; hint: string }> = {
+export const ROLE_LABELS: Record<MemberRoleKey, { label: string; cls: string; hint: string }> = {
   admin: {
     label: '项目管理员',
     cls: 'bg-brand-soft text-brand-ink border-brand-border',
@@ -64,7 +65,7 @@ export const ROLE_LABELS: Record<ProjectMemberRole, { label: string; cls: string
   },
 };
 
-export const ROLE_SELECT_OPTIONS: Array<{ value: ProjectMemberRole; label: string }> = [
+export const ROLE_SELECT_OPTIONS: Array<{ value: MemberRoleKey; label: string }> = [
   { value: 'customer', label: '客户 / 业务方' },
   { value: 'pm', label: '产品经理' },
   { value: 'designer', label: 'UI/UX 设计师' },

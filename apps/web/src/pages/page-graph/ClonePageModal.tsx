@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { GitBranch, X } from 'lucide-react';
-import type { RequirementItem } from '@persim/shared';
+import type { PageGraphNode, RequirementItem } from '@persim/shared';
 import { errorText } from '@persim/shared';
-import { api, type PageGraphNode } from '../../lib/api';
+import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { useMountedRef } from '../../hooks/useMountedRef';
 

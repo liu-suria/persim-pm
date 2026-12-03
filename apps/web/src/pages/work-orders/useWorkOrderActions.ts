@@ -1,9 +1,10 @@
+import type { WorkOrderStatusKey } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
 import { RESEARCH_DECISION_LABELS, WORK_ORDER_DELIVERY_LABELS, type CriterionEvidence, type WorkOrderDeliveryReport, type WorkOrderScopeRecord } from '@persim/shared';
 import { confirmMessage, promptAction } from '../../components/ui/feedback';
 import { ApiError } from '../../lib/api-types';
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { api, type WorkOrderBriefResult, type WorkOrderStatus } from '../../lib/api';
+import { api, type WorkOrderBriefResult } from '../../lib/api';
 import { STATUS_META } from './constants';
 import { type StageActionType } from './WorkOrderPipelineBar';
 import type { WorkOrdersState } from './useWorkOrdersState';
@@ -264,7 +265,7 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     }
   };
 
-  const handleChangeStatus = async (nextStatus: WorkOrderStatus) => {
+  const handleChangeStatus = async (nextStatus: WorkOrderStatusKey) => {
     if (!selectedOrder || selectedOrder.status === nextStatus) return;
     setStatusBusy(true);
     try {

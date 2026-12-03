@@ -1,34 +1,6 @@
 import { normalizeAuditItem, normalizeIntegrationItem } from '../api-normalizers';
-import type {
-  AuditLogItem,
-  AuthMeResponse,
-  IntegrationItem,
-  IntegrationTestResult,
-  NotificationsResponse,
-  ProvisionJob,
-  SaveIntegrationInput,
-  SiteContext,
-  SystemDiagnostics,
-  SystemSettings
-} from '../api-types';
-import type {
-  AuditLogsListResponse,
-  AuthMeApiResponse,
-  AuthUserResponse,
-  DbHealthResponse,
-  DbMaintenanceResponse,
-  DomainUnbindResponse,
-  IntegrationResponse,
-  IntegrationsListResponse,
-  IntegrationTestResponse,
-  NotificationsListResponse,
-  NotificationsReadAllResponse,
-  OkIdResponse,
-  OkResponse,
-  SystemDiagnosticsResponse,
-  SystemProxyTestResponse,
-  SystemSettingsResponse
-} from '@persim/shared';
+import type { AuthMeResponse, IntegrationItem, IntegrationTestResult, ProvisionJob, SaveIntegrationInput, SiteContext, SystemDiagnostics, SystemSettings } from '../api-types';
+import type { AuditLogRecord, AuditLogsListResponse, AuthMeApiResponse, AuthUserResponse, DbHealthResponse, DbMaintenanceResponse, DomainUnbindResponse, IntegrationResponse, IntegrationTestResponse, IntegrationsListResponse, NotificationsListResponse, NotificationsReadAllResponse, OkIdResponse, OkResponse, SystemDiagnosticsResponse, SystemProxyTestResponse, SystemSettingsResponse } from '@persim/shared';
 import { requestJson } from './client';
 
 export interface DbBackupEntry {
@@ -149,7 +121,7 @@ export const systemOpsApi = {
     return {logs:data.logs.map(normalizeAuditItem), nextCursor:data.nextCursor ?? null};
   },
 
-  async listAuditLogs(limit = 50): Promise<AuditLogItem[]> {
+  async listAuditLogs(limit = 50): Promise<AuditLogRecord[]> {
     const data = await requestJson<AuditLogsListResponse>(
       `/api/audit-logs?limit=${encodeURIComponent(String(limit))}`
     );
@@ -197,7 +169,7 @@ export const systemOpsApi = {
     unreadOnly?: boolean;
     limit?: number;
     projectId?: string;
-  }): Promise<NotificationsResponse> {
+  }): Promise<NotificationsListResponse> {
     const qs = new URLSearchParams();
     if (params?.unreadOnly) qs.set('unreadOnly', '1');
     if (params?.limit) qs.set('limit', String(params.limit));

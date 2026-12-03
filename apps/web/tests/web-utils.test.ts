@@ -52,7 +52,7 @@ test('every time display follows the four shared rules', () => {
 
 test('requestJson rejects an HTML page answered with status 200', async () => {
   const { requestJson } = await import('../src/lib/api/client.js');
-  const { ApiError } = await import('../src/lib/api-types.js');
+  const { ApiError } = await import('../src/lib/api-types/index.js');
   const original = globalThis.fetch;
   globalThis.fetch = async () => new Response('<!doctype html><title>Sign in</title>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
   try {

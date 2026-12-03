@@ -1,8 +1,9 @@
+import type { RuleVersionRecord } from '@persim/shared';
 import { useEffect, useRef, useState } from 'react';
 
 import { History, Loader2, RotateCcw, X } from 'lucide-react';
 
-import { api, type KnowledgeRuleItem, type RuleVersionItem } from '../../lib/api';
+import { api, type KnowledgeRuleItem } from '../../lib/api';
 
 import { Button } from '../../components/ui/Button';
 
@@ -27,7 +28,7 @@ export function RuleVersionHistoryModal({
   onNotify,
 }: RuleVersionHistoryModalProps) {
   const [loadedRuleId, setLoadedRuleId] = useState<string | null>(null);
-  const [versions, setVersions] = useState<RuleVersionItem[]>([]);
+  const [versions, setVersions] = useState<RuleVersionRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [rollingBackVersion, setRollingBackVersion] = useState<number | null>(null);
   const loadSeqRef = useRef(0);

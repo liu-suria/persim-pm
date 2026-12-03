@@ -6,16 +6,8 @@ import { createPortal } from 'react-dom';
 import { PageErrorBoundary, ReadError } from './components/ui/ReadError';
 import { pageMotionKey } from './types/nav';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ProjectSummary, SiteMode } from '@persim/shared';
-import {
-  api,
-  ApiError,
-  type AuthUser,
-  type NotificationItem,
-  type SearchMilestoneHit,
-  type SystemSettings,
-  type TodoInboxItem,
-} from './lib/api';
+import type { NotificationRecord, ProjectSummary, SearchMilestoneRow, SiteMode, WorkbenchSessionUser } from '@persim/shared';
+import { api, ApiError, type SystemSettings, type TodoInboxItem } from './lib/api';
 import { applySiteBrowserChrome } from './lib/favicon';
 import {
   buildWorkbenchUrl,
@@ -82,7 +74,7 @@ const DevCollabPage = lazy(() =>
 );
 
 interface WorkbenchAppProps {
-  user: AuthUser | null;
+  user: WorkbenchSessionUser | null;
   onLogout: () => Promise<void>;
   systemSettings: SystemSettings;
   onSystemSettingsUpdated: (settings: SystemSettings) => void;
@@ -323,7 +315,7 @@ export function WorkbenchApp({
   );
 
   const handleSelectNotification = useCallback(
-    async (item: NotificationItem) => {
+    async (item: NotificationRecord) => {
       if (item.projectId) {
         const normalized = normalizeProjectRoute(item.targetTab);
         const route =
@@ -468,7 +460,7 @@ export function WorkbenchApp({
   }, [activeProject, projects, openCreateWorkOrder]);
 
   const handleSelectMilestone = useCallback(
-    (projectId: string, milestone: SearchMilestoneHit) => {
+    (projectId: string, milestone: SearchMilestoneRow) => {
       if (milestone.entityType === 'requirement_prd') {
         navigateProject(projectId, 'requirements', milestone.entityId);
       } else if (milestone.entityType === 'page_html' && milestone.requirementId) {

@@ -1,4 +1,4 @@
-import type { NotificationItem } from '../lib/api';
+import type { NotificationRecord } from '@persim/shared';
 import { ReadError } from '../components/ui/ReadError';
 
 
@@ -6,9 +6,9 @@ import type { NotificationReadStatus } from '../lib/inbox';
 import { formatTimestamp } from '../lib/format';
 
 export function WorkbenchNotificationList({ items, status, onSelect, onRefresh }: {
-  items: NotificationItem[];
+  items: NotificationRecord[];
   status: NotificationReadStatus;
-  onSelect: (item: NotificationItem) => void;
+  onSelect: (item: NotificationRecord) => void;
   onRefresh: () => void;
 }) {
   return <>

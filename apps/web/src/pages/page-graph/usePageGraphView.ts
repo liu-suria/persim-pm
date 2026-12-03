@@ -1,5 +1,6 @@
+import type { PageGraphResponse } from '@persim/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiError, type PageGraphResponse } from '../../lib/api';
+import { api, ApiError } from '../../lib/api';
 import { saveTextFile } from '../../lib/download';
 import { errorText } from '@persim/shared';
 

@@ -6,16 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Download, FileUp, History, LayoutTemplate, Loader2, Plus, Rocket, Sparkles, Undo2, Zap } from 'lucide-react';
 
-import type {
-  ProjectSummary,
-  UiLibraryDetailResponse,
-  UiLibraryEndpointSummary,
-  UiLibraryGapRecord,
-  UiLibraryIssue,
-  UiLibraryItemKind,
-  UiLibraryItemRecord
-} from '@persim/shared';
-import { api, type PrototypeTemplateItem } from '../../lib/api';
+import type { ProjectSummary, PrototypeTemplateRecord, UiLibraryDetailResponse, UiLibraryEndpointSummary, UiLibraryGapRecord, UiLibraryIssue, UiLibraryItemKind, UiLibraryItemRecord } from '@persim/shared';
+import { api } from '../../lib/api';
 
 import { uiLibraryIssues } from '../../lib/api/ui-library';
 
@@ -66,7 +58,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
   const [busy, setBusy] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [templates, setTemplates] = useState<PrototypeTemplateItem[]>([]);
+  const [templates, setTemplates] = useState<PrototypeTemplateRecord[]>([]);
   const [templateId, setTemplateId] = useState('');
   const [autopilot, setAutopilot] = useState<Awaited<ReturnType<typeof api.getProjectAutopilotReadiness>> | null>(null);
 

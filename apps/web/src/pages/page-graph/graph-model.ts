@@ -1,4 +1,4 @@
-import type { PageGraphEdge, PageGraphNode } from '../../lib/api';
+import type { PageGraphEdge, PageGraphNode } from '@persim/shared';
 
 /** The page graph's display rules: which nodes a filter keeps, a node's neighbours, and its columns. */
 

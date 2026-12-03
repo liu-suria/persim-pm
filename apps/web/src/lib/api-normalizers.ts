@@ -1,13 +1,8 @@
-import { isTaskRuleScene } from '@persim/shared';
+import { isTaskRuleScene, type AuditLogRecord, type ContractAckRecord, type ContractAlignmentRecord, type ContractDiffRecord, type ContractPathRecord } from '@persim/shared';
 import {
   safeParseJsonObject,
   type AnnotationItem,
   type ApiContractItem,
-  type AuditLogItem,
-  type ContractAckItem,
-  type ContractAlignmentResult,
-  type ContractDiffResult,
-  type ContractPathSummary,
   type GuestLinkItem,
   type IntegrationItem,
   type KnowledgeRuleItem,
@@ -67,7 +62,7 @@ export function normalizeIntegrationItem(raw: Record<string, unknown>): Integrat
   };
 }
 
-export function normalizeAuditItem(raw: Record<string, unknown>): AuditLogItem {
+export function normalizeAuditItem(raw: Record<string, unknown>): AuditLogRecord {
   return {
     id: String(raw.id ?? ''),
     projectId: raw.projectId != null ? String(raw.projectId) : raw.project_id != null ? String(raw.project_id) : null,
@@ -202,7 +197,7 @@ export function normalizeContract(raw: Record<string, unknown>): ApiContractItem
   const specText = String(raw.specText ?? raw.spec_text ?? raw.specContent ?? '');
   const format = normalizeContractFormat(String(raw.format ?? raw.specFormat ?? ''), specText);
   const rawPathsSummary = Array.isArray(raw.pathsSummary) ? raw.pathsSummary : [];
-  const pathsSummary: ContractPathSummary[] = rawPathsSummary
+  const pathsSummary: ContractPathRecord[] = rawPathsSummary
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
     .map((item) => ({
       method: String(item.method ?? 'GET'),
@@ -239,11 +234,11 @@ export function normalizeContract(raw: Record<string, unknown>): ApiContractItem
     paths,
     alignment:
       raw.alignment && typeof raw.alignment === 'object'
-        ? (raw.alignment as ContractAlignmentResult)
+        ? (raw.alignment as ContractAlignmentRecord)
         : undefined,
     diff:
-      raw.diff && typeof raw.diff === 'object' ? (raw.diff as ContractDiffResult) : undefined,
-    acks: Array.isArray(raw.acks) ? (raw.acks as ContractAckItem[]) : [],
+      raw.diff && typeof raw.diff === 'object' ? (raw.diff as ContractDiffRecord) : undefined,
+    acks: Array.isArray(raw.acks) ? (raw.acks as ContractAckRecord[]) : [],
     createdAt: raw.createdAt != null ? String(raw.createdAt) : raw.created_at != null ? String(raw.created_at) : undefined,
     updatedAt: String(raw.updatedAt ?? raw.updated_at ?? ''),
   };

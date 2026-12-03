@@ -1,7 +1,7 @@
+import type { WorkbenchSessionUser } from '@persim/shared';
 import { createContext, useContext } from 'react';
-import type { AuthUser } from '../lib/api';
 
-export const WorkbenchAccess = createContext<AuthUser['role'] | 'local' | null>(null);
+export const WorkbenchAccess = createContext<WorkbenchSessionUser['role'] | 'local' | null>(null);
 export const ProjectReadonly = createContext<boolean>(false);
 
 export function useProjectReadonly() {

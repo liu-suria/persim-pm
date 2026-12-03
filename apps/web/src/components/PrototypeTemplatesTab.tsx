@@ -1,8 +1,9 @@
+import type { PrototypeTemplateRecord } from '@persim/shared';
 import { confirmMessage } from './ui/feedback';
 import { IsolatedPrototypeFrame } from './IsolatedPrototypeFrame';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Code2, Eye, LayoutTemplate, Loader2, Plus, Save, Trash2, X } from 'lucide-react';
-import { api, type PrototypeTemplateItem } from '../lib/api';
+import { api } from '../lib/api';
 import { Button } from './ui/Button';
 import { errorText } from '@persim/shared';
 
@@ -26,7 +27,7 @@ export function PrototypeTemplatesTab({
 }: {
   onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }) {
-  const [templates, setTemplates] = useState<PrototypeTemplateItem[]>([]);
+  const [templates, setTemplates] = useState<PrototypeTemplateRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [industryFilter, setIndustryFilter] = useState('all');
   const [selectedId, setSelectedId] = useState<string>('');
@@ -36,7 +37,7 @@ export function PrototypeTemplatesTab({
   // Editor state
   const [name, setName] = useState('');
   const [industry, setIndustry] = useState('o2o');
-  const [endpointKind, setEndpointKind] = useState<PrototypeTemplateItem['endpointKind']>('desktop');
+  const [endpointKind, setEndpointKind] = useState<PrototypeTemplateRecord['endpointKind']>('desktop');
   const [description, setDescription] = useState('');
   const [sopRules, setSopRules] = useState('');
   const [skeletonHtml, setSkeletonHtml] = useState('');
@@ -140,7 +141,7 @@ export function PrototypeTemplatesTab({
     }
   };
 
-  const handleDelete = async (tpl: PrototypeTemplateItem) => {
+  const handleDelete = async (tpl: PrototypeTemplateRecord) => {
     if (!(await confirmMessage(`删除模板「${tpl.name}」？\n删除后不可恢复。`, { confirmLabel: '删除', danger: true }))) return;
     try {
       await api.deletePrototypeTemplate(tpl.id);
@@ -304,7 +305,7 @@ export function PrototypeTemplatesTab({
               <label className="block text-xs font-semibold text-stone-700">适用端形态</label>
               <select
                 value={endpointKind}
-                onChange={(e) => setEndpointKind(e.target.value as PrototypeTemplateItem['endpointKind'])}
+                onChange={(e) => setEndpointKind(e.target.value as PrototypeTemplateRecord['endpointKind'])}
                 className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs focus:border-brand focus:outline-none"
               >
                 {Object.entries(KIND_LABELS).map(([k, v]) => (

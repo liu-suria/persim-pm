@@ -1,8 +1,8 @@
+import type { PageGraphEdge, PageGraphNode, PageLinkKind } from '@persim/shared';
 import { Trash2 } from 'lucide-react';
-import type { PageGraphEdge, PageGraphNode, PageLinkType } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 
-const LINK_TYPE_META: Record<PageLinkType, { label: string; cls: string }> = {
+const LINK_TYPE_META: Record<PageLinkKind, { label: string; cls: string }> = {
   same_end: { label: '页面跳转', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   // Legacy rows only: new cross-endpoint links are no longer accepted.
   cross_end: { label: '跨端流转', cls: 'bg-brand-soft text-brand-ink border-brand-border' },

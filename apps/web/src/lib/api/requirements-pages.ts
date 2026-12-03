@@ -1,22 +1,5 @@
-import type {
-  RequirementItem,
-  RequirementStatus,
-  ProjectTrashResponse,
-  TrashDeleteImpact,
-  TrashDeleteImpactResponse,
-  TrashRestoreResponse,
-} from '@persim/shared';
-import {
-  type ClonePageInput,
-  type CreatePageInput,
-  type CreatePageLinkInput,
-  type MenuPathsResponse,
-  type PageGraphResponse,
-  type PageItemWithMeta,
-  type PageLineageResponse,
-  type PageLinkItem,
-  type UpdatePageInput,
-} from '../api-types';
+import type { PageGraphResponse, PageLinkRecord, ProjectTrashResponse, RequirementItem, RequirementStatus, TrashDeleteImpact, TrashDeleteImpactResponse, TrashRestoreResponse } from '@persim/shared';
+import { type ClonePageInput, type CreatePageInput, type CreatePageLinkInput, type MenuPathsResponse, type PageItemWithMeta, type PageLineageResponse, type UpdatePageInput } from '../api-types';
 import { ApiError } from '../api-types';
 import { requestJson } from './client';
 import type {
@@ -218,7 +201,7 @@ export const requirementsPagesApi = {
     );
   },
 
-  async createPageLink(projectId: string, input: CreatePageLinkInput): Promise<PageLinkItem> {
+  async createPageLink(projectId: string, input: CreatePageLinkInput): Promise<PageLinkRecord> {
     const data = await requestJson<PageLinkCreateResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/page-links`,
       {

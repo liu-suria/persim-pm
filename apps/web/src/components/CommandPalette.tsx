@@ -1,6 +1,6 @@
 import { DEV_ISSUE_TRACK_LABELS, workOrderStatusLabel } from '@persim/shared';
 import { brandBadgeStyle } from '../lib/brand';
-import type { SearchKnowledgeRow, SearchRuleRow } from '@persim/shared';
+import type { SearchDevIssueRow, SearchFieldRow, SearchKnowledgeRow, SearchMilestoneRow, SearchPageRow, SearchPromptRow, SearchRuleRow, SearchWorkOrderRow } from '@persim/shared';
 import { plainTextPreview } from '@persim/shared';
 import { promptRoleLabel } from '../lib/labels';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -20,17 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ProjectSummary, RequirementItem } from '@persim/shared';
-import {
-  api,
-  ApiError,
-  type SearchContractHit,
-  type SearchDevIssueHit,
-  type SearchFieldHit,
-  type SearchMilestoneHit,
-  type SearchPageHit,
-  type SearchPromptHit,
-  type SearchWorkOrderHit,
-} from '../lib/api';
+import { api, ApiError, type SearchContractHit } from '../lib/api';
 import type { GlobalSearchResult } from '../lib/api-types';
 import { ReadError } from './ui/ReadError';
 import { Button } from './ui/Button';
@@ -46,12 +36,12 @@ interface CommandPaletteProps {
   onSelectProject: (projectId: string) => void;
   onSelectRequirement: (projectId: string, requirementId: string) => void;
   onSelectPage?: (projectId: string, requirementId: string, pageId: string) => void;
-  onSelectMilestone?: (projectId: string, milestone: SearchMilestoneHit) => void;
+  onSelectMilestone?: (projectId: string, milestone: SearchMilestoneRow) => void;
   onSelectWorkOrder?: (projectId: string, workOrderId: string) => void;
   onSelectDevIssue?: (projectId: string, issueId: string) => void;
   onSelectKnowledge?: (hit: SearchKnowledgeRow)=>void;
   onSelectPrompt?: (promptId: string) => void;
-  onSelectField?: (projectId: string, field: SearchFieldHit) => void;
+  onSelectField?: (projectId: string, field: SearchFieldRow) => void;
   onSelectContract?: (projectId: string, contract: SearchContractHit) => void;
 }
 
@@ -85,16 +75,16 @@ const KIND_CHIPS: Array<{ value: SearchKindFilter; label: string }> = [
 type ResultItem =
   | { kind: 'project'; project: ProjectSummary }
   | { kind: 'requirement'; requirement: RequirementItem & { projectName?: string } }
-  | { kind: 'page'; page: SearchPageHit }
-  | { kind: 'field'; field: SearchFieldHit }
+  | { kind: 'page'; page: SearchPageRow }
+  | { kind: 'field'; field: SearchFieldRow }
   | { kind: 'contract'; contract: SearchContractHit }
-  | { kind: 'milestone'; milestone: SearchMilestoneHit }
-  | { kind: 'workOrder'; workOrder: SearchWorkOrderHit }
-  | { kind: 'devIssue'; devIssue: SearchDevIssueHit }
+  | { kind: 'milestone'; milestone: SearchMilestoneRow }
+  | { kind: 'workOrder'; workOrder: SearchWorkOrderRow }
+  | { kind: 'devIssue'; devIssue: SearchDevIssueRow }
   | { kind:'action'; action:PaletteAction }
   | { kind:'rule'; rule:SearchRuleRow }
   | { kind:'knowledge'; hit:SearchKnowledgeRow }
-  | { kind: 'prompt'; prompt: SearchPromptHit };
+  | { kind: 'prompt'; prompt: SearchPromptRow };
 
 export function CommandPalette({
   open,

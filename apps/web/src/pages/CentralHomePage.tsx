@@ -9,8 +9,8 @@ import {
   FolderPlus,
   MessageSquareCode,
 } from 'lucide-react';
-import type { ProjectSummary } from '@persim/shared';
-import type { AuthUser, TodoInboxItem } from '../lib/api';
+import type { ProjectSummary, WorkbenchSessionUser } from '@persim/shared';
+import type { TodoInboxItem } from '../lib/api';
 import type { ProjectRoute } from '../types/nav';
 import { mapNotificationTabToRoute } from '../lib/workbench-router';
 import { useViewport } from '../hooks/useViewport';
@@ -20,7 +20,7 @@ import { Button } from '../components/ui/Button';
 interface CentralHomePageProps {
   projects: ProjectSummary[];
   loading: boolean;
-  user?: AuthUser | null;
+  user?: WorkbenchSessionUser | null;
   onOpenProject: (projectId: string) => void;
   onOpenProjectRequirements: (projectId: string) => void;
   onOpenProjectRoute?: (projectId: string, route: ProjectRoute) => void;

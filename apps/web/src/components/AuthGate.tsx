@@ -1,14 +1,15 @@
+import type { WorkbenchSessionUser } from '@persim/shared';
 import { ReadError } from './ui/ReadError';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
 import { ApiError } from '../lib/api-types';
-import { api, type AuthMeResponse, type AuthUser } from '../lib/api';
+import { api, type AuthMeResponse } from '../lib/api';
 import { APP_VERSION } from '../lib/app-version';
 import { PersimmonHero, PersimmonMark } from './PersimmonArt';
 import { errorText } from '@persim/shared';
 
 interface AuthGateContext {
-  user: AuthUser | null;
+  user: WorkbenchSessionUser | null;
   authRequired: boolean;
   onLogout: () => Promise<void>;
 }

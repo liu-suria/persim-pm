@@ -1,5 +1,5 @@
+import type { PageGraphEdge, PageGraphNode } from '@persim/shared';
 import { useMemo, useState } from 'react';
-import type { PageGraphEdge, PageGraphNode } from '../../lib/api';
 
 /**
  * v2.15 link diagram for the page graph (formerly the 「跨端流转与检查」 tab): one lane per

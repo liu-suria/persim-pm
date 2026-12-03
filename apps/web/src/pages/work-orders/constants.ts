@@ -1,11 +1,6 @@
+import type { WorkOrderPipelineRecord, WorkOrderStatusKey, WorkOrderTaskRecord } from '@persim/shared';
 import { DEFAULT_BASELINE_TASK_DEFS, workOrderStatusLabel } from '@persim/shared';
-import type {
-  AnnotationCategory,
-  WorkOrderBaselineTask,
-  WorkOrderItem,
-  WorkOrderPipeline,
-  WorkOrderStatus,
-} from '../../lib/api';
+import type { AnnotationCategory, WorkOrderItem } from '../../lib/api';
 
 /** Status chips: names from @persim/shared, colours from the workbench. */
 const STATUS_CLASSES: Record<string, string> = {
@@ -26,7 +21,7 @@ export const STATUS_META: Record<string, { label: string; cls: string }> = Objec
  * v2.7.14: statuses a PM may set by hand. 已验收 only comes from 「通过验收」 (milestones, release
  * log, notifications); 返工 only from 「发起返工」. Accepted / closed orders are final.
  */
-export const MANUAL_STATUS_OPTIONS: Array<{ value: WorkOrderStatus; label: string }> = [
+export const MANUAL_STATUS_OPTIONS: Array<{ value: WorkOrderStatusKey; label: string }> = [
   { value: 'open', label: workOrderStatusLabel('open') },
   { value: 'in_progress', label: workOrderStatusLabel('in_progress') },
   { value: 'awaiting_review', label: workOrderStatusLabel('awaiting_review') },
@@ -56,7 +51,7 @@ export const LANE_META: Record<string, { label: string; cls: string }> = {
   quick_fix: { label: '⚡ 极速修补', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
 };
 
-const FALLBACK_TASKS: WorkOrderBaselineTask[] = DEFAULT_BASELINE_TASK_DEFS.map((task) => ({ ...task, status: 'pending' }));
+const FALLBACK_TASKS: WorkOrderTaskRecord[] = DEFAULT_BASELINE_TASK_DEFS.map((task) => ({ ...task, status: 'pending' }));
 
 const CIRCLED_NUMS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫', '⑬', '⑭', '⑮', '⑯', '⑰', '⑱', '⑲', '⑳'];
 
@@ -64,7 +59,7 @@ export function circledIndex(idx: number): string {
   return CIRCLED_NUMS[idx] ?? String(idx + 1);
 }
 
-export function getOrderPipeline(order: WorkOrderItem): WorkOrderPipeline {
+export function getOrderPipeline(order: WorkOrderItem): WorkOrderPipelineRecord {
   if (order.pipeline && Array.isArray(order.pipeline.tasks) && order.pipeline.tasks.length > 0) {
     return order.pipeline;
   }

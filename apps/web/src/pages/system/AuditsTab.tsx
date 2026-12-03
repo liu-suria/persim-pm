@@ -1,8 +1,9 @@
+import type { AuditLogRecord } from '@persim/shared';
 import { useEffect, useRef, useState } from 'react';
 
 import { Activity, Loader2, RefreshCw } from 'lucide-react';
 
-import { api, type AuditLogItem } from '../../lib/api';
+import { api } from '../../lib/api';
 
 import { Button } from '../../components/ui/Button';
 import { formatPreciseTime } from '../../lib/format';
@@ -39,7 +40,7 @@ export function AuditsTab({object}: {
 }) {
   const [input,setInput] = useState<AuditSearch>(object ?? {});
   const [search,setSearch] = useState<AuditSearch>(object ?? {});
-  const [logs, setLogs] = useState<AuditLogItem[]>([]);
+  const [logs, setLogs] = useState<AuditLogRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error,setError] = useState('');
   const [next,setNext] = useState<string|null>(null);

@@ -1,6 +1,6 @@
+import type { PageGraphResponse } from '@persim/shared';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import type { PageGraphResponse } from '../apps/web/src/lib/api-types';
 
 const graphPath = '**/page-graph?**';
 const exportPath = '**/menu-blueprint?**';

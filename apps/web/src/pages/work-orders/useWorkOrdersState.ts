@@ -1,13 +1,7 @@
 import { visibleSearchText } from '@persim/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { EndpointItem, PageItem, RequirementItem } from '@persim/shared';
-import {
-  api, ApiError,
-  type AnnotationItem,
-  type WorkOrderBriefResult,
-  type WorkOrderCommentItem,
-  type WorkOrderItem,
-} from '../../lib/api';
+import type { EndpointItem, PageItem, RequirementItem, WorkOrderCommentRecord } from '@persim/shared';
+import { api, ApiError, type AnnotationItem, type WorkOrderBriefResult, type WorkOrderItem } from '../../lib/api';
 import { matchesStatusFilter, type ListStatusFilter } from './WorkOrderListView';
 import type { DetailWorkspaceTab, WorkOrdersPageProps } from './types';
 import { errorText } from '@persim/shared';
@@ -75,7 +69,7 @@ export function useWorkOrdersState({
   const [deletingOrder, setDeletingOrder] = useState(false);
 
   // Work order comments timeline
-  const [comments, setComments] = useState<WorkOrderCommentItem[]>([]);
+  const [comments, setComments] = useState<WorkOrderCommentRecord[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [commentAuthor, setCommentAuthor] = useState(currentUserName || '产品经理');

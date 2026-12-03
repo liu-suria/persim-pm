@@ -1,9 +1,10 @@
+import type { PrototypeTemplateRecord } from '@persim/shared';
 import { brandBadgeStyle } from '../../lib/brand';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Edit3, Layers, Loader2, Plus, RotateCcw, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { type EndpointItem, type ProjectSummary } from '@persim/shared';
-import { api, type EndpointKind, type PrototypeTemplateItem } from '../../lib/api';
+import { api, type EndpointKind } from '../../lib/api';
 import { ApiError } from '../../lib/api-types';
 import { ENDPOINT_KIND_META, ModalFrame } from "./shared";
 import { Button } from '../../components/ui/Button';
@@ -27,7 +28,7 @@ export function EndpointsTab({
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }) {
   const [endpoints, setEndpoints] = useState<EndpointItem[]>([]);
-  const [templates, setTemplates] = useState<PrototypeTemplateItem[]>([]);
+  const [templates, setTemplates] = useState<PrototypeTemplateRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { if (loaded) onCountChange(endpoints.length); }, [loaded, endpoints, onCountChange]);

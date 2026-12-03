@@ -1,3 +1,4 @@
+import type { MemberRoleKey, ProjectMemberRecord } from '@persim/shared';
 import { useConfigAccess } from '../../components/workbench-access';
 
 import { confirmMessage } from '../../components/ui/feedback';
@@ -8,12 +9,7 @@ import { Check, Edit3, Loader2, Trash2, UserPlus, Users } from 'lucide-react';
 
 import { type MemberRoleDictItem, type ProjectSummary } from '@persim/shared';
 
-import {
-  api,
-  type MemberScopeType,
-  type ProjectMemberItem,
-  type ProjectMemberRole,
-} from '../../lib/api';
+import { api, type MemberScopeType } from '../../lib/api';
 
 import { ROLE_LABELS, ROLE_SELECT_OPTIONS, ModalFrame } from "./shared";
 
@@ -46,20 +42,20 @@ export function MembersTab({
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }) {
   const { config } = useConfigAccess();
-  const [members, setMembers] = useState<ProjectMemberItem[]>([]);
+  const [members, setMembers] = useState<ProjectMemberRecord[]>([]);
   const [customRoles, setCustomRoles] = useState<MemberRoleDictItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { if (loaded) onCountChange(members.length); }, [loaded, members, onCountChange]);
   const [createOpen, setCreateOpen] = useState(false);
-  const [resetTarget, setResetTarget] = useState<ProjectMemberItem | null>(null);
+  const [resetTarget, setResetTarget] = useState<ProjectMemberRecord | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Inline edit state
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [editDisplayName, setEditDisplayName] = useState('');
-  const [editRole, setEditRole] = useState<ProjectMemberRole>('customer');
+  const [editRole, setEditRole] = useState<MemberRoleKey>('customer');
   const [editScopeType, setEditScopeType] = useState<MemberScopeType>('project');
   const [editScopeIds, setEditScopeIds] = useState<string[]>([]);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -79,7 +75,7 @@ export function MembersTab({
   // Create form state
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [role, setRole] = useState<ProjectMemberRole>('customer');
+  const [role, setRole] = useState<MemberRoleKey>('customer');
   const [password, setPassword] = useState('');
   const [canViewPrd, setCanViewPrd] = useState(true);
   const [canDownloadPrd, setCanDownloadPrd] = useState(false);
@@ -109,10 +105,10 @@ export function MembersTab({
 
   const roleSelectOptions = useMemo(() => {
     if (customRoles.length === 0) return ROLE_SELECT_OPTIONS;
-    return customRoles.map(r => ({ value: r.key as ProjectMemberRole, label: `${r.label} (${r.key})` }));
+    return customRoles.map(r => ({ value: r.key as MemberRoleKey, label: `${r.label} (${r.key})` }));
   }, [customRoles]);
 
-  const handleSelectCreateRole = (nextRole: ProjectMemberRole) => {
+  const handleSelectCreateRole = (nextRole: MemberRoleKey) => {
     setRole(nextRole);
     const matched = customRoles.find(r => r.key === nextRole);
     if (matched) {
@@ -172,7 +168,7 @@ export function MembersTab({
     }
   };
 
-  const handleToggleStatus = async (m: ProjectMemberItem) => {
+  const handleToggleStatus = async (m: ProjectMemberRecord) => {
     const nextEnabled = !m.enabled;
     if (!nextEnabled && !(await confirmMessage(`停用「${m.displayName}」？该账号将无法登录此项目的评审站。`, { confirmLabel: '停用账号', danger: true }))) return;
     try {
@@ -184,7 +180,7 @@ export function MembersTab({
     }
   };
 
-  const handleTogglePerm = async (m: ProjectMemberItem, field: 'canViewPrd' | 'canDownloadPrd') => {
+  const handleTogglePerm = async (m: ProjectMemberRecord, field: 'canViewPrd' | 'canDownloadPrd') => {
     try {
       // v2.13: download needs view — turning view off turns download off too.
       const next = !m[field];
@@ -214,7 +210,7 @@ export function MembersTab({
     }
   };
 
-  const startEditMember = (m: ProjectMemberItem) => {
+  const startEditMember = (m: ProjectMemberRecord) => {
     setEditingMemberId(m.id);
     setEditDisplayName(m.displayName || m.username);
     setEditRole(m.role === 'dev' ? 'fullstack' : m.role);
@@ -227,7 +223,7 @@ export function MembersTab({
     setEditDisplayName('');
   };
 
-  const handleSaveEditMember = async (m: ProjectMemberItem) => {
+  const handleSaveEditMember = async (m: ProjectMemberRecord) => {
     const nextName = editDisplayName.trim();
     if (!nextName) {
       onNotify('显示姓名不能为空', 'error');
@@ -259,7 +255,7 @@ export function MembersTab({
     }
   };
 
-  const handleDelete = async (m: ProjectMemberItem) => {
+  const handleDelete = async (m: ProjectMemberRecord) => {
     if (!(await confirmMessage(`确定永久删除账号「${m.displayName} (@${m.username})」吗？`))) return;
     try {
       await api.deleteProjectMember(project.id, m.id);
@@ -330,7 +326,7 @@ export function MembersTab({
                             />
                             <select
                               value={editRole}
-                              onChange={(e) => setEditRole(e.target.value as ProjectMemberRole)}
+                              onChange={(e) => setEditRole(e.target.value as MemberRoleKey)}
                               className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs text-stone-800 focus:border-brand focus:outline-none"
                             >
                               {roleSelectOptions.map((opt) => (
@@ -561,7 +557,7 @@ export function MembersTab({
                 <label className="block text-xs font-semibold text-stone-700">账号角色</label>
                 <select
                   value={role}
-                  onChange={(e) => handleSelectCreateRole(e.target.value as ProjectMemberRole)}
+                  onChange={(e) => handleSelectCreateRole(e.target.value as MemberRoleKey)}
                   className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs focus:border-brand focus:outline-none"
                 >
                   {roleSelectOptions.map((opt) => (

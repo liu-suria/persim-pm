@@ -25,11 +25,8 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
-import type { EndpointItem, ProjectSummary, RequirementItem } from '@persim/shared';
-import {
-  api,
-  type PageGraphNode,
-} from '../lib/api';
+import type { EndpointItem, PageGraphNode, ProjectSummary, RequirementItem } from '@persim/shared';
+import { api } from '../lib/api';
 import { Button } from '../components/ui/Button';
 import { useConfigAccess, useProjectReadonly } from '../components/workbench-access';
 import { SegmentedToggle } from '../components/ui/SegmentedToggle';

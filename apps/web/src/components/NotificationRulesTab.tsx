@@ -2,8 +2,8 @@ import { builtinReviewStatusLabel } from '@persim/shared';
 import { confirmMessage } from './ui/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, Loader2, RotateCcw, Save } from 'lucide-react';
-import type { ProjectSummary } from '@persim/shared';
-import { api, type ProjectMemberRole } from '../lib/api';
+import type { MemberRoleKey, ProjectSummary } from '@persim/shared';
+import { api } from '../lib/api';
 import { Button } from './ui/Button';
 import { errorText } from '@persim/shared';
 
@@ -14,11 +14,11 @@ interface NotificationRulesConfig {
     enableDocUpdateNotify: boolean;
     enableAnnotationNotify: boolean;
   };
-  statusRules: Record<string, ProjectMemberRole[]>;
-  eventRules: Record<string, ProjectMemberRole[]>;
+  statusRules: Record<string, MemberRoleKey[]>;
+  eventRules: Record<string, MemberRoleKey[]>;
 }
 
-const ROLE_COLUMNS: Array<{ id: ProjectMemberRole; label: string }> = [
+const ROLE_COLUMNS: Array<{ id: MemberRoleKey; label: string }> = [
   { id: 'admin', label: '管理员' },
   { id: 'pm', label: '产品' },
   { id: 'designer', label: '设计' },
@@ -95,7 +95,7 @@ export function NotificationRulesTab({ project, onNotify }: NotificationRulesTab
     void loadRules();
   }, [loadRules]);
 
-  const toggleStatusRole = (statusKey: string, role: ProjectMemberRole) => {
+  const toggleStatusRole = (statusKey: string, role: MemberRoleKey) => {
     setRules((prev) => {
       if (!prev) return prev;
       const cur = prev.statusRules[statusKey] ?? [];
@@ -104,7 +104,7 @@ export function NotificationRulesTab({ project, onNotify }: NotificationRulesTab
     });
   };
 
-  const toggleEventRole = (eventKey: string, role: ProjectMemberRole) => {
+  const toggleEventRole = (eventKey: string, role: MemberRoleKey) => {
     setRules((prev) => {
       if (!prev) return prev;
       const cur = prev.eventRules[eventKey] ?? [];

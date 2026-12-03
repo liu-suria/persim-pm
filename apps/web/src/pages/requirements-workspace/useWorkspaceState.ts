@@ -7,7 +7,8 @@ import {
   type RequirementItem,
   type StatusItemConfig,
 } from '@persim/shared';
-import { ApiError, api, type DraftLintResult, type RequirementConsistencyResult } from '../../lib/api';
+import type { DraftLintResult } from '@persim/shared';
+import { ApiError, api, type RequirementConsistencyResult } from '../../lib/api';
 import { useViewport } from '../../hooks/useViewport';
 import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { STATUS_META } from './WorkspaceModals';

@@ -5,24 +5,7 @@ import {
   normalizeContractFormat,
   normalizeGuestLink
 } from '../api-normalizers';
-import type {
-  AnnotationItem,
-  ApiContractItem,
-  ChangelogSuggestionResult,
-  CreateAnnotationInput,
-  CreateContractInput,
-  CreateDevIssueInput,
-  CreateDevTokenInput,
-  CreateGuestLinkInput,
-  DevIssueItem,
-  DevTokenItem,
-  GuestLinkItem,
-  ReviewSnapshotDiffSummary,
-  ReviewSnapshotItem,
-  ReviewVerdictItem,
-  UpdateContractPatch,
-  WorkOrderItem
-} from '../api-types';
+import type { AnnotationItem, ApiContractItem, ChangelogSuggestionResult, CreateAnnotationInput, CreateContractInput, CreateDevIssueInput, CreateDevTokenInput, CreateGuestLinkInput, DevIssueItem, DevTokenItem, GuestLinkItem, ReviewSnapshotDiffSummary, ReviewVerdictItem, UpdateContractPatch, WorkOrderItem } from '../api-types';
 import type {
   AnnotationCommentCreateResponse,
   AnnotationResponse,
@@ -49,7 +32,7 @@ import type {
 } from '@persim/shared';
 import { requestJson } from './client';
 
-function normalizeReviewSnapshot(raw: ReviewSnapshotRecord): ReviewSnapshotItem {
+function normalizeReviewSnapshot(raw: ReviewSnapshotRecord): ReviewSnapshotRecord {
   return {
     id: raw.id,
     projectId: raw.projectId,
@@ -246,7 +229,7 @@ export const reviewCollabApi = {
     return `/api/projects/${encodeURIComponent(projectId)}/proto-sync.mjs`;
   },
 
-  async listReviewSnapshots(projectId: string): Promise<ReviewSnapshotItem[]> {
+  async listReviewSnapshots(projectId: string): Promise<ReviewSnapshotRecord[]> {
     const data = await requestJson<ReviewSnapshotsListResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/snapshots`
     );
@@ -277,7 +260,7 @@ export const reviewCollabApi = {
       acknowledgeUnconfirmed?: boolean;
       publishChangelog?: { title?: string; notes: string; notifyMembers?: boolean };
     }
-  ): Promise<ReviewSnapshotItem> {
+  ): Promise<ReviewSnapshotRecord> {
     const data = await requestJson<ReviewSnapshotResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/snapshots`,
       {
@@ -345,7 +328,7 @@ export const reviewCollabApi = {
     return data.job;
   },
 
-  async activateReviewSnapshot(projectId: string, snapId: string, options: { acknowledgeUnconfirmed?: boolean } = {}): Promise<ReviewSnapshotItem> {
+  async activateReviewSnapshot(projectId: string, snapId: string, options: { acknowledgeUnconfirmed?: boolean } = {}): Promise<ReviewSnapshotRecord> {
     const data = await requestJson<ReviewSnapshotResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapId)}/activate`,
       {

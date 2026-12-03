@@ -14,15 +14,8 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type { RequirementItem, UnconfirmedReleaseItem } from '@persim/shared';
-import {
-  api,
-  type ChangelogSuggestionResult,
-  type ProjectVersionItem,
-  type ReviewSnapshotDiffSummary,
-  type ReviewSnapshotItem,
-  type ReviewSnapshotStatus,
-} from '../../lib/api';
+import type { RequirementItem, ReviewSnapshotRecord, UnconfirmedReleaseItem } from '@persim/shared';
+import { api, type ChangelogSuggestionResult, type ProjectVersionItem, type ReviewSnapshotDiffSummary, type ReviewSnapshotStatus } from '../../lib/api';
 import { type NotifyFn } from './types';
 import { formatTimestamp } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
@@ -94,7 +87,7 @@ export function SnapshotsTab({
   projectId, currentUserId, onChanged,
   onNotify,
 }: SnapshotsTabProps) {
-  const [snapshots, setSnapshots] = useState<ReviewSnapshotItem[]>([]);
+  const [snapshots, setSnapshots] = useState<ReviewSnapshotRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -194,7 +187,7 @@ export function SnapshotsTab({
     }
   };
 
-  const handleActivateSnapshot = async (snap: ReviewSnapshotItem) => {
+  const handleActivateSnapshot = async (snap: ReviewSnapshotRecord) => {
     const actionLabel = snap.status === 'archived' ? '一键回滚' : '设为正式对外版';
     // A candidate holds only what was confirmed when it was frozen; newer unconfirmed work stays out.
     let pending: UnconfirmedReleaseItem[] = [];
@@ -249,7 +242,7 @@ export function SnapshotsTab({
     [unconfirmed]
   );
 
-  const handleDeleteSnapshot = async (snap: ReviewSnapshotItem) => {
+  const handleDeleteSnapshot = async (snap: ReviewSnapshotRecord) => {
     if (snap.status === 'active') return;
     if (!(await confirmMessage(`确认删除非正式快照「${snap.versionLabel}」？此操作不可恢复。`))) {
       return;

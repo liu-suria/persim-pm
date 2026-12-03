@@ -1,4 +1,6 @@
 import type {
+  MemberRoleKey,
+  ProjectMemberRecord,
   ProjectDictionaries,
   ProjectStatusConfigs,
   ProjectSummary,
@@ -12,8 +14,6 @@ import {
   type CreateProjectSpecInput,
   type EndpointStyleKitItem,
   type GlobalSearchResult,
-  type ProjectMemberItem,
-  type ProjectMemberRole,
   type ProjectSpecItem,
   type ProjectStyleKitResponse,
   type RequirementConsistencyIssue,
@@ -71,12 +71,6 @@ function accountWriteReceipt(result: WorkbenchUserResponse, expectedId?: string)
 export { ApiError } from './api-types';
 export type { DbBackupEntry, DbHealthInfo, DbMaintenanceResult, ProjectStatusConfigs, StatusItemConfig };
 export type {
-  SearchPageHit,
-  SearchMilestoneHit,
-  SearchWorkOrderHit,
-  SearchDevIssueHit,
-  SearchPromptHit,
-  SearchFieldHit,
   SearchContractHit,
   GlobalSearchResult,
   SearchResults,
@@ -88,8 +82,6 @@ export type {
   SystemSettings,
   SiteContextWorkbench,
   SiteContext,
-  NotificationItem,
-  NotificationsResponse,
   ProvisionStep,
   ProvisionJob,
   IntegrationTestResult,
@@ -98,8 +90,6 @@ export type {
   SystemDiagnosticsDuplicateCode,
   SystemDiagnosticsDoctor,
   SystemDiagnostics,
-  DraftLintIssue,
-  DraftLintResult,
   DraftPairWithLint,
   EndpointKind,
   PageItemWithMeta,
@@ -107,30 +97,16 @@ export type {
   UpdatePageInput,
   ClonePageInput,
   ConfirmAllMilestonesResult,
-  WorkOrderStatus,
-  WorkOrderLane,
-  WorkOrderPhase,
-  WorkOrderTaskStatus,
-  WorkOrderBaselineTask,
-  WorkOrderScope,
-  WorkOrderOutputItem,
-  WorkOrderPipeline,
-  WorkOrderProgress,
   WorkOrderItem,
   CreateWorkOrderInput,
   UpdateWorkOrderPatch,
   WorkOrderAttachmentItem,
-  WorkOrderCommentItem,
   AnnotationCategory,
   AnnotationCommentItem,
   AnnotationItem,
   CreateAnnotationInput,
   GuestLinkItem,
   CreateGuestLinkInput,
-  ContractPathSummary,
-  ContractAlignmentResult,
-  ContractDiffResult,
-  ContractAckItem,
   ApiContractItem,
   PublishContractInput,
   CreateContractInput,
@@ -140,14 +116,10 @@ export type {
   DevIssueStatus,
   DevIssueItem,
   CreateDevIssueInput,
-  AuthUser,
   AuthMeResponse,
-  ProjectMemberRole,
   MemberScopeType,
-  ProjectMemberItem,
   CreateProjectMemberInput,
   UpdateProjectMemberPatch,
-  PrototypeTemplateItem,
   EndpointDesignTokens,
   EndpointStyleKitItem,
   ProjectStyleKitResponse,
@@ -162,40 +134,25 @@ export type {
   UpdateKnowledgeRulePatch,
   IntegrationItem,
   SaveIntegrationInput,
-  AuditLogItem,
   PromptTemplateItem,
   CreatePromptTemplateInput,
   UpdatePromptTemplatePatch,
   WorkOrderBriefResult,
   ReviewSnapshotStatus,
   ReviewSnapshotDiffSummary,
-  ReviewSnapshotItem,
   ReviewVerdictValue,
   ReviewVerdictItem,
   ChangelogSuggestionItem,
   ChangelogSuggestionResult,
   RequirementConsistencyIssue,
-  RequirementConsistencyPageLint,
   RequirementConsistencyResult,
   RescopeWorkOrderInput,
   BatchAcceptWorkOrdersInput,
   BatchAcceptWorkOrdersResult,
-  RuleVersionItem,
   WorkOrderLessonStatus,
   WorkOrderLessonItem,
   CreateWorkOrderLessonInput,
-  PageLinkType,
-  PageLinkOrigin,
-  PageGraphNode,
-  PageGraphEdge,
-  PageGraphBrokenLink,
-  PageGraphHealth,
-  MenuTreePageSummary,
-  MenuTreeNode,
-  EndpointMenuTree,
-  PageGraphResponse,
   CreatePageLinkInput,
-  PageLinkItem,
   PageLineageVersion,
   PageLineageUpstreamLink,
   PageLineageDownstreamLink,
@@ -304,7 +261,7 @@ export const api = {
   },
 
   // Project Members, Notifications Rules, Style Kit & Specs
-  async listProjectMembers(projectId: string): Promise<ProjectMemberItem[]> {
+  async listProjectMembers(projectId: string): Promise<ProjectMemberRecord[]> {
     const data = await requestJson<ProjectMembersListResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/members`
     );
@@ -342,8 +299,8 @@ export const api = {
         enableDocUpdateNotify: boolean;
         enableAnnotationNotify: boolean;
       };
-      statusRules: Record<string, ProjectMemberRole[]>;
-      eventRules: Record<string, ProjectMemberRole[]>;
+      statusRules: Record<string, MemberRoleKey[]>;
+      eventRules: Record<string, MemberRoleKey[]>;
     };
   }> {
     return requestJson(`/api/projects/${encodeURIComponent(projectId)}/notification-rules`);
@@ -361,8 +318,8 @@ export const api = {
         enableDocUpdateNotify: boolean;
         enableAnnotationNotify: boolean;
       };
-      statusRules: Record<string, ProjectMemberRole[]>;
-      eventRules: Record<string, ProjectMemberRole[]>;
+      statusRules: Record<string, MemberRoleKey[]>;
+      eventRules: Record<string, MemberRoleKey[]>;
     };
   }> {
     return requestJson(`/api/projects/${encodeURIComponent(projectId)}/notification-rules`, {
@@ -405,7 +362,7 @@ export const api = {
   async createProjectMember(
     projectId: string,
     input: CreateProjectMemberInput
-  ): Promise<ProjectMemberItem> {
+  ): Promise<ProjectMemberRecord> {
     const data = await requestJson<ProjectMemberResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/members`,
       {
@@ -420,7 +377,7 @@ export const api = {
     projectId: string,
     memberId: string,
     patch: UpdateProjectMemberPatch
-  ): Promise<ProjectMemberItem> {
+  ): Promise<ProjectMemberRecord> {
     const data = await requestJson<ProjectMemberResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(memberId)}`,
       {

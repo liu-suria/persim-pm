@@ -1,17 +1,6 @@
 import { formatStepInstruction } from '@persim/shared';
-import type { WorkOrderDeliveryKind, WorkOrderDeliveryReport } from '@persim/shared';
-import type {
-  BatchAcceptWorkOrdersInput,
-  BatchAcceptWorkOrdersResult,
-  CreateWorkOrderInput,
-  RescopeWorkOrderInput,
-  UpdateWorkOrderPatch,
-  WorkOrderBriefResult,
-  WorkOrderCommentItem,
-  WorkOrderItem,
-  WorkOrderScope,
-  WorkOrderTaskStatus
-} from '../api-types';
+import type { WorkOrderCommentRecord, WorkOrderDeliveryKind, WorkOrderDeliveryReport, WorkOrderScopeRecord, WorkOrderTaskStatusKey } from '@persim/shared';
+import type { BatchAcceptWorkOrdersInput, BatchAcceptWorkOrdersResult, CreateWorkOrderInput, RescopeWorkOrderInput, UpdateWorkOrderPatch, WorkOrderBriefResult, WorkOrderItem } from '../api-types';
 import type {
   OkIdResponse,
   WorkOrderAcceptResponse,
@@ -282,7 +271,7 @@ export const workOrdersCollabApi = {
     });
   },
 
-  async listWorkOrderComments(workOrderId: string): Promise<WorkOrderCommentItem[]> {
+  async listWorkOrderComments(workOrderId: string): Promise<WorkOrderCommentRecord[]> {
     const data = await requestJson<WorkOrderCommentsListResponse>(
       `/api/work-orders/${encodeURIComponent(workOrderId)}/comments`
     );
@@ -292,7 +281,7 @@ export const workOrdersCollabApi = {
   async createWorkOrderComment(
     workOrderId: string,
     payload: { content: string; authorName?: string; authorRole?: string }
-  ): Promise<WorkOrderCommentItem> {
+  ): Promise<WorkOrderCommentRecord> {
     const data = await requestJson<WorkOrderCommentResponse>(
       `/api/work-orders/${encodeURIComponent(workOrderId)}/comments`,
       {
@@ -352,7 +341,7 @@ export const workOrdersCollabApi = {
       briefAlignment?: import('@persim/shared').WorkOrderBriefAlignment;
       revision: string;
       goal?: string;
-      scope?: WorkOrderScope;
+      scope?: WorkOrderScopeRecord;
       deliveryKind?: WorkOrderDeliveryKind;
       deliveryReport?: WorkOrderDeliveryReport;
       targets: Array<import('@persim/shared').AcceptanceDecision & {
@@ -415,12 +404,12 @@ export const workOrdersCollabApi = {
         | 'rework'
         | 'accept';
       taskId?: string;
-      status?: WorkOrderTaskStatus;
+      status?: WorkOrderTaskStatusKey;
       summary?: string;
       evidence?: string;
       briefVersionId?: string;
       criterionEvidence?: import('@persim/shared').CriterionEvidence[];
-      scope?: Partial<WorkOrderScope>;
+      scope?: Partial<WorkOrderScopeRecord>;
       deliveryReport?: WorkOrderDeliveryReport;
       note?: string;
       actor?: string;

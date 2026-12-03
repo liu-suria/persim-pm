@@ -18,7 +18,7 @@ import { WorkOrderConversation } from './WorkOrderConversation';
 
 import { OwnerDecisionPanel } from './OwnerDecisionPanel';
 
-import type { OwnerDecision } from '@persim/shared';
+import type { OwnerDecision, WorkOrderStatusKey } from '@persim/shared';
 import { IntakeSources } from '../../components/ProjectIntake';
 
 import { StepExecutionPanel } from './StepDelegation';
@@ -54,7 +54,6 @@ import {
 import type { PageItem, WorkOrderAction } from '@persim/shared';
 import { useEffect, useRef, useState } from 'react';
 
-import type { WorkOrderStatus } from '../../lib/api';
 import { MarkdownRenderer } from '../../components/MarkdownRenderer';
 
 import { LANE_META, MANUAL_STATUS_OPTIONS, STATUS_META, getOrderPipeline } from './constants';
@@ -386,7 +385,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                         disabled={statusBusy}
                         onChange={(e) => {
                           setMoreOpen(false);
-                          void handleChangeStatus(e.target.value as WorkOrderStatus);
+                          void handleChangeStatus(e.target.value as WorkOrderStatusKey);
                         }}
                         aria-label="手动流转协作工单状态"
                         className="rounded-lg border border-stone-200 bg-white px-1.5 py-1 text-xs font-medium text-stone-700 focus:border-brand focus:outline-none"

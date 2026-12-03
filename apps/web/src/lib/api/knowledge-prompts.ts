@@ -1,3 +1,4 @@
+import type { PrototypeTemplateRecord, RuleVersionRecord } from '@persim/shared';
 import {
   type RuleCaseSelection, type RuleCaseEvidence, type RuleReviewDraft, type TaskRuleScene, type ProjectRuleOverride, type TaskRulePreview,
   type KnowledgeRuleOkResponse,
@@ -17,19 +18,7 @@ import {
   type RuleVersionsListResponse
 } from '@persim/shared';
 import { normalizePromptRole, normalizePromptTemplate, normalizeRuleItem } from '../api-normalizers';
-import {
-  ApiError,
-  type CreateKnowledgeRuleInput,
-  type CreatePromptTemplateInput,
-  type CreateWorkOrderLessonInput,
-  type KnowledgeRuleItem,
-  type PromptTemplateItem,
-  type PrototypeTemplateItem,
-  type RuleVersionItem,
-  type UpdateKnowledgeRulePatch,
-  type UpdatePromptTemplatePatch,
-  type WorkOrderLessonItem
-} from '../api-types';
+import { ApiError, type CreateKnowledgeRuleInput, type CreatePromptTemplateInput, type CreateWorkOrderLessonInput, type KnowledgeRuleItem, type PromptTemplateItem, type UpdateKnowledgeRulePatch, type UpdatePromptTemplatePatch, type WorkOrderLessonItem } from '../api-types';
 import { requestJson } from './client';
 
 function ruleReviewPath(ruleId: string, overrideProject?: string) {
@@ -43,7 +32,7 @@ export const knowledgePromptsApi = {
   async listPrototypeTemplates(filters?: {
     industry?: string;
     endpointKind?: string;
-  }): Promise<PrototypeTemplateItem[]> {
+  }): Promise<PrototypeTemplateRecord[]> {
     const qs = new URLSearchParams();
     if (filters?.industry) qs.set('industry', filters.industry);
     if (filters?.endpointKind) qs.set('endpointKind', filters.endpointKind);
@@ -56,12 +45,12 @@ export const knowledgePromptsApi = {
     name: string;
     slug?: string;
     industry?: string;
-    endpointKind?: PrototypeTemplateItem['endpointKind'];
+    endpointKind?: PrototypeTemplateRecord['endpointKind'];
     description?: string;
     designTokens?: Record<string, string>;
     sopRules?: string;
     skeletonHtml?: string;
-  }): Promise<PrototypeTemplateItem> {
+  }): Promise<PrototypeTemplateRecord> {
     const data = await requestJson<PrototypeTemplateResponse>('/api/prototype-templates', {
       method: 'POST',
       body: JSON.stringify(input),
@@ -74,13 +63,13 @@ export const knowledgePromptsApi = {
     patch: Partial<{
       name: string;
       industry: string;
-      endpointKind: PrototypeTemplateItem['endpointKind'];
+      endpointKind: PrototypeTemplateRecord['endpointKind'];
       description: string;
       designTokens: Record<string, string>;
       sopRules: string;
       skeletonHtml: string;
     }>
-  ): Promise<PrototypeTemplateItem> {
+  ): Promise<PrototypeTemplateRecord> {
     const data = await requestJson<PrototypeTemplateResponse>(
       `/api/prototype-templates/${encodeURIComponent(id)}`,
       {
@@ -197,7 +186,7 @@ export const knowledgePromptsApi = {
     }
   },
 
-  async listRuleVersions(ruleId: string): Promise<RuleVersionItem[]> {
+  async listRuleVersions(ruleId: string): Promise<RuleVersionRecord[]> {
     const data = await requestJson<RuleVersionsListResponse>(
       `/api/knowledge/rules/${encodeURIComponent(ruleId)}/versions`
     );

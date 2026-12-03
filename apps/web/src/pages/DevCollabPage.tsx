@@ -1,3 +1,4 @@
+import type { ContractPathRecord } from '@persim/shared';
 import { smoothScroll } from '../motion';
 import { useConfigAccess, useProjectReadonly, WorkbenchAccess } from '../components/workbench-access';
 import { ReadError } from '../components/ui/ReadError';
@@ -25,12 +26,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { legacyApiDocsToImport, type EndpointItem, type ProjectSummary } from '@persim/shared';
-import {
-  api,
-  type ApiContractItem,
-  type ContractPathSummary,
-  type ProjectSpecItem,
-} from '../lib/api';
+import { api, type ApiContractItem, type ProjectSpecItem } from '../lib/api';
 import { ApiDocModal } from './dev-collab/ApiDocModal';
 import { PublishContractModal } from './dev-collab/PublishContractModal';
 import { DevIssuesPanel } from './dev-collab/DevIssuesPanel';
@@ -52,7 +48,7 @@ interface DevCollabPageProps {
 
 type DevTab = 'contracts' | 'issues';
 
-function extractContractPathSummaries(contract: ApiContractItem): ContractPathSummary[] {
+function extractContractPathSummaries(contract: ApiContractItem): ContractPathRecord[] {
   if (Array.isArray(contract.pathsSummary) && contract.pathsSummary.length > 0) {
     return contract.pathsSummary;
   }
@@ -71,7 +67,7 @@ function extractContractPathSummaries(contract: ApiContractItem): ContractPathSu
   try {
     const parsed = JSON.parse(raw) as { paths?: Record<string, Record<string, { summary?: string }>> };
     if (parsed && typeof parsed === 'object' && parsed.paths && typeof parsed.paths === 'object') {
-      const result: ContractPathSummary[] = [];
+      const result: ContractPathRecord[] = [];
       for (const [pathKey, methodsObj] of Object.entries(parsed.paths)) {
         if (methodsObj && typeof methodsObj === 'object') {
           const methods = Object.keys(methodsObj).filter((m) =>
@@ -96,7 +92,7 @@ function extractContractPathSummaries(contract: ApiContractItem): ContractPathSu
   } catch {
     // Fallback: extract YAML path lines starting with "  /..."
     const lines = raw.split(/\r?\n/);
-    const paths: ContractPathSummary[] = [];
+    const paths: ContractPathRecord[] = [];
     for (const line of lines) {
       const m = line.match(/^\s{1,4}(\/[^\s:]+)\s*:/);
       if (m) paths.push({ method: 'API', path: m[1] });

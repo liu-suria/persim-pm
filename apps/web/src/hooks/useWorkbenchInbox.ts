@@ -1,9 +1,10 @@
+import type { NotificationRecord } from '@persim/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiError, type NotificationItem } from '../lib/api';
+import { api, ApiError } from '../lib/api';
 import { markInboxRead, type Inbox, type NotificationReadStatus } from '../lib/inbox';
 import { errorText } from '@persim/shared';
 
-const emptyInbox: Inbox<NotificationItem> = { items: [], unreadCount: 0 };
+const emptyInbox: Inbox<NotificationRecord> = { items: [], unreadCount: 0 };
 
 export function useWorkbenchInbox(notify: (message: string, tone: 'error') => void) {
   const [inbox, setInbox] = useState(emptyInbox);

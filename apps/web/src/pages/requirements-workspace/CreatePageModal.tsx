@@ -12,17 +12,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import type {
-  EndpointItem,
-  PageChangeRoleDictItem,
-  SpecSnippetDictItem,
-} from '@persim/shared';
-import {
-  api,
-  type PageGraphNode,
-  type PageItemWithMeta,
-  type PageLineageResponse,
-} from '../../lib/api';
+import type { EndpointItem, PageChangeRoleDictItem, PageGraphNode, SpecSnippetDictItem } from '@persim/shared';
+import { api, type PageItemWithMeta, type PageLineageResponse } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
 

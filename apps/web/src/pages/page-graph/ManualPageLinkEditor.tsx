@@ -1,7 +1,8 @@
+import type { PageGraphNode, PageLinkKind } from '@persim/shared';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { api, type PageGraphNode, type PageLinkType } from '../../lib/api';
+import { api } from '../../lib/api';
 import { errorText } from '@persim/shared';
 import { useMountedRef } from '../../hooks/useMountedRef';
 
@@ -9,7 +10,7 @@ interface LinkDraft {
   targetPageId: string;
   targetCode: string;
   triggerLabel: string;
-  linkType: PageLinkType;
+  linkType: PageLinkKind;
   paramsNote: string;
 }
 
@@ -148,7 +149,7 @@ export function ManualPageLinkEditor({ projectId, node, nodes, edgeCount, readOn
             <select
               id={fieldId + '-linkType'}
               value={draft.linkType}
-              onChange={(e) => setDraft({ ...draft, linkType: e.target.value as PageLinkType })}
+              onChange={(e) => setDraft({ ...draft, linkType: e.target.value as PageLinkKind })}
               className="w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs focus:border-brand focus:outline-none"
             >
               <option value="same_end">页面跳转</option>
