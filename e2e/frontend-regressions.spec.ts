@@ -151,11 +151,28 @@ test('C04d a sign-in made in another tab drops the previous viewer\'s unsent dra
   await expect(box).toHaveValue('上一位的草稿');
   await drawer.getByRole('button', { name: '关闭评论' }).click();
 
-  // Another account signed in elsewhere: the next answer is theirs, and the draft is gone.
+  // Another account signed in elsewhere: while the answer is on its way the drafts cannot be opened,
+  // and once it names another viewer they are gone.
   viewer = 'bbbbbbbbbbbbbbbb';
+  let answer: () => void = () => {};
+  const answered = new Promise<void>(resolve => { answer = resolve; });
+  await page.unroute('**/review-data?**');
+  await page.route('**/review-data?**', async route => {
+    await answered;
+    await route.fulfill({
+      headers: { 'X-Review-Viewer': viewer },
+      json: { project: { id: 'proj', name: 'Review', summary: '' }, pages: [], requirements: [], activeSnapshot: { id: 'snap' } }
+    });
+  });
   await page.getByRole('button', { name: '账号：成员' }).click();
   await page.getByRole('button', { name: '刷新评审数据' }).click();
-  await page.getByRole('button', { name: '评论', exact: true }).click();
+  await page.getByRole('button', { name: '评论', exact: true }).click({ timeout: 2000 }).catch(() => {});
+  await expect(page.getByText('上一位的草稿')).toHaveCount(0);
+  await expect(page.getByPlaceholder('输入针对本项目的全局评论...')).toHaveCount(0);
+  answer();
+  // A click made while loading may open the drawer once the data is confirmed; either way it is empty.
+  await expect(page.getByRole('button', { name: '评论', exact: true }).or(box).first()).toBeVisible();
+  if (!(await box.isVisible())) await page.getByRole('button', { name: '评论', exact: true }).click();
   await expect(box).toHaveValue('');
 });
 

@@ -27,9 +27,13 @@ export function usePrdCommentComposer(opts: {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef({ draft, pendingPin, category });
+  // Every keystroke counts as an edit: a late receipt clears only text untouched since its send,
+  // even when the reviewer has retyped the same words.
+  const edits = useRef(0);
   useLayoutEffect(() => { latest.current = { draft, pendingPin, category }; }, [draft, pendingPin, category]);
 
   const setDraft = (text: string) => {
+    edits.current++;
     setDraftText(text);
     if (error) setError(null);
   };
@@ -44,6 +48,7 @@ export function usePrdCommentComposer(opts: {
     }
     setSubmitting(true);
     setError(null);
+    const editsAtSend = edits.current;
     try {
       const created = await createReviewAnnotation(projectId, {
         targetType: 'requirement',
@@ -64,7 +69,7 @@ export function usePrdCommentComposer(opts: {
         await fetchAnnotations();
       }
       const now = latest.current;
-      if (now.draft === draft && now.pendingPin === pendingPin && now.category === category) {
+      if (edits.current === editsAtSend && now.pendingPin === pendingPin && now.category === category) {
         setDraftText('');
         clearPin();
       }

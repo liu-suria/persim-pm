@@ -720,7 +720,9 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     setFilters,
     mobileSidebarOpen,
     setMobileSidebarOpen,
-    annotationsOpen: annotationsOpen && urlRestored,
+    // Comments and unsent drafts open only over data the server has confirmed for this viewer, so a
+    // reload still answering cannot show the previous viewer's drafts before its viewer check.
+    annotationsOpen: annotationsOpen && urlRestored && reviewData !== null,
     commentTargetUnavailable: Boolean(linkedCommentTarget && (linkedCommentTarget.type !== drawerSelection?.type ||
       ![drawerSelection?.id, drawerTargetCode].some(id => id?.toLowerCase() === linkedCommentTarget.id.toLowerCase()))),
     setAnnotationsOpen,

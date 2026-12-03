@@ -30,7 +30,6 @@ export function useReviewAnnotations(projectId: string, enabled: boolean) {
   const [annotationsLoading, setLoading] = useState(false);
   const [annotationsError, setError] = useState('');
   const reads = useRef(0);
-  const writes = useRef(0);
   const authority = useRef({ generation: 0, denied: false });
   const generation = authority.current.generation;
 
@@ -43,21 +42,21 @@ export function useReviewAnnotations(projectId: string, enabled: boolean) {
 
   const setAnnotations = useCallback((update: SetStateAction<ReviewAnnotation[]>) => {
     if (generation !== authority.current.generation || authority.current.denied) return;
-    writes.current++;
     storeAnnotations(update);
   }, [generation]);
 
   const fetchAnnotations = useCallback(async () => {
     if (!enabled) return;
     const request = ++reads.current;
-    const writeAtStart = writes.current;
     setLoading(true);
     setError('');
     try {
       const loaded = await listReviewAnnotations(projectId);
       if (request !== reads.current) return;
       authority.current.denied = false;
-      if (writeAtStart === writes.current) storeAnnotations(loaded);
+      // The server's list is the authority: a receipt that landed during the read may belong to a
+      // scope that has since narrowed, and a comment it added is in the list if it is still visible.
+      storeAnnotations(loaded);
     } catch (err) {
       if (request !== reads.current) return;
       // A list that could not be re-read is not shown as if it were current, and a write sent before

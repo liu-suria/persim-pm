@@ -43,3 +43,15 @@ it('review data names, opaquely, the viewer it was made for, on 200 and on 304',
   assert.equal(other.statusCode, 200, 'another member never gets the first one\'s cached copy');
   assert.notEqual(other.headers['x-review-viewer'], aliceKey);
 });
+
+it('the viewer key changes when any identity behind the request changes, and differs per project', async () => {
+  const { reviewViewerKey } = await import('../src/modules/review/review-etag.js');
+  const base = { projectId: 'p1', memberId: 'm1', workbenchUserId: 'w1', guestLinkId: null };
+  const key = reviewViewerKey(base);
+  // A member session kept on the workbench domain must not hide a workbench account switch.
+  assert.notEqual(reviewViewerKey({ ...base, workbenchUserId: 'w2' }), key);
+  assert.notEqual(reviewViewerKey({ ...base, memberId: 'm2' }), key);
+  assert.notEqual(reviewViewerKey({ ...base, memberId: null }), key);
+  assert.notEqual(reviewViewerKey({ ...base, projectId: 'p2' }), key);
+  assert.equal(reviewViewerKey({ ...base }), key);
+});

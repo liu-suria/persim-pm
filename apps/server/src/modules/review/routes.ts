@@ -100,6 +100,7 @@ export async function registerReviewRoutes(
       reply.header('Cache-Control', 'private, no-cache');
       reply.header('ETag', fastEtag);
       reply.header('X-Review-Viewer', reviewViewerKey({
+        projectId,
         memberId: memberSession?.memberId ?? null,
         workbenchUserId: actorInfo.workbenchSession?.user.id ?? null,
         guestLinkId: guestSession?.linkId ?? null
