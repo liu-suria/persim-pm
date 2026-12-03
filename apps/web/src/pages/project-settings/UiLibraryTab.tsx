@@ -24,7 +24,7 @@ import { ItemEditor, draftFromItem, draftToPayload, newDraft, type ItemDraft } f
 
 import { ImportDialog } from './ui-library/ImportDialog';
 import { formatTimestamp } from '../../lib/format';
-import { errorText, endpointFormFactor } from '@persim/shared';
+import { errorText, uiLibraryFamily } from '@persim/shared';
 
 
 interface UiLibraryTabProps {
@@ -36,8 +36,7 @@ interface UiLibraryTabProps {
 
 type Selection = { type: 'item'; code: string } | { type: 'new'; kind: UiLibraryItemKind } | { type: 'gaps' } | null;
 
-const isMobileKind = (kind: string) => endpointFormFactor(kind) === 'phone';
-const familyPrefix = (kind: string) => (isMobileKind(kind) ? 'app' : 'admin');
+const isMobileKind = (kind: string) => uiLibraryFamily(kind) === 'app';
 
 export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onNotify }: UiLibraryTabProps) {
   const { library: canEdit } = useConfigAccess();
@@ -192,7 +191,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
       const item = items.find(i => i.code === next.code);
       d = item ? draftFromItem(item) : null;
     } else if (next?.type === 'new' && endpoint) {
-      d = newDraft(next.kind, familyPrefix(endpoint.kind), seed);
+      d = newDraft(next.kind, uiLibraryFamily(endpoint.kind), seed);
     }
     setDraft(d);
     setBaseline(d ? JSON.stringify(d) : '');
@@ -553,7 +552,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
 
             <Card padded>
               {selection?.type === 'gaps' ? (
-                <fieldset disabled={!canEdit}><GapList gaps={detail!.gaps} onFill={g => void open({ type: 'new', kind: 'component' }, { code: g.suggestedCode || `${familyPrefix(endpoint.kind)}.`, purpose: g.purpose, devNotes: g.suggestion, fromGapId: g.id })} onSet={setGap} /></fieldset>
+                <fieldset disabled={!canEdit}><GapList gaps={detail!.gaps} onFill={g => void open({ type: 'new', kind: 'component' }, { code: g.suggestedCode || `${uiLibraryFamily(endpoint.kind)}.`, purpose: g.purpose, devNotes: g.suggestion, fromGapId: g.id })} onSet={setGap} /></fieldset>
               ) : draft ? (
                 <ItemEditor readOnly={!canEdit}
                   draft={draft}

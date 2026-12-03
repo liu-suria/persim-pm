@@ -1,5 +1,4 @@
-import { endpointFormFactor } from '@persim/shared';
-import type { UiLibraryComponentDoc, UiLibrarySceneDoc } from '@persim/shared';
+import type { UiLibraryComponentDoc, UiLibraryFamily, UiLibrarySceneDoc } from '@persim/shared';
 
 /**
  * Built-in starter components and scenes. They only use the platform `.ui-*` kit and `--ui-*`
@@ -7,11 +6,6 @@ import type { UiLibraryComponentDoc, UiLibrarySceneDoc } from '@persim/shared';
  * A project copies them once ("从起步包创建") and owns them afterwards.
  */
 
-export type StarterFamily = 'admin' | 'app';
-
-export function starterFamilyForKind(kind: string): StarterFamily {
-  return endpointFormFactor(kind) === 'phone' ? 'app' : 'admin';
-}
 
 function comp(c: Partial<UiLibraryComponentDoc> & Pick<UiLibraryComponentDoc, 'code' | 'name' | 'category' | 'purpose' | 'html'>): UiLibraryComponentDoc {
   return { css: '', slots: [], states: {}, devNotes: '', ...c };
@@ -825,7 +819,7 @@ const APP_SCENES: UiLibrarySceneDoc[] = [
   }
 ];
 
-export function starterItems(family: StarterFamily): { components: UiLibraryComponentDoc[]; scenes: UiLibrarySceneDoc[] } {
+export function starterItems(family: UiLibraryFamily): { components: UiLibraryComponentDoc[]; scenes: UiLibrarySceneDoc[] } {
   const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
   return family === 'app'
     ? { components: clone(APP_COMPONENTS), scenes: clone(APP_SCENES) }

@@ -18,3 +18,10 @@ export function endpointFormFactor(kind: string | null | undefined): EndpointFor
   if (kind === 'tablet' || kind === 'pad') return 'tablet';
   return 'phone';
 }
+
+/** Which UI library family an endpoint's starter kit, component codes and package endpoints use. */
+export type UiLibraryFamily = 'app' | 'admin';
+
+export function uiLibraryFamily(kind: string | null | undefined): UiLibraryFamily {
+  return endpointFormFactor(kind) === 'phone' ? 'app' : 'admin';
+}
