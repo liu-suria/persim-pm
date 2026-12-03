@@ -15,6 +15,7 @@ import { fetchReviewRequirementContent } from '../review-api';
 import type { SiteContextReview } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
 import { consumePrefetchedReviewData } from './reviewDataPrefetch';
+import { reviewDataUrl } from '../../lib/review-links';
 import { useReviewPermissions } from './useReviewPermissions';
 import { useReviewStatusChange } from './useReviewStatusChange';
 import { useReviewUrlState } from './useReviewUrlState';
@@ -201,14 +202,13 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     try {
       const headers: Record<string, string> = {};
       if (cachedEtag) headers['If-None-Match'] = cachedEtag;
-      const sourceQuery = isInternalPreview ? '&source=live' : '';
       // Always take the one-shot prefetch: left unconsumed after an ETag hit, it would later be
       // handed to whoever loads next in this tab, possibly another account after a switch.
       const prefetchedAny = consumePrefetchedReviewData(project.id, isInternalPreview);
       const prefetched = !cachedEtag ? prefetchedAny : null;
       const res =
         (prefetched ? await prefetched : null) ??
-        (await fetch(`/api/projects/${encodeURIComponent(project.id)}/review-data?lite=1${sourceQuery}`, {
+        (await fetch(reviewDataUrl(project.id, isInternalPreview), {
           credentials: 'include',
           headers,
         }));

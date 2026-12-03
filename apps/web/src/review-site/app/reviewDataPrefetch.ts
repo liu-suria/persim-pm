@@ -1,5 +1,6 @@
+import { reviewDataUrl } from '../../lib/review-links';
 /**
- * One-shot in-flight prefetch for `review-data?lite=1` started alongside `getSiteContext`
+ * One-shot in-flight prefetch for the lite review data (reviewDataUrl) started alongside `getSiteContext`
  * so cold opens of `/preview/:slug` or formal review hosts don't wait for 3 serial hops.
  */
 interface PrefetchEntry {
@@ -9,6 +10,7 @@ interface PrefetchEntry {
 }
 
 let inFlight: PrefetchEntry | null = null;
+
 const MAX_PREFETCH_AGE_MS = 10_000;
 
 export function prefetchReviewData(projectId: string, isInternalPreview: boolean): void {
@@ -18,8 +20,7 @@ export function prefetchReviewData(projectId: string, isInternalPreview: boolean
   if (inFlight && inFlight.key === key && Date.now() - inFlight.startedAt < MAX_PREFETCH_AGE_MS) {
     return;
   }
-  const sourceQuery = isInternalPreview ? '&source=live' : '';
-  const promise = fetch(`/api/projects/${encodeURIComponent(pid)}/review-data?lite=1${sourceQuery}`, {
+  const promise = fetch(reviewDataUrl(pid, isInternalPreview), {
     credentials: 'include',
   })
     .then(res => (res.ok ? res : null))

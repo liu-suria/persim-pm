@@ -42,3 +42,13 @@ it('shared names are imported under their own name', () => {
   }
   assert.deepEqual(offenders, []);
 });
+
+// The review-data address (lite, formal or live) is built by lib/review-links reviewDataUrl; the
+// prefetch, the review site's own read and the delivery page must ask the same URL so the server's
+// viewer check and ETag cache see one resource.
+it('only review-links builds the review-data address', () => {
+  const offenders = sources(root)
+    .filter(([rel, text]) => rel !== 'lib/review-links.ts' && /['"`][^'"`\n]*review-data\?/.test(text))
+    .map(([rel]) => rel);
+  assert.deepEqual(offenders, []);
+});

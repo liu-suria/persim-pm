@@ -33,3 +33,8 @@ export function reviewRenderHref(projectId: string, pageId: string, {
   const query = params.toString();
   return query ? `${base}?${query}` : base;
 }
+
+/** The lite review-data address: the formal snapshot, or the live drafts for an internal preview. */
+export function reviewDataUrl(projectId: string, live: boolean): string {
+  return `/api/projects/${encodeURIComponent(projectId)}/review-data?lite=1${live ? '&source=live' : ''}`;
+}
