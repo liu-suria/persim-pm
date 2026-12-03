@@ -178,8 +178,9 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   }, [project.id, project.name, project.brandLogoUrl]);
 
   const reviewGeneration = useRef(0);
+  const fetchReviewDataRef = useRef<(attempt?: number) => Promise<boolean>>(async () => false);
   /** True once the server has confirmed what is now on screen. */
-  const fetchReviewData = useCallback(async (): Promise<boolean> => {
+  const fetchReviewData = useCallback(async (attempt = 0): Promise<boolean> => {
     if (!authenticated) return false;
     const cacheScope = `${member?.id || guest?.linkId || 'anon'}${isInternalPreview ? ':live' : ':formal'}`;
     const cacheKey = reviewCacheKey(project.id, cacheScope);
@@ -211,7 +212,8 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       if (generation !== reviewGeneration.current) return false;
       // The server names whom it answered for. Cookies are shared across tabs, so a sign-in in
       // another tab changes the viewer under this page: drop the old viewer's drafts and caches,
-      // and re-read who is signed in. The answer itself is the new viewer's and can be shown.
+      // and re-read who is signed in. The answer itself is never used: the cookies may have changed
+      // again before the context was re-read, so the data is read anew once the viewer is settled.
       if (res.ok || res.status === 304) {
         const viewer = res.headers.get('x-review-viewer');
         if (viewer && bindReviewViewer(viewer)) {
@@ -219,11 +221,9 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
           clearAnnotations();
           await onRefreshContext();
           if (generation !== reviewGeneration.current) return false;
-          if (res.status === 304) {
-            // The cache held the previous viewer's copy; a retry reads this viewer's own.
-            setError('登录身份已变化，请重试。');
-            return false;
-          }
+          if (attempt < 2) return fetchReviewDataRef.current(attempt + 1);
+          setError('登录身份已变化，请重试。');
+          return false;
         }
       }
       if (res.status === 304 && cached && cachedEtag) {
@@ -272,6 +272,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       if (generation === reviewGeneration.current) setLoading(false);
     }
   }, [isInternalPreview, authenticated, guest?.linkId, member?.id, onRefreshContext, project.id, clearAnnotations]);
+  useLayoutEffect(() => { fetchReviewDataRef.current = fetchReviewData; }, [fetchReviewData]);
 
 
   // Every user-started reload (refresh, retry) re-reads comments after the data: both are scoped

@@ -24,7 +24,12 @@ export function usePrdCommentComposer(opts: {
   onCreated: (annotationId: string) => void;
 }) {
   const { projectId, requirementId, readOnly, pendingPin, clearPin, authorName, authorRole, setAnnotations, fetchAnnotations, onCreated } = opts;
-  const [category, setCategory] = useState<AnnotationCategory>('feedback');
+  // The category belongs to the draft: kept with it, so a retry after the reader remounts sends the
+  // comment the reviewer wrote, not a milder one.
+  const categories = useTabDrafts(`${projectId}:prd-comment-category`);
+  const stored = categories.read(requirementId);
+  const category: AnnotationCategory = ANNOTATION_CATEGORIES.some(c => c.id === stored) ? (stored as AnnotationCategory) : 'feedback';
+  const setCategory = (next: AnnotationCategory) => categories.write(requirementId, next === 'feedback' ? '' : next);
   const drafts = useTabDrafts(`${projectId}:prd-comment`);
   const draft = drafts.read(requirementId);
   const [submitting, setSubmitting] = useState(false);
@@ -70,7 +75,10 @@ export function usePrdCommentComposer(opts: {
         await fetchAnnotations();
       }
       const now = latest.current;
-      if (now.pendingPin === pendingPin && now.category === category && drafts.clearIfUnchanged(sent)) clearPin();
+      if (now.pendingPin === pendingPin && now.category === category && drafts.clearIfUnchanged(sent)) {
+        clearPin();
+        setCategory('feedback');
+      }
     } catch (err) {
       setError(errorText(err, '发表评论失败'));
     } finally {

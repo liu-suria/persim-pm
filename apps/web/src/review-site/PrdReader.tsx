@@ -122,7 +122,17 @@ export function PrdReader({
   const [copied, flashCopied, setCopied] = useFlash(false);
   const [annotationsOpen, setAnnotationsOpen] = useState(false);
   const [pinMode, setPinMode] = useState(false);
-  const [pendingPin, setPendingPin] = useState<PendingPin | null>(null);
+  // The paragraph a draft comment is pinned to is part of the draft: kept in the tab's review session
+  // with its text, so a reader remounted while the session is re-read sends it to the same place.
+  const pinDrafts = useTabDrafts(`${projectId}:prd-comment-pin`);
+  const [pendingPin, storePendingPin] = useState<PendingPin | null>(() => {
+    const saved = pinDrafts.read(requirement.id);
+    try { return saved ? (JSON.parse(saved) as PendingPin) : null; } catch { return null; }
+  });
+  const setPendingPin = (pin: PendingPin | null) => {
+    storePendingPin(pin);
+    pinDrafts.write(requirement.id, pin ? JSON.stringify(pin) : '');
+  };
   const [activePinId, setActivePinId] = useState<string | null>(null);
 
   // Inline pins state
