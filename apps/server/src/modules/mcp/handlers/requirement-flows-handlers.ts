@@ -14,7 +14,7 @@ import {
 } from '../../flows/board-writes.js';
 import { pageInScope } from '../../auth/content-scope.js';
 import { logAudit } from '../../../utils/crypto.js';
-import { recordWorkOrderOutput, type WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';
+import { loadWorkOrder, recordWorkOrderOutput } from '../../work-order-model/work-order-pipeline.js';
 import { checkExecutionWrite, activeTargetRequiresAttempt, recordStepWrite } from '../../work-orders/step-executions.js';
 import { executionActor, workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 
@@ -83,7 +83,7 @@ export function handleSaveRequirementFlow(
   try {
     runTransaction(ctx.db, () => {
       if (workOrderId) {
-        const wo = ctx.db.prepare('SELECT * FROM work_orders WHERE id=?').get(workOrderId) as unknown as WorkOrderRow;
+        const wo = loadWorkOrder(ctx.db, workOrderId)!;
         const editError = workOrderEditError(ctx.db, workOrderId, {projectId:project.id,requirementId});
         if (editError) throw new Error(editError);
         checkExecutionWrite(ctx.db, wo, 'save_requirement_flow', args, executionActor(ctx.auth));
@@ -155,7 +155,7 @@ export function handleSaveRequirementFlow(
       if (workOrderId) {
         recordWorkOrderOutput(ctx.db, workOrderId, { type: 'requirement_flow', requirementId, id: targetFlowId, title: boardTitle, updatedAt: ts });
         if (typeof args.attemptId === 'string') {
-          const wo = ctx.db.prepare('SELECT * FROM work_orders WHERE id=?').get(workOrderId) as unknown as WorkOrderRow;
+          const wo = loadWorkOrder(ctx.db, workOrderId)!;
           recordStepWrite(ctx.db, wo, args.attemptId, 'save_requirement_flow', JSON.stringify({flow:{id:targetFlowId}, revision:ts}), args, ctx.auth);
         }
       }

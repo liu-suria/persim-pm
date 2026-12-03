@@ -12,7 +12,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { transitionError } from '../work-order-model/status-machine.js';
 import { REVIEWABLE_WORK_ORDER_STATUSES } from '@persim/shared';
-import { WORK_ORDER_SELECT, type WorkOrderRow, type WorkOrderScope, type WorkOrderStatus, type WorkOrderTaskStatus, ensureWorkOrderPipeline, mapOrderForReader } from '../work-order-model/work-order-pipeline.js';
+import { WORK_ORDER_SELECT, type WorkOrderRow, type WorkOrderScope, type WorkOrderStatus, type WorkOrderTaskStatus, ensureWorkOrderPipeline, mapOrderForReader, loadWorkOrder } from '../work-order-model/work-order-pipeline.js';
 import { acceptancePreview, assertAcceptanceAccess, acceptOrder, prepareAcceptance, reopenOrder, returnOrder, submitOrder } from './work-order-commands.js';
 import { orderAccess, assertOrderAccess, readOrder } from '../work-order-model/order-access.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
@@ -207,9 +207,7 @@ export function registerWorkflowActions(app: FastifyInstance) {
   );
 
   app.get<{ Params: { id: string };Querystring:{confirmMilestones?:string} }>('/api/work-orders/:id/acceptance-scope', async (request, reply) => {
-    const wo = app.db
-      .prepare('SELECT * FROM work_orders WHERE id=?')
-      .get(request.params.id) as unknown as WorkOrderRow;
+    const wo = loadWorkOrder(app.db, request.params.id)!;
     if (!wo) return reply.code(404).send({ error: '工单不存在' });
     const access = orderAccess(app.db, request, wo.project_id);
     assertAcceptanceAccess(app.db, wo, access);

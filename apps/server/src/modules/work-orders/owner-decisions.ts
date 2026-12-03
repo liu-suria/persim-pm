@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { OwnerDecision } from '@persim/shared';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../auth/content-scope.js';
-import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
+import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow, loadWorkOrder } from '../work-order-model/work-order-pipeline.js';
 import { transitionError } from '../work-order-model/status-machine.js';
 import { REVIEWABLE_WORK_ORDER_STATUSES } from '@persim/shared';
 import { untrustedMaterial } from '../../utils/untrusted-material.js';
@@ -22,7 +22,7 @@ const projection = `d.id,d.source_order_id AS sourceOrderId,d.source_title AS so
   d.scope_question,d.answer_source AS answerSource,d.credential_tag AS credentialTag,d.question,d.options_json,d.recommendation,d.asked_by AS askedBy,d.asked_at AS askedAt,d.answer,d.answered_by AS answeredBy,
   d.answered_at AS answeredAt,d.visibility_json`;
 export function decisionOrder(db: DatabaseSync, id: string) {
-  const row = db.prepare('SELECT * FROM work_orders WHERE id=?').get(id) as unknown as WorkOrderRow | undefined;
+  const row = loadWorkOrder(db, id);
   if (!row) throw new CommandError('找不到工单', 404);
   return row;
 }

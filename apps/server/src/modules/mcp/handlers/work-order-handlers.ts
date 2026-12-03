@@ -9,7 +9,7 @@ import {
   type ProductToolResult
 } from './shared.js';
 import { conversationStepOwner, recordDecisionProgress } from '../../work-orders/decision-progress.js';
-import { selectDeliveryKind, mapOrderForReader, WORK_ORDER_SELECT, ensureWorkOrderPipeline, type AnnotationAnchorRow, type WorkOrderRow, type WorkOrderTaskStatus } from '../../work-order-model/work-order-pipeline.js';
+import { selectDeliveryKind, mapOrderForReader, WORK_ORDER_SELECT, ensureWorkOrderPipeline, type AnnotationAnchorRow, type WorkOrderRow, type WorkOrderTaskStatus, loadWorkOrder } from '../../work-order-model/work-order-pipeline.js';
 import { activeOrder, answerDecision, askDecision, assertNoPendingDecision, requireDecision, textValue } from '../../work-orders/owner-decisions.js';
 import { ensureStepsClosed } from '../../work-orders/step-executions.js';
 import { freezeBrief, readBrief } from '../../work-orders/brief/brief-versions.js';
@@ -31,9 +31,7 @@ export function handleRecordWorkOrderConversation(
   if (!workOrderId || (!summary && !args.decisionQuestion && !args.questionId)) {
     return toolResult({ error: 'workOrderId and summary are required' }, true);
   }
-  const wo = db
-    .prepare('SELECT * FROM work_orders WHERE id = ?')
-    .get(workOrderId) as unknown as WorkOrderRow | undefined;
+  const wo = loadWorkOrder(db, workOrderId);
   if (!wo) {
     return toolResult({ error: `工单不存在：${workOrderId}` }, true);
   }
@@ -142,9 +140,7 @@ export function handleConfirmWorkOrderScope(
   if (!workOrderId) {
     return toolResult({ error: 'workOrderId is required' }, true);
   }
-  const wo = db
-    .prepare('SELECT * FROM work_orders WHERE id = ?')
-    .get(workOrderId) as unknown as WorkOrderRow | undefined;
+  const wo = loadWorkOrder(db, workOrderId);
   if (!wo) {
     return toolResult({ error: `工单不存在：${workOrderId}` }, true);
   }
@@ -246,9 +242,7 @@ export function handleAdvanceWorkOrderTask(
   if (!workOrderId || !taskId) {
     return toolResult({ error: 'workOrderId and taskId are required' }, true);
   }
-  const wo = db
-    .prepare('SELECT * FROM work_orders WHERE id = ?')
-    .get(workOrderId) as unknown as WorkOrderRow | undefined;
+  const wo = loadWorkOrder(db, workOrderId);
   if (!wo) {
     return toolResult({ error: `工单不存在：${workOrderId}` }, true);
   }

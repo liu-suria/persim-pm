@@ -19,7 +19,7 @@ import { activeReviewProject } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { withPageFileTransaction, type StagePageFiles } from '../drafts/page-files.js';
-import { ensureWorkOrderPipeline, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
+import { ensureWorkOrderPipeline, loadWorkOrder } from '../work-order-model/work-order-pipeline.js';
 
 import { resolveReviewActor } from '../review-access/review-actor.js';
 
@@ -186,12 +186,12 @@ export function executeProductTool(
 
   if (typeof args.workOrderId === 'string' && ['create_or_update_requirement', 'create_or_update_page', 'save_prd_draft',
     'save_page_draft', 'link_requirement_context_pages', 'upsert_page_flow_rules', 'save_requirement_flow'].includes(name)) {
-    const order = db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow | undefined;
+    const order = loadWorkOrder(db, args.workOrderId);
     if (order && ensureWorkOrderPipeline(db, order).deliveryKind !== 'product') return toolResult({ error: '此工单交付独立报告，关联页面与需求仅供查阅' }, true);
   }
   const executionTools = ['advance_work_order_task','create_or_update_requirement','create_or_update_page','save_prd_draft','save_page_draft','link_requirement_context_pages','upsert_page_flow_rules','save_requirement_flow'];
   if (typeof args.workOrderId === 'string' && (executionTools.includes(name) || name === 'execute_work_order_step')) {
-    const wo = db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow | undefined;
+    const wo = loadWorkOrder(db, args.workOrderId);
     if (!wo) return toolResult({error:'找不到工单'},true);
     try {
       if (name==='execute_work_order_step') {
@@ -210,7 +210,7 @@ export function executeProductTool(
   }
   const result = dispatchProductTool(ctx,name,args);
   if (!result.isError && name !== 'save_requirement_flow' && executionTools.includes(name) && typeof args.attemptId==='string' && typeof args.workOrderId==='string') {
-    const wo=db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow;
+    const wo=loadWorkOrder(db, args.workOrderId)!;
     recordStepWrite(db,wo,args.attemptId,name,result.content[0].text,args,auth);
   }
   return result;

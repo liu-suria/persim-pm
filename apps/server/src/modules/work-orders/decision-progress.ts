@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { DecisionProgress } from '@persim/shared';
 import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../auth/content-scope.js';
 import { decisionsForOrder } from './owner-decisions.js';
-import { foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
+import { foreignWorkOrderReferences, type WorkOrderRow, loadWorkOrder } from '../work-order-model/work-order-pipeline.js';
 
 type EvidenceScope = { requirements: string[]; wide: boolean; prd: boolean };
 function canRead(scope: EvidenceScope, access: AgentContentScope) {
@@ -58,8 +58,7 @@ export function recordDecisionProgress(
 
 export function firstDecisionProgress(db: DatabaseSync, orderId: string, access: AgentContentScope) {
   const result = new Map<string, DecisionProgress>();
-  const wo = db.prepare('SELECT * FROM work_orders WHERE id=?').get(orderId) as unknown as
-    WorkOrderRow | undefined;
+  const wo = loadWorkOrder(db, orderId);
   if (!wo || !workOrderInScope(db, access, wo) || foreignWorkOrderReferences(db, wo.project_id, [wo]).size)
     return result;
   const decisions = new Set(decisionsForOrder(db, orderId, access).map((d) => d.id));
