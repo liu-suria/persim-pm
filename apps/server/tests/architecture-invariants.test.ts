@@ -495,6 +495,18 @@ test('architecture ratchet: full-screen scrims use the shared ui-overlay behavio
   assert.deepEqual(violations, [], `Add ui-overlay (and a scrim click handler) to these overlays:\n${violations.join('\n')}`);
 });
 
+// A call to the global fetch, bare or through window/globalThis/self, with or without a space.
+const RAW_FETCH_CALL = /(?:^|[^\w.])(?:(?:window|globalThis|self)\s*\.\s*)?fetch\s*\(/m;
+
+test('architecture ratchet: the raw fetch check matches what it should', () => {
+  for (const call of ['await fetch(url)', 'window.fetch(url)', 'globalThis.fetch(url)', 'fetch (url)', 'x=fetch(u)']) {
+    assert.ok(RAW_FETCH_CALL.test(call), call);
+  }
+  for (const other of ['outbound.fetch(url)', 'prefetch(url)', 'api.fetchAnnotations()', 'this.fetch(url)']) {
+    assert.ok(!RAW_FETCH_CALL.test(other), other);
+  }
+});
+
 test('architecture ratchet: server HTTP requests go through outbound.fetch', () => {
   // outbound.fetch pins DNS, refuses private/reserved destinations, caps response size and
   // applies the configured proxy. Each remaining raw fetch has a reason that outbound cannot serve.
@@ -509,11 +521,11 @@ test('architecture ratchet: server HTTP requests go through outbound.fetch', () 
     'apps/server/src/modules/review/proto-sync-script.ts', // developer CLI script text
     'apps/server/src/modules/mcp/connector-template.ts' // connector script text
   ]);
-  const violations: string[] = [];
+  const violations = [...RAW_FETCH_ALLOWED].filter(rel => !existsSync(join(REPO_ROOT, rel))).map(rel => rel + ' (missing: remove its exemption)');
   for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
     const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
     if (RAW_FETCH_ALLOWED.has(rel)) continue;
-    if (/(?<![\w.])fetch\(/.test(readFileSync(file, 'utf8'))) violations.push(rel);
+    if (RAW_FETCH_CALL.test(readFileSync(file, 'utf8'))) violations.push(rel);
   }
   assert.deepEqual(violations, [], `Use outbound.fetch from utils/outbound.ts:\n${violations.join('\n')}`);
 });
@@ -559,10 +571,10 @@ test('architecture ratchet: browser JSON requests go through lib/api/client requ
     'apps/web/src/review-site/app/reviewDataPrefetch.ts', // review data with ETag/304
     'apps/web/src/review-site/app/useReviewSiteModel.ts' // review data with ETag/304
   ]);
-  const violations: string[] = [];
+  const violations = [...OWN_RESPONSE_SEMANTICS].filter(rel => !existsSync(join(REPO_ROOT, rel))).map(rel => rel + ' (missing: remove its exemption)');
   for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
     const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
-    const raw = /(?<![\w.])fetch\(/.test(readFileSync(file, 'utf8'));
+    const raw = RAW_FETCH_CALL.test(readFileSync(file, 'utf8'));
     if (OWN_RESPONSE_SEMANTICS.has(rel)) {
       if (!raw) violations.push(rel + ' (no longer calls fetch: remove its exemption)');
     } else if (raw) violations.push(rel);
