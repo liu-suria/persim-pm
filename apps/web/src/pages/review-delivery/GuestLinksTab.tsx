@@ -470,8 +470,7 @@ export function GuestLinksTab({
             loading={creatingLink}
             className="w-full"
             type="submit"
-            disabled={creatingLink || !publicOrigin}
-            title={publicOrigin ? undefined : '请先绑定评审站域名'}
+            disabled={creatingLink}
           >
             <span>生成客户分享链接</span>
           </Button>
