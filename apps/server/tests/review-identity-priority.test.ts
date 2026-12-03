@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { it, type TestContext } from 'node:test';
 import type { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
+import { sha256 } from '../src/utils/ids.js';
 import { outbound } from '../src/utils/outbound.js';
 import { savePersonalPushConfig, triggerExternalPushesAsync } from '../src/modules/notifications/push-channels.js';
 import { loadProjectDictionaries, saveProjectDictionaries } from '../src/modules/project-config/dictionaries.js';
@@ -124,6 +125,27 @@ for (const state of ['archived', 'trashed'] as const) {
   });
 }
 
+it('a reopened archived preview revokes its own requirement token with the site-context viewer', async t => {
+  const { app, root, req, admin, both, issue } = await tokenFixture(t);
+  const workbenchToken = await issue(admin);
+  const memberToken = await issue(both);
+  const archive = (archived: boolean) => app.inject({ method: 'POST', url: root + '/archive-readonly', headers: { cookie: admin }, payload: { archived } });
+  assert.equal((await archive(true)).statusCode, 200);
+  const page = await app.inject({ url: '/api/site-context?mode=formal-review&projectId=' + req.projectId, headers: { cookie: both } });
+  assert.equal(page.json().authType, 'workbench');
+  assert.ok(page.json().viewer);
+  const revoke = (viewer: string) => app.inject({ method: 'POST', url: root + '/review-dev-token/revoke',
+    headers: { cookie: both, 'x-expected-viewer': viewer } });
+  const stale = await revoke('unrelated-viewer');
+  assert.equal(stale.statusCode, 409, stale.body);
+  const res = await revoke(page.json().viewer);
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().revoked, 1);
+  assert.equal((await archive(false)).statusCode, 200);
+  assert.equal(resolveDevToken(app.db, memberToken), null);
+  assert.ok(resolveDevToken(app.db, workbenchToken));
+});
+
 it('version notifications sign and exclude the same actor on both hosts', async t => {
   const { app, root, admin, memberId, both, reviewHost } = await dualSession(t);
   const created = await app.inject({ method: 'POST', url: root + '/versions', headers: { cookie: admin },
@@ -168,6 +190,29 @@ function disablePmRole(db: DatabaseSync, projectId: string) {
   });
 }
 
+it('logout clears and revokes the sent sessions after the page viewer changes', async t => {
+  const { app, root, project, reviewHost, admin, both } = await dualSession(t);
+  const memberPage = await app.inject({ url: '/api/site-context', headers: { host: reviewHost, cookie: both } });
+  const preview = await app.inject({ url: '/api/site-context?mode=formal-review&projectId=' + project.id, headers: { cookie: admin } });
+  assert.ok(memberPage.json().viewer && preview.json().viewer);
+  disablePmRole(app.db, project.id);
+  const member = await app.inject({ method: 'POST', url: root + '/review-logout',
+    headers: { host: reviewHost, cookie: both, 'x-expected-viewer': memberPage.json().viewer } });
+  const trashed = await app.inject({ method: 'DELETE', url: root, headers: { cookie: admin } });
+  assert.equal(trashed.statusCode, 200, trashed.body);
+  const workbench = await app.inject({ method: 'POST', url: '/api/auth/logout',
+    headers: { cookie: admin, 'x-review-project': project.id, 'x-expected-viewer': preview.json().viewer } });
+  assert.deepEqual([member.statusCode, workbench.statusCode], [200, 200]);
+  for (const [response, name] of [[member, 'suria_v2_member'], [workbench, 'suria_v2_session']] as const) {
+    const cleared = response.cookies.find(cookie => cookie.name === name);
+    assert.equal(cleared?.value, '');
+    assert.equal(cleared?.expires?.getTime(), 0);
+  }
+  const memberCookie = both.split('suria_v2_member=')[1];
+  assert.ok(app.db.prepare('SELECT 1 FROM revoked_review_sessions WHERE digest=?').get(sha256(memberCookie)));
+  assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM sessions').get()?.n, 0);
+});
+
 it('issuance and self-revocation select the same owner after role suspension', async t => {
   const { app, req, root, admin, both, issue, post } = await tokenFixture(t);
   const oldMemberId = resolveDevToken(app.db, await issue(both))!.id;
@@ -204,7 +249,7 @@ it('an earlier viewer cannot issue or revoke the current viewer’s tokens', asy
   assert.notEqual(before, current);
   const original = await issue(bob, reviewHost);
   const paths = ['/review-dev-prompt', '/review-dev-token/revoke', '/review-agent-token/rotate',
-    '/review-notifications/read-all', '/review-status', '/review-dev-issues', '/review-password', '/review-logout'];
+    '/review-notifications/read-all', '/review-status', '/review-dev-issues', '/review-password'];
   const outcomes = [];
   for (const path of paths) {
     const stale = await app.inject({ method: 'POST', url: root + path,
@@ -278,9 +323,29 @@ it('preview inbox read and read-all belong to the displayed workbench user', asy
   assert.deepEqual(readBy.map(r => r.reader_key), ids.map(() => 'user:' + displayed.id));
   const inbox = await app.inject({ url: root + '/review-notifications', headers: { host: reviewHost, cookie: both } });
   assert.equal(inbox.json().unreadCount, 2);
-  const staleLogout = await app.inject({ method: 'POST', url: '/api/auth/logout',
-    headers: { cookie: both, 'x-review-project': project.id, 'x-expected-viewer': 'prior-viewer' } });
-  assert.equal(staleLogout.statusCode, 409);
+});
+
+it('the dual-session preview inbox applies member scope to listing, reading one and reading all', async t => {
+  const { app, root, req, admin, both, memberId, post } = await tokenFixture(t);
+  const other = await post('/requirements', admin, { title: 'Outside member scope' });
+  app.db.prepare("UPDATE project_members SET scope_type='requirement', scope_ids_json=? WHERE id=?")
+    .run(JSON.stringify([req.id]), memberId);
+  const notice = async (id: string) => (await post('/release-notify', admin, {
+    type: 'status_changed', title: 'Status', body: id, entityType: 'requirement', entityId: id
+  })).notification.id;
+  const inside = await notice(req.id);
+  const outside = await notice(other.id);
+  const page = await app.inject({ url: '/api/site-context?mode=formal-review&projectId=' + req.projectId, headers: { cookie: both } });
+  const inbox = root + '/review-notifications';
+  const headers = { cookie: both, 'x-expected-viewer': page.json().viewer };
+  const list = await app.inject({ url: inbox, headers });
+  assert.equal(list.statusCode, 200, list.body);
+  const hidden = await app.inject({ method: 'POST', url: inbox + '/' + outside + '/read', headers });
+  const all = await app.inject({ method: 'POST', url: inbox + '/read-all', headers });
+  assert.deepEqual([list.json().items.map((n: { id: string }) => n.id), list.json().unreadCount, hidden.statusCode, all.json().count],
+    [[inside], 1, 404, 1]);
+  const receipts = app.db.prepare('SELECT notification_id, reader_key FROM notification_reads').all();
+  assert.deepEqual(receipts.map(r => [r.notification_id, r.reader_key]), [[inside, 'user:' + page.json().member.id]]);
 });
 
 it('sessions, self-revocation and notification delivery share member availability', () => {

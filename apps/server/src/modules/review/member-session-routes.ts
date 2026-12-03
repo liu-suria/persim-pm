@@ -10,7 +10,6 @@ import { isSecureRequest } from '../../utils/request-origin.js';
 import { mapMemberRow, MEMBER_COOKIE_NAME, MEMBER_SESSION_TTL_MS, verifyMemberCookie, type ProjectMemberRow } from '../project-config/config-shared.js';
 import { memberRoleEnabled } from '../project-config/permissions.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
-import { acceptsReviewViewer, reviewViewerKeyFor } from './review-viewer.js';
 import { activeMemberSession, activeReviewProject, revokeReviewCookie } from '../review-access/review-credentials.js';
 
 /** A project member signs in to the review site, changes their password, or signs out (members and guests). */
@@ -151,10 +150,6 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
 
   app.post<{ Params: { id: string } }>('/api/projects/:id/review-logout', async (request, reply) => {
     const project = resolveAnyProject(app.db, request.params.id);
-    if (request.headers['x-expected-viewer']) {
-      const viewer = project && reviewViewerKeyFor(app.db, request, project.id, Boolean(project.deleted_at) || project.status !== 'active');
-      if (!acceptsReviewViewer(request, reply, viewer)) return reply;
-    }
     if (project) {
       // Read the cookies as sent: the session hooks drop ones that are no longer active (a project in
       // the trash, an archived review site), and those must still be revoked so a restore cannot

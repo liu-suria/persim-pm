@@ -15,10 +15,15 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
   ...STEPS_2026_12,
 ];
 
-export function pendingSchemaMigrations(db: DatabaseSync): SchemaMigrationStep[] {
-  if (!getTableSql(db, 'schema_migrations')) return SCHEMA_MIGRATION_STEPS;
-  const applied = new Set(db.prepare('SELECT version FROM schema_migrations').all().map(row => row.version));
-  return SCHEMA_MIGRATION_STEPS.filter(step => !applied.has(step.version));
+export function backupMigrationState(db: DatabaseSync) {
+  const recorded = getTableSql(db, 'schema_migrations')
+    ? db.prepare('SELECT version FROM schema_migrations').all() : [];
+  const versions = new Set(recorded.map(row => row.version));
+  const applied = SCHEMA_MIGRATION_STEPS.filter(step => versions.has(step.version));
+  return {
+    hasPending: applied.length < SCHEMA_MIGRATION_STEPS.length,
+    createdTables: applied.flatMap(step => step.createsTables ?? [])
+  };
 }
 
 function stepChecksum(step: { version: string; apply: (db: DatabaseSync) => void }): string {

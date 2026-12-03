@@ -38,17 +38,17 @@ function resolveReviewReader(
   request: FastifyRequest,
   projectId: string
 ): { readerKey: string; memberId: string | null; isWorkbench: boolean } | null {
-  const { readerKey, memberId } = resolveReviewActor(db, request, projectId).notificationActor;
-  return readerKey ? { readerKey, memberId, isWorkbench: memberId === null } : null;
+  const { notificationActor: { readerKey }, memberSession, workbenchSession } = resolveReviewActor(db, request, projectId);
+  return readerKey ? { readerKey, memberId: memberSession?.memberId ?? null, isWorkbench: Boolean(workbenchSession) } : null;
 }
 
 function* visibleReviewRows(db: DatabaseSync, projectId: string, rows: Iterable<NotificationRow>,
-  reader: { memberId: string | null; isWorkbench: boolean }): Generator<NotificationRow> {
-  if (reader.isWorkbench) {
+  reader: { memberId: string | null }): Generator<NotificationRow> {
+  if (!reader.memberId) {
     yield* rows; // SQL has applied workbenchInbox.
     return;
   }
-  const visible = memberNotificationFilter(db, projectId, reader.memberId ?? '');
+  const visible = memberNotificationFilter(db, projectId, reader.memberId);
   for (let row of rows) {
     // Old reply events sometimes used a PRD excerpt as entity_id. Normalize before
     // both the authorization check and serialization.

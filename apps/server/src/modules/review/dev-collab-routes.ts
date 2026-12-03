@@ -14,7 +14,7 @@ import { type ContractRow, type DevIssueRow, mapContractRow, mapDevIssueRow, ser
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { tokenOwner, resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';
-import { acceptsReviewViewer, reviewViewerKey } from './review-viewer.js';
+import { acceptsReviewViewer, reviewViewerKey, reviewViewerKeyFor } from './review-viewer.js';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import { memberForOwnRevocation } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
@@ -593,9 +593,12 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
         .send({ error: '请先以项目成员或工作台账号登录' });
     }
 
-    if (!acceptsReviewViewer(request, reply, reviewViewerKey({
-      projectId: project.id, memberId: member?.memberId, workbenchUserId: workbench?.user.id
-    }))) return reply;
+    const viewer = reviewViewerKeyFor(app.db, request, project.id, actorInfo);
+    // A page opened before archival can still carry the viewer that included this member.
+    const previousViewer = member && !actorInfo.memberSession ? reviewViewerKey({
+      projectId: project.id, memberId: member.memberId, workbenchUserId: workbench?.user.id
+    }) : undefined;
+    if (!acceptsReviewViewer(request, reply, viewer, previousViewer)) return reply;
 
     const ts = nowIso();
     const revoked = Number(app.db.prepare(`UPDATE dev_tokens SET revoked_at = ?

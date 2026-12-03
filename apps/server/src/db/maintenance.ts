@@ -7,7 +7,7 @@ import { closeSync, openSync, readSync, copyFileSync, cpSync, existsSync, mkdtem
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
-import { pendingSchemaMigrations } from './migrations.js';
+import { backupMigrationState } from './migrations.js';
 import { verifyPersimDatabaseBeforeWrite } from './v1-extensions.js';
 import { initSchema, RESTORE_CORE_TABLES } from './schema.js';
 import { getJournalMode, listTables } from './connection.js';
@@ -383,11 +383,19 @@ function requiredBackupSchema() {
   }
 }
 
-/** Tables absent from this candidate that its own outstanding migration steps cannot supply. */
+/** Before upgrading, require only tables the source's own schema history establishes. */
 export function missingBackupTables(db: DatabaseSync, required: Iterable<string> = requiredBackupSchema().keys()): string[] {
   const present = new Set(listTables(db));
-  const newTables = new Set(pendingSchemaMigrations(db).flatMap(step => step.createsTables ?? []));
-  return Array.from(required).filter(table => !present.has(table) && !newTables.has(table));
+  const { hasPending, createdTables } = backupMigrationState(db);
+  const missing = Array.from(required).filter(table => !present.has(table));
+  if (!hasPending || !missing.length) return missing;
+
+  // Static initSchema DDL can introduce tables between ledger entries. An old backup
+  // cannot be required to contain them just because no pending step declares them.
+  const baseline = present.has('persim_meta')
+    ? db.prepare("SELECT value FROM persim_meta WHERE key='schema_version'").get() : undefined;
+  if (Number(baseline?.value) >= 103) createdTables.push('project_charters'); // v1.0.3 baseline
+  return missing.filter(table => createdTables.includes(table));
 }
 
 /**
@@ -414,7 +422,7 @@ export function runRestoreDrill(backupFile: string): RestoreDrillReport {
     const restorable = RESTORE_CORE_TABLES.every(table => initial.has(table));
     if (!initial.has('suria_redacted_export') && restorable) {
       verifyPersimDatabaseBeforeWrite(backupFile);
-      if (pendingSchemaMigrations(copy).length) {
+      if (backupMigrationState(copy).hasPending) {
         const check = copy.prepare('PRAGMA quick_check').get();
         report.quickCheck = String(check?.quick_check ?? '');
         if (check?.quick_check !== 'ok') throw new Error('备份文件完整性校验失败：' + check?.quick_check);

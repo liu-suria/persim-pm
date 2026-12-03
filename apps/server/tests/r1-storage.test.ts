@@ -276,6 +276,27 @@ it('restore drill migrates a pre-archive backup without changing the source', t 
   assert.deepEqual(readFileSync(path), original);
 });
 
+it('drills and restores a v1.2.0 backup from before the request and publication tables', async t => {
+  const path = join(root(t), 'v1.2.0.sqlite');
+  const db = openDatabase(path);
+  // SQLite dump of v1.2.0 initSchema plus one project, including the original migration ledger.
+  const fixture = new URL('./fixtures/r1-schema/v1.2.0.sql.gz', import.meta.url);
+  try { db.exec(gunzipSync(readFileSync(fixture)).toString()); } finally { db.close(); }
+  const original = readFileSync(path);
+  const drill = runRestoreDrill(path);
+  const target = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => target.close());
+  const res = await target.inject({ method: 'POST', url: '/api/system/database-restore',
+    payload: { sqliteBase64: original.toString('base64') } });
+  assert.deepEqual([drill.ok, drill.missingTables, res.statusCode], [true, [], 200], drill.error ?? res.body);
+  for (const table of ['project_create_requests', 'release_log_publications', 'work_order_create_requests']) {
+    assert.equal(drill.tables[table], 0);
+    assert.equal(target.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n, 0);
+  }
+  assert.equal(target.db.prepare("SELECT name FROM projects WHERE id='legacy'").get()?.name, 'Legacy project');
+  assert.deepEqual(readFileSync(path), original);
+});
+
 it('restore drill rejects missing business tables even with an archive migration pending', async t => {
   const path = join(root(t), 'damaged.sqlite');
   const db = openDatabase(path);
