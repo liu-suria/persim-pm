@@ -20,7 +20,7 @@ import { createReviewAnnotation, deleteReviewAnnotation, updateReviewAnnotation 
 import { replyToReviewAnnotation, toggleReviewAnnotationStatus } from './app/useReviewAnnotations';
 
 
-import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useMemo, useState, type FormEvent } from 'react';
 
 import {
   ArrowUpRight,
@@ -47,7 +47,7 @@ import type { MainSelection, PendingPin, ReviewAnnotation, ReviewPage, ReviewReq
 import { useLinkedItemFocus } from '../lib/focus-linked-item';
 import { formatTimestamp } from '../lib/format';
 import { errorText, isConfigAdmin } from '@persim/shared';
-import { useTabDrafts } from './review-session';
+import { clearDraftsIfUnchanged, useTabDrafts } from './review-session';
 
 
 interface AnnotationDrawerProps {
@@ -147,10 +147,19 @@ export function AnnotationDrawer({
       writeStored('persim_guest_author_name', trimmed || null);
     }
   };
-  const [category, setCategory] = useState<AnnotationCategory>('feedback');
   const draftKey = pendingPin ? `page:${pendingPin.pageId}` : selection ? `${selection.type}:${selection.id}` : 'project';
+  // The new comment's text, category and the pin it is placed at are one draft, kept in the tab's
+  // review session (ADR-024) and cleared together after a send only if none of them changed since.
   const drafts = useTabDrafts(`${projectId}:new-comment`);
   const content = drafts.read(draftKey);
+  const categories = useTabDrafts(`${projectId}:new-comment-category`);
+  const storedCategory = categories.read(draftKey);
+  const category: AnnotationCategory = categoryItems.some(c => c.id === storedCategory) ? (storedCategory as AnnotationCategory) : 'feedback';
+  const setCategory = (next: AnnotationCategory) => categories.write(draftKey, next === 'feedback' ? '' : next);
+  // The pin itself is owned by the stage; the session records where it is, so a move counts as an edit.
+  const pins = useTabDrafts(`${projectId}:new-comment-pin`);
+  const pinSignature = pendingPin ? JSON.stringify([pendingPin.pageId, pendingPin.xPct, pendingPin.yPct, pendingPin.entryCode ?? '']) : '';
+  useLayoutEffect(() => { if (pins.read(draftKey) !== pinSignature) pins.write(draftKey, pinSignature); }, [pins, draftKey, pinSignature]);
   // A pin is sent to the page it was dropped on, so the form names that page (from the visible
   // directory, never from the pin), and a pin whose page left the visible scope is not sent.
   const pinPage = pendingPin?.pageId ? pages.find(p => p.id === pendingPin.pageId) ?? null : null;
@@ -158,8 +167,6 @@ export function AnnotationDrawer({
   const formSelection: SelectionTarget | null = pendingPin?.pageId ? { type: 'page', id: pendingPin.pageId } : selection;
   const formTargetTitle = pendingPin?.pageId ? pinPage?.title ?? '原页面已不可见' : targetTitle;
   const formTargetCode = pendingPin?.pageId ? pinPage?.code : targetCode;
-  const latestDraft = useRef({ draftKey, content, category, pendingPin });
-  useLayoutEffect(() => { latestDraft.current = { draftKey, content, category, pendingPin }; }, [draftKey, content, category, pendingPin]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -279,7 +286,7 @@ export function AnnotationDrawer({
 
     setSubmitting(true);
     setSubmitError(null);
-    const sent = drafts.receipt(draftKey);
+    const sent = [drafts.receipt(draftKey), categories.receipt(draftKey), pins.receipt(draftKey)];
     try {
       const isPage = selection?.type === 'page';
       const isReq = selection?.type === 'requirement';
@@ -315,13 +322,8 @@ export function AnnotationDrawer({
       } else {
         await fetchAnnotations();
       }
-      const latest = latestDraft.current;
-      if (latest.draftKey !== draftKey || (latest.pendingPin === pendingPin && latest.category === category)) {
-        drafts.clearIfUnchanged(sent);
-      }
-      if (latest.draftKey === draftKey && latest.content === content && latest.pendingPin === pendingPin && latest.category === category) {
-        if (pendingPin) onClearPendingPin?.(pendingPin);
-      }
+      // The stage drops this pin only if it is still the current one (a new pin dropped since stays).
+      if (clearDraftsIfUnchanged(sent) && pendingPin) onClearPendingPin?.(pendingPin);
       onNotify?.('评论已提交');
     } catch (err) {
       setSubmitError(errorText(err, '发表评论失败'));
