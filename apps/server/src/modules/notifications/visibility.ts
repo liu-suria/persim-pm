@@ -1,12 +1,12 @@
 import { releaseLogInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
-import { snapshotRows } from '../review-access/snapshot-store.js';
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import {
   canAccessIssue,
   canAccessReviewTarget,
   isAnnotationWithinActorScope,
+  snapshotScope,
   type AnnotationScopeTarget,
   type IssueScopeTarget
 } from '../review-access/target-scope.js';
@@ -42,8 +42,8 @@ export function memberNotificationFilter(db: DatabaseSync, projectId: string, me
       db.prepare('SELECT requirement_id FROM project_version_requirements WHERE version_id=?').all(version.id).map(r => String(r.requirement_id));
     return reqs.some(r => allowed?.has(r));
   }
-  const publishedPageIds = allowed && snapshot ? new Set(snapshotRows(snapshot, 'pages')
-    .filter(p => allowed.has(String(p.requirement_id))).map(p => String(p.id))) : null;
+  const published = snapshotScope(snapshot, allowed, false);
+  const publishedPageIds = published.publishedPageIds;
   let snapshotRequirements: Set<string> | undefined;
   let snapshotPages: Set<string> | undefined;
   function seesReleaseRequirement(id: string) {
@@ -105,7 +105,7 @@ export function memberNotificationFilter(db: DatabaseSync, projectId: string, me
     const annotationId = event.annotationId || (event.entityType === 'annotation' ? event.entityId : null);
     if (annotationId) {
       const row = db.prepare('SELECT * FROM annotations WHERE id=? AND project_id=?').get(annotationId, projectId) as unknown as AnnotationScopeTarget | undefined;
-      if (!row || !isAnnotationWithinActorScope(db, projectId, row, { allowedRequirementIds: allowed, publishedPageIds })) return false;
+      if (!row || !isAnnotationWithinActorScope(db, projectId, row, { allowedRequirementIds: allowed, ...published })) return false;
     }
     if (event.entityType === 'version') return seesVersion(event.entityId || event.targetId);
     if (event.type === 'version_status_changed') return !event.entityType && seesVersion(event.targetId);

@@ -1,5 +1,4 @@
 import { useContext } from 'react';
-import { withGuestView } from '../lib/api/guest-view';
 import { PrototypePrincipal } from './prototype-principal';
 import {
   forwardRef,
@@ -86,7 +85,7 @@ export const IsolatedPrototypeFrame = forwardRef<HTMLIFrameElement, Attributes &
       const controller = new AbortController();
       const url = new URL(pageSource, window.location.href);
       url.searchParams.set('bootstrap', '1');
-      fetch(url.origin === window.location.origin ? withGuestView(url.pathname + url.search) : url, { credentials: 'same-origin', signal: controller.signal })
+      fetch(url, { credentials: 'same-origin', signal: controller.signal })
         .then(async (res) => {
           if (!res.ok) throw Error('原型资源加载失败');
           return (await res.json()) as PrototypeBootstrap;

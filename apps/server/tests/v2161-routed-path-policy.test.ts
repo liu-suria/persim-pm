@@ -161,7 +161,9 @@ describe('v2.16.1 guards decide on the routed path', () => {
   it('a guest link only reaches guest-readable routes', async () => {
     await sameDecision('GET', `/api/projects/${projectA}/members`, 401, { cookie: guest });
     await sameDecision('POST', `/api/projects/${projectA}/verdicts`, 401, { cookie: guest, payload: {} });
-    await sameDecision('GET', `/api/projects/${projectA}/review-data`, 200, { cookie: guest });
+    // Off the review host a guest cookie is no identity at all; on it, the guest reads review data.
+    await sameDecision('GET', `/api/projects/${projectA}/review-data`, 401, { cookie: guest });
+    await sameDecision('GET', `/api/projects/${projectA}/review-data`, 200, { cookie: guest, host: reviewHost });
   });
 
   it('the review host hides non-review routes and other projects on every spelling', async () => {

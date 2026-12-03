@@ -157,10 +157,10 @@ it('A28 guest verification limits failures per link across addresses', async () 
   const link = await call('POST', '/api/projects/a/guest-links', admin, { scopeType: 'project', passcode: 'Fixture-Code' });
   const url = link.json().sharePath + '/verify';
   for (let i = 0; i < 10; i++) {
-    const res = await app.inject({ method: 'POST', url, remoteAddress: '192.0.2.' + (i + 1), payload: { passcode: 'wrong' } });
+    const res = await app.inject({ method: 'POST', url, headers: { host }, remoteAddress: '192.0.2.' + (i + 1), payload: { passcode: 'wrong' } });
     assert.equal(res.statusCode, 401);
   }
-  const next = await app.inject({ method: 'POST', url, remoteAddress: '192.0.2.20', payload: { passcode: 'Fixture-Code' } });
+  const next = await app.inject({ method: 'POST', url, headers: { host }, remoteAddress: '192.0.2.20', payload: { passcode: 'Fixture-Code' } });
   assert.equal(next.statusCode, 429);
 });
 it('A29 member management rejects weak new credentials', async () => {

@@ -8,6 +8,7 @@ import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { requestHost, requestOrigin } from '../../utils/request-origin.js';
 import { isGuardedPath, matchRoutePolicy, routedPath } from './route-policy.js';
 import { envSetting } from '../../config/env.js';
+import { GUEST_COOKIE_NAME } from '../review-access/guest-session.js';
 
 export interface ReviewSiteProject {
   id: string;
@@ -152,6 +153,11 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
     const matched = resolveReviewSiteProject(app.db, requestHost(request));
     const healthProbe = routedPath(request) === '/api/health' && ['GET', 'HEAD'].includes(request.method);
     if (!matched) {
+      // With sign-in on, a guest link is a review-site identity: it only counts on its project's own
+      // review host, where the workbench session is dropped below. Elsewhere the browser's workbench
+      // session (or nothing) decides, so one request can never be part guest, part workbench.
+      // (Without sign-in every visitor is already the local admin; there is no boundary to keep.)
+      if (app.authRequired) delete request.cookies[GUEST_COOKIE_NAME];
       // Local health checks (deploy scripts, systemd, monitoring) reach the service by IP, not by domain.
       if (app.authRequired && !healthProbe && !isWorkbenchHost(app.db, requestHost(request))) {
         return reply.code(404).header('Cache-Control', 'no-store').send({ error: 'Not Found' });

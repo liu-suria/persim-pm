@@ -1,7 +1,7 @@
 import { workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
-import { isGuestViewRequest, resolveReviewActor } from './review-actor.js';
+import { resolveReviewActor } from './review-actor.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from './guest-session.js';
 import { snapshotRows } from './snapshot-store.js';
 import { activeReviewSnapshot } from './snapshot-store.js';
@@ -47,20 +47,33 @@ export function resolveReviewTargetActor(db: DatabaseSync, request: FastifyReque
   const snapshot = activeReviewSnapshot(db, projectId);
   const actor = resolveReviewActor(db, request, projectId, snapshot?.manifest.catalog);
   const allowed = actor.allowedRequirementIds;
-  const isGuest = !actor.isMemberOrWorkbench &&
-    (Boolean(verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId)) || isGuestViewRequest(request));
+  // Guest cookies only reach handlers on the project's own review host (host-guard drops them elsewhere).
+  const isGuest = !actor.isMemberOrWorkbench && Boolean(verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId));
+  return { ...actor, isGuest, ...snapshotScope(snapshot, allowed, isGuest) };
+}
+
+/**
+ * What a restricted reader may reach in the active snapshot: its pages and requirements within the
+ * reader's requirement scope, each up to the version the snapshot froze (the review site shows no
+ * later version). Unrestricted readers, and projects without an active snapshot, get no limits.
+ */
+export function snapshotScope(
+  snapshot: ReturnType<typeof activeReviewSnapshot>,
+  allowed: Set<string> | null,
+  isGuest: boolean
+): Pick<ReviewTargetScope, 'publishedPageIds' | 'publishedRequirementIds' | 'publishedVersions'> {
+  if (!snapshot || !(allowed || isGuest)) return { publishedPageIds: null, publishedRequirementIds: null, publishedVersions: null };
   const inScope = (requirementId: unknown) => !allowed || allowed.has(String(requirementId));
-  const limited = Boolean(snapshot && (allowed || isGuest));
-  const pages = limited ? snapshotRows(snapshot!, 'pages').filter(p => inScope(p.requirement_id)) : [];
-  const requirements = limited ? snapshotRows(snapshot!, 'requirements').filter(r => inScope(r.id)) : [];
-  const publishedPageIds = limited ? new Set(pages.map(p => String(p.id))) : null;
-  const publishedRequirementIds = limited && isGuest ? new Set(requirements.map(r => String(r.id))) : null;
-  // The review site shows each page or PRD up to the version the snapshot froze, so later versions stay internal.
-  const publishedVersions = limited ? new Map<string, number>([
-    ...requirements.map(r => [`requirement_prd:${r.id}`, Number(r.confirmed_version ?? 0)] as const),
-    ...pages.map(p => [`page_html:${p.id}`, Number(p.confirmed_version ?? 0)] as const)
-  ]) : null;
-  return { ...actor, isGuest, publishedPageIds, publishedRequirementIds, publishedVersions };
+  const pages = snapshotRows(snapshot, 'pages').filter(p => inScope(p.requirement_id));
+  const requirements = snapshotRows(snapshot, 'requirements').filter(r => inScope(r.id));
+  return {
+    publishedPageIds: new Set(pages.map(p => String(p.id))),
+    publishedRequirementIds: isGuest ? new Set(requirements.map(r => String(r.id))) : null,
+    publishedVersions: new Map<string, number>([
+      ...requirements.map(r => [`requirement_prd:${r.id}`, Number(r.confirmed_version ?? 0)] as const),
+      ...pages.map(p => [`page_html:${p.id}`, Number(p.confirmed_version ?? 0)] as const)
+    ])
+  };
 }
 
 /** Whether the reader may see (and so reply to or be notified about) this annotation. */

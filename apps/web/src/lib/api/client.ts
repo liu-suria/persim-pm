@@ -1,9 +1,8 @@
 import { ApiError } from '../api-types';
-import { withGuestView } from './guest-view';
 
 export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const hasBody = init?.body !== undefined && init?.body !== null;
-  const res = await fetch(withGuestView(url), {
+  const res = await fetch(url, {
     credentials: 'include',
     ...init,
     headers: {

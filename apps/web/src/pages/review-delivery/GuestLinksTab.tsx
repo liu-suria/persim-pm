@@ -199,7 +199,7 @@ export function GuestLinksTab({
         <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
           <div className="flex items-center gap-2">
             <Info className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>建议在项目配置中绑定评审站域名，避免对外暴露工作台地址</span>
+            <span>客户分享链接只能在项目自己的评审站域名上打开。请先绑定评审站域名，再生成链接。</span>
           </div>
           <button
             type="button"
@@ -470,7 +470,8 @@ export function GuestLinksTab({
             loading={creatingLink}
             className="w-full"
             type="submit"
-            disabled={creatingLink}
+            disabled={creatingLink || !publicOrigin}
+            title={publicOrigin ? undefined : '请先绑定评审站域名'}
           >
             <span>生成客户分享链接</span>
           </Button>

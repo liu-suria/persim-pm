@@ -27,12 +27,6 @@ export interface EnrichedMemberPermissions extends RolePermissionSet {
   scopeIds: string[];
 }
 
-/** The review site marks calls made from a guest-link view with `?guest=1` (it only narrows access). */
-export function isGuestViewRequest(request: FastifyRequest): boolean {
-  const guest = (request.query as { guest?: unknown } | undefined)?.guest;
-  return guest === '1' || guest === 'true';
-}
-
 export function resolveReviewActor(
   db: DatabaseSync,
   request: FastifyRequest,
@@ -101,10 +95,7 @@ export function resolveReviewActor(
     }
   }
 
-  // Same rule as /api/site-context: a workbench session counts only on the workbench host and not
-  // for a page opened as a guest link (`?guest=1`), so the guest view's calls act as that guest.
-  const workbenchSession = request.reviewSiteProjectId || isGuestViewRequest(request)
-    ? null : resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
+  const workbenchSession = request.reviewSiteProjectId ? null : resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
   if (workbenchSession && !memberSession) {
     rolePermissions = enrichRolePermissionsWithCustomStatuses(
       db,
@@ -125,9 +116,6 @@ export function resolveReviewActor(
     const guest = verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId);
     if (guest && guest.scopeType !== 'project') {
       allowedRequirementIds = resolveMemberAllowedRequirementIds(db, projectId, normalizeScopeType(guest.scopeType), guest.scopeIds, catalog);
-    } else if (!guest && isGuestViewRequest(request)) {
-      // A guest view whose link was revoked or expired sees nothing, not what an anonymous caller would.
-      allowedRequirementIds = new Set();
     }
   }
 

@@ -193,9 +193,11 @@ describe('v2.13 review follow-ups (authenticated, in-memory)', () => {
     await createRule({ targetPageId: target, triggerLabel: 'Draft trigger' });
     const conditional = await request('GET', root+'/review-data', undefined, visitor, host, { 'if-none-match': String(published.headers.etag) });
     assert.equal(conditional.statusCode, 304);
+    // A guest link only counts on the project's review host; on the workbench host it is no identity.
+    assert.equal((await request('GET', root+'/review-data?source=live', undefined, visitor, 'localhost')).statusCode, 401);
     for (const [domain, cookie, suffix, ref, expected] of [
       [host, await member('pm'), '?source=live', '', 'Published'], [host, visitor, '?source=draft', '', 'Published'],
-      ['localhost', visitor, '?source=live', '', 'Published'], ['localhost', admin, '', '', 'Published'],
+      ['localhost', admin, '', '', 'Published'],
       ['localhost', admin, '?source=live', '', 'Draft'], ['localhost', admin, '', 'http://localhost/preview/followups', 'Draft']
     ]) {
       const read = async (url: string) => {

@@ -172,7 +172,7 @@ describe('v2.16.2 isolation gaps', () => {
     const customer = (await member('gap-cust', 'customer')).cookie;
     const pm = await member('gap-pm', 'pm');
     const link = await call('POST', `/api/projects/${projectId}/guest-links`, { scopeType: 'project', label: '资产评审' });
-    const guestEntry = await app.inject({ method: 'GET', url: link.sharePath });
+    const guestEntry = await app.inject({ method: 'GET', url: link.sharePath, headers: { host: hostA } });
     assert.equal(guestEntry.statusCode, 302, guestEntry.body);
     const guest = cookieOf(guestEntry.headers['set-cookie'], 'suria_v2_guest');
 
@@ -187,7 +187,7 @@ describe('v2.16.2 isolation gaps', () => {
     for (const [who, cookie, host] of [
       ['customer', customer, undefined],
       ['customer@review-host', customer, hostA],
-      ['guest', guest, undefined]
+      ['guest', guest, hostA]
     ] as const) {
       for (const path of [
         `pages/${draftPage}/app.js`,
@@ -218,24 +218,24 @@ describe('v2.16.2 isolation gaps', () => {
     }
 
     // Preview asset grants issued by the render entry.
-    const grantRoot = async (pageId: string, cookie: string) => {
-      const res = await get(`/api/projects/${projectId}/review-pages/${pageId}/render?bootstrap=1`, cookie);
+    const grantRoot = async (pageId: string, cookie: string, host?: string) => {
+      const res = await get(`/api/projects/${projectId}/review-pages/${pageId}/render?bootstrap=1`, cookie, host);
       assert.equal(res.statusCode, 200, res.body);
       return new URL(res.json().assetRoot).pathname;
     };
-    for (const [who, cookie] of [['customer', customer], ['guest', guest]] as const) {
-      const draftRoot = await grantRoot(draftPage, cookie);
+    for (const [who, cookie, host] of [['customer', customer, undefined], ['guest', guest, hostA]] as const) {
+      const draftRoot = await grantRoot(draftPage, cookie, host);
       for (const p of ['page/app.js', 'page/index.html', `shared/pages/${draftPage}/app.js`]) {
-        const res = await get(draftRoot + p);
+        const res = await get(draftRoot + p, undefined, host);
         assert.equal(res.statusCode, 404, `${who} grant ${p}: ${res.statusCode}`);
         assert.ok(!res.body.includes('UNCONFIRMED-FILE'));
       }
-      const confirmedRoot = await grantRoot(confirmedPage, cookie);
-      const ok = await get(confirmedRoot + 'page/app.js');
+      const confirmedRoot = await grantRoot(confirmedPage, cookie, host);
+      const ok = await get(confirmedRoot + 'page/app.js', undefined, host);
       assert.equal(ok.statusCode, 200, `${who} grant confirmed asset`);
       assert.ok(ok.body.includes('CONFIRMED-FILE'));
       for (const p of ['page/index.html', `shared/pages/${confirmedPage}/index.html`]) {
-        const res = await get(confirmedRoot + p);
+        const res = await get(confirmedRoot + p, undefined, host);
         assert.equal(res.statusCode, 404, `${who} grant serves the unconfirmed main entry ${p}`);
       }
     }
@@ -260,7 +260,7 @@ describe('v2.16.2 isolation gaps', () => {
     });
     assert.equal(snap.statusCode, 201, snap.body);
     writeFileSync(join(root, 'assets', slug, 'pages', confirmedPage, 'app.js'), "window.marker='AFTER-SNAPSHOT';");
-    for (const [who, cookie, host] of [['customer', customer, undefined], ['customer@review-host', customer, hostA], ['guest', guest, undefined]] as const) {
+    for (const [who, cookie, host] of [['customer', customer, undefined], ['customer@review-host', customer, hostA], ['guest', guest, hostA]] as const) {
       const res = await get(`/project-assets/${slug}/pages/${confirmedPage}/app.js`, cookie, host);
       assert.equal(res.statusCode, 200, `${who} ${res.body.slice(0, 80)}`);
       assert.ok(res.body.includes('CONFIRMED-FILE') && !res.body.includes('AFTER-SNAPSHOT'), `${who} reads live files past the snapshot`);

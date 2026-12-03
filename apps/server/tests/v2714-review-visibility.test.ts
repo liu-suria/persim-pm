@@ -48,8 +48,10 @@ describe('v2.7.14 review site only shows confirmed content', () => {
     const current = await call('GET', url);
     await call('PUT', url, { content, expectedRevision: current.revision });
   }
+  // Guest links only count on the project's own review host.
+  const reviewHost = 'review.vis-2714.example.test';
   async function as(cookie: string, url: string) {
-    return app.inject({ method: 'GET', url, headers: { cookie } });
+    return app.inject({ method: 'GET', url, headers: { cookie, ...(cookie === guest ? { host: reviewHost } : {}) } });
   }
   const reqContent = (cookie: string) =>
     as(cookie, `/api/projects/${projectId}/review-requirements/${reqId}/content`).then((r) => {
@@ -84,7 +86,7 @@ describe('v2.7.14 review site only shows confirmed content', () => {
     assert.equal(setup.statusCode, 201, setup.body);
     admin = cookieOf(setup.headers['set-cookie']);
 
-    const project = await call('POST', '/api/projects', { slug: 'vis-2714', name: '可见性' });
+    const project = await call('POST', '/api/projects', { slug: 'vis-2714', name: '可见性', publicDomain: reviewHost });
     projectId = project.id;
     slug = project.slug;
     reqId = (await call('POST', `/api/projects/${projectId}/requirements`, { title: '未定稿需求', code: 'R1' })).id;
@@ -111,7 +113,7 @@ describe('v2.7.14 review site only shows confirmed content', () => {
     pm = await login('pm1');
 
     const link = await call('POST', `/api/projects/${projectId}/guest-links`, { scopeType: 'project', label: '客户临时评审' });
-    const entry = await app.inject({ method: 'GET', url: link.sharePath });
+    const entry = await app.inject({ method: 'GET', url: link.sharePath, headers: { host: reviewHost } });
     assert.equal(entry.statusCode, 302, entry.body);
     guest = cookieOf(entry.headers['set-cookie'], 'suria_v2_guest');
 

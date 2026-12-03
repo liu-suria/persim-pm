@@ -2,7 +2,8 @@ import { validateReviewScope } from '../project-config/permissions.js';
 import { createCredentialThrottle } from '../../utils/login-guard.js';
 import { randomBytes } from 'node:crypto';
 import type { GuestLinkCreateResponse, GuestLinkResponse, GuestLinksListResponse } from '@persim/shared';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { hashManagedPassword } from '../auth/managed-password.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
@@ -11,6 +12,8 @@ import { isSecureRequest } from '../../utils/request-origin.js';
 import { type GuestPageMeta, renderGuestHtmlPage, renderGuestPasscodeBody } from './guest-html.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+
+const REVIEW_HOST_REQUIRED = '客户分享链接只能在项目的评审站域名上打开。请联系项目负责人先绑定评审站域名。';
 
 export function registerGuestRoutes(app: FastifyInstance): void {
   const loginThrottle = createCredentialThrottle(app.db);
@@ -163,6 +166,20 @@ export function registerGuestRoutes(app: FastifyInstance): void {
     return link;
   }
 
+  /**
+   * With sign-in on, guest links only work on the project's own review host (host-guard drops guest cookies elsewhere,
+   * so a browser signed in to the workbench never mixes the two identities). Opened on the workbench
+   * host, the link moves to the review host, or explains that the project needs one.
+   */
+  function sendToReviewHost(request: FastifyRequest<{ Params: { token: string } }>, reply: FastifyReply, projectId: string, meta: GuestPageMeta) {
+    const domain = String((app.db.prepare('SELECT public_domain FROM projects WHERE id = ?').get(projectId) as { public_domain?: string | null } | undefined)?.public_domain ?? '').trim();
+    if (domain) return reply.redirect(`${resolveReviewPublicOrigin(request, domain)}/guest/${encodeURIComponent(request.params.token)}`);
+    return reply.code(409).type('text/html; charset=utf-8').send(renderGuestHtmlPage(
+      { ...meta, title: '需要评审站域名', badgeText: '该项目尚未绑定评审站域名' },
+      `<div class="status-pill">暂不可用</div><h1>请通过评审站打开</h1><p>${REVIEW_HOST_REQUIRED}</p>`
+    ));
+  }
+
   // 4. Guest entry route
   app.get<{ Params: { token: string } }>('/guest/:token', async (request, reply) => {
     const link = findGuestLink(request);
@@ -214,6 +231,8 @@ export function registerGuestRoutes(app: FastifyInstance): void {
         );
     }
 
+    if (app.authRequired && !request.reviewSiteProjectId) return sendToReviewHost(request, reply, link.project_id, baseMeta);
+
     if (link.passcode_hash) {
       const encodedToken = encodeURIComponent(request.params.token);
       const html = renderGuestHtmlPage(
@@ -256,6 +275,8 @@ export function registerGuestRoutes(app: FastifyInstance): void {
     if (link.expires_at && new Date(link.expires_at).getTime() < Date.now()) {
       return reply.code(410).send({ error: '评审链接已过期' });
     }
+
+    if (app.authRequired && !request.reviewSiteProjectId) return reply.code(409).send({ error: REVIEW_HOST_REQUIRED });
 
     const passcode = String(request.body?.passcode ?? '');
     if (link.passcode_hash) {
