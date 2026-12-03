@@ -32,7 +32,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
     isGuest,
     isInternalPreview,
     activeSnapshot,
-    fetchReviewData,
+    reloadReviewData,
     handleLogout,
     scopedRequirements,
     canViewPrd,
@@ -72,7 +72,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
     );
   }
 
-  if (error && !reviewData) return <ReadError message={error} retry={fetchReviewData} />;
+  if (error && !reviewData) return <ReadError message={error} retry={reloadReviewData} />;
 
   const readerId = new URLSearchParams(window.location.search).get('prd');
   if (readerId) {
@@ -148,7 +148,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
           <div className="flex items-center justify-center gap-2.5 pt-2">
             <button
               type="button"
-              onClick={() => void fetchReviewData()}
+              onClick={() => void reloadReviewData()}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#202d3d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#334155] transition"
             >
               <RefreshCw className="h-3.5 w-3.5" />

@@ -78,6 +78,39 @@ test('C04b the review site shows cached data only after the server confirms it',
   await expect(page.getByText('Removed title').first()).toBeVisible();
 });
 
+test('C04c a refresh withdraws data and comments the member may have lost', async ({ page }) => {
+  await page.route('**/api/site-context*', route => route.fulfill({ json: {
+    mode: 'formal-review', project: { id: 'proj', slug: 'proj', name: 'Review' }, authenticated: true,
+    authType: 'member', member: { id: 'member', username: 'm', displayName: '成员', role: 'pm', canViewPrd: true }
+  } }));
+  let revoked = false;
+  await page.route('**/review-data?**', route => {
+    if (revoked) return route.fulfill({ status: 503, json: { error: '请重试' } });
+    return route.fulfill({ json: {
+      project: { id: 'proj', name: 'Review', summary: '' },
+      requirements: [{ id: 'restricted', title: 'Removed title', previewMarkdown: 'Removed text' }], pages: [], activeSnapshot: { id: 'snap' }
+    } });
+  });
+  let commentReadsAfterRevoke = 0;
+  await page.route('**/api/projects/*/annotations', route => {
+    if (revoked) commentReadsAfterRevoke++;
+    return route.fulfill({ json: { annotations: revoked ? [] : [{
+      id: 'ann_out', projectId: 'proj', targetType: 'requirement', targetId: 'restricted', content: 'Out of scope comment',
+      status: 'open', authorName: '成员', createdAt: '2026-12-03T00:00:00Z', comments: []
+    }] } });
+  });
+  await page.goto('/?mode=formal-review');
+  await expect(page.getByText('Removed title').first()).toBeVisible();
+
+  revoked = true;
+  await page.getByRole('button', { name: '账号：成员' }).click();
+  await page.getByRole('button', { name: '刷新评审数据' }).click();
+  await expect(page.getByText('请重试')).toBeVisible();
+  await expect(page.getByText('Removed title')).toHaveCount(0);
+  await expect.poll(() => commentReadsAfterRevoke).toBe(1);
+  await expect(page.getByText('Out of scope comment')).toHaveCount(0);
+});
+
 test('C05 a failed endpoint change hides the previous library editor', async ({ page }) => {
   await page.goto(project + 'settings&section=ui-library');
   const endpoints = page.getByRole('tablist', { name: '选择产品端' }).getByRole('tab');

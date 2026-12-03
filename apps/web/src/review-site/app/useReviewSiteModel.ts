@@ -185,10 +185,11 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     const cached = readReviewCache<ReviewDataResponse>(cacheKey);
     const cachedEtag: string | null = cached?.etag ?? null;
     const generation = ++reviewGeneration.current;
-    // The cache is shown only once the server confirms it (304). Its ETag covers the active snapshot
-    // and the viewer's effective scope, which can change without any change the browser can see
-    // (a snapshot moving a requirement out of a version, a scope narrowed and widened again).
-    // Data already confirmed in this tab stays on screen while a refresh is in flight.
+    // Nothing is shown until the server confirms it: the cache only answers a 304. The ETag covers
+    // the active snapshot and the viewer's effective scope, which can change without any change the
+    // browser can see (a snapshot moving a requirement out of a version, a narrowed scope). A refresh
+    // also withdraws what is on screen, so a failed one never leaves revoked content readable.
+    setReviewData(null);
     setLoading(true);
     setError(null);
     try {
@@ -250,6 +251,13 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     }
   }, [isInternalPreview, authenticated, guest?.linkId, member?.id, onRefreshContext, project.id, clearAnnotations]);
 
+
+  // Every user-started reload (refresh, retry) re-reads comments with the data: both are scoped
+  // by the same access, and comments outside a narrowed scope must not stay openable.
+  const reloadReviewData = useCallback(async () => {
+    clearAnnotations();
+    await Promise.all([fetchReviewData(), fetchAnnotations()]);
+  }, [clearAnnotations, fetchReviewData, fetchAnnotations]);
 
   useEffect(() => {
     if (authenticated) {
@@ -735,7 +743,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     pageQueryParams,
     setPageQueryParams,
     showToast,
-    fetchReviewData,
+    reloadReviewData,
     prdFailure, retryPrd: () => setPrdAttempt(n => n + 1),
     fetchAnnotations,
     versions,

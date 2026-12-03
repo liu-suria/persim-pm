@@ -69,7 +69,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
     setAccountMenuOpen,
     topbarMenuRef,
     annotationCount,
-    fetchReviewData,
+    reloadReviewData,
     contracts,
     apiDocs,
     updateRecords,
@@ -711,7 +711,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                           type="button"
                           onClick={() => {
                             setAccountMenuOpen(false);
-                            void fetchReviewData();
+                            void reloadReviewData();
                           }}
                           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas"
                         >
