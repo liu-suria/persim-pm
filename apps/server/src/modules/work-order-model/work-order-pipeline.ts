@@ -545,6 +545,11 @@ export function recordWorkOrderOutput(
   );
 }
 
+/** The stored annotation with this id: the one typed read of a `annotations` row. */
+export function loadAnnotation(db: DatabaseSync, id: string): AnnotationAnchorRow | undefined {
+  return db.prepare('SELECT * FROM annotations WHERE id = ?').get(id) as unknown as AnnotationAnchorRow | undefined;
+}
+
 export interface AnnotationAnchorRow {
   requirement_id?: string | null;
   id: string;

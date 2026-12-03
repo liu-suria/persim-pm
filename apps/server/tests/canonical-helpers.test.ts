@@ -84,21 +84,24 @@ it('one-shot hex SHA-256 digests use utils/ids sha256', () => {
   assert.deepEqual(offenders, []);
 });
 
-// A work order read by id is the WorkOrderRow from loadWorkOrder; callers no longer repeat the query
-// and the type assertion (19 copies before). Lists and project-scoped lookups are other queries.
-it('work orders are read by id through loadWorkOrder', () => {
+// A row read by id comes from its loader next to the row type; callers no longer repeat the query
+// and the type assertion (19 work-order, 9 annotation and 8 dev-issue copies before). Lists and project-scoped lookups are other queries.
+it('work orders, annotations and dev issues are read by id through their loaders', () => {
   const root = join(import.meta.dirname, '../src');
-  const home = 'modules/work-order-model/work-order-pipeline.ts';
-  const byId = /SELECT \* FROM work_orders WHERE id\s*=\s*\?['`]/g;
+  const homes: Record<string, string> = {
+    work_orders: 'modules/work-order-model/work-order-pipeline.ts', // loadWorkOrder
+    annotations: 'modules/work-order-model/work-order-pipeline.ts', // loadAnnotation
+    dev_issues: 'modules/dev-collab/contract-service.ts', // loadDevIssue
+  };
+  const byId = /SELECT \* FROM (work_orders|annotations|dev_issues) WHERE id\s*=\s*\?['`]/g;
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) { walk(path); continue; }
       const rel = path.slice(root.length + 1);
-      if (!name.endsWith('.ts') || rel === home) continue;
-      if (byId.test(readFileSync(path, 'utf8'))) offenders.push(rel);
-      byId.lastIndex = 0;
+      if (!name.endsWith('.ts')) continue;
+      for (const m of readFileSync(path, 'utf8').matchAll(byId)) if (homes[m[1]!] !== rel) offenders.push(`${rel}: ${m[1]}`);
     }
   };
   walk(root);

@@ -9,7 +9,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { isValidProjectStatus } from '../project-config/status-config.js';
-import { evaluateContractAlignmentAndDiff, mapContractRow, mapDevIssueRow, parseOpenApiSpec, serializeContractSummaryPayload, savePublishedContractAck, VALID_CONTRACT_STATUSES, type ContractRow, type DevIssueRow } from './contract-service.js';
+import { evaluateContractAlignmentAndDiff, mapContractRow, mapDevIssueRow, parseOpenApiSpec, serializeContractSummaryPayload, savePublishedContractAck, VALID_CONTRACT_STATUSES, type ContractRow, type DevIssueRow, loadDevIssue } from './contract-service.js';
 import type { AuthenticatedDevToken } from '../review-access/dev-auth.js';
 
 export function publishProjectContract(
@@ -286,7 +286,7 @@ export function createProjectDevIssue(
       entityType: body.requirementId ? 'requirement' : body.pageId ? 'page' : '', entityId: body.requirementId || body.pageId || null
     });
 
-    const row = db.prepare('SELECT * FROM dev_issues WHERE id = ?').get(id) as unknown as DevIssueRow;
+    const row = loadDevIssue(db, id)!;
     return { ok: true as const, issue: mapDevIssueRow(row), notificationCreated: Boolean(notification) };
   });
 }
@@ -356,7 +356,7 @@ export function updateProjectDevIssue(
     });
   }
 
-  const row = db.prepare('SELECT * FROM dev_issues WHERE id = ?').get(existing.id) as unknown as DevIssueRow;
+  const row = loadDevIssue(db, existing.id)!;
   return { ok: true, issue: mapDevIssueRow(row) };
 }
 

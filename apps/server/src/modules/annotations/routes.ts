@@ -5,7 +5,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { annotationRequirementId, annotationVisibleTo, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
-import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
+import { type AnnotationAnchorRow, loadAnnotation } from '../work-order-model/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { VALID_ANNOTATION_STATUSES, loadAnnotationCommentsMap, mapAnnotationCommentRow, mapAnnotationRow, mapAnnotationRowsWithComments, visibleAnnotation, type AnnotationCommentRow } from './service.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
@@ -194,9 +194,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
         ts
       );
 
-    const row = app.db
-      .prepare('SELECT * FROM annotations WHERE id = ?')
-      .get(id) as unknown as AnnotationAnchorRow;
+    const row = loadAnnotation(app.db, id)!;
     return reply.code(201).send({ annotation: mapAnnotationRow(row) } satisfies AnnotationResponse);
   });
 
@@ -243,9 +241,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
         .run(...params);
     }
 
-    const row = app.db
-      .prepare('SELECT * FROM annotations WHERE id = ?')
-      .get(existing.id) as unknown as AnnotationAnchorRow;
+    const row = loadAnnotation(app.db, existing.id)!;
     const commentsMap = loadAnnotationCommentsMap(app.db, [row.id]);
     return { annotation: mapAnnotationRow(row, commentsMap.get(row.id) ?? []) } satisfies AnnotationResponse;
   });
@@ -275,9 +271,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     Params: { id: string };
     Body: { content?: string; authorName?: string; authorRole?: string };
   }>('/api/annotations/:id/comments', async (request, reply) => {
-    const existing = app.db
-      .prepare('SELECT * FROM annotations WHERE id = ?')
-      .get(request.params.id) as unknown as AnnotationAnchorRow | undefined;
+    const existing = loadAnnotation(app.db, request.params.id);
     if (!existing) {
       return reply.code(404).send({ error: '批注不存在' });
     }
@@ -302,9 +296,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       .prepare('SELECT * FROM annotation_comments WHERE id = ?')
       .get(id) as unknown as AnnotationCommentRow;
     const commentsMap = loadAnnotationCommentsMap(app.db, [existing.id]);
-    const updatedRow = app.db
-      .prepare('SELECT * FROM annotations WHERE id = ?')
-      .get(existing.id) as unknown as AnnotationAnchorRow;
+    const updatedRow = loadAnnotation(app.db, existing.id)!;
 
     return reply.code(201).send({
       comment: mapAnnotationCommentRow(commentRow),
@@ -491,9 +483,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       // Best-effort notification: never break annotation creation
     }
 
-    const row = app.db
-      .prepare('SELECT * FROM annotations WHERE id = ?')
-      .get(id) as unknown as AnnotationAnchorRow;
+    const row = loadAnnotation(app.db, id)!;
     return reply.code(201).send({ annotation: visibleAnnotation(app.db, row, [], !!actorInfo.memberPermissions?.canViewPrd) } satisfies AnnotationResponse);
   });
 
@@ -563,9 +553,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       });
     }
 
-    const updated = app.db
-      .prepare('SELECT * FROM annotations WHERE id = ?')
-      .get(existing.id) as unknown as AnnotationAnchorRow;
+    const updated = loadAnnotation(app.db, existing.id)!;
     const commentsMap = loadAnnotationCommentsMap(app.db, [updated.id]);
     return { annotation: visibleAnnotation(app.db, updated, commentsMap.get(updated.id) ?? [], !!actorInfo.memberPermissions?.canViewPrd) } satisfies AnnotationResponse;
   });
@@ -688,9 +676,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       .prepare('SELECT * FROM annotation_comments WHERE id = ?')
       .get(id) as unknown as AnnotationCommentRow;
     const commentsMap = loadAnnotationCommentsMap(app.db, [existing.id]);
-    const updatedRow = app.db
-      .prepare('SELECT * FROM annotations WHERE id = ?')
-      .get(existing.id) as unknown as AnnotationAnchorRow;
+    const updatedRow = loadAnnotation(app.db, existing.id)!;
 
     return reply.code(201).send({
       comment: mapAnnotationCommentRow(commentRow),

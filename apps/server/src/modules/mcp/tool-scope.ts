@@ -4,8 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { canAcceptWorkOrder, canPairDevice, toolResult } from './handlers/shared.js';
 import { extractBearerToken } from '../review-access/dev-auth.js';
 import { resolveDevToken } from '../review-access/token-access.js';
-import { loadWorkOrder } from '../work-order-model/work-order-pipeline.js';
-import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
+import { loadWorkOrder, loadAnnotation } from '../work-order-model/work-order-pipeline.js';
 import { isAnnotationWithinActorScope } from '../review-access/target-scope.js';
 import { pageInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
@@ -239,8 +238,7 @@ export function productContentViolation(db: DatabaseSync, name: string, args: Re
   }
   let woId = ref('workOrderId');
   if (ref('annotationId')) {
-    const ann = db.prepare('SELECT * FROM annotations WHERE id=?')
-      .get(ref('annotationId')) as unknown as AnnotationAnchorRow | undefined;
+    const ann = loadAnnotation(db, ref('annotationId'));
     if (!ann || (actor.tokenProjectId && ann.project_id !== actor.tokenProjectId) || !isAnnotationWithinActorScope(db, ann.project_id, ann,
       { allowedRequirementIds: new Set(allowed), publishedPageIds: null })) return denied;
     woId ||= ann.work_order_id ?? '';

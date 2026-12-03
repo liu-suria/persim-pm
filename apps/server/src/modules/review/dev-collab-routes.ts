@@ -9,14 +9,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import {
-  type ContractRow,
-  type DevIssueRow,
-  mapContractRow,
-  mapDevIssueRow,
-  serializeContractSummaryPayload,
-  savePublishedContractAck
-} from '../dev-collab/contract-service.js';
+import { type ContractRow, type DevIssueRow, mapContractRow, mapDevIssueRow, serializeContractSummaryPayload, savePublishedContractAck, loadDevIssue } from '../dev-collab/contract-service.js';
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';
@@ -174,9 +167,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       excludeActorUsername: actorInfo.memberSession?.username ?? null
     });
 
-    const row = app.db
-      .prepare('SELECT * FROM dev_issues WHERE id = ?')
-      .get(id) as unknown as DevIssueRow;
+    const row = loadDevIssue(app.db, id)!;
     return reply.code(201).send({ issue: mapDevIssueRow(row) });
   });
 
@@ -261,9 +252,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       });
     }
 
-    const row = app.db
-      .prepare('SELECT * FROM dev_issues WHERE id = ?')
-      .get(existing.id) as unknown as DevIssueRow;
+    const row = loadDevIssue(app.db, existing.id)!;
     return { issue: mapDevIssueRow(row) };
   });
 

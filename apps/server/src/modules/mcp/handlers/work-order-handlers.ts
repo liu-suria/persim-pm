@@ -9,7 +9,7 @@ import {
   type ProductToolResult
 } from './shared.js';
 import { conversationStepOwner, recordDecisionProgress } from '../../work-orders/decision-progress.js';
-import { selectDeliveryKind, mapOrderForReader, WORK_ORDER_SELECT, ensureWorkOrderPipeline, type AnnotationAnchorRow, type WorkOrderRow, type WorkOrderTaskStatus, loadWorkOrder } from '../../work-order-model/work-order-pipeline.js';
+import { selectDeliveryKind, mapOrderForReader, WORK_ORDER_SELECT, ensureWorkOrderPipeline, type WorkOrderRow, type WorkOrderTaskStatus, loadWorkOrder, loadAnnotation } from '../../work-order-model/work-order-pipeline.js';
 import { activeOrder, answerDecision, askDecision, assertNoPendingDecision, requireDecision, textValue } from '../../work-orders/owner-decisions.js';
 import { ensureStepsClosed } from '../../work-orders/step-executions.js';
 import { freezeBrief, readBrief } from '../../work-orders/brief/brief-versions.js';
@@ -332,9 +332,7 @@ export function handleResolveWorkOrderAnnotation(
   if (!annotationId) {
     return toolResult({ error: 'annotationId is required' }, true);
   }
-  const ann = db
-    .prepare('SELECT * FROM annotations WHERE id = ?')
-    .get(annotationId) as unknown as AnnotationAnchorRow | undefined;
+  const ann = loadAnnotation(db, annotationId);
   if (!ann) {
     return toolResult({ error: `批注不存在：${annotationId}` }, true);
   }

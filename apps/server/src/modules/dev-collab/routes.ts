@@ -9,18 +9,7 @@ import { createId, nowIso } from '../../utils/ids.js';
 import { createNotification } from '../notifications/delivery.js';
 import { WORK_ORDER_SELECT, mapWorkOrderRow, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
-import {
-  VALID_CONTRACT_STATUSES,
-  evaluateContractAlignmentAndDiff,
-  managementContract,
-  mapContractRow,
-  mapDevIssueRow,
-  parseOpenApiSpec,
-  savePublishedContractAck,
-  serializeContractSummaryPayload,
-  type ContractRow,
-  type DevIssueRow,
-} from './contract-service.js';
+import { VALID_CONTRACT_STATUSES, evaluateContractAlignmentAndDiff, managementContract, mapContractRow, mapDevIssueRow, parseOpenApiSpec, savePublishedContractAck, serializeContractSummaryPayload, type ContractRow, type DevIssueRow, loadDevIssue } from './contract-service.js';
 
 export async function registerDevCollabRoutes(app: FastifyInstance): Promise<void> {
   // Contracts
@@ -530,9 +519,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       targetId: id
     });
 
-    const row = app.db
-      .prepare('SELECT * FROM dev_issues WHERE id = ?')
-      .get(id) as unknown as DevIssueRow;
+    const row = loadDevIssue(app.db, id)!;
     return reply.code(201).send({ issue: mapDevIssueRow(row) } satisfies DevIssueResponse);
   });
 
@@ -597,9 +584,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       }
     }
 
-    const row = app.db
-      .prepare('SELECT * FROM dev_issues WHERE id = ?')
-      .get(existing.id) as unknown as DevIssueRow;
+    const row = loadDevIssue(app.db, existing.id)!;
     return { issue: mapDevIssueRow(row) } satisfies DevIssueResponse;
   });
 
@@ -607,9 +592,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     Params: { id: string };
     Body: { title?: string; workflowType?: string } | undefined;
   }>('/api/dev-issues/:id/to-work-order', async (request, reply) => runTransaction(app.db, () => {
-    const issue = app.db
-      .prepare('SELECT * FROM dev_issues WHERE id = ?')
-      .get(request.params.id) as unknown as DevIssueRow | undefined;
+    const issue = loadDevIssue(app.db, request.params.id);
     if (!issue) {
       return reply.code(404).send({ error: '研发问题不存在' });
     }
@@ -699,9 +682,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     const woRow = app.db
       .prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`)
       .get(woId) as unknown as WorkOrderRow;
-    const updatedIssue = app.db
-      .prepare('SELECT * FROM dev_issues WHERE id = ?')
-      .get(issue.id) as unknown as DevIssueRow;
+    const updatedIssue = loadDevIssue(app.db, issue.id)!;
 
     reply.code(201);
     return {
