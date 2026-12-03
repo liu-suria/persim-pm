@@ -48,6 +48,7 @@ import { useLinkedItemFocus } from '../lib/focus-linked-item';
 import { formatTimestamp } from '../lib/format';
 import { errorText, isConfigAdmin } from '@persim/shared';
 import { clearDraftsIfUnchanged, useTabDrafts } from './review-session';
+import { Overlay } from '../components/ui/Overlay';
 
 
 interface AnnotationDrawerProps {
@@ -391,13 +392,7 @@ export function AnnotationDrawer({
   const resolvedCountInScope = scopeFiltered.filter(a => a.status === 'resolved').length;
 
   return (
-    <div className="ui-overlay ui-overlay-right fixed inset-0 z-50 flex justify-end" data-no-dirty-guard>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-[#0f172a]/25 transition-opacity"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <Overlay onDismiss={onClose} kind="right" tone="review" guardsOwnInput>
 
       {/* 480px Drawer Panel */}
       <aside
@@ -761,6 +756,6 @@ export function AnnotationDrawer({
         />
         </>}
       </aside>
-    </div>
+    </Overlay>
   );
 }

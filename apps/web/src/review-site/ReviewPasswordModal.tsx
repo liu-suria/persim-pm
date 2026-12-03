@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { KeyRound, Loader2, X } from 'lucide-react';
 import { requestJson } from '../lib/api/client';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../components/ui/Overlay';
 
 interface ReviewPasswordModalProps {
   open: boolean;
@@ -69,13 +70,8 @@ export function ReviewPasswordModal({
   };
 
   return (
-    <div className="ui-overlay ui-overlay-solo fixed inset-0 z-[1500] flex items-center justify-center bg-[#0f172a]/40 p-4"
-      onClick={(e) => {
-        // v2.13: clicking the backdrop (and Esc, via overlay-behavior) closes like every other dialog.
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-sm rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-2xl">
+    <Overlay onDismiss={onClose} tone="review" layer="raised">
+      <div className="relative w-full max-w-sm rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-2xl">
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#f1f5f9]">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-review-700" />
@@ -145,6 +141,6 @@ export function ReviewPasswordModal({
           </div>
         </form>
       </div>
-    </div>
+    </Overlay>
   );
 }

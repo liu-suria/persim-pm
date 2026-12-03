@@ -36,6 +36,7 @@ import {
   CENTRAL_ROUTE_LABELS,
   PROJECT_ROUTE_LABELS,
   pageMotionKey } from '../types/nav';
+import { Overlay } from '../components/ui/Overlay';
 
 export function MobileShell({
   location,
@@ -250,11 +251,7 @@ export function MobileShell({
 
       {/* Native Bottom Sheet Backdrop & Panel */}
       {sheetMode !== 'none' && (
-        <div className="ui-overlay ui-overlay-bottom fixed inset-0 z-50 flex flex-col justify-end">
-          <div
-            className="absolute inset-0 bg-stone-900/40"
-            onClick={() => setSheetMode('none')}
-          />
+        <Overlay onDismiss={() => setSheetMode('none')} kind="bottom">
           <div className="relative rounded-t-2xl bg-white shadow-2xl max-h-[82vh] flex flex-col overflow-hidden safe-pb-sheet">
             {/* Drag Handle */}
             <div data-sheet-handle className="flex touch-none justify-center pt-3 pb-2">
@@ -549,7 +546,7 @@ export function MobileShell({
               )}
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
       <PersonalPushModal
         open={pushModalOpen}

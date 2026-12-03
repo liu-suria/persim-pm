@@ -2,6 +2,7 @@ import { ArrowRight, FileCode2, Layers, Loader2, X } from 'lucide-react';
 import { useReviewStatusConfig, type ReviewStatusKey } from './statusConfig';
 import type { ReviewPage, StatusContextMenuState } from './types';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { Overlay } from '../components/ui/Overlay';
 
 export interface PendingStatusSync {
   target: StatusContextMenuState;
@@ -37,19 +38,8 @@ export function SyncPagesStatusModal({
   const reqLabel = [target.code, target.title].filter(Boolean).join(' ');
 
   return (
-    <div
-      className="ui-overlay fixed inset-0 z-[1550] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sync-pages-status-title"
-    >
-      <div
-        className="absolute inset-0 bg-[#1f1914]/45"
-        onClick={() => {
-          if (!submitting) onCancel();
-        }}
-      />
-      <div className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-line bg-white shadow-[0_24px_60px_-20px_rgba(43,33,24,0.35)]">
+    <Overlay onDismiss={() => { if (!submitting) onCancel(); }} tone="review" layer="top">
+      <div role="dialog" aria-modal="true" aria-labelledby="sync-pages-status-title" className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-line bg-white shadow-[0_24px_60px_-20px_rgba(43,33,24,0.35)]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#F1EAE0] bg-canvas px-5 py-4">
           <div className="flex items-center gap-2.5">
@@ -176,6 +166,6 @@ export function SyncPagesStatusModal({
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

@@ -36,6 +36,7 @@ import { api } from '../lib/api';
 import { confirmMessage, toast } from './ui/feedback';
 import { createPageNotificationRule, deletePageNotificationRule, listPageNotificationRules } from '../lib/api/page-notifications';
 import { errorText } from '@persim/shared';
+import { Overlay } from './ui/Overlay';
 
 export interface PageSpecTarget {
   id: string;
@@ -276,8 +277,7 @@ export const PageSpecEditorDrawer: React.FC<{
   };
 
   return (
-    <div className="ui-overlay ui-overlay-right fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-[1px]" onClick={onClose} />
+    <Overlay onDismiss={onClose} kind="right">
       <div className="relative z-10 flex h-full w-[580px] max-w-[94vw] flex-col border-l border-slate-200 bg-[#f7f8fa] shadow-2xl">
         {/* Drawer Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3.5">
@@ -674,6 +674,6 @@ export const PageSpecEditorDrawer: React.FC<{
           </div>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 };

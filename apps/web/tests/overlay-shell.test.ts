@@ -3,32 +3,20 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'node:test';
 
-// A dialog's shell (the .ui-overlay wrapper, its scrim and stacking layer) is components/ui/Overlay.
-// Hand-built shells drifted into three scrim tints, five z-index layers and panels that sat under
-// their own scrim. The files below still build drawers, sheets, the confirm host or review-site
-// branded dialogs by hand; the list may only shrink, and a file that no longer needs it must leave.
-const PENDING = new Set([
-  'components/PageSpecEditorDrawer.tsx',
-  'components/ui/feedback.tsx',
-  'layouts/MobileShell.tsx',
-  'review-site/AgentGuideModal.tsx',
-  'review-site/AnnotationDrawer.tsx',
-  'review-site/ContractsModal.tsx',
-  'review-site/DevCollabDrawer.tsx',
-  'review-site/HistoryVersionCompareModal.tsx',
-  'review-site/MobilePageSpecPanel.tsx',
-  'review-site/PrdReader.tsx',
-  'review-site/ReviewLogsModal.tsx',
-  'review-site/ReviewNotificationsDrawer.tsx',
-  'review-site/ReviewPasswordModal.tsx',
-  'review-site/SpecialSpecsModal.tsx',
-  'review-site/SyncPagesStatusModal.tsx',
-  'review-site/app/ReviewNavPanels.tsx',
-  'review-site/hero-variants/HeroVariantCompareView.tsx',
-  'review-site/prototype-stage/FlowVersionCompareModal.tsx',
+// A dialog's, drawer's or sheet's shell (the .ui-overlay wrapper, its scrim and stacking layer) is
+// components/ui/Overlay. Hand-built shells had drifted into eight scrim tints, six z-index layers and
+// panels that sat under their own scrim. Four files keep their own .ui-overlay because they are not
+// that shell: the confirm host is a self-managed alertdialog above every layer; the hero-variant
+// comparison is a full-screen page with no scrim; the PRD comment panel and the review-site nav are
+// in-page columns on desktop that become drawers only on small screens.
+const OWN_SHELL = new Map([
+  ['components/ui/feedback.tsx', 'confirm host (alertdialog, z-2000)'],
+  ['review-site/hero-variants/HeroVariantCompareView.tsx', 'full-screen page, no scrim'],
+  ['review-site/PrdReader.tsx', 'in-page column on desktop'],
+  ['review-site/app/ReviewNavPanels.tsx', 'in-page column on desktop'],
 ]);
 
-it('dialog shells come from components/ui/Overlay', () => {
+it('overlay shells come from components/ui/Overlay', () => {
   const root = join(import.meta.dirname, '../src');
   const building = new Set<string>();
   const walk = (dir: string) => {
@@ -41,6 +29,6 @@ it('dialog shells come from components/ui/Overlay', () => {
     }
   };
   walk(root);
-  assert.deepEqual([...building].filter(f => !PENDING.has(f)).sort(), [], 'use <Overlay> instead of a hand-built .ui-overlay');
-  assert.deepEqual([...PENDING].filter(f => !building.has(f)).sort(), [], 'remove migrated files from PENDING');
+  assert.deepEqual([...building].filter(f => !OWN_SHELL.has(f)).sort(), [], 'use <Overlay> instead of a hand-built .ui-overlay');
+  assert.deepEqual([...OWN_SHELL.keys()].filter(f => !building.has(f)).sort(), [], 'remove files that no longer build a shell from OWN_SHELL');
 });

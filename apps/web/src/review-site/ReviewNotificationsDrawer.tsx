@@ -22,6 +22,7 @@ import { listReviewNotifications, markAllReviewNotificationsRead, markReviewNoti
 import { ApiError } from '../lib/api-types';
 import { formatTimestamp } from '../lib/format';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../components/ui/Overlay';
 
 
 interface ReviewNotificationsDrawerProps {
@@ -204,12 +205,7 @@ export function ReviewNotificationsDrawer({
   const visibleItems = filter === 'unread' ? items.filter(i => !i.isRead) : items;
 
   return (
-    <div className="ui-overlay ui-overlay-right fixed inset-0 z-50 flex justify-end">
-      <div
-        className="fixed inset-0 bg-[#0f172a]/25"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <Overlay onDismiss={onClose} kind="right" tone="review">
       <aside
         role="dialog"
         aria-label="消息通知"
@@ -384,6 +380,6 @@ export function ReviewNotificationsDrawer({
           )}
         </div>
       </aside>
-    </div>
+    </Overlay>
   );
 }

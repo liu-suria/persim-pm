@@ -22,6 +22,7 @@ import { useReviewStatusConfig } from './statusConfig';
 import type { MainSelection, ReviewMilestone, ReviewPage, ReviewRequirement, ReviewStatusHistoryItem, ReviewUpdateRecord, ReviewVersion } from './types';
 import { formatTimestamp } from '../lib/format';
 import { memberRoleLabel } from '../lib/labels';
+import { Overlay } from '../components/ui/Overlay';
 
 export type ReviewLogsTab = 'updates' | 'status';
 
@@ -570,13 +571,8 @@ export function ReviewLogsModal({
   }
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="fixed inset-0 bg-[#2b1d10]/35"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <Overlay onDismiss={onClose} tone="review">
       {panel}
-    </div>
+    </Overlay>
   );
 }

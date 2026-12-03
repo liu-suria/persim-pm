@@ -1,6 +1,7 @@
 import type { FlowNodeView, FlowVersionRef } from '@persim/shared';
 import { ArrowRight, Columns2, SlidersHorizontal, X } from 'lucide-react';
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
+import { Overlay } from '../../components/ui/Overlay';
 
 const NATIVE_W = 390;
 const NATIVE_H = 844;
@@ -99,17 +100,12 @@ export function FlowVersionCompareModal({
     );
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="页面版本对比"
-      className="ui-overlay ui-overlay-solo fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[3px]"
-      onClick={e => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <Overlay onDismiss={onClose} tone="review">
       <div
-        className="flex max-h-[92vh] w-full max-w-[940px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_24px_64px_rgba(15,23,42,0.22)]"
+        role="dialog"
+        aria-modal="true"
+        aria-label="页面版本对比"
+        className="relative flex max-h-[92vh] w-full max-w-[940px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_24px_64px_rgba(15,23,42,0.22)]"
         onClick={e => e.stopPropagation()}
       >
         {/* Clean Header: Chronological Before -> After */}
@@ -301,6 +297,6 @@ export function FlowVersionCompareModal({
           )}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
