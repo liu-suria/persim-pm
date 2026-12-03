@@ -28,9 +28,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     Params: { id: string };
     Querystring: { status?: string; requirementId?: string };
   }>('/api/projects/:id/contracts', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ?')
-      .get(request.params.id) as { id: string } | undefined;
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -64,9 +62,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       status?: 'draft' | 'published' | 'deprecated';
     };
   }>('/api/projects/:id/contracts', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ?')
-      .get(request.params.id) as { id: string } | undefined;
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -423,9 +419,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     Params: { id: string };
     Querystring: { status?: string; requirementId?: string; contractId?: string; toTrack?: string };
   }>('/api/projects/:id/dev-issues', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ?')
-      .get(request.params.id) as { id: string } | undefined;
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -470,9 +464,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       body?: string;
     };
   }>('/api/projects/:id/dev-issues', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ?')
-      .get(request.params.id) as { id: string } | undefined;
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

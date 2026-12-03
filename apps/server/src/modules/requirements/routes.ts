@@ -21,7 +21,7 @@ import { registerPageRoutes } from './page-routes.js';
 import { registerSpecPolishRoutes } from './spec-polish-routes.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { registerRequirementTrashRoutes } from './trash.js';
-import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
 
 export async function registerRequirementRoutes(
   app: FastifyInstance,
@@ -36,9 +36,7 @@ export async function registerRequirementRoutes(
     Params: { id: string };
     Querystring: { endpointId?: string; status?: string };
   }>('/api/projects/:id/requirements', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ?')
-      .get(request.params.id) as { id: string } | undefined;
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -80,9 +78,7 @@ export async function registerRequirementRoutes(
       updatedBy?: string;
     };
   }>('/api/projects/:id/requirements', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ?')
-      .get(request.params.id) as { id: string } | undefined;
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

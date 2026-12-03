@@ -39,9 +39,7 @@ function convertAnnotationSelection(app: FastifyInstance, request: FastifyReques
       return reply.code(400).send({ error: 'annotationIds 必须是非空数组' });
     }
 
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ?')
-      .get(projectId) as { id: string } | undefined;
+    const project = resolveActiveProject(app.db, projectId);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

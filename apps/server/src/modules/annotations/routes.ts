@@ -145,9 +145,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       return reply.code(400).send({ error: '请填写批注内容' });
     }
 
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ?')
-      .get(projectId) as { id: string } | undefined;
+    const project = resolveActiveProject(app.db, projectId);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

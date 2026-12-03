@@ -547,6 +547,18 @@ test('architecture ratchet: only listed routes accept a project in the trash (AD
   assert.deepEqual(violations, [], `Use resolveActiveProject, or record why a trashed project is accepted:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: a route gate on a project uses resolveActiveProject (ADR-020)', () => {
+  // A bare `FROM projects WHERE id = ?` that answers 404 when missing found trashed projects too, so
+  // work orders, guest links, requirements, dev issues and endpoints kept answering from the trash.
+  const gate = /FROM\s+projects\s+WHERE\s+id\s*=\s*\?['"`]\)[\s\S]{0,240}?PROJECT_NOT_FOUND/;
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (gate.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Gate project routes with resolveActiveProject:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: project references resolve through utils/primitives', () => {
   // Sixty routes and tools each wrote their own `id = ? OR slug = ?` query with their own column
   // list and trash filter. resolveActiveProject / resolveAnyProject are the two allowed meanings.

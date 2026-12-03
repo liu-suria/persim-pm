@@ -18,7 +18,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { isWorkbenchHost, normalizeHostname } from '../isolation/host-guard.js';
-import { resolveAnyProject, parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { resolveAnyProject, parseJsonOr, PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
 
 /** Another live project already serving this review domain (compared after host normalisation). */
@@ -424,9 +424,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       status?: 'active' | 'archived';
     };
   }>('/api/projects/:id', async (request, reply) => {
-    const existing = app.db
-      .prepare('SELECT id FROM projects WHERE id = ?')
-      .get(request.params.id) as { id: string } | undefined;
+    const existing = resolveActiveProject(app.db, request.params.id);
     if (!existing) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -583,9 +581,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   });
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/endpoints', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id FROM projects WHERE id = ?')
-      .get(request.params.id) as { id: string } | undefined;
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -621,9 +617,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       presetMenuPaths?: string[];
     };
   }>('/api/projects/:id/endpoints', async (request, reply) => {
-    const project = app.db
-      .prepare('SELECT id, brand_color FROM projects WHERE id = ?')
-      .get(request.params.id) as { id: string; brand_color: string } | undefined;
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
