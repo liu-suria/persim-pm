@@ -26,7 +26,8 @@ export async function registerUiLibraryArchiveRoutes(app: FastifyInstance): Prom
       entityId: archive.summary.id,
       payload: { endpointCode: archive.summary.endpointCode }
     });
-    const filename = `ui-library-${archive.summary.endpointCode.replace(/[^A-Za-z0-9_.-]/g, '_')}-archive.json`;
+    const code = String(archive.summary.endpointCode ?? '').replace(/[^A-Za-z0-9_.-]/g, '_').replace(/^_+$/, '');
+    const filename = `ui-library-${code || archive.summary.id}-archive.json`;
     reply.header('Content-Disposition', `attachment; filename="${filename}"`);
     return reply.type('application/json; charset=utf-8').send(archive.payload);
   });

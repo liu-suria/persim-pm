@@ -19,13 +19,18 @@ import { nowIso } from '../../utils/ids.js';
  * in batches (concatenated gzip members), so memory does not grow with the number of rows.
  */
 const LIBRARY_ARCHIVE_DAYS = 90;
-/** Raw bytes the delete may archive in one go; above it the delete is refused and nothing changes. */
+/**
+ * What the delete may archive in one go; above either the delete is refused and nothing changes. The
+ * archive runs on the request thread inside the write transaction, so rows (the dominant cost, about
+ * 16 µs each) are capped to keep it well under a second; real libraries hold a few hundred rows.
+ */
 const MAX_ARCHIVE_SOURCE_BYTES = 32 * 1024 * 1024;
+const MAX_ARCHIVE_ROWS = 20_000;
 const BATCH_BYTES = 1024 * 1024;
 
 export class LibraryArchiveTooLargeError extends Error {
-  constructor(readonly sourceBytes: number) {
-    super(`界面库过大（约 ${Math.round(sourceBytes / 1048576)} MB），无法自动归档，产品端未删除。请联系管理员处理。`);
+  constructor(readonly sourceBytes: number, readonly rows: number) {
+    super(`界面库过大（约 ${Math.round(sourceBytes / 1048576)} MB、${rows} 条记录），无法自动归档，产品端未删除。请联系管理员处理。`);
   }
 }
 
@@ -132,7 +137,10 @@ export function archiveEndpointLibrary(
   endpointId: string,
   deletedBy: string
 ): UiLibraryArchiveSummary | null {
-  const endpointRow = db.prepare('SELECT id, code, name FROM endpoints WHERE id = ? AND project_id = ?').get(endpointId, projectId) as
+  // Display fields only (the archived endpoint row keeps the stored values); read as text whatever
+  // their storage class, so an old row with a blob code still lists and downloads.
+  const endpointRow = db.prepare(`SELECT id, COALESCE(CAST(code AS TEXT), '') AS code, COALESCE(CAST(name AS TEXT), '') AS name
+    FROM endpoints WHERE id = ? AND project_id = ?`).get(endpointId, projectId) as
     | { id: string; code: string; name: string }
     | undefined;
   if (!endpointRow) return null;
@@ -140,7 +148,8 @@ export function archiveEndpointLibrary(
     Number((db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).get(endpointId) as { n: number }).n));
   if (counted.every(n => n === 0)) return null;
   const bytes = sourceBytes(db, endpointId);
-  if (bytes > MAX_ARCHIVE_SOURCE_BYTES) throw new LibraryArchiveTooLargeError(bytes);
+  const rows = counted.reduce((a, b) => a + b, 0);
+  if (bytes > MAX_ARCHIVE_SOURCE_BYTES || rows > MAX_ARCHIVE_ROWS) throw new LibraryArchiveTooLargeError(bytes, rows);
   purgeExpired(db);
   const createdAt = nowIso();
   const writer = new ArchiveWriter();

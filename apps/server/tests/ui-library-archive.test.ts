@@ -107,6 +107,24 @@ it('a deleted endpoint\'s UI library is archived for 90 days and only admins and
   assert.equal(bigDoc.tables.ui_library_gaps.length, 20_000);
   assert.equal(bigDoc.tables.ui_library_gaps[19_999].suggested_code, 'code.19999');
 
+  // Above the row cap the delete is refused and everything stays (the archive runs on the request thread).
+  const ep6 = (await ok('POST', base + '/endpoints', { code: 'HUGE', name: '超量', kind: 'desktop' }, admin)).id as string;
+  for (let i = 0; i < 20_001; i++) addGap.run(`huge_${i}`, project, ep6, `h.${i}`, 'x', now, now);
+  const refused = await request('DELETE', `${base}/endpoints/${ep6}?withUiLibrary=archive`, undefined, admin);
+  assert.equal(refused.statusCode, 413, refused.body);
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM ui_library_gaps WHERE endpoint_id = ?').get(ep6)!.n, 20_001);
+  assert.ok(app.db.prepare('SELECT 1 FROM endpoints WHERE id = ?').get(ep6));
+
+  // An old endpoint whose code is stored as a blob still lists and downloads.
+  const ep7 = (await ok('POST', base + '/endpoints', { code: 'BLB', name: '二进制编码', kind: 'desktop' }, admin)).id as string;
+  addGap.run('blob_gap', project, ep7, 'b', 'x', now, now);
+  app.db.prepare("UPDATE endpoints SET code = x'574542' WHERE id = ?").run(ep7);
+  const blobArchive = (await ok('DELETE', `${base}/endpoints/${ep7}?withUiLibrary=archive`, undefined, admin)).uiLibraryArchive;
+  assert.equal(blobArchive.endpointCode, 'WEB');
+  const blobDownload = await request('GET', `${base}/ui-library-archives/${blobArchive.id}`, undefined, admin);
+  assert.equal(blobDownload.statusCode, 200, blobDownload.body);
+  assert.deepEqual(blobDownload.json().endpoint.code, { $blob_base64: Buffer.from('WEB').toString('base64') });
+
   // A server without archives would refuse withUiLibrary=archive; this one still archives the older '1'.
   const ep3 = (await ok('POST', base + '/endpoints', { code: 'OLD', name: '旧客户端', kind: 'desktop' }, admin)).id as string;
   await ok('POST', `${base}/endpoints/${ep3}/ui-library`, { templateId: 'tpl_o2o_admin' }, admin);
