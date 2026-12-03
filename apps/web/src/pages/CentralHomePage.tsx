@@ -1,6 +1,6 @@
 import { brandBadgeStyle } from '../lib/brand';
 import { CollaborationActivityCard } from '../components/CollaborationActivityCard';
-import { livePreviewHref, reviewSiteHref } from '../lib/review-links';
+import { livePreviewHref, reviewSiteOrigin } from '../lib/review-links';
 import { PageContainer } from '../components/ui/PageLayout';
 import {
   ArrowRight,
@@ -330,7 +330,7 @@ export function CentralHomePage({
                       </button>
                       {onOpenProjectRoute && <button className="rounded-lg border border-line px-2 py-1 text-xs" onClick={e=>{e.stopPropagation();onOpenProjectRoute(p.id,'materials');}}>项目资料</button>}
                       <a
-                        href={p.publicDomain ? reviewSiteHref(p.publicDomain) : livePreviewHref(p.slug)}
+                        href={p.publicDomain ? (reviewSiteOrigin(p.publicDomain) ?? undefined) : livePreviewHref(p.slug)}
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}

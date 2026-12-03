@@ -24,7 +24,7 @@ import { ItemEditor, draftFromItem, draftToPayload, newDraft, type ItemDraft } f
 
 import { ImportDialog } from './ui-library/ImportDialog';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '@persim/shared';
+import { errorText, endpointFormFactor } from '@persim/shared';
 
 
 interface UiLibraryTabProps {
@@ -36,7 +36,7 @@ interface UiLibraryTabProps {
 
 type Selection = { type: 'item'; code: string } | { type: 'new'; kind: UiLibraryItemKind } | { type: 'gaps' } | null;
 
-const isMobileKind = (kind: string) => kind === 'mobile' || kind === 'miniprogram' || kind === 'h5';
+const isMobileKind = (kind: string) => endpointFormFactor(kind) === 'phone';
 const familyPrefix = (kind: string) => (isMobileKind(kind) ? 'app' : 'admin');
 
 export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onNotify }: UiLibraryTabProps) {

@@ -38,6 +38,7 @@ import { SegmentedToggle } from '../components/ui/SegmentedToggle';
 import { formatTimestamp } from '../lib/format';
 import { useStoredChoice } from '../lib/storage';
 import { errorText } from '@persim/shared';
+import { reviewSiteOrigin } from '../lib/review-links';
 
 
 type ProjectsViewMode = 'table' | 'cards';
@@ -393,11 +394,7 @@ export function ProjectsListPage({
                 </thead>
                 <tbody className="divide-y divide-line/60 text-xs">
                   {page.items.map((p) => {
-                    const domainHref = p.publicDomain
-                      ? /^https?:\/\//i.test(p.publicDomain.trim())
-                        ? p.publicDomain.trim()
-                        : `https://${p.publicDomain.trim()}`
-                      : null;
+                    const domainHref = reviewSiteOrigin(p.publicDomain);
                     return (
                       <tr
                         key={p.id}

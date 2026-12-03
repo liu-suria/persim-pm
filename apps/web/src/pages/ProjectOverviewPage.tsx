@@ -1,3 +1,4 @@
+import { EndpointKindIcon } from '../components/EndpointKindIcon';
 import { indexById } from '../lib/collections';
 import { brandBadgeStyle } from '../lib/brand';
 
@@ -18,12 +19,9 @@ import {
   GitFork,
   Globe,
   Layers,
-  Monitor,
   Plus,
   Share2,
-  Smartphone,
   Sparkles,
-  Tablet,
   Tag,
 } from 'lucide-react';
 
@@ -50,6 +48,7 @@ import { ProjectCharterCard } from '../components/lifecycle/ProjectCharterCard';
 import { Button } from '../components/ui/Button';
 import { formatDate } from '../lib/format';
 import { errorText } from '@persim/shared';
+import { reviewSiteOrigin } from '../lib/review-links';
 
 
 interface ProjectOverviewPageProps {
@@ -69,12 +68,6 @@ interface ProjectOverviewPageProps {
 
 const ACTIVE_WORK_ORDER_STATUSES = new Set(['open', 'in_progress', 'rework']);
 const PUBLISHED_VERSION_STATUSES = new Set(['launched', 'released', 'published', 'done']);
-
-function formatReviewOrigin(domain: string): string {
-  const trimmed = domain.trim();
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
-}
 
 function pickLatestVersion(versions: ProjectVersionItem[]): ProjectVersionItem | null {
   if (versions.length === 0) return null;
@@ -264,7 +257,7 @@ export function ProjectOverviewPage({
                 </span>
                 {project.publicDomain && (
                   <a
-                    href={formatReviewOrigin(project.publicDomain)}
+                    href={reviewSiteOrigin(project.publicDomain) ?? undefined}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100/80 px-2.5 py-0.5 rounded-full transition"
@@ -654,13 +647,7 @@ export function ProjectOverviewPage({
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="w-8 h-8 rounded-lg bg-white border border-line flex items-center justify-center text-stone-600 shrink-0">
-                          {ep.kind === 'desktop' ? (
-                            <Monitor className="w-4 h-4" />
-                          ) : ep.kind === 'tablet' ? (
-                            <Tablet className="w-4 h-4" />
-                          ) : (
-                            <Smartphone className="w-4 h-4" />
-                          )}
+                          <EndpointKindIcon kind={ep.kind} className="w-4 h-4" />
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
@@ -728,7 +715,7 @@ export function ProjectOverviewPage({
               <div className="flex items-center gap-2 pt-0.5">
                 {project.publicDomain ? (
                   <a
-                    href={formatReviewOrigin(project.publicDomain)}
+                    href={reviewSiteOrigin(project.publicDomain) ?? undefined}
                     target="_blank"
                     rel="noreferrer"
                     className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-line bg-white hover:bg-subtle px-2.5 py-1.5 text-[11px] font-semibold text-stone-700 transition"

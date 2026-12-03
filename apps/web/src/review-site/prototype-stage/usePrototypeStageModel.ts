@@ -16,7 +16,8 @@ import {
 import { normalizePageEntries } from '../page-entry-alignment';
 import { parseSpecSections } from '../../lib/page-spec-sections';
 import type { StoryboardItem } from '../MobileStoryboardView';
-import { isMobileEndpointKind, useReviewStatusConfig } from '../statusConfig';
+import { useReviewStatusConfig } from '../statusConfig';
+import { endpointFormFactor } from '@persim/shared';
 import type {
   PendingPin,
   RelatedPageVersion,
@@ -150,11 +151,11 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   const hasCustomFramedViewport =
     endpoint?.deviceFrame === 'phone' ||
     endpoint?.deviceFrame === 'tablet' ||
-    ((endpoint?.viewportWidth ?? 0) > 0 && endpoint?.kind !== 'desktop');
+    ((endpoint?.viewportWidth ?? 0) > 0 && endpointFormFactor(endpoint?.kind) !== 'desktop');
   const isMobile =
     isMobileScreenPage ||
     hasCustomFramedViewport ||
-    isMobileEndpointKind(endpoint?.kind, endpoint?.name);
+    (endpoint ? endpointFormFactor(endpoint.kind) === 'phone' : false);
 
   const rawInnerW =
     endpoint?.viewportWidth && endpoint.viewportWidth > 0 ? endpoint.viewportWidth : 391;

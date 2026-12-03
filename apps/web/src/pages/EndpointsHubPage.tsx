@@ -1,3 +1,4 @@
+import { EndpointKindIcon } from '../components/EndpointKindIcon';
 import { indexById } from '../lib/collections';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -7,11 +8,8 @@ import {
   Layers,
   LayoutGrid,
   LayoutTemplate,
-  Monitor,
   Palette,
   ShieldCheck,
-  Smartphone,
-  Tablet,
 } from 'lucide-react';
 import type { EndpointItem, PageItem, ProjectSummary, RequirementItem } from '@persim/shared';
 import { api } from '../lib/api';
@@ -47,15 +45,6 @@ interface EndpointsHubPageProps {
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-function EndpointKindIcon({ kind }: { kind: string }) {
-  if (kind === 'mobile' || kind === 'miniprogram' || kind === 'h5') {
-    return <Smartphone className="w-4 h-4 text-brand" />;
-  }
-  if (kind === 'tablet' || kind === 'pad') {
-    return <Tablet className="w-4 h-4 text-brand" />;
-  }
-  return <Monitor className="w-4 h-4 text-brand" />;
-}
 
 export function EndpointsHubPage({
   project,
@@ -282,7 +271,7 @@ export function EndpointsHubPage({
                               className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border border-line"
                               style={{ backgroundColor: `${endpoint.brandColor || project.brandColor || '#D95D39'}14` }}
                             >
-                              <EndpointKindIcon kind={endpoint.kind} />
+                              <EndpointKindIcon className="w-4 h-4 text-brand" kind={endpoint.kind} />
                             </span>
                             <div className="min-w-0">
                               <div className="text-sm font-semibold text-stone-900 truncate">{endpoint.name}</div>

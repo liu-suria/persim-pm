@@ -1,3 +1,4 @@
+import { endpointFormFactor } from '@persim/shared';
 import type { UiLibraryComponentDoc, UiLibrarySceneDoc } from '@persim/shared';
 
 /**
@@ -9,7 +10,7 @@ import type { UiLibraryComponentDoc, UiLibrarySceneDoc } from '@persim/shared';
 export type StarterFamily = 'admin' | 'app';
 
 export function starterFamilyForKind(kind: string): StarterFamily {
-  return kind === 'mobile' || kind === 'miniprogram' || kind === 'h5' ? 'app' : 'admin';
+  return endpointFormFactor(kind) === 'phone' ? 'app' : 'admin';
 }
 
 function comp(c: Partial<UiLibraryComponentDoc> & Pick<UiLibraryComponentDoc, 'code' | 'name' | 'category' | 'purpose' | 'html'>): UiLibraryComponentDoc {

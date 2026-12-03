@@ -27,12 +27,7 @@ import { LogoUploadField } from '../../components/LogoUploadField';
 import { useConfigAccess } from '../../components/workbench-access';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { errorText } from '@persim/shared';
-
-function buildHttpsUrl(domain: string): string {
-  const trimmed = domain.trim();
-  if (!trimmed) return '';
-  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-}
+import { reviewSiteOrigin } from '../../lib/review-links';
 
 export function ProfileAndBrandTab({
   project,
@@ -490,18 +485,18 @@ export function ProfileAndBrandTab({
             <div className="min-w-0 space-y-0.5">
               <div className="text-[11px] font-medium text-emerald-800/80">当前生效的评审站地址</div>
               <a
-                href={buildHttpsUrl(project.publicDomain)}
+                href={reviewSiteOrigin(project.publicDomain) ?? undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-emerald-900 hover:text-brand transition break-all"
               >
-                <span>{buildHttpsUrl(project.publicDomain)}</span>
+                <span>{reviewSiteOrigin(project.publicDomain)}</span>
                 <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               </a>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <a
-                href={buildHttpsUrl(project.publicDomain)}
+                href={reviewSiteOrigin(project.publicDomain) ?? undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold transition"
@@ -640,7 +635,7 @@ export function ProfileAndBrandTab({
                   </span>
                 </div>
                 <a
-                  href={provisionJob.publicUrl || buildHttpsUrl(provisionJob.domain)}
+                  href={provisionJob.publicUrl || (reviewSiteOrigin(provisionJob.domain) ?? undefined)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 text-xs font-semibold transition shrink-0"

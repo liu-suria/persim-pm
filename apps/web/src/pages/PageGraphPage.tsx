@@ -1,3 +1,4 @@
+import { EndpointKindIcon } from '../components/EndpointKindIcon';
 import { indexById } from '../lib/collections';
 import { brandBadgeStyle } from '../lib/brand';
 import { confirmMessage } from '../components/ui/feedback';
@@ -17,12 +18,9 @@ import {
   FolderTree,
   GitFork,
   Loader2,
-  Monitor,
   Network,
   RefreshCw,
   Search,
-  Smartphone,
-  Tablet,
   Unlink,
   X,
 } from 'lucide-react';
@@ -54,11 +52,6 @@ type GraphLayout = 'directory' | 'diagram';
 const LAYOUT_STORAGE_KEY = 'suria.pageGraph.layout';
 
 
-function EndpointKindIcon({ kind }: { kind: string }) {
-  if (kind === 'desktop') return <Monitor className="w-3.5 h-3.5" />;
-  if (kind === 'tablet') return <Tablet className="w-3.5 h-3.5" />;
-  return <Smartphone className="w-3.5 h-3.5" />;
-}
 
 export function PageGraphPage({
   project,
@@ -472,7 +465,7 @@ export function PageGraphPage({
                         className="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center"
                         style={brandBadgeStyle(col.brandColor)}
                       >
-                        <EndpointKindIcon kind={col.endpointKind} />
+                        <EndpointKindIcon className="w-3.5 h-3.5" kind={col.endpointKind} />
                       </span>
                       <span className="text-xs font-bold text-stone-900 truncate">
                         {col.endpointName}

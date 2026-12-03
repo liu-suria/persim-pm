@@ -1,3 +1,4 @@
+import { endpointFormFactor } from '@persim/shared';
 import { indexById } from '../lib/collections';
 import { reviewStatusMenuOpener } from './status-menu-event';
 import { smoothScroll } from '../motion';
@@ -220,7 +221,7 @@ export function ReviewSidebar({
     options?: { subtitle?: string; menuPathTag?: string; versionCount?: number; activeOverride?: boolean; indentPx?: number }
   ) => {
     const ep = endpointById.get(pg.endpointId ?? '');
-    const isDesktopEp = ep ? ep.kind === 'web' || ep.kind === 'desktop' || ep.kind === 'admin' : false;
+    const isDesktopEp = ep ? endpointFormFactor(ep.kind) === 'desktop' : false;
     return (
       <SidebarPageRow key={pg.id} page={pg} projectId={projectId} mobileViewport={!isDesktopEp}
         active={options?.activeOverride ?? (selection.type === 'page' && selection.id === pg.id)}
@@ -252,7 +253,7 @@ export function ReviewSidebar({
       {epGroups.map((eg, egIdx) => {
         const epId = eg.pages[0]?.endpointId ?? null;
         const epMeta = epId ? endpoints.find(e => e.id === epId) : undefined;
-        const isDesktopEp = epMeta?.kind === 'desktop';
+        const isDesktopEp = epMeta ? endpointFormFactor(epMeta.kind) === 'desktop' : false;
         const { flows: epFlows, ungroupedPages } = endpointGroupFlows(requirementFlows, r.id, epId, eg.pages);
 
         return (

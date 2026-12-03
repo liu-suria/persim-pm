@@ -1,6 +1,6 @@
 import { filterSwitcherProjects } from './project-switcher';
 import { brandBadgeStyle } from '../lib/brand';
-import { livePreviewHref, reviewSiteHref } from '../lib/review-links';
+import { livePreviewHref, reviewSiteOrigin } from '../lib/review-links';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   BellRing,
@@ -331,7 +331,7 @@ export function MobileShell({
                     <div className="flex flex-wrap gap-3 text-sm font-semibold text-brand-ink">
                       <a href={livePreviewHref(activeProject.slug)} target="_blank" rel="noopener noreferrer">实时预览</a>
                       {activeProject.publicDomain && (
-                        <a href={reviewSiteHref(activeProject.publicDomain)} target="_blank" rel="noopener noreferrer">打开评审站</a>
+                        <a href={(reviewSiteOrigin(activeProject.publicDomain) ?? undefined)} target="_blank" rel="noopener noreferrer">打开评审站</a>
                       )}
                     </div>
                   )}

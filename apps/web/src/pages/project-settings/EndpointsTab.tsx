@@ -1,3 +1,4 @@
+import { endpointFormFactor } from '@persim/shared';
 import type { PrototypeTemplateRecord } from '@persim/shared';
 import { brandBadgeStyle } from '../../lib/brand';
 import { confirmMessage } from '../../components/ui/feedback';
@@ -822,14 +823,14 @@ export function EndpointsTab({
                   value={presetMenuPathsText}
                   onChange={(e) => setPresetMenuPathsText(e.target.value)}
                   placeholder={
-                    kind === 'desktop'
+                    endpointFormFactor(kind) === 'desktop'
                       ? '维修服务 / 维修服务类目\n维修服务 / 区域与上门费规则\n订单中心 / 维修订单管理\n财务结算 / 师傅结算单'
                       : '首页 / 家庭维修\n订单 / 维修履约\n我的 / 服务包\n我的 / 常用地址\n公共 / 通用组件页'
                   }
                   className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-mono text-stone-800 leading-relaxed focus:border-brand focus:outline-none"
                 />
                 <p className="text-[10.5px] text-stone-400">
-                  {kind === 'desktop'
+                  {endpointFormFactor(kind) === 'desktop'
                     ? 'PC 后台建议按「一级菜单 / 二级菜单」维护；'
                     : '小程序 / App 建议按「底部 Tab / 业务模块」两级维护（如 首页 / 家庭维修），避免按多层跳转路径嵌套。'}
                 </p>

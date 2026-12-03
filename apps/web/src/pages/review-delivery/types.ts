@@ -18,13 +18,6 @@ export const VERSION_STATUS_OPTIONS: Array<{ value: string; label: string; cls: 
   { value: 'deprecated', label: '已废弃', cls: 'bg-[#f1f5f9] text-[#64748b] border-[#cbd5e1] line-through' },
 ];
 
-export function normalizePublicOrigin(publicDomain?: string | null): string | null {
-  const raw = (publicDomain ?? '').trim();
-  if (!raw) return null;
-  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  return withProto.replace(/\/+$/, '');
-}
-
 /** A guest link's expiry; no date means the link never expires. */
 export function formatExpiry(iso: string | null | undefined): string {
   return formatTimestamp(iso, '永久有效');

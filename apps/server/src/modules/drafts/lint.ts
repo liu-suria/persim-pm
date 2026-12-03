@@ -1,3 +1,4 @@
+import { endpointFormFactor } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { detectAiManualCopySmells, evaluateCustomLintGuards } from '../ai-governance/lint-guards.js';
 import { lintPageAgainstUiLibrary } from '../ai-governance/ui-library-lint.js';
@@ -221,7 +222,7 @@ export function lintPageHtmlDraft(
     /\bclass\s*=\s*(?:"[^"]*\b(?:screen-phone|recruit-phone)\b[^"]*"|'[^']*\b(?:screen-phone|recruit-phone)\b[^']*')/i.test(
       visibleHtml
     );
-  const hasNestedPhone = hasNestedPhoneClass(visibleHtml, ['mobile', 'miniprogram', 'h5'].includes(options?.endpointKind ?? ''));
+  const hasNestedPhone = hasNestedPhoneClass(visibleHtml, endpointFormFactor(options?.endpointKind) === 'phone');
   if (hasForbiddenPhoneShellClass || hasNestedPhone) {
     issues.push({
       severity: 'error',

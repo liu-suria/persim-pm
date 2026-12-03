@@ -5,7 +5,7 @@ import { api } from '../../../lib/api';
 import { uiLibraryIssues } from '../../../lib/api/ui-library';
 import { Button } from '../../../components/ui/Button';
 import { ModalFrame } from '../shared';
-import { errorText } from '@persim/shared';
+import { errorText, endpointFormFactor } from '@persim/shared';
 
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_PACKAGE_BYTES = 7 * 1024 * 1024;
@@ -16,7 +16,7 @@ type Source =
   | { type: 'json'; document: unknown }
   | { type: 'package'; manifest: unknown; files: Record<string, string>; endpoints: PackageEndpoint[]; packageEndpoint: string };
 
-const isMobileKind = (kind: string) => kind === 'mobile' || kind === 'miniprogram' || kind === 'h5';
+const isMobileKind = (kind: string) => endpointFormFactor(kind) === 'phone';
 
 function packageEndpoints(manifest: unknown): PackageEndpoint[] {
   const eps = (manifest as { endpoints?: Record<string, { name?: string; css?: string }> } | null)?.endpoints;

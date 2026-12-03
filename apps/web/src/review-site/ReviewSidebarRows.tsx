@@ -1,3 +1,4 @@
+import { endpointFormFactor } from '@persim/shared';
 import type { MouseEvent, ReactNode } from 'react';
 import { ChevronRight, FileCode2, Folder, FolderOpen, GitBranch, Monitor, Smartphone } from 'lucide-react';
 import { Collapse } from '../components/ui/motion';
@@ -250,8 +251,8 @@ export function SidebarEndpointHeader({ kind, label, flowCount, pageCount }: {
   flowCount: number;
   pageCount: number;
 }) {
-  const EpIcon = kind === 'desktop' ? Monitor : Smartphone;
-  const iconCls = kind === 'desktop' ? 'text-sky-400' : kind === 'miniprogram' ? 'text-emerald-400' : 'text-amber-400';
+  const EpIcon = endpointFormFactor(kind) === 'desktop' ? Monitor : Smartphone;
+  const iconCls = endpointFormFactor(kind) === 'desktop' ? 'text-sky-400' : kind === 'miniprogram' ? 'text-emerald-400' : 'text-amber-400';
   return (
     <div className="flex items-center justify-between gap-2 px-3 pb-1 pt-0.5">
       <span className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-semibold tracking-wide text-[#cbd8e6]">

@@ -41,6 +41,9 @@
 
 ## 待负责人确认
 
+- H5 产品端用哪套风格包：`templates/endpoint-style-kits.ts` 只把 `mobile`、`miniprogram` 当作面向消费者的移动端，H5（移动网页）会拿到"企业后台"风格包；其他地方（原型框架、界面库、校验）都把 H5 当手机。改成按 `endpointFormFactor` 判断会改变新建 H5 产品端的默认风格，需要确认。现有约束测试把这一处列为唯一豁免。
+- 产品端类型是否收紧为固定列表：接口目前接受任意 40 字以内的类型字符串，线上只有 `desktop`、`mobile`、`miniprogram`。收紧（未知值拒绝或归为 `mobile`）是接口契约变化。
+
 - 是否删除旧环境变量别名（`SURIA_V2_*`、`SESSION_SECRET`、`WORKBENCH_URL`、`OPS_SECRET`、`SEED_DEMO`、`PORT`、`HOST`、`DB_PATH`、`STATIC_DIR`、`ALLOW_HTTP_PUSH`）。它们集中在 `config/env.ts` 的 `ENV_ALIASES` 一处，每项都以 `PERSIM_` 名为准；线上已只用 `PERSIM_` 名，但其他部署可能还在用旧名，删除前需负责人确认不再支持。
 
 - 受限成员是否应收到针对未发布草稿的批注通知：工作台实时预览中的批注不记录版本，评审站只展示快照版本。若不应收到，需要在批注上记录所见版本（或来源：实时预览/正式版），并据此过滤通知与列表。

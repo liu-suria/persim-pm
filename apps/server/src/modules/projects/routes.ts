@@ -1,3 +1,4 @@
+import { type EndpointKind } from '@persim/shared';
 import { canonicalTimeZone, DEFAULT_PROJECT_TIME_ZONE } from '../../utils/time-zone.js';
 import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -51,7 +52,6 @@ interface ProjectRow {
   issue_status_counts: string | null;
 }
 
-type EndpointKind = 'mobile' | 'desktop' | 'miniprogram' | 'h5' | 'tablet' | (string & {});
 
 
 function countOpenIssues(raw: string | null, openStatuses: string[]): number {

@@ -20,7 +20,7 @@ export type { MemberScopeType, ProjectMemberRole };
 export type DevTokenTrack = 'frontend' | 'backend' | 'fullstack' | 'product';
 
 export const VALID_TOKEN_TRACKS: DevTokenTrack[] = ['frontend', 'backend', 'fullstack', 'product'];
-export type EndpointKind = 'mobile' | 'desktop' | 'miniprogram' | 'h5' | 'tablet' | (string & {});
+export type { EndpointKind } from '@persim/shared';
 
 export interface ProjectMemberRow {
   id: string;

@@ -21,6 +21,7 @@ export * from './page-entries.js';
 export * from './flow-rules.js';
 export * from './schemas.js';
 export * from './ui-library.js';
+export * from './endpoint-kinds.js';
 export * from './ui-tokens.js';
 export * from './text-diff.js';
 
