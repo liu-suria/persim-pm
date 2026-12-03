@@ -35,6 +35,21 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
 }
 
 /**
+ * A file the API serves (an export, a backup, a delivery pack): the response once it succeeded, for
+ * the caller to read as text or a blob with its headers. A refusal throws the same ApiError, with the
+ * same message, as requestJson.
+ */
+export async function requestFile(url: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(url, { credentials: 'include', ...init });
+  if (!res.ok) {
+    const body: unknown = await res.json().catch(() => null);
+    const obj = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : undefined;
+    throw new ApiError(apiErrorMessage(res.status, body, res.headers), res.status, obj);
+  }
+  return res;
+}
+
+/**
  * The text to show for a refused API call. Routes answer `{ error: '中文说明' }`; the shared error handler
  * and Fastify itself answer `{ statusCode, error: 'Precondition Required', message: '中文说明' }`, where
  * `error` is only the status name, so the sentence in `message` wins. Server errors carry the request id.

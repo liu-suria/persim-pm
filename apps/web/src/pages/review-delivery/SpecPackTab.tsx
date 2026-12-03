@@ -5,6 +5,8 @@ import type { RequirementItem } from '@persim/shared';
 import { api } from '../../lib/api';
 import { useFlash } from '../../hooks/useFlash';
 import { errorText } from '@persim/shared';
+import { requestFile } from '../../lib/api/client';
+import { ApiError } from '../../lib/api-types';
 
 interface SpecPackTabProps {
   projectId: string;
@@ -30,9 +32,10 @@ export function SpecPackTab({ projectId, requirements = [], snapshotId, versionL
     let objectUrl: string | undefined;
     async function prepare(id: string) {
       try {
-        const res = await fetch(api.specPackUrl(projectId, true, id, snapshotId), { signal: controller.signal });
-        if (res.status === 409) throw new Error('正式快照已切换，请刷新后重新选择。');
-        if (!res.ok) throw new Error(`交付包读取失败（HTTP ${res.status}）`);
+        const res = await requestFile(api.specPackUrl(projectId, true, id, snapshotId), { signal: controller.signal })
+          .catch((err: unknown) => {
+            throw err instanceof ApiError && err.status === 409 ? new Error('正式快照已切换，请刷新后重新选择。') : err;
+          });
         const html = await res.text();
         if (controller.signal.aborted) return;
         // Validate the bytes that will actually be delivered, even if the active release changed.
