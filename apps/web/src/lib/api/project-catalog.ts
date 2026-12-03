@@ -167,7 +167,7 @@ export const projectCatalogApi = {
 
   deleteEndpoint(projectId: string, epId: string, options?: { withUiLibrary?: boolean }): Promise<EndpointDeleteResponse> {
     return requestJson<EndpointDeleteResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/endpoints/${encodeURIComponent(epId)}${options?.withUiLibrary ? '?withUiLibrary=1' : ''}`,
+      `/api/projects/${encodeURIComponent(projectId)}/endpoints/${encodeURIComponent(epId)}${options?.withUiLibrary ? '?withUiLibrary=archive' : ''}`,
       { method: 'DELETE' }
     );
   },

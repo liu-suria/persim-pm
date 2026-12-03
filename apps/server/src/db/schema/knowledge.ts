@@ -202,4 +202,5 @@ export const KNOWLEDGE_DDL = `
       expires_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_ui_library_archives_project ON ui_library_archives(project_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_ui_library_archives_expiry ON ui_library_archives(expires_at);
 `;

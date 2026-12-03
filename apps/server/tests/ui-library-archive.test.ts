@@ -41,7 +41,7 @@ it('a deleted endpoint\'s UI library is archived for 90 days and only admins and
   // Written after any browser export could have been taken, right before the delete.
   await ok('POST', lib + '/items', { kind: 'component', item: { code: 'admin.late', name: '最后一刻', html: '<div data-ui="admin.late"></div>' } }, admin);
 
-  const deleted = await ok('DELETE', `${base}/endpoints/${ep}?withUiLibrary=1`, undefined, pm);
+  const deleted = await ok('DELETE', `${base}/endpoints/${ep}?withUiLibrary=archive`, undefined, pm);
   const archive = deleted.uiLibraryArchive;
   assert.equal(archive.endpointCode, 'ADM');
   assert.equal(archive.publishedVersion, 1);
@@ -57,9 +57,12 @@ it('a deleted endpoint\'s UI library is archived for 90 days and only admins and
   assert.equal(download.statusCode, 200, download.body);
   assert.match(String(download.headers['content-disposition']), /ui-library-ADM-archive\.json/);
   const doc = download.json();
-  assert.equal(doc.format, 'suria-ui-library-backup');
-  assert.equal(doc.versions.length, 1);
-  assert.ok(JSON.stringify(doc.draft).includes('admin.late'), 'the item written right before the delete is in the archive');
+  assert.equal(doc.format, 'persim-ui-library-archive');
+  assert.equal(doc.endpoint.code, 'ADM');
+  assert.equal(doc.tables.ui_library_versions.length, 1);
+  // Every column is kept, including the ones the export leaves out (publisher, publish time).
+  assert.ok('published_by' in doc.tables.ui_library_versions[0] && 'published_at' in doc.tables.ui_library_versions[0]);
+  assert.ok(doc.tables.ui_library_items.some((i: { code: string }) => i.code === 'admin.late'), 'the item written right before the delete is in the archive');
   const audit = app.db.prepare("SELECT COUNT(*) n FROM audit_logs WHERE action = 'ui_library_archive.downloaded' AND entity_id = ?").get(archive.id)!;
   assert.equal(audit.n, 1);
 
@@ -67,12 +70,28 @@ it('a deleted endpoint\'s UI library is archived for 90 days and only admins and
   assert.equal((await request('GET', `/api/projects/${other}/ui-library-archives/${archive.id}`, undefined, admin)).statusCode, 404);
   assert.deepEqual((await ok('GET', `/api/projects/${other}/ui-library-archives`, undefined, admin)).archives, []);
 
+  // A stored snapshot that no longer parses is archived as stored, not dropped.
+  const ep2 = (await ok('POST', base + '/endpoints', { code: 'APP', name: '小程序', kind: 'mobile' }, admin)).id as string;
+  const lib2 = `${base}/endpoints/${ep2}/ui-library`;
+  await ok('POST', lib2, { templateId: 'tpl_o2o_admin' }, admin);
+  await ok('POST', lib2 + '/publish', { expectedDraftToken: (await ok('GET', lib2, undefined, admin)).draftToken }, admin);
+  app.db.prepare("UPDATE ui_library_versions SET snapshot_json = '{broken' WHERE library_id IN (SELECT id FROM ui_libraries WHERE endpoint_id = ?)").run(ep2);
+  const broken = (await ok('DELETE', `${base}/endpoints/${ep2}?withUiLibrary=archive`, undefined, admin)).uiLibraryArchive;
+  const brokenDoc = (await request('GET', `${base}/ui-library-archives/${broken.id}`, undefined, admin)).json();
+  assert.equal(brokenDoc.tables.ui_library_versions[0].snapshot_json, '{broken');
+
+  // A server without archives would refuse withUiLibrary=archive; this one still archives the older '1'.
+  const ep3 = (await ok('POST', base + '/endpoints', { code: 'OLD', name: '旧客户端', kind: 'desktop' }, admin)).id as string;
+  await ok('POST', `${base}/endpoints/${ep3}/ui-library`, { templateId: 'tpl_o2o_admin' }, admin);
+  assert.equal((await request('DELETE', `${base}/endpoints/${ep3}`, undefined, admin)).statusCode, 409, 'no confirmation, no delete');
+  assert.ok((await ok('DELETE', `${base}/endpoints/${ep3}?withUiLibrary=1`, undefined, admin)).uiLibraryArchive);
+
   // An endpoint without a library leaves no archive.
   const plain = (await ok('POST', base + '/endpoints', { code: 'WEB', name: '官网', kind: 'desktop' }, admin)).id as string;
   assert.equal((await ok('DELETE', `${base}/endpoints/${plain}`, undefined, admin)).uiLibraryArchive, null);
 
   // Past its 90 days the archive is no longer listed or served, and is dropped.
-  app.db.prepare('UPDATE ui_library_archives SET expires_at = ? WHERE id = ?').run('2000-01-01T00:00:00.000Z', archive.id);
+  app.db.prepare('UPDATE ui_library_archives SET expires_at = ?').run('2000-01-01T00:00:00.000Z');
   assert.deepEqual((await ok('GET', base + '/ui-library-archives', undefined, admin)).archives, []);
   assert.equal((await request('GET', `${base}/ui-library-archives/${archive.id}`, undefined, admin)).statusCode, 404);
   assert.equal(app.db.prepare('SELECT COUNT(*) n FROM ui_library_archives').get()!.n, 0);

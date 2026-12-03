@@ -2,7 +2,7 @@ import { loadSingleEndpointStyleKit, persistEndpointStyleKit } from '../template
 import { workbenchActor } from '../../utils/actor.js';
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
 import type { EndpointDeleteResponse, EndpointUpdateResponse, UiLibraryArchiveSummary } from '@persim/shared';
-import { archiveEndpointLibrary } from '../ui-library/library-archive.js';
+import { archiveEndpointLibrary, LibraryArchiveTooLargeError } from '../ui-library/library-archive.js';
 import { runTransaction } from '../../db/connection.js';
 import type { FastifyInstance } from 'fastify';
 import type { EndpointDeviceFrame } from '@persim/shared';
@@ -200,58 +200,70 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
         return reply.code(404).send({ error: '产品端不存在' });
       }
 
-      // v2.15: an endpoint's UI library (draft + every published version) goes with it.
-      const libRow = app.db
-        .prepare('SELECT published_version, (SELECT COUNT(*) FROM ui_library_items i WHERE i.library_id = l.id) AS items FROM ui_libraries l WHERE endpoint_id = ?')
-        .get(existing.id) as { published_version: number; items: number } | undefined;
-      const gapCount = (app.db.prepare('SELECT COUNT(*) AS n FROM ui_library_gaps WHERE endpoint_id = ?').get(existing.id) as { n: number }).n;
-      const lib = libRow || gapCount ? { published_version: libRow?.published_version ?? 0, items: libRow?.items ?? 0, gaps: gapCount } : undefined;
-      if (lib) {
-        if (request.query?.withUiLibrary !== '1') {
-          const what = libRow
-            ? `界面库（${lib.published_version ? `已发布到 v${lib.published_version}` : '未发布'}，${lib.items} 个条目${gapCount ? `，${gapCount} 条待补控件` : ''}）`
-            : `${gapCount} 条待补控件记录`;
-          return reply.code(409).send({
-            error: `该端有${what}，删除端会一并删除${libRow ? '界面库和全部历史版本' : '这些记录'}`,
-            code: 'HAS_UI_LIBRARY',
-            uiLibrary: { hasLibrary: Boolean(libRow), publishedVersion: lib.published_version, items: lib.items, gaps: gapCount }
-          });
-        }
-        const role = request.workbenchRole;
-        if (role && !isProductEditor(role)) {
-          return reply.code(403).send({ error: '删除带界面库的端需要管理员、产品或设计权限' });
-        }
-      }
-      let archive: UiLibraryArchiveSummary | null = null;
-      runTransaction(app.db, () => {
-        const affected = app.db.prepare(`SELECT id, endpoint_id, endpoint_ids_json FROM requirements
-          WHERE project_id=? AND (endpoint_id=? OR EXISTS (
-            SELECT 1 FROM json_each(CASE WHEN json_valid(endpoint_ids_json) THEN endpoint_ids_json ELSE '[]' END) WHERE value=?))`)
-          .all(project.id, existing.id, existing.id);
-        const update = app.db.prepare('UPDATE requirements SET endpoint_id=?, endpoint_ids_json=?, updated_at=? WHERE id=?');
-        const valid = app.db.prepare('SELECT 1 FROM endpoints WHERE project_id=? AND id=?');
-        for (const row of affected) {
-          const stored = safeParseJson(String(row.endpoint_ids_json));
-          const ids = [...new Set([row.endpoint_id, ...(Array.isArray(stored) ? stored : [])])]
-            .filter((id): id is string => typeof id === 'string' && id !== existing.id && Boolean(valid.get(project.id, id)));
-          update.run(ids[0] ?? null, JSON.stringify(ids), nowIso(), row.id);
-        }
-        // The library is archived in this transaction, so the archive holds everything up to the delete.
-        archive = lib ? archiveEndpointLibrary(app.db, project.id, existing.id, workbenchActor(request)) : null;
-        app.db.prepare('DELETE FROM endpoints WHERE id = ?').run(existing.id);
-        logAudit(app.db, {
-          projectId: project.id,
-          action: 'endpoint.delete',
-          entityType: 'endpoint',
-          entityId: existing.id,
-          payload: {
-            code: existing.code,
-            uiLibraryDeleted: lib ? { publishedVersion: lib.published_version, items: lib.items } : null,
-            uiLibraryArchiveId: archive?.id ?? null
+      // v2.15: an endpoint's UI library (draft, every published version, gap records) goes with it.
+      // ADR-025: whether it has one, the confirmation and the archive are decided inside the write
+      // transaction, so nothing committed before the delete can escape the archive. Clients that
+      // archive say withUiLibrary=archive (a server without archives refuses it); '1' is the older
+      // confirmation, which this server archives too.
+      const confirmed = request.query?.withUiLibrary === 'archive' || request.query?.withUiLibrary === '1';
+      const role = request.workbenchRole;
+      type Outcome =
+        | { kind: 'conflict'; body: Record<string, unknown> }
+        | { kind: 'forbidden' }
+        | { kind: 'deleted'; archive: UiLibraryArchiveSummary | null };
+      let outcome: Outcome;
+      try {
+        outcome = runTransaction(app.db, (): Outcome => {
+          const libRow = app.db
+            .prepare('SELECT published_version, (SELECT COUNT(*) FROM ui_library_items i WHERE i.library_id = l.id) AS items FROM ui_libraries l WHERE endpoint_id = ?')
+            .get(existing.id) as { published_version: number; items: number } | undefined;
+          const gapCount = (app.db.prepare('SELECT COUNT(*) AS n FROM ui_library_gaps WHERE endpoint_id = ?').get(existing.id) as { n: number }).n;
+          const lib = libRow || gapCount ? { published_version: libRow?.published_version ?? 0, items: libRow?.items ?? 0, gaps: gapCount } : undefined;
+          if (lib && !confirmed) {
+            const what = libRow
+              ? `界面库（${lib.published_version ? `已发布到 v${lib.published_version}` : '未发布'}，${lib.items} 个条目${gapCount ? `，${gapCount} 条待补控件` : ''}）`
+              : `${gapCount} 条待补控件记录`;
+            return { kind: 'conflict', body: {
+              error: `该端有${what}，删除端会一并删除${libRow ? '界面库和全部历史版本' : '这些记录'}`,
+              code: 'HAS_UI_LIBRARY',
+              uiLibrary: { hasLibrary: Boolean(libRow), publishedVersion: lib.published_version, items: lib.items, gaps: gapCount }
+            } };
           }
+          if (lib && role && !isProductEditor(role)) return { kind: 'forbidden' };
+          const affected = app.db.prepare(`SELECT id, endpoint_id, endpoint_ids_json FROM requirements
+            WHERE project_id=? AND (endpoint_id=? OR EXISTS (
+              SELECT 1 FROM json_each(CASE WHEN json_valid(endpoint_ids_json) THEN endpoint_ids_json ELSE '[]' END) WHERE value=?))`)
+            .all(project.id, existing.id, existing.id);
+          const update = app.db.prepare('UPDATE requirements SET endpoint_id=?, endpoint_ids_json=?, updated_at=? WHERE id=?');
+          const valid = app.db.prepare('SELECT 1 FROM endpoints WHERE project_id=? AND id=?');
+          for (const row of affected) {
+            const stored = safeParseJson(String(row.endpoint_ids_json));
+            const ids = [...new Set([row.endpoint_id, ...(Array.isArray(stored) ? stored : [])])]
+              .filter((id): id is string => typeof id === 'string' && id !== existing.id && Boolean(valid.get(project.id, id)));
+            update.run(ids[0] ?? null, JSON.stringify(ids), nowIso(), row.id);
+          }
+          const archive = archiveEndpointLibrary(app.db, project.id, existing.id, workbenchActor(request));
+          app.db.prepare('DELETE FROM endpoints WHERE id = ?').run(existing.id);
+          logAudit(app.db, {
+            projectId: project.id,
+            action: 'endpoint.delete',
+            entityType: 'endpoint',
+            entityId: existing.id,
+            payload: {
+              code: existing.code,
+              uiLibraryDeleted: lib ? { publishedVersion: lib.published_version, items: lib.items } : null,
+              uiLibraryArchiveId: archive?.id ?? null
+            }
+          });
+          return { kind: 'deleted', archive };
         });
-      });
-      return { ok: true, uiLibraryArchive: archive } satisfies EndpointDeleteResponse;
+      } catch (err) {
+        if (err instanceof LibraryArchiveTooLargeError) return reply.code(413).send({ error: err.message, code: 'UI_LIBRARY_ARCHIVE_TOO_LARGE' });
+        throw err;
+      }
+      if (outcome.kind === 'conflict') return reply.code(409).send(outcome.body);
+      if (outcome.kind === 'forbidden') return reply.code(403).send({ error: '删除带界面库的端需要管理员、产品或设计权限' });
+      return { ok: true, uiLibraryArchive: outcome.archive } satisfies EndpointDeleteResponse;
     }
   );
 }
