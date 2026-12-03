@@ -20,14 +20,6 @@ function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
   return cols.some(col => col.name === column);
 }
 
-/**
- * Whether this step already ran on this database (any checksum). Data backfills check it so that a rerun,
- * forced or caused by an edited step, only re-applies idempotent schema changes and never rewrites data.
- */
-function appliedBefore(db: DatabaseSync, version: string): boolean {
-  return Boolean(db.prepare('SELECT 1 FROM schema_migrations WHERE version = ?').get(version));
-}
-
 function getTableSql(db: DatabaseSync, table: string): string {
   const row = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
@@ -1313,11 +1305,9 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
     version: '202611_v2_25_snapshot_release_audience',
     apply(db) {
       if (!getTableSql(db, 'review_snapshots') || !getTableSql(db, 'project_release_logs')) return;
-      if (appliedBefore(db, '202611_v2_25_snapshot_release_audience')) return;
       // R6 notes already published (including deleted snapshots) have the same whole-project audience.
-      // Only notes without an audience: an explicit false is an editor's choice.
       db.exec(`UPDATE project_release_logs AS l SET value_json=json_set(value_json,'$.projectWide',json('true'))
-        WHERE json_valid(value_json) AND json_type(value_json,'$.projectWide') IS NULL
+        WHERE json_valid(value_json) AND json_type(value_json,'$.projectWide') IS NOT 'true'
         AND (EXISTS (SELECT 1 FROM review_snapshots s WHERE s.id=l.log_key AND s.project_id=l.project_id)
           OR EXISTS (SELECT 1 FROM audit_logs a WHERE a.entity_id=l.log_key AND a.project_id=l.project_id
             AND a.entity_type='review_snapshot' AND a.action='review_snapshot.created'))`);
@@ -1367,26 +1357,15 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
       runTransaction(db, () => {
         db.exec(`CREATE TABLE IF NOT EXISTS review_release_drafts (
           snapshot_id TEXT PRIMARY KEY REFERENCES review_snapshots(id) ON DELETE CASCADE,
-          log_json TEXT NOT NULL, notify_members INTEGER NOT NULL)`);
-        if (appliedBefore(db, '202611_v2_28_candidate_release_drafts')) return;
-        db.exec(`
-          -- Only candidates not moved yet: on a rerun, a log later published under a moved candidate's
-          -- key is someone's real note and stays.
-          CREATE TEMP TABLE IF NOT EXISTS moving_release_drafts (snapshot_id TEXT PRIMARY KEY, project_id TEXT NOT NULL);
-          DELETE FROM moving_release_drafts;
-          INSERT INTO moving_release_drafts
-            SELECT s.id,s.project_id FROM review_snapshots s
-            JOIN project_release_logs l ON l.project_id=s.project_id AND l.log_key=s.id
-            WHERE s.status='candidate' AND NOT EXISTS (SELECT 1 FROM review_release_drafts d WHERE d.snapshot_id=s.id);
+          log_json TEXT NOT NULL, notify_members INTEGER NOT NULL);
           INSERT OR IGNORE INTO review_release_drafts
             SELECT s.id,l.value_json,EXISTS(SELECT 1 FROM notifications n WHERE n.project_id=s.project_id
               AND n.entity_id=s.id AND n.type='release_published')
             FROM review_snapshots s JOIN project_release_logs l ON l.project_id=s.project_id AND l.log_key=s.id
-            WHERE s.id IN (SELECT snapshot_id FROM moving_release_drafts);
-          DELETE FROM notifications WHERE type='release_published' AND entity_id IN (SELECT snapshot_id FROM moving_release_drafts);
-          DELETE FROM project_release_logs WHERE EXISTS (SELECT 1 FROM moving_release_drafts m
-            WHERE m.snapshot_id=project_release_logs.log_key AND m.project_id=project_release_logs.project_id);
-          DROP TABLE moving_release_drafts`);
+            WHERE s.status='candidate';
+          DELETE FROM notifications WHERE type='release_published' AND entity_id IN (SELECT snapshot_id FROM review_release_drafts);
+          DELETE FROM project_release_logs WHERE log_key IN (SELECT snapshot_id FROM review_release_drafts
+            JOIN review_snapshots ON id=snapshot_id WHERE project_id=project_release_logs.project_id)`);
       });
     }
   },
@@ -1942,9 +1921,10 @@ function stepChecksum(step: { version: string; apply: (db: DatabaseSync) => void
 }
 
 /**
- * Runs each idempotent migration step once per checksum. A step that was already applied
- * with the same body is skipped (fast startup on large DBs); an edited step, a legacy row
- * without checksum, or SURIA_V2_FORCE_MIGRATIONS=1 re-runs its detection logic.
+ * Runs each step that this database has no record of, and records it after it succeeds (a crash mid-step
+ * leaves no record, so the step runs again next start). A recorded step is skipped whatever its checksum:
+ * the same source can hash differently across builds and loaders, and several historical steps rewrite
+ * data when replayed (ADR-022). Only SURIA_V2_FORCE_MIGRATIONS=1 replays recorded steps.
  */
 export function runSchemaMigrations(db: DatabaseSync): void {
   db.exec(`
@@ -1970,7 +1950,7 @@ export function runSchemaMigrations(db: DatabaseSync): void {
 
   for (const step of SCHEMA_MIGRATION_STEPS) {
     const checksum = stepChecksum(step);
-    if (!force && applied.get(step.version) === checksum) continue;
+    if (!force && applied.has(step.version)) continue;
     step.apply(db);
     recordStmt.run(step.version, nowIso(), checksum);
     applied.set(step.version, checksum);
