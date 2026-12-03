@@ -21,3 +21,8 @@ test('apiErrorMessage: empty bodies fall back to the status, server errors carry
 test('apiErrorMessage: a sentence in error is kept even when the body also carries a diagnostic message', () => {
   assert.equal(apiErrorMessage(409, { statusCode: 409, error: '页面已被另一人修改', message: 'upstream diagnostic' }), '页面已被另一人修改');
 });
+
+test('apiErrorMessage: an English sentence from a route stays; any status name from the handler gives way', () => {
+  assert.equal(apiErrorMessage(409, { error: 'Page was modified', message: 'diagnostic' }), 'Page was modified');
+  assert.equal(apiErrorMessage(418, { statusCode: 418, error: "I'm a Teapot", message: '中文说明' }), '中文说明');
+});
