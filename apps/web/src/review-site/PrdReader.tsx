@@ -363,8 +363,9 @@ export function PrdReader({
   const [openThreads, setOpenThreads] = useState<Record<string, boolean>>({});
   const replyDrafts = useTabDrafts(`${projectId}:prd-reply`);
   const handleAddComment = async (ann: ReviewAnnotation, text: string) => {
+    const sent = replyDrafts.receipt(ann.id);
     await replyToReviewAnnotation(projectId, ann, text, defaultAuthorName || '项目成员', authorRole, setAnnotations);
-    replyDrafts.clearIfSent(ann.id, text);
+    replyDrafts.clearIfUnchanged(sent);
   };
 
   const documentBody = useMemo(

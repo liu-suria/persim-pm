@@ -124,6 +124,40 @@ test('C04c a refresh withdraws what the member may have lost and keeps what they
   await expect(drawer.getByPlaceholder('输入针对本项目的全局评论...')).toHaveValue('未发送的草稿');
 });
 
+test('C04d a sign-in made in another tab drops the previous viewer\'s unsent drafts', async ({ page }) => {
+  await page.route('**/api/site-context*', route => route.fulfill({ json: {
+    mode: 'formal-review', project: { id: 'proj', slug: 'proj', name: 'Review' }, authenticated: true,
+    authType: 'member', member: { id: 'member', username: 'm', displayName: '成员', role: 'pm', canViewPrd: true }
+  } }));
+  // Cookies are shared by tabs: the server names whom it answered for, and that changes under the page.
+  let viewer = 'aaaaaaaaaaaaaaaa';
+  await page.route('**/review-data?**', route => route.fulfill({
+    headers: { 'X-Review-Viewer': viewer },
+    json: { project: { id: 'proj', name: 'Review', summary: '' }, pages: [], requirements: [], activeSnapshot: { id: 'snap' } }
+  }));
+  await page.route('**/api/projects/*/annotations', route => route.fulfill({ json: { annotations: [] } }));
+  await page.goto('/?mode=formal-review');
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: '全局评论' });
+  const box = drawer.getByPlaceholder('输入针对本项目的全局评论...');
+  await box.fill('上一位的草稿');
+  await drawer.getByRole('button', { name: '关闭评论' }).click();
+
+  // Same viewer: a refresh keeps the draft.
+  await page.getByRole('button', { name: '账号：成员' }).click();
+  await page.getByRole('button', { name: '刷新评审数据' }).click();
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  await expect(box).toHaveValue('上一位的草稿');
+  await drawer.getByRole('button', { name: '关闭评论' }).click();
+
+  // Another account signed in elsewhere: the next answer is theirs, and the draft is gone.
+  viewer = 'bbbbbbbbbbbbbbbb';
+  await page.getByRole('button', { name: '账号：成员' }).click();
+  await page.getByRole('button', { name: '刷新评审数据' }).click();
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  await expect(box).toHaveValue('');
+});
+
 test('C05 a failed endpoint change hides the previous library editor', async ({ page }) => {
   await page.goto(project + 'settings&section=ui-library');
   const endpoints = page.getByRole('tablist', { name: '选择产品端' }).getByRole('tab');

@@ -737,8 +737,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     onCapturePin({
       // The pin belongs to this page even if a later refresh moves the selection elsewhere.
       pageId: page.id,
-      pageCode: page.code,
-      pageTitle: page.title,
       xPct: Math.min(98, Math.max(2, xPct)),
       yPct: Math.min(98, Math.max(2, yPct)),
       entryCode: pageEntries.length > 1 ? displayCode : undefined,

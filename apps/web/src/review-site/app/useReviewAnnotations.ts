@@ -60,10 +60,10 @@ export function useReviewAnnotations(projectId: string, enabled: boolean) {
       if (writeAtStart === writes.current) storeAnnotations(loaded);
     } catch (err) {
       if (request !== reads.current) return;
-      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
-        authority.current = { generation: authority.current.generation + 1, denied: true };
-      }
-      // A list that could not be re-read is not shown as if it were current.
+      // A list that could not be re-read is not shown as if it were current, and a write sent before
+      // the failure cannot add its comment back: the scope it was read under may be gone.
+      const denied = err instanceof ApiError && [401, 403, 404].includes(err.status);
+      authority.current = { generation: authority.current.generation + 1, denied: denied || authority.current.denied };
       storeAnnotations([]);
       setError(err instanceof Error ? `加载评论失败：${err.message}` : '加载评论失败');
     } finally {

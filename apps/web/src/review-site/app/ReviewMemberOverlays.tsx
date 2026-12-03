@@ -117,7 +117,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             authorRole={authorRole}
             activeSnapshot={activeSnapshot}
             pendingPin={pendingPin}
-            onClearPendingPin={() => setPendingPin(null)}
+            onClearPendingPin={pin => setPendingPin(current => (current === pin ? null : current))}
             annotations={annotations} setAnnotations={setAnnotations}
             loading={annotationsLoading} error={annotationsError} fetchAnnotations={fetchAnnotations}
             onSelectTarget={(target, entryScope) => {

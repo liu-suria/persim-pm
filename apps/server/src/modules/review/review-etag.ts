@@ -141,3 +141,23 @@ export function buildReviewActorScopeKey(params: {
     `reqs:${allowedSorted}`
   ].join('|');
 }
+
+/**
+ * Names, opaquely, whom a review-data answer was made for: the member, workbench user or guest
+ * link behind the request. Review cookies are shared by every tab, so the page compares it with
+ * the last answer to notice a sign-in made elsewhere and drop the previous viewer's unsent text.
+ */
+export function reviewViewerKey(params: {
+  memberId?: string | null;
+  workbenchUserId?: string | null;
+  guestLinkId?: string | null;
+}): string {
+  const identity = params.memberId
+    ? `m:${params.memberId}`
+    : params.workbenchUserId
+      ? `w:${params.workbenchUserId}`
+      : params.guestLinkId
+        ? `g:${params.guestLinkId}`
+        : 'anon';
+  return createHash('sha256').update(identity).digest('hex').slice(0, 16);
+}

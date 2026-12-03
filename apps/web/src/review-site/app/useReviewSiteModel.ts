@@ -178,8 +178,6 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   }, [project.id, project.name, project.brandLogoUrl]);
 
   const reviewGeneration = useRef(0);
-  // Unsent drafts belong to this viewer; another sign-in in the same tab starts without them.
-  bindTabDrafts(`${project.id}:${member?.id ? 'm:' + member.id : guest?.linkId ? 'g:' + guest.linkId : authType ?? 'anon'}`);
   /** True once the server has confirmed what is now on screen. */
   const fetchReviewData = useCallback(async (): Promise<boolean> => {
     if (!authenticated) return false;
@@ -211,6 +209,23 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
           headers,
         }));
       if (generation !== reviewGeneration.current) return false;
+      // The server names whom it answered for. Cookies are shared across tabs, so a sign-in in
+      // another tab changes the viewer under this page: drop the old viewer's drafts and caches,
+      // and re-read who is signed in. The answer itself is the new viewer's and can be shown.
+      if (res.ok || res.status === 304) {
+        const viewer = res.headers.get('x-review-viewer');
+        if (viewer && bindTabDrafts(viewer)) {
+          clearReviewCaches(project.id);
+          clearAnnotations();
+          await onRefreshContext();
+          if (generation !== reviewGeneration.current) return false;
+          if (res.status === 304) {
+            // The cache held the previous viewer's copy; a retry reads this viewer's own.
+            setError('登录身份已变化，请重试。');
+            return false;
+          }
+        }
+      }
       if (res.status === 304 && cached && cachedEtag) {
         setReviewData(cached.data);
         return true;

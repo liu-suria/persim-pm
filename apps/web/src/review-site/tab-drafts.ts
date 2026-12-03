@@ -5,55 +5,58 @@ import { useCallback, useEffect, useReducer } from 'react';
  * A refresh that fails swaps the review site for its error page and unmounts the drawers;
  * the text the reviewer typed must survive that and be there again after the retry.
  *
- * Memory only (never storage). The store belongs to one viewer: binding another one (a new
- * sign-in, a guest becoming a member) or logging out empties it. Every change touches one
- * entry of the live store, so a late send receipt can only clear the text it sent, never
- * write back an older copy of the others or bring back what a logout cleared.
+ * Memory only (never storage). The store belongs to the viewer the server last answered for:
+ * a different viewer (a sign-in in another tab, a guest becoming a member) or a logout empties it.
+ * A send takes a receipt of the entry it sent; its late reply clears that entry only while it is
+ * untouched since and the store still belongs to the same viewer, so it can never drop text typed
+ * afterwards, by the same reviewer or by the next one.
  */
-const store = new Map<string, string>();
+interface Entry { text: string; version: number }
+const store = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 let owner: string | null = null;
+let epoch = 0;
+let versions = 0;
 
 function notify() {
   for (const listener of listeners) listener();
 }
 
 export function clearTabDrafts(): void {
+  epoch++;
   store.clear();
   notify();
 }
 
-/** Ties the drafts to whoever is viewing; a different viewer starts with none. */
-export function bindTabDrafts(viewer: string): void {
-  if (owner !== null && owner !== viewer) {
-    // Called while the review site renders: drop the text now, tell other hooks after render.
-    store.clear();
-    queueMicrotask(notify);
-  }
+/** Ties the drafts to the viewer the server answered for; returns true when that viewer changed. */
+export function bindTabDrafts(viewer: string): boolean {
+  const changed = owner !== null && owner !== viewer;
+  if (changed) clearTabDrafts();
   owner = viewer;
+  return changed;
 }
 
-interface TabDrafts {
-  read: (key: string) => string;
-  write: (key: string, text: string) => void;
-  /** Clears the entry only if it still holds the text that was sent. */
-  clearIfSent: (key: string, sent: string) => void;
-}
-
-export function useTabDrafts(namespace: string): TabDrafts {
+export function useTabDrafts(namespace: string) {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     listeners.add(rerender);
     return () => { listeners.delete(rerender); };
   }, []);
   const id = useCallback((key: string) => `${namespace}\u0000${key}`, [namespace]);
-  const read = useCallback((key: string) => store.get(id(key)) ?? '', [id]);
+  const read = useCallback((key: string) => store.get(id(key))?.text ?? '', [id]);
   const write = useCallback((key: string, text: string) => {
-    if (text) store.set(id(key), text); else store.delete(id(key));
+    if (text) store.set(id(key), { text, version: ++versions }); else store.delete(id(key));
     notify();
   }, [id]);
-  const clearIfSent = useCallback((key: string, sent: string) => {
-    if ((store.get(id(key)) ?? '').trim() === sent.trim()) write(key, '');
-  }, [id, write]);
-  return { read, write, clearIfSent };
+  /** Taken when a draft is sent: which entry, in which state, for which viewer. */
+  const receipt = useCallback((key: string) => {
+    const entryId = id(key);
+    return { entryId, epoch, version: store.get(entryId)?.version ?? 0 };
+  }, [id]);
+  const clearIfUnchanged = useCallback((sent: { entryId: string; epoch: number; version: number }) => {
+    if (sent.epoch !== epoch || (store.get(sent.entryId)?.version ?? 0) !== sent.version) return;
+    store.delete(sent.entryId);
+    notify();
+  }, []);
+  return { read, write, receipt, clearIfUnchanged };
 }

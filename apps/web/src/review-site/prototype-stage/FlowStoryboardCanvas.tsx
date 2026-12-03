@@ -329,8 +329,6 @@ export function FlowStoryboardCanvas({
         xPct,
         yPct,
         pageId: displayPageId,
-        pageCode: displayCode,
-        pageTitle: page.title,
         entryFile: isPreviewingNewer ? undefined : page.entryFile,
       });
     };

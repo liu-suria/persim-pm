@@ -12,7 +12,7 @@ import {
 import { registerReviewDevCollabRoutes } from './dev-collab-routes.js';
 import { registerGuestRoutes } from './guest-routes.js';
 import { assembleReviewDataPayload } from './review-data-helpers.js';
-import { buildReviewActorScopeKey, computeReviewDataEtag, matchesIfNoneMatch } from './review-etag.js';
+import { buildReviewActorScopeKey, computeReviewDataEtag, matchesIfNoneMatch, reviewViewerKey } from './review-etag.js';
 import { registerReviewSnapshotRoutes } from './snapshots-routes.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { registerPageSpecRoutes } from './page-spec-routes.js';
@@ -99,6 +99,11 @@ export async function registerReviewRoutes(
 
       reply.header('Cache-Control', 'private, no-cache');
       reply.header('ETag', fastEtag);
+      reply.header('X-Review-Viewer', reviewViewerKey({
+        memberId: memberSession?.memberId ?? null,
+        workbenchUserId: actorInfo.workbenchSession?.user.id ?? null,
+        guestLinkId: guestSession?.linkId ?? null
+      }));
       if (matchesIfNoneMatch(request.headers['if-none-match'], fastEtag)) {
         return reply.code(304).send();
       }

@@ -393,8 +393,6 @@ export interface PendingPin {
   xPct: number;
   yPct: number;
   pageId?: string;
-  pageCode?: string;
-  pageTitle?: string;
   entryCode?: string;
   entryFile?: string;
   entryTitle?: string;

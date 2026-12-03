@@ -572,8 +572,6 @@ export function FlowCanvas2D({
                         xPct,
                         yPct,
                         pageId: displayPageId,
-                        pageCode: displayCode,
-                        pageTitle: node.page!.title,
                         entryFile: isPreviewingNewer ? undefined : node.page!.entryFile,
                       });
                     };

@@ -68,7 +68,8 @@ interface AnnotationDrawerProps {
   authorRole: string;
   activeSnapshot?: { id: string; versionLabel: string } | null;
   pendingPin?: PendingPin | null;
-  onClearPendingPin?: () => void;
+  /** Clears this pin if it is still the one pending; a newer pin stays. */
+  onClearPendingPin?: (pin: PendingPin) => void;
   annotations: ReviewAnnotation[];
   setAnnotations: Dispatch<SetStateAction<ReviewAnnotation[]>>;
   fetchAnnotations: () => Promise<void>;
@@ -150,8 +151,13 @@ export function AnnotationDrawer({
   const draftKey = pendingPin ? `page:${pendingPin.pageId}` : selection ? `${selection.type}:${selection.id}` : 'project';
   const drafts = useTabDrafts(`${projectId}:new-comment`);
   const content = drafts.read(draftKey);
-  // A pin is sent to the page it was dropped on; once that page is out of scope it is not sent.
-  const pinPageUnavailable = Boolean(pendingPin?.pageId && !pages.some(p => p.id === pendingPin.pageId));
+  // A pin is sent to the page it was dropped on, so the form names that page (from the visible
+  // directory, never from the pin), and a pin whose page left the visible scope is not sent.
+  const pinPage = pendingPin?.pageId ? pages.find(p => p.id === pendingPin.pageId) ?? null : null;
+  const pinPageUnavailable = Boolean(pendingPin?.pageId && !pinPage);
+  const formSelection: SelectionTarget | null = pendingPin?.pageId ? { type: 'page', id: pendingPin.pageId } : selection;
+  const formTargetTitle = pendingPin?.pageId ? pinPage?.title ?? '原页面已不可见' : targetTitle;
+  const formTargetCode = pendingPin?.pageId ? pinPage?.code : targetCode;
   const latestDraft = useRef({ draftKey, content, category, pendingPin });
   useLayoutEffect(() => { latestDraft.current = { draftKey, content, category, pendingPin }; }, [draftKey, content, category, pendingPin]);
   const [submitting, setSubmitting] = useState(false);
@@ -273,6 +279,7 @@ export function AnnotationDrawer({
 
     setSubmitting(true);
     setSubmitError(null);
+    const sent = drafts.receipt(draftKey);
     try {
       const isPage = selection?.type === 'page';
       const isReq = selection?.type === 'requirement';
@@ -310,10 +317,10 @@ export function AnnotationDrawer({
       }
       const latest = latestDraft.current;
       if (latest.draftKey !== draftKey || (latest.pendingPin === pendingPin && latest.category === category)) {
-        drafts.clearIfSent(draftKey, content);
+        drafts.clearIfUnchanged(sent);
       }
       if (latest.draftKey === draftKey && latest.content === content && latest.pendingPin === pendingPin && latest.category === category) {
-        onClearPendingPin?.();
+        if (pendingPin) onClearPendingPin?.(pendingPin);
       }
       onNotify?.('评论已提交');
     } catch (err) {
@@ -371,8 +378,9 @@ export function AnnotationDrawer({
   };
 
   const handleAddComment = async (ann: ReviewAnnotation, text: string) => {
+    const sent = replyDrafts.receipt(ann.id);
     await replyToReviewAnnotation(projectId, ann, text, authorName.trim() || defaultAuthorName || '评审人', authorRole, setAnnotations);
-    replyDrafts.clearIfSent(ann.id, text);
+    replyDrafts.clearIfUnchanged(sent);
   };
 
   if (!open) return null;
@@ -730,12 +738,11 @@ export function AnnotationDrawer({
 
         {/* New Annotation Form */}
         <AnnotationComposerForm
-          selection={selection}
-          targetTitle={targetTitle}
-          targetCode={targetCode}
+          selection={formSelection}
+          targetTitle={formTargetTitle}
+          targetCode={formTargetCode}
           pendingPin={pendingPin}
-          pinPageUnavailable={pinPageUnavailable}
-          onClearPendingPin={onClearPendingPin}
+          onClearPendingPin={pendingPin && onClearPendingPin ? () => onClearPendingPin(pendingPin) : undefined}
           authorName={authorName}
           onAuthorNameChange={setAuthorName}
           category={category}
