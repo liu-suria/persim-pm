@@ -18,8 +18,8 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { isWorkbenchHost, normalizeHostname } from '../isolation/host-guard.js';
-import { resolveAnyProject, parseJsonOr, PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
-import { CommandError } from '../../utils/command.js';
+import { resolveAnyProject, parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { CommandError, commandTransaction } from '../../utils/command.js';
 
 /** Another live project already serving this review domain (compared after host normalisation). */
 function reviewDomainOwner(db: FastifyInstance['db'], domain: string, exceptProjectId: string | null) {
@@ -424,7 +424,9 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       status?: 'active' | 'archived';
     };
   }>('/api/projects/:id', async (request, reply) => {
-    const existing = resolveActiveProject(app.db, request.params.id);
+    const existing = app.db
+      .prepare('SELECT id FROM projects WHERE id = ?')
+      .get(request.params.id) as { id: string } | undefined;
     if (!existing) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -540,18 +542,23 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     return { deleted: true, id: existing.id } satisfies ProjectDeleteResponse;
   });
 
-  app.post<{ Params: { id: string } }>('/api/projects/:id/restore', async (request, reply) => {
+  // A trashed project's review domain may have been bound by another project meanwhile. The project
+  // itself is closed to edits while in the trash (ADR-020), so restore can release the old binding in
+  // the same transaction when the caller asks; otherwise it refuses with REVIEW_DOMAIN_TAKEN.
+  app.post<{ Params: { id: string }; Body: { releaseDomain?: boolean } }>('/api/projects/:id/restore', async (request, reply) => {
     const existing = resolveAnyProject(app.db, request.params.id);
     if (!existing) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
+    const releaseDomain = request.body?.releaseDomain === true;
 
-    runTransaction(app.db, () => {
-      if (existing.public_domain && (isWorkbenchHost(app.db, existing.public_domain) ||
-        reviewDomainOwner(app.db, existing.public_domain, existing.id))) {
-        throw new CommandError('原评审域名已被占用，请先更换或清除绑定', 409);
+    const refused = commandTransaction(app.db, reply, () => {
+      const domainTaken = Boolean(existing.public_domain && (isWorkbenchHost(app.db, existing.public_domain) ||
+        reviewDomainOwner(app.db, existing.public_domain, existing.id)));
+      if (domainTaken && !releaseDomain) {
+        throw new CommandError('原评审域名已被其他项目使用', 409, 'REVIEW_DOMAIN_TAKEN', { domain: existing.public_domain });
       }
-      const restored = app.db.prepare('UPDATE projects SET deleted_at=NULL,updated_at=? WHERE id=? AND deleted_at=?')
+      const restored = app.db.prepare(`UPDATE projects SET deleted_at=NULL,updated_at=?${domainTaken ? ',public_domain=NULL' : ''} WHERE id=? AND deleted_at=?`)
         .run(nowIso(), existing.id, existing.deleted_at);
       if (!restored.changes) throw new CommandError('项目回收状态已变更', 409);
       logAudit(app.db, {
@@ -560,9 +567,11 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         action: 'project.restored',
         entityType: 'project',
         entityId: existing.id,
-        payload: { slug: existing.slug, name: existing.name }
+        payload: { slug: existing.slug, name: existing.name, ...(domainTaken ? { releasedDomain: existing.public_domain } : {}) }
       });
+      return true;
     });
+    if (refused !== true) return refused;
 
     const row = app.db
       .prepare(`${PROJECT_SUMMARY_SELECT} WHERE p.id = ?`)
@@ -581,7 +590,9 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   });
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/endpoints', async (request, reply) => {
-    const project = resolveActiveProject(app.db, request.params.id);
+    const project = app.db
+      .prepare('SELECT id FROM projects WHERE id = ?')
+      .get(request.params.id) as { id: string } | undefined;
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -617,7 +628,9 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       presetMenuPaths?: string[];
     };
   }>('/api/projects/:id/endpoints', async (request, reply) => {
-    const project = resolveActiveProject(app.db, request.params.id);
+    const project = app.db
+      .prepare('SELECT id, brand_color FROM projects WHERE id = ?')
+      .get(request.params.id) as { id: string; brand_color: string } | undefined;
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

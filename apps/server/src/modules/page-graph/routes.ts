@@ -236,8 +236,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
       app.db.prepare('SELECT project_id FROM pages WHERE id=?').get(pageId)?.project_id;
     if (typeof projectId !== 'string') return reply.code(404).send({ error: '页面不存在' });
     const { actorInfo, snapshot, guestSession } = reviewReadContext(app.db, request, projectId, requireAuth, true);
-    const project = resolveActiveProject(app.db, projectId);
-    if (!project) return reply.code(404).send({ error: '页面不存在' });
+    const project = app.db.prepare('SELECT id, slug FROM projects WHERE id = ?').get(projectId) as { id: string; slug: string } | undefined;
     const readSources = project
       ? pageSourceReader(app.db, assetsRootDir, project, snapshot, {
           confirmedOnly: !canViewUnconfirmedDrafts(actorInfo, { requireAuth, guestSession, reviewHost: Boolean(request.reviewSiteProjectId) })

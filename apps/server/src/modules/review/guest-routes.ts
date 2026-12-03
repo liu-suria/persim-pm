@@ -11,7 +11,7 @@ import { buildGuestCookieValue, GUEST_COOKIE_NAME, type GuestLinkRow, mapGuestLi
 import { isSecureRequest } from '../../utils/request-origin.js';
 import { type GuestPageMeta, renderGuestHtmlPage, renderGuestPasscodeBody } from './guest-html.js';
 import { workbenchActor } from '../../utils/actor.js';
-import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 const REVIEW_HOST_REQUIRED = '客户分享链接只能在项目的评审站域名上打开。请联系项目负责人先绑定评审站域名。';
 
@@ -19,7 +19,9 @@ export function registerGuestRoutes(app: FastifyInstance): void {
   const loginThrottle = createCredentialThrottle(app.db);
   // 1. List guest links
   app.get<{ Params: { id: string } }>('/api/projects/:id/guest-links', async (request, reply) => {
-    const project = resolveActiveProject(app.db, request.params.id);
+    const project = app.db
+      .prepare('SELECT id FROM projects WHERE id = ?')
+      .get(request.params.id) as { id: string } | undefined;
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -45,7 +47,9 @@ export function registerGuestRoutes(app: FastifyInstance): void {
       createdBy?: string;
     };
   }>('/api/projects/:id/guest-links', async (request, reply) => {
-    const project = resolveActiveProject(app.db, request.params.id);
+    const project = app.db
+      .prepare('SELECT id, name FROM projects WHERE id = ?')
+      .get(request.params.id) as { id: string; name: string } | undefined;
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

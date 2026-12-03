@@ -24,7 +24,7 @@ import { caseSource, requireCaseProject } from './rule-case-evidence.js';
 import type { RuleProposal } from './rule-analysis.js';
 import { analyzeDraft, closeReview, confirmDraft, evidenceReviewState, detachChangedRuleGuards, pendingReview, pendingReviews, proposalFor, proposeRule } from './rule-review.js';
 import { previewTaskRules } from './task-rules.js';
-import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 type ReviewReader = Pick<FastifyRequest, 'workbenchUser' | 'workbenchProjectScope'>;
 
@@ -185,7 +185,9 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
       typeof body.projectId === 'string' && body.projectId.trim() ? body.projectId.trim() : null;
 
     if (projectId) {
-      const proj = resolveActiveProject(app.db, projectId);
+      const proj = app.db
+        .prepare('SELECT id FROM projects WHERE id = ?')
+        .get(projectId) as { id: string } | undefined;
       if (!proj) {
         return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }

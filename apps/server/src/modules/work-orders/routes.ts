@@ -49,7 +49,7 @@ import { removeDeletedAttachmentFiles } from './attachment-files.js';
 import { registerWorkflowActions } from './workflow-action-routes.js';
 import { registerOrderRescope } from './rescope-routes.js';
 import { pageScope } from './page-scope.js';
-import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 /** v2.7.14: true when `id` is a row of `table` that belongs to `projectId`. */
 function belongsToProject(db: DatabaseSync, table: 'requirements' | 'pages' | 'endpoints', id: string, projectId: string): boolean {
@@ -97,7 +97,9 @@ export async function registerWorkOrderRoutes(
     Params: { id: string };
     Querystring: { status?: string; requirementId?: string };
   }>('/api/projects/:id/work-orders', async (request, reply) => {
-    const project = resolveActiveProject(app.db, request.params.id);
+    const project = app.db
+      .prepare('SELECT id FROM projects WHERE id = ?')
+      .get(request.params.id) as { id: string } | undefined;
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -163,7 +165,9 @@ export async function registerWorkOrderRoutes(
       styleProbeMode?: boolean;
     };
   }>('/api/projects/:id/work-orders', async (request, reply) => runTransaction(app.db, () => {
-    const project = resolveActiveProject(app.db, request.params.id);
+    const project = app.db
+      .prepare('SELECT id FROM projects WHERE id = ?')
+      .get(request.params.id) as { id: string } | undefined;
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

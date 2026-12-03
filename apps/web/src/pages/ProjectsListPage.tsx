@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 
 import type { ProjectSummary } from '@persim/shared';
-import { api, type TrashedProjectSummary } from '../lib/api';
+import { ApiError, api, type TrashedProjectSummary } from '../lib/api';
 
 import { useConfigAccess } from '../components/workbench-access';
 
@@ -129,7 +129,18 @@ export function ProjectsListPage({
   const handleRestoreProject = async (p: TrashedProjectSummary) => {
     setRestoringId(p.id);
     try {
-      const restored = await api.restoreProject(p.id);
+      let restored;
+      try {
+        restored = await api.restoreProject(p.id);
+      } catch (err) {
+        if (!(err instanceof ApiError && err.data?.code === 'REVIEW_DOMAIN_TAKEN')) throw err;
+        const ok = await confirmMessage(
+          `原评审域名 ${String(err.data.domain ?? '')} 已被其他项目使用。\n恢复后「${p.name}」不再绑定评审域名，可在项目设置中重新绑定。`,
+          { confirmLabel: '解除绑定并恢复' }
+        );
+        if (!ok) return;
+        restored = await api.restoreProject(p.id, { releaseDomain: true });
+      }
       setTrashedProjects((prev) => prev.filter((item) => item.id !== p.id));
       onProjectRestored?.(restored);
       onNotify?.(`已从回收站恢复项目「${p.name}」`, 'success');

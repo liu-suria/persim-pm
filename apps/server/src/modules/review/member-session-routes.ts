@@ -151,8 +151,12 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
   app.post<{ Params: { id: string } }>('/api/projects/:id/review-logout', async (request, reply) => {
     const project = resolveAnyProject(app.db, request.params.id);
     if (project) {
+      // Read the cookies as sent: the session hooks drop ones that are no longer active (a project in
+      // the trash, an archived review site), and those must still be revoked so a restore cannot
+      // bring back a session its owner signed out of. The signature check below still applies.
+      const sent = app.parseCookie(String(request.headers.cookie ?? ''));
       for (const [name, verify] of [[MEMBER_COOKIE_NAME, verifyMemberCookie], [GUEST_COOKIE_NAME, verifyGuestCookie]] as const) {
-        const raw = request.cookies[name];
+        const raw = sent[name];
         const session = verify(raw, String(project.id));
         if (raw && session) revokeReviewCookie(app.db, raw, session.exp);
       }

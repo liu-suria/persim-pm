@@ -16,7 +16,7 @@ import {
   snapshotRuleVersion
 } from './knowledge-service.js';
 import { workbenchActor } from '../../utils/actor.js';
-import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerLessonRoutes(app: FastifyInstance): Promise<void> {
   // ── 4. Experience Learning (work_order_lessons → Adopt to Global Rule) ──────
@@ -78,7 +78,9 @@ export async function registerLessonRoutes(app: FastifyInstance): Promise<void> 
       return reply.code(400).send({ error: '请填写经验摘要' });
     }
 
-    const proj = resolveActiveProject(app.db, projectId);
+    const proj = app.db
+      .prepare('SELECT id FROM projects WHERE id = ?')
+      .get(projectId) as { id: string } | undefined;
     if (!proj) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

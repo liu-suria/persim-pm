@@ -152,6 +152,9 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
   app.addHook('onRequest', async (request, reply) => {
     const matched = resolveReviewSiteProject(app.db, requestHost(request));
     const healthProbe = routedPath(request) === '/api/health' && ['GET', 'HEAD'].includes(request.method);
+    // Signing out only revokes the caller's own signed review cookies and clears them, so it reaches its
+    // handler even on the domain of a project that is archived or in the trash (ADR-020).
+    const signOut = request.method === 'POST' && /^\/api\/projects\/[^/]+\/review-logout$/.test(routedPath(request));
     if (!matched) {
       // With sign-in on, a guest link is a review-site identity: it only counts on its project's own
       // review host, where the workbench session is dropped below. Elsewhere the browser's workbench
@@ -159,7 +162,7 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
       // (Without sign-in every visitor is already the local admin; there is no boundary to keep.)
       if (app.authRequired) delete request.cookies[GUEST_COOKIE_NAME];
       // Local health checks (deploy scripts, systemd, monitoring) reach the service by IP, not by domain.
-      if (app.authRequired && !healthProbe && !isWorkbenchHost(app.db, requestHost(request))) {
+      if (app.authRequired && !healthProbe && !signOut && !isWorkbenchHost(app.db, requestHost(request))) {
         return reply.code(404).header('Cache-Control', 'no-store').send({ error: 'Not Found' });
       }
       return;
@@ -169,7 +172,7 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
     delete request.cookies.suria_v2_session;
     request.reviewSiteProjectId = matched.id;
     const probe = healthProbe || (['/api/site-context', '/api/domain-challenge'].includes(routedPath(request)) && ['GET', 'HEAD'].includes(request.method));
-    if (!probe && (matched.status !== 'active' || pendingDomains.get(app.db)?.host === normalizeHostname(requestHost(request)))) {
+    if (!probe && !signOut && (matched.status !== 'active' || pendingDomains.get(app.db)?.host === normalizeHostname(requestHost(request)))) {
       return reply.code(404).send({ error: 'Not Found' });
     }
 
