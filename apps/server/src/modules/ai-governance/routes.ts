@@ -12,6 +12,7 @@ import {
 import { listProjectRiskFlags, projectRiskFlagMeta, sanitizeProjectRiskFlags } from './risk-flags.js';
 import { projectScopeSql } from '../auth/project-scope.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { isConfigAdmin } from '@persim/shared';
 
 function resolveProjectId(app: FastifyInstance, idOrSlug: string): string | null {
   const row = resolveActiveProject(app.db, idOrSlug);
@@ -34,7 +35,7 @@ function checkGuardReferences(
     if (!rule) throw new CommandError('关联的知识规则不存在', 400);
     if (rule.scope === 'global' && rule.project_id === null) {
       const role = request.workbenchRole;
-      if (request.workbenchProjectScope || (role && role !== 'admin' && role !== 'pm')) {
+      if (request.workbenchProjectScope || (role && !isConfigAdmin(role))) {
         throw new CommandError('关联全局知识规则需要全局管理员或产品经理权限', 403);
       }
     } else if (!projectId || rule.project_id !== projectId) {
