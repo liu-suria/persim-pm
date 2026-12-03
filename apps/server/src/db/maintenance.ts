@@ -6,7 +6,6 @@ import { captureRecoveryFiles, verifyRecoveryFiles, verifyCopiedInventory } from
 import { closeSync, openSync, readSync, copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { tablesCreatedOnUpgrade } from './migrations.js';
 import { initSchema } from './schema.js';
 import { getJournalMode, listTables } from './connection.js';
 import { envRaw } from '../config/env.js';
@@ -383,9 +382,7 @@ function requiredBackupSchema() {
 
 /**
  * v2.7.10 restore drill: open a backup read-only, run quick_check and count core tables.
- * Proves the backup is restorable without touching the live database. A table is excused only when
- * it is wholly absent and one of the backup's own pending migration steps creates it; anything else
- * missing (a table or a column) is reported, never repaired, so the drill cannot hide damage.
+ * Proves the backup is restorable without touching the live database.
  */
 export function runRestoreDrill(backupFile: string): RestoreDrillReport {
   const report: RestoreDrillReport = {
@@ -402,13 +399,7 @@ export function runRestoreDrill(backupFile: string): RestoreDrillReport {
   let copy: DatabaseSync | null = null;
   try {
     copy = new DatabaseSync(backupFile, { readOnly: true });
-    const present = new Set(listTables(copy));
-    const createdOnUpgrade = tablesCreatedOnUpgrade(copy);
     for (const [table,columns] of schema) {
-      if (!present.has(table) && createdOnUpgrade.has(table)) {
-        report.tables[table] = 0;
-        continue;
-      }
       try {
         const fields = columns.map(c => `typeof(t."${c}")`).join(', ');
         copy.prepare(`SELECT ${fields} FROM "${table}" AS t LIMIT 1`).get();

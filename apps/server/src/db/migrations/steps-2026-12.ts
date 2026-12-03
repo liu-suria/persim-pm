@@ -6,7 +6,6 @@ import { hasColumn, getTableSql, type SchemaMigrationStep } from './helpers.js';
 export const STEPS_2026_12: SchemaMigrationStep[] = [
   {
     version: '202612_outcome_release_evidence',
-    createsTables: ['outcome_measurements'],
     apply(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS outcome_measurements (
         requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
@@ -16,7 +15,6 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
   },
   {
     version: '202612_project_intake',
-    createsTables: ['project_intake'],
     apply(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS project_intake (
         id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -28,7 +26,6 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
   },
   {
     version: '202612_project_intake_history',
-    createsTables: ['project_intake_recoveries'],
     apply(db) {
       if (!hasColumn(db, 'project_intake', 'create_intent')) {
         db.exec('ALTER TABLE project_intake ADD COLUMN create_intent TEXT');
@@ -48,7 +45,6 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
   },
   {
     version: '202612_decision_first_progress',
-    createsTables: ['decision_first_progress', 'decision_progress_tracking'],
     apply(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS decision_first_progress(
         decision_id TEXT PRIMARY KEY REFERENCES work_order_decisions(id) ON DELETE CASCADE,
@@ -61,7 +57,6 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
   },
   {
     version: '202612_rollout_observation_links',
-    createsTables: ['rollout_observation_links'],
     apply(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS rollout_observation_links(
         rollout_id TEXT NOT NULL REFERENCES version_rollouts(id) ON DELETE CASCADE,
@@ -73,7 +68,6 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
   },
   {
     version: '202612_v1_2_2_requirement_flows',
-    createsTables: ['requirement_flows', 'requirement_flow_nodes'],
     apply(db) {
       db.exec(`
         CREATE TABLE IF NOT EXISTS requirement_flows (
@@ -107,7 +101,6 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
   },
   {
     version: '202612_v1_2_3_project_flows',
-    createsTables: ['project_flows'],
     apply(db) {
       db.exec(`
         CREATE TABLE IF NOT EXISTS project_flows (
@@ -133,7 +126,6 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
   },
   {
     version: '202612_v1_2_4_flow_upgrade_requests',
-    createsTables: ['flow_node_upgrade_requests'],
     apply(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS flow_node_upgrade_requests (
         project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -169,7 +161,6 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
   },
   {
     version: '202612_v1_2_11_page_spec_revisions_and_fts',
-    createsTables: ['page_spec_revisions'],
     apply(db) {
       ensurePageSpecRevisionsAndFts(db);
     }
@@ -199,7 +190,6 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
   },
   {
     version: '202612_v1_2_14_flow_canvas_2',
-    createsTables: ['requirement_flow_edges'],
     apply(db) {
       db.exec(`
         CREATE TABLE IF NOT EXISTS requirement_flow_edges (
@@ -321,7 +311,6 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
   },
   {
     version: '202612_v1_2_31_ui_library_archives',
-    createsTables: ['ui_library_archives'],
     apply(db) {
       db.exec(`
         -- 37. ui_library_archives (a deleted endpoint's whole UI library, kept 90 days; ADR-025)

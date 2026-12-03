@@ -260,7 +260,7 @@ it('hardens pre-existing rolling backups when opening the data directory', t => 
   } finally { db.close(); }
 });
 
-it('restore drill excuses a table only the backup\'s pending migration creates, without changing the source', t => {
+it('a backup from before the archive table drills as incomplete but restores and gains the table', async t => {
   const path = join(root(t), 'before-upgrade.sqlite');
   const db = openDatabase(path);
   try {
@@ -269,11 +269,17 @@ it('restore drill excuses a table only the backup\'s pending migration creates, 
     db.exec("DROP TABLE ui_library_archives; INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','Project','t','t')");
   } finally { db.close(); }
   const original = readFileSync(path);
+  // The drill checks a backup against the running schema exactly as 1.2.30 did: it never excuses or
+  // repairs a missing table, so damage cannot hide behind a pending upgrade.
   const report = runRestoreDrill(path);
-  assert.equal(report.ok, true, report.error);
-  assert.equal(report.tables.ui_library_archives, 0);
-  assert.equal(report.tables.projects, 1);
+  assert.deepEqual([report.ok, report.missingTables], [false, ['ui_library_archives']]);
   assert.deepEqual(readFileSync(path), original);
+  const target = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => target.close());
+  const res = await target.inject({ method: 'POST', url: '/api/system/database-restore', payload: { sqliteBase64: original.toString('base64') } });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(target.db.prepare('SELECT count(*) AS n FROM ui_library_archives').get()?.n, 0);
+  assert.equal(target.db.prepare("SELECT name FROM projects WHERE id='p'").get()?.name, 'Project');
 });
 
 it('restores a v1.2.0 backup from before the request and publication tables', async t => {
@@ -295,32 +301,18 @@ it('restores a v1.2.0 backup from before the request and publication tables', as
   assert.deepEqual(readFileSync(path), original);
 });
 
-it('restore drill excuses nothing when the backup\'s migration ledger has a gap', t => {
-  const path = join(root(t), 'gap.sqlite');
-  const db = openDatabase(path);
-  try {
-    initSchema(db);
-    db.exec("DELETE FROM schema_migrations WHERE version='202612_project_intake_history'");
-    db.exec('DROP TABLE project_intake_recoveries');
-  } finally { db.close(); }
-  const report = runRestoreDrill(path);
-  assert.deepEqual([report.ok, report.missingTables], [false, ['project_intake_recoveries']], report.error);
-});
-
-// The drill reports damage and never repairs it: a missing table or column that no pending step of the
-// backup's own creates fails the drill even while an upgrade is pending (1.2.31 release review).
+// The drill reports damage and never repairs it: a missing table or column fails it (1.2.31 release review).
 for (const [damage, expected] of [
   ['DROP TABLE project_charters', 'project_charters'],
   ['DROP TABLE workbench_standards', 'workbench_standards'],
   ['ALTER TABLE ui_libraries DROP COLUMN shell_contract_json', 'ui_libraries'],
 ] as const) {
-  it(`restore drill reports ${expected} damage even with an archive migration pending`, t => {
+  it(`restore drill reports ${expected} damage`, t => {
     const path = join(root(t), 'damaged.sqlite');
     const db = openDatabase(path);
     try {
       initSchema(db);
-      db.exec("DELETE FROM schema_migrations WHERE version='202612_v1_2_31_ui_library_archives'");
-      db.exec('DROP TABLE ui_library_archives; ' + damage);
+      db.exec(damage);
     } finally { db.close(); }
     const before = readFileSync(path);
     const report = runRestoreDrill(path);

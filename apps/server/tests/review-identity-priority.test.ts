@@ -139,6 +139,18 @@ it('a page loaded before the upgrade revokes on an archived project what 1.2.30 
   assert.ok(resolveDevToken(app.db, memberToken));
 });
 
+it('a page loaded before the upgrade is refused on an archived project once the workbench signed out, as in 1.2.30', async t => {
+  const { app, root, admin, both, issue } = await tokenFixture(t);
+  const memberToken = await issue(both);
+  const archived = await app.inject({ method: 'PATCH', url: root, headers: { cookie: admin }, payload: { status: 'archived' } });
+  assert.equal(archived.statusCode, 200, archived.body);
+  const out = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie: admin } });
+  assert.equal(out.statusCode, 200, out.body);
+  const res = await app.inject({ method: 'POST', url: root + '/review-dev-token/revoke', headers: { cookie: both } });
+  assert.equal(res.statusCode, 403, res.body);
+  assert.ok(resolveDevToken(app.db, memberToken));
+});
+
 it('a reopened archived preview revokes the token of the identity it shows', async t => {
   const { app, root, req, admin, both, issue } = await tokenFixture(t);
   const workbenchToken = await issue(admin);
