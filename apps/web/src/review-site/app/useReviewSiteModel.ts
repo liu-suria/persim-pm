@@ -9,7 +9,7 @@ import { openPrdReader } from '../prdLink';
 import { buildPageDirectory, comparePageVersionsDesc, scopePagesToRequirements, normalizePageDedupeKey, type SidebarFilters } from '../page-directory';
 import type { PendingStatusSync } from '../SyncPagesStatusModal';
 import { resolveBrandColor, type MainSelection, type PendingPin, type RelatedPageVersion, type ReviewAnnotation, type ReviewDataResponse, type ReviewPage, type ReviewRequirement, type SelectionTarget, type StatusContextMenuState, type ViewMode } from '../types';
-import { clearTabDrafts } from '../tab-drafts';
+import { bindTabDrafts, clearTabDrafts } from '../tab-drafts';
 import { clearReviewCaches, pruneStaleReviewCaches, readReviewCache, reviewCacheKey, writeReviewCache } from '../reviewCache';
 import { fetchReviewRequirementContent } from '../review-api';
 import type { SiteContextReview } from '../../lib/api-types';
@@ -178,6 +178,8 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   }, [project.id, project.name, project.brandLogoUrl]);
 
   const reviewGeneration = useRef(0);
+  // Unsent drafts belong to this viewer; another sign-in in the same tab starts without them.
+  bindTabDrafts(`${project.id}:${member?.id ? 'm:' + member.id : guest?.linkId ? 'g:' + guest.linkId : authType ?? 'anon'}`);
   /** True once the server has confirmed what is now on screen. */
   const fetchReviewData = useCallback(async (): Promise<boolean> => {
     if (!authenticated) return false;
@@ -215,6 +217,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       }
       if (res.status === 401 || res.status === 403) {
         setReviewData(null);
+        clearTabDrafts();
         clearReviewCaches(project.id);
         clearAnnotations();
         setError('访问权限已变化，请重新登录或重试。');
@@ -267,10 +270,9 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
 
   useEffect(() => {
     if (authenticated) {
-      void fetchReviewData();
-      // StrictMode replays mount effects before microtasks. Start a single read for the live mount.
-      const generation = reviewGeneration.current;
-      queueMicrotask(() => { if (generation === reviewGeneration.current) void fetchAnnotations(); });
+      // Comments are read once the data is confirmed, as on a reload. A StrictMode replay retires
+      // the first read, which then reports false and reads no comments.
+      void fetchReviewData().then(confirmed => { if (confirmed) void fetchAnnotations(); });
     } else {
       setReviewData(null);
       clearAnnotations();

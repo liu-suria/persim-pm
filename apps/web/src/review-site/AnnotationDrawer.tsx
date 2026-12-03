@@ -148,8 +148,10 @@ export function AnnotationDrawer({
   };
   const [category, setCategory] = useState<AnnotationCategory>('feedback');
   const draftKey = pendingPin ? `page:${pendingPin.pageId}` : selection ? `${selection.type}:${selection.id}` : 'project';
-  const [drafts, setDrafts] = useTabDrafts(`${projectId}:new-comment`);
-  const content = drafts[draftKey] ?? '';
+  const drafts = useTabDrafts(`${projectId}:new-comment`);
+  const content = drafts.read(draftKey);
+  // A pin is sent to the page it was dropped on; once that page is out of scope it is not sent.
+  const pinPageUnavailable = Boolean(pendingPin?.pageId && !pages.some(p => p.id === pendingPin.pageId));
   const latestDraft = useRef({ draftKey, content, category, pendingPin });
   useLayoutEffect(() => { latestDraft.current = { draftKey, content, category, pendingPin }; }, [draftKey, content, category, pendingPin]);
   const [submitting, setSubmitting] = useState(false);
@@ -163,7 +165,7 @@ export function AnnotationDrawer({
 
   // Threaded comments state
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
-  const [commentDrafts, setCommentDrafts] = useTabDrafts(`${projectId}:reply`);
+  const replyDrafts = useTabDrafts(`${projectId}:reply`);
 
   useEffect(() => {
     setAuthorNameState(prev => (prev.trim() ? prev : defaultAuthorName));
@@ -264,7 +266,7 @@ export function AnnotationDrawer({
       return;
     }
     // A pin is sent to the page it was dropped on, never to whatever is selected now.
-    if (pendingPin?.pageId && !pages.some(p => p.id === pendingPin.pageId)) {
+    if (pinPageUnavailable) {
       setSubmitError('打点所在的页面已不在当前可见范围，评论未发送。文字已保留，可复制后在其他页面重新打点。');
       return;
     }
@@ -308,7 +310,7 @@ export function AnnotationDrawer({
       }
       const latest = latestDraft.current;
       if (latest.draftKey !== draftKey || (latest.pendingPin === pendingPin && latest.category === category)) {
-        setDrafts(prev => prev[draftKey] === content ? { ...prev, [draftKey]: '' } : prev);
+        drafts.clearIfSent(draftKey, content);
       }
       if (latest.draftKey === draftKey && latest.content === content && latest.pendingPin === pendingPin && latest.category === category) {
         onClearPendingPin?.();
@@ -370,7 +372,7 @@ export function AnnotationDrawer({
 
   const handleAddComment = async (ann: ReviewAnnotation, text: string) => {
     await replyToReviewAnnotation(projectId, ann, text, authorName.trim() || defaultAuthorName || '评审人', authorRole, setAnnotations);
-    setCommentDrafts(prev => prev[ann.id]?.trim() === text ? { ...prev, [ann.id]: '' } : prev);
+    replyDrafts.clearIfSent(ann.id, text);
   };
 
   if (!open) return null;
@@ -715,8 +717,8 @@ export function AnnotationDrawer({
                       comments={comments}
                       canReply={true}
                       brandColor={brandColor}
-                      draft={commentDrafts[ann.id] ?? ''}
-                      onDraftChange={(text) => setCommentDrafts(prev => ({ ...prev, [ann.id]: text }))}
+                      draft={replyDrafts.read(ann.id)}
+                      onDraftChange={(text) => replyDrafts.write(ann.id, text)}
                       onSubmit={text => handleAddComment(ann, text)}
                     />
                   )}
@@ -732,6 +734,7 @@ export function AnnotationDrawer({
           targetTitle={targetTitle}
           targetCode={targetCode}
           pendingPin={pendingPin}
+          pinPageUnavailable={pinPageUnavailable}
           onClearPendingPin={onClearPendingPin}
           authorName={authorName}
           onAuthorNameChange={setAuthorName}
@@ -740,7 +743,7 @@ export function AnnotationDrawer({
           categoryItems={categoryItems}
           content={content}
           onContentChange={value => {
-            setDrafts(prev => ({ ...prev, [draftKey]: value }));
+            drafts.write(draftKey, value);
             if (submitError) setSubmitError(null);
           }}
           submitError={submitError}

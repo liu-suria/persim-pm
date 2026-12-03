@@ -17,6 +17,8 @@ interface AnnotationComposerFormProps {
   targetTitle: string;
   targetCode?: string;
   pendingPin?: PendingPin | null;
+  /** The pinned page has left the visible scope: show that instead of its name. */
+  pinPageUnavailable?: boolean;
   onClearPendingPin?: () => void;
   authorName: string;
   onAuthorNameChange: (value: string) => void;
@@ -35,6 +37,7 @@ export function AnnotationComposerForm({
   targetTitle,
   targetCode,
   pendingPin,
+  pinPageUnavailable = false,
   onClearPendingPin,
   authorName,
   onAuthorNameChange,
@@ -77,7 +80,7 @@ export function AnnotationComposerForm({
         {pendingPin && (
           <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
             <Crosshair className="h-2.5 w-2.5" />
-            {pendingPin.pageCode ? `${pendingPin.pageCode} ${pendingPin.pageTitle ?? ''} · ` : ''}
+            {pinPageUnavailable ? '原页面已不可见 · ' : pendingPin.pageCode ? `${pendingPin.pageCode} ${pendingPin.pageTitle ?? ''} · ` : ''}
             {Math.round(pendingPin.xPct)}%, {Math.round(pendingPin.yPct)}%
             <button
               type="button"
