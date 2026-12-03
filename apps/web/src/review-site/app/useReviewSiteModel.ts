@@ -9,7 +9,7 @@ import { openPrdReader } from '../prdLink';
 import { buildPageDirectory, comparePageVersionsDesc, scopePagesToRequirements, normalizePageDedupeKey, type SidebarFilters } from '../page-directory';
 import type { PendingStatusSync } from '../SyncPagesStatusModal';
 import { resolveBrandColor, type MainSelection, type PendingPin, type RelatedPageVersion, type ReviewAnnotation, type ReviewDataResponse, type ReviewPage, type ReviewRequirement, type SelectionTarget, type StatusContextMenuState, type ViewMode } from '../types';
-import { clearReviewCaches, pruneStaleReviewCaches, readReviewCache, reviewCacheKey, writeReviewCache } from '../reviewCache';
+import { clearReviewCaches, pruneStaleReviewCaches, readReviewCache, reviewCacheKey, reviewCachePrincipal, writeReviewCache } from '../reviewCache';
 import { fetchReviewRequirementContent } from '../review-api';
 import type { SiteContextReview } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
@@ -177,10 +177,11 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   }, [project.id, project.name, project.brandLogoUrl]);
 
   const reviewGeneration = useRef(0);
+  // A string, so the callback below changes only when the viewer's access does.
+  const cachePrincipal = reviewCachePrincipal(member, guest, isInternalPreview);
   const fetchReviewData = useCallback(async () => {
     if (!authenticated) return;
-    const cacheScope = `${member?.id || guest?.linkId || 'anon'}${isInternalPreview ? ':live' : ':formal'}`;
-    const cacheKey = reviewCacheKey(project.id, cacheScope);
+    const cacheKey = reviewCacheKey(project.id, cachePrincipal);
     pruneStaleReviewCaches();
     const cached = readReviewCache<ReviewDataResponse>(cacheKey);
     const cachedEtag: string | null = cached?.etag ?? null;
@@ -254,7 +255,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     } finally {
       if (generation === reviewGeneration.current) setLoading(false);
     }
-  }, [isInternalPreview, authenticated, guest?.linkId, member?.id, onRefreshContext, project.id, clearAnnotations]);
+  }, [isInternalPreview, authenticated, cachePrincipal, onRefreshContext, project.id, clearAnnotations]);
 
 
   useEffect(() => {
