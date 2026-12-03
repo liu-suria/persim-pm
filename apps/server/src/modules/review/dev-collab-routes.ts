@@ -14,6 +14,7 @@ import { createNotification, dispatchRoutedNotification } from '../notifications
 import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';
 import { memberForOwnRevocation } from '../review-access/review-credentials.js';
+import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import { PROJECT_NOT_FOUND, resolveActiveProject, resolveAnyProject } from '../../utils/primitives.js';
 
@@ -571,23 +572,28 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     Body: { requirementId?: string; reason?: string };
   }>('/api/projects/:id/review-dev-token/revoke', async (request, reply) => {
     // Revocation also runs for a project in the trash, or the tokens return with a restore (ADR-020).
+    // The route is public so it reaches here in that state; the caller's identity is checked below.
     const project = resolveAnyProject(app.db, request.params.id);
-    if (!project) {
-      return reply.code(404).send({ error: PROJECT_NOT_FOUND });
-    }
-
-    const actorInfo = resolveReviewActor(app.db, request, project.id);
-    // The session hooks drop a member cookie once the project is in the trash; the member can still
-    // revoke their own tokens with it, or a leaked token would return with a restore.
-    const trashedMember = !actorInfo.isMemberOrWorkbench && project.deleted_at
-      ? memberForOwnRevocation(app.db, app.parseCookie(String(request.headers.cookie ?? ''))[MEMBER_COOKIE_NAME], project.id)
+    const actorInfo = project ? resolveReviewActor(app.db, request, project.id) : null;
+    // Same owner order as issuing (tokenOwner): the member before the workbench account. The session
+    // hooks drop a member cookie once the project is in the trash, so the signed cookie as sent is
+    // checked as well; otherwise a browser holding both would revoke the workbench account's tokens.
+    const member = !project || !actorInfo ? null
+      : actorInfo.memberSession ?? (project.deleted_at
+        ? memberForOwnRevocation(app.db, app.parseCookie(String(request.headers.cookie ?? ''))[MEMBER_COOKIE_NAME], project.id)
+        : null);
+    const workbenchUser = !member && project && actorInfo?.workbenchSession ? actorInfo.workbenchSession.user : null;
+    const workbenchScope = workbenchUser ? getWorkbenchProjectScope(app.db, workbenchUser) : null;
+    const owner = member ? 'member:' + member.memberId
+      : workbenchUser && project && (!workbenchScope || workbenchScope.has(project.id)) ? 'user:' + workbenchUser.id
       : null;
-    if (!actorInfo.isMemberOrWorkbench && !trashedMember) {
+    // One answer for every caller without a usable identity, so the response does not reveal
+    // whether the project exists.
+    if (!project || !actorInfo || !owner) {
       return reply
         .code(403)
         .send({ error: '请先以项目成员或工作台账号登录' });
     }
-    const owner = trashedMember ? 'member:' + trashedMember.memberId : tokenOwner(actorInfo);
 
     const ts = nowIso();
     const revoked = Number(app.db.prepare(`UPDATE dev_tokens SET revoked_at = ?
@@ -597,7 +603,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     if (revoked > 0) {
       logAudit(app.db, {
         projectId: project.id,
-        actor: trashedMember ? trashedMember.username : actorInfo.actor,
+        actor: member ? member.username : actorInfo.actor,
         action: 'review_dev_token.revoked_mine',
         entityType: 'dev_token',
         entityId: project.id,

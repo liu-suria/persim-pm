@@ -200,3 +200,34 @@ it('an unconfirmed release request from an old page is refused', async () => {
   assert.equal((await call('POST', '/api/projects/a/restore', admin, { releaseDomain: true })).statusCode, 409);
   assert.ok(app.db.prepare("SELECT deleted_at FROM projects WHERE id='a'").get()?.deleted_at);
 });
+
+it('self-revocation in the trash picks the member before the workbench account, as issuing does', async () => {
+  app.db.prepare('INSERT INTO project_members(id,project_id,username,display_name,role,password_hash,scope_type,scope_ids_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+    .run('m', 'a', 'alice', 'Alice', 'pm', hashPassword(password), 'project', '[]', ts, ts);
+  const login = await call('POST', '/api/projects/a/review-login', admin, { username: 'alice', password });
+  assert.equal(login.statusCode, 200, login.body);
+  const both = admin + '; ' + login.cookies[0].name + '=' + login.cookies[0].value;
+  app.db.exec(`
+    INSERT INTO dev_tokens(id,project_id,label,track,token_hash,token_prefix,created_at,review_owner,review_token_kind) VALUES('wb','a','x','fullstack','h1','p','${ts}','user:owner','requirement');
+    INSERT INTO dev_tokens(id,project_id,label,track,token_hash,token_prefix,created_at,review_owner,review_token_kind) VALUES('mem','a','x','fullstack','h2','p','${ts}','member:m','requirement');
+  `);
+  assert.equal((await call('DELETE', '/api/projects/a')).statusCode, 200);
+  const res = await call('POST', '/api/projects/a/review-dev-token/revoke', both, {});
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().revoked, 1);
+  assert.ok(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='mem'").get()?.revoked_at, 'the member token is revoked');
+  assert.equal(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='wb'").get()?.revoked_at, null, 'the workbench token is untouched');
+});
+
+it('self-revocation keeps the workbench project scope and does not reveal which projects exist', async () => {
+  app.db.prepare("INSERT INTO users(id,username,display_name,role,password_hash,created_at) VALUES('pm','pm','PM','pm',?,?)").run(hashPassword(password), ts);
+  setUserProjectIds(app.db, 'pm', 'selected', ['b'], ts);
+  const pm = 'suria_v2_session=' + createSessionCookieForUser(app.db, 'pm');
+  app.db.exec(`INSERT INTO dev_tokens(id,project_id,label,track,token_hash,token_prefix,created_at,review_owner,review_token_kind) VALUES('old','a','x','fullstack','h','p','${ts}','user:pm','requirement')`);
+  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', pm, {})).statusCode, 403);
+  assert.equal(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='old'").get()?.revoked_at, null);
+  const missing = await call('POST', '/api/projects/nope/review-dev-token/revoke', '', {});
+  const existing = await call('POST', '/api/projects/a/review-dev-token/revoke', '', {});
+  assert.equal(missing.statusCode, existing.statusCode);
+  assert.equal(missing.body, existing.body);
+});
