@@ -6,7 +6,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { context, intake } from '../intake/service.js';
 import { startAnalysis } from './analysis.js';
-import { csvRows, fail, field } from './fragments.js';
+import { csvRows, field } from './fragments.js';
 import {
   addVersion,
   createSource,
@@ -20,6 +20,7 @@ import {
   sources,
   targetAccess
 } from './library.js';
+import { refuse } from '../../utils/command.js';
 
 type Route = {
   Params: { id: string; source: string; version: string; finding: string };
@@ -66,10 +67,10 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
   });
   app.get<Route>(base + '/knowledge', (req) => {
     const offset = Number(req.query.offset ?? 0);
-    if (!Number.isSafeInteger(offset) || offset < 0) fail('分页位置无效');
+    if (!Number.isSafeInteger(offset) || offset < 0) refuse('分页位置无效', 400);
     const filters = { query: field(req.query.q, 200, '搜索词', false), source: req.query.source };
     if (req.query.cursor !== undefined) {
-      if (offset) fail('分页标记和偏移量不能同时使用');
+      if (offset) refuse('分页标记和偏移量不能同时使用', 400);
       return knowledgePage(db, reader(req), filters, req.query.cursor);
     }
     return { items: findings(db, reader(req), { ...filters, offset }) };
@@ -81,7 +82,7 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
         input = { ...req.body };
       if (input.intakeId) {
         const feedback = intake(db, input.intakeId, who);
-        if (feedback.owner !== who.owner) fail('仅提交者可归档自己的原话', 403);
+        if (feedback.owner !== who.owner) refuse('仅提交者可归档自己的原话', 403);
         input.raw = feedback.quote;
         input.kind = 'feedback';
         input.origin = feedback.source;
@@ -93,7 +94,7 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
             input.requirementId !== feedback.target ||
             input.visibility !== 'requirement')
         )
-          fail('共享反馈须保留原需求范围，或先按私有资料归档', 403);
+          refuse('共享反馈须保留原需求范围，或先按私有资料归档', 403);
       }
       return { id: createSource(db, who, input) };
     })
@@ -101,7 +102,7 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
   app.post<Route>(base + '/:source/versions', { bodyLimit: 2 * 1024 * 1024 }, (req) =>
     runTransaction(db, () => {
       const source = requireSource(db, reader(req), req.params.source, true);
-      if (source.intakeId) fail('反馈原话为存档记录，请另行收录补充材料', 409);
+      if (source.intakeId) refuse('反馈原话为存档记录，请另行收录补充材料', 409);
       return { id: addVersion(db, source.id, req.body, req.body.base) };
     })
   );
@@ -118,9 +119,9 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
             rights.visibility !== 'requirement' ||
             rights.requirementId !== feedback.target)
         )
-          fail('共享范围须符合原反馈授权', 403);
+          refuse('共享范围须符合原反馈授权', 403);
       }
-      if (req.body.revision !== source.revision) fail('资料权限已经更新，请刷新', 409);
+      if (req.body.revision !== source.revision) refuse('资料权限已经更新，请刷新', 409);
       db.prepare(
         'UPDATE material_sources SET visibility=?,requirement_id=?,allow_ai=?,allow_agent=?,revision=revision+1 WHERE id=?'
       ).run(rights.visibility, rights.requirementId, Number(rights.allowAi), Number(rights.allowAgent), source.id);
@@ -157,18 +158,18 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
   app.post<Route>(base + '/:source/versions/:version/ratio', (req) =>
     runTransaction(db, () => {
       const m = editDetail(req);
-      if (m.version.format !== 'csv') fail('请选择 CSV 版本');
+      if (m.version.format !== 'csv') refuse('请选择 CSV 版本', 400);
       const [columns, ...rows] = csvRows(m.raw);
       const n = columns.indexOf(field(req.body.events, 200, '分子列')),
         d = columns.indexOf(field(req.body.total, 200, '分母列'));
       const rowIndex = Number(req.body.record) - 2,
         row = rows[rowIndex];
       if (n < 0 || d < 0 || n === d || !row || !/^\d+$/.test(row[n]) || !/^\d+$/.test(row[d]))
-        fail('请选择有效记录与两列非负整数');
+        refuse('请选择有效记录与两列非负整数', 400);
       const events = Number(row[n]),
         total = Number(row[d]);
       if (!Number.isSafeInteger(total) || !Number.isSafeInteger(events) || total <= 0 || events > total)
-        fail('请核对分母和事件数');
+        refuse('请核对分母和事件数', 400);
       const fragment = m.fragments[rowIndex + 1];
       saveCandidate(
         db,
@@ -189,21 +190,21 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
     runTransaction(db, () => {
       const who = reader(req),
         m = detail(db, who, req.params.source, req.params.version);
-      if (!who.manager) fail('需要项目负责人确认', 403);
+      if (!who.manager) refuse('需要项目负责人确认', 403);
       const status =
-        req.body.action === 'confirm' ? 'confirmed' : req.body.action === 'reject' ? 'rejected' : fail('审阅动作无效');
+        req.body.action === 'confirm' ? 'confirmed' : req.body.action === 'reject' ? 'rejected' : refuse('审阅动作无效', 400);
       const item = m.findings.find((f) => f.id === req.params.finding);
-      if (!item) fail('找不到候选', 404);
+      if (!item) refuse('找不到候选', 404);
       if (item.status === status) return { ok: true };
       if (status === 'confirmed' && item.kind === 'operations' && item.method === 'ai') {
         const claimed = materialNumbers(item.statement + '\n' + item.scope);
         const quoted = new Set(materialNumbers(item.quote));
         if (claimed.some((n) => !quoted.has(n)))
-          fail('引文中找不到候选里的数值。请用 CSV 计算比例，或按原文重新整理候选', 422);
-        if (claimed.length && req.body.checkedNumbers !== true) fail('请对照原始行列复核数值和统计口径', 422);
+          refuse('引文中找不到候选里的数值。请用 CSV 计算比例，或按原文重新整理候选', 422);
+        if (claimed.length && req.body.checkedNumbers !== true) refuse('请对照原始行列复核数值和统计口径', 422);
       }
-      if (item.status !== 'draft') fail('候选已处理，请刷新', 409);
-      if (m.version.number !== m.source.latest && status === 'confirmed') fail('请核对最新资料版本', 409);
+      if (item.status !== 'draft') refuse('候选已处理，请刷新', 409);
+      if (m.version.number !== m.source.latest && status === 'confirmed') refuse('请核对最新资料版本', 409);
       if (status === 'confirmed' && item.kind === 'strategy') {
         const classification = req.body.classification;
         if (classification === 'action') {
@@ -213,7 +214,7 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
           ).run(item.id);
         } else {
           if (classification !== 'proposal' && classification !== 'decision')
-            fail('请选择讨论提议、已拍板决定或待办', 422);
+            refuse('请选择讨论提议、已拍板决定或待办', 422);
           const maker = classification === 'decision' ? field(req.body.decisionMaker, 120, '决策人') : null;
           const day = classification === 'decision' ? field(req.body.effectiveOn, 10, '生效日期') : null;
           if (
@@ -222,19 +223,19 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
               !Number.isFinite(Date.parse(day)) ||
               new Date(day).toISOString().slice(0, 10) !== day)
           )
-            fail('生效日期无效');
+            refuse('生效日期无效', 400);
           db.prepare('INSERT INTO material_strategy_reviews VALUES (?,?,?,?)').run(item.id, classification, maker, day);
         }
       }
       if (req.body.supersedes) {
-        if (status !== 'confirmed' || typeof req.body.supersedes !== 'string') fail('替代条目无效');
+        if (status !== 'confirmed' || typeof req.body.supersedes !== 'string') refuse('替代条目无效', 400);
         const prior = db
           .prepare(
             `UPDATE material_findings SET status='superseded' WHERE id=? AND status='confirmed'
         AND version_id IN (SELECT id FROM material_versions WHERE source_id=?)`
           )
           .run(req.body.supersedes, m.source.id);
-        if (!prior.changes) fail('被替代的知识已更新或不属于本资料', 409);
+        if (!prior.changes) refuse('被替代的知识已更新或不属于本资料', 409);
       }
       db.prepare('UPDATE material_findings SET status=?,reviewed_by=?,reviewed_at=? WHERE id=?').run(
         status,
@@ -262,15 +263,15 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
     runTransaction(db, () => {
       const who = reader(req),
         target = targetAccess(db, who, req.body.type, req.body.target);
-      if (!who.manager) fail('需要项目负责人维护引用', 403);
+      if (!who.manager) refuse('需要项目负责人维护引用', 403);
       const id = field(req.body.findingId, 120, '知识编号');
       const [item] = findings(db, who, { id });
-      if (!item) fail('找不到可引用的知识', 404);
+      if (!item) refuse('找不到可引用的知识', 404);
       const column = target.type === 'requirement' ? 'requirement_id' : 'order_id';
       if (req.body.remove === true)
         db.prepare('DELETE FROM material_pins WHERE finding_id=? AND ' + column + '=?').run(id, target.id);
       else {
-        if (item.status !== 'confirmed') fail('该知识已被替代', 409);
+        if (item.status !== 'confirmed') refuse('该知识已被替代', 409);
         db.prepare('INSERT OR IGNORE INTO material_pins(finding_id,' + column + ') VALUES (?,?)').run(id, target.id);
       }
       return { ok: true };

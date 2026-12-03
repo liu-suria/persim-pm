@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FlowEdgeType, FlowLayoutDirection, FlowNodeRole } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
 import { VALID_EDGE_TYPES, normalizeNodeRole } from './flow-normalize.js';
+import { CommandError } from '../../utils/command.js';
 
 /**
  * Writing requirement flow boards: input checks shared by routes and MCP, node replacement, and the
@@ -59,7 +60,7 @@ export interface FlowNodeInput {
 
 
 function invalidBoardInput(message: string): never {
-  throw Object.assign(new Error(message), { statusCode: 400 });
+  throw new CommandError(message, 400);
 }
 
 export function boardSortOrder(value: unknown, fallback: number): number {
@@ -98,14 +99,14 @@ export function validateBoardNodes(value: unknown): asserts value is FlowNodeInp
 export function checkBoardEndpoint(db: DatabaseSync, projectId: string, endpoint: unknown) {
   if (endpoint == null) return;
   if (typeof endpoint !== 'string' || !db.prepare('SELECT 1 FROM endpoints WHERE project_id=? AND id=?').get(projectId, endpoint))
-    throw Object.assign(new Error('端不存在或不属于本项目'), { statusCode: 400 });
+    throw new CommandError('端不存在或不属于本项目', 400);
 }
 
 export function nextBoardRevision(current: string, expected: unknown, required = false) {
   if (required && expected === undefined)
-    throw Object.assign(new Error('请先读取画板，再携带 expectedUpdatedAt 提交结构变更'), { statusCode: 428 });
+    throw new CommandError('请先读取画板，再携带 expectedUpdatedAt 提交结构变更', 428);
   if (expected !== undefined && expected !== current)
-    throw Object.assign(new Error('画板已更新，请重新读取后再保存'), { statusCode: 409 });
+    throw new CommandError('画板已更新，请重新读取后再保存', 409);
   return new Date(Math.max(Date.now(), (Date.parse(current) || 0) + 1)).toISOString();
 }
 
@@ -123,7 +124,7 @@ export function replaceFlowNodes(
     if (!id) return;
     const owner = existingNode.get(id);
     if (seen.has(id) || (owner && owner.flow_id !== flowId))
-      throw Object.assign(new Error('节点标识重复或已被其他画板占用'), {statusCode:400});
+      throw new CommandError('节点标识重复或已被其他画板占用', 400);
     seen.add(id);
   };
   for (const node of nodes) {
@@ -142,11 +143,11 @@ export function replaceFlowNodes(
     const id = typeof raw === 'string' ? raw.trim() : '';
     if (!id) return null;
     if (id === flowId) {
-      throw Object.assign(new Error('流程不能跳转到自身'), { statusCode: 400 });
+      throw new CommandError('流程不能跳转到自身', 400);
     }
     const target = flowExistsStmt.get(id, projectId) as { id: string } | undefined;
     if (!target) {
-      throw Object.assign(new Error(`目标流程不存在或不属于当前项目：${id}`), { statusCode: 400 });
+      throw new CommandError(`目标流程不存在或不属于当前项目：${id}`, 400);
     }
     return target.id;
   };
@@ -161,7 +162,7 @@ export function replaceFlowNodes(
   nodes.forEach((node, idx) => {
     const page = pageExistsStmt.get(node.pageId, projectId) as { id: string } | undefined;
     if (!page) {
-      throw Object.assign(new Error(`页面不存在或不属于当前项目：${node.pageId}`), { statusCode: 400 });
+      throw new CommandError(`页面不存在或不属于当前项目：${node.pageId}`, 400);
     }
     const mainId = node.id && node.id.trim() ? node.id.trim() : createId('fln');
     insertStmt.run(
@@ -181,9 +182,7 @@ export function replaceFlowNodes(
     branches.forEach((branch, bIdx) => {
       const branchPage = pageExistsStmt.get(branch.pageId, projectId) as { id: string } | undefined;
       if (!branchPage) {
-        throw Object.assign(new Error(`分支页面不存在或不属于当前项目：${branch.pageId}`), {
-          statusCode: 400
-        });
+        throw new CommandError(`分支页面不存在或不属于当前项目：${branch.pageId}`, 400);
       }
       const branchId = branch.id && branch.id.trim() ? branch.id.trim() : createId('fln');
       insertStmt.run(
@@ -217,7 +216,7 @@ export function updateFlowCanvas(
     .prepare('SELECT id, updated_at FROM requirement_flows WHERE id = ? AND project_id = ?')
     .get(flowId, projectId) as { id: string; updated_at: string } | undefined;
   if (!existing) {
-    throw Object.assign(new Error('流程不存在'), { statusCode: 404 });
+    throw new CommandError('流程不存在', 404);
   }
 
   if (

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { MAX_FLOW_VERSION_NO } from '../../db/flow-version-numbers.js';
 import { createId } from '../../utils/ids.js';
+import { CommandError } from '../../utils/command.js';
 
 type Row = Record<string, unknown>;
 export interface PortableFlows {
@@ -51,7 +52,7 @@ export function exportFlows(
 }
 
 function invalid(): never {
-  throw Object.assign(new Error('迁移包中的流程、页面引用或分支关系无效'), { statusCode: 400 });
+  throw new CommandError('迁移包中的流程、页面引用或分支关系无效', 400);
 }
 
 function rows(value: unknown): Row[] {

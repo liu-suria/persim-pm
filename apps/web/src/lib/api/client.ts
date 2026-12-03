@@ -29,20 +29,25 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
   }
   if (!res.ok) {
     const obj = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : undefined;
-    const rawError = obj && typeof obj.error === 'string' ? obj.error.trim() : '';
-    const rawMessage = obj && typeof obj.message === 'string' ? obj.message.trim() : '';
-    const isGenericHttpError = /^(Bad Request|Unauthorized|Forbidden|Not Found|Conflict|Internal Server Error)$/i.test(rawError);
-    let msg = (isGenericHttpError && rawMessage) ? rawMessage : (rawError || rawMessage || `请求失败 (${res.status})`);
-    if (res.status >= 500) {
-      const reqId =
-        (obj && typeof obj.requestId === 'string' && obj.requestId.trim()) ||
-        res.headers.get('x-request-id')?.trim() ||
-        '';
-      if (reqId && !msg.includes(reqId)) {
-        msg = `${msg}（Request ID: ${reqId}）`;
-      }
-    }
-    throw new ApiError(msg, res.status, obj);
+    throw new ApiError(apiErrorMessage(res.status, data, res.headers), res.status, obj);
   }
   return data as T;
+}
+
+/**
+ * The text to show for a refused API call. Routes answer `{ error: '中文说明' }`; the shared error handler
+ * and Fastify itself answer `{ statusCode, error: 'Precondition Required', message: '中文说明' }`, where
+ * `error` is only the status name, so the sentence in `message` wins. Server errors carry the request id.
+ */
+export function apiErrorMessage(status: number, body: unknown, headers?: Headers): string {
+  const obj = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : undefined;
+  const rawError = obj && typeof obj.error === 'string' ? obj.error.trim() : '';
+  const rawMessage = obj && typeof obj.message === 'string' ? obj.message.trim() : '';
+  const statusNameOnly = typeof obj?.statusCode === 'number' || /^[A-Za-z][A-Za-z -]*$/.test(rawError);
+  let msg = (statusNameOnly && rawMessage) ? rawMessage : (rawError || rawMessage || `请求失败 (${status})`);
+  if (status >= 500) {
+    const reqId = (obj && typeof obj.requestId === 'string' && obj.requestId.trim()) || headers?.get('x-request-id')?.trim() || '';
+    if (reqId && !msg.includes(reqId)) msg = `${msg}（Request ID: ${reqId}）`;
+  }
+  return msg;
 }

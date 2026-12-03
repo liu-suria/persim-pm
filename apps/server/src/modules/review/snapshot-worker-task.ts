@@ -14,6 +14,7 @@ import {
   type SnapshotRow,
 } from './snapshot-manifest.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { CommandError } from '../../utils/command.js';
 
 export type SnapshotWorkerInput =
   | { op: 'preflight'; dbPath: string; projectId: string; assetsRootDir: string }
@@ -85,7 +86,7 @@ export function executeSnapshotWorkerOp(
 ): unknown {
   const project = resolveProject(db, input.projectId);
   if (!project) {
-    throw Object.assign(new Error(PROJECT_NOT_FOUND), { statusCode: 404 });
+    throw new CommandError(PROJECT_NOT_FOUND, 404);
   }
 
   if (input.op === 'preflight') {
@@ -192,7 +193,7 @@ export function executeSnapshotWorkerOp(
     const existing = db
       .prepare('SELECT * FROM review_snapshots WHERE id = ? AND project_id = ?')
       .get(input.snapId, project.id) as unknown as SnapshotRow | undefined;
-    if (!existing) throw Object.assign(new Error('快照不存在'), { statusCode: 404 });
+    if (!existing) throw new CommandError('快照不存在', 404);
 
     const manifest = safeParseJson<Partial<SnapshotManifest> & { catalog?: unknown; confirmedOnly?: boolean }>(
       existing.manifest_json,
@@ -201,7 +202,7 @@ export function executeSnapshotWorkerOp(
     let unconfirmed: UnconfirmedReleaseItem[] = [];
     if (existing.status === 'candidate') {
       if (!manifest.confirmedOnly) {
-        throw Object.assign(new Error('旧候选快照未按定稿冻结，请重新生成快照'), { statusCode: 409 });
+        throw new CommandError('旧候选快照未按定稿冻结，请重新生成快照', 409);
       }
       onProgress?.(40, '核对未定稿改动');
       const checked = selectConfirmedRelease(db, project.id, input.assetsRootDir);
@@ -215,7 +216,7 @@ export function executeSnapshotWorkerOp(
       }
     }
     if (!manifest.catalog && existing.status !== 'active') {
-      throw Object.assign(new Error('此旧快照只有清单，未保存完整分屏和资源，无法完整回切'), { statusCode: 409 });
+      throw new CommandError('此旧快照只有清单，未保存完整分屏和资源，无法完整回切', 409);
     }
     let emptyPageCodes: string[] = [];
     let invalidAssetPath: string | null = null;
@@ -306,7 +307,7 @@ export function executeSnapshotWorkerOp(
   const listDiff = JSON.stringify({ ...snapshotListDiff({ ...diffSummary }), excludedUnconfirmed: unconfirmed });
 
   if (db.prepare('SELECT review_rev FROM projects WHERE id=?').get(project.id)?.review_rev !== project.review_rev) {
-    throw Object.assign(new Error('冻结期间项目已变更，请重新生成快照'), { statusCode: 409 });
+    throw new CommandError('冻结期间项目已变更，请重新生成快照', 409);
   }
   const verified = selectConfirmedRelease(db, project.id, input.assetsRootDir);
   if (JSON.stringify(verified.unconfirmed) !== JSON.stringify(unconfirmed)) {

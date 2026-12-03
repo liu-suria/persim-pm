@@ -4,6 +4,7 @@ import { createId, nowIso } from '../../utils/ids.js';
 import { getProjectNotificationRules, resolveTargetMemberIdsByRoles, type NotificationEventKey } from './rules.js';
 import { triggerExternalPushesAsync } from './push-channels.js';
 import { parseJsonArray } from '../../utils/primitives.js';
+import { CommandError } from '../../utils/command.js';
 
 export interface NotificationRow {
   id: string;
@@ -74,7 +75,7 @@ export function createNotification(db: DatabaseSync, input: CreateNotificationIn
 
   if (type === 'release_published' && entityId && projectId) {
     const snapshot = db.prepare('SELECT status FROM review_snapshots WHERE id=? AND project_id=?').get(entityId, projectId);
-    if (snapshot && snapshot.status !== 'active') throw Object.assign(new Error('快照激活后才能发布正式通知'), { statusCode: 409 });
+    if (snapshot && snapshot.status !== 'active') throw new CommandError('快照激活后才能发布正式通知', 409);
   }
 
   db.prepare(

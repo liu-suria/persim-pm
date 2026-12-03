@@ -11,6 +11,7 @@ import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { readAcceptanceItems } from './acceptance-items.js';
 import { getDraftPair } from '../drafts/service.js';
 import { ARCHIVED_MESSAGE } from '../../utils/project-archive.js';
+import { CommandError } from '../../utils/command.js';
 
 const VALID_CATEGORIES = new Set(['functional', 'boundary', 'exception', 'permission']);
 const VALID_PRIORITIES = new Set(['p0', 'p1', 'p2']);
@@ -142,9 +143,9 @@ export async function registerQaCasesRoutes(app: FastifyInstance): Promise<void>
     assertWorkbenchProjectAccess(request.workbenchProjectScope, id);
     const project = app.db.prepare(`SELECT p.status FROM requirements r JOIN projects p ON p.id=r.project_id
       WHERE r.id=? AND r.project_id=? AND r.deleted_at IS NULL AND p.deleted_at IS NULL`).get(reqId,id);
-    if (!project) throw Object.assign(new Error('需求不存在'), { statusCode:404 });
+    if (!project) throw new CommandError('需求不存在', 404);
     if (project.status === 'archived' && request.method !== 'GET' && request.method !== 'HEAD')
-      throw Object.assign(new Error(ARCHIVED_MESSAGE), { statusCode:423 });
+      throw new CommandError(ARCHIVED_MESSAGE, 423);
   }
   const guard = { preHandler: async (request: FastifyRequest<{ Params: {id: string; reqId: string} }>) => assertLive(request) };
   app.get<{ Params: { id: string; reqId: string } }>(

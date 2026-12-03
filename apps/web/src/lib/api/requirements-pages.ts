@@ -1,7 +1,7 @@
 import type { PageGraphResponse, PageLinkRecord, ProjectTrashResponse, RequirementItem, RequirementStatus, TrashDeleteImpact, TrashDeleteImpactResponse, TrashRestoreResponse } from '@persim/shared';
 import { type ClonePageInput, type CreatePageInput, type CreatePageLinkInput, type MenuPathsResponse, type PageItemWithMeta, type PageLineageResponse, type UpdatePageInput } from '../api-types';
 import { ApiError } from '../api-types';
-import { requestJson } from './client';
+import { apiErrorMessage, requestJson } from './client';
 import type {
   MenuPathsListResponse,
   OkIdResponse,
@@ -241,14 +241,13 @@ export const requirementsPagesApi = {
     const res = await fetch(this.menuBlueprintUrl(projectId, format, publishedVersionId), { credentials: 'include', signal });
     const text = await res.text();
     if (!res.ok) {
-      let message = `导出失败 (${res.status})`;
+      let data: unknown = null;
       try {
-        const data = JSON.parse(text) as { error?: unknown };
-        if (data && typeof data.error === 'string' && data.error) message = data.error;
+        data = JSON.parse(text);
       } catch {
-        // not JSON: keep the generic message
+        // not JSON: fall back to the generic message
       }
-      throw new ApiError(message, res.status);
+      throw new ApiError(data ? apiErrorMessage(res.status, data) : `导出失败 (${res.status})`, res.status);
     }
     return text;
   },

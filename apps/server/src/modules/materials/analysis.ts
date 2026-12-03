@@ -5,9 +5,10 @@ import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { callBuiltinLlmJson } from '../builtin-ai/core.js';
 import { loadActiveLlmConfig } from '../builtin-ai/model-config.js';
 import { untrustedPolicy } from '../../utils/untrusted-material.js';
-import { fail } from './fragments.js';
+
 import { ANALYSIS_LEASE_MS, requireSource, saveCandidate, type Reader } from './library.js';
 import { errorText } from '@persim/shared';
+import { refuse } from '../../utils/command.js';
 
 const basePrompt =
   untrustedPolicy +
@@ -16,7 +17,7 @@ function batches(fragments: MaterialFragment[]) {
   const result: MaterialFragment[][] = [];
   let size = 0;
   for (const fragment of fragments) {
-    if (fragment.text.length > 12500) fail('单段超出分析窗口，请在新版本中分段；原件已完整保存', 422);
+    if (fragment.text.length > 12500) refuse('单段超出分析窗口，请在新版本中分段；原件已完整保存', 422);
     if (!result.length || size + fragment.text.length + 80 > 14000) {
       result.push([]);
       size = 0;
@@ -34,8 +35,8 @@ export function startAnalysis(
   track: (work: Promise<void>) => void
 ) {
   const { source, version } = material;
-  if (!source.allowAi) fail('提交者尚未授权将资料发送给配置的模型', 403);
-  if (version.parseError) fail(version.parseError, 422);
+  if (!source.allowAi) refuse('提交者尚未授权将资料发送给配置的模型', 403);
+  if (version.parseError) refuse(version.parseError, 422);
   const prompt =
     source.kind === 'strategy'
       ? basePrompt +
@@ -43,12 +44,12 @@ export function startAnalysis(
         '在陈述或适用范围中保留原话里的责任人、交付物与约定时间。负责人、日期或结果缺失时写明待确认，禁止推定。'
       : basePrompt;
   const model = loadActiveLlmConfig(app, reader.project);
-  if (!model) fail('尚未配置可用模型，资料已保存，可以手工整理或稍后重试', 503);
+  if (!model) refuse('尚未配置可用模型，资料已保存，可以手工整理或稍后重试', 503);
   const key = sha256(
     JSON.stringify([version.digest, model.integrationId, model.model, model.baseUrl, prompt, source.kind])
   );
   const parts = batches(material.fragments);
-  if (parts.length > 12) fail('本版超过单次 12 组分析预算，请按主题分卷；原件仍可查阅', 422);
+  if (parts.length > 12) refuse('本版超过单次 12 组分析预算，请按主题分卷；原件仍可查阅', 422);
   const token = createId('extraction');
   const started = runTransaction(app.db, () => {
     const row = app.db
@@ -62,7 +63,7 @@ export function startAnalysis(
       WHERE s.project_id=? AND v.analysis='running' AND v.started_at>?`
       )
       .get(reader.project, new Date(Date.now() - ANALYSIS_LEASE_MS).toISOString());
-    if (Number(active?.n) >= 2) fail('本项目正在处理两份资料，请稍后重试', 429);
+    if (Number(active?.n) >= 2) refuse('本项目正在处理两份资料，请稍后重试', 429);
     app.db
       .prepare(
         "UPDATE material_versions SET analysis='running',message=?,analysis_token=?,analysis_key=?,started_at=? WHERE id=?"

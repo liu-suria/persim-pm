@@ -18,6 +18,7 @@ import { readEditableDraft, externalDraftPrecondition, isDraftEntityType, resolv
 import { listMilestones } from './milestone-history.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
+import { CommandError } from '../../utils/command.js';
 
 function notifyEnabledChannelsBestEffort(
   db: DatabaseSync,
@@ -143,10 +144,10 @@ export async function registerDraftRoutes(
 
   function draftProjectId(entityType: Parameters<typeof resolveEntityProjectId>[1], entityId: string, supplied: string | undefined, scope?: Set<string>) {
     const projectId = resolveEntityProjectId(app.db, entityType, entityId);
-    if (!projectId) throw Object.assign(new Error('Entity not found'), { statusCode: 404 });
+    if (!projectId) throw new CommandError('草稿对应的内容不存在', 404);
     assertWorkbenchProjectAccess(scope, projectId);
     if (supplied && supplied !== projectId) {
-      throw Object.assign(new Error('projectId does not match the entity'), { statusCode: 400 });
+      throw new CommandError('所选项目与草稿对应的内容不一致', 400);
     }
     return projectId;
   }

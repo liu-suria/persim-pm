@@ -3,6 +3,7 @@ import { createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'no
 import type { DatabaseSync } from 'node:sqlite';
 import { createId, nowIso } from './ids.js';
 import { envSetting } from '../config/env.js';
+import { CommandError } from './command.js';
 
 let cachedEphemeralSecret: string | null = null;
 
@@ -23,7 +24,7 @@ const kdfQueue: Array<() => void> = [];
 async function derivePassword(password: string, salt: string): Promise<Buffer> {
   if (activeKdfs < 4) activeKdfs++;
   else {
-    if (kdfQueue.length >= 16) throw Object.assign(new Error('密码验证繁忙，请稍后重试'), { statusCode: 429 });
+    if (kdfQueue.length >= 16) throw new CommandError('密码验证繁忙，请稍后重试', 429);
     await new Promise<void>(resume => kdfQueue.push(resume));
   }
   try {

@@ -35,6 +35,7 @@ import type { ActivateCheckResult, PreparedPublishResult } from './snapshot-work
 
 import { claimPublication, initializePublishRequests, publicationReceipt } from './publish-requests.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { CommandError } from '../../utils/command.js';
 
 class EmptyReleasePages extends Error {
   constructor(readonly pageCodes: string[]) { super('页面主入口为空：' + pageCodes.join('、')); }
@@ -118,7 +119,7 @@ function commitPreparedSnapshot(
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     const latestSharedDigest = createHash('sha256').update(JSON.stringify(latestShared)).digest('hex');
     if (latestSharedDigest !== prepared.sharedFilesDigest) {
-      throw Object.assign(new Error('发布期间项目共享文件发生变化，请重新发布'), { statusCode: 409 });
+      throw new CommandError('发布期间项目共享文件发生变化，请重新发布', 409);
     }
     const rechecked = selectConfirmedRelease(db, projectId, assetsRootDir);
     if (JSON.stringify(rechecked.unconfirmed) !== JSON.stringify(prepared.unconfirmed)) {
@@ -129,15 +130,15 @@ function commitPreparedSnapshot(
     }
 
     const created = runTransaction(db, () => {
-      if (projectArchived(db, projectId)) throw Object.assign(new Error(ARCHIVED_MESSAGE),{statusCode:423});
+      if (projectArchived(db, projectId)) throw new CommandError(ARCHIVED_MESSAGE, 423);
       const projRow = db.prepare('SELECT review_rev, deleted_at FROM projects WHERE id=?').get(projectId) as
         | { review_rev: number; deleted_at: string | null }
         | undefined;
       if (!projRow || projRow.deleted_at) {
-        throw Object.assign(new Error('项目不存在或已移入回收站，取消发布'), { statusCode: 404 });
+        throw new CommandError('项目不存在或已移入回收站，取消发布', 404);
       }
       if (projRow.review_rev !== prepared.projectReviewRev) {
-        throw Object.assign(new Error('冻结期间项目已变更，请重新生成快照'), { statusCode: 409 });
+        throw new CommandError('冻结期间项目已变更，请重新生成快照', 409);
       }
 
     const labels = db.prepare('SELECT version_label FROM review_snapshots WHERE project_id=?').all(projectId);
@@ -175,7 +176,7 @@ function commitPreparedSnapshot(
        SELECT ?, j.key, b.hash FROM json_each(?) j JOIN review_content_blobs b ON b.hash=j.value`
     ).run(id, prepared.refsJson);
     if (Number(linked.changes) !== prepared.filesSize) {
-      throw Object.assign(new Error('冻结期间资源已被清理，请重新生成快照'), { statusCode: 409 });
+      throw new CommandError('冻结期间资源已被清理，请重新生成快照', 409);
     }
 
     if (activate) {
@@ -235,7 +236,7 @@ function commitPreparedSnapshot(
     if (jobId) {
       const updatedJob = markJobSucceeded(db, jobId, response, '发布快照已完成');
       if (!updatedJob) {
-        throw Object.assign(new Error('发布任务状态已失效（可能已被中断），已取消提交以避免重复发布'), { statusCode: 409 });
+        throw new CommandError('发布任务状态已失效（可能已被中断），已取消提交以避免重复发布', 409);
       }
     }
 
@@ -296,7 +297,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
 
       const { refrozenCount, remainingUnconfirmed } = runTransaction(app.db, () => {
         if (projectArchived(app.db, project.id)) {
-          throw Object.assign(new Error(ARCHIVED_MESSAGE), { statusCode: 423 });
+          throw new CommandError(ARCHIVED_MESSAGE, 423);
         }
         const initial = selectConfirmedRelease(app.db, project.id, assetsRootDir);
         const changed = initial.unconfirmed.filter(item => item.reason === 'draft_changed');

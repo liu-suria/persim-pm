@@ -7,6 +7,7 @@ import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { nowIso } from '../../utils/ids.js';
 import { envSwitch } from '../../config/env.js';
+import { CommandError } from '../../utils/command.js';
 
 export type PushChannelType =
   | 'feishu'
@@ -169,7 +170,7 @@ export function savePersonalPushConfig(
   const previous = readPersonalPushConfig(db, projectId, ownerKey);
   if (normalized.endpoint === '****' || normalized.endpoint.endsWith('/***')) {
     if (normalized.endpoint !== maskedEndpoint(previous.endpoint) || normalized.channelType !== previous.channelType)
-      throw Object.assign(new Error('通知渠道已变化，请刷新或填写新地址'), {statusCode:400});
+      throw new CommandError('通知渠道已变化，请刷新或填写新地址', 400);
     normalized.endpoint = previous.endpoint;
   }
   if (normalized.secret === '****') normalized.secret = previous.secret;

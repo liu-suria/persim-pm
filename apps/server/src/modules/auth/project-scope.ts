@@ -1,5 +1,6 @@
 import { resolveAnyProject } from '../../utils/primitives.js';
 import type { DatabaseSync } from 'node:sqlite';
+import { CommandError } from '../../utils/command.js';
 
 export type ProjectScopeMode = 'all' | 'selected';
 
@@ -15,7 +16,7 @@ export function getWorkbenchProjectScope(
 
 export function assertWorkbenchProjectAccess(scope: Set<string> | undefined, projectId: string): void {
   if (scope && !scope.has(projectId)) {
-    throw Object.assign(new Error('当前账号无权访问该项目'), { statusCode: 403 });
+    throw new CommandError('当前账号无权访问该项目', 403);
   }
 }
 

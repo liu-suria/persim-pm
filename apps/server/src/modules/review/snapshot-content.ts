@@ -17,11 +17,12 @@ import { listProjectVersionsWithBindings } from '../versions/version-query.js';
 import { endpointRenderCss, endpointRuntimeJs } from '../ui-library/render.js';
 import type { FrozenCatalog, Manifest, RequirementPageRefRow, Row, Snapshot, SnapshotItem } from '../review-access/snapshot-store.js';
 import { liveRequirementPageRefs } from '../review-access/snapshot-store.js';
+import { CommandError } from '../../utils/command.js';
 
 export type { FrozenCatalog, Manifest, RequirementPageRefRow, Row, Snapshot, SnapshotItem };
 
 function captureConflict() {
-  return Object.assign(new Error('冻结期间资源已变更，请重新生成快照'), { statusCode: 409 });
+  return new CommandError('冻结期间资源已变更，请重新生成快照', 409);
 }
 
 export class RetiredPageDependency extends Error {
@@ -65,7 +66,7 @@ export function prepareReviewContent(
   function capture(path: string, bytes: Buffer, hash = createHash('sha256').update(bytes).digest('hex')) {
     const prior = capturedFiles.get(path);
     localBytes.set(hash, bytes);
-    if (prior && prior !== hash) throw Object.assign(new Error('同一资源路径存在不同定稿内容，请统一依赖后重新定稿：' + path), {statusCode:409});
+    if (prior && prior !== hash) throw new CommandError('同一资源路径存在不同定稿内容，请统一依赖后重新定稿：' + path, 409);
     if (collectNewBlobs) {
       if (!collectNewBlobs.has(hash) && !hasBlob.get(hash)) {
         collectNewBlobs.set(hash, bytes);
@@ -122,7 +123,7 @@ export function prepareReviewContent(
   const pageItems = new Map(manifest.pages.map(page => [page.id, page]));
   for (const page of manifest.pages) {
     const ms = milestones.get(page.id)!;
-    if (!ms.entry_file) throw Object.assign(new Error('无法还原旧版定稿页面包，请核对并重新定稿：' + page.code), {statusCode:409});
+    if (!ms.entry_file) throw new CommandError('无法还原旧版定稿页面包，请核对并重新定稿：' + page.code, 409);
     page.entryFile = ms.entry_file;
     page.bundleHash = ms.package_hash ?? ms.content_hash;
     const main = 'pages/' + page.id + '/' + ms.entry_file;
@@ -147,7 +148,7 @@ export function prepareReviewContent(
   /** Re-read the shared files right before commit: a release must not mix two batches on disk. */
   const verifySharedFiles = () => {
     if (JSON.stringify(captureSharedProjectFiles(assetsRootDir, project.slug, () => {})) !== JSON.stringify(sharedFiles)) {
-      throw Object.assign(new Error('发布期间项目共享文件发生变化，请重新发布'), { statusCode: 409 });
+      throw new CommandError('发布期间项目共享文件发生变化，请重新发布', 409);
     }
   };
   const shared = sharedFiles.map(([path, hash]) => ['assets/' + path, hash]).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
@@ -188,7 +189,7 @@ export function prepareReviewContent(
     const validate = pageResourceValidator(project.slug, id, path => {
       const bytes = readDependency(path, allowedFiles);
       if (bytes || !existsOnDisk(path)) return bytes;
-      throw Object.assign(new Error('页面引用的文件不在定稿包里，请重新定稿：' + row.code + ' → ' + path), { statusCode: 409 });
+      throw new CommandError('页面引用的文件不在定稿包里，请重新定稿：' + row.code + ' → ' + path, 409);
     }, { strictProjectReferences:true, allowMissingAssets:true });
     validate(page.entryFile!, String(readContent.get(milestones.get(id)!.id)!.content));
     for (const entry of entries) {
@@ -239,7 +240,7 @@ export function captureSharedProjectFiles(assetsRootDir: string, slug: string, c
   const root = join(assetsRootDir, slug);
   for (const dir of [assetsRootDir, root]) {
     if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) {
-      throw Object.assign(new Error('项目资源目录不能重定向'), { statusCode: 409 });
+      throw new CommandError('项目资源目录不能重定向', 409);
     }
   }
   const found: Array<[string, string]> = [];

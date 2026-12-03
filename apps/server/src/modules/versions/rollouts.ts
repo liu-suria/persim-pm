@@ -7,6 +7,7 @@ import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { localDate } from '../../utils/time-zone.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
+import { refuse } from '../../utils/command.js';
 
 type Route = {
   Params: { id: string; versionId: string };
@@ -18,11 +19,8 @@ type Route = {
     requirementIds: string[];
   };
 };
-function fail(statusCode: number, message: string): never {
-  throw Object.assign(new Error(message), { statusCode });
-}
 function field(value: unknown, max: number, label: string) {
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > max) fail(400, '请填写有效的' + label);
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > max) refuse('请填写有效的' + label, 400);
   return value.trim();
 }
 
@@ -37,7 +35,7 @@ export function registerRolloutRoutes(app: FastifyInstance) {
       FROM project_versions v JOIN projects p ON p.id=v.project_id WHERE p.deleted_at IS NULL AND v.id=? AND (p.id=? OR p.slug=?)`
       )
       .get(versionId, id, id);
-    if (!version) fail(404, '版本不存在');
+    if (!version) refuse('版本不存在', 404);
     const project = String(version.project);
     assertWorkbenchProjectAccess(req.workbenchProjectScope, project);
     const allowed = resolveReviewActor(db, req, project).allowedRequirementIds;
@@ -82,14 +80,14 @@ export function registerRolloutRoutes(app: FastifyInstance) {
       const at = field(body?.releasedAt, 40, '实际上线时间');
       const instant = new Date(at);
       if (!Number.isFinite(instant.getTime()) || instant.toISOString() !== at || instant.getTime() > Date.now())
-        fail(400, '请选择已经发生的上线时间');
+        refuse('请选择已经发生的上线时间', 400);
       if (
         !Array.isArray(body.requirementIds) ||
         !body.requirementIds.every((id) => typeof id === 'string' && id.trim())
       )
-        fail(400, '请选择已上线的需求');
+        refuse('请选择已上线的需求', 400);
       const ids = [...new Set(body.requirementIds)].sort();
-      if (allowed && (!ids.length || ids.some((id) => !allowed.has(id)))) fail(403, '发布批次含有授权范围外的需求');
+      if (allowed && (!ids.length || ids.some((id) => !allowed.has(id)))) refuse('发布批次含有授权范围外的需求', 403);
       const fingerprint = sha256(JSON.stringify([at, coverage, evidence, ids]));
       const existing = db
         .prepare(
@@ -97,7 +95,7 @@ export function registerRolloutRoutes(app: FastifyInstance) {
       WHERE k.version_id=? AND k.request_id=?`
         )
         .get(versionId, requestId);
-      if (existing && existing.fingerprint !== fingerprint) fail(409, '该请求已登记，请重新核对批次');
+      if (existing && existing.fingerprint !== fingerprint) refuse('该请求已登记，请重新核对批次', 409);
       if (existing) return { id: String(existing.id) };
       const remember = db.prepare(
         'INSERT INTO version_rollout_requests(version_id,request_id,rollout_id) VALUES (?,?,?)'
@@ -112,7 +110,7 @@ export function registerRolloutRoutes(app: FastifyInstance) {
       const eligible = eligibleRequirements.all(versionId, project);
       const targets = eligible.filter((r) => ids.includes(String(r.id)));
       if (targets.length !== ids.length || (!targets.length && eligible.length))
-        fail(409, '请从本版本绑定的需求中选择实际已上线的需求');
+        refuse('请从本版本绑定的需求中选择实际已上线的需求', 409);
       if (!db.prepare('SELECT 1 FROM version_rollouts WHERE version_id=?').get(versionId)) {
         db.prepare('UPDATE project_versions SET unverified_launch_date=launched_date WHERE id=?').run(versionId);
       }

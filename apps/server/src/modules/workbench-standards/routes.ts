@@ -6,6 +6,7 @@ import { logAudit } from '../../utils/crypto.js';
 
 import { DEFAULT_WORKBENCH_STANDARDS, VALID_STANDARD_DIMENSIONS, ensureWorkbenchStandardsTable, listWorkbenchStandards, type WorkbenchStandardItem, type WorkbenchStandardDimension, type WorkbenchStandardRow } from './standards.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { CommandError } from '../../utils/command.js';
 
 export async function registerWorkbenchStandardsRoutes(app: FastifyInstance): Promise<void> {
   ensureWorkbenchStandardsTable(app.db);
@@ -23,12 +24,12 @@ export async function registerWorkbenchStandardsRoutes(app: FastifyInstance): Pr
     return runTransaction(app.db, () => {
       const row = app.db.prepare('SELECT * FROM workbench_standards WHERE dimension = ?')
         .get(dim) as WorkbenchStandardRow | undefined;
-      if (!row) throw Object.assign(new Error('规范维度不存在'), { statusCode: 404 });
+      if (!row) throw new CommandError('规范维度不存在', 404);
       if (body.expectedUpdatedAt == null || body.expectedUpdatedAt === '') {
-        throw Object.assign(new Error('缺少规范更新时间，请刷新页面后再保存'), { statusCode: 428 });
+        throw new CommandError('缺少规范更新时间，请刷新页面后再保存', 428);
       }
       if (body.expectedUpdatedAt !== row.updated_at) {
-        throw Object.assign(new Error('该规范已被他人修改，请刷新后重试'), { statusCode: 409 });
+        throw new CommandError('该规范已被他人修改，请刷新后重试', 409);
       }
       const title = body.title === undefined ? row.title : String(body.title).trim() || row.title;
       const summary = body.summary === undefined ? row.summary : String(body.summary).trim();

@@ -304,7 +304,7 @@ test('architecture ratchet: HTTP error messages shown to people are Chinese', ()
     if (rel.startsWith('apps/server/src/modules/mcp/handlers/')) continue;
     const src = readFileSync(file, 'utf8');
     // Sentences ("Page not found") and field checks ("projectId is required", "siteName must be a string").
-    const pattern = /(?:\b(?:error|message):\s*|new [A-Z]\w*Error\((?:\d+,\s*)?)(['`])((?:[A-Z][a-z]|[a-z][^'`\s]*\s)[^'`]*)\1/g;
+    const pattern = /(?:\b(?:error|message):\s*|(?:new [A-Z]\w*Error|\brefuse)\((?:\d+,\s*)?)(['`])((?:[A-Z][a-z]|[a-z][^'`\s]*\s)[^'`]*)\1/g;
     for (const m of src.matchAll(pattern)) {
       if (/^new (?:Range|Type)?Error\(/.test(m[0])) continue; // programmer errors, never sent to people
       const text = m[2];
@@ -314,6 +314,27 @@ test('architecture ratchet: HTTP error messages shown to people are Chinese', ()
     }
   }
   assert.deepEqual(violations, [], `Write these messages in Chinese:\n${violations.join('\n')}`);
+});
+
+test('architecture ratchet: a request is refused with CommandError', () => {
+  // 73 hand-built `Object.assign(new Error(m), { statusCode })` and six local `fail` helpers (with opposite
+  // argument orders and different default statuses) ran beside CommandError. MCP tools only report a
+  // CommandError as a tool error, and the Chinese-message check could not see the hand-built ones.
+  // The snapshot publisher still attaches its own fields (unconfirmed items, active job id) to errors that
+  // cross the worker boundary; those three files keep that shape until the worker protocol moves to details.
+  const SNAPSHOT_PROTOCOL = new Set([
+    'apps/server/src/modules/review/snapshots-routes.ts',
+    'apps/server/src/modules/review/snapshot-worker-task.ts',
+    'apps/server/src/modules/review/publish-requests.ts',
+  ]);
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    const src = readFileSync(file, 'utf8');
+    if (/Object\.assign\(new Error\([\s\S]{0,200}?\{\s*statusCode\b/.test(src) && !SNAPSHOT_PROTOCOL.has(rel)) violations.push(`${rel}: hand-built status error`);
+    if (/\bfunction (?:fail|reviewError|httpError)\(/.test(src)) violations.push(`${rel}: local refusal helper`);
+  }
+  assert.deepEqual(violations, [], `Use CommandError or refuse() from utils/command.ts:\n${violations.join('\n')}`);
 });
 
 test('architecture ratchet: exports have a caller in another file', () => {

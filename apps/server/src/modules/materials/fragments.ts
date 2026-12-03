@@ -1,12 +1,10 @@
 import type { MaterialFormat, MaterialFragment } from '@persim/shared';
+import { refuse } from '../../utils/command.js';
 
-export function fail(message: string, statusCode = 400): never {
-  throw Object.assign(new Error(message), { statusCode });
-}
 
 export function field(value: unknown, length: number, label: string, required = true): string {
   if (value === undefined && !required) return '';
-  if (typeof value !== 'string' || value.trim().length > length || (required && !value.trim())) fail(label + '无效');
+  if (typeof value !== 'string' || value.trim().length > length || (required && !value.trim())) refuse(label + '无效', 400);
   return value.trim();
 }
 
@@ -18,7 +16,7 @@ export function csvRows(raw: string): string[][] {
     quoted = false,
     closed = false;
   function endCell() {
-    if (row.length >= 128 || rows.length >= 10000) fail('CSV 超过 128 列或 10,000 条记录，原件可下载，请分卷分析', 422);
+    if (row.length >= 128 || rows.length >= 10000) refuse('CSV 超过 128 列或 10,000 条记录，原件可下载，请分卷分析', 422);
     row.push(cell);
     cell = '';
     closed = false;
@@ -42,25 +40,25 @@ export function csvRows(raw: string): string[][] {
       row = [];
     } else if (char === '"' && !cell && !closed) quoted = true;
     else {
-      if (closed || char === '"') fail('CSV 引号格式无效');
+      if (closed || char === '"') refuse('CSV 引号格式无效', 400);
       cell += char;
     }
   }
-  if (quoted) fail('CSV 引号未闭合');
+  if (quoted) refuse('CSV 引号未闭合', 400);
   if (cell || closed || row.length || !input.endsWith('\n')) {
     endCell();
     rows.push(row);
   }
   if (!rows.length || rows[0].some((name) => !name.trim()) || new Set(rows[0]).size !== rows[0].length)
-    fail('CSV 需要非空且唯一的列名');
-  if (rows.some((r) => r.length !== rows[0].length)) fail('CSV 各记录列数不一致');
+    refuse('CSV 需要非空且唯一的列名', 400);
+  if (rows.some((r) => r.length !== rows[0].length)) refuse('CSV 各记录列数不一致', 400);
   return rows;
 }
 
 export function materialFragments(raw: string, format: MaterialFormat): MaterialFragment[] {
   if (format === 'csv') {
     const [headers, ...values] = csvRows(raw);
-    if (headers.join('').length * values.length + raw.length > 2_000_000) fail('展开后的表格过大，请分卷分析', 422);
+    if (headers.join('').length * values.length + raw.length > 2_000_000) refuse('展开后的表格过大，请分卷分析', 422);
     return [
       { locator: '表头', text: headers.join(' | ') },
       ...values.map((row, i) => ({
@@ -70,6 +68,6 @@ export function materialFragments(raw: string, format: MaterialFormat): Material
     ];
   }
   const lines = raw.split(/\r\n|\r|\n/);
-  if (lines.length > 10000) fail('原件超过 10,000 行，请分卷分析', 422);
+  if (lines.length > 10000) refuse('原件超过 10,000 行，请分卷分析', 422);
   return lines.flatMap((text, i) => (text.trim() ? [{ locator: '第 ' + (i + 1) + ' 行', text }] : []));
 }

@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { BUILTIN_REVIEW_STATUS_KEYS, BUILTIN_VERSION_STATUS_KEYS } from '@persim/shared';
 import { loadProjectDictionaries } from './dictionaries.js';
 import { peekProjectStatusConfigs } from './status-config.js';
+import { CommandError } from '../../utils/command.js';
 
 const PROJECT_MEMBER_ROLES = [
   'admin',
@@ -80,7 +81,7 @@ export function normalizeScopeType(raw: string | null | undefined): MemberScopeT
   const val = String(raw ?? 'project').trim().toLowerCase();
   if (val === 'version' || val === 'requirement') return val;
   if (val === 'project') return val;
-  throw Object.assign(new Error('无效的评审范围'), { statusCode: 403 });
+  throw new CommandError('无效的评审范围', 403);
 }
 
 export function parseScopeIdsJson(raw: string | null | undefined): string[] {

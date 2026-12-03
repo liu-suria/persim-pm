@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { createId, nowIso } from '../../utils/ids.js';
 import { crossEndpoint, pageEndpointConflict } from './page-endpoint.js';
+import { CommandError } from '../../utils/command.js';
 
 export function syncPageLinksForPage(db: DatabaseSync, projectId: string, pageId: string): void {
   const rules = db.prepare(`
@@ -49,7 +50,7 @@ export function syncRestoredPageLinks(db: DatabaseSync, projectId: string, resto
   const owners = new Set(restored.map(page => page.id));
   for (const page of restored) {
     const conflict = pageEndpointConflict(db, projectId, page.id, page);
-    if (conflict) throw Object.assign(new Error(`无法恢复页面 ${page.code}：${conflict}`), { statusCode: 409 });
+    if (conflict) throw new CommandError(`无法恢复页面 ${page.code}：${conflict}`, 409);
   }
   const references = db.prepare(`WITH restored(id) AS (SELECT value FROM json_each(?))
     SELECT DISTINCT page_id FROM page_flow_rules WHERE project_id=?

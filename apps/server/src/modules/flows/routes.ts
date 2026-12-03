@@ -26,6 +26,7 @@ import {
   replaceFlowNodes,
   updateFlowCanvas
 } from './board-writes.js';
+import { CommandError } from '../../utils/command.js';
 
 function resolveRequirement(db: FastifyInstance['db'], projectId: string, reqId: string) {
   return db
@@ -104,7 +105,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
         do { code = `${prefix}-${String(number++).padStart(2, '0')}`; } while (used.has(code));
       } else if (app.db.prepare('SELECT 1 FROM project_flows WHERE project_id=? AND endpoint_id IS ? AND code=? COLLATE NOCASE')
           .get(project.id, endpointId, code)) {
-        throw Object.assign(new Error('同一端已有此蓝图编号'), {statusCode:409});
+        throw new CommandError('同一端已有此蓝图编号', 409);
       }
       app.db
         .prepare(
@@ -162,7 +163,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
       if ((code !== existing.code || endpointId !== existing.endpoint_id) &&
           app.db.prepare('SELECT 1 FROM project_flows WHERE project_id=? AND endpoint_id IS ? AND code=? COLLATE NOCASE AND id!=?')
             .get(project.id, endpointId, code, existing.id))
-        throw Object.assign(new Error('同一端已有此蓝图编号'), {statusCode:409});
+        throw new CommandError('同一端已有此蓝图编号', 409);
       const write = app.db
         .prepare(
           `UPDATE project_flows
@@ -170,7 +171,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
            WHERE id = ? AND updated_at = ?`
         )
         .run(code, title, description, endpointId, sortOrder, ts, existing.id, existing.updated_at);
-      if (!write.changes) throw Object.assign(new Error('蓝图已更新，请重新读取'), { statusCode: 409 });
+      if (!write.changes) throw new CommandError('蓝图已更新，请重新读取', 409);
 
       // Keep all bound requirement flows' title/description in sync with the project flow blueprint
       app.db
@@ -214,7 +215,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
         app.db.prepare('UPDATE requirement_flows SET updated_at=? WHERE id=?').run(nextBoardRevision(String(flow.updated_at), undefined),flow.id);
       }
       const deleted = app.db.prepare('DELETE FROM project_flows WHERE id = ? AND updated_at = ?').run(existing.id, existing.updated_at);
-      if (!deleted.changes) throw Object.assign(new Error('画板已更新，请重新读取'), { statusCode: 409 });
+      if (!deleted.changes) throw new CommandError('画板已更新，请重新读取', 409);
       logAudit(app.db, {
         projectId: project.id,
         actor: workbenchActor(request),
@@ -475,7 +476,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
              WHERE id = ? AND updated_at = ?`
           )
           .run(title, description, endpointId, sortOrder, ts, existing.id, existing.updated_at);
-        if (!write.changes) throw Object.assign(new Error('画板已更新，请重新读取'), { statusCode: 409 });
+        if (!write.changes) throw new CommandError('画板已更新，请重新读取', 409);
 
         if (Array.isArray(body.nodes)) {
           replaceFlowNodes(app.db, project.id, existing.id, body.nodes);
@@ -518,7 +519,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     runTransaction(app.db, () => {
       nextBoardRevision(existing.updated_at, request.body?.expectedUpdatedAt ?? request.query.expectedUpdatedAt, true);
       const deleted = app.db.prepare('DELETE FROM requirement_flows WHERE id = ? AND updated_at = ?').run(existing.id, existing.updated_at);
-      if (!deleted.changes) throw Object.assign(new Error('画板已更新，请重新读取'), { statusCode: 409 });
+      if (!deleted.changes) throw new CommandError('画板已更新，请重新读取', 409);
       logAudit(app.db, {
         projectId: project.id,
         actor: workbenchActor(request),

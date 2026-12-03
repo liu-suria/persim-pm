@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { nowIso } from '../../utils/ids.js';
 import { isValidProjectMemberRole } from '../project-config/dictionaries.js';
 import { normalizeMemberRole, type ProjectMemberRole } from '../project-config/permissions.js';
+import { CommandError } from '../../utils/command.js';
 
 export type NotificationEventKey =
   | 'requirement_updated'
@@ -71,7 +72,7 @@ function sanitizeRoleArray(raw: unknown, fallback: ProjectMemberRole[], valid: (
   for (const item of raw) {
     const normalized = typeof item === 'string' && item.trim() ? normalizeMemberRole(item) : '';
     if (!normalized || !valid(normalized)) {
-      if (strict) throw Object.assign(new Error('无效的通知角色：' + String(item)), { statusCode: 400 });
+      if (strict) throw new CommandError('无效的通知角色：' + String(item), 400);
       continue;
     }
     if (!out.includes(normalized)) {
@@ -226,7 +227,7 @@ export function renameStatusNotificationRule(db: DatabaseSync, projectId: string
   if (!Object.hasOwn(rules.statusRules, from)) return;
   const previous = rules.statusRules[from];
   if (Object.hasOwn(rules.statusRules, to) && JSON.stringify(rules.statusRules[to]) !== JSON.stringify(previous)) {
-    throw Object.assign(new Error('目标状态已有不同的通知规则'), { statusCode: 409 });
+    throw new CommandError('目标状态已有不同的通知规则', 409);
   }
   rules.statusRules[to] = previous;
   if (!fromStillUsed) delete rules.statusRules[from];

@@ -7,6 +7,7 @@ import type { listProjectVersionsWithBindings } from '../versions/version-query.
 import type { DatabaseSync } from 'node:sqlite';
 import { BoundedCache } from '../../utils/bounded-cache.js';
 import { isReviewAssetPath } from '../../utils/assets-root.js';
+import { CommandError } from '../../utils/command.js';
 
 export type Row = Record<string, unknown>;
 
@@ -285,7 +286,7 @@ export function snapshotDocument(
     )
     .get(...args, ...args);
   if (!row)
-    throw Object.assign(new Error('旧快照的原始内容已不可验证，请重新发布完整快照'), { statusCode: 409 });
+    throw new CommandError('旧快照的原始内容已不可验证，请重新发布完整快照', 409);
   return String(row.content);
 }
 

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { saveBlob } from '../../lib/download';
+import { apiErrorMessage } from '../../lib/api/client';
 import { errorText } from '@persim/shared';
 
 interface Count {
@@ -22,7 +23,7 @@ export function PortableExport({ projectId, slug }: { projectId: string; slug: s
       const response = await fetch(api.getPortableProjectExportUrl(projectId) + (template ? '?mode=template' : ''), {
         credentials: 'same-origin',
       });
-      if (!response.ok) throw Error((await response.json().catch(() => ({}))).error || '无法导出此项目');
+      if (!response.ok) throw Error(apiErrorMessage(response.status, await response.json().catch(() => null)));
       const blob = await response.blob();
       const { manifest } = JSON.parse(await blob.text());
       setFile({ blob, template, included: manifest.included, excluded: manifest.excluded });

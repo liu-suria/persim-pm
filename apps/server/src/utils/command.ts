@@ -16,3 +16,8 @@ export function commandTransaction<T>(db: DatabaseSync, reply: FastifyReply, fn:
     throw err;
   }
 }
+
+/** Refuses the request where an expression is expected: `row ?? refuse('工单不存在', 404)`. */
+export function refuse(message: string, statusCode = 409, code?: string, details?: Record<string, unknown>): never {
+  throw new CommandError(message, statusCode, code, details);
+}

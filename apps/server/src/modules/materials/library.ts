@@ -15,7 +15,8 @@ import type { AgentContentScope } from '../auth/content-scope.js';
 import { workOrderInScope } from '../auth/content-scope.js';
 import { foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import { fail, field, materialFragments } from './fragments.js';
+import { field, materialFragments } from './fragments.js';
+import { refuse } from '../../utils/command.js';
 
 export interface Reader extends AgentContentScope {
   project: string;
@@ -81,8 +82,8 @@ export function sources(db: DatabaseSync, reader: Reader, id?: string): Material
 }
 export function requireSource(db: DatabaseSync, reader: Reader, id: string, edit = false) {
   const source = sources(db, reader, id)[0];
-  if (!source) fail('找不到可见资料', 404);
-  if (edit && !source.canEdit) fail('需要资料提交者操作', 403);
+  if (!source) refuse('找不到可见资料', 404);
+  if (edit && !source.canEdit) refuse('需要资料提交者操作', 403);
   return source;
 }
 const KNOWLEDGE_PAGE_SIZE = 50;
@@ -126,9 +127,9 @@ export function knowledgePage(
   let cursor: KnowledgeCursor | null = null;
   if (token) {
     let value: unknown;
-    try { value = JSON.parse(field(token, 250, '分页标记')); } catch { fail('分页标记无效'); }
+    try { value = JSON.parse(field(token, 250, '分页标记')); } catch { refuse('分页标记无效', 400); }
     if (!Array.isArray(value) || value.length !== 2 || typeof value[0] !== 'string' ||
-        typeof value[1] !== 'string' || !value[1]) fail('分页标记无效');
+        typeof value[1] !== 'string' || !value[1]) refuse('分页标记无效', 400);
     cursor = { reviewedAt: value[0], id: value[1] };
   }
   const rows = findings(db, reader, { ...filters, cursor });
@@ -146,7 +147,7 @@ export function detail(db: DatabaseSync, reader: Reader, sourceId: string, versi
       $expired: new Date(Date.now() - ANALYSIS_LEASE_MS).toISOString()
     }) as unknown as MaterialVersion[];
   const version = versionId ? versions.find((v) => v.id === versionId) : versions[0];
-  if (!version) fail('资料版本不存在', 404);
+  if (!version) refuse('资料版本不存在', 404);
   const raw = String(db.prepare('SELECT raw FROM material_versions WHERE id=?').get(version.id)!.raw);
   const items = findings(db, reader, { versionId: version.id });
   const pins = JSON.stringify(items.map((f) => f.id));
@@ -199,8 +200,8 @@ export function detail(db: DatabaseSync, reader: Reader, sourceId: string, versi
 }
 export function policy(db: DatabaseSync, reader: Reader, input: Record<string, unknown>): MaterialPolicy {
   const visibility = input.visibility ?? 'private';
-  if (!['private', 'project', 'requirement'].includes(String(visibility))) fail('资料可见范围无效');
-  if (reader.canViewPrd === false) fail('无权读取项目资料', 403);
+  if (!['private', 'project', 'requirement'].includes(String(visibility))) refuse('资料可见范围无效', 400);
+  if (reader.canViewPrd === false) refuse('无权读取项目资料', 403);
   const requirementId = input.requirementId ? field(input.requirementId, 120, '需求') : null;
   if (
     requirementId &&
@@ -209,16 +210,16 @@ export function policy(db: DatabaseSync, reader: Reader, input: Record<string, u
       .get(reader.project, requirementId) ||
       (reader.allowedRequirementIds && !reader.allowedRequirementIds.has(requirementId)))
   )
-    fail('需求不在授权范围', 403);
-  if (visibility === 'requirement' && !requirementId) fail('请选择关联需求');
+    refuse('需求不在授权范围', 403);
+  if (visibility === 'requirement' && !requirementId) refuse('请选择关联需求', 400);
   if (
     (reader.allowedRequirementIds && !requirementId) ||
     (visibility === 'project' && (reader.allowedRequirementIds || requirementId))
   )
-    fail('当前授权范围不支持该可见范围', 403);
+    refuse('当前授权范围不支持该可见范围', 403);
   for (const v of [input.allowAi, input.allowAgent])
-    if (v !== undefined && typeof v !== 'boolean') fail('外发权限必须为布尔值');
-  if (input.allowAgent && visibility === 'private') fail('先指定允许 Agent 读取的项目或需求范围');
+    if (v !== undefined && typeof v !== 'boolean') refuse('外发权限必须为布尔值', 400);
+  if (input.allowAgent && visibility === 'private') refuse('先指定允许 Agent 读取的项目或需求范围', 400);
   return {
     visibility: visibility as MaterialPolicy['visibility'],
     requirementId,
@@ -229,9 +230,9 @@ export function policy(db: DatabaseSync, reader: Reader, input: Record<string, u
 export function addVersion(db: DatabaseSync, sourceId: string, input: Record<string, unknown>, base: unknown) {
   const raw = input.raw;
   if (typeof raw !== 'string' || !raw.trim() || Buffer.byteLength(raw) > 512 * 1024 || raw.includes('\0'))
-    fail('请输入最多 512 KiB 的 UTF-8 文本');
+    refuse('请输入最多 512 KiB 的 UTF-8 文本', 400);
   const format = input.format ?? 'text';
-  if (format !== 'text' && format !== 'markdown' && format !== 'csv') fail('支持纯文本、Markdown 或 CSV');
+  if (format !== 'text' && format !== 'markdown' && format !== 'csv') refuse('支持纯文本、Markdown 或 CSV', 400);
   let parseError = '';
   try {
     materialFragments(raw, format);
@@ -243,7 +244,7 @@ export function addVersion(db: DatabaseSync, sourceId: string, input: Record<str
     .prepare('SELECT id,number,digest,format FROM material_versions WHERE source_id=? ORDER BY number DESC LIMIT 1')
     .get(sourceId);
   if (previous?.digest === digest && previous.format === format) return String(previous.id);
-  if ((previous?.number ?? 0) !== base) fail('资料已更新，请核对最新版本', 409);
+  if ((previous?.number ?? 0) !== base) refuse('资料已更新，请核对最新版本', 409);
   const id = createId('mv');
   db.prepare(
     'INSERT INTO material_versions(id,source_id,number,format,file_name,digest,raw,parse_error,created_at) VALUES (?,?,?,?,?,?,?,?,?)'
@@ -266,7 +267,7 @@ export function createSource(db: DatabaseSync, reader: Reader, input: Record<str
     origin = field(input.origin, 300, '来源', false),
     period = field(input.period, 120, '资料时间', false);
   const kind = input.kind;
-  if (!['operations', 'strategy', 'feedback', 'research'].includes(String(kind))) fail('资料类别无效');
+  if (!['operations', 'strategy', 'feedback', 'research'].includes(String(kind))) refuse('资料类别无效', 400);
   const intakeId = input.intakeId ? field(input.intakeId, 120, '反馈编号') : null;
   const existing = db
     .prepare(
@@ -324,9 +325,9 @@ export function saveCandidate(
     locator = field(input.locator, 120, '引用位置');
   const quote = field(input.quote, 1500, '引文'),
     match = fragments.find((f) => f.locator === locator);
-  if (!match || !match.text.includes(quote)) fail('引文必须逐字出自所选位置', 422);
+  if (!match || !match.text.includes(quote)) refuse('引文必须逐字出自所选位置', 422);
   if (suggestion != null && (typeof suggestion !== 'string' || !Object.hasOwn(MEETING_ITEM_LABELS, suggestion)))
-    fail('模型返回未知的纪要分类，请重试', 422);
+    refuse('模型返回未知的纪要分类，请重试', 422);
   const id = createId('finding');
   const saved = db
     .prepare(
@@ -338,8 +339,8 @@ export function saveCandidate(
     db.prepare('INSERT INTO material_meeting_items(finding_id,suggestion) VALUES (?,?)').run(id, suggestion);
 }
 export function targetAccess(db: DatabaseSync, reader: Reader, type: unknown, id: unknown): MaterialReferenceTarget {
-  if (typeof id !== 'string' || (type !== 'requirement' && type !== 'work_order')) fail('引用对象无效');
-  if (reader.canViewPrd === false) fail('无权读取引用对象', 403);
+  if (typeof id !== 'string' || (type !== 'requirement' && type !== 'work_order')) refuse('引用对象无效', 400);
+  if (reader.canViewPrd === false) refuse('无权读取引用对象', 403);
   if (type === 'requirement') {
     if (
       (reader.allowedRequirementIds && !reader.allowedRequirementIds.has(id)) ||
@@ -347,13 +348,13 @@ export function targetAccess(db: DatabaseSync, reader: Reader, type: unknown, id
         .prepare('SELECT 1 FROM requirements WHERE project_id=? AND id=? AND deleted_at IS NULL')
         .get(reader.project, id)
     )
-      fail('找不到可见需求', 404);
+      refuse('找不到可见需求', 404);
   } else {
     const order = db
       .prepare('SELECT * FROM work_orders WHERE project_id=? AND id=?')
       .get(reader.project, id) as unknown as WorkOrderRow | undefined;
     if (!order || foreignWorkOrderReferences(db, reader.project, [order]).size || !workOrderInScope(db, reader, order))
-      fail('找不到可见协作单', 404);
+      refuse('找不到可见协作单', 404);
   }
   return { type, id };
 }
@@ -367,10 +368,10 @@ export function pinIds(db: DatabaseSync, target: MaterialReferenceTarget) {
 
 // Follow-ups use the normal work-order transaction. Only the reviewed finding is pinned.
 export function meetingActionForOrder(db: DatabaseSync, reader: Reader, id: unknown) {
-  if (!reader.manager) fail('需要项目负责人委派待办', 403);
+  if (!reader.manager) refuse('需要项目负责人委派待办', 403);
   const [item] = findings(db, reader, { id: field(id, 120, '纪要待办编号') });
-  if (!item) fail('找不到可见的纪要待办', 404);
-  if (item.status !== 'confirmed' || item.classification !== 'action') fail('仅可委派已确认的待办', 409);
+  if (!item) refuse('找不到可见的纪要待办', 404);
+  if (item.status !== 'confirmed' || item.classification !== 'action') refuse('仅可委派已确认的待办', 409);
   const source = requireSource(db, reader, item.sourceId);
   const row = db.prepare('SELECT order_id FROM material_meeting_items WHERE finding_id=?').get(item.id)!;
   return { id: item.id, requirementId: source.requirementId, orderId: row.order_id as string | null };

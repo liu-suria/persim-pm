@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type { TodoItem, TodoItemKind } from '@persim/shared';
 import { blockingCategories } from '@persim/shared';
+import { CommandError } from '../../utils/command.js';
 
 const priorityRank: Record<string, number> = { p0: 0, p1: 1, p2: 2 };
 type Position = [rank: number, time: string, kind: string, id: string];
@@ -19,14 +20,14 @@ export function readTodoPage(query: { limit?: string; cursor?: string; kind?: st
   const paged = query.limit !== undefined || cursor !== undefined || kind !== undefined;
   const limit = Number(query.limit ?? 30);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-    throw Object.assign(new Error('每页条数须在 1 至 100 之间'), { statusCode: 400 });
+    throw new CommandError('每页条数须在 1 至 100 之间', 400);
   }
   const kinds: TodoItemKind[] = [
     'owner_decision', 'work_order_review', 'work_order_scope', 'open_annotation',
     'open_dev_issue', 'outcome_review', 'review_verdict',
   ];
   if (kind !== undefined && !kinds.some(candidate => candidate === kind)) {
-    throw Object.assign(new Error('待办类型无效'), { statusCode: 400 });
+    throw new CommandError('待办类型无效', 400);
   }
   let after: Position | undefined;
   if (cursor !== undefined) {
@@ -38,7 +39,7 @@ export function readTodoPage(query: { limit?: string; cursor?: string; kind?: st
       }
       after = parsed as Position;
     } catch {
-      throw Object.assign(new Error('待办翻页位置无效'), { statusCode: 400 });
+      throw new CommandError('待办翻页位置无效', 400);
     }
   }
   return { limit, kind, after, paged };

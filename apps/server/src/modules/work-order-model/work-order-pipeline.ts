@@ -755,7 +755,7 @@ export function acceptanceScope(db: DatabaseSync, wo: WorkOrderRow) {
           }
         | undefined;
       if (!item || (wo.requirement_id && item.requirementId !== wo.requirement_id))
-        throw Object.assign(new Error('工单交付对象已变更，请重新核对范围'), { statusCode: 409 });
+        throw new CommandError('工单交付对象已变更，请重新核对范围', 409);
       targets.push({
         type, ...item,
         ...previewMilestone(db, type, id, item.version, resolveAssetsRootDir(db.location())),

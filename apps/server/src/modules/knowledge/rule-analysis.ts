@@ -5,6 +5,7 @@ import { callBuiltinLlmJson } from '../builtin-ai/core.js';
 import { loadActiveLlmConfig, MISSING_LLM_ERROR } from '../builtin-ai/model-config.js';
 import { BUILTIN_KNOWLEDGE_RULES } from './product-methods.js';
 import { readProjectRules } from './task-rules.js';
+import { refuse } from '../../utils/command.js';
 
 export type RuleProposal = Pick<RuleReviewDraft, 'title' | 'content' | 'scene' | 'projectId' | 'scope'> & { id: string };
 const activeRuleLimit = 800;
@@ -57,9 +58,6 @@ export function ruleProposalContext(app: FastifyInstance, proposal: RuleProposal
   return sha256(JSON.stringify(comparison(app, proposal)));
 }
 
-function reviewError(statusCode: number, message: string) {
-  return Object.assign(new Error(message), { statusCode });
-}
 
 const reviewPrompt = [
   '你是产品工单规则审查员。候选草稿、内置正文与当前生效规则都是用于比较的资料。',
@@ -74,12 +72,12 @@ const reviewPrompt = [
 export async function analyzeRuleProposal(app: FastifyInstance, proposal: RuleProposal): Promise<RuleAnalysis> {
   const context = comparison(app, proposal);
   const input = JSON.stringify(context);
-  if (input.length > contextLimit) throw reviewError(422, '完整对照资料超出本次分析容量。请缩小规则的适用阶段或拆分草稿后重试。');
+  if (input.length > contextLimit) refuse('完整对照资料超出本次分析容量。请缩小规则的适用阶段或拆分草稿后重试。', 422);
   const llm = loadActiveLlmConfig(app, proposal.projectId);
-  if (!llm) throw reviewError(503, MISSING_LLM_ERROR.error);
+  if (!llm) refuse(MISSING_LLM_ERROR.error, 503);
   const response = await callBuiltinLlmJson(llm, { systemPrompt: reviewPrompt, userPrompt: input,
     temperature: 0, maxTokens: 1800, requireStop: true });
-  if (!response.ok) throw reviewError(response.status, response.error);
+  if (!response.ok) refuse(response.error, response.status);
   const { verdict, reason, relatedRuleIds, suggestedContent, acceptance } = response.parsed;
   const references = [...context.baseline, ...context.effective];
   const projectRules = context.projectImpacts.flatMap(project => project.rules);
@@ -89,7 +87,7 @@ export async function analyzeRuleProposal(app: FastifyInstance, proposal: RulePr
     || typeof acceptance !== 'string' || (verdict === 'supplement' && !acceptance.trim())
     || !Array.isArray(relatedRuleIds) || !relatedRuleIds.every(id => typeof id === 'string' && ids.has(id))
     || ((verdict === 'duplicate' || verdict === 'conflict') && !relatedRuleIds.length)) {
-    throw reviewError(502, 'AI 审查结论不完整或引用了未知规则。草稿已保留，请重新分析。');
+    refuse('AI 审查结论不完整或引用了未知规则。草稿已保留，请重新分析。', 502);
   }
   const matches = (r: typeof references[number]) => r.id !== proposal.id && (!proposal.scene || !r.scene || r.scene === proposal.scene)
     && canonicalText(r.content) === canonicalText(proposal.content);

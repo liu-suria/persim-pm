@@ -18,6 +18,7 @@ import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { isWorkbenchHost, normalizeHostname } from '../isolation/host-guard.js';
 import { resolveAnyProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { CommandError } from '../../utils/command.js';
 
 /** Another live project already serving this review domain (compared after host normalisation). */
 function reviewDomainOwner(db: FastifyInstance['db'], domain: string, exceptProjectId: string | null) {
@@ -111,12 +112,12 @@ function purgeProject(
       'SELECT deleted_at FROM project_trash_views WHERE session_id=? AND project_id=?'
     ).get(sessionId, existing.id)?.deleted_at;
     if (!current?.deleted_at || current.deleted_at !== observed) {
-      throw Object.assign(new Error('回收状态已变更，请刷新回收站'), { statusCode: 409 });
+      throw new CommandError('回收状态已变更，请刷新回收站', 409);
     }
     // A legacy client has no batch identifier. Only a first trash cycle is unambiguous.
     if (expectedDeletedAt === undefined && app.db.prepare(
       "SELECT 1 FROM project_trash_history WHERE project_id=?"
-    ).get(existing.id)) throw Object.assign(new Error('请提供回收站中的 deletedAt 确认本次删除'), { statusCode: 409 });
+    ).get(existing.id)) throw new CommandError('请提供回收站中的 deletedAt 确认本次删除', 409);
     recordPreviousPackages(app.db, resolveAssetsRootDir(app.db.location()), existing.id);
     recordPurgedDirectory(app.db, existing.id, existing.slug);
     // Capture even noncanonical attachment paths before the project cascades remove their owners.
@@ -279,8 +280,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           const prior = app.db.prepare(`SELECT r.intent_hash, r.project_id, p.deleted_at FROM project_create_requests r
             LEFT JOIN projects p ON p.id=r.project_id WHERE r.actor_id=? AND r.request_id=?`).get(actor, key);
           if (prior) {
-            if (!prior.project_id || prior.deleted_at) throw Object.assign(new Error('此次创建的项目已经移除，请查看项目列表'), { statusCode: 410 });
-            if (prior.intent_hash !== fingerprint) throw Object.assign(new Error('此次提交已创建项目，请在项目列表中查看'), { statusCode: 409 });
+            if (!prior.project_id || prior.deleted_at) throw new CommandError('此次创建的项目已经移除，请查看项目列表', 410);
+            if (prior.intent_hash !== fingerprint) throw new CommandError('此次提交已创建项目，请在项目列表中查看', 409);
             id = String(prior.project_id);
             replayed = true;
             return;
@@ -288,9 +289,9 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         }
         if (typeof body.publicDomain === 'string' && body.publicDomain.trim()) {
           const host = body.publicDomain.trim();
-          if (isWorkbenchHost(app.db, host)) throw Object.assign(new Error('评审站域名不能使用工作台自己的域名'), { statusCode: 400 });
+          if (isWorkbenchHost(app.db, host)) throw new CommandError('评审站域名不能使用工作台自己的域名', 400);
           const domainOwner = reviewDomainOwner(app.db, host, null);
-          if (domainOwner) throw Object.assign(new Error(`域名已被项目「${domainOwner.name}」使用，请换一个域名`), { statusCode: 409 });
+          if (domainOwner) throw new CommandError(`域名已被项目「${domainOwner.name}」使用，请换一个域名`, 409);
         }
         const reserved = app.db.prepare(`SELECT 1 FROM projects WHERE slug=?
           UNION ALL SELECT 1 FROM manual_cleanup_items
@@ -550,11 +551,11 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     runTransaction(app.db, () => {
       if (existing.public_domain && (isWorkbenchHost(app.db, existing.public_domain) ||
         reviewDomainOwner(app.db, existing.public_domain, existing.id))) {
-        throw Object.assign(new Error('原评审域名已被占用，请先更换或清除绑定'), { statusCode: 409 });
+        throw new CommandError('原评审域名已被占用，请先更换或清除绑定', 409);
       }
       const restored = app.db.prepare('UPDATE projects SET deleted_at=NULL,updated_at=? WHERE id=? AND deleted_at=?')
         .run(nowIso(), existing.id, existing.deleted_at);
-      if (!restored.changes) throw Object.assign(new Error('项目回收状态已变更'), { statusCode: 409 });
+      if (!restored.changes) throw new CommandError('项目回收状态已变更', 409);
       logAudit(app.db, {
         projectId: existing.id,
         actor: workbenchActor(request, undefined, 'admin'),

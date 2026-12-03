@@ -18,6 +18,7 @@ import type { ProjectDictionaries, ProjectStatusConfigs, RequirementOutcome } fr
 import { validatePageChangeItems } from '@persim/shared';
 import { sanitizeDefinedRiskFlags } from '../ai-governance/risk-flags.js';
 import { safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { CommandError } from '../../utils/command.js';
 
 const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
 
@@ -611,6 +612,6 @@ function changeItemsText(value: unknown): string {
     parsed = undefined;
   }
   const result = validatePageChangeItems(parsed);
-  if ('error' in result) throw Object.assign(new Error('迁移包中的页面改版要点无效：' + result.error), { statusCode: 400 });
+  if ('error' in result) throw new CommandError('迁移包中的页面改版要点无效：' + result.error, 400);
   return JSON.stringify(result.items);
 }
