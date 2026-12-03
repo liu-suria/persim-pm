@@ -15,11 +15,19 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
   ...STEPS_2026_12,
 ];
 
-/** Steps a database (for instance a backup) has not recorded yet, in order. */
-export function pendingSchemaMigrations(db: DatabaseSync): SchemaMigrationStep[] {
-  if (!getTableSql(db, 'schema_migrations')) return SCHEMA_MIGRATION_STEPS;
-  const applied = new Set(db.prepare('SELECT version FROM schema_migrations').all().map(row => row.version));
-  return SCHEMA_MIGRATION_STEPS.filter(step => !applied.has(step.version));
+/**
+ * Tables an upgrade of this database (for instance a backup) will create: those of the steps it has not
+ * recorded, but only when they are all newer than every step it has. A gap in the ledger is not an
+ * older release; it is damage, and then nothing is excused.
+ */
+export function tablesCreatedOnUpgrade(db: DatabaseSync): Set<string> {
+  const applied = new Set(getTableSql(db, 'schema_migrations')
+    ? db.prepare('SELECT version FROM schema_migrations').all().map(row => row.version) : []);
+  const firstPending = SCHEMA_MIGRATION_STEPS.findIndex(step => !applied.has(step.version));
+  if (firstPending < 0) return new Set();
+  const pending = SCHEMA_MIGRATION_STEPS.slice(firstPending);
+  if (pending.some(step => applied.has(step.version))) return new Set();
+  return new Set(pending.flatMap(step => step.createsTables ?? []));
 }
 
 function stepChecksum(step: { version: string; apply: (db: DatabaseSync) => void }): string {

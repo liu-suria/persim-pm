@@ -295,6 +295,18 @@ it('restores a v1.2.0 backup from before the request and publication tables', as
   assert.deepEqual(readFileSync(path), original);
 });
 
+it('restore drill excuses nothing when the backup\'s migration ledger has a gap', t => {
+  const path = join(root(t), 'gap.sqlite');
+  const db = openDatabase(path);
+  try {
+    initSchema(db);
+    db.exec("DELETE FROM schema_migrations WHERE version='202612_project_intake_history'");
+    db.exec('DROP TABLE project_intake_recoveries');
+  } finally { db.close(); }
+  const report = runRestoreDrill(path);
+  assert.deepEqual([report.ok, report.missingTables], [false, ['project_intake_recoveries']], report.error);
+});
+
 // The drill reports damage and never repairs it: a missing table or column that no pending step of the
 // backup's own creates fails the drill even while an upgrade is pending (1.2.31 release review).
 for (const [damage, expected] of [

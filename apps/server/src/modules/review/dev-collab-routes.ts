@@ -598,11 +598,15 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       projectId: project.id, memberId: member.memberId, workbenchUserId: scoped?.user.id
     }) : undefined;
     if (!acceptsReviewViewer(request, reply, viewer, previousViewer)) return reply;
-    // A page reopened after archival shows the identity without the filtered member: revoke that
-    // identity's tokens, the ones its count showed. Without the header, the member comes first.
-    if (previousViewer && request.headers['x-expected-viewer'] === viewer && viewer !== previousViewer) {
-      owner = tokenOwner({ memberSession: null, workbenchSession: workbench });
-      if (!owner) return reply.code(403).send({ error: '请先以项目成员或工作台账号登录' });
+    // Revoke the tokens of the identity the page shows, the ones its count used. A page reopened after
+    // archival shows the identity without the filtered member. A page without the header (one loaded
+    // before the 1.2.31 upgrade) on an archived project counted that identity too, as 1.2.30 did.
+    const expected = request.headers['x-expected-viewer'];
+    const showsFiltered = expected ? expected === viewer && viewer !== previousViewer : !project.deleted_at;
+    const shown = previousViewer && showsFiltered ? tokenOwner({ memberSession: null, workbenchSession: workbench }) : null;
+    if (shown) owner = shown;
+    else if (previousViewer && expected && showsFiltered) {
+      return reply.code(403).send({ error: '请先以项目成员或工作台账号登录' });
     }
 
     const ts = nowIso();

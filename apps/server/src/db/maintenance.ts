@@ -6,7 +6,7 @@ import { captureRecoveryFiles, verifyRecoveryFiles, verifyCopiedInventory } from
 import { closeSync, openSync, readSync, copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { pendingSchemaMigrations } from './migrations.js';
+import { tablesCreatedOnUpgrade } from './migrations.js';
 import { initSchema } from './schema.js';
 import { getJournalMode, listTables } from './connection.js';
 import { envRaw } from '../config/env.js';
@@ -403,7 +403,7 @@ export function runRestoreDrill(backupFile: string): RestoreDrillReport {
   try {
     copy = new DatabaseSync(backupFile, { readOnly: true });
     const present = new Set(listTables(copy));
-    const createdOnUpgrade = new Set(pendingSchemaMigrations(copy).flatMap(step => step.createsTables ?? []));
+    const createdOnUpgrade = tablesCreatedOnUpgrade(copy);
     for (const [table,columns] of schema) {
       if (!present.has(table) && createdOnUpgrade.has(table)) {
         report.tables[table] = 0;

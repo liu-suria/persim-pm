@@ -125,6 +125,20 @@ for (const state of ['archived', 'trashed'] as const) {
   });
 }
 
+it('a page loaded before the upgrade revokes on an archived project what 1.2.30 revoked', async t => {
+  const { app, root, admin, both, issue } = await tokenFixture(t);
+  const workbenchToken = await issue(admin);
+  const memberToken = await issue(both);
+  const archived = await app.inject({ method: 'PATCH', url: root, headers: { cookie: admin }, payload: { status: 'archived' } });
+  assert.equal(archived.statusCode, 200, archived.body);
+  // No X-Expected-Viewer: the old page showed and counted the workbench account.
+  const res = await app.inject({ method: 'POST', url: root + '/review-dev-token/revoke', headers: { cookie: both } });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().revoked, 1);
+  assert.equal(resolveDevToken(app.db, workbenchToken), null);
+  assert.ok(resolveDevToken(app.db, memberToken));
+});
+
 it('a reopened archived preview revokes the token of the identity it shows', async t => {
   const { app, root, req, admin, both, issue } = await tokenFixture(t);
   const workbenchToken = await issue(admin);
