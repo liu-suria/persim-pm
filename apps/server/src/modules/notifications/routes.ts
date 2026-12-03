@@ -42,6 +42,16 @@ function resolveReviewReader(
   return readerKey ? { readerKey, memberId: memberSession?.memberId ?? null, isWorkbench: Boolean(workbenchSession) } : null;
 }
 
+/**
+ * Whose personal push channel a review page edits: the member session first, as in 1.2.30. The inbox
+ * reads under the displayed identity (resolveReviewReader); push settings keep their 1.2.30 owner until
+ * the page's displayed identity and resolveReviewActor share one source (backlog).
+ */
+function pushChannelOwner(db: DatabaseSync, request: FastifyRequest, projectId: string): string | null {
+  const { memberSession, workbenchSession } = resolveReviewActor(db, request, projectId);
+  return memberSession ? 'member:' + memberSession.memberId : workbenchSession ? 'user:' + workbenchSession.user.id : null;
+}
+
 function* visibleReviewRows(db: DatabaseSync, projectId: string, rows: Iterable<NotificationRow>,
   reader: { memberId: string | null }): Generator<NotificationRow> {
   if (!reader.memberId) {
@@ -470,11 +480,11 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
-      const reader = resolveReviewReader(app.db, request, project.id);
-      if (!reader) return reply.code(401).send({ error: '请先登录项目成员账号' });
+      const owner = pushChannelOwner(app.db, request, project.id);
+      if (!owner) return reply.code(401).send({ error: '请先登录项目成员账号' });
 
       return {
-        config: maskPushConfig(getPersonalPushConfig(app.db, project.id, reader.readerKey)),
+        config: maskPushConfig(getPersonalPushConfig(app.db, project.id, owner)),
         channels: PUSH_CHANNEL_META
       };
     }
@@ -486,12 +496,12 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
-      const reader = resolveReviewReader(app.db, request, project.id);
-      if (!reader) return reply.code(401).send({ error: '请先登录项目成员账号' });
+      const owner = pushChannelOwner(app.db, request, project.id);
+      if (!owner) return reply.code(401).send({ error: '请先登录项目成员账号' });
 
-      const existing = getPersonalPushConfig(app.db, project.id, reader.readerKey);
+      const existing = getPersonalPushConfig(app.db, project.id, owner);
       const merged = mergeIncomingPushSecret(existing, request.body);
-      const saved = savePersonalPushConfig(app.db, project.id, reader.readerKey, merged);
+      const saved = savePersonalPushConfig(app.db, project.id, owner, merged);
       return { ok: true, config: maskPushConfig(saved) };
     }
   );
@@ -502,17 +512,17 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
-      const reader = resolveReviewReader(app.db, request, project.id);
-      if (!reader) return reply.code(401).send({ error: '请先登录项目成员账号' });
+      const owner = pushChannelOwner(app.db, request, project.id);
+      if (!owner) return reply.code(401).send({ error: '请先登录项目成员账号' });
 
       const body = request.body as Record<string, unknown> | undefined;
-      const existing = getPersonalPushConfig(app.db, project.id, reader.readerKey);
+      const existing = getPersonalPushConfig(app.db, project.id, owner);
       const saved =
         body && typeof body.endpoint === 'string' && body.endpoint.trim()
           ? savePersonalPushConfig(
               app.db,
               project.id,
-              reader.readerKey,
+              owner,
               mergeIncomingPushSecret(existing, body)
             )
           : existing;

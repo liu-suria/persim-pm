@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { sha256 } from '../src/utils/ids.js';
 import { outbound } from '../src/utils/outbound.js';
-import { savePersonalPushConfig, triggerExternalPushesAsync } from '../src/modules/notifications/push-channels.js';
+import { getPersonalPushConfig, savePersonalPushConfig, triggerExternalPushesAsync } from '../src/modules/notifications/push-channels.js';
 import { loadProjectDictionaries, saveProjectDictionaries } from '../src/modules/project-config/dictionaries.js';
 import { loadProjectStatusConfigs, saveProjectStatusConfigs } from '../src/modules/project-config/status-config.js';
 import { resolveDevToken } from '../src/modules/review-access/token-access.js';
@@ -389,4 +389,14 @@ it('sessions, self-revocation and notification delivery share member availabilit
     assert.doesNotMatch(source(path), /FROM project_members[^'"`]*enabled\s*=/i, path);
   }
   assert.match(source('notifications/push-channels'), /memberNotificationFilter\(db, input.projectId, memberId\)\(input\)/);
+});
+
+it('a page holding both sessions saves the personal push channel for the member, as in 1.2.30', async t => {
+  const { app, project, root, both, memberId } = await dualSession(t);
+  const res = await app.inject({ method: 'PUT', url: root + '/review-push-channel', headers: { cookie: both },
+    payload: { channelType: 'webhook', enabled: true, endpoint: 'https://fixture.example.test/member' } });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(getPersonalPushConfig(app.db, project.id, 'member:' + memberId).enabled, true);
+  const userId = String(app.db.prepare('SELECT id FROM users LIMIT 1').get()!.id);
+  assert.equal(getPersonalPushConfig(app.db, project.id, 'user:' + userId).enabled, false, 'the workbench channel is untouched');
 });

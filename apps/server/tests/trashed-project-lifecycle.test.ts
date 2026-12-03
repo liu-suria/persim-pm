@@ -186,13 +186,13 @@ it('a review member revokes their own dev tokens while the project is in the tra
   const viewer = await pageViewer(member, 'a.example.test');
   assert.equal((await call('DELETE', '/api/projects/a')).statusCode, 200);
   // A page from before 1.2.31 sends no viewer and, as in 1.2.30, cannot act on a trashed project.
-  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', member, {}, 'a.example.test')).statusCode, 403);
+  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', member, {}, 'a.example.test')).statusCode, 404);
   assert.equal(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='mine'").get()?.revoked_at, null);
   const res = await call('POST', '/api/projects/a/review-dev-token/revoke', member, {}, 'a.example.test', viewer);
   assert.equal(res.statusCode, 200, res.body);
   assert.ok(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='mine'").get()?.revoked_at);
   // Without a valid member cookie nothing is revoked.
-  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', '', {}, 'a.example.test')).statusCode, 403);
+  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', '', {}, 'a.example.test', viewer)).statusCode, 403);
 });
 
 it('integrations of a trashed project are neither listed nor saved by id', async () => {
@@ -252,5 +252,16 @@ it('a pre-upgrade page of a workbench account outside the project scope revokes 
   const both = 'suria_v2_session=' + createSessionCookieForUser(app.db, 'pm') + '; ' + login.cookies[0].name + '=' + login.cookies[0].value;
   app.db.exec(`INSERT INTO dev_tokens(id,project_id,label,track,token_hash,token_prefix,created_at,review_owner,review_token_kind) VALUES('mem','a','x','fullstack','h','p','${ts}','member:m','requirement')`);
   assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', both, {})).statusCode, 403);
+  assert.equal(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='mem'").get()?.revoked_at, null);
+});
+
+it('a pre-upgrade page cannot revoke through a domain that moved to another project, as in 1.2.30', async () => {
+  app.db.prepare('INSERT INTO project_members(id,project_id,username,display_name,role,password_hash,scope_type,scope_ids_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+    .run('m', 'a', 'alice', 'Alice', 'pm', hashPassword(password), 'project', '[]', ts, ts);
+  const login = await call('POST', '/api/projects/a/review-login', '', { username: 'alice', password }, 'a.example.test');
+  const member = login.cookies[0].name + '=' + login.cookies[0].value;
+  app.db.exec(`INSERT INTO dev_tokens(id,project_id,label,track,token_hash,token_prefix,created_at,review_owner,review_token_kind) VALUES('mem','a','x','fullstack','h','p','${ts}','member:m','requirement')`);
+  app.db.exec("UPDATE projects SET public_domain=NULL WHERE id='a'; UPDATE projects SET public_domain='a.example.test' WHERE id='b'");
+  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', member, {}, 'a.example.test')).statusCode, 404);
   assert.equal(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='mem'").get()?.revoked_at, null);
 });

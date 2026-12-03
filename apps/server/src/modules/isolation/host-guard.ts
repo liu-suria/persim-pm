@@ -155,7 +155,10 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
     // Signing out and revoking one's own review dev tokens only act on the caller's own signed
     // credentials, so they reach their handlers even on the domain of a project that is archived or in
     // the trash, or whose domain moved to another project (ADR-020).
-    const signOut = request.method === 'POST' && /^\/api\/projects\/[^/]+\/(?:review-logout|review-dev-token\/revoke)$/.test(routedPath(request));
+    // Sign-out, and self-revocation from a page that names its viewer (the handler checks it), pass the
+    // host checks. A pre-1.2.31 page sends no viewer, so its revocation gets 1.2.30's host checks.
+    const signOut = request.method === 'POST' && (/^\/api\/projects\/[^/]+\/review-logout$/.test(routedPath(request))
+      || (/^\/api\/projects\/[^/]+\/review-dev-token\/revoke$/.test(routedPath(request)) && Boolean(request.headers['x-expected-viewer'])));
     if (!matched) {
       // With sign-in on, a guest link is a review-site identity: it only counts on its project's own
       // review host, where the workbench session is dropped below. Elsewhere the browser's workbench
