@@ -1,3 +1,4 @@
+import { isWorkbenchRole, type WorkbenchUserRole } from '@persim/shared';
 /**
  * v2.14.4 one place for the Chinese names people see for stored enum codes (E02 / B05).
  * Unknown or custom codes fall back to the code itself, so new values still render.
@@ -29,4 +30,39 @@ const PROMPT_ROLE_LABELS: Record<string, string> = {
 export function promptRoleLabel(role: string | null | undefined): string {
   if (!role) return '';
   return PROMPT_ROLE_LABELS[role] ?? role;
+}
+
+/**
+ * Two role vocabularies, each named once. Workbench accounts (who operates the workbench) and
+ * project members (who reviews on the review site) are different lists that share a few codes.
+ */
+const WORKBENCH_ROLE_LABELS: Record<WorkbenchUserRole, string> = {
+  admin: '管理员',
+  pm: '产品经理',
+  designer: '设计师',
+  dev: '研发',
+  reviewer: '评审员',
+};
+
+export function workbenchRoleLabel(role: string | null | undefined): string {
+  if (!role) return '';
+  return isWorkbenchRole(role) ? WORKBENCH_ROLE_LABELS[role] : role;
+}
+
+/** Built-in project member roles; a project's custom roles carry their own labels. */
+const MEMBER_ROLE_LABELS: Record<string, string> = {
+  admin: '项目管理员',
+  pm: '产品经理',
+  designer: 'UI/UX 设计师',
+  fullstack: '全栈研发',
+  frontend: '前端研发',
+  backend: '后端研发',
+  qa: '测试工程师',
+  customer: '客户 / 业务方',
+  dev: '全栈研发',
+};
+
+export function memberRoleLabel(role: string | null | undefined): string {
+  if (!role) return '';
+  return MEMBER_ROLE_LABELS[role.toLowerCase()] ?? role;
 }

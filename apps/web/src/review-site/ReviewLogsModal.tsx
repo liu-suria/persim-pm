@@ -29,6 +29,7 @@ import type {
   ReviewVersion,
 } from './types';
 import { formatTimestamp } from '../lib/format';
+import { memberRoleLabel } from '../lib/labels';
 
 export type ReviewLogsTab = 'updates' | 'status';
 
@@ -49,14 +50,11 @@ interface ReviewLogsModalProps {
   onSelect: (target: MainSelection) => void;
 }
 
+// Actors that are not people's roles; a role code (pm, qa…) is named by memberRoleLabel.
 const ACTOR_LABELS: Record<string, string> = {
   'central-owner': '项目负责人',
   'platform-service': '平台自动同步',
-  admin: '管理员',
-  suriapm: '产品经理',
-  pm: '产品经理',
-  dev: '研发工程师',
-  qa: '测试工程师',
+  suriapm: memberRoleLabel('pm'),
 };
 
 function formatActorLabel(actor: string | undefined | null): string {
@@ -67,7 +65,7 @@ function formatActorLabel(actor: string | undefined | null): string {
     const parts = raw.split(':');
     return `研发令牌 (${parts[parts.length - 1] || parts[1] || 'Dev'})`;
   }
-  return raw;
+  return memberRoleLabel(raw);
 }
 
 function matchesQuery(query: string, fields: Array<string | undefined | null>): boolean {

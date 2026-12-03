@@ -29,6 +29,7 @@ import { formatTimestamp } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { useFlash } from '../hooks/useFlash';
 import { errorText as failureText } from '@persim/shared';
+import { workbenchRoleLabel } from '../lib/labels';
 
 
 interface PairingInspectResult {
@@ -55,13 +56,6 @@ interface DeviceCredentialItem {
   revokedAt: string | null;
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: '管理员',
-  pm: '产品经理',
-  designer: '设计师',
-  dev: '研发',
-  reviewer: '评审员',
-};
 
 /** The pairing protocol's machine-readable error code (e.g. `lookup_again`). */
 function pairingErrorCode(err: ApiError): string | undefined {
@@ -369,7 +363,7 @@ node ./shishi-mcp.mjs pair --origin "${origin}" --name "我的开发机"`;
                       <span className="font-mono font-normal text-stone-500">(@{inspected.username})</span>
                     </div>
                     <div className="mt-0.5 text-[11px] text-stone-500">
-                      角色：{ROLE_LABELS[inspected.role] ?? inspected.role}
+                      角色：{workbenchRoleLabel(inspected.role)}
                     </div>
                   </div>
 

@@ -7,15 +7,9 @@ import { ApiError, api, type WorkbenchUser, type WorkbenchUserRole } from '../..
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { errorText } from '@persim/shared';
+import { WORKBENCH_ROLES, errorText } from '@persim/shared';
+import { workbenchRoleLabel } from '../../lib/labels';
 
-const ROLE_LABELS: Record<WorkbenchUserRole, string> = {
-  admin: '管理员',
-  pm: '产品经理',
-  designer: '设计',
-  dev: '研发',
-  reviewer: '评审',
-};
 
 const ROLE_HINTS: Record<WorkbenchUserRole, string> = {
   admin: '全部权限，可管理工作台账号',
@@ -178,9 +172,9 @@ export function WorkbenchAccountsTab({
                 value={form.role}
                 onChange={e => setForm(f => ({ ...f, role: e.target.value as WorkbenchUserRole }))}
               >
-                {(Object.keys(ROLE_LABELS) as WorkbenchUserRole[]).map(r => (
+                {WORKBENCH_ROLES.map(r => (
                   <option key={r} value={r}>
-                    {ROLE_LABELS[r]}
+                    {workbenchRoleLabel(r)}
                   </option>
                 ))}
               </select>
@@ -244,7 +238,7 @@ export function WorkbenchAccountsTab({
                       {u.displayName}
                     </span>
                     <span className="font-mono text-[11px] text-stone-400">@{u.username}</span>
-                    <Badge tone={u.role === 'admin' ? 'brand' : 'neutral'}>{ROLE_LABELS[u.role]}</Badge>
+                    <Badge tone={u.role === 'admin' ? 'brand' : 'neutral'}>{workbenchRoleLabel(u.role)}</Badge>
                     {u.disabled && <Badge tone="danger">已停用</Badge>}
                     {u.createdWhileAuthOff && (
                       <span title="这个账号是在工作台关闭登录校验期间创建的，当时任何能访问工作台的人都能建账号。请确认是你们自己建的；不认识就停用。">
@@ -349,9 +343,9 @@ export function WorkbenchAccountsTab({
                       )
                     }
                   >
-                    {(Object.keys(ROLE_LABELS) as WorkbenchUserRole[]).map(r => (
+                    {WORKBENCH_ROLES.map(r => (
                       <option key={r} value={r}>
-                        {ROLE_LABELS[r]}
+                        {workbenchRoleLabel(r)}
                       </option>
                     ))}
                   </select>

@@ -5,6 +5,7 @@ import { api, ApiError, type AnnotationItem, type WorkOrderBriefResult, type Wor
 import { matchesStatusFilter, type ListStatusFilter } from './WorkOrderListView';
 import type { DetailWorkspaceTab, WorkOrdersPageProps } from './types';
 import { errorText } from '@persim/shared';
+import { workbenchRoleLabel } from '../../lib/labels';
 
 /** Data, selection, preview and form state of the AI work-order (协作工单) page, plus its loaders. */
 export function useWorkOrdersState({
@@ -72,7 +73,7 @@ export function useWorkOrdersState({
   const [comments, setComments] = useState<WorkOrderCommentRecord[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentText, setCommentText] = useState('');
-  const [commentAuthor, setCommentAuthor] = useState(currentUserName || '产品经理');
+  const [commentAuthor, setCommentAuthor] = useState(currentUserName || workbenchRoleLabel('pm'));
 
   // Dynamic AI Handoff Brief (copy + preview modal)
   const [briefBusy, setBriefBusy] = useState(false);
