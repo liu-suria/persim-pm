@@ -55,7 +55,7 @@ test('C04b the review site shows cached data only after the server confirms it',
   } }));
   await page.addInitScript(() => localStorage.setItem('suria:review-cache:v276:proj:member:formal', JSON.stringify({
     ts: Date.now(), etag: '"old-scope"',
-    data: { requirements: [{ id: 'restricted', title: 'Removed title', previewMarkdown: 'Removed text' }], pages: [], activeSnapshot: { id: 'snap' } }
+    data: { project: { id: 'proj', name: 'Review', summary: '' }, requirements: [{ id: 'restricted', title: 'Removed title', previewMarkdown: 'Removed text' }], pages: [], activeSnapshot: { id: 'snap' } }
   })));
   let answer: () => void = () => {};
   const answered = new Promise<void>(resolve => { answer = resolve; });
