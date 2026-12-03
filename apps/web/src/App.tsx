@@ -39,7 +39,8 @@ export function App() {
   const [contextError, setContextError] = useState('');
   const [needsWorkbenchLogin, setNeedsWorkbenchLogin] = useState(false);
   const contextGeneration = useRef(0);
-  const refreshSiteContext = useCallback(async () => {
+  /** Re-reads the context; resolves to the review viewer it names (ADR-024), if any. */
+  const refreshSiteContext = useCallback(async (): Promise<string | undefined> => {
     const request = ++contextGeneration.current;
     // A sign-in or sign-out refreshes the context; review data prefetched under the previous
     // identity must never reach the next one.
@@ -76,6 +77,7 @@ export function App() {
       setContextError('');
       setNeedsWorkbenchLogin(false);
       setSiteContext(ctx);
+      if (ctx.mode === 'formal-review') return ctx.viewer;
       if (ctx.mode === 'workbench') {
         setSystemSettings({
           workbenchUrl: ctx.workbenchUrl || DEFAULT_SYSTEM_SETTINGS.workbenchUrl,
@@ -128,7 +130,7 @@ export function App() {
         }
       >
         <AuthGate>
-          {() => <InternalPreviewAuthBridge onAuthenticated={refreshSiteContext} />}
+          {() => <InternalPreviewAuthBridge onAuthenticated={async () => { await refreshSiteContext(); }} />}
         </AuthGate>
       </Suspense>
     );
@@ -178,7 +180,7 @@ export function App() {
           <AuthGate>
             {({ user }) =>
               user ? (
-                <InternalPreviewAuthBridge onAuthenticated={refreshSiteContext} />
+                <InternalPreviewAuthBridge onAuthenticated={async () => { await refreshSiteContext(); }} />
               ) : (
                 renderReviewSite({
                   ...siteContext,

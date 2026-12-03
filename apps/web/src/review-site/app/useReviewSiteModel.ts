@@ -24,7 +24,7 @@ import { errorText, isConfigAdmin } from '@persim/shared';
 
 export interface ReviewSiteAppProps {
   initialContext: SiteContextReview;
-  onRefreshContext: () => Promise<void>;
+  onRefreshContext: () => Promise<string | undefined | void>;
 }
 
 export const DEFAULT_FILTERS: SidebarFilters = {
@@ -178,9 +178,12 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   }, [project.id, project.name, project.brandLogoUrl]);
 
   const reviewGeneration = useRef(0);
-  const fetchReviewDataRef = useRef<(attempt?: number) => Promise<boolean>>(async () => false);
+  const fetchReviewDataRef = useRef<(attempt?: number, expected?: string) => Promise<boolean>>(async () => false);
+  // The viewer the context last confirmed: the only one whose review data this page shows.
+  const contextViewerRef = useRef(initialContext.viewer);
+  useLayoutEffect(() => { contextViewerRef.current = initialContext.viewer; }, [initialContext.viewer]);
   /** True once the server has confirmed what is now on screen. */
-  const fetchReviewData = useCallback(async (attempt = 0): Promise<boolean> => {
+  const fetchReviewData = useCallback(async (attempt = 0, expected?: string): Promise<boolean> => {
     if (!authenticated) return false;
     const cacheScope = `${member?.id || guest?.linkId || 'anon'}${isInternalPreview ? ':live' : ':formal'}`;
     const cacheKey = reviewCacheKey(project.id, cacheScope);
@@ -211,17 +214,20 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
         }));
       if (generation !== reviewGeneration.current) return false;
       // The server names whom it answered for. Cookies are shared across tabs, so a sign-in in
-      // another tab changes the viewer under this page: drop the old viewer's drafts and caches,
-      // and re-read who is signed in. The answer itself is never used: the cookies may have changed
-      // again before the context was re-read, so the data is read anew once the viewer is settled.
+      // another tab changes the viewer under this page. An answer is used only if it was made for
+      // the viewer the context last confirmed; any other is dropped with the caches and comments,
+      // the context is re-read, the session binds to the viewer it confirms (dropping the previous
+      // one's drafts only if that viewer really changed), and the data is read again against it.
       if (res.ok || res.status === 304) {
         const viewer = res.headers.get('x-review-viewer');
-        if (viewer && bindReviewViewer(viewer)) {
+        const want = expected ?? contextViewerRef.current;
+        if (viewer && (want ? viewer !== want : bindReviewViewer(viewer))) {
           clearReviewCaches(project.id);
           clearAnnotations();
-          await onRefreshContext();
+          const confirmed = await onRefreshContext();
           if (generation !== reviewGeneration.current) return false;
-          if (attempt < 2) return fetchReviewDataRef.current(attempt + 1);
+          if (typeof confirmed === 'string') bindReviewViewer(confirmed);
+          if (attempt < 2) return fetchReviewDataRef.current(attempt + 1, typeof confirmed === 'string' ? confirmed : undefined);
           setError('登录身份已变化，请重试。');
           return false;
         }

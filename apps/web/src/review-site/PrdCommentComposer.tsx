@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from 'react';
+import { useState, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from 'react';
 import { Loader2, MapPin, Send, X } from 'lucide-react';
 import { errorText } from '@persim/shared';
 import { createReviewAnnotation } from './review-api';
-import { useTabDrafts } from './review-session';
+import { clearDraftsIfUnchanged, useTabDrafts } from './review-session';
 import { ANNOTATION_CATEGORIES, type AnnotationCategory, type PendingPin } from './prd-reader-helpers';
 import type { ReviewAnnotation } from './types';
 
@@ -16,14 +16,13 @@ export function usePrdCommentComposer(opts: {
   requirementId: string;
   readOnly: boolean;
   pendingPin: PendingPin | null;
-  clearPin: () => void;
   authorName: string;
   authorRole: string;
   setAnnotations: Dispatch<SetStateAction<ReviewAnnotation[]>>;
   fetchAnnotations: () => Promise<void>;
   onCreated: (annotationId: string) => void;
 }) {
-  const { projectId, requirementId, readOnly, pendingPin, clearPin, authorName, authorRole, setAnnotations, fetchAnnotations, onCreated } = opts;
+  const { projectId, requirementId, readOnly, pendingPin, authorName, authorRole, setAnnotations, fetchAnnotations, onCreated } = opts;
   // The category belongs to the draft: kept with it, so a retry after the reader remounts sends the
   // comment the reviewer wrote, not a milder one.
   const categories = useTabDrafts(`${projectId}:prd-comment-category`);
@@ -34,8 +33,7 @@ export function usePrdCommentComposer(opts: {
   const draft = drafts.read(requirementId);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const latest = useRef({ pendingPin, category });
-  useLayoutEffect(() => { latest.current = { pendingPin, category }; }, [pendingPin, category]);
+  const pins = useTabDrafts(`${projectId}:prd-comment-pin`);
 
   const setDraft = (text: string) => {
     drafts.write(requirementId, text);
@@ -52,9 +50,9 @@ export function usePrdCommentComposer(opts: {
     }
     setSubmitting(true);
     setError(null);
-    // Every keystroke is an edit: a late receipt clears only text untouched since its send, even
-    // when the reviewer retyped the same words, and never the next viewer's.
-    const sent = drafts.receipt(requirementId);
+    // The text, pin and category were sent together and are cleared together, only if none of them
+    // was edited since (in this reader or one mounted after it), and never the next viewer's.
+    const sent = [drafts.receipt(requirementId), pins.receipt(requirementId), categories.receipt(requirementId)];
     try {
       const created = await createReviewAnnotation(projectId, {
         targetType: 'requirement',
@@ -74,11 +72,7 @@ export function usePrdCommentComposer(opts: {
       } else {
         await fetchAnnotations();
       }
-      const now = latest.current;
-      if (now.pendingPin === pendingPin && now.category === category && drafts.clearIfUnchanged(sent)) {
-        clearPin();
-        setCategory('feedback');
-      }
+      clearDraftsIfUnchanged(sent);
     } catch (err) {
       setError(errorText(err, '发表评论失败'));
     } finally {

@@ -125,14 +125,11 @@ export function PrdReader({
   // The paragraph a draft comment is pinned to is part of the draft: kept in the tab's review session
   // with its text, so a reader remounted while the session is re-read sends it to the same place.
   const pinDrafts = useTabDrafts(`${projectId}:prd-comment-pin`);
-  const [pendingPin, storePendingPin] = useState<PendingPin | null>(() => {
-    const saved = pinDrafts.read(requirement.id);
-    try { return saved ? (JSON.parse(saved) as PendingPin) : null; } catch { return null; }
-  });
-  const setPendingPin = (pin: PendingPin | null) => {
-    storePendingPin(pin);
-    pinDrafts.write(requirement.id, pin ? JSON.stringify(pin) : '');
-  };
+  const savedPin = pinDrafts.read(requirement.id);
+  const pendingPin = useMemo<PendingPin | null>(() => {
+    try { return savedPin ? (JSON.parse(savedPin) as PendingPin) : null; } catch { return null; }
+  }, [savedPin]);
+  const setPendingPin = (pin: PendingPin | null) => pinDrafts.write(requirement.id, pin ? JSON.stringify(pin) : '');
   const [activePinId, setActivePinId] = useState<string | null>(null);
 
   // Inline pins state
@@ -352,7 +349,7 @@ export function PrdReader({
   }, [markdown, linkedAnnotationId, requirementAnnotations, handleJumpToPin]);
 
   const composer = usePrdCommentComposer({
-    projectId, requirementId: requirement.id, readOnly, pendingPin, clearPin: () => setPendingPin(null),
+    projectId, requirementId: requirement.id, readOnly, pendingPin,
     authorName: defaultAuthorName, authorRole, setAnnotations, fetchAnnotations, onCreated: setActivePinId,
   });
 

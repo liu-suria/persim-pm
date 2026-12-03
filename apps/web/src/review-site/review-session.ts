@@ -91,6 +91,19 @@ export function onReviewViewerConflict(listener: () => void): () => void {
   return () => { conflictListeners.delete(listener); };
 }
 
+interface DraftReceipt { entryId: string; epoch: number; version: number }
+
+/**
+ * Clears several entries sent together (a comment's text, pin and category) only if none of them
+ * changed since the send and the session still belongs to the same viewer; returns whether it did.
+ */
+export function clearDraftsIfUnchanged(sent: DraftReceipt[]): boolean {
+  if (sent.some(r => r.epoch !== epoch || (store.get(r.entryId)?.version ?? 0) !== r.version)) return false;
+  for (const r of sent) store.delete(r.entryId);
+  notify();
+  return true;
+}
+
 export function useTabDrafts(namespace: string) {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
@@ -104,16 +117,11 @@ export function useTabDrafts(namespace: string) {
     notify();
   }, [id]);
   /** Taken when a draft is sent: which entry, in which state, for which viewer. */
-  const receipt = useCallback((key: string) => {
+  const receipt = useCallback((key: string): DraftReceipt => {
     const entryId = id(key);
     return { entryId, epoch, version: store.get(entryId)?.version ?? 0 };
   }, [id]);
   /** Clears the sent entry if nothing changed it since; returns whether it did. */
-  const clearIfUnchanged = useCallback((sent: { entryId: string; epoch: number; version: number }): boolean => {
-    if (sent.epoch !== epoch || (store.get(sent.entryId)?.version ?? 0) !== sent.version) return false;
-    store.delete(sent.entryId);
-    notify();
-    return true;
-  }, []);
+  const clearIfUnchanged = useCallback((sent: DraftReceipt): boolean => clearDraftsIfUnchanged([sent]), []);
   return { read, write, receipt, clearIfUnchanged };
 }
