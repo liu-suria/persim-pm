@@ -8,7 +8,6 @@ import { ensurePageSpecRevisionsAndFts } from './page-storage-index.js';
 import { ensureFlowVersionNumbers } from './flow-version-numbers.js';
 import { logAudit } from '../utils/crypto.js';
 import { nowIso } from '../utils/ids.js';
-import { envSwitch } from '../config/env.js';
 
 export interface SchemaMigrationStep {
   version: string;
@@ -1924,7 +1923,8 @@ function stepChecksum(step: { version: string; apply: (db: DatabaseSync) => void
  * Runs each step that this database has no record of, and records it after it succeeds (a crash mid-step
  * leaves no record, so the step runs again next start). A recorded step is skipped whatever its checksum:
  * the same source can hash differently across builds and loaders, and several historical steps rewrite
- * data when replayed (ADR-022). Only SURIA_V2_FORCE_MIGRATIONS=1 replays recorded steps.
+ * data when replayed (ADR-022). There is no switch to replay a recorded step: to change what a shipped
+ * step did, append a new step.
  */
 export function runSchemaMigrations(db: DatabaseSync): void {
   db.exec(`
@@ -1941,7 +1941,6 @@ export function runSchemaMigrations(db: DatabaseSync): void {
     .prepare('SELECT version, checksum FROM schema_migrations')
     .all() as Array<{ version: string; checksum: string | null }>;
   const applied = new Map(appliedRows.map(r => [r.version, r.checksum]));
-  const force = envSwitch('forceMigrations');
 
   const recordStmt = db.prepare(
     `INSERT INTO schema_migrations (version, applied_at, checksum) VALUES (?, ?, ?)
@@ -1950,7 +1949,7 @@ export function runSchemaMigrations(db: DatabaseSync): void {
 
   for (const step of SCHEMA_MIGRATION_STEPS) {
     const checksum = stepChecksum(step);
-    if (!force && applied.has(step.version)) continue;
+    if (applied.has(step.version)) continue;
     step.apply(db);
     recordStmt.run(step.version, nowIso(), checksum);
     applied.set(step.version, checksum);

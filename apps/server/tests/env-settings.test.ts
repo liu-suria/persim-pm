@@ -46,5 +46,5 @@ test('settings whose empty value had a meaning keep their raw reading', async ()
   const { resolveBackupSchedule } = await import('../src/db/maintenance.js');
   assert.equal(resolveBackupSchedule({ SURIA_V2_BACKUP_INTERVAL_HOURS: '' }).intervalHours, 0);
   assert.equal(resolveBackupSchedule({}).intervalHours, 24);
-  assert.equal(envSwitch('forceMigrations', { SURIA_V2_FORCE_MIGRATIONS: ' 1' }), false);
+  assert.equal(envSwitch('allowHttpPush', { ALLOW_HTTP_PUSH: ' 1' }), false);
 });

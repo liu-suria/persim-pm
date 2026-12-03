@@ -70,7 +70,6 @@ export const ENV_ALIASES = {
   dbPath: ['PERSIM_DB_PATH', 'DB_PATH'],
   staticDir: ['PERSIM_STATIC_DIR', 'STATIC_DIR'],
   modelTargets: ['SURIA_V2_MODEL_TARGETS'],
-  forceMigrations: ['SURIA_V2_FORCE_MIGRATIONS'],
   disableRateLimit: ['PERSIM_DISABLE_RATE_LIMIT'],
   allowHttpPush: ['ALLOW_HTTP_PUSH'],
   releaseRepo: ['PERSIM_RELEASE_REPO'],
