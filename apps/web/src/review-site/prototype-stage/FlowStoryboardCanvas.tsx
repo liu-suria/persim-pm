@@ -13,18 +13,12 @@ import { FlowVersionCompareModal } from './FlowVersionCompareModal';
 import { FlowCanvas2D } from './FlowCanvas2D';
 import { EDGE_STYLE_META, getFlowNodeKind, getFlowNodeShortRef, isTerminalFlowNode } from './flow-dag-layout';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import type { RequirementFlowEdge } from '@persim/shared';
+import type { RequirementFlowEdge, FlowNodeView, FlowVersionRef, RequirementFlowView, FlowNodeRole } from '@persim/shared';
 import { useFlowCanvasEditor } from './useFlowCanvasEditor';
 import { useBackgroundPan } from './useCanvasPointer';
 import { FlowBoardToolbar, type BoardViewMode } from './FlowBoardToolbar';
-import type {
-  PendingPin,
-  ReviewAnnotation,
-  ReviewFlowNode,
-  ReviewFlowVersionRef,
-  ReviewRequirementFlow,
-} from '../types';
-import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
+import type { PendingPin, ReviewAnnotation } from '../types';
+import { CHANGE_ROLE_META } from '../../lib/flow-roles';
 import { flattenFlowNodes, partitionPageBranches, resolveFlowGraphLinks, isNewestFlowVersion } from './flow-links';
 import {
   STORYBOARD_ZOOM_PRESETS,
@@ -36,16 +30,16 @@ import {
 interface FlowStoryboardCanvasProps {
   projectId?: string;
   canEditCanvas?: boolean;
-  flows: ReviewRequirementFlow[];
+  flows: RequirementFlowView[];
   /** All flows across the project (including other endpoints) for cross-flow & cross-endpoint links */
-  allProjectFlows?: ReviewRequirementFlow[];
+  allProjectFlows?: RequirementFlowView[];
   activePageId?: string;
   preferredFlowId?: string;
   zoom?: StoryboardZoom;
   registerScrollToStep?: (fn: ((nodeId: string) => void) | null) => void;
   onSelectFlowId?: (flowId: string) => void;
-  onJumpToFlow?: (targetFlow: ReviewRequirementFlow, targetPageId?: string) => void;
-  roleFilter?: PageChangeRole | 'all';
+  onJumpToFlow?: (targetFlow: RequirementFlowView, targetPageId?: string) => void;
+  roleFilter?: FlowNodeRole | 'all';
   viewLatestPreview?: boolean;
   /** Product Asset Map mode (viewMode === 'pages'): hide diff role badges and colored diff borders */
   assetMapMode?: boolean;
@@ -60,7 +54,7 @@ interface FlowStoryboardCanvasProps {
 const NATIVE_W = 390;
 const NATIVE_H = 844;
 
-function flowContainsPage(flow: ReviewRequirementFlow, pageId?: string): boolean {
+function flowContainsPage(flow: RequirementFlowView, pageId?: string): boolean {
   if (!pageId) return false;
   return flow.nodes.some(
     n => n.pageId === pageId || n.branches.some(b => b.pageId === pageId)
@@ -109,7 +103,7 @@ export function FlowStoryboardCanvas({
   const { isPanning, startPan } = useBackgroundPan(canvasScrollRef, 'button, a, input, select, textarea, iframe, [role="button"]');
   const [activeBranchIdx, setActiveBranchIdx] = useState<Record<string, number>>({});
   const [loadedSeqCount, setLoadedSeqCount] = useState(1);
-  const [compareNode, setCompareNode] = useState<ReviewFlowNode | null>(null);
+  const [compareNode, setCompareNode] = useState<FlowNodeView | null>(null);
   const [compareTargetPageId, setCompareTargetPageId] = useState<string>('');
   const [compareMode, setCompareMode] = useState<'side-by-side' | 'slider'>('side-by-side');
   const [sliderPct, setSliderPct] = useState<number>(50);
@@ -248,7 +242,7 @@ export function FlowStoryboardCanvas({
     canvasScrollRef.current?.scrollTo({ left: 0, top: 0 });
   }, [activeFlow?.id, activePageId, boardViewMode]);
 
-  const handleJumpToFlow = (targetFlow: ReviewRequirementFlow, targetPageId?: string) => {
+  const handleJumpToFlow = (targetFlow: RequirementFlowView, targetPageId?: string) => {
     if (onJumpToFlow) {
       onJumpToFlow(targetFlow, targetPageId);
       return;
@@ -270,7 +264,7 @@ export function FlowStoryboardCanvas({
 
   if (!activeFlow) return null;
 
-  const openCompareModal = (node: ReviewFlowNode, preferredTarget?: ReviewFlowVersionRef | null) => {
+  const openCompareModal = (node: FlowNodeView, preferredTarget?: FlowVersionRef | null) => {
     if (!node.page || !node.pageId) return;
     const defaultTarget =
       preferredTarget ??
@@ -286,7 +280,7 @@ export function FlowStoryboardCanvas({
   };
 
   const renderPhoneFrame = (
-    node: ReviewFlowNode,
+    node: FlowNodeView,
     frameW: number,
     frameH: number,
     frameScale: number,

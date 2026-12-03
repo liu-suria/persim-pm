@@ -38,7 +38,6 @@ export const STATUS_META: Record<string, { label: string; cls: string }> = {
   archived: { label: '已归档', cls: 'bg-stone-100 text-stone-400' },
 };
 
-export type { RequirementAiMode } from './requirement-ai-merge';
 
 type EditableFieldKey = RequirementFieldKey;
 
@@ -808,4 +807,3 @@ export function RequirementFormModal({
   );
 }
 
-export const EditRequirementModal = RequirementFormModal;

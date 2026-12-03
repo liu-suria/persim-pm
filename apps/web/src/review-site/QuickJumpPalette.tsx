@@ -1,9 +1,10 @@
+import type { RequirementFlowView } from '@persim/shared';
 import { indexById } from '../lib/collections';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { resolvePageEntryCodes } from '@persim/shared';
 import { CornerDownLeft, FileText, GitBranch, Layers, Search, Tag, X } from 'lucide-react';
 import { normalizePageEntries } from './page-entry-alignment';
-import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementFlow, ReviewVersion } from './types';
+import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewVersion } from './types';
 
 interface QuickJumpItem {
   kind: 'flow' | 'page' | 'requirement' | 'version';
@@ -19,7 +20,7 @@ interface QuickJumpItem {
 
 export const QuickJumpPalette: React.FC<{
   open: boolean;
-  flows?: ReviewRequirementFlow[];
+  flows?: RequirementFlowView[];
   pages: ReviewPage[];
   requirements: ReviewRequirement[];
   versions?: ReviewVersion[];

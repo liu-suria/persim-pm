@@ -3,13 +3,10 @@ import { Loader2, Rocket, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { PageLineageModal } from './PageLineageModal';
 import { CopyHumanizerModal } from '../../components/ai-governance/CopyHumanizerModal';
-import {
-  ConsistencyCheckModal,
-  CreatePageModal,
-  EditPageModal,
-  RequirementFormModal,
-  VersionDiffModal,
-} from './WorkspaceModals';
+import { ConsistencyCheckModal, VersionDiffModal } from './WorkspaceModals';
+import { CreatePageModal } from './CreatePageModal';
+import { EditPageModal } from './EditPageModal';
+import { RequirementFormModal } from './RequirementFormModal';
 import { DEFAULT_PAGE_HTML } from './types';
 import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';

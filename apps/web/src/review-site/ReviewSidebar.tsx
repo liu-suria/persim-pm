@@ -1,3 +1,4 @@
+import type { RequirementFlowView } from '@persim/shared';
 import { endpointFormFactor } from '@persim/shared';
 import { indexById } from '../lib/collections';
 import { reviewStatusMenuOpener } from './status-menu-event';
@@ -7,17 +8,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent
 import { ChevronRight, ChevronsDownUp, GitBranch, Layers } from 'lucide-react';
 import { ReviewStatusBadge } from './badges';
 import { useReviewStatusConfig } from './statusConfig';
-import type {
-  MainSelection,
-  ReviewEndpoint,
-  ReviewPage,
-  ReviewRequirement,
-  ReviewRequirementFlow,
-  ReviewRequirementPageRef,
-  ReviewVersion,
-  StatusContextMenuState,
-  ViewMode,
-} from './types';
+import type { MainSelection, ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementPageRef, ReviewVersion, StatusContextMenuState, ViewMode } from './types';
 import { groupPagesByRequirement, type EndpointPageDirectoryGroup, type PageMenuTreeNode, type SidebarFilters } from './page-directory';
 import { flattenFlowNodes, flowScreens } from './prototype-stage/flow-links';
 import { ReviewSidebarFilterBar } from './ReviewSidebarFilterBar';
@@ -33,7 +24,7 @@ interface ReviewSidebarProps {
   requirements: ReviewRequirement[];
   pages: ReviewPage[];
   requirementPageRefs?: ReviewRequirementPageRef[];
-  requirementFlows?: ReviewRequirementFlow[];
+  requirementFlows?: RequirementFlowView[];
   pageDirectory: EndpointPageDirectoryGroup[];
   selection: MainSelection;
   /** Incremented only on explicit deep-link arrival (?ver= / ?req= / ?page=). */
@@ -757,7 +748,7 @@ export function ReviewSidebar({
               pageDirectory.map(group => {
                 const epFlows = requirementFlows.filter(f => f.endpointId === group.endpointId);
                 // Deduplicate by projectFlowId: always pick the highest flowVersionNum (falling back to updatedAt)
-                const latestByKey = new Map<string, ReviewRequirementFlow>();
+                const latestByKey = new Map<string, RequirementFlowView>();
                 for (const fl of epFlows) {
                   const key = fl.projectFlowId || `${fl.endpointId || ''}:${fl.title}`;
                   const prev = latestByKey.get(key);

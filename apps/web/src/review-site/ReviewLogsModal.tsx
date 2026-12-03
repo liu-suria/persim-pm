@@ -19,15 +19,7 @@ import {
 import { ReviewStatusBadge } from './badges';
 
 import { useReviewStatusConfig } from './statusConfig';
-import type {
-  MainSelection,
-  ReviewMilestone,
-  ReviewPage,
-  ReviewRequirement,
-  ReviewStatusHistoryItem,
-  ReviewUpdateRecord,
-  ReviewVersion,
-} from './types';
+import type { MainSelection, ReviewMilestone, ReviewPage, ReviewRequirement, ReviewStatusHistoryItem, ReviewUpdateRecord, ReviewVersion } from './types';
 import { formatTimestamp } from '../lib/format';
 import { memberRoleLabel } from '../lib/labels';
 

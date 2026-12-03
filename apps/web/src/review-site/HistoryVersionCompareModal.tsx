@@ -25,14 +25,6 @@ import {
 } from './page-entry-alignment';
 import { formatTimestamp } from '../lib/format';
 
-export {
-  alignVersionEntries,
-  extractEntryLastSegment,
-  normalizePageEntries,
-  type AlignedScreenRow,
-  type AlignedScreenStatus,
-  type AlignedVersionResult,
-} from './page-entry-alignment';
 
 
 const COMPARE_PHONE_WIDTH = 407;

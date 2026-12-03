@@ -64,7 +64,6 @@ import { useTabDrafts } from './review-session';
 
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 
-export { openPrdReader } from './prdLink';
 
 
 interface PrdReaderProps {

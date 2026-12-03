@@ -1,5 +1,4 @@
-import type { RequirementFlowView as ReviewRequirementFlow } from '@persim/shared';
-export type { FlowNodeView as ReviewFlowNode, FlowVersionRef as ReviewFlowVersionRef, RequirementFlowView as ReviewRequirementFlow } from '@persim/shared';
+import type { RequirementFlowView } from '@persim/shared';
 
 export interface ReviewEndpoint {
   id: string;
@@ -328,7 +327,7 @@ export interface ReviewDataResponse {
   requirementPageRefs?: ReviewRequirementPageRef[];
   pageLinks?: ReviewPageLink[];
   flowRules?: import('@persim/shared').PageFlowRule[];
-  requirementFlows?: ReviewRequirementFlow[];
+  requirementFlows?: RequirementFlowView[];
   pageNotifications?: import('@persim/shared').PageNotificationRule[];
   specialSpecs?: ReviewSpecialSpec[];
   milestones: ReviewMilestone[];

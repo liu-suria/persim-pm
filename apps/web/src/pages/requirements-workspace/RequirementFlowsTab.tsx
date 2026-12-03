@@ -1,4 +1,4 @@
-import type { ProjectFlowView as ProjectBlueprint } from '@persim/shared';
+import type { ProjectFlowView, RequirementFlowView } from '@persim/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { EndpointItem, ProjectSummary } from '@persim/shared';
@@ -11,7 +11,6 @@ import { Button } from '../../components/ui/Button';
 import { ReadError } from '../../components/ui/ReadError';
 import { PageSpecEditorDrawer, type PageSpecTarget } from '../../components/PageSpecEditorDrawer';
 import { api } from '../../lib/api';
-import type { ReviewRequirementFlow } from '../../review-site/types';
 import { useFlowResources } from '../flows/editor';
 import { RequirementFlowEditor, type ProjectPageOption } from '../flows/RequirementFlowEditor';
 import { errorText } from '@persim/shared';
@@ -43,11 +42,11 @@ export function RequirementFlowsTab({
     async (signal: AbortSignal) => {
       const opts = { signal };
       const [result, catalog, blueprints, pages] = await Promise.all([
-        requestJson<{ flows: ReviewRequirementFlow[] }>(reqBase, opts),
-        readonly ? { flows: [] } : requestJson<{ flows: ReviewRequirementFlow[] }>(base + '/flows', opts),
+        requestJson<{ flows: RequirementFlowView[] }>(reqBase, opts),
+        readonly ? { flows: [] } : requestJson<{ flows: RequirementFlowView[] }>(base + '/flows', opts),
         readonly
           ? { projectFlows: [] }
-          : requestJson<{ projectFlows: ProjectBlueprint[] }>(base + '/project-flows', opts),
+          : requestJson<{ projectFlows: ProjectFlowView[] }>(base + '/project-flows', opts),
         readonly ? { pages: [] } : requestJson<{ pages: ProjectPageOption[] }>(base + '/pages', opts),
       ]);
       return {
@@ -118,7 +117,7 @@ export function RequirementFlowsTab({
           : kind === 'bind'
             ? { projectFlowId: blueprint, inheritLatest: true }
             : { sourceFlowId: source };
-      const { flow } = await requestJson<{ flow: ReviewRequirementFlow }>(reqBase + path, {
+      const { flow } = await requestJson<{ flow: RequirementFlowView }>(reqBase + path, {
         method: 'POST',
         body: JSON.stringify(input),
       });
@@ -141,7 +140,7 @@ export function RequirementFlowsTab({
       setBusy(false);
     }
   }
-  async function remove(flow: ReviewRequirementFlow) {
+  async function remove(flow: RequirementFlowView) {
     if (
       readonly ||
       busy ||

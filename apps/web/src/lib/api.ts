@@ -174,7 +174,6 @@ export interface ProjectVersionItem {
   updatedAt?: string;
 }
 
-export type { WorkbenchUser, WorkbenchUserRole } from '@persim/shared';
 
 
 export const api = {

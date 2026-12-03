@@ -29,14 +29,6 @@ import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
 
 
-export {
-  EditRequirementModal,
-  RequirementFormModal,
-  STATUS_META,
-} from './RequirementFormModal';
-export { CreatePageModal } from './CreatePageModal';
-export { EditPageModal } from './EditPageModal';
-export { PageLineageModal } from './PageLineageModal';
 
 type MilestoneWithContent = MilestoneItem & { content?: string };
 

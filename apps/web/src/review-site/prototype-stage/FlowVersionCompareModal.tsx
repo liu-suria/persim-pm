@@ -1,6 +1,6 @@
+import type { FlowNodeView, FlowVersionRef } from '@persim/shared';
 import { ArrowRight, Columns2, SlidersHorizontal, X } from 'lucide-react';
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
-import type { ReviewFlowNode, ReviewFlowVersionRef } from '../types';
 
 const NATIVE_W = 390;
 const NATIVE_H = 844;
@@ -28,8 +28,8 @@ export function FlowVersionCompareModal({
   onClose,
   buildRenderUrl,
 }: {
-  compareNode: ReviewFlowNode;
-  compareTarget: ReviewFlowVersionRef;
+  compareNode: FlowNodeView;
+  compareTarget: FlowVersionRef;
   activeRequirementCode: string;
   activeRequirementTitle: string;
   compareMode: 'side-by-side' | 'slider';

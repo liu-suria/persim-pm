@@ -1,3 +1,4 @@
+import type { RequirementFlowView } from '@persim/shared';
 import { endpointFormFactor } from '@persim/shared';
 import type { MouseEvent, ReactNode } from 'react';
 import { ChevronRight, FileCode2, Folder, FolderOpen, GitBranch, Monitor, Smartphone } from 'lucide-react';
@@ -8,7 +9,7 @@ import { ReviewStatusBadge } from './badges';
 import type { PageMenuTreeNode } from './page-directory';
 import { flowScreens } from './prototype-stage/flow-links';
 import { splitFlowTitle } from './review-sidebar-model';
-import type { MainSelection, ReviewPage, ReviewRequirementFlow, ReviewRequirementPageRef } from './types';
+import type { MainSelection, ReviewPage, ReviewRequirementPageRef } from './types';
 
 /** Warms the prototype render a row would open, using the page's confirmed revision as the cache key. */
 function prefetchSidebarPage(projectId: string | undefined, pageId: string, page: ReviewPage | undefined, entryFile: string | undefined, mobileViewport: boolean) {
@@ -79,7 +80,7 @@ export function SidebarPageRow({
 export function SidebarFlowRow({
   flow: fl, previousTitle, selection, projectId, pageById, mobileViewport, hideStatus, canChangeStatus, onSelect, onOpenStatus,
 }: {
-  flow: ReviewRequirementFlow;
+  flow: RequirementFlowView;
   previousTitle: string | null;
   selection: MainSelection;
   projectId?: string;

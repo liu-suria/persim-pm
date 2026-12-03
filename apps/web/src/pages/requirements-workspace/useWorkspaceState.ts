@@ -11,7 +11,7 @@ import type { DraftLintResult } from '@persim/shared';
 import { ApiError, api, type RequirementConsistencyResult } from '../../lib/api';
 import { useViewport } from '../../hooks/useViewport';
 import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
-import { STATUS_META } from './WorkspaceModals';
+import { STATUS_META } from './RequirementFormModal';
 import { DEFAULT_PAGE_HTML, type MilestoneWithContent, type PageWithOrder, type RequirementsWorkspacePageProps, type WorkspaceTab } from './types';
 import { errorText } from '@persim/shared';
 

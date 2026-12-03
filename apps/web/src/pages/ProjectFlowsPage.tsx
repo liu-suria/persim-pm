@@ -1,4 +1,4 @@
-import type { ProjectFlowView as ProjectBlueprint } from '@persim/shared';
+import type { ProjectFlowView } from '@persim/shared';
 import { useCallback, useState } from 'react';
 import { GitBranch, Pencil, Trash2 } from 'lucide-react';
 import type { EndpointItem, ProjectSummary, RequirementItem } from '@persim/shared';
@@ -42,7 +42,7 @@ export function ProjectFlowsPage({
   const read = useCallback(
     async (signal: AbortSignal) => {
       const [flows, endpoints, requirements] = await Promise.all([
-        requestJson<{ projectFlows: ProjectBlueprint[] }>(base + '/project-flows', { signal }),
+        requestJson<{ projectFlows: ProjectFlowView[] }>(base + '/project-flows', { signal }),
         requestJson<{ endpoints: EndpointItem[] }>(base + '/endpoints', { signal }),
         editable
           ? requestJson<{ requirements: RequirementItem[] }>(base + '/requirements', { signal })
@@ -74,7 +74,7 @@ export function ProjectFlowsPage({
     setBusy(true);
     setMessage('');
     try {
-      const { projectFlow } = await requestJson<{ projectFlow: ProjectBlueprint }>(base + '/project-flows', {
+      const { projectFlow } = await requestJson<{ projectFlow: ProjectFlowView }>(base + '/project-flows', {
         method: 'POST',
         body: JSON.stringify({
           title: title.trim(),
@@ -204,7 +204,7 @@ function BlueprintCard({
   load,
   onUpdated,
 }: {
-  flow: ProjectBlueprint;
+  flow: ProjectFlowView;
   endpoints: EndpointItem[];
   requirements: RequirementItem[];
   base: string;
@@ -212,7 +212,7 @@ function BlueprintCard({
   notify: Notify;
   onOpen: (req: string, id: string) => void;
   load: () => Promise<void>;
-  onUpdated: (updated: ProjectBlueprint) => void;
+  onUpdated: (updated: ProjectFlowView) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [target, setTarget] = useState('');
@@ -240,7 +240,7 @@ function BlueprintCard({
     const url = base + '/project-flows/' + encodeURIComponent(flow.id);
     try {
       if (action === 'save') {
-        const { projectFlow } = await requestJson<{ projectFlow: ProjectBlueprint }>(url, {
+        const { projectFlow } = await requestJson<{ projectFlow: ProjectFlowView }>(url, {
           method: 'PUT',
           body: JSON.stringify({ ...draft.patch, expectedUpdatedAt: draft.expectedUpdatedAt }),
         });

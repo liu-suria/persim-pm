@@ -1,10 +1,5 @@
 import { indexById } from '../../lib/collections';
-import type {
-  FlowEdgeType,
-  FlowNodeKind,
-  RequirementFlowEdge,
-} from '@persim/shared';
-import type { ReviewFlowNode, ReviewRequirementFlow } from '../types';
+import type { FlowEdgeType, FlowNodeKind, RequirementFlowEdge, FlowNodeView, RequirementFlowView } from '@persim/shared';
 import { flattenFlowNodes } from './flow-links';
 
 const ENTRY_NODE_SIZE = { width: 160, height: 48 } as const;
@@ -25,7 +20,7 @@ export const CANVAS_PHONE_H = Math.round(NATIVE_PHONE_H * CANVAS_PHONE_SCALE);
 type FlowchartRenderMode = 'compact' | 'phone';
 
 export interface FlowchartNodeLayout {
-  node: ReviewFlowNode;
+  node: FlowNodeView;
   kind: FlowNodeKind;
   x: number;
   y: number;
@@ -119,20 +114,20 @@ export const EDGE_STYLE_META: Record<
   },
 };
 
-export function getFlowNodeKind(node: ReviewFlowNode): FlowNodeKind {
+export function getFlowNodeKind(node: FlowNodeView): FlowNodeKind {
   if (node.nodeKind === 'entry' || node.nodeKind === 'decision') return node.nodeKind;
   if (!node.page) return 'entry';
   return 'page';
 }
 
-export function getFlowNodeLabel(node: ReviewFlowNode): string {
+export function getFlowNodeLabel(node: FlowNodeView): string {
   const kind = getFlowNodeKind(node);
   if (kind === 'entry') return node.nodeLabel?.trim() || '流程入口';
   if (kind === 'decision') return node.nodeLabel?.trim() || '条件判断？';
   return node.page?.title || node.nodeLabel?.trim() || '未命名页面';
 }
 
-export function getFlowNodeShortRef(node: ReviewFlowNode): string {
+export function getFlowNodeShortRef(node: FlowNodeView): string {
   const kind = getFlowNodeKind(node);
   if (kind === 'entry') return `[入口] ${getFlowNodeLabel(node)}`;
   if (kind === 'decision') return `◇ ${getFlowNodeLabel(node)}`;
@@ -155,8 +150,8 @@ function getNodeDimensions(
 
 /** Ensure we always have edges even for older snapshots that lacked `flow.edges`. */
 export function resolveFlowEdges(
-  flow: ReviewRequirementFlow,
-  flatNodes: ReviewFlowNode[]
+  flow: RequirementFlowView,
+  flatNodes: FlowNodeView[]
 ): RequirementFlowEdge[] {
   const validIds = new Set(flatNodes.map(n => n.id));
   if (flow.edges && flow.edges.length > 0) {
@@ -198,7 +193,7 @@ export function resolveFlowEdges(
 }
 
 export function isTerminalFlowNode(
-  node: ReviewFlowNode,
+  node: FlowNodeView,
   edges: RequirementFlowEdge[],
   totalNodeCount: number
 ): boolean {
@@ -215,10 +210,10 @@ export function isTerminalFlowNode(
 }
 
 /** Build readable hierarchical index labels like `1.`, `2.`, `2.1` for page nodes. */
-function buildIndexLabels(roots: ReviewFlowNode[]): Map<string, string> {
+function buildIndexLabels(roots: FlowNodeView[]): Map<string, string> {
   const labels = new Map<string, string>();
   let pageCounter = 0;
-  const walk = (node: ReviewFlowNode, prefix: string) => {
+  const walk = (node: FlowNodeView, prefix: string) => {
     labels.set(node.id, prefix);
     const pageBranches = node.branches.filter(b => !b.targetFlowId);
     pageBranches.forEach((child, idx) => {
@@ -248,7 +243,7 @@ const LANE_HEADER_H = 32;
  * - Respects manual `(posX, posY)` when present unless `ignoreManualPositions` is true.
  */
 export function computeFlowchartTBLayout(params: {
-  flow: ReviewRequirementFlow;
+  flow: RequirementFlowView;
   edgesOverride?: RequirementFlowEdge[];
   nodeOverrides?: Record<
     string,

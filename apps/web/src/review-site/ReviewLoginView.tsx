@@ -21,7 +21,6 @@ interface ReviewLoginViewProps {
 import { reviewLoginPalette } from '../lib/brand';
 import { requestJson } from '../lib/api/client';
 import { ApiError } from '../lib/api-types';
-export { reviewLoginPalette } from '../lib/brand';
 
 export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }: ReviewLoginViewProps) {
   const brandColor = resolveBrandColor(project.brandColor);

@@ -18,12 +18,7 @@ import {
 
 import { api } from '../lib/api';
 
-import type {
-  ReviewApiDocLink,
-  ReviewContract,
-  ReviewContractOperation,
-  ReviewRequirement,
-} from './types';
+import type { ReviewApiDocLink, ReviewContract, ReviewContractOperation, ReviewRequirement } from './types';
 import { formatTimestamp } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { saveTextFile } from '../lib/download';

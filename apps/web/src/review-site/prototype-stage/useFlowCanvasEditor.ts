@@ -1,7 +1,7 @@
+import type { RequirementFlowView } from '@persim/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { errorText, type FlowEdgeType, type FlowLayoutDirection, type RequirementFlowEdge } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
-import type { ReviewRequirementFlow } from '../types';
 import { flattenFlowNodes } from './flow-links';
 import { resolveFlowEdges } from './flow-dag-layout';
 
@@ -49,9 +49,9 @@ const edgePayloads = (edges: RequirementFlowEdge[]): EdgePayload[] =>
 export function useFlowCanvasEditor({ projectId, canEdit, serverFlow }: {
   projectId?: string;
   canEdit: boolean;
-  serverFlow: ReviewRequirementFlow | undefined;
+  serverFlow: RequirementFlowView | undefined;
 }) {
-  const [savedFlow, setSavedFlow] = useState<ReviewRequirementFlow | null>(null);
+  const [savedFlow, setSavedFlow] = useState<RequirementFlowView | null>(null);
   const [edges, setEdges] = useState<RequirementFlowEdge[]>([]);
   const [nodeOverrides, setNodeOverrides] = useState<Record<string, FlowNodeOverride>>({});
   const [saving, setSaving] = useState(false);
@@ -78,7 +78,7 @@ export function useFlowCanvasEditor({ projectId, canEdit, serverFlow }: {
       setSaving(true);
       setError('');
       try {
-        const res = await requestJson<{ flow: ReviewRequirementFlow }>(
+        const res = await requestJson<{ flow: RequirementFlowView }>(
           `/api/projects/${encodeURIComponent(projectId)}/requirement-flows/${encodeURIComponent(activeFlow.id)}/canvas`,
           { method: 'PUT', body: JSON.stringify(payload) },
         );

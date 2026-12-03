@@ -1,3 +1,4 @@
+import type { RequirementFlowView } from '@persim/shared';
 import { prototypePinScope } from '../annotation-utils';
 import { reviewStatusMenuOpener } from '../status-menu-event';
 import { reviewRenderHref } from '../../lib/review-links';
@@ -18,18 +19,7 @@ import { parseSpecSections } from '../../lib/page-spec-sections';
 import type { StoryboardItem } from '../MobileStoryboardView';
 import { useReviewStatusConfig } from '../statusConfig';
 import { endpointFormFactor } from '@persim/shared';
-import type {
-  PendingPin,
-  RelatedPageVersion,
-  ReviewAnnotation,
-  ReviewEndpoint,
-  ReviewPage,
-  ReviewPageLink,
-  ReviewRequirement,
-  ReviewRequirementFlow,
-  ReviewRequirementPageRef,
-  StatusContextMenuState,
-} from '../types';
+import type { PendingPin, RelatedPageVersion, ReviewAnnotation, ReviewEndpoint, ReviewPage, ReviewPageLink, ReviewRequirement, ReviewRequirementPageRef, StatusContextMenuState } from '../types';
 import { detectHeroVariants, STYLE_PICK_CATEGORY } from '../hero-variants/heroVariants';
 import { useInnerPhoneShell } from './useInnerPhoneShell';
 import { useFlowStageState } from './useFlowStageState';
@@ -55,7 +45,7 @@ export interface PrototypeStageProps {
   requirementPageRefs?: ReviewRequirementPageRef[];
   pageLinks?: ReviewPageLink[];
   flowRules?: PageFlowRule[];
-  requirementFlows?: ReviewRequirementFlow[];
+  requirementFlows?: RequirementFlowView[];
   preferredFlowId?: string;
   pageNotifications?: PageNotificationRule[];
   onPageNotificationsChanged?: (pageId: string, next: PageNotificationRule[]) => void;
@@ -77,7 +67,7 @@ export interface PrototypeStageProps {
   onTogglePinMode: (next: boolean) => void;
   onCapturePin: (pin: PendingPin) => void;
   onSelectPage: (pageId: string) => void;
-  onSelectFlow?: (flow: ReviewRequirementFlow, targetPageId?: string) => void;
+  onSelectFlow?: (flow: RequirementFlowView, targetPageId?: string) => void;
   onOpenRequirementPrd: (requirementId: string) => void;
   onDownloadPrd: (requirement: ReviewRequirement) => void;
   onOpenAnnotations: () => void;

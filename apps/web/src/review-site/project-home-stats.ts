@@ -1,4 +1,5 @@
-import type { ReviewPage, ReviewRequirementFlow } from './types';
+import type { RequirementFlowView } from '@persim/shared';
+import type { ReviewPage } from './types';
 
 export function computeUniqueLogicalPages(pages: ReviewPage[]): ReviewPage[] {
   const byKey = new Map<string, ReviewPage>();
@@ -17,7 +18,7 @@ export function computeUniqueLogicalPages(pages: ReviewPage[]): ReviewPage[] {
 }
 
 export function computeHomeFlowStats(
-  requirementFlows: ReviewRequirementFlow[],
+  requirementFlows: RequirementFlowView[],
   uniqueLogicalPages: ReviewPage[]
 ): { uniqueFlows: number; nonFlowPages: number } {
   const flowKeys = new Set<string>();

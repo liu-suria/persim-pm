@@ -1,8 +1,4 @@
-import type {
-  ReviewAnnotation,
-  ReviewAnnotationComment,
-  SelectionTarget,
-} from './types';
+import type { ReviewAnnotation, ReviewAnnotationComment, SelectionTarget } from './types';
 
 export type AnnotationCategory = 'feedback' | 'question' | 'blocker' | 'copy' | (string & {});
 

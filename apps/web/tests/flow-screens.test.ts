@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { flowScreens } from '../src/review-site/prototype-stage/flow-links.ts';
-import type { ReviewFlowNode } from '../src/review-site/types.ts';
+import type { FlowNodeView } from '../src/review-site/types.ts';
 
-const node = (id: string, pageId: string | null, branches: ReviewFlowNode[] = []) =>
-  ({ id, pageId, branches }) as unknown as ReviewFlowNode;
+const node = (id: string, pageId: string | null, branches: FlowNodeView[] = []) =>
+  ({ id, pageId, branches }) as unknown as FlowNodeView;
 
 test('flow screens count pages at every depth and skip entry or decision nodes', () => {
   // entry -> decision -> (branch) -> (branch) -> page at depth three

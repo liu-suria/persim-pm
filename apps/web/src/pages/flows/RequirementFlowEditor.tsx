@@ -1,3 +1,4 @@
+import type { FlowNodeView, RequirementFlowView, FlowNodeRole } from '@persim/shared';
 import { indexById } from '../../lib/collections';
 import { createRequestId } from '../../lib/request-id';
 import { useEffect, useRef, useState } from 'react';
@@ -6,8 +7,7 @@ import { ApiError } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
 import { FlowConflict, useFlowDraft } from './editor';
-import type { ReviewFlowNode, ReviewRequirementFlow } from '../../review-site/types';
-import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
+import { CHANGE_ROLE_META } from '../../lib/flow-roles';
 import { errorText } from '@persim/shared';
 import { useMountedRef } from '../../hooks/useMountedRef';
 
@@ -23,7 +23,7 @@ export interface ProjectPageOption {
 interface DraftBranch {
   id?: string;
   pageId: string;
-  nodeRole: PageChangeRole;
+  nodeRole: FlowNodeRole;
   triggerLabel: string;
   targetFlowId?: string | null;
 }
@@ -31,15 +31,15 @@ interface DraftBranch {
 interface DraftNode {
   id?: string;
   pageId: string;
-  nodeRole: PageChangeRole;
+  nodeRole: FlowNodeRole;
   triggerLabel: string;
   targetFlowId?: string | null;
   branches: DraftBranch[];
 }
 
-function toDraftNodes(nodes: ReviewFlowNode[]): DraftNode[] {
+function toDraftNodes(nodes: FlowNodeView[]): DraftNode[] {
   return nodes
-    .filter((n): n is ReviewFlowNode & { pageId: string } => Boolean(n.pageId))
+    .filter((n): n is FlowNodeView & { pageId: string } => Boolean(n.pageId))
     .map((n) => ({
       id: n.id,
       pageId: n.pageId,
@@ -47,7 +47,7 @@ function toDraftNodes(nodes: ReviewFlowNode[]): DraftNode[] {
       triggerLabel: n.triggerLabel,
       targetFlowId: n.targetFlowId ?? null,
       branches: n.branches
-        .filter((b): b is ReviewFlowNode & { pageId: string } => Boolean(b.pageId))
+        .filter((b): b is FlowNodeView & { pageId: string } => Boolean(b.pageId))
         .map((b) => ({
           id: b.id,
           pageId: b.pageId,
@@ -72,12 +72,12 @@ export function RequirementFlowEditor({
   previewUrl,
   onDirty,
 }: {
-  flow: ReviewRequirementFlow;
-  allFlows?: ReviewRequirementFlow[];
+  flow: RequirementFlowView;
+  allFlows?: RequirementFlowView[];
   pages: ProjectPageOption[];
   base: string;
   readonly: boolean;
-  onUpdated: (flow: ReviewRequirementFlow) => void;
+  onUpdated: (flow: RequirementFlowView) => void;
   reload: () => Promise<void>;
   notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
   onRefreshPages?: () => void;
@@ -111,7 +111,7 @@ export function RequirementFlowEditor({
     setSaving(true);
     setError('');
     try {
-      const res = await requestJson<{ flow: ReviewRequirementFlow }>(url, {
+      const res = await requestJson<{ flow: RequirementFlowView }>(url, {
         method: 'PUT',
         body: JSON.stringify({ ...draft.patch, expectedUpdatedAt: draft.expectedUpdatedAt }),
       });
@@ -283,7 +283,7 @@ export function RequirementFlowEditor({
                     value={node.nodeRole}
                     onChange={(e) => {
                       const next = [...draftNodes];
-                      next[idx] = { ...next[idx], nodeRole: e.target.value as PageChangeRole };
+                      next[idx] = { ...next[idx], nodeRole: e.target.value as FlowNodeRole };
                       setDraftNodes(next);
                     }}
                     className={`rounded-lg border px-2 py-1 text-[11px] font-semibold ${roleMeta.badgeClass}`}
@@ -453,7 +453,7 @@ export function RequirementFlowEditor({
                                 const branches = [...next[idx].branches];
                                 branches[bIdx] = {
                                   ...branches[bIdx],
-                                  nodeRole: e.target.value as PageChangeRole,
+                                  nodeRole: e.target.value as FlowNodeRole,
                                 };
                                 next[idx] = { ...next[idx], branches };
                                 setDraftNodes(next);

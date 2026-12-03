@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import type {
-  MainSelection,
-  RequirementTab,
-  ReviewDataResponse,
-  ReviewPage,
-  ReviewRequirement,
-  ReviewVersion,
-  ViewMode,
-} from '../types';
+import type { MainSelection, RequirementTab, ReviewDataResponse, ReviewPage, ReviewRequirement, ReviewVersion, ViewMode } from '../types';
 
 /**
  * Keeps the view mode + selection and the address bar in step: restores deep links

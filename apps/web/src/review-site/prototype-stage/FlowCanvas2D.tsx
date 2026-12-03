@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ArrowUpRight, Maximize2, PanelRightOpen } from 'lucide-react';
-import type { FlowEdgeType, RequirementFlowEdge } from '@persim/shared';
-import type { PendingPin, ReviewAnnotation, ReviewRequirementFlow } from '../types';
-import { CHANGE_ROLE_META, type PageChangeRole } from '../../lib/flow-roles';
+import type { FlowEdgeType, RequirementFlowEdge, RequirementFlowView, FlowNodeRole } from '@persim/shared';
+import type { PendingPin, ReviewAnnotation } from '../types';
+import { CHANGE_ROLE_META } from '../../lib/flow-roles';
 import { LazyStoryboardFrame } from './LazyStoryboardFrame';
 import type { ResolvedFlowJump } from './flow-links';
 import {
@@ -22,14 +22,14 @@ import { useBackgroundPan, useNodeDrag, useViewportFocus } from './useCanvasPoin
 import type { FlowNodeOverride } from './useFlowCanvasEditor';
 
 interface FlowCanvas2DProps {
-  flow: ReviewRequirementFlow;
+  flow: RequirementFlowView;
   edges: RequirementFlowEdge[];
   nodeOverrides: Record<string, FlowNodeOverride>;
   zoomPct: number;
   onZoomPctChange: (next: number) => void;
   fitWidthCounter: number;
   canEditCanvas: boolean;
-  roleFilter?: PageChangeRole | 'all';
+  roleFilter?: FlowNodeRole | 'all';
   assetMapMode?: boolean;
   previewNewerScreens?: boolean;
   pinMode: boolean;
@@ -59,12 +59,12 @@ interface FlowCanvas2DProps {
   onOpenSingle: (pageId: string) => void;
   jumpsByNodeId?: Map<string, ResolvedFlowJump[]>;
   trailingNextFlows?: ResolvedFlowJump[];
-  onJumpToFlow?: (targetFlow: ReviewRequirementFlow, targetPageId?: string) => void;
+  onJumpToFlow?: (targetFlow: RequirementFlowView, targetPageId?: string) => void;
 }
 
 
 
-const ROLE_ACCENT_COLOR: Record<PageChangeRole, string> = {
+const ROLE_ACCENT_COLOR: Record<FlowNodeRole, string> = {
   new: '#16a34a',
   modified: '#f59e0b',
   reused: '#94a3b8',

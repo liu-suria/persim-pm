@@ -1,3 +1,4 @@
+import type { RequirementFlowView } from '@persim/shared';
 import { indexById } from '../lib/collections';
 import { groupPagesByRequirement } from './page-directory';
 
@@ -12,16 +13,7 @@ import { Calendar, Check, ExternalLink, FileCode2, FileText, GitBranch, History,
 import { PriorityBadge, ReviewStatusBadge } from './badges';
 
 import { useReviewStatusConfig } from './statusConfig';
-import type {
-  MainSelection,
-  ReviewEndpoint,
-  ReviewMilestone,
-  ReviewPage,
-  ReviewRequirement,
-  ReviewRequirementFlow,
-  ReviewVersion,
-  StatusContextMenuState,
-} from './types';
+import type { MainSelection, ReviewEndpoint, ReviewMilestone, ReviewPage, ReviewRequirement, ReviewVersion, StatusContextMenuState } from './types';
 import { formatDate, formatTimestamp } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { useFlash } from '../hooks/useFlash';
@@ -31,7 +23,7 @@ interface VersionOverviewViewProps {
   endpoints: ReviewEndpoint[];
   requirements: ReviewRequirement[];
   pages: ReviewPage[];
-  requirementFlows?: ReviewRequirementFlow[];
+  requirementFlows?: RequirementFlowView[];
   milestones: ReviewMilestone[];
   canChangeStatus: boolean;
   isGuest?: boolean;
@@ -109,7 +101,7 @@ export function VersionOverviewView({
 
   const pagesByReqId = useMemo(() => groupPagesByRequirement(versionPages), [versionPages]);
   const flowsByReqId = useMemo(() => {
-    const map = new Map<string, ReviewRequirementFlow[]>();
+    const map = new Map<string, RequirementFlowView[]>();
     for (const fl of versionFlows) {
       const list = map.get(fl.requirementId) ?? [];
       list.push(fl);

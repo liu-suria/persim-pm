@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Check, Flag, Plus, Trash2, X } from 'lucide-react';
-import type { FlowEdgeType, RequirementFlowEdge } from '@persim/shared';
-import type { ReviewFlowNode } from '../types';
+import type { FlowEdgeType, RequirementFlowEdge, FlowNodeView } from '@persim/shared';
 import { EDGE_STYLE_META, getFlowNodeLabel, getFlowNodeShortRef, type FlowchartNodeLayout } from './flow-dag-layout';
 
 const EDGE_TYPE_OPTIONS: Array<{ value: FlowEdgeType; label: string }> = [
@@ -19,7 +18,7 @@ const EDGE_TYPE_OPTIONS: Array<{ value: FlowEdgeType; label: string }> = [
 export function FlowNodeEditor({
   node, kind, nodes, nodeMap, outgoing, onClose, onRenameNodeLabel, onDeleteNode, onToggleTerminal, onAddEdge, onDeleteEdge,
 }: {
-  node: ReviewFlowNode;
+  node: FlowNodeView;
   kind: FlowchartNodeLayout['kind'];
   nodes: FlowchartNodeLayout[];
   nodeMap: Map<string, FlowchartNodeLayout>;

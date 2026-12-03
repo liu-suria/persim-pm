@@ -1,3 +1,4 @@
+import type { RequirementFlowView } from '@persim/shared';
 import { indexById } from '../../lib/collections';
 import { reviewStatusMenuOpener } from '../status-menu-event';
 import { copyText } from '../../lib/clipboard';
@@ -5,18 +6,7 @@ import { confirmMessage } from '../../components/ui/feedback';
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { parseSpecSections } from '../../lib/page-spec-sections';
 import { useReviewStatusConfig } from '../statusConfig';
-import type {
-  MainSelection,
-  RequirementTab,
-  ReviewContract,
-  ReviewEndpoint,
-  ReviewMilestone,
-  ReviewPage,
-  ReviewRequirement,
-  ReviewRequirementFlow,
-  ReviewVersion,
-  StatusContextMenuState,
-} from '../types';
+import type { MainSelection, RequirementTab, ReviewContract, ReviewEndpoint, ReviewMilestone, ReviewPage, ReviewRequirement, ReviewVersion, StatusContextMenuState } from '../types';
 import { parsePrdInsights } from './parsePrdInsights';
 import { requestJson } from '../../lib/api/client';
 import { byNewestConfirmation } from '../../lib/milestones';
@@ -29,7 +19,7 @@ export interface RequirementOverviewViewProps {
   endpoints: ReviewEndpoint[];
   versions?: ReviewVersion[];
   pages: ReviewPage[];
-  requirementFlows?: ReviewRequirementFlow[];
+  requirementFlows?: RequirementFlowView[];
   milestones: ReviewMilestone[];
   contracts: ReviewContract[];
   canViewPrd: boolean;
