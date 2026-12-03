@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { sha256 } from '../../utils/ids.js';
-import { DraftError } from './draft-error.js';
+import { CommandError } from '../../utils/command.js';
 
 /** The directory is a private, independent staged copy. The source and shared assets stay immutable. */
 export function relocatePageCopy(stage: string, slug: string, source: string, target: string, draft?: string) {
@@ -26,7 +26,7 @@ export function relocatePageCopy(stage: string, slug: string, source: string, ta
       if (!bytes.includes(original)) continue;
       const text = bytes.toString('utf8');
       if (!Buffer.from(text).equals(bytes))
-        throw new DraftError(409, '含来源页面地址的文件不是 UTF-8，无法迁移：' + file.name);
+        throw new CommandError('含来源页面地址的文件不是 UTF-8，无法迁移：' + file.name, 409);
       writeFileSync(path, relocate(text));
     }
   }

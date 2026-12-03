@@ -38,7 +38,6 @@ import {
   lifecycleForReviewStatus,
   loadProjectStatusConfigs,
   saveProjectStatusConfigs,
-  StatusConfigValidationError,
   type StatusItemConfig
 } from './status-config.js';
 import {

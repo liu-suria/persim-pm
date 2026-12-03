@@ -35,7 +35,6 @@ import {
   lifecycleForReviewStatus,
   loadProjectStatusConfigs,
   saveProjectStatusConfigs,
-  StatusConfigValidationError,
   type StatusItemConfig
 } from './status-config.js';
 import {
@@ -56,6 +55,7 @@ import {
   verifyMemberCookie
 } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { CommandError } from '../../utils/command.js';
 
 /**
  * Called inside the rename transaction so status-keyed data owned elsewhere (notification rules)
@@ -128,7 +128,7 @@ export async function registerStatusConfigRoutes(
 
       return { statusConfigs } satisfies StatusConfigsResponse;
     } catch (err) {
-      if (err instanceof StatusConfigValidationError) {
+      if (err instanceof CommandError) {
         return reply.code(err.statusCode).send({ error: err.message });
       }
       throw err;

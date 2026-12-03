@@ -327,12 +327,20 @@ test('architecture ratchet: a request is refused with CommandError', () => {
     'apps/server/src/modules/review/snapshot-worker-task.ts',
     'apps/server/src/modules/review/publish-requests.ts',
   ]);
+  // UiLibraryError carries the validation issue list both REST and MCP return; the snapshot worker errors are
+  // matched by type across the worker boundary. All are listed in the task pool to move onto CommandError details.
+  const STATUS_ERROR_EXCEPTIONS = new Set(['CommandError', 'UiLibraryError', 'SnapshotWorkerError', 'RetiredPageDependency']);
   const violations: string[] = [];
   for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {
     const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
     const src = readFileSync(file, 'utf8');
     if (/Object\.assign\(new Error\([\s\S]{0,200}?\{\s*statusCode\b/.test(src) && !SNAPSHOT_PROTOCOL.has(rel)) violations.push(`${rel}: hand-built status error`);
     if (/\bfunction (?:fail|reviewError|httpError)\(/.test(src)) violations.push(`${rel}: local refusal helper`);
+    // DraftError, FlowError, RequirementCommandError, SpecEditError and StatusConfigValidationError were the
+    // same idea with different argument orders and default statuses. Subclasses of CommandError are fine.
+    for (const m of src.matchAll(/class (\w+) extends Error \{[\s\S]{0,240}?\b(?:statusCode|status)\b/g)) {
+      if (!STATUS_ERROR_EXCEPTIONS.has(m[1])) violations.push(`${rel}: ${m[1]} carries its own status`);
+    }
   }
   assert.deepEqual(violations, [], `Use CommandError or refuse() from utils/command.ts:\n${violations.join('\n')}`);
 });

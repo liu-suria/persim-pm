@@ -11,7 +11,8 @@ import { sha256 } from '../../utils/ids.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { isValidProjectPriority } from '../project-config/dictionaries.js';
-import { createRequirement, RequirementCommandError } from './requirement-commands.js';
+import { createRequirement } from './requirement-commands.js';
+import { CommandError } from '../../utils/command.js';
 
 interface Section {
   title: string;
@@ -135,7 +136,7 @@ export async function registerDocImportRoutes(app: FastifyInstance): Promise<voi
             .get(project.id, actorId, input.requestId);
           if (previous) {
             if (previous.payload_hash !== payloadHash)
-              throw new RequirementCommandError('本次导入标识已用于其他内容，请重新预览', 409);
+              throw new CommandError('本次导入标识已用于其他内容，请重新预览', 409);
             return JSON.parse(String(previous.result_json)) as RequirementDocumentResult;
           }
         }

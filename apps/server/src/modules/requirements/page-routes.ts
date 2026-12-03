@@ -4,6 +4,7 @@ import { listPageSpecRevisions, restorePageSpecRevision, searchProjectPages } fr
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { createPage, updatePage, type PagePatchTarget } from './page-commands.js';
 import { commandReply } from './command-reply.js';
+import { commandTransaction } from '../../utils/command.js';
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import type { PageItem, ProjectPagesResponse, OkIdResponse, PageCloneResponse, PageResponse, PagesListResponse } from '@persim/shared';
 import { dirname, resolve } from 'node:path';
@@ -420,19 +421,16 @@ export function registerPageRoutes(
       baseCode?: string;
       reviewStatus?: string;
     };
-  }>('/api/pages/:id', async (request, reply) => runTransaction(app.db, () => {
+  }>('/api/pages/:id', async (request, reply) => commandTransaction(app.db, reply, () => {
     const existing = app.db
       .prepare('SELECT id, project_id, requirement_id, endpoint_id, code, title, entry_file, review_status FROM pages WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.id) as unknown as PagePatchTarget | undefined;
     if (!existing) {
       return reply.code(404).send({ error: '页面不存在' });
     }
-
-    return commandReply(reply, () => {
-      updatePage(app.db, existing, request.body ?? {}, { source: 'rest-flat', actor: workbenchActor(request) });
-      const row = app.db.prepare(`${PAGE_SELECT} WHERE pg.id = ?`).get(existing.id) as unknown as PageRow;
-      return mapPageRow(row) satisfies PageResponse;
-    });
+    updatePage(app.db, existing, request.body ?? {}, { source: 'rest-flat', actor: workbenchActor(request) });
+    const row = app.db.prepare(`${PAGE_SELECT} WHERE pg.id = ?`).get(existing.id) as unknown as PageRow;
+    return mapPageRow(row) satisfies PageResponse;
   }));
 
   // v2.7.14: DELETE /api/pages/:id lives in ./trash.ts (soft delete into the project trash).

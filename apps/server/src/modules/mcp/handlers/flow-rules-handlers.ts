@@ -1,11 +1,12 @@
 import { pageInScope } from '../../auth/content-scope.js';
 import { PRODUCT_TOOLS } from '../tools.js';
-import { checkRequirement, projectPage, deleteFlowRules, FlowError, mapFlowRuleRow, SELECT_FLOW_RULES_SQL, writeFlowRule, type FlowRuleRow } from '../../page-graph/flow-rules.js';
+import { checkRequirement, projectPage, deleteFlowRules, mapFlowRuleRow, SELECT_FLOW_RULES_SQL, writeFlowRule, type FlowRuleRow } from '../../page-graph/flow-rules.js';
 import { syncPageLinksForPage } from '../../page-graph/flow-links.js';
 import type { FlowActionType, FlowExternalEntryType, FlowSourceType, PageFlowRule } from '@persim/shared';
 import { createId, sha256 } from '../../../utils/ids.js';
 import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
+import { CommandError } from '../../../utils/command.js';
 
 const VALID_EXTERNAL_TYPES: FlowExternalEntryType[] = [
   'qrcode',
@@ -265,14 +266,14 @@ export function handleUpsertPageFlowRules(
       if (typeof id === 'string' && id.trim()) return id.trim();
       if (typeof code !== 'string' || !code.trim()) return null;
       const page = resolvePageByCodeInProject(ctx, pageRow!.project_id, code.trim());
-      if (!page) throw new FlowError(404, `rules[${i}]：该项目中不存在页面编码 ${code}`);
+      if (!page) throw new CommandError(`rules[${i}]：该项目中不存在页面编码 ${code}`, 404);
       return page.id;
     }
     const sourcePageId = resolveRef(item.sourcePageId, item.sourcePageCode) ?? (sourceType === 'page' ? pageId : null);
     const targetPageId = resolveRef(item.targetPageId, item.targetPageCode);
     if (auth.allowedRequirementIds && ((item.requirementId && !auth.allowedRequirementIds.has(String(item.requirementId))) ||
       [sourcePageId, targetPageId].some(id => id && !pageInScope(db, auth, id)))) {
-      throw new FlowError(403, '规则目标超出当前令牌的授权范围');
+      throw new CommandError('规则目标超出当前令牌的授权范围', 403);
     }
     const conditionExpr =
       typeof item.conditionLabel === 'string' && item.conditionLabel.trim()
@@ -306,7 +307,7 @@ export function handleUpsertPageFlowRules(
 
     const id = createId('fr');
     const alias = typeof item.id === 'string' ? item.id.trim() : '';
-    if (alias && aliases.has(alias)) throw new FlowError(400, `批量规则 ID 重复：${alias}`);
+    if (alias && aliases.has(alias)) throw new CommandError(`批量规则 ID 重复：${alias}`, 400);
     if (alias) aliases.set(alias, id);
     preparedRules.push({ id, parent: String(item.parentRuleId ?? '').trim() || null, input: {
       requirementId: item.requirementId === undefined ? pageRow.requirement_id : String(item.requirementId ?? '').trim() || null,
@@ -329,10 +330,10 @@ export function handleUpsertPageFlowRules(
 
   if (auth.allowedRequirementIds) {
     const existing = db.prepare('SELECT * FROM page_flow_rules WHERE page_id=? AND project_id=?').all(pageId, pageRow.project_id) as unknown as FlowRuleRow[];
-    if (mode === 'replace' && existing.some(row => !seesRule(ctx, row))) throw new FlowError(403, '无法替换当前令牌授权范围外的规则');
+    if (mode === 'replace' && existing.some(row => !seesRule(ctx, row))) throw new CommandError('无法替换当前令牌授权范围外的规则', 403);
     for (const rule of preparedRules) {
       if (rule.parent && !aliases.has(rule.parent) && !existing.some(row => row.id === rule.parent && seesRule(ctx, row))) {
-        throw new FlowError(403, '父规则超出当前令牌的授权范围');
+        throw new CommandError('父规则超出当前令牌的授权范围', 403);
       }
     }
   }
@@ -365,7 +366,7 @@ export function handleUpsertPageFlowRules(
   for (const [index, { parent }] of preparedRules.entries()) {
     if (!parent) continue;
     if (mode === 'replace' && !aliases.has(parent)) {
-      throw new FlowError(400, '替换模式的父规则必须来自本批次');
+      throw new CommandError('替换模式的父规则必须来自本批次', 400);
     }
     writeFlowRule(db, pageRow.project_id, pageId, { parentRuleId: aliases.get(parent) ?? parent },
       { existing: saved[index], deferSync: true });

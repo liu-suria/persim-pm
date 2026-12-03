@@ -3,17 +3,10 @@ import type { ProjectStatusConfigs, StatusItemConfig } from '@persim/shared';
 import { BUILTIN_REVIEW_STATUS_ITEMS, BUILTIN_VERSION_STATUS_ITEMS, REQUIREMENT_LIFECYCLE_KEYS, REQUIREMENT_LIFECYCLE_MAP } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
 import { createRevisionCache } from '../../db/revisions.js';
+import { CommandError } from '../../utils/command.js';
 
 export type { ProjectStatusConfigs, StatusItemConfig };
 export type StatusScopeKind = 'version' | 'requirement' | 'page';
-
-export class StatusConfigValidationError extends Error {
-  statusCode = 400;
-  constructor(message: string) {
-    super(message);
-    this.name = 'StatusConfigValidationError';
-  }
-}
 
 
 
@@ -190,7 +183,7 @@ export function loadProjectStatusConfigs(db: DatabaseSync, projectId: string): P
 
 function validateScopeItems(scope: StatusScopeKind, rawItems: unknown): StatusItemConfig[] {
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
-    throw new StatusConfigValidationError(`${SCOPE_LABELS[scope]}不能为空`);
+    throw new CommandError(`${SCOPE_LABELS[scope]}不能为空`, 400);
   }
 
   const seenKeys = new Set<string>();
@@ -199,25 +192,23 @@ function validateScopeItems(scope: StatusScopeKind, rawItems: unknown): StatusIt
   for (let idx = 0; idx < rawItems.length; idx += 1) {
     const raw = rawItems[idx];
     if (!raw || typeof raw !== 'object') {
-      throw new StatusConfigValidationError(`${SCOPE_LABELS[scope]}第 ${idx + 1} 项格式无效`);
+      throw new CommandError(`${SCOPE_LABELS[scope]}第 ${idx + 1} 项格式无效`, 400);
     }
     const obj = raw as Record<string, unknown>;
     const key = String(obj.key ?? '').trim();
     const label = String(obj.label ?? '').trim();
     if (!key) {
-      throw new StatusConfigValidationError(`${SCOPE_LABELS[scope]}第 ${idx + 1} 项状态编码（key）不能为空`);
+      throw new CommandError(`${SCOPE_LABELS[scope]}第 ${idx + 1} 项状态编码（key）不能为空`, 400);
     }
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) {
-      throw new StatusConfigValidationError(
-        `状态编码「${key}」仅允许字母、数字、下划线或连字符（1-64 位）`
-      );
+      throw new CommandError(`状态编码「${key}」仅允许字母、数字、下划线或连字符（1-64 位）`, 400);
     }
     if (!label) {
-      throw new StatusConfigValidationError(`${SCOPE_LABELS[scope]}「${key}」状态名称（label）不能为空`);
+      throw new CommandError(`${SCOPE_LABELS[scope]}「${key}」状态名称（label）不能为空`, 400);
     }
     const lower = key.toLowerCase();
     if (seenKeys.has(lower)) {
-      throw new StatusConfigValidationError(`${SCOPE_LABELS[scope]}存在重复状态编码：${key}`);
+      throw new CommandError(`${SCOPE_LABELS[scope]}存在重复状态编码：${key}`, 400);
     }
     seenKeys.add(lower);
     const item = normalizeStatusItem(obj);
@@ -225,7 +216,7 @@ function validateScopeItems(scope: StatusScopeKind, rawItems: unknown): StatusIt
   }
 
   if (!normalized.some(it => it.enabled !== false)) {
-    throw new StatusConfigValidationError(`${SCOPE_LABELS[scope]}至少需要保留 1 个启用状态`);
+    throw new CommandError(`${SCOPE_LABELS[scope]}至少需要保留 1 个启用状态`, 400);
   }
 
   return ensureSingleDefault(normalized);

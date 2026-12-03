@@ -12,7 +12,8 @@ import { normalizeCanonicalKey, syncAutoPageLinksForPage } from '../page-graph/l
 import { isValidPageChangeRole } from '../project-config/dictionaries.js';
 import { getDefaultProjectStatus, isValidProjectStatus } from '../project-config/status-config.js';
 import { allocateNextBaseCode, formatVersionedCode, parseBaseCodeAndVersion } from '../../utils/page-code.js';
-import { RequirementCommandError, type ProductCommandOptions } from './requirement-commands.js';
+import { type ProductCommandOptions } from './requirement-commands.js';
+import { CommandError } from '../../utils/command.js';
 
 interface PageParent {
   id: string;
@@ -58,7 +59,7 @@ function trimmed(value: unknown) {
 function checkRole(db: DatabaseSync, projectId: string, role: string) {
   const candidate = role.slice(0, 32);
   if (!isValidPageChangeRole(db, projectId, candidate)) {
-    throw new RequirementCommandError(`无效的页面变更角色：${candidate}`);
+    throw new CommandError(`无效的页面变更角色：${candidate}`, 400);
   }
   return candidate;
 }
@@ -67,17 +68,17 @@ export function createPage(db: DatabaseSync, req: PageParent, body: PageInput, o
   if (!db.isTransaction) return runTransaction(db, () => createPage(db, req, body, options));
   const mcp = options.source === 'mcp';
   const title = String(body.title ?? '').trim();
-  if (!title) throw new RequirementCommandError(mcp
-    ? 'title is required when creating a new page' : 'Page title is required');
+  if (!title) throw new CommandError(mcp
+    ? 'title is required when creating a new page' : 'Page title is required', 400);
 
   // An empty string means "no endpoint" (it used to reach the foreign key and fail with a 500).
   const endpointId = mcp ? trimmed(body.endpointId) || req.endpoint_id
     : body.endpointId === undefined ? req.endpoint_id : (typeof body.endpointId === 'string' ? body.endpointId.trim() : body.endpointId) || null;
   // v2.17: an unknown / other-project endpoint used to surface as a 500 (foreign key failure).
   if (endpointId && !db.prepare('SELECT 1 FROM endpoints WHERE id = ? AND project_id = ?').get(endpointId, req.project_id)) {
-    throw new RequirementCommandError(mcp
+    throw new CommandError(mcp
       ? `endpointId "${endpointId}" does not exist in this project (端不存在或不属于当前项目)`
-      : '端不存在或不属于当前项目，请重新选择端');
+      : '端不存在或不属于当前项目，请重新选择端', 400);
   }
   let code = mcp ? trimmed(body.code) : (body.code && body.code.trim()) || '';
   let baseCode = '';
@@ -96,7 +97,7 @@ export function createPage(db: DatabaseSync, req: PageParent, body: PageInput, o
   }
 
   if (db.prepare('SELECT 1 FROM pages WHERE project_id=? AND requirement_id=? AND code=?').get(req.project_id, req.id, code)) {
-    throw new RequirementCommandError(`需求 ${req.id} 内的页面编号 ${code} 已存在`, 409);
+    throw new CommandError(`需求 ${req.id} 内的页面编号 ${code} 已存在`, 409);
   }
 
   // Omitted columns keep their SQLite defaults on each of the three creation paths.
@@ -152,13 +153,13 @@ export function updatePage(db: DatabaseSync, existing: PagePatchTarget, body: Pa
   const endpointError = pageEndpointChangeError(db, existing.project_id, existing.id, existing, {
     endpoint_id: endpointId === undefined ? existing.endpoint_id : endpointId, code: code || existing.code
   });
-  if (endpointError) throw new RequirementCommandError(endpointError);
+  if (endpointError) throw new CommandError(endpointError, 400);
 
   const fields: Record<string, string | number | null> = {};
   if (!mcp && body.reviewStatus !== undefined) {
     const status = String(body.reviewStatus).trim();
     if (!isValidProjectStatus(db, existing.project_id, 'page', status)) {
-      throw new RequirementCommandError(`无效的页面评审状态：${status}`);
+      throw new CommandError(`无效的页面评审状态：${status}`, 400);
     }
     if (status !== existing.review_status) fields.review_status = status;
   }
@@ -166,7 +167,7 @@ export function updatePage(db: DatabaseSync, existing: PagePatchTarget, body: Pa
   if (code) {
     if (!mcp && db.prepare('SELECT id FROM pages WHERE project_id = ? AND requirement_id = ? AND code = ? AND id != ?')
       .get(existing.project_id, existing.requirement_id, code, existing.id)) {
-      throw new RequirementCommandError(`该需求中已有页面编码 "${code}"`, 409);
+      throw new CommandError(`该需求中已有页面编码 "${code}"`, 409);
     }
     fields.code = code;
   }

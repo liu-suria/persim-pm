@@ -8,15 +8,14 @@ import { resolveReviewActor } from '../review-access/review-actor.js';
 import { snapshotRows } from '../review-access/snapshot-store.js';
 import { reviewFlowRows, reviewNotificationRows, visibleFlowRules, visibleNotifications } from './review-relations.js';
 import { reviewReadContext, visibleReviewPages } from '../isolation/visible-pages.js';
-import { CascadeConflict, checkRelatedPage, checkRequirement, deleteFlowRules, FlowError, mapFlowRuleRow, projectPage,
-  readFlowRule, writeFlowRule } from './flow-rules.js';
-
+import { CascadeConflict, checkRelatedPage, checkRequirement, deleteFlowRules, mapFlowRuleRow, projectPage, readFlowRule, writeFlowRule } from './flow-rules.js';
+import { CommandError } from '../../utils/command.js';
 
 export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolean): void {
   /** v2.13.4: a project-scoped workbench account must be scoped to the project the handler resolved. */
   function checkWorkbenchScope(request: FastifyRequest, projectId: string) {
     if (request.workbenchProjectScope && !request.workbenchProjectScope.has(projectId)) {
-      throw new FlowError(403, '当前账号无权访问该项目');
+      throw new CommandError('当前账号无权访问该项目', 403);
     }
   }
   function writeScope(request: FastifyRequest, projectId: string) {
@@ -24,7 +23,7 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
     const actor = resolveReviewActor(app.db, request, projectId);
     const local = !requireAuth && !actor.isMemberOrWorkbench && !verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId);
     if (!local && !actor.workbenchSession && !(actor.memberSession && actor.rolePermissions.canEditSpec)) {
-      throw new FlowError(403, '当前账号没有编辑页面规范的权限');
+      throw new CommandError('当前账号没有编辑页面规范的权限', 403);
     }
     return actor.allowedRequirementIds;
   }
@@ -46,8 +45,8 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
       const rid = request.query.requirementId?.trim();
       if (rid) {
         if (snapshot) {
-          if (!snapshotRows(snapshot, 'requirements').some(r => r.id === rid)) throw new FlowError(404, '需求不存在');
-          if (scope && !scope.has(rid)) throw new FlowError(403, '当前账号无权查看该需求');
+          if (!snapshotRows(snapshot, 'requirements').some(r => r.id === rid)) throw new CommandError('需求不存在', 404);
+          if (scope && !scope.has(rid)) throw new CommandError('当前账号无权查看该需求', 403);
         } else {
           checkRequirement(app.db, project.id, rid, scope);
         }
@@ -101,7 +100,7 @@ export function registerFlowRuleRoutes(app: FastifyInstance, requireAuth: boolea
       return { ok: true, id, affectedRuleIds };
     } catch (err) {
       if (err instanceof CascadeConflict) return reply.code(409).send({ error: err.message, actualDescendantIds: err.actualDescendantIds });
-      if (err instanceof FlowError) return reply.code(err.statusCode).send({ error: err.message });
+      if (err instanceof CommandError) return reply.code(err.statusCode).send({ error: err.message });
       throw err;
     }
   });

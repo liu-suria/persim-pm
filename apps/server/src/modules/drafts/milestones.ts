@@ -6,12 +6,13 @@ import { isValidProjectStatus } from '../project-config/status-config.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
 import { allocateNextVersionNum, formatVersionedCode, parseBaseCodeAndVersion } from '../../utils/page-code.js';
-import { DraftError } from './draft-error.js';
+
 import { readCurrentDraft, type DraftPrecondition } from './service.js';
 import type { SharedPackageFiles } from './package-fingerprint.js';
 import { readMilestone, type MilestoneWithContent } from './milestone-history.js';
 import { inspectMilestone } from './milestone-preview.js';
 import { freezeMilestonePackage } from './milestone-packages.js';
+import { CommandError } from '../../utils/command.js';
 
 export interface ConfirmMilestoneInput extends DraftPrecondition {
   expectedFinalizationRevision?: string | null;
@@ -77,11 +78,11 @@ export function confirmMilestoneInTx(
 
   const currentRow = readCurrentDraft(db,entityType,entityId,input.assetsRootDir);
   if(input.expectedRevision !== undefined && input.expectedRevision !== (currentRow?.revision ?? null))
-    throw new DraftError(409,'草稿版本已变化，请核对最新稿后重试。');
-  if (!currentRow) throw new DraftError(400,'当前没有可确认为里程碑的工作草稿');
+    throw new CommandError('草稿版本已变化，请核对最新稿后重试。', 409);
+  if (!currentRow) throw new CommandError('当前没有可确认为里程碑的工作草稿', 400);
   const {basis,latest,decision}=inspectMilestone(db,entityType,entityId,0,currentRow,input.assetsRootDir,options.sharedFiles);
   if (input.expectedFinalizationRevision !== undefined && input.expectedFinalizationRevision !== basis.revision) {
-    throw new DraftError(409, '页面包已变化，请重新核对后定稿');
+    throw new CommandError('页面包已变化，请重新核对后定稿', 409);
   }
   if (latest && decision.action === 'reuse') {
     if (entityType==='page_html') freezeMilestonePackage(db,projectId,latest.id,input.assetsRootDir,basis);

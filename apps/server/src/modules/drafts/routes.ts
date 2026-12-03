@@ -11,7 +11,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
 import { lintPageHtmlDraft, lintPrdMarkdownDraft } from './lint.js';
-import { DraftError } from './draft-error.js';
+
 import { batchConfirmRequirementMilestones, requirementChecklist, ChecklistConflict, type BatchConfirmRequirementResult } from './requirement-finalization.js';
 import { confirmMilestone } from './milestones.js';
 import { readEditableDraft, externalDraftPrecondition, isDraftEntityType, resolveEntityProjectId, restorePreviousDraft, saveWorkingDraft } from './service.js';
@@ -174,7 +174,7 @@ export async function registerDraftRoutes(
       });
       return reply.code(201).send(milestone satisfies MilestoneResponse);
     } catch (err) {
-      if (err instanceof DraftError) {
+      if (err instanceof CommandError) {
         return reply.code(err.statusCode).send({ error: err.message });
       }
       throw err;
@@ -246,7 +246,7 @@ export async function registerDraftRoutes(
         lint
       } satisfies DraftSaveResponse;
     } catch (err) {
-      if (err instanceof DraftError) {
+      if (err instanceof CommandError) {
         return reply.code(err.statusCode).send({ error: err.message });
       }
       throw err;
@@ -294,7 +294,7 @@ export async function registerDraftRoutes(
         });
         return { ...result.draft, grade: result.grade } satisfies DraftRestoreResponse;
       } catch (err) {
-        if (err instanceof DraftError) {
+        if (err instanceof CommandError) {
           return reply.code(err.statusCode).send({ error: err.message });
         }
         throw err;
@@ -375,7 +375,7 @@ export async function registerDraftRoutes(
       } satisfies ConfirmAllResponse;
     } catch (err) {
       if (err instanceof ChecklistConflict) return reply.code(409).send({ error: err.message, changes: err.changes });
-      if (err instanceof DraftError) {
+      if (err instanceof CommandError) {
         return reply.code(err.statusCode).send({ error: err.message });
       }
       throw err;

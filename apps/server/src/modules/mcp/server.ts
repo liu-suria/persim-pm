@@ -5,7 +5,7 @@ import { handleProposalTool } from './handlers/proposal-handlers.js';
 import { executionActor, executionViewer } from './handlers/shared.js';
 import { activeTargetRequiresAttempt, checkExecutionWrite, executions, recordStepWrite, stepCommand } from '../work-orders/step-executions.js';
 import { requestOrigin } from '../../utils/request-origin.js';
-import { FlowError } from '../page-graph/flow-rules.js';
+
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
@@ -21,7 +21,7 @@ import { withPageFileTransaction, type StagePageFiles } from '../drafts/page-fil
 import { ensureWorkOrderPipeline, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 
 import { resolveReviewActor } from '../review-access/review-actor.js';
-import { DraftError } from '../drafts/draft-error.js';
+
 import { handleExtractPageCopyBundle } from './handlers/ai-governance-handlers.js';
 import {
   handleGetProjectSpecs,
@@ -461,7 +461,7 @@ export async function registerProductMcpServer(
       } catch (error) {
         if (error instanceof UiLibraryError) {
           result = toolResult({ status: error.statusCode, error: error.message, ...(error.issues.length ? { issues: error.issues } : {}) }, true);
-        } else if (!(error instanceof DraftError || error instanceof FlowError || error instanceof CommandError)) {
+        } else if (!(error instanceof CommandError)) {
           throw error;
         } else {
           result = toolResult({ status: error.statusCode, error: error.message, ...(error instanceof CommandError ? error.details : {}) }, true);

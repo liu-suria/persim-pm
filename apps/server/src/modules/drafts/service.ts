@@ -4,7 +4,7 @@ import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { readPageFile } from '../../utils/safe-file.js';
 import { recordPageLibraryUsage } from '../ai-governance/ui-library-lint.js';
-import { DraftError } from './draft-error.js';
+import { CommandError } from '../../utils/command.js';
 
 interface WorkingDraftRow {
   id: string;
@@ -127,7 +127,7 @@ export interface DraftPrecondition {
 
 export function externalDraftPrecondition(revision: unknown, assetsRootDir: string): DraftPrecondition {
   if (revision !== undefined && revision !== null && (typeof revision !== 'string' || !revision.trim())) {
-    throw new DraftError(400, '草稿版本无效');
+    throw new CommandError('草稿版本无效', 400);
   }
   // A write without a base revision may create a draft, but never replace one.
   return { expectedRevision: revision == null ? null : String(revision), assetsRootDir };
@@ -145,7 +145,7 @@ function assertDraftRevision(db: DatabaseSync, type: DraftEntityType, id: string
       : null;
   if (asset) current = 'file:' + asset.contentHash;
   if (current !== basis.expectedRevision) {
-    throw new DraftError(409, '草稿版本已变化，请核对最新稿后重试。');
+    throw new CommandError('草稿版本已变化，请核对最新稿后重试。', 409);
   }
   return asset;
 }
@@ -326,7 +326,7 @@ export function restorePreviousDraft(
     const previousRow = rows.find(r => r.slot === 'previous');
 
     if (!previousRow) {
-      throw new DraftError(404, '没有可恢复的上一版工作草稿');
+      throw new CommandError('没有可恢复的上一版工作草稿', 404);
     }
 
     // Move previous -> current

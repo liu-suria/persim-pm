@@ -1,7 +1,7 @@
 import { isReviewAssetPath } from '../../utils/assets-root.js';
 import { inspectScriptRequests } from './script-requests.js';
 import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-content.js';
-import { DraftError } from './draft-error.js';
+import { CommandError } from '../../utils/command.js';
 
 type FileReader = (relativeToProject: string) => Buffer | undefined;
 
@@ -39,12 +39,12 @@ export function pageResourceValidator(
     url.search = '';
     url.hash = '';
     if (options?.strictProjectReferences && url.pathname.startsWith('/project-assets/') && !url.href.startsWith(root)) {
-      throw new DraftError(400, '快照引用了项目范围外的静态资源：' + raw);
+      throw new CommandError('快照引用了项目范围外的静态资源：' + raw, 400);
     }
     if (!url.href.startsWith(root) || checked.has(url.href)) return;
     const path = decodeURIComponent(url.href.slice(root.length));
     if (!path || !isReviewAssetPath(path) || path.split('/').some((p) => p === '..' || p === '.') || path.includes('\\')) {
-      throw new DraftError(400, '无效静态资源路径：' + raw);
+      throw new CommandError('无效静态资源路径：' + raw, 400);
     }
     let bytes = read(path);
     if (!bytes) {
@@ -56,7 +56,7 @@ export function pageResourceValidator(
         checked.add(url.href);
         return;
       }
-      throw new DraftError(400, `页面包缺少静态资源：${from} → ${raw}`);
+      throw new CommandError(`页面包缺少静态资源：${from} → ${raw}`, 400);
     }
     checked.add(url.href);
     if (/\.css$/i.test(path)) styles(bytes.toString(), url.href, path);
@@ -143,7 +143,7 @@ export function pageResourceValidator(
       });
     }
     if (!options?.assetsOnly && phones > 1) {
-      throw new DraftError(400, `分屏 ${entry} 含 ${phones} 个旧式手机画板，请先拆成独立入口`);
+      throw new CommandError(`分屏 ${entry} 含 ${phones} 个旧式手机画板，请先拆成独立入口`, 400);
     }
   };
 }

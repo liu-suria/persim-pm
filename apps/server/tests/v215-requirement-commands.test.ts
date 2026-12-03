@@ -96,7 +96,8 @@ for (const source of ['rest-project', 'rest-flat', 'mcp'] as const) {
     const invalid = { title: 'Invalid', status: 'bad', priority: 'bad' };
     const error = isMcp ? await mcp(reqTool, { ...invalid, projectId }, true)
       : await rest('POST', project + '/requirements', invalid, 400);
-    assert.deepEqual(error, { error: isMcp ? '无效的优先级：bad' : '无效的需求状态：bad' });
+    // MCP tools report a refusal with its status, like every other tool error.
+    assert.deepEqual(error, isMcp ? { error: '无效的优先级：bad', status: 400 } : { error: '无效的需求状态：bad' });
 
     const pageTool = 'create_or_update_page';
     const pageInput = {
@@ -133,7 +134,7 @@ for (const source of ['rest-project', 'rest-flat', 'mcp'] as const) {
     checkUpdateEffects('pages', pageId, 'ready', 'draft');
     const rejected = { title: '拒绝', changeRole: 'unknown' };
     assert.deepEqual(isMcp ? await mcp(pageTool, { pageId, ...rejected }, true)
-      : await rest('PATCH', '/api/pages/' + pageId, rejected, 400), { error: '无效的页面变更角色：unknown' });
+      : await rest('PATCH', '/api/pages/' + pageId, rejected, 400), { error: '无效的页面变更角色：unknown', ...(isMcp ? { status: 400 } : {}) });
     assert.equal(row('pages', pageId).title, '更新');
 
     if (isMcp) {

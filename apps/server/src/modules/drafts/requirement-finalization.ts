@@ -1,11 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FinalizationItem } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
-import { DraftError } from './draft-error.js';
+
 import type { SharedPackageFiles } from './package-fingerprint.js';
 import { previewMilestone } from './milestone-preview.js';
 import type { MilestoneWithContent } from './milestone-history.js';
 import { confirmMilestoneInTx, upsertProjectReleaseLog } from './milestones.js';
+import { CommandError } from '../../utils/command.js';
 
 export interface BatchConfirmRequirementResult {
   requirementId: string;
@@ -21,7 +22,7 @@ export interface BatchConfirmRequirementResult {
 
 export function requirementChecklist(db: DatabaseSync, requirementId: string, assetsRoot: string, sharedFiles: SharedPackageFiles = new Map()): FinalizationItem[] {
   const req = db.prepare('SELECT id, code, title, confirmed_version FROM requirements WHERE id=? AND deleted_at IS NULL').get(requirementId);
-  if (!req) throw new DraftError(404, '需求不存在');
+  if (!req) throw new CommandError('需求不存在', 404);
   const pages = db.prepare(`SELECT id, code, title, confirmed_version FROM pages
     WHERE requirement_id=? AND deleted_at IS NULL ORDER BY sort_order, created_at, id`).all(requirementId);
   return [req, ...pages].map((row, i) => {
@@ -35,18 +36,18 @@ export function requirementChecklist(db: DatabaseSync, requirementId: string, as
   });
 }
 
-export class ChecklistConflict extends DraftError {
+export class ChecklistConflict extends CommandError {
   constructor(readonly changes: Array<{ change: 'added' | 'removed' | 'changed'; item: FinalizationItem }>) {
-    super(409, '定稿清单已变化，请重新核对');
+    super('定稿清单已变化，请重新核对', 409);
   }
 }
 
 function verifyChecklist(expected: FinalizationItem[] | undefined, current: FinalizationItem[]) {
   if (!Array.isArray(expected) || expected.some(item => !item || typeof item.entityId !== 'string'))
-    throw new DraftError(400, '请提交预览返回的 checklist');
+    throw new CommandError('请提交预览返回的 checklist', 400);
   const key = (i: FinalizationItem) => i.entityType + ':' + i.entityId;
   const before = new Map(expected.map(i => [key(i), i]));
-  if (before.size !== expected.length) throw new DraftError(400, '定稿清单含有重复对象');
+  if (before.size !== expected.length) throw new CommandError('定稿清单含有重复对象', 400);
   const changes: ChecklistConflict['changes'] = [];
   for (const item of current) {
     const old = before.get(key(item));

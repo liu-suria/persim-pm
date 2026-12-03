@@ -7,19 +7,16 @@ import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { resolveActiveProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
+import { CommandError } from '../../utils/command.js';
 
 interface EditRequest {
   Params: { id: string; pageId: string };
   Body: { specMd?: string; baseSpecMd?: string; changeItems?: unknown; baseItems?: unknown };
 }
 
-class SpecEditError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
-}
-
 function changeItems(input: unknown): PageChangeItem[] {
   const result = validatePageChangeItems(input);
-  if ('error' in result) throw new SpecEditError(400, result.error);
+  if ('error' in result) throw new CommandError(result.error, 400);
   return result.items;
 }
 
@@ -30,39 +27,39 @@ export function registerPageSpecRoutes(app: FastifyInstance) {
     try {
       return runTransaction(app.db, () => {
         const project = resolveActiveProject(app.db, request.params.id);
-        if (!project) throw new SpecEditError(404, PROJECT_NOT_FOUND);
+        if (!project) throw new CommandError(PROJECT_NOT_FOUND, 404);
         if (request.workbenchProjectScope && !request.workbenchProjectScope.has(project.id)) {
-          throw new SpecEditError(403, '当前账号无权访问该项目');
+          throw new CommandError('当前账号无权访问该项目', 403);
         }
         const actor = resolveReviewActor(app.db, request, project.id);
         if (!actor.workbenchSession && !(actor.memberSession && actor.rolePermissions.canEditSpec)) {
-          throw new SpecEditError(403, editSpec ? '仅项目管理员或产品经理可在评审站编辑页面说明' : '仅项目管理员或产品经理可在评审站编辑改版要点');
+          throw new CommandError(editSpec ? '仅项目管理员或产品经理可在评审站编辑页面说明' : '仅项目管理员或产品经理可在评审站编辑改版要点', 403);
         }
         const page = app.db.prepare(`SELECT id, code, title, requirement_id, spec_md, change_items_json
           FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL`).get(request.params.pageId, project.id) as {
           id: string; code: string; title: string; requirement_id: string; spec_md: string | null; change_items_json: string | null;
         } | undefined;
-        if (!page) throw new SpecEditError(404, '页面不存在');
+        if (!page) throw new CommandError('页面不存在', 404);
         if (actor.allowedRequirementIds && !actor.allowedRequirementIds.has(page.requirement_id)) {
-          throw new SpecEditError(403, '当前账号无权操作该需求范围');
+          throw new CommandError('当前账号无权操作该需求范围', 403);
         }
 
         const body = request.body ?? {};
         const editItems = !editSpec || body.changeItems !== undefined || body.baseItems !== undefined;
         if (editSpec && editItems && typeof body.specMd !== 'string') {
-          throw new SpecEditError(400, '保存完整规格时必须提供页面说明，可用空字符串明确清空');
+          throw new CommandError('保存完整规格时必须提供页面说明，可用空字符串明确清空', 400);
         }
         const items = editItems ? changeItems(body.changeItems) : undefined;
         if (editItems && (body.baseItems === undefined || (editSpec && body.baseSpecMd === undefined))) {
-          throw new SpecEditError(428, '请刷新页面后再保存');
+          throw new CommandError('请刷新页面后再保存', 428);
         }
         if (editSpec && body.baseSpecMd !== undefined && body.baseSpecMd !== (page.spec_md ?? '')) {
-          throw new SpecEditError(409, '页面说明已在别处更新，请重新打开规格后再修改');
+          throw new CommandError('页面说明已在别处更新，请重新打开规格后再修改', 409);
         }
         if (editItems) {
           const base = typeof body.baseItems === 'string' ? safeJsonParse(body.baseItems, null) : body.baseItems;
           if (!isDeepStrictEqual(base, safeJsonParse(page.change_items_json, []))) {
-            throw new SpecEditError(409, '改版要点已在别处更新，请刷新后再修改');
+            throw new CommandError('改版要点已在别处更新，请刷新后再修改', 409);
           }
         }
         const specMd = editSpec ? String(body.specMd ?? '').trim() : undefined;
@@ -89,7 +86,7 @@ export function registerPageSpecRoutes(app: FastifyInstance) {
         return { ok: true, id: page.id, updatedAt: ts, ...(editSpec ? { specMd } : {}), ...(items ? { changeItems: items } : {}) };
       });
     } catch (err) {
-      if (err instanceof SpecEditError) return reply.code(err.status).send({ error: err.message });
+      if (err instanceof CommandError) return reply.code(err.statusCode).send({ error: err.message });
       throw err;
     }
   }

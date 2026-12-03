@@ -8,10 +8,7 @@ import { externalDraftPrecondition, saveWorkingDraft } from '../drafts/service.j
 import { isValidProjectPriority } from '../project-config/dictionaries.js';
 import { getDefaultProjectStatus, lifecycleForReviewStatus, isValidProjectStatus, isValidRequirementLifecycleOrCustomStatus } from '../project-config/status-config.js';
 import { LIFECYCLE_TO_REVIEW_STATUS } from './requirement-model.js';
-
-export class RequirementCommandError extends Error {
-  constructor(message: string, readonly statusCode = 400) { super(message); }
-}
+import { CommandError } from '../../utils/command.js';
 
 interface RequirementInput {
   title?: string;
@@ -55,14 +52,14 @@ function resolveEndpointIds(db: DatabaseSync, projectId: string, body: Requireme
     : single ? [single] : [];
   const lookup = db.prepare('SELECT 1 FROM endpoints WHERE project_id=? AND id=?');
   for (const id of [...ids, ...(single ? [single] : [])]) {
-    if (!lookup.get(projectId, id)) throw new RequirementCommandError(`端不存在或不属于本项目：${id}`);
+    if (!lookup.get(projectId, id)) throw new CommandError(`端不存在或不属于本项目：${id}`, 400);
   }
   return ids;
 }
 
 function checkStatus(db: DatabaseSync, projectId: string, status: string) {
   if (!isValidRequirementLifecycleOrCustomStatus(db, projectId, status)) {
-    throw new RequirementCommandError(`无效的需求状态：${status}`);
+    throw new CommandError(`无效的需求状态：${status}`, 400);
   }
   return status;
 }
@@ -70,7 +67,7 @@ function checkStatus(db: DatabaseSync, projectId: string, status: string) {
 function checkReviewStatus(db: DatabaseSync, projectId: string, value: string) {
   const status = String(value).trim();
   if (!isValidProjectStatus(db, projectId, 'requirement', status)) {
-    throw new RequirementCommandError(`无效的需求评审状态：${status}`);
+    throw new CommandError(`无效的需求评审状态：${status}`, 400);
   }
   return status;
 }
@@ -82,7 +79,7 @@ function reviewStatusForLifecycle(db: DatabaseSync, projectId: string, status: s
 
 function checkPriority(db: DatabaseSync, projectId: string, priority: string) {
   if (!isValidProjectPriority(db, projectId, priority)) {
-    throw new RequirementCommandError(`无效的优先级：${priority}`);
+    throw new CommandError(`无效的优先级：${priority}`, 400);
   }
   return priority;
 }
@@ -120,12 +117,12 @@ export function createRequirement(db: DatabaseSync, projectId: string, body: Req
   const mcp = options.source === 'mcp';
   const title = String(body.title ?? (mcp ? options.workOrder?.title : '') ?? '').trim();
   if (!title) {
-    throw new RequirementCommandError(mcp ? 'title is required when creating a new requirement' : '请填写需求标题');
+    throw new CommandError(mcp ? 'title is required when creating a new requirement' : '请填写需求标题', 400);
   }
   const { id, code, ts, priority, status, reviewStatus, summary, endpointIds, endpointId } = createFields(db, projectId, body, options);
   const docMode = body.docMode === 'quick_spec' ? 'quick_spec' : 'prd';
   if (db.prepare('SELECT 1 FROM requirements WHERE project_id=? AND code=?').get(projectId, code)) {
-    throw new RequirementCommandError(`项目 ${projectId} 内的需求编号 ${code} 已存在`, 409);
+    throw new CommandError(`项目 ${projectId} 内的需求编号 ${code} 已存在`, 409);
   }
   const pinnedVal = !mcp && body.pinned ? 1 : 0;
   db.prepare(
@@ -185,7 +182,7 @@ export function updateRequirement(db: DatabaseSync, existing: RequirementPatchTa
     const current = db.prepare('SELECT updated_at FROM requirements WHERE id = ?').get(existing.id) as { updated_at: string } | undefined;
     if (typeof body.expectedUpdatedAt === 'string' && body.expectedUpdatedAt) {
       if (current && current.updated_at !== body.expectedUpdatedAt) {
-        throw new RequirementCommandError('这条需求刚被其他人修改过。请关闭弹窗、重新打开后再保存，以免覆盖对方的改动。', 409);
+        throw new CommandError('这条需求刚被其他人修改过。请关闭弹窗、重新打开后再保存，以免覆盖对方的改动。', 409);
       }
     }
     // updatedAt doubles as the version for that check, so every write must move it forward, even

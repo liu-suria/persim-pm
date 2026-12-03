@@ -7,7 +7,7 @@ import { isReviewAssetPath, resolveAssetsRootDir } from '../../utils/assets-root
 import { sha256 } from '../../utils/ids.js';
 import { readRootFile } from '../../utils/safe-file.js';
 import { readProjectAsset } from '../../utils/project-assets.js';
-import { DraftError } from './draft-error.js';
+import { CommandError } from '../../utils/command.js';
 
 /** The file references share the milestone transaction and are collected on milestone deletion. */
 function ensureMilestonePackageSchema(db: DatabaseSync) {
@@ -63,7 +63,7 @@ export function initializeMilestonePackages(db: DatabaseSync, assetsRoot: string
       runTransaction(db, () => storePagePackage(db, id, entry, paths, expectedHash, read));
       return true;
     } catch (error) {
-      if (error instanceof DraftError) return false;
+      if (error instanceof CommandError) return false;
       throw error;
     }
   };
@@ -137,7 +137,7 @@ export function initializeMilestonePackages(db: DatabaseSync, assetsRoot: string
       try {
         return readRootFile(assetsRoot, slug + '/' + path);
       } catch {
-        throw new DraftError(409, '当前磁盘资源不可验证');
+        throw new CommandError('当前磁盘资源不可验证', 409);
       }
     });
   };
@@ -173,7 +173,7 @@ export function initializeMilestonePackages(db: DatabaseSync, assetsRoot: string
         try {
           return readRootFile(assetsRoot, row.slug + '/' + path);
         } catch {
-          throw new DraftError(409, '当前磁盘资源不可验证');
+          throw new CommandError('当前磁盘资源不可验证', 409);
         }
       })
     )
@@ -211,7 +211,7 @@ function storePagePackage(
     return [path, hash];
   });
   if (expectedHash !== null && sha256(JSON.stringify([entry, hashes])) !== expectedHash) {
-    throw new DraftError(409, '页面包在定稿期间发生变化，请重新核对');
+    throw new CommandError('页面包在定稿期间发生变化，请重新核对', 409);
   }
 }
 

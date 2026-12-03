@@ -1,5 +1,5 @@
 import { pageInScope } from '../../auth/content-scope.js';
-import { createRequirement, updateRequirement, saveRequirementToolOutput, RequirementCommandError, type RequirementPatchTarget, type ProductCommandOptions } from '../../requirements/requirement-commands.js';
+import { createRequirement, updateRequirement, saveRequirementToolOutput, type RequirementPatchTarget, type ProductCommandOptions } from '../../requirements/requirement-commands.js';
 import { createPage, updatePage, savePageToolOutput, type PagePatchTarget } from '../../requirements/page-commands.js';
 import { logAudit } from '../../../utils/crypto.js';
 import { nowIso } from '../../../utils/ids.js';
@@ -37,193 +37,182 @@ export function handleGetWorkingDraft(
   return toolResult(readEditableDraft(db, type, id, assetsRootDir));
 }
 
-function commandToolResult(command: () => ProductToolResult) {
-  try {
-    return command();
-  } catch (error) {
-    if (error instanceof RequirementCommandError) return toolResult({ error: error.message }, true);
-    throw error;
-  }
-}
-
 export function handleCreateOrUpdateRequirement(
   ctx: ProductToolContext,
   args: Record<string, unknown>
 ): ProductToolResult {
-  return commandToolResult(() => {
-    const { db, auth, assetsRootDir } = ctx;
-    const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
-    let requirementId = typeof args.requirementId === 'string' ? args.requirementId.trim() : '';
-    let projectId = typeof args.projectId === 'string' ? args.projectId.trim() : '';
+  const { db, auth, assetsRootDir } = ctx;
+  const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
+  let requirementId = typeof args.requirementId === 'string' ? args.requirementId.trim() : '';
+  let projectId = typeof args.projectId === 'string' ? args.projectId.trim() : '';
 
-    const editError = workOrderEditError(db, workOrderId);
-    if (editError) return toolResult({ error: editError }, true);
-    let wo: WorkOrderRow | undefined;
-    if (workOrderId) {
-      wo = db
-        .prepare('SELECT * FROM work_orders WHERE id = ?')
-        .get(workOrderId) as unknown as WorkOrderRow | undefined;
-      if (!wo) {
-        return toolResult({ error: `工单不存在：${workOrderId}` }, true);
-      }
-      if (!projectId) projectId = wo.project_id;
-      if (requirementId && wo.requirement_id && requirementId !== wo.requirement_id) {
-        return toolResult({ error: '工单与目标需求不一致' }, true);
-      }
-      if (!requirementId && wo.requirement_id) requirementId = wo.requirement_id;
+  const editError = workOrderEditError(db, workOrderId);
+  if (editError) return toolResult({ error: editError }, true);
+  let wo: WorkOrderRow | undefined;
+  if (workOrderId) {
+    wo = db
+      .prepare('SELECT * FROM work_orders WHERE id = ?')
+      .get(workOrderId) as unknown as WorkOrderRow | undefined;
+    if (!wo) {
+      return toolResult({ error: `工单不存在：${workOrderId}` }, true);
     }
-
-    if (projectId) {
-      const proj = resolveActiveProject(db, projectId);
-      if (proj) projectId = proj.id;
+    if (!projectId) projectId = wo.project_id;
+    if (requirementId && wo.requirement_id && requirementId !== wo.requirement_id) {
+      return toolResult({ error: '工单与目标需求不一致' }, true);
     }
+    if (!requirementId && wo.requirement_id) requirementId = wo.requirement_id;
+  }
 
-    const owner = requirementId ? resolveEntityProjectId(db, 'requirement_prd', requirementId) : projectId;
-    if (wo && owner && wo.project_id !== owner) return toolResult({ error: '需求与工单项目不一致' }, true);
-    if (args.endpointIds !== undefined || args.endpointId) {
-      if (args.endpointIds !== undefined && !Array.isArray(args.endpointIds)) return toolResult({ error: 'endpointIds must be an array' }, true);
-      const ids = [...(Array.isArray(args.endpointIds) ? args.endpointIds : []), ...(args.endpointId ? [args.endpointId] : [])];
-      if (ids.some(id => typeof id !== 'string' || (id.trim() && !db.prepare('SELECT 1 FROM endpoints WHERE id=? AND project_id=?').get(id.trim(), owner ?? '')))) {
-        return toolResult({ error: '端不存在或不属于本需求的项目' }, true);
-      }
+  if (projectId) {
+    const proj = resolveActiveProject(db, projectId);
+    if (proj) projectId = proj.id;
+  }
+
+  const owner = requirementId ? resolveEntityProjectId(db, 'requirement_prd', requirementId) : projectId;
+  if (wo && owner && wo.project_id !== owner) return toolResult({ error: '需求与工单项目不一致' }, true);
+  if (args.endpointIds !== undefined || args.endpointId) {
+    if (args.endpointIds !== undefined && !Array.isArray(args.endpointIds)) return toolResult({ error: 'endpointIds must be an array' }, true);
+    const ids = [...(Array.isArray(args.endpointIds) ? args.endpointIds : []), ...(args.endpointId ? [args.endpointId] : [])];
+    if (ids.some(id => typeof id !== 'string' || (id.trim() && !db.prepare('SELECT 1 FROM endpoints WHERE id=? AND project_id=?').get(id.trim(), owner ?? '')))) {
+      return toolResult({ error: '端不存在或不属于本需求的项目' }, true);
     }
-    const options: ProductCommandOptions = { source: 'mcp', timestamp: nowIso(), actor: auth.actor, assetsRootDir, workOrder: wo };
-    let createdNew = false;
+  }
+  const options: ProductCommandOptions = { source: 'mcp', timestamp: nowIso(), actor: auth.actor, assetsRootDir, workOrder: wo };
+  let createdNew = false;
 
-    if (requirementId) {
-      const existingReq = db
-        .prepare('SELECT * FROM requirements WHERE id = ? AND deleted_at IS NULL')
-        .get(requirementId) as unknown as RequirementPatchTarget | undefined;
-      if (!existingReq) {
-        return toolResult({ error: `需求不存在：${requirementId}` }, true);
-      }
-      updateRequirement(db, existingReq, args, options);
-    } else {
-      if (!projectId) {
-        return toolResult({ error: 'projectId or workOrderId is required to create a requirement' }, true);
-      }
-      requirementId = createRequirement(db, projectId, args, options);
-      createdNew = true;
+  if (requirementId) {
+    const existingReq = db
+      .prepare('SELECT * FROM requirements WHERE id = ? AND deleted_at IS NULL')
+      .get(requirementId) as unknown as RequirementPatchTarget | undefined;
+    if (!existingReq) {
+      return toolResult({ error: `需求不存在：${requirementId}` }, true);
     }
+    updateRequirement(db, existingReq, args, options);
+  } else {
+    if (!projectId) {
+      return toolResult({ error: 'projectId or workOrderId is required to create a requirement' }, true);
+    }
+    requirementId = createRequirement(db, projectId, args, options);
+    createdNew = true;
+  }
 
-    const output = saveRequirementToolOutput(db, requirementId, args, options);
-    return toolResult({ ok: true, createdNew, ...output });
-  });
+  const output = saveRequirementToolOutput(db, requirementId, args, options);
+  return toolResult({ ok: true, createdNew, ...output });
+
 }
 
 export function handleCreateOrUpdatePage(
   ctx: ProductToolContext,
   args: Record<string, unknown>
 ): ProductToolResult {
-  return commandToolResult(() => {
-    const { db, auth, assetsRootDir, stageFiles } = ctx;
-    const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
-    let pageId = typeof args.pageId === 'string' ? args.pageId.trim() : '';
-    let requirementId = typeof args.requirementId === 'string' ? args.requirementId.trim() : '';
+  const { db, auth, assetsRootDir, stageFiles } = ctx;
+  const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
+  let pageId = typeof args.pageId === 'string' ? args.pageId.trim() : '';
+  let requirementId = typeof args.requirementId === 'string' ? args.requirementId.trim() : '';
 
-    const editError = workOrderEditError(db, workOrderId);
-    if (editError) return toolResult({ error: editError }, true);
-    let wo: WorkOrderRow | undefined;
-    if (workOrderId) {
-      wo = db
-        .prepare('SELECT * FROM work_orders WHERE id = ?')
-        .get(workOrderId) as unknown as WorkOrderRow | undefined;
-      if (!wo) {
-        return toolResult({ error: `工单不存在：${workOrderId}` }, true);
-      }
-      if (requirementId && wo.requirement_id && requirementId !== wo.requirement_id) {
-        return toolResult({ error: '工单与目标需求不一致' }, true);
-      }
-      if (!requirementId && wo.requirement_id) {
-        requirementId = wo.requirement_id;
-      }
-      if (!pageId && wo.page_id && !args.code) {
-        pageId = wo.page_id;
-      }
+  const editError = workOrderEditError(db, workOrderId);
+  if (editError) return toolResult({ error: editError }, true);
+  let wo: WorkOrderRow | undefined;
+  if (workOrderId) {
+    wo = db
+      .prepare('SELECT * FROM work_orders WHERE id = ?')
+      .get(workOrderId) as unknown as WorkOrderRow | undefined;
+    if (!wo) {
+      return toolResult({ error: `工单不存在：${workOrderId}` }, true);
     }
-
-    const options: ProductCommandOptions = { source: 'mcp', timestamp: nowIso(), actor: auth.actor, assetsRootDir, workOrder: wo };
-    let createdNew = false;
-    let previousEntryFile: string | undefined;
-    let nextEntryFile: string | undefined;
-
-    if (!pageId && requirementId && typeof args.code === 'string' && args.code.trim()) {
-      const matched = db
-        .prepare('SELECT id FROM pages WHERE requirement_id = ? AND code = ?')
-        .get(requirementId, args.code.trim()) as { id: string } | undefined;
-      if (matched) {
-        pageId = matched.id;
-      }
+    if (requirementId && wo.requirement_id && requirementId !== wo.requirement_id) {
+      return toolResult({ error: '工单与目标需求不一致' }, true);
     }
-
-    if (pageId) {
-      const existingPage = db
-        .prepare('SELECT * FROM pages WHERE id = ? AND deleted_at IS NULL')
-        .get(pageId) as unknown as PagePatchTarget | undefined;
-      if (!existingPage) {
-        return toolResult({ error: `页面不存在：${pageId}` }, true);
-      }
-      if (requirementId && requirementId !== existingPage.requirement_id) {
-        return toolResult({ error: '页面属于其他需求，请在目标需求下新建独立页面' }, true);
-      }
-      previousEntryFile = existingPage.entry_file;
-      nextEntryFile = updatePage(db, existingPage, args, options);
-    } else {
-      if (!requirementId) {
-        return toolResult(
-          {
-            error:
-              'requirementId is required to create a new page (call create_or_update_requirement first if the work order has no linked requirement)'
-          },
-          true
-        );
-      }
-      const reqRow = db
-        .prepare('SELECT id, project_id, endpoint_id FROM requirements WHERE id = ? AND deleted_at IS NULL')
-        .get(requirementId) as
-        | { id: string; project_id: string; endpoint_id: string | null }
-        | undefined;
-      if (!reqRow) {
-        return toolResult({ error: `需求不存在：${requirementId}` }, true);
-      }
-      pageId = createPage(db, reqRow, args, options);
-      createdNew = true;
+    if (!requirementId && wo.requirement_id) {
+      requirementId = wo.requirement_id;
     }
+    if (!pageId && wo.page_id && !args.code) {
+      pageId = wo.page_id;
+    }
+  }
 
-    const { pageRow, htmlSaved, revision, contentHash, lint } = savePageToolOutput(
-      db, pageId, args, { ...options, stageFiles, previousEntryFile, nextEntryFile }
-    );
-    const sourcePageId = pageRow.source_page_id && pageInScope(db, auth, pageRow.source_page_id) ? pageRow.source_page_id : null;
-    const resolvedSpecMd = pageRow.spec_md || '';
-    const resolvedChangeRole: 'new' | 'modified' | 'context' =
-      pageRow.change_role === 'modified' || pageRow.change_role === 'context'
-        ? pageRow.change_role
-        : 'new';
-    const resolvedChangeNote = pageRow.change_note || '';
+  const options: ProductCommandOptions = { source: 'mcp', timestamp: nowIso(), actor: auth.actor, assetsRootDir, workOrder: wo };
+  let createdNew = false;
+  let previousEntryFile: string | undefined;
+  let nextEntryFile: string | undefined;
 
-    return toolResult({
-      ok: true,
-      createdNew,
+  if (!pageId && requirementId && typeof args.code === 'string' && args.code.trim()) {
+    const matched = db
+      .prepare('SELECT id FROM pages WHERE requirement_id = ? AND code = ?')
+      .get(requirementId, args.code.trim()) as { id: string } | undefined;
+    if (matched) {
+      pageId = matched.id;
+    }
+  }
+
+  if (pageId) {
+    const existingPage = db
+      .prepare('SELECT * FROM pages WHERE id = ? AND deleted_at IS NULL')
+      .get(pageId) as unknown as PagePatchTarget | undefined;
+    if (!existingPage) {
+      return toolResult({ error: `页面不存在：${pageId}` }, true);
+    }
+    if (requirementId && requirementId !== existingPage.requirement_id) {
+      return toolResult({ error: '页面属于其他需求，请在目标需求下新建独立页面' }, true);
+    }
+    previousEntryFile = existingPage.entry_file;
+    nextEntryFile = updatePage(db, existingPage, args, options);
+  } else {
+    if (!requirementId) {
+      return toolResult(
+        {
+          error:
+            'requirementId is required to create a new page (call create_or_update_requirement first if the work order has no linked requirement)'
+        },
+        true
+      );
+    }
+    const reqRow = db
+      .prepare('SELECT id, project_id, endpoint_id FROM requirements WHERE id = ? AND deleted_at IS NULL')
+      .get(requirementId) as
+      | { id: string; project_id: string; endpoint_id: string | null }
+      | undefined;
+    if (!reqRow) {
+      return toolResult({ error: `需求不存在：${requirementId}` }, true);
+    }
+    pageId = createPage(db, reqRow, args, options);
+    createdNew = true;
+  }
+
+  const { pageRow, htmlSaved, revision, contentHash, lint } = savePageToolOutput(
+    db, pageId, args, { ...options, stageFiles, previousEntryFile, nextEntryFile }
+  );
+  const sourcePageId = pageRow.source_page_id && pageInScope(db, auth, pageRow.source_page_id) ? pageRow.source_page_id : null;
+  const resolvedSpecMd = pageRow.spec_md || '';
+  const resolvedChangeRole: 'new' | 'modified' | 'context' =
+    pageRow.change_role === 'modified' || pageRow.change_role === 'context'
+      ? pageRow.change_role
+      : 'new';
+  const resolvedChangeNote = pageRow.change_note || '';
+
+  return toolResult({
+    ok: true,
+    createdNew,
+    specMd: resolvedSpecMd,
+    changeRole: resolvedChangeRole,
+    changeNote: resolvedChangeNote,
+    page: {
+      ...pageRow,
+      source_page_id: sourcePageId,
+      isReusable: Boolean(pageRow.is_reusable),
+      menuPath: pageRow.menu_path || '',
+      canonicalKey: pageRow.canonical_key || '',
+      sourcePageId,
       specMd: resolvedSpecMd,
       changeRole: resolvedChangeRole,
-      changeNote: resolvedChangeNote,
-      page: {
-        ...pageRow,
-        source_page_id: sourcePageId,
-        isReusable: Boolean(pageRow.is_reusable),
-        menuPath: pageRow.menu_path || '',
-        canonicalKey: pageRow.canonical_key || '',
-        sourcePageId,
-        specMd: resolvedSpecMd,
-        changeRole: resolvedChangeRole,
-        changeNote: resolvedChangeNote
-      },
-      htmlSaved,
-      revision,
-      contentHash,
-      ...(lint ? { lint } : {})
-    });
+      changeNote: resolvedChangeNote
+    },
+    htmlSaved,
+    revision,
+    contentHash,
+    ...(lint ? { lint } : {})
   });
+
 }
 
 export function handleSavePrdDraft(

@@ -10,7 +10,7 @@ import { normalizeCanonicalKey } from '../page-graph/link-scan.js';
 import { allocateNextVersionNum, formatVersionedCode, parseBaseCodeAndVersion } from '../../utils/page-code.js';
 import { withPageFileTransaction } from '../drafts/page-files.js';
 import { saveWorkingDraft } from '../drafts/service.js';
-import { DraftError } from '../drafts/draft-error.js';
+import { CommandError } from '../../utils/command.js';
 
 export interface UpgradeInput {
   expectedSourcePageId?: string;
@@ -39,8 +39,8 @@ export function upgradeFlowNode(
     !requestId.trim() ||
     requestId.length > 150
   )
-    throw new DraftError(400, '请提供来源页面与本次升级请求标识');
-  if (allowed && !allowed.has(req.id)) throw new DraftError(403, '需求不在授权范围内');
+    throw new CommandError('请提供来源页面与本次升级请求标识', 400);
+  if (allowed && !allowed.has(req.id)) throw new CommandError('需求不在授权范围内', 403);
   const requestedTitle = String(input.title ?? '').trim(),
     changeNote = String(input.changeNote ?? '').trim();
   const hash = sha256(
@@ -63,20 +63,20 @@ export function upgradeFlowNode(
         )
         .get(flowId, req.id, project.id)
     )
-      throw new DraftError(404, '流程画板不存在');
+      throw new CommandError('流程画板不存在', 404);
     const receipt = db
       .prepare('SELECT * FROM flow_node_upgrade_requests WHERE project_id=? AND request_id=?')
       .get(project.id, requestId);
     if (receipt) {
-      if (receipt.input_hash !== hash) throw new DraftError(409, '升级请求标识已用于其他输入');
+      if (receipt.input_hash !== hash) throw new CommandError('升级请求标识已用于其他输入', 409);
       if (allowed && !allowed.has(String(receipt.source_requirement_id)))
-        throw new DraftError(403, '来源页面不在授权范围内');
+        throw new CommandError('来源页面不在授权范围内', 403);
       if (
         !db
           .prepare('SELECT 1 FROM pages WHERE id=? AND requirement_id=? AND deleted_at IS NULL')
           .get(receipt.page_id, req.id)
       )
-        throw new DraftError(409, '此前生成的版本已删除，请重新核对流程');
+        throw new CommandError('此前生成的版本已删除，请重新核对流程', 409);
       return {
         created: false,
         pageId: String(receipt.page_id),
@@ -93,10 +93,10 @@ export function upgradeFlowNode(
       )
       .get(nodeId, flowId, project.id, req.id) as
       { id: string; flow_id: string; page_id: string | null; boardRevision: string } | undefined;
-    if (!node) throw new DraftError(404, '流程节点不存在');
-    if (!node.page_id) throw new DraftError(400, '入口或判断节点不支持页面版本升级');
+    if (!node) throw new CommandError('流程节点不存在', 404);
+    if (!node.page_id) throw new CommandError('入口或判断节点不支持页面版本升级', 400);
 
-    if (node.page_id !== expectedSourcePageId) throw new DraftError(409, '节点已切换到其他页面版本，请刷新后重试');
+    if (node.page_id !== expectedSourcePageId) throw new CommandError('节点已切换到其他页面版本，请刷新后重试', 409);
     const sourcePage = db
       .prepare(
         `SELECT id, project_id, requirement_id, endpoint_id, code, base_code, version_num,
@@ -122,9 +122,9 @@ export function upgradeFlowNode(
           canonical_key: string;
         }
       | undefined;
-    if (!sourcePage) throw new DraftError(404, '来源页面不存在');
+    if (!sourcePage) throw new CommandError('来源页面不存在', 404);
 
-    if (allowed && !allowed.has(sourcePage.requirement_id)) throw new DraftError(403, '来源页面不在授权范围内');
+    if (allowed && !allowed.has(sourcePage.requirement_id)) throw new CommandError('来源页面不在授权范围内', 403);
     const ts = nextBoardRevision(node.boardRevision, input.expectedUpdatedAt);
     const newPageId = createId('pg');
     const sourceParsed = parseBaseCodeAndVersion(sourcePage.code);
@@ -196,7 +196,7 @@ export function upgradeFlowNode(
     });
 
     if (![project.slug, sourcePage.id].every((id) => /^[\w-]+$/.test(id)))
-      throw new DraftError(409, '来源页面目录无效');
+      throw new CommandError('来源页面目录无效', 409);
     const folder = join(assetsRoot, project.slug, 'pages', sourcePage.id);
     const hasPackage = !!lstatSync(folder, { throwIfNoEntry: false });
     const draft = db
@@ -216,7 +216,7 @@ export function upgradeFlowNode(
         )
         .get(latest.summary_json, latest.summary_json, 'pages/' + sourcePage.id + '/')
     )
-      throw new DraftError(409, '来源页面的文件包缺失，请修复后再升级');
+      throw new CommandError('来源页面的文件包缺失，请修复后再升级', 409);
     const content = draft ? String(draft.content) : !hasPackage && latest ? String(latest.content) : undefined;
     if (hasPackage || content !== undefined) {
       const html = stage({

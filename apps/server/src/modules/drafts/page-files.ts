@@ -20,8 +20,9 @@ import { dirname, join, relative } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
 import { sha256 } from '../../utils/ids.js';
-import { DraftError } from './draft-error.js';
+
 import { pageResourceValidator } from './page-resources.js';
+import { CommandError } from '../../utils/command.js';
 
 interface PackageInput {
   pageId: string;
@@ -46,12 +47,12 @@ export type StagePageFiles = (input: PackageInput) => string;
 const INDEX_MIRROR_MARKER = '.suria-index-mirror';
 
 function checkedName(value: unknown): string {
-  if (typeof value !== 'string' || !value.trim()) throw new DraftError(400, '页面包文件名为空');
+  if (typeof value !== 'string' || !value.trim()) throw new CommandError('页面包文件名为空', 400);
   const file = value.trim().replace(/^\.\//, '');
   if (/[\\\0?#]/.test(file) || file.split('/').some((p) => !p || p === '.' || p === '..')) {
-    throw new DraftError(400, '无效的页面包文件路径：' + file);
+    throw new CommandError('无效的页面包文件路径：' + file, 400);
   }
-  if (file === INDEX_MIRROR_MARKER) throw new DraftError(400, '保留文件名：' + file);
+  if (file === INDEX_MIRROR_MARKER) throw new CommandError('保留文件名：' + file, 400);
   return file;
 }
 
@@ -78,19 +79,19 @@ function cloneFiles(source: string, target: string, independent = false) {
         copyFileSync(from, to);
       }
     } else {
-      throw new DraftError(409, '页面包中存在无法保存的非常规文件：' + file.name);
+      throw new CommandError('页面包中存在无法保存的非常规文件：' + file.name, 409);
     }
   }
 }
 
 function checkedManifest(raw: unknown) {
-  if (!Array.isArray(raw)) throw new DraftError(400, 'entries 应为分屏清单数组');
+  if (!Array.isArray(raw)) throw new CommandError('entries 应为分屏清单数组', 400);
   const names = new Set<string>();
   return raw.map((item, index) => {
     if (!item || typeof item !== 'object' || Array.isArray(item))
-      throw new DraftError(400, '分屏清单项格式错误');
+      throw new CommandError('分屏清单项格式错误', 400);
     const file = checkedName(item.file ?? `screen-${index + 1}.html`);
-    if (file === 'entries.json' || names.has(file)) throw new DraftError(400, '分屏文件名冲突：' + file);
+    if (file === 'entries.json' || names.has(file)) throw new CommandError('分屏文件名冲突：' + file, 400);
     names.add(file);
     const code = String(item.code ?? '').trim() || 'S' + (index + 1);
     const title = String(item.title ?? '').trim() || code;
@@ -101,13 +102,13 @@ function checkedManifest(raw: unknown) {
 function populate(stage: string, input: PackageInput, projectRoot: string, slug: string) {
   let changed = false;
   const entry = checkedName(input.entryFile || 'index.html');
-  if (entry === 'entries.json') throw new DraftError(400, '主入口不能覆盖分屏清单');
+  if (entry === 'entries.json') throw new CommandError('主入口不能覆盖分屏清单', 400);
   const writes = new Map<string, string>();
   const binaryAssets = new Map<string, Buffer>();
   const put = (file: string, text: unknown) => {
-    if (typeof text !== 'string') throw new DraftError(400, '页面包文件内容必须是字符串：' + file);
+    if (typeof text !== 'string') throw new CommandError('页面包文件内容必须是字符串：' + file, 400);
     if (writes.has(file) && writes.get(file) !== text)
-      throw new DraftError(400, '同一文件收到不同内容：' + file);
+      throw new CommandError('同一文件收到不同内容：' + file, 400);
     writes.set(file, text);
   };
   if (input.html !== undefined) put(entry, input.html);
@@ -117,7 +118,7 @@ function populate(stage: string, input: PackageInput, projectRoot: string, slug:
     try {
       previousManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
     } catch {
-      if (input.entries === undefined) throw new DraftError(409, '已有 entries.json 无法读取，请重新提交分屏清单');
+      if (input.entries === undefined) throw new CommandError('已有 entries.json 无法读取，请重新提交分屏清单', 409);
     }
   }
   const manifest = input.entries === undefined ? previousManifest : input.entries;
@@ -125,23 +126,23 @@ function populate(stage: string, input: PackageInput, projectRoot: string, slug:
   for (const item of entries) if (item.html !== undefined) put(item.file, item.html);
   if (input.assets !== undefined) {
     if (!input.assets || typeof input.assets !== 'object' || Array.isArray(input.assets))
-      throw new DraftError(400, 'assets 应为文件名到内容的映射');
+      throw new CommandError('assets 应为文件名到内容的映射', 400);
     const assetNames = new Set<string>();
     for (const [key, value] of Object.entries(input.assets)) {
       const file = checkedName(key);
-      if (assetNames.has(file)) throw new DraftError(400, '重复的页面资源路径：' + file);
+      if (assetNames.has(file)) throw new CommandError('重复的页面资源路径：' + file, 400);
       assetNames.add(file);
-      if (file === 'entries.json') throw new DraftError(400, '请通过 entries 字段保存分屏清单');
+      if (file === 'entries.json') throw new CommandError('请通过 entries 字段保存分屏清单', 400);
       if (typeof value === 'string') {
         put(file, value);
       } else {
         if (!isPageStaticAsset(file) || file === entry || entries.some(item => item.file === file) ||
             !value || typeof value !== 'object' || !('encoding' in value) || value.encoding !== 'base64' ||
             !('data' in value) || typeof value.data !== 'string') {
-          throw new DraftError(400, '静态资源必须为文本或显式的 base64 文件：' + file);
+          throw new CommandError('静态资源必须为文本或显式的 base64 文件：' + file, 400);
         }
         const bytes = Buffer.from(value.data, 'base64');
-        if (bytes.toString('base64') !== value.data) throw new DraftError(400, '静态资源 base64 编码无效：' + file);
+        if (bytes.toString('base64') !== value.data) throw new CommandError('静态资源 base64 编码无效：' + file, 400);
         binaryAssets.set(file, bytes);
       }
     }
@@ -177,7 +178,7 @@ function populate(stage: string, input: PackageInput, projectRoot: string, slug:
       put('index.html', main);
       mirrored = true;
     } else if (!previousIndex?.mirrorsMain || !existsSync(indexPath)) {
-      if (mainBefore === undefined) throw new DraftError(400, '页面包缺少入口文件：' + entry);
+      if (mainBefore === undefined) throw new CommandError('页面包缺少入口文件：' + entry, 400);
       put('index.html', mainBefore);
       mirrored = true;
     }
@@ -201,7 +202,7 @@ function populate(stage: string, input: PackageInput, projectRoot: string, slug:
     const path = join(stage, file);
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     if (existsSync(path)) {
-      if (!lstatSync(path).isFile()) throw new DraftError(400, '文件名与目录冲突：' + file);
+      if (!lstatSync(path).isFile()) throw new CommandError('文件名与目录冲突：' + file, 400);
       if (readFileSync(path).equals(Buffer.from(content))) {
         // Unchanged aliases can predate the cache or come from a restored page package.
         if (isPageStaticAsset(file)) writePageStaticAsset(projectRoot, path, content, true);
@@ -231,17 +232,17 @@ function populate(stage: string, input: PackageInput, projectRoot: string, slug:
   const prefix = 'pages/' + input.pageId + '/';
   const check = pageResourceValidator(slug, input.pageId, (path) => {
     if(input.cloneFromPageId && path.startsWith('pages/'+input.cloneFromPageId+'/'))
-      throw new DraftError(409,'页面仍引用来源版本，请改用可迁移的页面资源地址：'+path);
+      throw new CommandError('页面仍引用来源版本，请改用可迁移的页面资源地址：'+path, 409);
     return path.startsWith(prefix) ? readRootFile(stage, path.slice(prefix.length)) : readRootFile(projectRoot, path);
   }, input.cloneFromPageId ? {onDynamic:()=>{
-    throw new DraftError(409,'页面含有无法核对的动态资源地址，请改用明确的资源路径后升级');
+    throw new CommandError('页面含有无法核对的动态资源地址，请改用明确的资源路径后升级', 409);
   }} : undefined);
   for (const file of new Set([entry, ...entries.map((e) => e.file)])) {
     const target = join(stage, file);
     if (!existsSync(target) || !lstatSync(target).isFile())
-      throw new DraftError(400, '页面包缺少入口文件：' + file);
+      throw new CommandError('页面包缺少入口文件：' + file, 400);
     const html = readFileSync(target, 'utf8');
-    if (file !== entry && !html.trim()) throw new DraftError(400, '分屏文件内容为空：' + file);
+    if (file !== entry && !html.trim()) throw new CommandError('分屏文件内容为空：' + file, 400);
     check(file, html);
   }
   return { html: writes.get(entry) ?? readFileSync(join(stage, entry), 'utf8'), changed };
@@ -356,29 +357,29 @@ export function withPageFileTransaction<T>(
           WHERE p.id=? AND p.project_id=? AND p.deleted_at IS NULL`
         )
         .get(input.pageId, input.projectId);
-      if (!row) throw new DraftError(404, '页面不属于指定项目');
+      if (!row) throw new CommandError('页面不属于指定项目', 404);
       const slug = String(row.slug),
         pageId = String(row.id);
-      if (![slug, pageId].every((s) => /^[a-zA-Z0-9_-]+$/.test(s))) throw new DraftError(400, '无效页面目录');
+      if (![slug, pageId].every((s) => /^[a-zA-Z0-9_-]+$/.test(s))) throw new CommandError('无效页面目录', 400);
       const relativePath = slug + '/pages/' + pageId;
       const live = join(assetsRoot, relativePath);
       const next = join(journal, 'next-' + swaps.length);
       mkdirSync(assetsRoot, { recursive: true, mode: 0o700 });
       for (const parent of [assetsRoot, join(assetsRoot, slug), dirname(live), dirname(root), root, history]) {
         if (existsSync(parent) && !lstatSync(parent).isDirectory()) {
-          throw new DraftError(409, '页面目录不能重定向到其他位置');
+          throw new CommandError('页面目录不能重定向到其他位置', 409);
         }
         mkdirSync(parent, { recursive: true, mode: 0o700 });
       }
       mkdirSync(journal, { recursive: true, mode: 0o700 });
       mkdirSync(next, { mode: 0o700 });
       const hadPrevious = existsSync(live);
-      if (hadPrevious && !lstatSync(live).isDirectory()) throw new DraftError(409, '页面资源目录不可写入');
+      if (hadPrevious && !lstatSync(live).isDirectory()) throw new CommandError('页面资源目录不可写入', 409);
       const previousEntry = checkedName(input.previousEntryFile || String(row.entry_file || 'index.html'));
       const prior = db
         .prepare('SELECT generation,entry_file,content_hash FROM page_previous_packages WHERE page_id=?')
         .get(pageId) as { generation: string; entry_file: string; content_hash: string } | undefined;
-      if (prior && !/^[0-9a-f-]{36}-[0-9]+$/.test(prior.generation)) throw new DraftError(409, '历史页面包目录无效');
+      if (prior && !/^[0-9a-f-]{36}-[0-9]+$/.test(prior.generation)) throw new CommandError('历史页面包目录无效', 409);
       let entryFile = input.entryFile ?? String(row.entry_file);
       let base = hadPrevious ? live : undefined;
       if (input.restorePrevious && prior) {
@@ -389,9 +390,9 @@ export function withPageFileTransaction<T>(
           if (archived) priorHash = sha256(archived.toString('utf8'));
         }
         if (input.html === undefined || sha256(input.html) !== priorHash) {
-          throw new DraftError(409, '上一稿的文件包与草稿版本不一致，请检查历史记录');
+          throw new CommandError('上一稿的文件包与草稿版本不一致，请检查历史记录', 409);
         }
-        if (!lstatSync(base, {throwIfNoEntry:false})?.isDirectory()) throw new DraftError(409, '上一稿的文件包缺失，未执行恢复');
+        if (!lstatSync(base, {throwIfNoEntry:false})?.isDirectory()) throw new CommandError('上一稿的文件包缺失，未执行恢复', 409);
         entryFile = prior.entry_file;
         db.prepare('UPDATE pages SET entry_file=? WHERE id=? AND project_id=?').run(
           entryFile,
@@ -402,17 +403,17 @@ export function withPageFileTransaction<T>(
         // Old records never preserved their previous sub-screens. Do not silently serve today's bundle as the old one.
         const currentEntries = checkedManifest(JSON.parse(readFileSync(join(base, 'entries.json'), 'utf8')));
         if (currentEntries.some((e) => e.file !== entryFile))
-          throw new DraftError(409, '此旧草稿未保存上一版分屏包，无法完整恢复');
+          throw new CommandError('此旧草稿未保存上一版分屏包，无法完整恢复', 409);
       }
       if (input.cloneFromPageId) {
         const sourceId = input.cloneFromPageId;
         if (hadPrevious || !/^[\w-]+$/.test(sourceId) ||
             !db.prepare('SELECT 1 FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL').get(sourceId,input.projectId))
-          throw new DraftError(409,'只可将本项目的有效页面包复制到新页面');
+          throw new CommandError('只可将本项目的有效页面包复制到新页面', 409);
         const source = join(assetsRoot,slug,'pages',sourceId);
         const sourceStat = lstatSync(source,{throwIfNoEntry:false});
         if (sourceStat) {
-          if (!sourceStat.isDirectory()) throw new DraftError(409,'源页面包目录无效');
+          if (!sourceStat.isDirectory()) throw new CommandError('源页面包目录无效', 409);
           cloneFiles(source,next,true);
         }
         input = {...input,html:relocatePageCopy(next,slug,sourceId,pageId,input.html)};
@@ -496,7 +497,7 @@ export function withPageFileTransaction<T>(
       code &&
       ['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EIO', 'EXDEV', 'ENOTDIR', 'EISDIR', 'EEXIST'].includes(code)
     ) {
-      throw new DraftError(500, '页面包写入失败（' + code + '），原草稿和文件已保留');
+      throw new CommandError('页面包写入失败（' + code + '），原草稿和文件已保留', 500);
     }
     throw error;
   }

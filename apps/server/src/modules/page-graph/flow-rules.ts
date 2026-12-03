@@ -3,6 +3,7 @@ import { CreateFlowRuleSchema, type PageFlowRule, type FlowActionType, type Flow
 import { createId, nowIso } from '../../utils/ids.js';
 import { crossEndpoint } from './page-endpoint.js';
 import { syncPageLinksForPage } from './flow-links.js';
+import { CommandError } from '../../utils/command.js';
 
 const VALID_ACTION_TYPES: FlowActionType[] = ['forward', 'return_to_source', 'toast_stay', 'stay_end'];
 
@@ -81,45 +82,41 @@ export const SELECT_FLOW_RULES_SQL = `
   LEFT JOIN pages tp ON tp.id = r.target_page_id AND tp.project_id = r.project_id AND tp.deleted_at IS NULL
 `;
 
-export class FlowError extends Error {
-  constructor(public statusCode: number, message: string) { super(message); }
-}
-
 export function projectPage(db: DatabaseSync, projectId: string, id: string) {
   const row = db.prepare('SELECT id, requirement_id, endpoint_id, code FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL')
     .get(id, projectId) as { id: string; requirement_id: string; endpoint_id: string | null; code: string } | undefined;
-  if (!row) throw new FlowError(404, '该项目中不存在此页面');
+  if (!row) throw new CommandError('该项目中不存在此页面', 404);
   return row;
 }
 
 export function checkRequirement(db: DatabaseSync, projectId: string, id: string | null, scope?: Set<string> | null) {
   if (!id) return;
   if (!db.prepare('SELECT 1 FROM requirements WHERE id=? AND project_id=? AND deleted_at IS NULL').get(id, projectId)) {
-    throw new FlowError(404, '该项目中不存在此需求');
+    throw new CommandError('该项目中不存在此需求', 404);
   }
-  if (scope && !scope.has(id)) throw new FlowError(403, '当前账号无权操作该需求范围');
+  if (scope && !scope.has(id)) throw new CommandError('当前账号无权操作该需求范围', 403);
 }
 
 export function checkRelatedPage(db: DatabaseSync, projectId: string, owner: ReturnType<typeof projectPage>, id: string, scope?: Set<string> | null) {
   const related = projectPage(db, projectId, id);
   checkRequirement(db, projectId, related.requirement_id, scope);
-  if (crossEndpoint(owner, related)) throw new FlowError(400, '关联页面必须与当前页面同端，不允许跨端');
+  if (crossEndpoint(owner, related)) throw new CommandError('关联页面必须与当前页面同端，不允许跨端', 400);
 }
 
 export function readFlowRule(db: DatabaseSync, projectId: string, id: string) {
   const row = db.prepare(`${SELECT_FLOW_RULES_SQL} WHERE r.project_id=? AND r.id=?`).get(projectId, id) as unknown as FlowRuleRow | undefined;
-  if (!row) throw new FlowError(404, '流程规则不存在');
+  if (!row) throw new CommandError('流程规则不存在', 404);
   return mapFlowRuleRow(row);
 }
 
 function checkParent(db: DatabaseSync, projectId: string, pageId: string, id: string, parent: string | null, scope?: Set<string> | null) {
   const seen = new Set([id]);
   while (parent) {
-    if (seen.has(parent)) throw new FlowError(400, '父规则不能自指或形成循环');
+    if (seen.has(parent)) throw new CommandError('父规则不能自指或形成循环', 400);
     seen.add(parent);
     const row = db.prepare('SELECT requirement_id, parent_rule_id FROM page_flow_rules WHERE id=? AND project_id=? AND page_id=?')
       .get(parent, projectId, pageId);
-    if (!row) throw new FlowError(400, '父规则必须属于同一项目、同一页面');
+    if (!row) throw new CommandError('父规则必须属于同一项目、同一页面', 400);
     checkRequirement(db, projectId, row.requirement_id as string | null, scope);
     parent = row.parent_rule_id as string | null;
   }
@@ -144,7 +141,7 @@ export function writeFlowRule(db: DatabaseSync, projectId: string, pageId: strin
       const requirement = db.prepare('SELECT id FROM requirements WHERE id=? AND project_id=? AND deleted_at IS NULL')
         .get(existing.requirementId, projectId);
       if (!requirement || (scope && !scope.has(existing.requirementId))) {
-        throw new FlowError(403, '原规则所属需求超出当前账号的范围');
+        throw new CommandError('原规则所属需求超出当前账号的范围', 403);
       }
     }
     for (const ref of [existing.sourcePageId, existing.targetPageId]) {
@@ -152,12 +149,12 @@ export function writeFlowRule(db: DatabaseSync, projectId: string, pageId: strin
       const related = db.prepare('SELECT requirement_id FROM pages WHERE project_id=? AND id=? AND deleted_at IS NULL')
         .get(projectId, ref);
       if (!related || (scope && !scope.has(String(related.requirement_id)))) {
-        throw new FlowError(403, '原规则关联页面超出当前账号的范围');
+        throw new CommandError('原规则关联页面超出当前账号的范围', 403);
       }
     }
   }
   const parsed = CreateFlowRuleSchema.safeParse({ ...existing, ...input, pageId });
-  if (!parsed.success) throw new FlowError(400, parsed.error.issues[0].message);
+  if (!parsed.success) throw new CommandError(parsed.error.issues[0].message, 400);
   const body = parsed.data;
   const id = existing?.id ?? options.id ?? createId('fr');
   const requirementId = body.requirementId === undefined ? owner.requirement_id : body.requirementId || null;
@@ -190,9 +187,9 @@ export function writeFlowRule(db: DatabaseSync, projectId: string, pageId: strin
   return readFlowRule(db, projectId, id);
 }
 
-export class CascadeConflict extends FlowError {
+export class CascadeConflict extends CommandError {
   constructor(public actualDescendantIds: string[]) {
-    super(409, `删除范围已变化：当前会删除本规则及 ${actualDescendantIds.length} 条后代规则，请重新核对。`);
+    super(`删除范围已变化：当前会删除本规则及 ${actualDescendantIds.length} 条后代规则，请重新核对。`, 409);
   }
 }
 
@@ -207,10 +204,10 @@ export function deleteFlowRules(
     SELECT id FROM page_flow_rules WHERE ${where}
     UNION SELECT r.id FROM page_flow_rules r JOIN descendants d ON r.parent_rule_id=d.id
   ) SELECT r.* FROM page_flow_rules r JOIN descendants d ON r.id=d.id`).all(...args) as unknown as FlowRuleRow[];
-  if (byId && !affected.length) throw new FlowError(404, '流程规则不存在');
+  if (byId && !affected.length) throw new CommandError('流程规则不存在', 404);
   const pages = new Set<string>();
   for (const rule of affected) {
-    if (rule.project_id !== projectId) throw new FlowError(409, '级联涉及其他项目的旧规则');
+    if (rule.project_id !== projectId) throw new CommandError('级联涉及其他项目的旧规则', 409);
     if (!pages.has(rule.page_id)) {
       const owner = projectPage(db, projectId, rule.page_id);
       checkRequirement(db, projectId, owner.requirement_id, scope);
@@ -218,13 +215,13 @@ export function deleteFlowRules(
     }
     if (scope) {
       if (rule.requirement_id && !scope.has(rule.requirement_id)) {
-        throw new FlowError(403, '无法删除：规则所属需求超出当前账号的范围');
+        throw new CommandError('无法删除：规则所属需求超出当前账号的范围', 403);
       }
       for (const [ref, label] of [[rule.source_page_id, '来源页'], [rule.target_page_id, '目标页']] as const) {
         if (!ref) continue;
         const page = db.prepare('SELECT requirement_id FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL').get(ref, projectId);
         if (!page || !scope.has(String(page.requirement_id))) {
-          throw new FlowError(403, `无法删除：规则的${label}超出当前账号的需求范围`);
+          throw new CommandError(`无法删除：规则的${label}超出当前账号的需求范围`, 403);
         }
       }
     }
@@ -235,7 +232,7 @@ export function deleteFlowRules(
     // must say exactly which rules (root + branches) it saw and at which version; anything added,
     // removed or edited since then is refused so unpublished drafts are never deleted unseen.
     const seen = selection.expectedVersions;
-    if (!seen) throw new FlowError(428, '页面内容已更新，请刷新页面后再删除');
+    if (!seen) throw new CommandError('页面内容已更新，请刷新页面后再删除', 428);
     const live = new Map(affected.map(rule => [rule.id, rule.updated_at]));
     const sameSet = live.size === Object.keys(seen).length && [...live.keys()].every(id => id in seen);
     const sameVersions = sameSet && [...live].every(([id, at]) => seen[id] === at);
