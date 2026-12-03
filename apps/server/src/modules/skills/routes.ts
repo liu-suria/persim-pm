@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
-import { createId, nowIso } from '../../utils/ids.js';
+import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { readSystemProxyConfig } from '../../utils/outbound.js';
@@ -43,7 +42,7 @@ function normalizeSlug(raw: string, fallbackContent: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 64);
   if (cleaned) return cleaned;
-  const hash = createHash('sha256').update(fallbackContent).digest('hex').slice(0, 12);
+  const hash = sha256(fallbackContent).slice(0, 12);
   return `skill-${hash}`;
 }
 

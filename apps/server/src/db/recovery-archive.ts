@@ -1,6 +1,6 @@
+import { sha256 } from '../utils/ids.js';
 import { MAX_RECOVERY_DIRECTORIES, recoveryDirectories } from './recovery-directories.js';
 import { masterKeyFingerprint } from '../utils/secret-box.js';
-import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -132,7 +132,7 @@ export function buildFullRecoveryArchive(opts: {
     files: entries.map((e) => ({
       path: e.path,
       size: e.data.length,
-      sha256: createHash('sha256').update(e.data).digest('hex')
+      sha256: sha256(e.data)
     }))
   };
   entries.push({ path: 'manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8') });
@@ -205,7 +205,7 @@ export function extractAndVerifyRecoveryArchive(
     const content = files.get(safePath);
     if (!content) throw new Error(`灾备归档缺少清单声明的文件: ${safePath}`);
     if (content.length !== item.size) throw new Error(`灾备归档文件长度不匹配: ${safePath}`);
-    const digest = createHash('sha256').update(content).digest('hex');
+    const digest = sha256(content);
     if (digest !== item.sha256) throw new Error(`灾备归档文件哈希校验失败: ${safePath}`);
   }
 

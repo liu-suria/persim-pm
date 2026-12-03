@@ -1,5 +1,5 @@
+import { sha256 } from '../../utils/ids.js';
 import { readProjectAsset } from '../../utils/project-assets.js';
-import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -25,7 +25,7 @@ export function pagePackageFingerprint(db: DatabaseSync, assetsRoot: string, id:
       return cached.bytes;
     }
     const bytes = readProjectAsset(root, path);
-    const hash = bytes ? createHash('sha256').update(bytes).digest('hex') : 'missing';
+    const hash = bytes ? sha256(bytes) : 'missing';
     hashes.set(path,hash);
     if (sharedFiles && bytes && !path.startsWith('pages/')) shared.set(path,{ hash, bytes });
     return bytes;
@@ -65,5 +65,5 @@ export function pagePackageFingerprint(db: DatabaseSync, assetsRoot: string, id:
   const files = [...hashes].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   // The page's own folder, as it was read for this fingerprint.
   const own = files.filter(([path, hash]) => path.startsWith(prefix) && hash !== 'missing');
-  return { hash: createHash('sha256').update(JSON.stringify([entry, files])).digest('hex'), files: files.map(([path]) => path), dynamic, own };
+  return { hash: sha256(JSON.stringify([entry, files])), files: files.map(([path]) => path), dynamic, own };
 }

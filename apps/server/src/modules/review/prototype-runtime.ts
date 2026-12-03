@@ -1,3 +1,4 @@
+import { sha256 } from '../../utils/ids.js';
 import { activeReviewProject, cookieRevoked, memberSessionCurrent } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -95,7 +96,7 @@ function readLocalCached(projectRoot: string, relative: string): { bytes: Buffer
   // requested bundle into another page or anywhere outside the project.
   if (realpathSync(path) !== resolve(realpathSync(projectRoot), relative)) return undefined;
   const bytes = readFileSync(path);
-  const hash = createHash('sha256').update(bytes).digest('hex');
+  const hash = sha256(bytes);
   return localFileCache.set(path, { bytes, hash }, stamp);
 }
 
@@ -198,10 +199,8 @@ export function previewBootstrap(
   const origin = publicOrigin(request);
   const loginCookie = subject.kind === 'member' ? request.cookies[MEMBER_COOKIE_NAME] :
     subject.kind === 'guest' ? request.cookies[GUEST_COOKIE_NAME] : undefined;
-  const loginFingerprint = loginCookie ? createHash('sha256').update(loginCookie).digest('hex') : undefined;
-  const key = createHash('sha256')
-    .update(
-      JSON.stringify([
+  const loginFingerprint = loginCookie ? sha256(loginCookie) : undefined;
+  const key = sha256(JSON.stringify([
         subject.kind,
         subject.id,
         draftSessionId,
@@ -213,12 +212,8 @@ export function previewBootstrap(
         draft,
         snapshotId,
         confirmedOnly
-      ])
-    )
-    .digest('hex');
-  const sharedKey = createHash('sha256')
-    .update(
-      JSON.stringify([
+      ]));
+  const sharedKey = sha256(JSON.stringify([
         'shared',
         subject.kind,
         subject.id,
@@ -229,9 +224,7 @@ export function previewBootstrap(
         draft,
         snapshotId,
         confirmedOnly
-      ])
-    )
-    .digest('hex');
+      ]));
   let sharedGrant = registry.grants.get(registry.keys.get(sharedKey) ?? '');
   if (!sharedGrant || sharedGrant.expires <= Date.now()) {
     for (const old of registry.grants.values()) {
@@ -423,7 +416,7 @@ export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: 
       assetsDir,
       bootstrap
     );
-    return { isolated, etag: '"r2-' + createHash('sha256').update(isolated).digest('hex').slice(0, 22) + '"' };
+    return { isolated, etag: '"r2-' + sha256(isolated).slice(0, 22) + '"' };
   });
   // HTML embeds an in-memory grant token that resets on server restart; use ETag revalidation
   // so unchanged live sessions get instant 304 while restarts never serve stale grant URLs.
@@ -545,7 +538,7 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
         projectSlug: g.slug,
         snapshotId: g.snapshotId
       };
-      const hash = loaded.hash ?? createHash('sha256').update(bytes).digest('hex');
+      const hash = loaded.hash ?? sha256(bytes);
       let cacheControl = projectAssetCacheControl(bundlePath, hash);
       if (!cacheControl) return reply.code(404).send({error:'资源内容与地址不符'});
       // Published snapshot assets never change at their URL. Live files can be edited behind the

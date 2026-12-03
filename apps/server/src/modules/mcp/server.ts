@@ -80,7 +80,9 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
-function extractBearerToken(request: FastifyRequest): string | null {
+// Differs from review-access/dev-auth on purpose: a personal key (spk_) is accepted only in the
+// Authorization header here, never from x-dev-token or ?token=, where it could leak into logs.
+function extractMcpBearerToken(request: FastifyRequest): string | null {
   const auth = request.headers.authorization;
   if (auth && typeof auth === 'string') {
     const match = auth.match(/^Bearer\s+(.+)$/i);
@@ -107,7 +109,7 @@ function authenticateProductMcp(
   request: FastifyRequest,
   options: { touch?: boolean } = {}
 ): ProductMcpActor | null {
-  const bearer = extractBearerToken(request);
+  const bearer = extractMcpBearerToken(request);
   if (bearer) {
     if (bearer.startsWith('spk_')) {
       const device = resolveDeviceCredential(db, bearer, { touch: options.touch === true });
@@ -429,7 +431,7 @@ export async function registerProductMcpServer(
         const execute = () => executeProductTool(app.db, toolName, toolArgs, current, assetsRootDir, stage, requestOrigin(request));
         if (!UI_CONFIG_WRITE_TOOLS.has(toolName)) return execute();
         if (current.tokenId) return withAuditCredential(current.tokenId, execute);
-        const bearer = extractBearerToken(request);
+        const bearer = extractMcpBearerToken(request);
         if (!bearer) return execute();
         const device = app.db.prepare('SELECT key_id FROM device_credentials WHERE token_hash = ?').get(sha256(bearer));
         return device ? withAuditCredential(String(device.key_id), execute) : execute();

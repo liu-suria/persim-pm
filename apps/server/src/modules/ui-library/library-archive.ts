@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { UiLibraryArchiveSummary } from '@persim/shared';
-import { nowIso } from '../../utils/ids.js';
+import { nowIso, sha256 } from '../../utils/ids.js';
 
 /**
  * ADR-025: deleting an endpoint keeps its whole UI library on the server for 90 days, written in
@@ -240,6 +240,6 @@ export function readLibraryArchive(
   if (!row) return null;
   // One gzip member per batch; gunzip reads the concatenated members as one stream.
   const payload = gunzipSync(row.payload_gz);
-  if (createHash('sha256').update(payload).digest('hex') !== row.sha256) throw new Error('界面库归档校验失败');
+  if (sha256(payload) !== row.sha256) throw new Error('界面库归档校验失败');
   return { summary: mapSummary(row), payload };
 }

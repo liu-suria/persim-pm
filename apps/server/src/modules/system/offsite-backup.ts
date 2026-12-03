@@ -1,5 +1,6 @@
+import { sha256 } from '../../utils/ids.js';
 import { getRawSystemSetting, setRawSystemSetting, getJsonSystemSetting, setJsonSystemSetting } from '../../utils/system-settings.js';
-import { createHash, createHmac } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { outbound } from '../../utils/outbound.js';
 import { decryptSecretValue, encryptSecretValue, isEncryptedSecret } from '../../utils/secret-box.js';
@@ -105,10 +106,6 @@ export function saveOffsiteBackupStatus(db: DatabaseSync, status: OffsiteBackupS
   setJsonSystemSetting(db, STATUS_KEY, status);
 }
 
-function sha256Hex(data: Buffer | string): string {
-  return createHash('sha256').update(data).digest('hex');
-}
-
 function hmacSha256(key: Buffer | string, data: string): Buffer {
   return createHmac('sha256', key).update(data, 'utf8').digest();
 }
@@ -190,14 +187,14 @@ export async function uploadToOffsiteTarget(
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
   const dateStamp = amzDate.slice(0, 8);
-  const payloadHash = sha256Hex(payload);
+  const payloadHash = sha256(payload);
 
   const canonicalHeaders = `host:${effectiveHost}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
   const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
   const canonicalRequest = ['PUT', canonicalUri, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
 
   const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
-  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, credentialScope, sha256Hex(canonicalRequest)].join('\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, credentialScope, sha256(canonicalRequest)].join('\n');
 
   const kDate = hmacSha256(`AWS4${cfg.secretAccessKey.trim()}`, dateStamp);
   const kRegion = hmacSha256(kDate, region);

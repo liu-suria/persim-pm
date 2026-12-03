@@ -62,3 +62,24 @@ it('server modules do not forward exports from other modules', () => {
   walk(root);
   assert.deepEqual(offenders, []);
 });
+
+// Content digests are compared across modules (snapshot manifests, page assets, recovery and archive
+// files), so a one-shot hex SHA-256 goes through utils/ids.ts sha256. Streaming hashes that feed
+// several chunks stay with createHash; proto-sync-script.ts is source text shipped to a client.
+it('one-shot hex SHA-256 digests use utils/ids sha256', () => {
+  const root = join(import.meta.dirname, '../src');
+  const allowed = new Set(['utils/ids.ts', 'modules/review/proto-sync-script.ts']);
+  const oneShot = /createHash\('sha256'\)\s*\.update\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\.digest\('hex'\)/g;
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      const rel = path.slice(root.length + 1);
+      if (!name.endsWith('.ts') || allowed.has(rel)) continue;
+      for (const m of readFileSync(path, 'utf8').matchAll(oneShot)) offenders.push(`${rel}: ${m[0]}`);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});

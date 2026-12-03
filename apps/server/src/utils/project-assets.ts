@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { sha256 } from './ids.js';
+import { randomUUID } from 'node:crypto';
 import { constants, copyFileSync, lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { hashRootFile, readRootFile } from './safe-file.js';
@@ -83,14 +84,10 @@ function openPool(pool: string, create: boolean) {
   if (readRootFile(pool,'format')?.toString() !== FORMAT) throw new Error('私有资源池缺少可核实的格式标记');
 }
 
-function digest(bytes: Buffer) {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
 /** The SQLite page writer serializes publication and GC. The browser always uses its page-scoped alias. */
 export function writePageStaticAsset(projectRoot: string, stagedPath: string, content: string | Buffer, existingAlias = false) {
   const bytes = Buffer.isBuffer(content) ? content : Buffer.from(content);
-  const hash = digest(bytes);
+  const hash = sha256(bytes);
   const blobs = join(projectRoot, 'blobs');
   const pool = join(blobs, POOL);
   directory(projectRoot);

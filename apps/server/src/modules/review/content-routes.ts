@@ -1,5 +1,5 @@
+import { sha256 } from '../../utils/ids.js';
 /** Formal Review Site page / PRD content: lazy HTML, rendered page, page-local assets, PRD markdown. */
-import { createHash } from 'node:crypto';
 import { readReviewAsset } from '../../utils/assets-root.js';
 import { requestHost } from '../../utils/request-origin.js';
 import type { FastifyInstance } from 'fastify';
@@ -342,7 +342,7 @@ export function registerReviewContentRoutes(
       }
       if (!bytes) return reply.code(404).header('Cache-Control','no-store').send({error:'页面资源不存在'});
       const ext = rel.slice(rel.lastIndexOf('.')).toLowerCase();
-      const etag = `W/"${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}"`;
+      const etag = `W/"${sha256(bytes).slice(0, 16)}"`;
       if (request.headers['if-none-match'] === etag) {
         return reply
           .code(304)

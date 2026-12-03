@@ -1,8 +1,7 @@
 import { hasColumn } from './migrations/helpers.js';
-import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { nowIso } from '../utils/ids.js';
+import { nowIso, sha256 } from '../utils/ids.js';
 import { listTables } from './connection.js';
 
 export const PERSIM_SCHEMA_VERSION = 111; // v1.0.11: AI usage logs & outbound webhooks
@@ -273,7 +272,7 @@ const V1_EXTENSION_DDL = `
   );
 `;
 
-const BASELINE_HASH = createHash('sha256').update(V1_EXTENSION_DDL).digest('hex');
+const BASELINE_HASH = sha256(V1_EXTENSION_DDL);
 
 
 function normalizeHostnameValue(raw: string | null | undefined): string | null {

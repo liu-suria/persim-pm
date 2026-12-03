@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256 } from '../../utils/ids.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { DatabaseSync } from 'node:sqlite';
 import { routedPath } from '../isolation/route-policy.js';
@@ -25,7 +25,7 @@ export function reviewViewerKey(params: {
     `w:${params.workbenchUserId ?? ''}`,
     `g:${params.guestLinkId ?? ''}`
   ].join('\u0000');
-  return createHash('sha256').update(identity).digest('hex').slice(0, 16);
+  return sha256(identity).slice(0, 16);
 }
 
 /**

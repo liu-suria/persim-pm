@@ -1,7 +1,6 @@
 import { parseJsonOr } from '../../utils/json.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
 import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
-import { createHash } from 'node:crypto';
 import { initializeMilestonePackages } from '../drafts/milestone-packages.js';
 import { confirmMilestoneInTx, upsertProjectReleaseLog } from '../drafts/milestones.js';
 import { readCurrentDraft, saveWorkingDraft } from '../drafts/service.js';
@@ -14,7 +13,7 @@ import { runTransaction } from '../../db/connection.js';
 import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
 import { captureSharedProjectFiles, RetiredPageDependency } from './snapshot-content.js';
 import { logAudit } from '../../utils/crypto.js';
-import { createId, nowIso } from '../../utils/ids.js';
+import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
 import { type SnapshotRow, type SnapshotListRow, snapshotListColumns, type SnapshotManifest, mapSnapshotListItem } from './snapshot-manifest.js';
 import { registerVerdictAndConsistencyRoutes } from './verdict-consistency-routes.js';
@@ -111,7 +110,7 @@ function commitPreparedSnapshot(
     const latestShared = captureSharedProjectFiles(assetsRootDir, prepared.projectSlug, () => {})
       .map(([path, hash]) => ['assets/' + path, hash] as [string, string])
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    const latestSharedDigest = createHash('sha256').update(JSON.stringify(latestShared)).digest('hex');
+    const latestSharedDigest = sha256(JSON.stringify(latestShared));
     if (latestSharedDigest !== prepared.sharedFilesDigest) {
       throw new CommandError('发布期间项目共享文件发生变化，请重新发布', 409);
     }
@@ -423,17 +422,13 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
       return reply.code(400).send({ error: '后台发布需要有效的请求标识' });
     }
     if (asyncMode) {
-      const payloadHash = createHash('sha256')
-        .update(
-          JSON.stringify({
+      const payloadHash = sha256(JSON.stringify({
             versionLabel: String(body.versionLabel ?? '').trim(),
             note: String(body.note ?? '').trim(),
             activate,
             acknowledgeUnconfirmed,
             changelog: changelog ? { title: changelog.title?.trim() ?? null, notes: changelog.notes.trim(), notifyMembers: changelog.notifyMembers === true } : null,
-          })
-        )
-        .digest('hex');
+          }));
       let claim: ReturnType<typeof claimPublication>;
       try {
         claim = claimPublication(app.db, project.id, request.workbenchUser?.id ?? 'local', body.requestId,

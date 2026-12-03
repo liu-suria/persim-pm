@@ -1,7 +1,7 @@
+import { sha256 } from '../utils/ids.js';
 import { MAX_RECOVERY_DIRECTORIES, recoveryDirectories } from './recovery-directories.js';
 import { masterKeyFingerprint } from '../utils/secret-box.js';
 import { verifyRecoverySecrets } from './recovery-secrets.js';
-import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -9,7 +9,6 @@ import { readRootFile } from '../utils/safe-file.js';
 import { envSetting } from '../config/env.js';
 
 const roots = ['assets','assets-private'] as const;
-const digest = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 
 function signingKey(dir: string) {
   const secret = envSetting('secret');
@@ -46,7 +45,7 @@ export function captureRecoveryFiles(db: DatabaseSync, dataDir: string, companio
         const target = join(companion,root,path);
         mkdirSync(dirname(target),{recursive:true,mode:0o700});
         writeFileSync(target,bytes,{flag:'wx',mode:0o600});
-        add.run(root,path,digest(bytes));
+        add.run(root,path,sha256(bytes));
       }
     }
     walk('');
@@ -55,7 +54,7 @@ export function captureRecoveryFiles(db: DatabaseSync, dataDir: string, companio
   if (master) db.prepare("INSERT INTO suria_recovery_meta VALUES('master_key_sha256',?)").run(master);
   const secret = signingKey(dataDir);
   verifyRecoverySecrets(db,secret);
-  if (secret) db.prepare("INSERT INTO suria_recovery_meta VALUES('signing_key_sha256',?)").run(digest(secret));
+  if (secret) db.prepare("INSERT INTO suria_recovery_meta VALUES('signing_key_sha256',?)").run(sha256(secret));
 }
 
 export function verifyRecoveryFiles(db: DatabaseSync, companion: string, keyDir?: string) {
@@ -69,7 +68,7 @@ export function verifyRecoveryFiles(db: DatabaseSync, companion: string, keyDir?
   const key = db.prepare("SELECT value FROM suria_recovery_meta WHERE key='signing_key_sha256'").get();
   if (key) {
     const secret = signingKey(keyDir ?? dirname(companion));
-    if (!secret || digest(secret) !== key.value) throw new Error('需要单独恢复原签名密钥 SURIA_V2_SECRET 或 .suria-v2-secret');
+    if (!secret || sha256(secret) !== key.value) throw new Error('需要单独恢复原签名密钥 SURIA_V2_SECRET 或 .suria-v2-secret');
   } else if (db.prepare('SELECT 1 FROM users LIMIT 1').get()) throw new Error('缺少签名密钥核对记录');
   verifyCopiedInventory(db,companion);
   verifyReferencedResources(db,companion);
@@ -108,7 +107,7 @@ export function verifyCopiedInventory(db: DatabaseSync, companion: string) {
     expected.add(String(item.root) + '/' + item.path);
     if (!roots.some(root => root === item.root)) throw new Error('无效恢复清单');
     const bytes = readRootFile(companion, String(item.root) + '/' + item.path);
-    if (!bytes || digest(bytes) !== item.hash) throw new Error('恢复文件缺失或校验失败：' + item.path);
+    if (!bytes || sha256(bytes) !== item.hash) throw new Error('恢复文件缺失或校验失败：' + item.path);
   }
   const dirs = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='suria_recovery_directories'").get()
     ? recoveryDirectories(db.prepare('SELECT path FROM suria_recovery_directories').all().map(row => row.path))
