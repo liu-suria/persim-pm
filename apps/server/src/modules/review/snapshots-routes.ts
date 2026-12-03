@@ -1,3 +1,4 @@
+import { availableProjectMembers } from '../project-config/available-members.js';
 import { parseJsonOr } from '../../utils/json.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
 import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
@@ -43,10 +44,10 @@ function publishReleaseDraft(db: DatabaseSync, projectId: string, id: string, ts
   const log = JSON.parse(String(draft.log_json)) as { title: string; content: string; requirementIds: string[]; pageIds: string[] };
   upsertProjectReleaseLog(db, { ...log, projectId, key: id, projectWide: true, publishedAt: ts });
   if (draft.notify_members) {
-    const members = db.prepare("SELECT id FROM project_members WHERE project_id=? AND enabled=1 AND scope_type='project' AND can_view_prd=1").all(projectId);
+    const members = availableProjectMembers(db, projectId).filter(m => m.scope_type === 'project' && m.can_view_prd);
     createNotification(db, {
       projectId, type: 'release_published', title: log.title, body: log.content, targetTab: 'review',
-      targetId: id, entityType: 'release', entityId: id, targetMemberIds: members.length ? members.map(m => String(m.id)) : ['__none__']
+      targetId: id, entityType: 'release', entityId: id, targetMemberIds: members.map(m => m.id)
     });
   }
   db.prepare('DELETE FROM review_release_drafts WHERE snapshot_id=?').run(id);

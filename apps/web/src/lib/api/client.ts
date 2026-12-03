@@ -1,15 +1,25 @@
 import { ApiError } from '../api-types';
 
+// The mounted review page supplies its identity to shared drawers as well as review-only controls.
+interface ReviewWriteBinding { projectId: string; viewer: string; onConflict: () => void }
+let reviewWrites: ReviewWriteBinding | null = null;
+
+export function bindReviewWrites(binding: ReviewWriteBinding) {
+  reviewWrites = binding;
+  return () => { if (reviewWrites === binding) reviewWrites = null; };
+}
+
 export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const hasBody = init?.body !== undefined && init?.body !== null;
-  const res = await fetch(url, {
-    credentials: 'include',
-    ...init,
-    headers: {
-      ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
-      ...(init?.headers ?? {}),
-    },
-  });
+  const headers = new Headers(init?.headers);
+  if (init?.body != null && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const logout = url === '/api/auth/logout';
+  const binding = !['GET', 'HEAD'].includes((init?.method ?? 'GET').toUpperCase()) &&
+    (url.startsWith('/api/projects/') || logout) ? reviewWrites : null;
+  if (binding) {
+    headers.set('X-Expected-Viewer', binding.viewer);
+    if (logout) headers.set('X-Review-Project', binding.projectId);
+  }
+  const res = await fetch(url, { credentials: 'include', ...init, headers });
   const text = await res.text();
   let data: unknown = null;
   let isJson = true;
@@ -29,6 +39,7 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
   }
   if (!res.ok) {
     const obj = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : undefined;
+    if (binding && binding === reviewWrites && res.status === 409 && obj?.code === 'VIEWER_CHANGED') binding.onConflict();
     throw new ApiError(apiErrorMessage(res.status, data, res.headers), res.status, obj);
   }
   return data as T;

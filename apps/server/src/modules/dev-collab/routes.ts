@@ -6,7 +6,7 @@ import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssu
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
-import { createNotification } from '../notifications/delivery.js';
+import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { WORK_ORDER_SELECT, mapWorkOrderRow, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { VALID_CONTRACT_STATUSES, evaluateContractAlignmentAndDiff, managementContract, mapContractRow, mapDevIssueRow, parseOpenApiSpec, savePublishedContractAck, serializeContractSummaryPayload, type ContractRow, type DevIssueRow, loadDevIssue } from './contract-service.js';
@@ -510,9 +510,10 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       payload: { fromTrack, toTrack, category, title }
     });
 
-    createNotification(app.db, {
+    dispatchRoutedNotification(app.db, {
       projectId: project.id,
-      type: 'dev_issue.created',
+      eventKey: 'dev_issue_created',
+      notificationType: 'dev_issue.created',
       title: `新研发协同问题：${title}`,
       body: description || `${fromTrack} → ${toTrack} (${category})`,
       targetTab: 'dev-collab',

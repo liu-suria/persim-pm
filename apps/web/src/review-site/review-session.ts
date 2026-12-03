@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useReducer } from 'react';
+import { bindReviewWrites } from '../lib/api/client';
 import { ApiError } from '../lib/api-types';
 
 /**
  * The review session of this tab (ADR-024): whom the server last answered for, and the text that
  * viewer has typed but not sent. Review cookies are shared by every tab, so the viewer can change
- * under the page; every answer names it (`X-Review-Viewer`), and every comment write names the viewer
+ * under the page; every answer names it (`X-Review-Viewer`), and every project write names the viewer
  * it was made for (`X-Expected-Viewer`), which the server refuses with 409 VIEWER_CHANGED when the
  * cookies now belong to someone else.
  *
@@ -44,23 +45,10 @@ export function bindReviewViewer(viewer: string): boolean {
   return changed;
 }
 
-/** The header every comment write carries, once the page knows whom it is writing for. */
-function expectedViewerHeaders(): Record<string, string> {
-  return owner ? { 'X-Expected-Viewer': owner } : {};
-}
-
-/**
- * Runs a comment write for the bound viewer. A refusal because the viewer changed is reported to
- * whoever re-reads the session (the review page reloads), and still thrown to the caller, whose
- * draft stays as it was.
- */
-export async function writeAsReviewViewer<T>(write: (headers: Record<string, string>) => Promise<T>): Promise<T> {
-  try {
-    return await write(expectedViewerHeaders());
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 409 && err.data?.code === 'VIEWER_CHANGED') reportViewerConflict();
-    throw err;
-  }
+/** Bind writes to the identity on screen for the lifetime of this review page. */
+export function mountReviewViewer(projectId: string, viewer: string) {
+  bindReviewViewer(viewer);
+  return bindReviewWrites({ projectId, viewer, onConflict: reportViewerConflict });
 }
 
 function reportViewerConflict(): void {

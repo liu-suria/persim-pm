@@ -7,7 +7,7 @@ import { closeSync, openSync, readSync, copyFileSync, cpSync, existsSync, mkdtem
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
-import { hasPendingSchemaMigrations } from './migrations.js';
+import { pendingSchemaMigrations } from './migrations.js';
 import { verifyPersimDatabaseBeforeWrite } from './v1-extensions.js';
 import { initSchema, RESTORE_CORE_TABLES } from './schema.js';
 import { getJournalMode, listTables } from './connection.js';
@@ -383,6 +383,13 @@ function requiredBackupSchema() {
   }
 }
 
+/** Tables absent from this candidate that its own outstanding migration steps cannot supply. */
+export function missingBackupTables(db: DatabaseSync, required: Iterable<string> = requiredBackupSchema().keys()): string[] {
+  const present = new Set(listTables(db));
+  const newTables = new Set(pendingSchemaMigrations(db).flatMap(step => step.createsTables ?? []));
+  return Array.from(required).filter(table => !present.has(table) && !newTables.has(table));
+}
+
 /**
  * Verify the recovery point, exercising pending upgrades on a private SQLite snapshot.
  * Proves the backup is restorable without touching the live database.
@@ -407,10 +414,9 @@ export function runRestoreDrill(backupFile: string): RestoreDrillReport {
     const restorable = RESTORE_CORE_TABLES.every(table => initial.has(table));
     if (!initial.has('suria_redacted_export') && restorable) {
       verifyPersimDatabaseBeforeWrite(backupFile);
-      // A complete migration ledger means the source must already have the current schema.
-      // Running setup on a damaged current backup could silently recreate a lost table empty.
-      if (hasPendingSchemaMigrations(copy)) {
+      if (pendingSchemaMigrations(copy).length) {
         const check = copy.prepare('PRAGMA quick_check').get();
+        report.quickCheck = String(check?.quick_check ?? '');
         if (check?.quick_check !== 'ok') throw new Error('备份文件完整性校验失败：' + check?.quick_check);
         stage = mkdtempSync(join(tmpdir(), 'persim-drill-'));
         const stagedPath = join(stage, 'candidate.sqlite');
@@ -418,6 +424,13 @@ export function runRestoreDrill(backupFile: string): RestoreDrillReport {
         copy.prepare('VACUUM INTO ?').run(stagedPath);
         copy.close();
         copy = new DatabaseSync(stagedPath);
+        // Check the exact snapshot that will be migrated, including tables installed outside the ledger.
+        report.missingTables = missingBackupTables(copy, required);
+        if (report.missingTables.length) {
+          for (const table of report.missingTables) report.tables[table] = -1;
+          report.error = '必需表缺失或不可读：' + report.missingTables.join('、');
+          return report;
+        }
         initSchema(copy);
       }
     }

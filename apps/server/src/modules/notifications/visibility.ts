@@ -1,3 +1,4 @@
+import { availableProjectMembers } from '../project-config/available-members.js';
 import { requirementInProject } from '../../utils/primitives.js';
 import { releaseLogInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
@@ -24,8 +25,7 @@ export interface NotificationAudience {
 }
 
 export function memberNotificationFilter(db: DatabaseSync, projectId: string, memberId: string) {
-  const member = db.prepare('SELECT role, scope_type, scope_ids_json, can_view_prd FROM project_members WHERE project_id=? AND id=? AND enabled=1')
-    .get(projectId, memberId);
+  const [member] = availableProjectMembers(db, projectId, { id: memberId });
   if (!member) return () => false;
   const permissions = resolveProjectRolePermissions(db, projectId, String(member.role));
   const snapshot = activeReviewSnapshot(db, projectId);

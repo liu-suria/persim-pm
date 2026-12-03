@@ -199,6 +199,7 @@ export const STEPS_2026_H1: SchemaMigrationStep[] = [
   },
   {
     version: '202603_v2_3_page_graph_and_h5',
+    createsTables: ['page_links'],
     apply(db) {
       if (!hasColumn(db, 'pages', 'menu_path')) {
         db.exec("ALTER TABLE pages ADD COLUMN menu_path TEXT NOT NULL DEFAULT ''");
@@ -283,6 +284,7 @@ export const STEPS_2026_H1: SchemaMigrationStep[] = [
   },
   {
     version: '202604_v2_4_page_codes_specs_and_refs',
+    createsTables: ['requirement_page_refs'],
     apply(db) {
       if (!hasColumn(db, 'endpoints', 'code_prefix')) {
         db.exec("ALTER TABLE endpoints ADD COLUMN code_prefix TEXT NOT NULL DEFAULT ''");

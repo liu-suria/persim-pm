@@ -4,8 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { createNotification, dispatchRoutedNotification, type NotificationActor } from '../notifications/delivery.js';
-import { getProjectNotificationRules } from '../notifications/rules.js';
+import { dispatchRoutedNotification, type NotificationActor } from '../notifications/delivery.js';
 import type { RolePermissionSet } from '../project-config/permissions.js';
 import { getProjectStatusLabel, isValidProjectStatus, isStatusAllowedForRole, lifecycleForReviewStatus } from '../project-config/status-config.js';
 
@@ -182,7 +181,7 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
       const title = `${kindLabel}状态变更：${name}（${prevLabel} → ${nextLabel}）`;
       const body = bodyParts.join('\n');
 
-      const dispatched = dispatchRoutedNotification(db, {
+      dispatchRoutedNotification(db, {
         projectId,
         eventKey: 'status_changed',
         targetStatus: status,
@@ -194,22 +193,6 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
         entityId: target.id,
         actor: input.origin === 'review' ? input.actor : undefined
       });
-      if (!dispatched) {
-        const rules = getProjectNotificationRules(db, projectId);
-        if (rules.options.enableStatusNotify && !(status in rules.statusRules)) {
-          createNotification(db, {
-            projectId,
-            type: 'status_changed',
-            title,
-            body,
-            targetTab: 'review',
-            targetId: target.id,
-            entityType: kind,
-            entityId: target.id,
-            targetMemberIds: []
-          });
-        }
-      }
     } catch {
       // best effort: a notification failure never rolls back the status change
     }

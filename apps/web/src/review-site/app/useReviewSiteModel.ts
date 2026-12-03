@@ -290,12 +290,6 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     if (await fetchReviewData()) await fetchAnnotations();
   }, [clearAnnotations, fetchReviewData, fetchAnnotations]);
 
-  // The page starts bound to the viewer its context was made for: review data answered for anyone
-  // else (a sign-in elsewhere before the first read) then counts as a change and re-reads the
-  // context, so the name a comment is signed with always belongs to whoever the server authorizes.
-  const contextViewer = initialContext.viewer;
-  useLayoutEffect(() => { if (contextViewer) bindReviewViewer(contextViewer); }, [contextViewer]);
-
   // A comment write the server refused because the cookies now belong to someone else: re-read
   // the session, which binds the new viewer, drops the old one's drafts and re-reads comments.
   useEffect(() => onReviewViewerConflict(() => { void reloadReviewData(); }), [reloadReviewData]);

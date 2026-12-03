@@ -10,7 +10,7 @@ import {
   postReviewReply,
   updateReviewAnnotation,
 } from '../src/review-site/review-api';
-import { bindReviewViewer, onReviewViewerConflict } from '../src/review-site/review-session';
+import { mountReviewViewer, onReviewViewerConflict } from '../src/review-site/review-session';
 
 // ADR-024: every comment write names the viewer the page was made for, so the server can refuse it
 // once the shared cookies belong to someone else; that refusal makes the page re-read the session.
@@ -23,7 +23,7 @@ it('every review comment write carries the bound viewer, and a viewer conflict i
     return answer();
   }) as typeof fetch;
 
-  bindReviewViewer('viewer-a');
+  const unmount = mountReviewViewer('p1', 'viewer-a');
   await createReviewAnnotation('p1', {
     targetType: 'project', targetId: null, pageId: null, content: 'c', authorName: 'n', authorRole: 'pm', category: 'other',
   });
@@ -55,6 +55,7 @@ it('every review comment write carries the bound viewer, and a viewer conflict i
   answer = list('viewer-a');
   assert.equal((await listReviewAnnotations('p1')).length, 1);
   stop();
+  unmount();
 });
 
 // The guard above only holds while review-api is the one place that reads and writes comments.

@@ -1,3 +1,4 @@
+import { availableProjectMembers } from '../project-config/available-members.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
 import { createNotification, type CreateNotificationInput } from '../notifications/delivery.js';
@@ -11,8 +12,7 @@ export function notifyWorkOrder(db: DatabaseSync, input: CreateNotificationInput
     return;
   }
   // Names can be reused. Only the ID bound at assignment may receive personal events.
-  const member = order.assignee_member_id && db.prepare('SELECT id FROM project_members WHERE project_id=? AND id=? AND enabled=1')
-    .get(input.projectId,order.assignee_member_id);
+  const member = order.assignee_member_id && availableProjectMembers(db, input.projectId, { id: String(order.assignee_member_id) })[0];
   if (!member) {
     const matches = db.prepare('SELECT count(*) n FROM project_members WHERE project_id=? AND display_name=?').get(input.projectId,order.assignee);
     logAudit(db, { projectId: input.projectId, actor, action: 'work_order.notification_skipped', entityType: 'work_order', entityId: input.targetId,

@@ -40,14 +40,14 @@ export function tokenOwner({ memberSession, workbenchSession }: ReviewSessions):
 
 function notificationActor({ memberSession, workbenchSession }: ReviewSessions) {
   if (workbenchSession) {
-    const { username, displayName } = workbenchSession.user;
-    return { name: username, displayName: displayName || username, memberId: null };
+    const { id, username, displayName } = workbenchSession.user;
+    return { readerKey: 'user:' + id, name: username, displayName: displayName || username, memberId: null };
   }
   if (memberSession) {
     const { username, displayName, memberId } = memberSession;
-    return { name: username || displayName, displayName: displayName || username, memberId };
+    return { readerKey: 'member:' + memberId, name: username || displayName, displayName: displayName || username, memberId };
   }
-  return { name: 'guest', displayName: null, memberId: null };
+  return { readerKey: null, name: 'guest', displayName: null, memberId: null };
 }
 
 export function resolveReviewActor(

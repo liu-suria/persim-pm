@@ -14,9 +14,10 @@ import { type ContractRow, type DevIssueRow, mapContractRow, mapDevIssueRow, ser
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { tokenOwner, resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';
+import { acceptsReviewViewer, reviewViewerKey } from './review-viewer.js';
+import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import { memberForOwnRevocation } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
-import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import { PROJECT_NOT_FOUND, resolveActiveProject, resolveAnyProject } from '../../utils/primitives.js';
 
 export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
@@ -576,9 +577,9 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     const actorInfo = project ? resolveReviewActor(app.db, request, project.id) : null;
     // A session hook can filter a signed member cookie on a read-only or trashed project.
     // Revalidate that cookie for self-revocation only, using the same owner selection as issuance.
-    const member = project && (actorInfo?.memberSession ?? memberForOwnRevocation(
-      app.db, app.parseCookie(request.headers.cookie ?? '')[MEMBER_COOKIE_NAME], project.id
-    ));
+    const member = actorInfo?.memberSession ?? (project && (project.deleted_at || project.status !== 'active')
+      ? memberForOwnRevocation(app.db, app.parseCookie(request.headers.cookie ?? '')[MEMBER_COOKIE_NAME], project.id)
+      : null);
     const workbench = actorInfo?.workbenchSession ?? null;
     const scope = workbench && !member ? getWorkbenchProjectScope(app.db, workbench.user) : null;
     const owner = project && tokenOwner({
@@ -591,6 +592,10 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
         .code(403)
         .send({ error: '请先以项目成员或工作台账号登录' });
     }
+
+    if (!acceptsReviewViewer(request, reply, reviewViewerKey({
+      projectId: project.id, memberId: member?.memberId, workbenchUserId: workbench?.user.id
+    }))) return reply;
 
     const ts = nowIso();
     const revoked = Number(app.db.prepare(`UPDATE dev_tokens SET revoked_at = ?

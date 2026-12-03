@@ -348,6 +348,7 @@ export const STEPS_2026_11A: SchemaMigrationStep[] = [
   },
   {
     version: '20261124_09_workbench_totp_and_project_access',
+    createsTables: ['workbench_user_projects'],
     apply(db) {
       if (!hasColumn(db, 'users', 'totp_secret')) db.exec('ALTER TABLE users ADD COLUMN totp_secret TEXT');
       if (!hasColumn(db, 'users', 'totp_enabled_at')) db.exec('ALTER TABLE users ADD COLUMN totp_enabled_at TEXT');
@@ -364,6 +365,7 @@ export const STEPS_2026_11A: SchemaMigrationStep[] = [
   },
   {
     version: '20261124_10_ai_collab_governance',
+    createsTables: ['custom_lint_guards', 'proposal_syntheses'],
     apply(db) {
       db.exec(`
         CREATE TABLE IF NOT EXISTS custom_lint_guards (
@@ -500,6 +502,7 @@ export const STEPS_2026_11A: SchemaMigrationStep[] = [
   },
   {
     version: '202611_v2_8_0_page_flow_rules',
+    createsTables: ['page_flow_rules'],
     apply(db) {
       db.exec(`
         CREATE TABLE IF NOT EXISTS page_flow_rules (
@@ -532,6 +535,7 @@ export const STEPS_2026_11A: SchemaMigrationStep[] = [
   },
   {
     version: '202611_v2_9_0_work_order_attachments',
+    createsTables: ['work_order_attachments'],
     apply(db) {
       db.exec(`
         CREATE TABLE IF NOT EXISTS work_order_attachments (
@@ -553,6 +557,7 @@ export const STEPS_2026_11A: SchemaMigrationStep[] = [
   },
   {
     version: '202611_v2_13_flow_and_mobile_structured',
+    createsTables: ['page_notifications'],
     apply(db) {
       if (!hasColumn(db, 'page_flow_rules', 'parent_rule_id')) {
         db.exec('ALTER TABLE page_flow_rules ADD COLUMN parent_rule_id TEXT REFERENCES page_flow_rules(id) ON DELETE CASCADE');
@@ -584,6 +589,7 @@ export const STEPS_2026_11A: SchemaMigrationStep[] = [
   },
   {
     version: '202611_v2_14_replace_project_specs',
+    createsTables: ['project_standard_overrides', 'project_release_logs', 'project_api_docs'],
     apply(db) {
       runTransaction(db, () => {
         db.exec(`
@@ -814,6 +820,7 @@ export const STEPS_2026_11A: SchemaMigrationStep[] = [
   },
   {
     version: '202611_v2_21_work_order_commands_and_attachments',
+    createsTables: ['deleted_attachment_files'],
     apply(db) {
       runTransaction(db, () => {
         if (!hasColumn(db, 'work_orders', 'submission_json')) {
@@ -844,6 +851,7 @@ export const STEPS_2026_11A: SchemaMigrationStep[] = [
   },
   {
     version: '202611_v2_22_pending_asset_purges',
+    createsTables: ['pending_asset_purges'],
     apply(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS pending_asset_purges (
         slug TEXT NOT NULL, page_id TEXT NOT NULL, PRIMARY KEY(slug, page_id))`);

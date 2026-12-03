@@ -38,6 +38,7 @@ export interface CreateNotificationInput {
   entityType?: 'page' | 'requirement' | 'version' | 'annotation' | 'release' | '' | string;
   entityId?: string | null;
   annotationId?: string | null;
+  /** Omit for a broadcast. A supplied list addresses only the members in it, even when empty. */
   targetMemberIds?: string[] | null;
 }
 
@@ -77,6 +78,8 @@ export function createNotification(db: DatabaseSync, input: CreateNotificationIn
   const targetMemberIds = Array.isArray(input.targetMemberIds)
     ? Array.from(new Set(input.targetMemberIds.map(String).filter(Boolean)))
     : [];
+  // Historical [] rows are broadcasts. Keep an empty selection distinct both in storage and on push.
+  if (Array.isArray(input.targetMemberIds) && !targetMemberIds.length) targetMemberIds.push('__none__');
 
   if (type === 'release_published' && entityId && projectId) {
     const snapshot = db.prepare('SELECT status FROM review_snapshots WHERE id=? AND project_id=?').get(entityId, projectId);
@@ -171,10 +174,6 @@ export function dispatchRoutedNotification(
   const targetMemberIds = resolveTargetMemberIdsByRoles(db, input.projectId, targetRoles,
     rules.options.excludeActor ? input.actor?.memberId : null);
 
-  // Always create the notification record (workbench admin sees it, and review site filters by targetMemberIds).
-  // If no member matches, store a sentinel ['__none__'] so unintended members don't receive a broadcast!
-  const effectiveTargets = targetMemberIds.length > 0 ? targetMemberIds : ['__none__'];
-
   return createNotification(db, {
     projectId: input.projectId,
     type: input.notificationType ?? input.eventKey,
@@ -185,6 +184,6 @@ export function dispatchRoutedNotification(
     entityType: input.entityType ?? '',
     entityId: input.entityId ?? null,
     annotationId: input.annotationId,
-    targetMemberIds: effectiveTargets
+    targetMemberIds
   });
 }

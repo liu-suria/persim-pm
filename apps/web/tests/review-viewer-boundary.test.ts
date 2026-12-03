@@ -70,3 +70,31 @@ it('a viewer switch discards an open comment edit and unsent drafts', t => {
   flushSync(() => button('修改')!.props.onClick());
   assert.equal(editing()?.props.value, 'published text');
 });
+
+it('the mounted review page sends its displayed viewer on project writes and preview logout', async t => {
+  const { requestJson } = await import('../src/lib/api/client');
+  const document = new EventTarget();
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { document, HTMLIFrameElement: class {} } });
+  const root = createRoot(Object.assign(new EventTarget(), { nodeType: 1, tagName: 'DIV', ownerDocument: document }) as unknown as Element);
+  t.after(async () => {
+    root.unmount();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    Reflect.deleteProperty(globalThis, 'window');
+  });
+  const context: SiteContextReview = { mode: 'formal-review', project: { id: 'p', slug: 'p', name: 'Project' },
+    authenticated: true, authType: 'workbench', viewer: 'displayed' };
+  flushSync(() => root.render(createElement(ReviewViewerBoundary, { context, children: null })));
+  const seen: Headers[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url, init?: RequestInit) => {
+    seen.push(new Headers(init?.headers));
+    return new Response('{}');
+  });
+  for (const url of ['/api/projects/p/review-dev-prompt', '/api/projects/p/review-dev-token/revoke', '/api/auth/logout']) {
+    await requestJson(url, { method: 'POST' });
+  }
+  assert.deepEqual(seen.map(h => h.get('x-expected-viewer')), ['displayed', 'displayed', 'displayed']);
+  assert.equal(seen[2].get('x-review-project'), 'p');
+  flushSync(() => root.render(null));
+  await requestJson('/api/projects/p/review-status', { method: 'POST' });
+  assert.equal(seen.at(-1)!.has('x-expected-viewer'), false);
+});

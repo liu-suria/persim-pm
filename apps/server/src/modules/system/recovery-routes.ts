@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { privateFile } from '../../db/private-storage.js';
 import { buildFullRecoveryArchive, extractAndVerifyRecoveryArchive, isGzipBuffer } from '../../db/recovery-archive.js';
-import { formatBackupTimestamp, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
+import { missingBackupTables, formatBackupTimestamp, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
 import { initSchema, RESTORE_CORE_TABLES } from '../../db/schema.js';
 import { runSchemaMigrations } from '../../db/migrations.js';
 import { ensurePersimV1Baseline, PERSIM_SCHEMA_VERSION } from '../../db/v1-extensions.js';
@@ -146,6 +146,8 @@ export function registerRecoveryRoutes(app: FastifyInstance, dbPath?: string) {
               });
             }
           }
+          const missing = missingBackupTables(stagedDb);
+          if (missing.length) return reply.code(400).send({ error: '备份文件缺少必需表：' + missing.join('、') });
           // Migrate staged copy through full schema history so legacy columns (e.g. project_scope_mode) are backfilled safely
           initSchema(stagedDb);
           runSchemaMigrations(stagedDb);

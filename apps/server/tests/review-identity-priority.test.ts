@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import { it, type TestContext } from 'node:test';
+import type { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { outbound } from '../src/utils/outbound.js';
+import { savePersonalPushConfig, triggerExternalPushesAsync } from '../src/modules/notifications/push-channels.js';
+import { loadProjectDictionaries, saveProjectDictionaries } from '../src/modules/project-config/dictionaries.js';
+import { loadProjectStatusConfigs, saveProjectStatusConfigs } from '../src/modules/project-config/status-config.js';
 import { resolveDevToken } from '../src/modules/review-access/token-access.js';
 import { createApp } from './fixtures/authenticated-setup.js';
 
@@ -94,18 +100,24 @@ it('track fallback reads the issuing member’s tokens across both hosts', async
 
 for (const state of ['archived', 'trashed'] as const) {
   it('self-revocation keeps the workbench bearer when ' + state, async t => {
-    const { app, root, admin, both, issue, post, memberId } = await tokenFixture(t);
+    const { app, root, admin, both, issue, memberId } = await tokenFixture(t);
     const workbench = await issue(admin);
     const member = await issue(both);
     const tokenIds = [member, workbench].map(raw => resolveDevToken(app.db, raw)!.id);
     const tokenRow = (id: string) => app.db.prepare('SELECT review_owner, revoked_at FROM dev_tokens WHERE id=?').get(id)!;
     assert.equal(tokenRow(tokenIds[0]).review_owner, 'member:' + memberId);
     assert.match(String(tokenRow(tokenIds[1]).review_owner), /^user:/);
+    const context = await app.inject({ url: root + '/review-data?lite=1', headers: { cookie: both } });
+    assert.equal(context.statusCode, 200);
+    const expected = String(context.headers['x-review-viewer']);
     const changed = await app.inject(state === 'archived'
       ? { method: 'PATCH', url: root, headers: { cookie: admin }, payload: { status: 'archived' } }
       : { method: 'DELETE', url: root, headers: { cookie: admin } });
     assert.equal(changed.statusCode, 200, changed.body);
-    const result = await post('/review-dev-token/revoke', both, {});
+    const revoked = await app.inject({ method: 'POST', url: root + '/review-dev-token/revoke',
+      headers: { cookie: both, 'x-expected-viewer': expected } });
+    assert.equal(revoked.statusCode, 200, revoked.body);
+    const result = revoked.json();
     assert.equal(result.revoked, 1);
     assert.deepEqual(tokenIds.map(id => !!tokenRow(id).revoked_at), [true, false]);
     assert.equal(result.activeTokenCount, 0);
@@ -147,4 +159,142 @@ it('requirement, issue and comment notifications keep the non-acting PM as recip
     if (type.startsWith('review_annotation')) assert.match(row.title, /（staff）/);
     if (type === 'status_changed') assert.match(row.body, /^staff /);
   }
+});
+
+function disablePmRole(db: DatabaseSync, projectId: string) {
+  const dict = loadProjectDictionaries(db, projectId);
+  saveProjectDictionaries(db, projectId, {
+    ...dict, memberRoles: dict.memberRoles.map(r => r.key === 'pm' ? { ...r, enabled: false } : r)
+  });
+}
+
+it('issuance and self-revocation select the same owner after role suspension', async t => {
+  const { app, req, root, admin, both, issue, post } = await tokenFixture(t);
+  const oldMemberId = resolveDevToken(app.db, await issue(both))!.id;
+  disablePmRole(app.db, req.projectId);
+  const issued = await issue(both);
+  const result = await post('/review-dev-token/revoke', both, {});
+  assert.equal(result.revoked, 1);
+  assert.equal(result.activeTokenCount, 0);
+  assert.deepEqual([
+    Boolean(resolveDevToken(app.db, issued)),
+    app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id=?').get(oldMemberId)?.revoked_at
+  ], [false, null]);
+  const archived = await app.inject({ method: 'PATCH', url: root, headers: { cookie: admin }, payload: { status: 'archived' } });
+  assert.equal(archived.statusCode, 200);
+  const fallback = await post('/review-dev-token/revoke', both, {});
+  assert.equal(fallback.revoked, 0, 'the raw cookie for the suspended role is also ineligible in the archive');
+  assert.equal(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id=?').get(oldMemberId)?.revoked_at, null);
+});
+
+it('an earlier viewer cannot issue or revoke the current viewer’s tokens', async t => {
+  const { app, root, reviewHost, req, both, admin, issue, post } = await tokenFixture(t);
+  const password = 'Fixture-Priority-2026';
+  await post('/members', admin, { username: 'bob', displayName: 'Bob', role: 'pm', password });
+  const login = await app.inject({ method: 'POST', url: root + '/review-login', headers: { host: reviewHost }, payload: { username: 'bob', password } });
+  assert.equal(login.statusCode, 200);
+  const bob = login.cookies[0].name + '=' + login.cookies[0].value;
+  const viewer = async (cookie: string) => {
+    const res = await app.inject({ url: root + '/review-data?lite=1', headers: { cookie, host: reviewHost } });
+    assert.equal(res.statusCode, 200);
+    return String(res.headers['x-review-viewer']);
+  };
+  const before = await viewer(both);
+  const current = await viewer(bob);
+  assert.notEqual(before, current);
+  const original = await issue(bob, reviewHost);
+  const paths = ['/review-dev-prompt', '/review-dev-token/revoke', '/review-agent-token/rotate',
+    '/review-notifications/read-all', '/review-status', '/review-dev-issues', '/review-password', '/review-logout'];
+  const outcomes = [];
+  for (const path of paths) {
+    const stale = await app.inject({ method: 'POST', url: root + path,
+      headers: { cookie: bob, host: reviewHost, 'x-expected-viewer': before }, payload: { requirementId: req.id } });
+    outcomes.push([path, stale.statusCode, stale.json().code, stale.headers['x-review-viewer']]);
+  }
+  assert.deepEqual(outcomes, paths.map(path => [path, 409, 'VIEWER_CHANGED', current]));
+  assert.ok(resolveDevToken(app.db, original));
+  const currentRevoke = await app.inject({ method: 'POST', url: root + '/review-dev-token/revoke',
+    headers: { cookie: bob, host: reviewHost, 'x-expected-viewer': current } });
+  assert.equal(currentRevoke.json().revoked, 1);
+});
+
+it('a custom status without recipient roles never broadcasts to members', async t => {
+  const { app, req, root, reviewHost, both, post, admin } = await tokenFixture(t);
+  const config = loadProjectStatusConfigs(app.db, req.projectId);
+  const custom = { ...config.requirement[0], key: 'signoff', label: '签核', isDefault: false };
+  saveProjectStatusConfigs(app.db, req.projectId, { requirement: [...config.requirement, custom] });
+  await post('/members', admin, { username: 'qa1', displayName: 'QA', password: 'Fixture-Priority-2026', role: 'qa' });
+  const qa = await app.inject({ method: 'POST', url: root + '/review-login', headers: { host: reviewHost },
+    payload: { username: 'qa1', password: 'Fixture-Priority-2026' } });
+  assert.equal(qa.statusCode, 200, qa.body);
+  const qaCookie = qa.cookies[0].name + '=' + qa.cookies[0].value;
+  const changed = await post('/review-status', both, { kind: 'requirement', id: req.id, status: custom.key }, reviewHost);
+  assert.equal(changed.reviewStatus, custom.key);
+  for (const cookie of [both, qaCookie]) {
+    const inbox = await app.inject({ url: root + '/review-notifications', headers: { host: reviewHost, cookie } });
+    assert.equal(inbox.statusCode, 200);
+    assert.equal(inbox.json().items.some((n: { type: string }) => n.type === 'status_changed'), false);
+  }
+});
+
+it('a suspended role receives neither annotation notices nor personal pushes', async t => {
+  const { app, project, root, memberId, admin } = await dualSession(t);
+  const addressed = { type: 'review_annotation', targetMemberIds: [memberId] };
+  const delivery = { ...addressed, projectId: project.id, title: 'prior annotation', body: 'fixture' };
+  savePersonalPushConfig(app.db, project.id, 'member:' + memberId, {
+    channelType: 'webhook', enabled: true, endpoint: 'https://fixture.example.test/push'
+  });
+  const transport = t.mock.method(outbound, 'fetch', async () => new Response(null, { status: 204 }));
+  triggerExternalPushesAsync(app.db, delivery);
+  assert.equal(transport.mock.callCount(), 1);
+  disablePmRole(app.db, project.id);
+  const res = await app.inject({ method: 'POST', url: root + '/annotations', headers: { cookie: admin },
+    payload: { targetType: 'project', content: 'release review' } });
+  assert.equal(res.statusCode, 201, res.body);
+  const notice = app.db.prepare("SELECT target_member_ids_json FROM notifications WHERE type='review_annotation'").get()!;
+  triggerExternalPushesAsync(app.db, delivery);
+  assert.deepEqual({
+    recipients: JSON.parse(String(notice.target_member_ids_json)),
+    totalPushes: transport.mock.callCount()
+  }, { recipients: ['__none__'], totalPushes: 1 });
+});
+
+it('preview inbox read and read-all belong to the displayed workbench user', async t => {
+  const { app, project, root, reviewHost, both, admin } = await dualSession(t);
+  const preview = await app.inject({ url: '/api/site-context?mode=formal-review&projectId=' + project.id, headers: { cookie: both } });
+  const displayed = preview.json().member;
+  assert.equal(displayed.username, 'staff');
+  const ids: string[] = [];
+  for (const title of ['first', 'second']) {
+    const note = await app.inject({ method: 'POST', url: root + '/release-notify', headers: { cookie: admin }, payload: { title } });
+    assert.equal(note.statusCode, 201);
+    ids.push(note.json().notification.id);
+  }
+  for (const path of [ids[0] + '/read', 'read-all']) {
+    const res = await app.inject({ method: 'POST', url: root + '/review-notifications/' + path, headers: { cookie: both } });
+    assert.equal(res.statusCode, 200, res.body);
+  }
+  const readBy = app.db.prepare('SELECT reader_key FROM notification_reads WHERE notification_id IN (?,?)').all(...ids);
+  assert.deepEqual(readBy.map(r => r.reader_key), ids.map(() => 'user:' + displayed.id));
+  const inbox = await app.inject({ url: root + '/review-notifications', headers: { host: reviewHost, cookie: both } });
+  assert.equal(inbox.json().unreadCount, 2);
+  const staleLogout = await app.inject({ method: 'POST', url: '/api/auth/logout',
+    headers: { cookie: both, 'x-review-project': project.id, 'x-expected-viewer': 'prior-viewer' } });
+  assert.equal(staleLogout.statusCode, 409);
+});
+
+it('sessions, self-revocation and notification delivery share member availability', () => {
+  const source = (path: string) => readFileSync(new URL('../src/modules/' + path + '.ts', import.meta.url), 'utf8');
+  const credentials = source('review-access/review-credentials');
+  for (const fn of ['activeMemberSession', 'memberForOwnRevocation']) {
+    assert.match(credentials, new RegExp('function ' + fn + '[^{]+\\{[^}]+verifiedMemberSession\\('));
+  }
+  assert.match(credentials, /function verifiedMemberSession[^}]+memberSessionCurrent\(/);
+  assert.match(credentials, /function memberSessionCurrent[^}]+availableProjectMembers\(/);
+  for (const path of ['notifications/rules', 'notifications/visibility', 'notifications/routes',
+    'review/snapshots-routes', 'work-orders/assignee-notification']) {
+    assert.match(source(path), /availableProjectMembers\(/, path);
+    assert.doesNotMatch(source(path), /FROM project_members[^'"`]*enabled\s*=/i, path);
+  }
+  assert.match(source('notifications/push-channels'), /memberNotificationFilter\(db, input.projectId, memberId\)\(input\)/);
 });

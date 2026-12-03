@@ -275,3 +275,26 @@ it('restore drill migrates a pre-archive backup without changing the source', t 
   assert.equal(report.tables.projects, 1);
   assert.deepEqual(readFileSync(path), original);
 });
+
+it('restore drill rejects missing business tables even with an archive migration pending', async t => {
+  const path = join(root(t), 'damaged.sqlite');
+  const db = openDatabase(path);
+  try {
+    initSchema(db);
+    db.exec("DELETE FROM schema_migrations WHERE version='202612_v1_2_31_ui_library_archives'");
+    db.exec('DROP TABLE ui_library_archives; DROP TABLE project_charters');
+  } finally { db.close(); }
+  const before = readFileSync(path);
+  const report = runRestoreDrill(path);
+  assert.deepEqual([report.ok, report.missingTables], [false, ['project_charters']]);
+  assert.deepEqual(readFileSync(path), before);
+
+  const target = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => target.close());
+  target.db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('existing','existing','Existing','t','t')");
+  target.db.exec("INSERT INTO project_charters(project_id,vision,updated_at) VALUES('existing','keep','t')");
+  const res = await target.inject({ method: 'POST', url: '/api/system/database-restore', payload: { sqliteBase64: before.toString('base64') } });
+  assert.equal(res.statusCode, 400, res.body);
+  assert.match(res.json().error, /project_charters/);
+  assert.equal(target.db.prepare("SELECT vision FROM project_charters WHERE project_id='existing'").get()?.vision, 'keep');
+});

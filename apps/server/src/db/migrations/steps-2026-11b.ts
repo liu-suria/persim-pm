@@ -109,6 +109,7 @@ export const STEPS_2026_11B: SchemaMigrationStep[] = [
   },
   {
     version: '202611_v2_28_candidate_release_drafts',
+    createsTables: ['review_release_drafts'],
     apply(db) {
       if (!getTableSql(db, 'review_snapshots')) return;
       runTransaction(db, () => {
@@ -165,6 +166,7 @@ export const STEPS_2026_11B: SchemaMigrationStep[] = [
   },
   {
     version: '202611_v2_30_manual_cleanup',
+    createsTables: ['manual_cleanup_items'],
     apply(db) { runTransaction(db, () => installManualCleanup(db)); }
   },
   {
@@ -211,6 +213,7 @@ export const STEPS_2026_11B: SchemaMigrationStep[] = [
   },
   {
     version: '202611_device_pairing_reviews',
+    createsTables: ['device_pairing_reviews'],
     apply(db) {
       if (!getTableSql(db, 'device_pairing_requests')) return;
       if (!hasColumn(db, 'device_pairing_requests', 'ip_summary')) {
@@ -284,6 +287,7 @@ export const STEPS_2026_11B: SchemaMigrationStep[] = [
   },
   {
     version: '202611_outcome_follow_up_orders',
+    createsTables: ['requirement_outcome_followups'],
     apply(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS requirement_outcome_followups (
         requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
@@ -296,6 +300,7 @@ export const STEPS_2026_11B: SchemaMigrationStep[] = [
   },
   {
     version: '202611_requirement_outcomes',
+    createsTables: ['requirement_outcomes'],
     apply(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS requirement_outcomes (
         requirement_id TEXT PRIMARY KEY REFERENCES requirements(id) ON DELETE CASCADE,
@@ -312,6 +317,7 @@ export const STEPS_2026_11B: SchemaMigrationStep[] = [
   },
   {
     version: '202611_confirmed_version_rollouts',
+    createsTables: ['version_rollouts', 'version_rollout_requests'],
     apply(db) {
       if (!hasColumn(db, 'project_versions', 'unverified_launch_date')) db.exec('ALTER TABLE project_versions ADD COLUMN unverified_launch_date TEXT');
       db.exec(`CREATE TABLE IF NOT EXISTS version_rollouts (
@@ -329,6 +335,7 @@ export const STEPS_2026_11B: SchemaMigrationStep[] = [
   },
   {
     version: '202611_research_requirement_decisions',
+    createsTables: ['research_requirement_decisions'],
     apply(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS research_requirement_decisions (
         project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -359,6 +366,7 @@ export const STEPS_2026_11B: SchemaMigrationStep[] = [
   },
   {
     version: '202611_observation_round_history',
+    createsTables: ['outcome_result_history', 'imported_outcome_sources'],
     apply(db) {
       if (!hasColumn(db, 'requirement_outcomes', 'round')) {
         db.exec('ALTER TABLE requirement_outcomes ADD COLUMN round INTEGER NOT NULL DEFAULT 1');

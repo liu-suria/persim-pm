@@ -124,8 +124,8 @@ CLI 和测试共用 `tools/architecture/graph.mjs`。使用 TypeScript 擦除后
 **背景。** 评审站的刷新批连续三轮审查查出的阻断问题，几乎都出在四处状态的交接上：`useReviewSiteModel`（评审数据、缓存、刷新代次）、`useReviewAnnotations`（评论列表和写入许可）、`tab-drafts`（未发送的草稿）、`AnnotationDrawer` / `ReviewMemberOverlays` / `PrdCommentComposer`（打点、发送和回执处理）。每处各自判断"现在是谁在看""这个回执还作不作数"。最根本的漏洞在服务端：评审 Cookie 由所有标签页共用，另一个标签页换人登录后，这个页面发出的评论会以新登录者的身份入库，前端再怎么判断也拦不住已发出的请求。
 
 **决定（负责人 2026-12-03 确认方向）。**
-- 服务端：`review/review-viewer.ts` 是查看者身份的唯一来源。评审数据和评审评论的每个应答都带 `X-Review-Viewer`（按项目派生的不透明键，覆盖成员、工作台账号和访客链接三种身份）。评论的新建、修改、删除和回复带 `X-Expected-Viewer`，与当前 Cookie 对应的查看者不一致时返回 409 `VIEWER_CHANGED`，不入库。不带这个头的请求（工作台调用、旧页面）仍只按路由本身的授权判断。
-- 前端：`review-site/review-session.ts` 持有当前查看者和未发送内容（取代 `tab-drafts.ts`）。`review-api` 的所有评论写入都经 `writeAsReviewViewer` 发出并带上查看者；收到 `VIEWER_CHANGED` 时通知评审页重新读取会话：绑定新查看者、清掉旧查看者的草稿、先确认数据再读评论。发送失败的草稿原样保留。
+- 服务端：`review/review-viewer.ts` 是查看者身份的唯一来源。评审数据和评审评论的每个应答都带 `X-Review-Viewer`（按项目派生的不透明键，覆盖成员、工作台账号和访客链接三种身份）。评审页的项目写入（含评论、令牌、已读和设置）以及预览退出携带 `X-Expected-Viewer`，与当前 Cookie 对应的查看者不一致时返回 409 `VIEWER_CHANGED`，不入库。不带这个头的请求（工作台调用、旧页面）仍只按路由本身的授权判断。
+- 前端：`review-site/review-session.ts` 持有当前查看者和未发送内容（取代 `tab-drafts.ts`）。评审页挂载期间，`requestJson` 为项目写入和预览退出附上页面的预期查看者；收到 `VIEWER_CHANGED` 时通知评审页重新读取会话：绑定新查看者、清掉旧查看者的草稿、先确认数据再读评论。发送失败的草稿原样保留。
 - 未发送内容只放内存，不写本地存储。
 
 **第二方案对照（Gemini）。**

@@ -1,7 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { sha256 } from '../../utils/ids.js';
 import { verifyMemberCookie } from '../project-config/config-shared.js';
-import { memberRoleEnabled, MEMBER_SCOPE_TYPES, resolveProjectRolePermissions } from '../project-config/permissions.js';
+import { availableProjectMembers } from '../project-config/available-members.js';
+import { resolveProjectRolePermissions } from '../project-config/permissions.js';
 import { verifyGuestCookie } from './guest-session.js';
 
 export function initReviewCredentials(db: DatabaseSync) {
@@ -21,21 +22,22 @@ export function activeReviewProject(db: DatabaseSync, projectId: string) {
   return Boolean(db.prepare("SELECT 1 FROM projects WHERE id=? AND deleted_at IS NULL AND status='active'").get(projectId));
 }
 
-export function memberSessionCurrent(db: DatabaseSync, projectId: string, memberId: string, version = 0) {
-  const row = db.prepare('SELECT role,scope_type FROM project_members WHERE project_id=? AND id=? AND enabled=1 AND session_version=?')
-    .get(projectId, memberId, version);
-  return Boolean(row && MEMBER_SCOPE_TYPES.some(type => type === row.scope_type) &&
-    memberRoleEnabled(db, projectId, String(row.role)) && activeReviewProject(db, projectId));
+export function memberSessionCurrent(db: DatabaseSync, projectId: string, memberId: string, version = 0, allowInactiveProject = false) {
+  return availableProjectMembers(db, projectId, { id: memberId, sessionVersion: version, allowInactiveProject }).length === 1;
 }
 
 export function cookieRevoked(db: DatabaseSync, digest: string) {
   return Boolean(db.prepare('SELECT 1 FROM revoked_review_sessions WHERE digest=?').get(digest));
 }
 
-export function activeMemberSession(db: DatabaseSync, raw: string | undefined, projectId?: string) {
+function verifiedMemberSession(db: DatabaseSync, raw: string | undefined, projectId?: string, allowInactiveProject = false) {
   const member = verifyMemberCookie(raw, projectId);
   return raw && member && !cookieRevoked(db, sha256(raw)) &&
-    memberSessionCurrent(db, member.projectId, member.memberId, member.version) ? member : null;
+    memberSessionCurrent(db, member.projectId, member.memberId, member.version, allowInactiveProject) ? member : null;
+}
+
+export function activeMemberSession(db: DatabaseSync, raw: string | undefined, projectId?: string) {
+  return verifiedMemberSession(db, raw, projectId);
 }
 
 /**
@@ -43,10 +45,7 @@ export function activeMemberSession(db: DatabaseSync, raw: string | undefined, p
  * that member's own credentials, including on read-only archives and in the trash (ADR-020).
  */
 export function memberForOwnRevocation(db: DatabaseSync, raw: string | undefined, projectId: string) {
-  const member = verifyMemberCookie(raw, projectId);
-  if (!raw || !member || cookieRevoked(db, sha256(raw))) return null;
-  return db.prepare('SELECT 1 FROM project_members WHERE project_id=? AND id=? AND enabled=1 AND session_version=?')
-    .get(projectId, member.memberId, member.version ?? 0) ? member : null;
+  return verifiedMemberSession(db, raw, projectId, true);
 }
 
 export function activeGuestSession(db: DatabaseSync, raw: string | undefined, projectId?: string) {

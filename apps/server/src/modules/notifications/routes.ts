@@ -9,7 +9,8 @@ import type { NotificationsListResponse, NotificationsReadAllResponse, OkIdRespo
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { nowIso } from '../../utils/ids.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
-import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
+import { availableProjectMembers } from '../project-config/available-members.js';
 import { memberNotificationFilter } from './visibility.js';
 import {
   DEFAULT_NOTIFICATION_RULES,
@@ -37,23 +38,8 @@ function resolveReviewReader(
   request: FastifyRequest,
   projectId: string
 ): { readerKey: string; memberId: string | null; isWorkbench: boolean } | null {
-  const memberCookie = verifyMemberCookie(request.cookies?.[MEMBER_COOKIE_NAME], projectId);
-  if (memberCookie) {
-    return {
-      readerKey: `member:${memberCookie.memberId}`,
-      memberId: memberCookie.memberId,
-      isWorkbench: false
-    };
-  }
-  const wb = resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
-  if (wb) {
-    return {
-      readerKey: `user:${wb.user.id}`,
-      memberId: null,
-      isWorkbench: true
-    };
-  }
-  return null;
+  const { readerKey, memberId } = resolveReviewActor(db, request, projectId).notificationActor;
+  return readerKey ? { readerKey, memberId, isWorkbench: memberId === null } : null;
 }
 
 function* visibleReviewRows(db: DatabaseSync, projectId: string, rows: Iterable<NotificationRow>,
@@ -241,10 +227,13 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
 
       let recipients = memberIds;
       if (entityType === 'release_log') {
-        const candidates = app.db.prepare('SELECT id FROM project_members WHERE project_id=? AND enabled=1').all(project.id);
+        const candidates = availableProjectMembers(app.db, project.id);
         recipients = candidates.map(row => String(row.id)).filter(id => memberNotificationFilter(app.db, project.id, id)({
           type: 'release_published', title, body: content, entityId, entityType, targetMemberIds: memberIds
         }));
+      } else if (memberIds.length) {
+        const selected = new Set(memberIds);
+        recipients = availableProjectMembers(app.db, project.id).map(member => member.id).filter(id => selected.has(id));
       }
 
       const created = createNotification(app.db, {
@@ -255,7 +244,8 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
         targetTab: 'review',
         targetId: entityId,
         entityType, entityId,
-        targetMemberIds: entityType === 'release_log' && !recipients.length ? ['__none__'] : recipients
+        // The release form's “all members” option is the explicit broadcast.
+        targetMemberIds: entityType === 'release_log' || body.memberIds?.length ? recipients : undefined
       });
 
       if (intent) app.db.prepare('UPDATE release_log_publications SET notification_id=?, notified_count=? WHERE log_id=?')

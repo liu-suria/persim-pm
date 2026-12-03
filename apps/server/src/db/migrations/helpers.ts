@@ -3,6 +3,8 @@ import type { DatabaseSync } from 'node:sqlite';
 /** The shape of one upgrade step and the schema probes the steps share. */
 export interface SchemaMigrationStep {
   version: string;
+  /** New ordinary tables a backup may lack before this step. Rebuilds of existing tables are excluded. */
+  createsTables?: readonly string[];
   apply: (db: DatabaseSync) => void;
 }
 
