@@ -54,8 +54,10 @@ export function registerSiteContextRoutes(app: FastifyInstance): void {
       const isGuestQuery = request.query.guest === '1' || request.query.guest === 'true';
       // Workbench session is ONLY honoured on the workbench host (e.g. pm.example.com/preview/:slug),
       // NEVER on project-dedicated public domains (e.g. demo.example.com) which strictly use member/guest auth.
+      // There it wins even with ?guest=1, as it does for every route the page calls (resolveReviewActor,
+      // ADR-024), so the page shows the identity its actions are signed and read with.
       const workbenchSession =
-        !hostMatched && !isGuestQuery
+        !hostMatched
           ? resolveSessionUser(app.db, request.cookies?.[SESSION_COOKIE_NAME])
           : null;
       const member = verifyMemberCookie(

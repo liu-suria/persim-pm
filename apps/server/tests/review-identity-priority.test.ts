@@ -400,3 +400,13 @@ it('a page holding both sessions saves the personal push channel for the member,
   const userId = String(app.db.prepare('SELECT id FROM users LIMIT 1').get()!.id);
   assert.equal(getPersonalPushConfig(app.db, project.id, 'user:' + userId).enabled, false, 'the workbench channel is untouched');
 });
+
+it('a ?guest=1 address on the workbench host shows the identity its actions use', async t => {
+  const { app, project, both } = await dualSession(t);
+  const page = await app.inject({ url: '/api/site-context?mode=formal-review&guest=1&projectId=' + project.id, headers: { cookie: both } });
+  assert.equal(page.statusCode, 200, page.body);
+  assert.equal(page.json().authType, 'workbench');
+  // The viewer the page binds to is the one every write is checked and signed against.
+  const data = await app.inject({ url: '/api/projects/' + project.id + '/review-data?lite=1', headers: { cookie: both } });
+  assert.equal(page.json().viewer, data.headers['x-review-viewer']);
+});
