@@ -25,11 +25,7 @@ function walkTsFiles(dir: string, out: string[] = []): string[] {
  * Shrinking legacy allowlist of files > 900 LOC.
  * New files MUST stay <= 900 LOC; as legacy files are decomposed, remove them from this set.
  */
-const LEGACY_OVER_900_LOC = new Set<string>([
-  // Upgrade history (ADR-022): a step's checksum is its source text as loaded, and moving steps between
-  // modules changes that text under some loaders, which would rerun steps on existing databases.
-  'apps/server/src/db/migrations.ts'
-]);
+const LEGACY_OVER_900_LOC = new Set<string>([]);
 
 test('architecture invariants: Agent docs, domain registry & shared primitives exist', () => {
   for (const rel of [

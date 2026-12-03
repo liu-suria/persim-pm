@@ -322,4 +322,5 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
 ## 1.2.25 之后
 
 - 规则版本说明只保留一个来源：原先 `reason` 与 `change_note` 两列同时写入同一值，读取时 `change_note` 为空就回退 `reason`，接口也同时返回 `reason` 与 `changeNote`。追加升级步骤 `202612_v1_2_26_rule_version_change_note_backfill`，把只存在 `reason` 的旧说明补进 `change_note`（按数据是否补齐判断，可重复执行）；读取与写入只用 `change_note`，接口与共享类型去掉重复的 `reason`，页面改读 `changeNote`，回滚请求改发 `changeNote`，服务端去掉请求里的 `reason` 别名。`reason` 列保留，旧版本回滚时仍可读取。回滚时默认的版本说明由英文改为“回滚到 vN”。
+- 升级步骤按时段拆到 `db/migrations/`：升级器已改为按“有无记录”跳过，拆分不再引发重放。73 个步骤正文逐字相同、顺序相同，编译产物校验和逐一相同。超大文件豁免名单清空。
 
