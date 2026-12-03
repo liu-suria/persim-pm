@@ -6,6 +6,7 @@ import { WorkOrderBriefModal } from '../apps/web/src/pages/work-orders/WorkOrder
 import { VersionDiffModal } from '../apps/web/src/pages/requirements-workspace/WorkspaceModals';
 import { VersionsTab } from '../apps/web/src/pages/review-delivery/VersionsTab';
 import { scopePagesToRequirements } from '../apps/web/src/review-site/page-directory';
+import { AnnotationDrawer } from '../apps/web/src/review-site/AnnotationDrawer';
 import type { ComponentProps } from 'react';
 import { openCommandPalette } from './support/command-palette';
 
@@ -156,6 +157,57 @@ test('C04d a sign-in made in another tab drops the previous viewer\'s unsent dra
   await page.getByRole('button', { name: '刷新评审数据' }).click();
   await page.getByRole('button', { name: '评论', exact: true }).click();
   await expect(box).toHaveValue('');
+});
+
+test('C04e a late send receipt keeps text typed after the send, even when it reads the same', async ({ page }) => {
+  await page.route('**/api/site-context*', route => route.fulfill({ json: {
+    mode: 'formal-review', project: { id: 'proj', slug: 'proj', name: 'Review' }, authenticated: true,
+    authType: 'member', member: { id: 'member', username: 'm', displayName: '成员', role: 'pm', canViewPrd: true }
+  } }));
+  await page.route('**/review-data?**', route => route.fulfill({
+    json: { project: { id: 'proj', name: 'Review', summary: '' }, pages: [], requirements: [], activeSnapshot: { id: 'snap' } }
+  }));
+  let release: () => void = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/projects/*/annotations', async route => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { annotations: [] } });
+    await held;
+    return route.fulfill({ json: { annotation: {
+      id: 'ann_sent', projectId: 'proj', targetType: 'project', content: '同一句话', status: 'open',
+      authorName: '成员', createdAt: '2026-12-03T00:00:00Z', comments: []
+    } } });
+  });
+  await page.goto('/?mode=formal-review');
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: '全局评论' });
+  const box = drawer.getByPlaceholder('输入针对本项目的全局评论...');
+  await box.fill('同一句话');
+  const sent = page.waitForRequest(r => r.method() === 'POST' && r.url().includes('/annotations'));
+  await drawer.locator('form').evaluate(form => (form as HTMLFormElement).requestSubmit());
+  await sent;
+  // Typed again while the send is in flight, ending on the same words: it is new text.
+  await box.fill('改一下');
+  await box.fill('同一句话');
+  release();
+  await expect(drawer.getByText('同一句话').first()).toBeVisible();
+  await expect(box).toHaveValue('同一句话');
+});
+
+test('C04f the form names the pinned page and sends there, whatever page is selected now', () => {
+  const pageOf = (id: string, code: string, title: string) => ({ id, code, title, projectId: 'p', requirementId: 'r', endpointId: null }) as never;
+  const render = (pages: never[]) => renderToStaticMarkup(createElement(AnnotationDrawer, {
+    open: true, onClose: noop, projectId: 'p', brandColor: '#000', canViewPrd: true, targetUnavailable: false, linkedId: null,
+    selection: { type: 'page', id: 'page_b' }, targetTitle: 'Version B', targetCode: 'P-B',
+    pages, defaultAuthorName: '成员', authorRole: 'pm',
+    pendingPin: { pageId: 'page_a', xPct: 40, yPct: 60 },
+    annotations: [], setAnnotations: noop, fetchAnnotations: async () => {}, loading: false, error: '',
+  } as unknown as ComponentProps<typeof AnnotationDrawer>));
+  const both = render([pageOf('page_a', 'P-A', 'Version A'), pageOf('page_b', 'P-B', 'Version B')]);
+  expect(both).toContain('提交到：P-A · Version A');
+  expect(both).not.toContain('Version B');
+  const revoked = render([pageOf('page_b', 'P-B', 'Version B')]);
+  expect(revoked).toContain('原页面已不可见');
+  expect(revoked).not.toContain('Version A');
 });
 
 test('C05 a failed endpoint change hides the previous library editor', async ({ page }) => {
