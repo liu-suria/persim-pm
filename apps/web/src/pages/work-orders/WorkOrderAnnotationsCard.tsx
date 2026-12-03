@@ -7,6 +7,7 @@ import { api, type AnnotationItem } from '../../lib/api';
 import { CATEGORY_OPTIONS, circledIndex } from './constants';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
+import { workbenchRoleLabel } from '../../lib/labels';
 
 interface WorkOrderAnnotationsCardProps {
   focusId?: string;
@@ -91,7 +92,7 @@ export function WorkOrderAnnotationsCard({
     try {
       const updated = await api.addAnnotationComment(ann.id, {
         content: text,
-        authorName: signedInName?.trim() || '产品经理',
+        authorName: signedInName?.trim() || workbenchRoleLabel('pm'),
         authorRole: 'pm',
       });
       onAnnotationsChange((prev) => prev.map((a) => (a.id === ann.id ? updated : a)));

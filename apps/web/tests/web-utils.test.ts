@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getPrdScoreMeta } from '../src/lib/prd-score.js';
 import { formatBytes, formatDate, formatPreciseTime, formatRelativeTime, formatTimestamp } from '../src/lib/format.js';
-import { endpointKindLabel, promptRoleLabel } from '../src/lib/labels.js';
+import { endpointKindLabel, memberRoleLabel, promptRoleLabel, workbenchRoleLabel } from '../src/lib/labels.js';
 
 test('getPrdScoreMeta: classifies null, high, medium, and low scores', () => {
   assert.equal(getPrdScoreMeta(null).label, '待质检');
@@ -94,3 +94,14 @@ test('page specs keep field constraints and edge states through a visual save', 
   assert.equal(composeSpecMarkdown({ copyItems: again.copyItems, logicMd: again.logicMd, diffItems: again.diffItems,
     notifItems: again.notifItems, fieldItems: again.fieldItems, edgeItems: again.edgeItems }), saved);
 });
+
+test('role labels: workbench accounts and project members each have one vocabulary', () => {
+  assert.equal(workbenchRoleLabel('designer'), '设计师');
+  assert.equal(workbenchRoleLabel('reviewer'), '评审员');
+  assert.equal(memberRoleLabel('designer'), 'UI/UX 设计师');
+  assert.equal(memberRoleLabel('DEV'), '全栈研发');
+  assert.equal(memberRoleLabel('custom_role'), 'custom_role');
+  assert.equal(workbenchRoleLabel('custom_role'), 'custom_role');
+  assert.equal(memberRoleLabel(null), '');
+});
+

@@ -235,6 +235,19 @@ test('architecture ratchet: role groups come from @persim/shared roles', () => {
   assert.deepEqual(violations, [], `Use isConfigAdmin, isProductEditor, CONFIG_ADMINS, WORKBENCH_ROLES… from @persim/shared:\n${violations.join('\n')}`);
 });
 
+test('architecture ratchet: role names people see come from lib/labels.ts', () => {
+  // Member role names were written in three places and workbench role names in three more,
+  // disagreeing (设计 / 设计师, 评审 / 评审员, 研发工程师 / 全栈研发).
+  const ROLE_NAME = /'(?:项目管理员|UI\/UX 设计师|全栈研发|前端研发|后端研发|测试工程师|客户 \/ 业务方|设计师|评审员|产品经理)'/;
+  const violations: string[] = [];
+  for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
+    const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+    if (rel === 'apps/web/src/lib/labels.ts') continue;
+    if (ROLE_NAME.test(readFileSync(file, 'utf8'))) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], `Use workbenchRoleLabel / memberRoleLabel:\n${violations.join('\n')}`);
+});
+
 test('architecture ratchet: browser files are read through lib/files.ts', () => {
   // Five hand-written FileReader copies disagreed on read errors (two ignored them).
   const violations: string[] = [];

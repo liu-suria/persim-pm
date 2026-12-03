@@ -12,19 +12,16 @@ import { OwnerDecisionPanel, parseOwnerReceipt } from './OwnerDecisionPanel';
 
 import type { WorkOrdersController } from './useWorkOrders';
 import { formatTimestamp } from '../../lib/format';
-import { errorText } from '@persim/shared';
+import { errorText, isWorkbenchRole } from '@persim/shared';
+import { memberRoleLabel, workbenchRoleLabel } from '../../lib/labels';
 
-const COMMENT_ROLE_LABELS: Record<string, string> = {
-  pm: '产品',
-  ai: 'AI Agent',
-  agent: 'AI Agent',
-  dev: '研发',
-  qa: '测试',
-  client: '客户',
-  customer: '客户',
-  admin: '管理员',
-  designer: '设计',
-};
+/** Work-order comments come from workbench accounts, AI agents and customers. */
+function commentAuthorLabel(role: string): string {
+  const code = role.toLowerCase();
+  if (code === 'ai' || code === 'agent') return 'AI Agent';
+  if (code === 'client') return memberRoleLabel('customer');
+  return isWorkbenchRole(code) ? workbenchRoleLabel(code) : memberRoleLabel(code);
+}
 
 type Conversation = Pick<
   WorkOrdersController,
@@ -105,7 +102,7 @@ export function WorkOrderConversation({
     try {
       if (ordinary) {
         const created = await api.createWorkOrderComment(orderId, {
-          content: text, authorName: commentAuthor.trim() || '产品经理', authorRole: 'pm',
+          content: text, authorName: commentAuthor.trim() || workbenchRoleLabel('pm'), authorRole: 'pm',
         });
         if (!isCurrent()) return;
         setComments(previous => [...previous, created]);
@@ -189,7 +186,7 @@ export function WorkOrderConversation({
                 <div className="flex items-center justify-between gap-2 text-[11px]">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="font-semibold text-stone-800 truncate">
-                      {c.authorName || (isAi ? 'AI Agent' : '产品经理')}
+                      {c.authorName || (isAi ? 'AI Agent' : workbenchRoleLabel('pm'))}
                     </span>
                     {c.authorRole && (
                       <span
@@ -197,7 +194,7 @@ export function WorkOrderConversation({
                           isAi ? 'bg-brand/10 text-brand-ink' : 'bg-stone-200/70 text-stone-600'
                         }`}
                       >
-                        {COMMENT_ROLE_LABELS[c.authorRole.toLowerCase()] ?? c.authorRole}
+                        {commentAuthorLabel(c.authorRole)}
                       </span>
                     )}
                   </div>

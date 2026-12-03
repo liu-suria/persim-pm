@@ -8,6 +8,7 @@ import { useSlidingIndicator } from '../../components/ui/motion';
 import type { ReviewSiteModel } from './useReviewSiteModel';
 import { formatTimestamp } from '../../lib/format';
 import { useDismiss } from '../../hooks/useDismiss';
+import { memberRoleLabel } from '../../lib/labels';
 
 const ReviewLogsModal = lazy(() =>
   import('../ReviewLogsModal').then((m) => ({ default: m.ReviewLogsModal }))
@@ -643,19 +644,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                             {member.displayName || member.username}
                           </span>
                           <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
-                            {(
-                              {
-                                admin: '项目管理员',
-                                pm: '产品经理',
-                                designer: 'UI/UX 设计师',
-                                fullstack: '全栈研发',
-                                frontend: '前端研发',
-                                backend: '后端研发',
-                                qa: '测试工程师',
-                                customer: '客户 / 业务方',
-                                dev: '全栈研发'
-                              } as Record<string, string>
-                            )[member.role?.toLowerCase() ?? 'customer'] ?? member.role}
+                            {memberRoleLabel(member.role || 'customer')}
                           </span>
                         </div>
                         <div className="mt-1 flex items-center justify-between text-[11px] text-[#94a3b8]">

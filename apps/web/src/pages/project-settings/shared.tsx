@@ -1,4 +1,5 @@
 import type { MemberRoleKey } from '@persim/shared';
+import { memberRoleLabel } from '../../lib/labels';
 import { X } from 'lucide-react';
 import { type EndpointItem } from '@persim/shared';
 import { type DevTokenTrack } from '../../lib/api';
@@ -19,62 +20,55 @@ export const PRESET_COLORS = [
 
 export const ROLE_LABELS: Record<MemberRoleKey, { label: string; cls: string; hint: string }> = {
   admin: {
-    label: '项目管理员',
+    label: memberRoleLabel('admin'),
     cls: 'bg-brand-soft text-brand-ink border-brand-border',
     hint: '全部状态 + 契约 + 开发提示词 + 全量协作',
   },
   pm: {
-    label: '产品经理',
+    label: memberRoleLabel('pm'),
     cls: 'bg-amber-50 text-amber-800 border-amber-200',
     hint: '可改待梳理/梳理中/设计中/可开发/待验收/已完成/已废弃',
   },
   designer: {
-    label: 'UI/UX 设计师',
+    label: memberRoleLabel('designer'),
     cls: 'bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200',
     hint: '可改设计中/可开发；不展示契约与开发提示词',
   },
   fullstack: {
-    label: '全栈研发',
+    label: memberRoleLabel('fullstack'),
     cls: 'bg-sky-50 text-sky-800 border-sky-200',
     hint: '可改开发中/待测试/待回归 + 全栈开发提示词 + 契约',
   },
   frontend: {
-    label: '前端研发',
+    label: memberRoleLabel('frontend'),
     cls: 'bg-cyan-50 text-cyan-800 border-cyan-200',
     hint: '可改开发中/待测试/待回归 + 前端开发提示词 + 契约',
   },
   backend: {
-    label: '后端研发',
+    label: memberRoleLabel('backend'),
     cls: 'bg-indigo-50 text-indigo-800 border-indigo-200',
     hint: '可改开发中/待测试/待回归 + 后端开发提示词 + 契约',
   },
   qa: {
-    label: '测试工程师',
+    label: memberRoleLabel('qa'),
     cls: 'bg-violet-50 text-violet-800 border-violet-200',
     hint: '可改测试中/有缺陷/回归中/待验收 + 测试提示词 + 契约',
   },
   customer: {
-    label: '客户 / 业务方',
+    label: memberRoleLabel('customer'),
     cls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     hint: '只读看原型与评论；不展示状态与变更记录',
   },
   dev: {
-    label: '全栈研发',
+    label: memberRoleLabel('dev'),
     cls: 'bg-sky-50 text-sky-800 border-sky-200',
     hint: '兼容旧研发角色，等同全栈研发',
   },
 };
 
-export const ROLE_SELECT_OPTIONS: Array<{ value: MemberRoleKey; label: string }> = [
-  { value: 'customer', label: '客户 / 业务方' },
-  { value: 'pm', label: '产品经理' },
-  { value: 'designer', label: 'UI/UX 设计师' },
-  { value: 'fullstack', label: '全栈研发' },
-  { value: 'frontend', label: '前端研发' },
-  { value: 'backend', label: '后端研发' },
-  { value: 'qa', label: '测试工程师' },
-  { value: 'admin', label: '项目管理员' },
-];
+export const ROLE_SELECT_OPTIONS: Array<{ value: MemberRoleKey; label: string }> =
+  (['customer', 'pm', 'designer', 'fullstack', 'frontend', 'backend', 'qa', 'admin'] as const)
+    .map(value => ({ value, label: memberRoleLabel(value) }));
 
 export const ENDPOINT_KIND_META: Record<EndpointItem['kind'], { label: string; cls: string }> = {
   miniprogram: { label: '小程序', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
