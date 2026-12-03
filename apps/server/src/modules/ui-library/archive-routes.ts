@@ -28,6 +28,6 @@ export async function registerUiLibraryArchiveRoutes(app: FastifyInstance): Prom
     });
     const filename = `ui-library-${archive.summary.endpointCode.replace(/[^A-Za-z0-9_.-]/g, '_')}-archive.json`;
     reply.header('Content-Disposition', `attachment; filename="${filename}"`);
-    return reply.type('application/json; charset=utf-8').send(archive.json);
+    return reply.type('application/json; charset=utf-8').send(archive.payload);
   });
 }

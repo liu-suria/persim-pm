@@ -80,6 +80,33 @@ it('a deleted endpoint\'s UI library is archived for 90 days and only admins and
   const brokenDoc = (await request('GET', `${base}/ui-library-archives/${broken.id}`, undefined, admin)).json();
   assert.equal(brokenDoc.tables.ui_library_versions[0].snapshot_json, '{broken');
 
+  // Stored text that is not valid UTF-8 (or starts with a byte-order mark) comes back byte for byte.
+  const ep4 = (await ok('POST', base + '/endpoints', { code: 'BIN', name: '异常编码', kind: 'desktop' }, admin)).id as string;
+  const lib4 = `${base}/endpoints/${ep4}/ui-library`;
+  await ok('POST', lib4, { templateId: 'tpl_o2o_admin' }, admin);
+  await ok('POST', lib4 + '/publish', { expectedDraftToken: (await ok('GET', lib4, undefined, admin)).draftToken }, admin);
+  app.db.prepare("UPDATE ui_library_versions SET snapshot_json = CAST(x'7BFF7D' AS TEXT), note = CAST(x'EFBBBF6869' AS TEXT) WHERE library_id IN (SELECT id FROM ui_libraries WHERE endpoint_id = ?)").run(ep4);
+  const odd = (await ok('DELETE', `${base}/endpoints/${ep4}?withUiLibrary=archive`, undefined, admin)).uiLibraryArchive;
+  const oddDoc = (await request('GET', `${base}/ui-library-archives/${odd.id}`, undefined, admin)).json();
+  assert.deepEqual(oddDoc.tables.ui_library_versions[0].snapshot_json, { $text_base64: Buffer.from([0x7b, 0xff, 0x7d]).toString('base64') });
+  assert.equal(oddDoc.tables.ui_library_versions[0].note, '\uFEFFhi');
+
+  // Many rows are archived in bounded batches (several gzip members) and still read back whole.
+  const ep5 = (await ok('POST', base + '/endpoints', { code: 'BIG', name: '大量待补', kind: 'desktop' }, admin)).id as string;
+  const now = new Date().toISOString();
+  const addGap = app.db.prepare("INSERT INTO ui_library_gaps (id, project_id, endpoint_id, suggested_code, purpose, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  for (let i = 0; i < 20_000; i++) addGap.run(`gap_${i}`, project, ep5, `code.${i}`, 'x'.repeat(40), now, now);
+  const big = (await ok('DELETE', `${base}/endpoints/${ep5}?withUiLibrary=archive`, undefined, admin)).uiLibraryArchive;
+  assert.equal(big.gapCount, 20_000);
+  assert.ok(big.sizeBytes > 2 * 1024 * 1024);
+  const stored = app.db.prepare('SELECT payload_gz FROM ui_library_archives WHERE id = ?').get(big.id) as { payload_gz: Uint8Array };
+  let members = 0;
+  for (let i = 0; i + 1 < stored.payload_gz.length; i++) if (stored.payload_gz[i] === 0x1f && stored.payload_gz[i + 1] === 0x8b && stored.payload_gz[i + 2] === 8) members++;
+  assert.ok(members >= 2, 'written in more than one batch');
+  const bigDoc = (await request('GET', `${base}/ui-library-archives/${big.id}`, undefined, admin)).json();
+  assert.equal(bigDoc.tables.ui_library_gaps.length, 20_000);
+  assert.equal(bigDoc.tables.ui_library_gaps[19_999].suggested_code, 'code.19999');
+
   // A server without archives would refuse withUiLibrary=archive; this one still archives the older '1'.
   const ep3 = (await ok('POST', base + '/endpoints', { code: 'OLD', name: '旧客户端', kind: 'desktop' }, admin)).id as string;
   await ok('POST', `${base}/endpoints/${ep3}/ui-library`, { templateId: 'tpl_o2o_admin' }, admin);
