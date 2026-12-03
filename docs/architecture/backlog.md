@@ -34,7 +34,6 @@
 
 ## 待负责人确认
 
-- 发版前的代码审查用哪个模型：审查工具默认的 GPT-6.2 Astra 不可用，原因是审查工具当前登录的 ChatGPT 账号为免费版，可用模型只有 gpt-6-luna 等。已用 gpt-6-luna 审查 1.2.25 之后的四批改动，结论可以上线；需负责人决定按此结论发布 1.2.26，或换用付费账号登录后用 Astra 重审。
 - 是否删除旧环境变量别名（`SURIA_V2_*`、`SESSION_SECRET`、`WORKBENCH_URL`、`OPS_SECRET`、`SEED_DEMO`、`PORT`、`HOST`、`DB_PATH`、`STATIC_DIR`、`ALLOW_HTTP_PUSH`）。它们集中在 `config/env.ts` 的 `ENV_ALIASES` 一处，每项都以 `PERSIM_` 名为准；线上已只用 `PERSIM_` 名，但其他部署可能还在用旧名，删除前需负责人确认不再支持。
 
 
