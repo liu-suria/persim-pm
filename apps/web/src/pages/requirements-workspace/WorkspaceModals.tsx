@@ -27,6 +27,7 @@ import { computeLineDiff, type DraftPair, type MilestoneItem } from '@persim/sha
 import type { RequirementConsistencyResult } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
+import { Overlay } from '../../components/ui/Overlay';
 
 
 
@@ -246,8 +247,7 @@ export function VersionDiffModal({
   const emptyDiff = !lineDiff || (onlyChanges ? lineDiff.added + lineDiff.removed === 0 : !lineDiff.lines.length);
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
-      <div className="absolute inset-0 bg-stone-900/50" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
       <div className="relative w-full max-w-6xl max-h-[90vh] flex flex-col rounded-2xl border border-stone-200 bg-white shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-stone-200/80 bg-canvas flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -458,7 +458,7 @@ export function VersionDiffModal({
           </div>
         )}
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -493,8 +493,7 @@ export function ConsistencyCheckModal({
   const missingInPrd = result?.missingInPrd ?? [];
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/45" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
       <div className="relative w-full max-w-3xl max-h-[86vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -720,6 +719,6 @@ export function ConsistencyCheckModal({
           ) : null}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

@@ -39,6 +39,7 @@ import { formatTimestamp } from '../lib/format';
 import { useStoredChoice } from '../lib/storage';
 import { errorText } from '@persim/shared';
 import { reviewSiteOrigin } from '../lib/review-links';
+import { Overlay } from '../components/ui/Overlay';
 
 
 type ProjectsViewMode = 'table' | 'cards';
@@ -580,11 +581,7 @@ export function ProjectsListPage({
       {statusFilter === 'trash' ? trashPage.controls : page.controls}
       {/* Permanent Purge Confirmation Modal */}
       {confirmPurgeProject && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center px-4">
-          <div
-            className="absolute inset-0 bg-stone-900/45"
-            onClick={() => !purgingId && setConfirmPurgeProject(null)}
-          />
+        <Overlay onDismiss={() => !purgingId && setConfirmPurgeProject(null)}>
           <div className="relative w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
               <span className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
@@ -620,7 +617,7 @@ export function ProjectsListPage({
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </PageContainer>
   );

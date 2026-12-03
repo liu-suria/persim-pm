@@ -10,6 +10,7 @@ import { RequirementFormModal } from './RequirementFormModal';
 import { DEFAULT_PAGE_HTML } from './types';
 import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
+import { Overlay } from '../../components/ui/Overlay';
 
 /** All dialogs of the requirements workspace (batch publish, governance, edit/create, diff, consistency). */
 export function WorkspacePageModals({ ws }: { ws: RequirementsWorkspace }) {
@@ -41,11 +42,7 @@ export function WorkspacePageModals({ ws }: { ws: RequirementsWorkspace }) {
   return (
     <>
       {selectedReq && batchConfirmModalOpen && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-stone-900/40"
-            onClick={() => !batchConfirming && setBatchConfirmModalOpen(false)}
-          />
+        <Overlay onDismiss={() => !batchConfirming && setBatchConfirmModalOpen(false)}>
           <div className="relative flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-2xl">
             <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between">
               <h3 className="text-sm font-bold text-stone-900 flex items-center gap-2">
@@ -156,7 +153,7 @@ export function WorkspacePageModals({ ws }: { ws: RequirementsWorkspace }) {
               </div>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {selectedPage && (

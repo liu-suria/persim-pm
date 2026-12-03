@@ -5,6 +5,7 @@ import type { ProjectSummary } from '@persim/shared';
 import { confirmMessage } from './ui/feedback';
 import { api, ApiError } from '../lib/api';
 import { Button } from './ui/Button';
+import { Overlay } from './ui/Overlay';
 
 interface NewProjectModalProps {
   open: boolean;
@@ -69,8 +70,7 @@ export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalPro
   };
 
   return (
-    <div data-no-dirty-guard className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/45" onClick={() => void dismiss()} />
+    <Overlay guardsOwnInput onDismiss={() => void dismiss()}>
       <form
         onSubmit={handleSubmit}
         className="relative w-full max-w-md rounded-2xl border border-stone-200 bg-white shadow-2xl overflow-hidden"
@@ -158,6 +158,6 @@ export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalPro
           </Button>
         </div>
       </form>
-    </div>
+    </Overlay>
   );
 }

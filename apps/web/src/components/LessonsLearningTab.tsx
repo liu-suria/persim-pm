@@ -26,6 +26,7 @@ import {
 import { Button } from './ui/Button';
 import { formatTimestamp } from '../lib/format';
 import { errorText } from '@persim/shared';
+import { Overlay } from './ui/Overlay';
 
 
 interface LessonsLearningTabProps {
@@ -486,11 +487,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
       )}
 
       {promotingLesson && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-stone-900/45"
-            onClick={() => setPromotingLesson(null)}
-          />
+        <Overlay onDismiss={() => setPromotingLesson(null)}>
           <div className="relative w-full max-w-lg rounded-2xl border border-line bg-white p-5 space-y-3.5 shadow-2xl">
             <div className="flex items-center justify-between">
               <span className="text-sm font-bold text-stone-900">
@@ -585,7 +582,7 @@ export function LessonsLearningTab({ onNotify, onRuleAdopted }: LessonsLearningT
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

@@ -5,6 +5,7 @@ import { ArrowDownLeft, ArrowUpRight, ExternalLink, FolderTree, GitBranch, Histo
 import { api, type PageItemWithMeta, type PageLineageResponse } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 const LINK_TYPE_META: Record<PageLinkKind, { label: string; cls: string }> = {
   same_end: {
@@ -172,8 +173,7 @@ export function PageLineageModal({
   if (!open) return null;
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/45" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
       <div className="relative w-full max-w-3xl max-h-[88vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between gap-3">
@@ -529,7 +529,7 @@ export function PageLineageModal({
           ) : null}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 

@@ -24,6 +24,7 @@ import { api, ApiError, type SearchContractHit } from '../lib/api';
 import type { GlobalSearchResult } from '../lib/api-types';
 import { ReadError } from './ui/ReadError';
 import { Button } from './ui/Button';
+import { Overlay } from './ui/Overlay';
 
 // v2.13: search results speak Chinese like the rest of the app, never raw enum keys.
 
@@ -314,8 +315,7 @@ export function CommandPalette({
   if (!open) return null;
 
   return (
-    <div data-no-dirty-guard className="ui-overlay fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4">
-      <div className="absolute inset-0 bg-stone-900/45" onClick={onClose} />
+    <Overlay guardsOwnInput onDismiss={onClose} align="top">
       <div className="relative w-full max-w-xl rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-line/80">
           {loading ? (
@@ -666,6 +666,6 @@ export function CommandPalette({
           <span>共 {flatResults.length} 条结果</span>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

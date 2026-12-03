@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { RuleAnalysisPanel } from './RuleAnalysisPanel';
 import { RuleProjectSelect, RuleSceneSelect } from './RuleScopeControls';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 const field = 'w-full rounded-xl border border-line px-3 py-2 text-sm';
 
@@ -73,8 +74,7 @@ export function RuleDraftEditor({ initial, projects, projectOnly, ruleNames, onS
     finally { writing.current = false; setSaving(false); }
   }
 
-  return <div data-no-dirty-guard className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div className="absolute inset-0 bg-stone-900/40" onClick={() => void close()} />
+  return <Overlay guardsOwnInput onDismiss={() => void close()}>
     <div role="dialog" aria-modal="true" aria-labelledby="rule-draft-title" className="relative w-full max-w-xl max-h-[90dvh] overflow-auto rounded-2xl border border-line bg-white shadow-2xl">
       <div className="flex items-center justify-between border-b border-line p-4">
         <h3 id="rule-draft-title" className="text-sm font-bold">{rule ? '编辑规则草稿' : '新增规则草稿'}</h3>
@@ -97,5 +97,5 @@ export function RuleDraftEditor({ initial, projects, projectOnly, ruleNames, onS
         </fieldset>
       </form>
     </div>
-  </div>;
+  </Overlay>;
 }

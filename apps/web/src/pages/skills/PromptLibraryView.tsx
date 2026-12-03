@@ -3,6 +3,7 @@ import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
 import { PROMPT_ROLES, resolvePromptRole } from '../skills-library/constants';
 import type { PromptLibraryModel } from './usePromptLibrary';
+import { Overlay } from '../../components/ui/Overlay';
 
 /** The prompt template section: filters, list and editor (master-detail, or drill-down on mobile). */
 export function PromptLibraryView({ model, canEditRules, projectOnly, isMobile }: {
@@ -428,11 +429,7 @@ export function CreatePromptDialog({ model }: { model: PromptLibraryModel }) {
     <>
       {/* Create Prompt Modal */}
       {createPromptOpen && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-stone-900/40"
-            onClick={() => setCreatePromptOpen(false)}
-          />
+        <Overlay onDismiss={() => setCreatePromptOpen(false)}>
           <div className="relative w-full max-w-xl rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between">
               <h3 className="text-sm font-bold text-stone-900 flex items-center gap-2">
@@ -522,7 +519,7 @@ export function CreatePromptDialog({ model }: { model: PromptLibraryModel }) {
               </div>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
     </>
   );

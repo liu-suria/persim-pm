@@ -27,6 +27,7 @@ import { RequirementAiPanel } from './RequirementAiPanel';
 import { RequirementBasicsCard } from './RequirementBasicsCard';
 import type { RequirementAiMode, RequirementFieldKey } from './requirement-ai-merge';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 export const STATUS_META: Record<string, { label: string; cls: string }> = {
   idea: { label: '想法', cls: 'bg-violet-50 text-violet-700' },
@@ -413,8 +414,7 @@ export function RequirementFormModal({
   const allFilled = filledCount === 8;
 
   return (
-    <div data-no-dirty-guard className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
-      <div className="absolute inset-0 bg-stone-900/45 backdrop-blur-[1px]" onClick={requestClose} />
+    <Overlay guardsOwnInput onDismiss={requestClose}>
       <form
         ref={formRef}
         onSubmit={handleSubmit}
@@ -803,7 +803,7 @@ export function RequirementFormModal({
         </div>
         </fieldset>
       </form>
-    </div>
+    </Overlay>
   );
 }
 

@@ -4,6 +4,7 @@ import type { EndpointItem, PageGraphNode } from '@persim/shared';
 import { api, type PageItemWithMeta, type PageLineageResponse } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 export function CreatePageModal({
   open,
@@ -195,11 +196,7 @@ export function CreatePageModal({
   };
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-stone-900/45"
-        onClick={() => !busy && onClose()}
-      />
+    <Overlay onDismiss={() => !busy && onClose()}>
       <form
         onSubmit={handleSubmit}
         className="relative w-full max-w-xl max-h-[88vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden"
@@ -511,6 +508,6 @@ export function CreatePageModal({
           </Button>
         </div>
       </form>
-    </div>
+    </Overlay>
   );
 }

@@ -8,6 +8,7 @@ import type {
 import { api, type PageItemWithMeta } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 type PageWithOrder = PageItemWithMeta;
 
@@ -127,8 +128,7 @@ export function EditPageModal({
   };
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/45" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
       <form
         onSubmit={handleSubmit}
         className="relative w-full max-w-md rounded-2xl border border-stone-200 bg-white shadow-2xl max-h-[88vh] flex flex-col overflow-hidden"
@@ -378,6 +378,6 @@ export function EditPageModal({
           </Button>
         </div>
       </form>
-    </div>
+    </Overlay>
   );
 }

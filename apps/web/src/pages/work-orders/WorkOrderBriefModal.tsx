@@ -3,6 +3,7 @@ import { Check, Copy, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
 import type { WorkOrderBriefResult } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
+import { Overlay } from '../../components/ui/Overlay';
 
 interface WorkOrderBriefModalProps {
   open: boolean;
@@ -41,11 +42,7 @@ export function WorkOrderBriefModal({
   const activeFull = briefData?.fullBrief ?? '';
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-stone-900/45"
-        onClick={onClose}
-      />
+    <Overlay onDismiss={onClose}>
       <div className="relative w-full max-w-3xl max-h-[86vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-line/80 bg-canvas flex items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
@@ -173,6 +170,6 @@ export function WorkOrderBriefModal({
           </div>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

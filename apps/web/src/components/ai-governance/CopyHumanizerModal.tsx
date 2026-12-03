@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../ui/Overlay';
 
 export function CopyHumanizerModal({
   open,
@@ -142,8 +143,7 @@ export function CopyHumanizerModal({
   };
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/45" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
       <div className="relative w-full max-w-3xl max-h-[88vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-line/80 bg-canvas flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -312,6 +312,6 @@ export function CopyHumanizerModal({
           </Button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

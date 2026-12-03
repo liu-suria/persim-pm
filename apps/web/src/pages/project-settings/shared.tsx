@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { type EndpointItem } from '@persim/shared';
 import { type DevTokenTrack } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import { Overlay } from '../../components/ui/Overlay';
 
 export type SpecSubTab = "glossary" | "persona" | "field_constraint" | "reference_material";
 
@@ -103,8 +104,7 @@ export function ModalFrame({
   children: React.ReactNode;
 }) {
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/40" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
       <div className="relative flex max-h-[calc(100dvh-2rem)] flex-col w-full max-w-lg rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
         <div className="shrink-0 px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between">
           <h3 className="text-sm font-bold text-stone-900">{title}</h3>
@@ -112,6 +112,6 @@ export function ModalFrame({
         </div>
         <div className="min-h-0 overflow-y-auto p-5">{children}</div>
       </div>
-    </div>
+    </Overlay>
   );
 }

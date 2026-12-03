@@ -3,6 +3,7 @@ import { Globe, X } from 'lucide-react';
 import { api, type ProjectSpecItem } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 export function ApiDocModal({
   open,
@@ -85,8 +86,7 @@ export function ApiDocModal({
   };
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/45" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
       <form
         onSubmit={handleSubmit}
         className="relative w-full max-w-lg rounded-2xl border border-stone-200 bg-white shadow-2xl overflow-hidden"
@@ -158,6 +158,6 @@ export function ApiDocModal({
           </Button>
         </div>
       </form>
-    </div>
+    </Overlay>
   );
 }

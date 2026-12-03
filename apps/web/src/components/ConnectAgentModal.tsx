@@ -30,6 +30,7 @@ import { copyText } from '../lib/clipboard';
 import { useFlash } from '../hooks/useFlash';
 import { errorText } from '@persim/shared';
 import { workbenchRoleLabel } from '../lib/labels';
+import { Overlay } from './ui/Overlay';
 
 
 interface PairingInspectResult {
@@ -260,13 +261,8 @@ node ./shishi-mcp.mjs pair --origin "${origin}" --name "我的开发机"`;
   const activeCount = credentials.filter((c) => !c.revokedAt).length;
 
   return (
-    <div
-      className="ui-overlay ui-overlay-solo fixed inset-0 z-50 flex items-center justify-center bg-stone-900/45 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-2xl">
+    <Overlay onDismiss={onClose}>
+      <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-line/80 bg-canvas px-5 py-4">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -563,6 +559,6 @@ node ./shishi-mcp.mjs pair --origin "${origin}" --name "我的开发机"`;
           </div>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

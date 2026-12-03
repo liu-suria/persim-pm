@@ -14,6 +14,7 @@ import type { WorkOrdersController } from './useWorkOrders';
 import { formatTimestamp } from '../../lib/format';
 import { errorText, isWorkbenchRole } from '@persim/shared';
 import { memberRoleLabel, workbenchRoleLabel } from '../../lib/labels';
+import { Overlay } from '../../components/ui/Overlay';
 
 /** Work-order comments come from workbench accounts, AI agents and customers. */
 function commentAuthorLabel(role: string): string {
@@ -211,14 +212,8 @@ export function WorkOrderConversation({
       )}
 
       {scopeReply && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="确认验收条件答复"
-          className="ui-overlay ui-overlay-solo fixed inset-0 z-50 grid place-items-center bg-black/30 p-4"
-          onClick={e => { if (e.target === e.currentTarget) setScopeReply(null); }}
-        >
-          <div className="max-h-full overflow-auto rounded-xl bg-white p-5">
+        <Overlay onDismiss={() => setScopeReply(null)}>
+          <div role="dialog" aria-modal="true" aria-label="确认验收条件答复" className="relative max-h-full overflow-auto rounded-xl bg-white p-5">
             <Button onClick={() => setScopeReply(null)}>返回讨论</Button>
             <OwnerDecisionPanel
               orderId={orderId}
@@ -230,7 +225,7 @@ export function WorkOrderConversation({
               }}
             />
           </div>
-        </div>
+        </Overlay>
       )}
       <form onSubmit={submit} className="pt-3 border-t border-stone-100 space-y-2.5">
         <div className="flex items-center gap-2">
