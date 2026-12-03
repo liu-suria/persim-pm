@@ -317,6 +317,8 @@
   "GET /api/projects/:id/task-rules -> task-rule-preview",
   "GET /api/projects/:id/trash -> (default: workbench)",
   "GET /api/projects/:id/ui-libraries -> (default: workbench)",
+  "GET /api/projects/:id/ui-library-archives -> ui-library-archives-read [admin,pm]",
+  "GET /api/projects/:id/ui-library-archives/:archiveId -> ui-library-archives-read [admin,pm]",
   "GET /api/projects/:id/verdicts -> verdicts",
   "POST /api/projects/:id/verdicts -> verdicts [admin,pm,designer,dev,reviewer]",
   "POST /api/projects/:id/verdicts/:verdictId/handle -> verdict-processing [admin,pm]",

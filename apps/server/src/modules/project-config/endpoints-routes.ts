@@ -1,7 +1,8 @@
 import { loadSingleEndpointStyleKit, persistEndpointStyleKit } from '../templates/endpoint-style-kits.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { mapEndpointRow, type EndpointRow } from './endpoint-mapper.js';
-import type { EndpointUpdateResponse, OkResponse } from '@persim/shared';
+import type { EndpointDeleteResponse, EndpointUpdateResponse, UiLibraryArchiveSummary } from '@persim/shared';
+import { archiveEndpointLibrary } from '../ui-library/library-archive.js';
 import { runTransaction } from '../../db/connection.js';
 import type { FastifyInstance } from 'fastify';
 import type { EndpointDeviceFrame } from '@persim/shared';
@@ -221,6 +222,7 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
           return reply.code(403).send({ error: '删除带界面库的端需要管理员、产品或设计权限' });
         }
       }
+      let archive: UiLibraryArchiveSummary | null = null;
       runTransaction(app.db, () => {
         const affected = app.db.prepare(`SELECT id, endpoint_id, endpoint_ids_json FROM requirements
           WHERE project_id=? AND (endpoint_id=? OR EXISTS (
@@ -234,16 +236,22 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
             .filter((id): id is string => typeof id === 'string' && id !== existing.id && Boolean(valid.get(project.id, id)));
           update.run(ids[0] ?? null, JSON.stringify(ids), nowIso(), row.id);
         }
+        // The library is archived in this transaction, so the archive holds everything up to the delete.
+        archive = lib ? archiveEndpointLibrary(app.db, project.id, existing.id, workbenchActor(request)) : null;
         app.db.prepare('DELETE FROM endpoints WHERE id = ?').run(existing.id);
         logAudit(app.db, {
           projectId: project.id,
           action: 'endpoint.delete',
           entityType: 'endpoint',
           entityId: existing.id,
-          payload: { code: existing.code, uiLibraryDeleted: lib ? { publishedVersion: lib.published_version, items: lib.items } : null }
+          payload: {
+            code: existing.code,
+            uiLibraryDeleted: lib ? { publishedVersion: lib.published_version, items: lib.items } : null,
+            uiLibraryArchiveId: archive?.id ?? null
+          }
         });
       });
-      return { ok: true } satisfies OkResponse;
+      return { ok: true, uiLibraryArchive: archive } satisfies EndpointDeleteResponse;
     }
   );
 }

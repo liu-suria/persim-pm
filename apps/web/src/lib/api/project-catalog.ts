@@ -5,7 +5,7 @@ import type {
   EndpointCreateResponse,
   EndpointsListResponse,
   EndpointUpdateResponse,
-  OkResponse,
+  EndpointDeleteResponse,
   ProjectDeleteResponse,
   ProjectDetailResponse,
   ProjectResponse,
@@ -165,12 +165,11 @@ export const projectCatalogApi = {
     return data.endpoint;
   },
 
-  async deleteEndpoint(projectId: string, epId: string, options?: { withUiLibrary?: boolean }): Promise<{ ok: boolean }> {
-    await requestJson<OkResponse>(
+  deleteEndpoint(projectId: string, epId: string, options?: { withUiLibrary?: boolean }): Promise<EndpointDeleteResponse> {
+    return requestJson<EndpointDeleteResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/endpoints/${encodeURIComponent(epId)}${options?.withUiLibrary ? '?withUiLibrary=1' : ''}`,
       { method: 'DELETE' }
     );
-    return { ok: true };
   },
 
 };

@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { it } from 'node:test';
+import type { HTTPMethods } from 'fastify';
+import { createApp } from './fixtures/authenticated-setup.js';
+
+// ADR-025: deleting an endpoint archives its whole UI library on the server, in the same step.
+it('a deleted endpoint\'s UI library is archived for 90 days and only admins and PMs can read it', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'persim-ula-'));
+  const app = await createApp({ dbPath: join(dir, 'db.sqlite'), requireAuth: true, seedDemo: false });
+  t.after(async () => { await app.close(); rmSync(dir, { force: true, recursive: true }); });
+  const password = 'Only-for-local-tests-ula';
+  const request = (method: HTTPMethods, url: string, payload: unknown, cookie: string) =>
+    app.inject({ method, url, payload: payload as Record<string, unknown>, headers: { cookie, host: 'localhost' } });
+  const ok = async (method: HTTPMethods, url: string, payload: unknown, cookie: string) => {
+    const res = await request(method, url, payload, cookie);
+    assert.ok(res.statusCode < 300, `${method} ${url} ${res.statusCode} ${res.body}`);
+    return res.json();
+  };
+  const login = async (url: string, username: string) => {
+    const res = await request('POST', url, { username, password }, '');
+    assert.ok(res.statusCode < 300, res.body);
+    return [res.headers['set-cookie']].flat().find(c => c?.startsWith('suria_v2_session='))!.split(';')[0]!;
+  };
+  const admin = await login('/api/auth/setup', 'admin');
+  for (const [username, role] of [['pm1', 'pm'], ['designer1', 'designer']]) {
+    await ok('POST', '/api/workbench-users', { username, password, role }, admin);
+  }
+  const pm = await login('/api/auth/login', 'pm1');
+  const designer = await login('/api/auth/login', 'designer1');
+
+  const project = (await ok('POST', '/api/projects', { name: 'Archive', slug: 'archive' }, admin)).id as string;
+  const other = (await ok('POST', '/api/projects', { name: 'Other', slug: 'other' }, admin)).id as string;
+  const base = '/api/projects/' + project;
+  const ep = (await ok('POST', base + '/endpoints', { code: 'ADM', name: '运营后台', kind: 'desktop' }, admin)).id as string;
+  const lib = `${base}/endpoints/${ep}/ui-library`;
+  await ok('POST', lib, { templateId: 'tpl_o2o_admin' }, admin);
+  await ok('POST', lib + '/publish', { expectedDraftToken: (await ok('GET', lib, undefined, admin)).draftToken }, admin);
+  // Written after any browser export could have been taken, right before the delete.
+  await ok('POST', lib + '/items', { kind: 'component', item: { code: 'admin.late', name: '最后一刻', html: '<div data-ui="admin.late"></div>' } }, admin);
+
+  const deleted = await ok('DELETE', `${base}/endpoints/${ep}?withUiLibrary=1`, undefined, pm);
+  const archive = deleted.uiLibraryArchive;
+  assert.equal(archive.endpointCode, 'ADM');
+  assert.equal(archive.publishedVersion, 1);
+  assert.ok(archive.itemCount > 0);
+  assert.equal(Date.parse(archive.expiresAt) - Date.parse(archive.createdAt), 90 * 86_400_000);
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM ui_libraries').get()!.n, 0, 'the library itself is gone');
+
+  // Designers cannot read archives; PMs and admins can.
+  assert.equal((await request('GET', base + '/ui-library-archives', undefined, designer)).statusCode, 403);
+  const listed = await ok('GET', base + '/ui-library-archives', undefined, pm);
+  assert.deepEqual(listed.archives.map((a: { id: string }) => a.id), [archive.id]);
+  const download = await request('GET', `${base}/ui-library-archives/${archive.id}`, undefined, pm);
+  assert.equal(download.statusCode, 200, download.body);
+  assert.match(String(download.headers['content-disposition']), /ui-library-ADM-archive\.json/);
+  const doc = download.json();
+  assert.equal(doc.format, 'suria-ui-library-backup');
+  assert.equal(doc.versions.length, 1);
+  assert.ok(JSON.stringify(doc.draft).includes('admin.late'), 'the item written right before the delete is in the archive');
+  const audit = app.db.prepare("SELECT COUNT(*) n FROM audit_logs WHERE action = 'ui_library_archive.downloaded' AND entity_id = ?").get(archive.id)!;
+  assert.equal(audit.n, 1);
+
+  // Another project's path never reaches this archive.
+  assert.equal((await request('GET', `/api/projects/${other}/ui-library-archives/${archive.id}`, undefined, admin)).statusCode, 404);
+  assert.deepEqual((await ok('GET', `/api/projects/${other}/ui-library-archives`, undefined, admin)).archives, []);
+
+  // An endpoint without a library leaves no archive.
+  const plain = (await ok('POST', base + '/endpoints', { code: 'WEB', name: '官网', kind: 'desktop' }, admin)).id as string;
+  assert.equal((await ok('DELETE', `${base}/endpoints/${plain}`, undefined, admin)).uiLibraryArchive, null);
+
+  // Past its 90 days the archive is no longer listed or served, and is dropped.
+  app.db.prepare('UPDATE ui_library_archives SET expires_at = ? WHERE id = ?').run('2000-01-01T00:00:00.000Z', archive.id);
+  assert.deepEqual((await ok('GET', base + '/ui-library-archives', undefined, admin)).archives, []);
+  assert.equal((await request('GET', `${base}/ui-library-archives/${archive.id}`, undefined, admin)).statusCode, 404);
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM ui_library_archives').get()!.n, 0);
+});

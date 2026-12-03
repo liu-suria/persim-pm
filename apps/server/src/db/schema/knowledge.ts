@@ -182,4 +182,24 @@ export const KNOWLEDGE_DDL = `
       resolved_at TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_ui_library_gaps_ep ON ui_library_gaps(endpoint_id, status);
+
+    -- 37. ui_library_archives (a deleted endpoint's whole UI library, kept 90 days; ADR-025)
+    -- No reference to the endpoint: the archive outlives it. It goes with the project.
+    CREATE TABLE IF NOT EXISTS ui_library_archives (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      endpoint_id TEXT NOT NULL,
+      endpoint_code TEXT NOT NULL,
+      endpoint_name TEXT NOT NULL,
+      published_version INTEGER NOT NULL DEFAULT 0,
+      item_count INTEGER NOT NULL DEFAULT 0,
+      gap_count INTEGER NOT NULL DEFAULT 0,
+      payload_gz BLOB NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      sha256 TEXT NOT NULL,
+      deleted_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ui_library_archives_project ON ui_library_archives(project_id, created_at);
 `;

@@ -160,6 +160,8 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'dictionaries-write', methods: ['PUT', 'PATCH', 'POST', 'DELETE'], pattern: proj('dictionaries(?:/.*)?'), review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   // Endpoint theme: same editors as the UI library (MCP already enforces this for update_endpoint_theme).
   { id: 'endpoint-style-kit-write', methods: ['PUT', 'PATCH', 'POST', 'DELETE'], pattern: proj('endpoints/[^/]+/style-kit'), review: false, auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
+  // ADR-025: a deleted endpoint's UI library, kept 90 days; admins and PMs list and download it.
+  { id: 'ui-library-archives-read', methods: ['GET'], pattern: proj('ui-library-archives(?:/[^/]+)?'), review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'ui-library-write', methods: ['PUT', 'PATCH', 'POST', 'DELETE'], pattern: proj('endpoints/[^/]+/ui-library(?:/.*)?'), review: false, auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'members-write', methods: ['PUT', 'PATCH', 'POST', 'DELETE'], pattern: proj('members(?:/.*)?'), review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'project-spec-edit', methods: ['PATCH', 'PUT'], pattern: proj('specs/[^/]+'), review: false, auth: 'workbench' },

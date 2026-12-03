@@ -48,6 +48,7 @@ import { registerPromptRoutes } from './prompts/routes.js';
 import { registerWorkOrderBriefRoutes } from './work-orders/brief/brief-routes.js';
 import { registerPrototypeTemplateRoutes } from './templates/routes.js';
 import { registerUiLibraryRoutes } from './ui-library/routes.js';
+import { registerUiLibraryArchiveRoutes } from './ui-library/archive-routes.js';
 import { registerSkillImportRoutes } from './skills/routes.js';
 import { registerAutopilotRoutes } from './skills/autopilot.js';
 import { registerWorkOrderRoutes } from './work-orders/routes.js';
@@ -123,6 +124,7 @@ export async function registerCoreDomainModules(
   registerWorkOrderBriefRoutes(app);
   await registerPrototypeTemplateRoutes(app);
   await registerUiLibraryRoutes(app);
+  await registerUiLibraryArchiveRoutes(app);
   await registerSkillImportRoutes(app);
   await registerAutopilotRoutes(app);
 
