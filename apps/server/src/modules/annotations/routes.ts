@@ -5,6 +5,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { annotationRequirementId, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
+import { GUEST_COOKIE_NAME } from '../review-access/guest-session.js';
 import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { VALID_ANNOTATION_STATUSES, loadAnnotationCommentsMap, mapAnnotationCommentRow, mapAnnotationRow, mapAnnotationRowsWithComments, visibleAnnotation, type AnnotationCommentRow } from './service.js';
@@ -438,8 +439,9 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
         }, actorInfo)) {
       return reply.code(403).send({ error: '批注目标超出可见范围' });
     }
-    const authorName = String(body.authorName ?? 'reviewer').trim() || 'reviewer';
-    const authorRole = String(body.authorRole ?? 'customer').trim() || 'customer';
+    const isGuestCaller = !actorInfo.isMemberOrWorkbench && Boolean(request.cookies?.[GUEST_COOKIE_NAME]);
+    const authorName = String(body.authorName ?? (isGuestCaller ? '评审访客' : 'reviewer')).trim() || (isGuestCaller ? '评审访客' : 'reviewer');
+    const authorRole = isGuestCaller ? 'guest' : (String(body.authorRole ?? 'customer').trim() || 'customer');
 
     app.db
       .prepare(
@@ -646,8 +648,9 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
 
     const id = createId('annc');
     const ts = nowIso();
-    const authorName = String(request.body?.authorName ?? actorInfo.actor).trim() || actorInfo.actor;
-    const authorRole = String(request.body?.authorRole ?? 'member').trim() || 'member';
+    const isGuestCaller = !actorInfo.isMemberOrWorkbench && Boolean(request.cookies?.[GUEST_COOKIE_NAME]);
+    const authorName = String(request.body?.authorName ?? (isGuestCaller ? '评审访客' : actorInfo.actor)).trim() || (isGuestCaller ? '评审访客' : actorInfo.actor);
+    const authorRole = isGuestCaller ? 'guest' : (String(request.body?.authorRole ?? 'member').trim() || 'member');
 
     app.db
       .prepare(

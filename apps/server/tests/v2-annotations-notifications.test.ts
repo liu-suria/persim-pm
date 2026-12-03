@@ -620,4 +620,81 @@ describe('Suria PM v2 Annotations, Member Self-Service Password & Configurable N
     // Sanity check unused member IDs were created properly
     assert.ok(pmMemberId && customerMemberId);
   });
+
+  it('allows guests to create pin annotations and reply while blocking resolve/edit/delete', async () => {
+    const linkRes = await app.inject({
+      method: 'POST',
+      url: `/api/projects/${projectId}/guest-links`,
+      headers: { cookie: adminCookie },
+      payload: { scopeType: 'project', label: '客户评审团' }
+    });
+    assert.equal(linkRes.statusCode, 201);
+    const sharePath = linkRes.json().link?.sharePath ?? linkRes.json().sharePath;
+    assert.ok(sharePath, 'Expected guest sharePath');
+
+    const enterRes = await app.inject({
+      method: 'GET',
+      url: sharePath,
+      headers: { host: reviewHost }
+    });
+    const setCookieHeader = enterRes.headers['set-cookie'];
+    const rawCookies = Array.isArray(setCookieHeader) ? setCookieHeader : setCookieHeader ? [setCookieHeader] : [];
+    const guestCookie = rawCookies.find(c => c.startsWith('suria_v2_guest='))?.split(';')[0] ?? '';
+    assert.ok(guestCookie, 'Expected suria_v2_guest cookie');
+
+    // 1. Guest creates a pin annotation (role spoofing as admin is forced to guest)
+    const createRes = await app.inject({
+      method: 'POST',
+      url: `/api/projects/${projectId}/annotations`,
+      headers: { host: reviewHost, cookie: guestCookie },
+      payload: {
+        pageId,
+        targetType: 'page',
+        xPct: 33.5,
+        yPct: 62.0,
+        anchorText: 'pin:33.5,62.0',
+        content: '访客建议：这个按钮颜色可以再醒目一点',
+        authorName: '业务方-王总',
+        authorRole: 'admin',
+        category: 'feedback'
+      }
+    });
+    assert.equal(createRes.statusCode, 201);
+    const ann = createRes.json().annotation;
+    assert.equal(ann.authorName, '业务方-王总');
+    assert.equal(ann.authorRole, 'guest');
+    assert.equal(ann.xPct, 33.5);
+    assert.equal(ann.yPct, 62);
+
+    // 2. Guest replies to the annotation (role spoofing is also forced to guest)
+    const replyRes = await app.inject({
+      method: 'POST',
+      url: `/api/projects/${projectId}/annotations/${ann.id}/comments`,
+      headers: { host: reviewHost, cookie: guestCookie },
+      payload: {
+        content: '补充：移动端主按钮建议用品牌红',
+        authorName: '业务方-王总',
+        authorRole: 'pm'
+      }
+    });
+    assert.equal(replyRes.statusCode, 201);
+    assert.equal(replyRes.json().comment.authorRole, 'guest');
+    assert.equal(replyRes.json().annotation.comments.length, 1);
+
+    // 3. Guest cannot resolve/edit or delete annotations
+    const patchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/projects/${projectId}/annotations/${ann.id}`,
+      headers: { host: reviewHost, cookie: guestCookie },
+      payload: { status: 'resolved' }
+    });
+    assert.equal(patchRes.statusCode, 401);
+
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/projects/${projectId}/annotations/${ann.id}`,
+      headers: { host: reviewHost, cookie: guestCookie }
+    });
+    assert.equal(delRes.statusCode, 401);
+  });
 });

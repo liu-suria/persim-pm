@@ -20,6 +20,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
     pinMode,
     canChangeStatus,
     readOnly,
+    canAnnotate,
     hideStatus,
     onTogglePinMode,
     onOpenRequirementPrd,
@@ -456,7 +457,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
         ) : null}
 
         {/* 标点 */}
-        {!readOnly && (
+        {canAnnotate && (
           <>
             <div className="hidden h-3.5 w-[1px] shrink-0 bg-[#dfe5e9] sm:block" />
             <button

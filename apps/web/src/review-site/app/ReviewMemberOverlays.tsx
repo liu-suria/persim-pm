@@ -97,6 +97,44 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
   const specialSpecsMounted = useOpenedOnce(specialSpecsOpen);
   return (
     <>
+      {annotationsMounted && (
+        <Suspense fallback={null}>
+          <AnnotationDrawer
+            linkedId={m.linkedAnnotation}
+            canViewPrd={m.canViewPrd}
+            targetUnavailable={m.commentTargetUnavailable}
+            open={annotationsOpen}
+            onClose={() => setAnnotationsOpen(false)}
+            projectId={project.id}
+            brandColor={brandColor}
+            selection={drawerSelection}
+            targetTitle={drawerTargetTitle}
+            targetCode={drawerTargetCode}
+            requirements={scopedRequirements}
+            pages={scopedPages}
+            isGuest={isGuest}
+            defaultAuthorName={authorName}
+            authorRole={authorRole}
+            activeSnapshot={activeSnapshot}
+            pendingPin={pendingPin}
+            onClearPendingPin={() => setPendingPin(null)}
+            annotations={annotations} setAnnotations={setAnnotations}
+            loading={annotationsLoading} error={annotationsError} fetchAnnotations={fetchAnnotations}
+            onSelectTarget={(target, entryScope) => {
+              if (target.type === 'page') {
+                const flow = entryScope && reviewData?.requirementFlows?.find(f =>
+                  f.nodes.some(node => node.pageId === target.id) && (f.projectFlowCode || f.title) === entryScope);
+                setPageQueryParams(entryScope && !flow ? `?entry=${encodeURIComponent(entryScope)}` : '');
+                handleSelectTarget(flow ? { ...target, flowId: flow.id } : target);
+              } else {
+                handleSelectTarget(target);
+              }
+            }}
+            onNotify={showToast}
+          />
+        </Suspense>
+      )}
+
       {!isGuest && (
         <>
           {canChangeStatus && statusMenu && (
@@ -179,44 +217,6 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             authorRole={authorRole}
             onNotify={(msg) => showToast(msg)}
           />
-            </Suspense>
-          )}
-
-          {annotationsMounted && (
-            <Suspense fallback={null}>
-              <AnnotationDrawer
-                linkedId={m.linkedAnnotation}
-                canViewPrd={m.canViewPrd}
-                targetUnavailable={m.commentTargetUnavailable}
-                open={annotationsOpen}
-                onClose={() => setAnnotationsOpen(false)}
-                projectId={project.id}
-                brandColor={brandColor}
-                selection={drawerSelection}
-                targetTitle={drawerTargetTitle}
-                targetCode={drawerTargetCode}
-                requirements={scopedRequirements}
-                pages={scopedPages}
-                isGuest={isGuest}
-                defaultAuthorName={authorName}
-                authorRole={authorRole}
-                activeSnapshot={activeSnapshot}
-                pendingPin={pendingPin}
-                onClearPendingPin={() => setPendingPin(null)}
-                annotations={annotations} setAnnotations={setAnnotations}
-                loading={annotationsLoading} error={annotationsError} fetchAnnotations={fetchAnnotations}
-                onSelectTarget={(target, entryScope) => {
-                  if (target.type === 'page') {
-                    const flow = entryScope && reviewData?.requirementFlows?.find(f =>
-                      f.nodes.some(node => node.pageId === target.id) && (f.projectFlowCode || f.title) === entryScope);
-                    setPageQueryParams(entryScope && !flow ? `?entry=${encodeURIComponent(entryScope)}` : '');
-                    handleSelectTarget(flow ? { ...target, flowId: flow.id } : target);
-                  } else {
-                    handleSelectTarget(target);
-                  }
-                }}
-                onNotify={showToast}
-              />
             </Suspense>
           )}
 
