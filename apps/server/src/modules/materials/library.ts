@@ -1,3 +1,4 @@
+import { requirementInProject } from '../../utils/primitives.js';
 import { MEETING_ITEM_LABELS } from '@persim/shared';
 import { workOrderStatusLabel } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
@@ -204,9 +205,7 @@ export function policy(db: DatabaseSync, reader: Reader, input: Record<string, u
   const requirementId = input.requirementId ? field(input.requirementId, 120, '需求') : null;
   if (
     requirementId &&
-    (!db
-      .prepare('SELECT 1 FROM requirements WHERE project_id=? AND id=? AND deleted_at IS NULL')
-      .get(reader.project, requirementId) ||
+    (!requirementInProject(db, reader.project, requirementId) ||
       (reader.allowedRequirementIds && !reader.allowedRequirementIds.has(requirementId)))
   )
     refuse('需求不在授权范围', 403);
@@ -343,9 +342,7 @@ export function targetAccess(db: DatabaseSync, reader: Reader, type: unknown, id
   if (type === 'requirement') {
     if (
       (reader.allowedRequirementIds && !reader.allowedRequirementIds.has(id)) ||
-      !db
-        .prepare('SELECT 1 FROM requirements WHERE project_id=? AND id=? AND deleted_at IS NULL')
-        .get(reader.project, id)
+      !requirementInProject(db, reader.project, id)
     )
       refuse('找不到可见需求', 404);
   } else {

@@ -6,7 +6,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
 import { parseJsonArray as safeParseArray } from '../../utils/json.js';
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
-import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND, requirementInProject } from '../../utils/primitives.js';
 
 export type ManualAudience = 'end_user' | 'ops' | 'internal';
 export type ManualVisibilityScope = 'project_all' | 'version_scoped' | 'internal_only';
@@ -403,9 +403,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
           seenIds.add(ch.id.trim());
         }
         if (ch.requirementId) {
-          const validReq = app.db
-            .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
-            .get(String(ch.requirementId), project.id);
+          const validReq = requirementInProject(app.db, project.id, String(ch.requirementId));
           if (!validReq) {
             return reply.code(400).send({ error: `章节关联的需求不存在或不属于当前项目：${ch.requirementId}` });
           }

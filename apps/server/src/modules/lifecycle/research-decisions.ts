@@ -1,3 +1,4 @@
+import { requirementInProject } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ResearchRequirementDecision, ResearchRequirementSource, WorkOrderDeliveryReport } from '@persim/shared';
@@ -84,9 +85,7 @@ export function registerResearchDecisionRoutes(app: FastifyInstance) {
       if (existingId !== undefined) {
         if (
           typeof existingId !== 'string' ||
-          !db
-            .prepare('SELECT id FROM requirements WHERE id=? AND project_id=? AND deleted_at IS NULL')
-            .get(existingId, order.project_id)
+          !requirementInProject(db, order.project_id, existingId)
         )
           throw new CommandError('请选择本项目内有效的需求', 400);
         if (access.allowedRequirementIds && !access.allowedRequirementIds.has(existingId))
@@ -140,7 +139,7 @@ export function registerResearchDecisionRoutes(app: FastifyInstance) {
       const access = orderAccess(db, req, id);
       if (access.allowedRequirementIds && !access.allowedRequirementIds.has(reqId))
         throw new CommandError('需求不在授权范围', 403);
-      if (!db.prepare('SELECT 1 FROM requirements WHERE project_id=? AND id=? AND deleted_at IS NULL').get(id, reqId))
+      if (!requirementInProject(db, id, reqId))
         throw new CommandError('需求不存在', 404);
       const results: ResearchRequirementSource[] = [];
       const rows = db

@@ -1,3 +1,4 @@
+import { requirementInProject } from '../../utils/primitives.js';
 import { releaseLogInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
@@ -52,7 +53,7 @@ export function memberNotificationFilter(db: DatabaseSync, projectId: string, me
       snapshotRequirements ??= new Set(snapshot.manifest.requirements.map(r => r.id));
       return snapshotRequirements.has(id);
     }
-    return !!db.prepare('SELECT 1 FROM requirements WHERE project_id=? AND id=? AND deleted_at IS NULL').get(projectId, id);
+    return !!requirementInProject(db, projectId, id);
   }
   function seesReleasePage(id: string) {
     if (publishedPageIds) return publishedPageIds.has(id);

@@ -64,3 +64,8 @@ export function clampInt(value: unknown, min: number, max: number, fallback: num
 
 /** What every route, tool and job says when a project does not exist or is in the trash (ADR-020). */
 export const PROJECT_NOT_FOUND = '项目不存在';
+
+/** The requirement exists in this project and is not in its trash. */
+export function requirementInProject(db: DatabaseSync, projectId: string, requirementId: string): boolean {
+  return Boolean(db.prepare('SELECT 1 FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL').get(requirementId, projectId));
+}

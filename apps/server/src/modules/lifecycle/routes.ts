@@ -4,7 +4,7 @@ import { allocateNextRequirementCode, createId, nowIso } from '../../utils/ids.j
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
-import { parseJsonArray, resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { parseJsonArray, resolveActiveProject, PROJECT_NOT_FOUND, requirementInProject } from '../../utils/primitives.js';
 
 const VALID_KPI_STATUSES = new Set(['on_track', 'at_risk', 'achieved', 'paused']);
 const VALID_AC_STATUSES = new Set(['pending', 'passed', 'failed', 'waived']);
@@ -410,9 +410,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
-      const req = app.db
-        .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
-        .get(request.params.reqId, project.id);
+      const req = requirementInProject(app.db, project.id, request.params.reqId);
       if (!req) return reply.code(404).send({ error: '需求不存在' });
 
       return { items: readAcceptanceItems(app.db, project.id, request.params.reqId) };
@@ -425,9 +423,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
   }>('/api/projects/:id/requirements/:reqId/acceptance-items', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
-    const req = app.db
-      .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
-      .get(request.params.reqId, project.id);
+    const req = requirementInProject(app.db, project.id, request.params.reqId);
     if (!req) return reply.code(404).send({ error: '需求不存在' });
 
     const title = String(request.body?.title ?? '').trim().slice(0, 200);
@@ -468,9 +464,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
   }>('/api/projects/:id/requirements/:reqId/acceptance-items/:itemId', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
-    const activeReq = app.db
-      .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
-      .get(request.params.reqId, project.id);
+    const activeReq = requirementInProject(app.db, project.id, request.params.reqId);
     if (!activeReq) return reply.code(404).send({ error: '需求不存在或已在回收站中' });
 
     const existing = app.db
@@ -530,9 +524,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     async (request, reply) => {
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
-      const activeReq = app.db
-        .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
-        .get(request.params.reqId, project.id);
+      const activeReq = requirementInProject(app.db, project.id, request.params.reqId);
       if (!activeReq) return reply.code(404).send({ error: '需求不存在或已在回收站中' });
 
       const res = app.db

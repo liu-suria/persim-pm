@@ -1,4 +1,4 @@
-import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND, requirementInProject } from '../../utils/primitives.js';
 import { registerRolloutRoutes } from './rollouts.js';
 import { listProjectVersionsWithBindings, type ProjectVersionRow } from './version-query.js';
 import type { FastifyInstance } from 'fastify';
@@ -14,8 +14,7 @@ import { CommandError } from '../../utils/command.js';
 function requestedBindings(app: FastifyInstance, projectId: string, input: unknown): string[] {
   if (!Array.isArray(input)) throw new CommandError('需求绑定必须是数组', 400);
   const ids = [...new Set(input.map(id => String(id).trim()))];
-  const lookup = app.db.prepare('SELECT 1 FROM requirements WHERE id=? AND project_id=? AND deleted_at IS NULL');
-  if (ids.some(id => !lookup.get(id, projectId))) {
+  if (ids.some(id => !requirementInProject(app.db, projectId, id))) {
     throw new CommandError('绑定的需求已回收或不属于当前项目，请重新核对', 409);
   }
   return ids;

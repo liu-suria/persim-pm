@@ -1,3 +1,4 @@
+import { requirementInProject } from '../../utils/primitives.js';
 import { runTransaction } from '../../db/connection.js';
 import { pageInScope } from '../auth/content-scope.js';
 import { canAccessIssue } from '../review-access/target-scope.js';
@@ -41,9 +42,7 @@ export function publishProjectContract(
     return { ok: false, statusCode: 403, error: '该接口契约超出当前令牌的授权范围' };
   }
   if (requirementId) {
-    const reqExists = db
-      .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
-      .get(requirementId, token.projectId) as { id: string } | undefined;
+    const reqExists = requirementInProject(db, token.projectId, requirementId);
     if (!reqExists) {
       return { ok: false, statusCode: 404, error: '该项目中不存在此需求' };
     }

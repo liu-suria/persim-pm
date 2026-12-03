@@ -1,4 +1,4 @@
-import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND, requirementInProject } from '../../../utils/primitives.js';
 import { runTransaction } from '../../../db/connection.js';
 import { createId, nowIso } from '../../../utils/ids.js';
 import {
@@ -67,10 +67,7 @@ export function handleSaveRequirementFlow(
   }
   const project = resolveActiveProject(ctx.db, projectId);
   if (!project) return toolResult({ error: PROJECT_NOT_FOUND }, true);
-  const req = ctx.db
-    .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
-    .get(requirementId, project.id) as { id: string } | undefined;
-  if (!req) return toolResult({ error: '需求不存在' }, true);
+  if (!requirementInProject(ctx.db, project.id, requirementId)) return toolResult({ error: '需求不存在' }, true);
   if (!flowIdArg && !title) {
     return toolResult({ error: '新建流程必须提供 title' }, true);
   }
@@ -101,7 +98,7 @@ export function handleSaveRequirementFlow(
       if (targetFlowId) {
         const existing = ctx.db
           .prepare('SELECT id, title, description, endpoint_id, sort_order, updated_at FROM requirement_flows WHERE id = ? AND project_id = ? AND requirement_id = ?')
-          .get(targetFlowId, project.id, req.id) as
+          .get(targetFlowId, project.id, requirementId) as
           | { id: string; title: string; description: string; endpoint_id: string | null; sort_order: number; updated_at: string }
           | undefined;
         if (!existing) throw new Error('指定的 flowId 不存在');
@@ -128,7 +125,7 @@ export function handleSaveRequirementFlow(
         targetFlowId = createId('flw');
         const maxSort = ctx.db
           .prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM requirement_flows WHERE requirement_id = ?')
-          .get(req.id) as { m: number };
+          .get(requirementId) as { m: number };
         ctx.db
           .prepare(
             `INSERT INTO requirement_flows
@@ -138,7 +135,7 @@ export function handleSaveRequirementFlow(
           .run(
             targetFlowId,
             project.id,
-            req.id,
+            requirementId,
             endpointId,
             title,
             description,
@@ -166,7 +163,7 @@ export function handleSaveRequirementFlow(
     return toolResult({ error: (err as Error).message, status:(err as {statusCode?:number}).statusCode ?? 400 }, true);
   }
 
-  const [saved] = listProjectFlows(ctx.db, project.id, { requirementId: req.id, allowedRequirementIds: ctx.auth.allowedRequirementIds }).filter(
+  const [saved] = listProjectFlows(ctx.db, project.id, { requirementId: requirementId, allowedRequirementIds: ctx.auth.allowedRequirementIds }).filter(
     f => f.id === targetFlowId
   );
   return toolResult({ ok: true, flow: saved });

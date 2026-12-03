@@ -107,3 +107,23 @@ it('work orders, annotations and dev issues are read by id through their loaders
   walk(root);
   assert.deepEqual(offenders, []);
 });
+
+// "This live requirement belongs to this project" is utils/primitives requirementInProject(db, projectId, requirementId):
+// 18 copies wrote the two ids in either order. review/content-routes.ts keeps its query because it
+// needs a row that the snapshot branch also supplies.
+it('requirement membership checks use requirementInProject', () => {
+  const root = join(import.meta.dirname, '../src');
+  const allowed = new Set(['utils/primitives.ts', 'modules/review/content-routes.ts']);
+  const check = /SELECT (?:id|1) FROM requirements WHERE (?:id\s*=\s*\? AND project_id\s*=\s*\?|project_id\s*=\s*\? AND id\s*=\s*\?) AND deleted_at IS NULL['`]/;
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      const rel = path.slice(root.length + 1);
+      if (name.endsWith('.ts') && !allowed.has(rel) && check.test(readFileSync(path, 'utf8'))) offenders.push(rel);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});

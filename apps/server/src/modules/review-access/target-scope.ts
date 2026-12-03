@@ -1,3 +1,4 @@
+import { requirementInProject } from '../../utils/primitives.js';
 import { workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
@@ -93,7 +94,7 @@ export function canAccessReviewTarget(
   if (requirementId) {
     if (allowed && !allowed.has(requirementId)) return false;
     if (scope.publishedRequirementIds && !scope.publishedRequirementIds.has(requirementId)) return false;
-    if (!db.prepare('SELECT 1 FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL').get(requirementId, projectId)) return false;
+    if (!requirementInProject(db, projectId, requirementId)) return false;
   }
   if (pageId) {
     if (scope.publishedPageIds && !scope.publishedPageIds.has(pageId)) return false;
