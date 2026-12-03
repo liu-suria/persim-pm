@@ -52,3 +52,17 @@ it('only review-links builds the review-data address', () => {
     .map(([rel]) => rel);
   assert.deepEqual(offenders, []);
 });
+
+// Closing a popover on an outside press (and Esc) is hooks/useDismiss. The overlay behaviour and the
+// motion layer listen globally on purpose; StatusMenu and FlowPortalCards are viewport-positioned
+// popovers that also close on scroll and resize.
+it('outside-press dismissal goes through useDismiss', () => {
+  const allowed = new Set([
+    'hooks/useDismiss.ts', 'overlay-behavior.ts', 'motion.ts',
+    'review-site/StatusMenu.tsx', 'review-site/prototype-stage/FlowPortalCards.tsx',
+  ]);
+  const offenders = sources(root)
+    .filter(([rel, text]) => !allowed.has(rel) && /addEventListener\('(?:mousedown|pointerdown)'/.test(text))
+    .map(([rel]) => rel);
+  assert.deepEqual(offenders, []);
+});

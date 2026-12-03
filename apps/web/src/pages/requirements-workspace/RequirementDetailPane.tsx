@@ -1,5 +1,5 @@
 import { useUnsavedChanges } from '../../components/UnsavedChangesProvider';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -30,6 +30,7 @@ import { RequirementFlowsTab } from './RequirementFlowsTab';
 import { ConflictPanel, ReadFailure } from './WorkspaceAlerts';
 import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
+import { useDismiss } from '../../hooks/useDismiss';
 
 /** Right-hand detail pane (desktop) / full-screen drill-down (mobile) of the requirements workspace. */
 export function RequirementDetailPane({
@@ -58,28 +59,8 @@ export function RequirementDetailPane({
   const toolsMenuRef = useRef<HTMLDivElement | null>(null);
   const confirmMenuRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!toolsMenuOpen && !confirmMenuOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (toolsMenuOpen && toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
-        setToolsMenuOpen(false);
-      }
-      if (confirmMenuOpen && confirmMenuRef.current && !confirmMenuRef.current.contains(e.target as Node)) {
-        setConfirmMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setToolsMenuOpen(false);
-      setConfirmMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDocClick);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [toolsMenuOpen, confirmMenuOpen]);
+  useDismiss(toolsMenuRef, () => setToolsMenuOpen(false), toolsMenuOpen);
+  useDismiss(confirmMenuRef, () => setConfirmMenuOpen(false), confirmMenuOpen);
 
   return !selectedReq ? (
     <div className="flex-1 flex flex-col items-center justify-center p-10 text-center space-y-3">

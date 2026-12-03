@@ -25,6 +25,7 @@ import { useInnerPhoneShell } from './useInnerPhoneShell';
 import { useFlowStageState } from './useFlowStageState';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
+import { useDismiss } from '../../hooks/useDismiss';
 
 /**
  * Module-level handoff flag that survives `<PrototypeStage key={activePage.id}>` remounts
@@ -476,17 +477,8 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   }, [activeEntryFile]);
 
 
-  // Close "全部 ▾" menu on outside click
-  useEffect(() => {
-    if (!allMenuOpen) return;
-    const onDown = (e: globalThis.MouseEvent) => {
-      if (navRootRef.current && !navRootRef.current.contains(e.target as Node)) {
-        setAllMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [allMenuOpen]);
+  // Close "全部 ▾" menu on an outside press or Esc
+  useDismiss(navRootRef, () => setAllMenuOpen(false), allMenuOpen);
 
   // Listen for intra-page sub-view links from iframe
   useEffect(() => {
