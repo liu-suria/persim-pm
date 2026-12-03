@@ -8,6 +8,7 @@ export * from './error-text.js';
 export * from './statuses.js';
 export * from './requirement-order.js';
 export * from './api-contracts.js';
+export * from './roles.js';
 export * from './lint-guard-presets.js';
 export * from './favicon.js';
 export * from './pm-skills.js';

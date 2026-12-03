@@ -1,7 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { CONTRACT_EDITORS } from '../auth/workbench-roles.js';
 import { sha256 } from '../../utils/ids.js';
-import { errorText } from '@persim/shared';
+import { errorText, isContractEditor } from '@persim/shared';
 
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head']);
 export const VALID_CONTRACT_STATUSES = ['draft', 'published', 'deprecated'] as const;
@@ -474,6 +473,6 @@ export function mapDevIssueRow(row: DevIssueRow) {
 
 export function managementContract(row: ContractRow, role?: string) {
   const contract = mapContractRow(row);
-  if (role === undefined || CONTRACT_EDITORS.some(editor => editor === role)) contract.specText = row.spec_text;
+  if (role === undefined || isContractEditor(role)) contract.specText = row.spec_text;
   return contract;
 }

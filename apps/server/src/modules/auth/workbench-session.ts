@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import { signToken, verifySignedToken } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
+import type { WorkbenchUserRole } from '@persim/shared';
 
 export const SESSION_COOKIE_NAME = 'suria_v2_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -10,7 +11,7 @@ export interface UserRow {
   id: string;
   username: string;
   display_name: string;
-  role: 'admin' | 'pm' | 'designer' | 'dev' | 'reviewer';
+  role: WorkbenchUserRole;
   project_scope_mode: 'all' | 'selected';
   password_hash: string;
   created_at: string;
@@ -21,7 +22,7 @@ interface SessionUser {
   username: string;
   displayName: string;
   projectScopeMode: 'all' | 'selected';
-  role: 'admin' | 'pm' | 'designer' | 'dev' | 'reviewer';
+  role: WorkbenchUserRole;
 }
 
 export function mapPublicUser(row: UserRow): SessionUser {

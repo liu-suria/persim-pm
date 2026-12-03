@@ -1,3 +1,4 @@
+import type { WorkbenchUserRole } from './roles.js';
 import type {
   AskFirstPolicyConfig,
   CustomLintGuardItem,
@@ -51,7 +52,6 @@ export interface DictionariesResponse {
   defaults?: ProjectDictionaries;
 }
 
-export type WorkbenchUserRole = 'admin' | 'pm' | 'designer' | 'dev' | 'reviewer';
 
 export interface WorkbenchUser {
   id: string;

@@ -19,7 +19,7 @@ import { useReviewStatusChange } from './useReviewStatusChange';
 import { useReviewUrlState } from './useReviewUrlState';
 import { saveTextFile } from '../../lib/download';
 import { useDismiss } from '../../hooks/useDismiss';
-import { errorText } from '@persim/shared';
+import { errorText, isConfigAdmin } from '@persim/shared';
 
 export interface ReviewSiteAppProps {
   initialContext: SiteContextReview;
@@ -124,7 +124,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     authType === null ||
       authType === 'workbench' ||
       (authType === 'member' &&
-        (explicitCanEditSpec ?? Boolean(member?.role && ['admin', 'pm'].includes(member.role.toLowerCase()))))
+        (explicitCanEditSpec ?? isConfigAdmin(member?.role?.toLowerCase())))
   );
 
   useEffect(() => {

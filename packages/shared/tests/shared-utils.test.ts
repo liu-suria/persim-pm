@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareRequirementListOrder, computeLineDiff, csvEscapeCell, plainTextPreview, visibleSearchText } from '../src/index.js';
+import { compareRequirementListOrder, computeLineDiff, csvEscapeCell, plainTextPreview, visibleSearchText, WORKBENCH_ROLES, isConfigAdmin, isContractEditor, isProductEditor, isWorkbenchRole } from '../src/index.js';
 
 test('computeLineDiff: detects additions, removals, unchanged lines, and line numbers', () => {
   const diff = computeLineDiff('a\nb\nc', 'a\nb2\nc\nd');
@@ -59,4 +59,15 @@ test('requirement lists put pins first and sort codes naturally with stable case
   assert.equal(compareRequirementListOrder({ code: 2 }, { code: '2' }), 0);
   assert.deepEqual(rows.sort(compareRequirementListOrder).map(r => r.id),
     ['pin ten', 'pin two', 'ten', 'first tie', 'second tie', 'missing']);
+});
+
+test('roles: manager, product and contract groups answer exactly for known roles', () => {
+  assert.deepEqual(WORKBENCH_ROLES.filter(isConfigAdmin), ['admin', 'pm']);
+  assert.deepEqual(WORKBENCH_ROLES.filter(isProductEditor), ['admin', 'pm', 'designer']);
+  assert.deepEqual(WORKBENCH_ROLES.filter(isContractEditor), ['admin', 'pm', 'dev']);
+  for (const role of [null, undefined, '', 'PM', 'Admin', 'customer', 'owner']) {
+    assert.equal(isConfigAdmin(role), false, String(role));
+    assert.equal(isWorkbenchRole(role), false, String(role));
+  }
+  assert.equal(isWorkbenchRole('reviewer'), true);
 });

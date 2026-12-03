@@ -23,6 +23,7 @@ import {
   strings,
   textValue
 } from './owner-decisions.js';
+import { isConfigAdmin } from '@persim/shared';
 
 export function registerDecisionRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>('/api/work-orders/:id/decisions', async (request) => {
@@ -32,7 +33,7 @@ export function registerDecisionRoutes(app: FastifyInstance) {
     const pipe = ensureWorkOrderPipeline(app.db, wo);
     const canSign =
       ['open', 'in_progress', 'rework'].includes(wo.status) &&
-      (!request.workbenchRole || ['admin', 'pm'].includes(request.workbenchRole));
+      (!request.workbenchRole || isConfigAdmin(request.workbenchRole));
     const rows = canSign
       ? (app.db
           .prepare(

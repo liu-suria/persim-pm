@@ -9,6 +9,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { EndpointKind, resolveProject, safeParseJson } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { isProductEditor } from '@persim/shared';
 
 export async function registerEndpointConfigRoutes(app: FastifyInstance): Promise<void> {
   // ── 2. Endpoints Update / Delete ────────────────────────────────────────────
@@ -92,10 +93,10 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
     if (typeof body.brandColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.brandColor)) {
       // The endpoint's brand colour feeds its theme: same editors as the theme itself.
       const role = request.workbenchUser?.role;
-      if (role && !['admin', 'pm', 'designer'].includes(role) && body.brandColor.toLowerCase() !== String(existing.brand_color ?? '').toLowerCase()) {
+      if (role && !isProductEditor(role) && body.brandColor.toLowerCase() !== String(existing.brand_color ?? '').toLowerCase()) {
         return reply.code(403).send({ error: '仅管理员、产品经理或设计师可以修改端的品牌色' });
       }
-      if (!role || ['admin', 'pm', 'designer'].includes(role)) themeColor = body.brandColor;
+      if (!role || isProductEditor(role)) themeColor = body.brandColor;
       updates.push('brand_color = ?');
       params.push(body.brandColor);
     }
@@ -216,7 +217,7 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
           });
         }
         const role = request.workbenchRole;
-        if (role && !['admin', 'pm', 'designer'].includes(role)) {
+        if (role && !isProductEditor(role)) {
           return reply.code(403).send({ error: '删除带界面库的端需要管理员、产品或设计权限' });
         }
       }

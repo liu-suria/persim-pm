@@ -1,3 +1,4 @@
+import type { WorkbenchUserRole } from '../roles.js';
 // ── Prototype templates, knowledge rules, prompts, lessons ────────
 
 export type TemplateEndpointKind = 'desktop' | 'mobile' | 'miniprogram' | 'tablet';
@@ -159,7 +160,7 @@ export interface WorkbenchSessionUser {
   id: string;
   username: string;
   displayName: string;
-  role: 'admin' | 'pm' | 'designer' | 'dev' | 'reviewer';
+  role: WorkbenchUserRole;
 }
 
 /** GET /api/auth/me */

@@ -7,6 +7,7 @@ import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } fro
 import { resolveReviewActor } from '../review-access/review-actor.js';
 import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { isConfigAdmin } from '@persim/shared';
 
 export type TargetKind = 'requirement' | 'work_order';
 export type IntakeRow = {
@@ -36,7 +37,7 @@ export function context(db: DatabaseSync, request: FastifyRequest, project: stri
   const actor = resolveReviewActor(db, request, project);
   const user = request.workbenchUser;
   const owner = JSON.stringify([user?.id ?? 'local', actor.memberSession?.memberId ?? null]);
-  const manage = !user || ['admin', 'pm'].includes(user.role);
+  const manage = !user || isConfigAdmin(user.role);
   return {
     project,
     owner,

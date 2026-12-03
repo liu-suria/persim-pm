@@ -18,6 +18,7 @@ import {
   type ProposalContext,
 } from './proposal-rounds.js';
 import { analyzeProposals, getProposalReview, saveProposalReview, signProposalReview } from './proposal-review.js';
+import { isConfigAdmin } from '@persim/shared';
 
 const path = '/api/work-orders/:id/proposals';
 type Params = { id: string };
@@ -29,7 +30,7 @@ function ownerContext(app: FastifyInstance, request: FastifyRequest, orderId: st
   const access = orderAccess(db, request, wo.project_id);
   if (app.authRequired) {
     const user = resolveSessionUser(db, request.cookies[SESSION_COOKIE_NAME])?.user;
-    if (!user || !['admin', 'pm'].includes(user.role)) throw new CommandError('仅负责人可处理需求竞稿', 403);
+    if (!user || !isConfigAdmin(user.role)) throw new CommandError('仅负责人可处理需求竞稿', 403);
     access.projectScope = getWorkbenchProjectScope(db, user) ?? undefined;
   }
   assertOrderAccess(db, wo, access);
