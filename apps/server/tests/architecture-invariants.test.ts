@@ -164,20 +164,45 @@ test('architecture ratchet: work-order status names come from @persim/shared', (
   assert.deepEqual(violations, [], `Use workOrderStatusLabel / WORK_ORDER_STATUS_LABELS:\n${violations.join('\n')}`);
 });
 
-test('architecture ratchet: times are displayed through lib/format.ts', () => {
-  // About seventy displays used eight different formats. lib/format.ts owns the four rules
-  // (timestamp, date, precise time, relative time); numbers may still use toLocaleString.
+// A private time or size formatter: a function, or a variable holding one, named format*/fmt*
+// ...Date/Time/Timestamp/Bytes/Size, at any indentation. A variable holding a result is fine.
+const PRIVATE_FORMATTER = /\b(?:function\s+((?:format|fmt)\w*(?:Date|Time|Timestamp|Bytes|Size)\w*)\s*[(<]|(?:const|let|var)\s+((?:format|fmt)\w*(?:Date|Time|Timestamp|Bytes|Size)\w*)\s*(?::(?:[^=\n]|=>)+)?=\s*(?:async\s+)?(?:function\b|\([^)\n]*\)\s*(?::[^=\n]+)?=>|\w+\s*=>))/g;
+// Byte-size arithmetic: a parenthesised division by 1024 whose result is rounded for display.
+// (Regex checks, since TypeScript 7 has no JS API: a formatter named inside a string literal also counts.)
+const INLINE_BYTE_SIZE = /\/\s*\(?\s*1024\b[^;\n,]*\)\s*\.toFixed\(/;
+
+test('architecture ratchet: the size and time formatter checks match what they should', () => {
+  const formatters = (src: string) => [...src.matchAll(PRIVATE_FORMATTER)].map(m => m[1] ?? m[2]);
+  assert.deepEqual(formatters('  const fmtBytes = (n: number) => n + " B";'), ['fmtBytes']);
+  assert.deepEqual(formatters('function formatSize(n) {'), ['formatSize']);
+  assert.deepEqual(formatters('    const formatDate = function (d) {'), ['formatDate']);
+  assert.deepEqual(formatters('export const fmtTime = async (t: number): Promise<string> => x;'), ['fmtTime']);
+  assert.deepEqual(formatters('const formattedSize = formatBytes(file.size);'), []);
+  assert.deepEqual(formatters('const formatTimeLabel = formatTimestamp(at);'), []);
+  assert.deepEqual(formatters("const fmtBytes: (n: number) => string = n => n + ' B';"), ['fmtBytes']);
+  assert.deepEqual(formatters('const fmtDate: Formatter = (d) => d;'), ['fmtDate']);
+  assert.equal(INLINE_BYTE_SIZE.test("const label = (bytes/1024).toFixed(1) + ' KB';"), true);
+  assert.equal(INLINE_BYTE_SIZE.test('`${(n / (1024 * 1024)).toFixed(1)} MB`'), true);
+  assert.equal(INLINE_BYTE_SIZE.test('const scale = width / 1024;\nconst label = latency.toFixed(1);'), false);
+  assert.equal(INLINE_BYTE_SIZE.test('if (file.size > 512 * 1024) throw new Error("x");'), false);
+  assert.equal(INLINE_BYTE_SIZE.test("(bytes / 1024)\n    .toFixed(1) + ' KB'"), true);
+  assert.equal(INLINE_BYTE_SIZE.test('[width / 1024, latency.toFixed(1)]'), false);
+});
+
+test('architecture ratchet: times and sizes are displayed through lib/format.ts', () => {
+  // About seventy displays used eight different formats. lib/format.ts owns the four time rules
+  // (timestamp, date, precise time, relative time) and the byte-size rule, after three size
+  // formatters disagreed on units and spacing; numbers may still use toLocaleString.
   const violations: string[] = [];
   for (const file of walkTsFiles(join(REPO_ROOT, 'apps/web/src'))) {
     const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
     if (rel === 'apps/web/src/lib/format.ts') continue;
     const src = readFileSync(file, 'utf8');
     if (/new Date\([^)]*\)\.toLocale|\.toLocale(Date|Time)String\(/.test(src)) violations.push(rel + ': Date#toLocale*String');
-    for (const m of src.matchAll(/^(?:export )?(?:function|const) ((?:format|fmt)\w*(?:Date|Time|Timestamp)\w*)\b/gm)) {
-      violations.push(rel + ': private formatter ' + m[1]);
-    }
+    for (const m of src.matchAll(PRIVATE_FORMATTER)) violations.push(rel + ': private formatter ' + (m[1] ?? m[2]));
+    if (INLINE_BYTE_SIZE.test(src)) violations.push(rel + ': inline byte-size arithmetic');
   }
-  assert.deepEqual(violations, [], `Use formatTimestamp, formatDate, formatPreciseTime or formatRelativeTime:\n${violations.join('\n')}`);
+  assert.deepEqual(violations, [], `Use formatTimestamp, formatDate, formatPreciseTime, formatRelativeTime or formatBytes:\n${violations.join('\n')}`);
 });
 
 test('architecture ratchet: browser files are read through lib/files.ts', () => {

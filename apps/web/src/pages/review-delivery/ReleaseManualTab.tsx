@@ -30,6 +30,7 @@ import type { NotifyFn } from './types';
 import { readFileAsDataUrl } from '../../lib/files';
 import { copyRichText, copyText } from '../../lib/clipboard';
 import { saveBlob } from '../../lib/download';
+import { formatBytes } from '../../lib/format';
 import { errorText } from '@persim/shared';
 
 interface ReleaseManualTabProps {
@@ -205,7 +206,7 @@ export function ReleaseManualTab({ projectId, projectName, versions, onNotify }:
     const payloadBytes = new TextEncoder().encode(JSON.stringify(payload)).length;
     if (payloadBytes > MANUAL_MAX_PAYLOAD_BYTES) {
       onNotify(
-        `当前手册总大小（${(payloadBytes / (1024 * 1024)).toFixed(1)} MB）超过 ${MANUAL_MAX_PAYLOAD_BYTES / (1024 * 1024)} MB 上限，请压缩或删减部分截图后再保存`,
+        `当前手册总大小（${formatBytes(payloadBytes)}）超过 ${formatBytes(MANUAL_MAX_PAYLOAD_BYTES)} 上限 ${formatBytes(payloadBytes - MANUAL_MAX_PAYLOAD_BYTES)}，请压缩或删减部分截图后再保存`,
         'error'
       );
       return;

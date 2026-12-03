@@ -14,7 +14,7 @@ import {
 
 import { api, type SystemDiagnostics } from '../../lib/api';
 
-import { formatBytes } from './format';
+import { formatBytes } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 import { formatPreciseTime } from '../../lib/format';
 import { errorText } from '@persim/shared';

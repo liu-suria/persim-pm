@@ -6,13 +6,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { errorText } from '@persim/shared';
-
-function fmtBytes(n: number): string {
-  if (n >= 1024 * 1024 * 1024) return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
-  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
-  if (n >= 1024) return `${(n / 1024).toFixed(0)} KB`;
-  return `${n} B`;
-}
+import { formatBytes } from '../../lib/format';
 
 function fmtDuration(sec: number): string {
   const d = Math.floor(sec / 86400);
@@ -83,7 +77,7 @@ export function MetricsTab({ onNotify }: { onNotify: (message: string, tone?: 's
     setCleaningOrphans(true);
     try {
       const res = await api.cleanupOrphanStorage();
-      onNotify(`已清理 ${res.removedCount} 个孤儿附件文件，释放 ${fmtBytes(res.freedBytes)}`, 'success');
+      onNotify(`已清理 ${res.removedCount} 个孤儿附件文件，释放 ${formatBytes(res.freedBytes)}`, 'success');
       await load();
     } catch (err) {
       onNotify(errorText(err, '清理孤儿文件失败'), 'error');
@@ -112,7 +106,7 @@ export function MetricsTab({ onNotify }: { onNotify: (message: string, tone?: 's
   const errorRate = data.requests.total > 0 ? (data.requests.byStatus['5xx'] ?? 0) / data.requests.total : 0;
   const stats: Array<{ label: string; value: string; hint?: string; tone?: 'success' | 'warning' | 'danger' }> = [
     { label: '版本 / 运行时长', value: `v${data.version}`, hint: `已运行 ${fmtDuration(data.process.uptimeSec)} · Node ${data.process.node}` },
-    { label: '内存占用', value: fmtBytes(data.process.rssBytes), hint: `堆内存 ${fmtBytes(data.process.heapUsedBytes)}` },
+    { label: '内存占用', value: formatBytes(data.process.rssBytes), hint: `堆内存 ${formatBytes(data.process.heapUsedBytes)}` },
     {
       label: '请求 / 5xx 比例',
       value: `${data.requests.total}`,
@@ -121,8 +115,8 @@ export function MetricsTab({ onNotify }: { onNotify: (message: string, tone?: 's
     },
     {
       label: '数据库',
-      value: fmtBytes(data.database.dbSizeBytes),
-      hint: `WAL ${fmtBytes(data.database.walSizeBytes)} · ${data.database.walMode ? 'WAL 模式' : '非 WAL'}`,
+      value: formatBytes(data.database.dbSizeBytes),
+      hint: `WAL ${formatBytes(data.database.walSizeBytes)} · ${data.database.walMode ? 'WAL 模式' : '非 WAL'}`,
     },
     {
       label: '最近备份',
@@ -242,23 +236,23 @@ export function MetricsTab({ onNotify }: { onNotify: (message: string, tone?: 's
                 <span>磁盘可用空间</span>
               </div>
               <div className="mt-1 flex items-center gap-2 text-base font-semibold text-stone-900">
-                {storage.disk.totalBytes > 0 ? `${fmtBytes(storage.disk.freeBytes)} (${storage.disk.freePct}%)` : '—'}
+                {storage.disk.totalBytes > 0 ? `${formatBytes(storage.disk.freeBytes)} (${storage.disk.freePct}%)` : '—'}
                 {storage.disk.lowSpaceAlert && <Badge tone="danger">空间不足</Badge>}
               </div>
             </div>
             <div className="rounded-xl border border-line bg-canvas/60 p-3">
               <div className="text-[11px] text-stone-500">本地滚动备份</div>
-              <div className="mt-1 text-base font-semibold text-stone-900">{fmtBytes(storage.backups.bytes)}</div>
+              <div className="mt-1 text-base font-semibold text-stone-900">{formatBytes(storage.backups.bytes)}</div>
               <div className="text-[11px] text-stone-400">{storage.backups.files} 个文件</div>
             </div>
             <div className="rounded-xl border border-line bg-canvas/60 p-3">
               <div className="text-[11px] text-stone-500">页面资源与附件</div>
-              <div className="mt-1 text-base font-semibold text-stone-900">{fmtBytes(storage.assets.bytes)}</div>
+              <div className="mt-1 text-base font-semibold text-stone-900">{formatBytes(storage.assets.bytes)}</div>
               <div className="text-[11px] text-stone-400">{storage.assets.files} 个文件</div>
             </div>
             <div className="rounded-xl border border-line bg-canvas/60 p-3">
               <div className="text-[11px] text-stone-500">可回收孤儿附件</div>
-              <div className="mt-1 text-base font-semibold text-stone-900">{fmtBytes(storage.orphans.bytes)}</div>
+              <div className="mt-1 text-base font-semibold text-stone-900">{formatBytes(storage.orphans.bytes)}</div>
               <div className="text-[11px] text-stone-400">{storage.orphans.count} 个文件</div>
             </div>
           </div>

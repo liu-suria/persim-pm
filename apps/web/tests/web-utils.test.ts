@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getPrdScoreMeta } from '../src/lib/prd-score.js';
-import { formatAttachmentSize, formatDate, formatPreciseTime, formatRelativeTime, formatTimestamp } from '../src/lib/format.js';
+import { formatBytes, formatDate, formatPreciseTime, formatRelativeTime, formatTimestamp } from '../src/lib/format.js';
 import { endpointKindLabel, promptRoleLabel } from '../src/lib/labels.js';
 
 test('getPrdScoreMeta: classifies null, high, medium, and low scores', () => {
@@ -14,9 +14,11 @@ test('getPrdScoreMeta: classifies null, high, medium, and low scores', () => {
 });
 
 test('format utilities: format byte sizes and handle empty/invalid timestamps gracefully', () => {
-  assert.equal(formatAttachmentSize(512), '512B');
-  assert.equal(formatAttachmentSize(2048), '2.0KB');
-  assert.equal(formatAttachmentSize(2 * 1024 * 1024), '2.0MB');
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(2048), '2.0 KB');
+  assert.equal(formatBytes(2 * 1024 * 1024), '2.0 MB');
+  assert.equal(formatBytes(1.25 * 1024 * 1024 * 1024), '1.25 GB');
+  for (const missing of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, null, undefined]) assert.equal(formatBytes(missing), '0 B');
 });
 
 test('label mappers: translate known codes and fall back to custom codes', () => {

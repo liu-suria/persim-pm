@@ -13,7 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { api, type DbHealthInfo } from '../../lib/api';
-import { formatBytes } from './format';
+import { formatBytes } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 import { confirmMessage } from '../../components/ui/feedback';
 import { readFileAsBase64 } from '../../lib/files';
@@ -355,7 +355,7 @@ export function DatabaseBackupWalCard({
             </div>
           </div>
           <span className="text-[10px] font-mono text-stone-400">
-            SHM {health ? formatBytes(health.shmSizeBytes) : '0 KB'}
+            SHM {health ? formatBytes(health.shmSizeBytes) : '—'}
           </span>
         </div>
 

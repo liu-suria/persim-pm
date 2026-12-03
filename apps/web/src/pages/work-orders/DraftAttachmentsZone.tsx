@@ -1,5 +1,5 @@
 import { FileText, Image as ImageIcon, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
-import { formatAttachmentSize } from '../../lib/format';
+import { formatBytes } from '../../lib/format';
 import type { useDraftAttachments } from './useDraftAttachments';
 
 /** Drop zone, picker and list for a draft work order's reference files (state lives in useDraftAttachments). */
@@ -62,7 +62,7 @@ export function DraftAttachmentsZone({ files }: { files: ReturnType<typeof useDr
                   {att.fileName}
                 </div>
                 <div className="text-[10px] text-stone-400">
-                  {formatAttachmentSize(att.sizeBytes)}
+                  {formatBytes(att.sizeBytes)}
                   {att.extractedText ? ' · 已解析文本' : att.isImage ? ' · 图片' : ''}
                 </div>
               </div>

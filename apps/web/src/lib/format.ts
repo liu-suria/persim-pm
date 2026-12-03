@@ -5,13 +5,21 @@
  *   formatPreciseTime   audit and diagnostics  "2026-12-02 14:07:05"
  *   formatRelativeTime  recency in feeds       "刚刚" / "5 分钟前" / "3 天前", then formatTimestamp
  * A missing value formats as `empty` (default ''); an unparseable one is shown as given.
- * The architecture tests reject Date#toLocale*String and private time formatters elsewhere.
+ * Sizes have one rule too: formatBytes  "512 B" / "2.0 KB" / "3.4 MB" / "1.25 GB".
+ * The architecture tests reject Date#toLocale*String and private time or size formatters elsewhere.
  */
 
-export function formatAttachmentSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+const KB = 1024;
+const MB = KB * 1024;
+const GB = MB * 1024;
+
+/** A byte count for display. Missing, negative or non-finite counts show as "0 B". */
+export function formatBytes(bytes: number | null | undefined): string {
+  const n = typeof bytes === 'number' && Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+  if (n < KB) return `${Math.round(n)} B`;
+  if (n < MB) return `${(n / KB).toFixed(1)} KB`;
+  if (n < GB) return `${(n / MB).toFixed(1)} MB`;
+  return `${(n / GB).toFixed(2)} GB`;
 }
 
 
