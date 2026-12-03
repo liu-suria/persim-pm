@@ -235,6 +235,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
             canDownloadPrd={canDownloadPrd}
             canChangeStatus={canChangeStatus}
             readOnly={isGuest}
+            canAnnotate={true}
             hideStatus={hideStatus}
             relatedPageVersions={relatedPageVersions}
             onSelectPageVersion={(pageId) => {

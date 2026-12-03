@@ -69,6 +69,7 @@ export interface PrototypeStageProps {
   canDownloadPrd: boolean;
   canChangeStatus: boolean;
   readOnly?: boolean;
+  canAnnotate?: boolean;
   hideStatus?: boolean;
   relatedPageVersions?: RelatedPageVersion[];
   onSelectPageVersion?: (pageId: string) => void;
@@ -113,6 +114,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   canDownloadPrd,
   canChangeStatus,
   readOnly = false,
+  canAnnotate,
   hideStatus = false,
   relatedPageVersions,
   onSelectPageVersion,
@@ -780,6 +782,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     onCapturePin: props.onCapturePin,
     canChangeStatus,
     readOnly,
+    canAnnotate: canAnnotate ?? !readOnly,
     hideStatus,
     relatedPageVersions,
     onSelectPageVersion,

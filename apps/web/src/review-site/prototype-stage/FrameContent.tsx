@@ -6,7 +6,7 @@ export function FrameContent({ m }: { m: PrototypeStageModel }) {
   const {
     page,
     pinMode,
-    readOnly,
+    canAnnotate,
     onOpenAnnotations,
     frameContainerRef,
     currentEntry,
@@ -21,7 +21,7 @@ export function FrameContent({ m }: { m: PrototypeStageModel }) {
         <ReviewPrototypePreview key={renderUrl} src={renderUrl}
           title={`${currentEntry?.code || page.code} · ${currentEntry?.title || page.title}`} />
 
-        {!readOnly && pinnedAnnotations.length > 0 && (
+        {canAnnotate && pinnedAnnotations.length > 0 && (
           <div className="pointer-events-none absolute inset-0 z-10">
             {pinnedAnnotations.map((ann, idx) => {
               const highlighted = highlightedAnnotationId === ann.id;
@@ -45,7 +45,7 @@ export function FrameContent({ m }: { m: PrototypeStageModel }) {
           </div>
         )}
 
-        {!readOnly && pinMode && (
+        {canAnnotate && pinMode && (
           <div
             onClick={handleCanvasClick}
             className="absolute inset-0 z-20 cursor-crosshair bg-[var(--review-brand)]/[0.06] ring-2 ring-inset ring-[var(--review-brand)]"

@@ -151,7 +151,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   const [pinMode, setPinMode] = useState(false);
   const [pendingPin, setPendingPin] = useState<PendingPin | null>(null);
   const { annotations, setAnnotations, annotationsLoading, annotationsError, fetchAnnotations, clearAnnotations } =
-    useReviewAnnotations(project.id, authenticated && !isGuest);
+    useReviewAnnotations(project.id, authenticated);
   const annotationCount = useMemo(() => annotations.filter(a => a.status === 'open').length, [annotations]);
 
   // Right-click status context menu

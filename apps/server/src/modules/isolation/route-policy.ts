@@ -65,6 +65,7 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'endpoint-theme', methods: ['GET'], pattern: proj('endpoints/[^/]+/theme\\.css'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'annotations', methods: ['GET', 'POST'], pattern: proj('annotations'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'annotation-comments-read', methods: ['GET'], pattern: proj('annotations/[^/]+/comments'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
+  { id: 'annotation-comments-write', methods: ['POST'], pattern: proj('annotations/[^/]+/comments'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'dev-issues-read', methods: ['GET'], pattern: proj('review-dev-issues'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
 
   // ── Review actions (project members only) ───────────────────────────────────
@@ -72,7 +73,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'review-change-items-patch', methods: ['PATCH'], pattern: proj('review-pages/[^/]+/change-items'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'review-status', methods: ['POST', 'PATCH'], pattern: proj('review-status'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'annotation-item', methods: ['PATCH', 'DELETE'], pattern: proj('annotations/[^/]+'), review: 'project', projectFrom: 'param', auth: 'member' },
-  { id: 'annotation-comments-write', methods: ['POST'], pattern: proj('annotations/[^/]+/comments'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'review-notifications', methods: ['GET'], pattern: proj('review-notifications'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'review-notifications-read-all', methods: ['POST'], pattern: proj('review-notifications/read-all'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'review-notification-read', methods: ['POST'], pattern: proj('review-notifications/[^/]+/read'), review: 'project', projectFrom: 'param', auth: 'member' },

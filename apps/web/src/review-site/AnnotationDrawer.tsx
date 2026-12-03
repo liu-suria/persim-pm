@@ -40,6 +40,7 @@ import {
   X,
 } from 'lucide-react';
 
+import { readStored, writeStored } from '../lib/storage';
 import { useReviewStatusConfig } from './statusConfig';
 
 import type {
@@ -138,8 +139,21 @@ export function AnnotationDrawer({
     if (open && linkedId) { setScopeTab('all'); setStatusFilter('all'); }
   }, [open, linkedId]);
 
-  // Create form
-  const [authorName, setAuthorName] = useState(defaultAuthorName);
+  // Create form (guests persist their preferred nickname via lib/storage)
+  const [authorName, setAuthorNameState] = useState(() => {
+    if (isGuest) {
+      const saved = readStored('persim_guest_author_name')?.trim();
+      if (saved) return saved;
+    }
+    return defaultAuthorName;
+  });
+  const setAuthorName = (value: string) => {
+    setAuthorNameState(value);
+    if (isGuest) {
+      const trimmed = value.trim();
+      writeStored('persim_guest_author_name', trimmed || null);
+    }
+  };
   const [category, setCategory] = useState<AnnotationCategory>('feedback');
   const draftKey = pendingPin ? `page:${pendingPin.pageId}` : selection ? `${selection.type}:${selection.id}` : 'project';
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -160,7 +174,7 @@ export function AnnotationDrawer({
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    setAuthorName(prev => (prev.trim() ? prev : defaultAuthorName));
+    setAuthorNameState(prev => (prev.trim() ? prev : defaultAuthorName));
   }, [defaultAuthorName]);
 
   // If user drops a pin on canvas, switch to current tab so they see context clearly
@@ -250,7 +264,7 @@ export function AnnotationDrawer({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (submitting || isGuest) return;
+    if (submitting) return;
     const trimmedContent = content.trim();
     const trimmedAuthor = authorName.trim() || defaultAuthorName || '评审人';
     if (!trimmedContent) {
@@ -702,7 +716,7 @@ export function AnnotationDrawer({
                   {showComments && (
                     <AnnotationCommentThread
                       comments={comments}
-                      canReply={!isGuest}
+                      canReply={true}
                       brandColor={brandColor}
                       draft={commentDrafts[ann.id] ?? ''}
                       onDraftChange={(text) => setCommentDrafts(prev => ({ ...prev, [ann.id]: text }))}
