@@ -10,9 +10,9 @@
 | Flow Canvas 2.0 | 已拆分并移出豁免名单：布局与走线（`flow-dag-layout`、`flow-edge-routing`、`flow-portal-layout`）、服务端读写（`service`、`board-writes`、`flow-normalize`）、编辑命令（`useFlowCanvasEditor`）、指针交互（`useCanvasPointer`）、工具栏、节点编辑弹层、全局导航各有独立模块，评审、编辑、连线、拖动与重置由 `e2e/flow-canvas.spec.ts` 固定。 |
 | `ReviewSidebar.tsx`、`PrdReader.tsx` | 均已降到 900 行以下并移出豁免名单：列表规则、筛选栏、各类行、评论面板、章节目录各有独立模块与测试。 |
 | `apps/web/src/lib/api-types/` | 已按领域拆分；共享包已有的类型直接从 `@persim/shared` 引入，不再在工作台起别名或转导出。新增响应类型时直接引用共享记录类型，仅在需要归一时在对应领域文件里另建视图类型。 |
-| `apps/server/src/db/schema.ts`、`migrations.ts` | 新建库与已发布数据库升级各有独立契约。历史迁移校验和、旧数据集及恢复演练是变更前置证据。本轮保留原历史。 |
+| `db/schema/`、`db/migrations/` | 已按领域与时段拆分（ADR-022）。新增表写进对应领域文件；新增升级步骤追加到最新时段文件末尾，已上线的步骤不得修改。 |
 
-当前超过 900 行的文件清单以 `apps/server/tests/architecture-invariants.test.ts` 的 `LEGACY_OVER_900_LOC` 为准。CI 同时拒绝新增超限文件和已经缩小却仍保留的豁免。任何需要更改冻结数据保留期、公开 API、历史迁移序列或正式评审身份范围的方案，先在此记录所需产品决定，再独立推进其他任务。
+超过 900 行的豁免名单 `LEGACY_OVER_900_LOC` 已清空，任何文件超过 900 行都会让约束测试失败。CI 同时拒绝新增超限文件和已经缩小却仍保留的豁免。任何需要更改冻结数据保留期、公开 API、历史迁移序列或正式评审身份范围的方案，先在此记录所需产品决定，再独立推进其他任务。
 
 ## 目录级耦合
 

@@ -25,10 +25,7 @@ function walkTsFiles(dir: string, out: string[] = []): string[] {
  * Shrinking legacy allowlist of files > 900 LOC.
  * New files MUST stay <= 900 LOC; as legacy files are decomposed, remove them from this set.
  */
-const LEGACY_OVER_900_LOC = new Set([
-  'apps/server/src/db/migrations.ts',
-  'apps/server/src/db/schema.ts'
-]);
+const LEGACY_OVER_900_LOC = new Set<string>([]);
 
 test('architecture invariants: Agent docs, domain registry & shared primitives exist', () => {
   for (const rel of [
