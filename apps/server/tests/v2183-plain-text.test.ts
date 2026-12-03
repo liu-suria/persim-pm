@@ -62,11 +62,19 @@ describe('plainTextPreview', () => {
   it('stays fast on very long input, including sparse tab-separated tables', () => {
     const rules = Array.from({ length: 20000 }, (_, i) => `- 金额 < ${i} 元且 **库存** > 0 |a|b| <退款`).join('\n');
     const sparse = Array.from({ length: 2000 }, (_, i) => `设备${i}|` + '\t'.repeat(90) + '|年检').join('\n');
+    // Compare two copies of the input with eight: linear work takes about 4x as long, quadratic about
+    // 16x. Best of three runs and a ratio rather than a wall-clock limit, so a busy machine cannot fail
+    // it; starting from two copies skips the warm-up effect seen on the smallest input.
+    const best = (text: string) => Math.min(...[0, 1, 2].map(() => {
+      const started = performance.now();
+      plainTextPreview(text);
+      return performance.now() - started;
+    }));
     for (const input of [rules, sparse]) {
       plainTextPreview(input.slice(0, 1000)); // warm up
-      const started = performance.now();
-      plainTextPreview(input);
-      assert.ok(performance.now() - started < 250, `linear on ${input.length} chars`);
+      const two = Math.max(best(Array(2).fill(input).join('\n')), 1);
+      const eight = best(Array(8).fill(input).join('\n'));
+      assert.ok(eight / two < 9, `linear on ${input.length} chars: 2x ${two.toFixed(1)}ms, 8x ${eight.toFixed(1)}ms`);
     }
   });
 
