@@ -6,10 +6,8 @@ import { captureRecoveryFiles, verifyRecoveryFiles, verifyCopiedInventory } from
 import { closeSync, openSync, readSync, copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { tmpdir } from 'node:os';
-import { backupMigrationState } from './migrations.js';
-import { verifyPersimDatabaseBeforeWrite } from './v1-extensions.js';
-import { initSchema, RESTORE_CORE_TABLES } from './schema.js';
+import { pendingSchemaMigrations } from './migrations.js';
+import { initSchema } from './schema.js';
 import { getJournalMode, listTables } from './connection.js';
 import { envRaw } from '../config/env.js';
 
@@ -383,24 +381,11 @@ function requiredBackupSchema() {
   }
 }
 
-/** Before upgrading, require only tables the source's own schema history establishes. */
-export function missingBackupTables(db: DatabaseSync, required: Iterable<string> = requiredBackupSchema().keys()): string[] {
-  const present = new Set(listTables(db));
-  const { hasPending, createdTables } = backupMigrationState(db);
-  const missing = Array.from(required).filter(table => !present.has(table));
-  if (!hasPending || !missing.length) return missing;
-
-  // Static initSchema DDL can introduce tables between ledger entries. An old backup
-  // cannot be required to contain them just because no pending step declares them.
-  const baseline = present.has('persim_meta')
-    ? db.prepare("SELECT value FROM persim_meta WHERE key='schema_version'").get() : undefined;
-  if (Number(baseline?.value) >= 103) createdTables.push('project_charters'); // v1.0.3 baseline
-  return missing.filter(table => createdTables.includes(table));
-}
-
 /**
- * Verify the recovery point, exercising pending upgrades on a private SQLite snapshot.
- * Proves the backup is restorable without touching the live database.
+ * v2.7.10 restore drill: open a backup read-only, run quick_check and count core tables.
+ * Proves the backup is restorable without touching the live database. A table is excused only when
+ * it is wholly absent and one of the backup's own pending migration steps creates it; anything else
+ * missing (a table or a column) is reported, never repaired, so the drill cannot hide damage.
  */
 export function runRestoreDrill(backupFile: string): RestoreDrillReport {
   const report: RestoreDrillReport = {
@@ -415,34 +400,15 @@ export function runRestoreDrill(backupFile: string): RestoreDrillReport {
   const schema = requiredBackupSchema();
   const required = [...schema.keys()];
   let copy: DatabaseSync | null = null;
-  let stage: string | undefined;
   try {
     copy = new DatabaseSync(backupFile, { readOnly: true });
-    const initial = new Set(listTables(copy));
-    const restorable = RESTORE_CORE_TABLES.every(table => initial.has(table));
-    if (!initial.has('suria_redacted_export') && restorable) {
-      verifyPersimDatabaseBeforeWrite(backupFile);
-      if (backupMigrationState(copy).hasPending) {
-        const check = copy.prepare('PRAGMA quick_check').get();
-        report.quickCheck = String(check?.quick_check ?? '');
-        if (check?.quick_check !== 'ok') throw new Error('备份文件完整性校验失败：' + check?.quick_check);
-        stage = mkdtempSync(join(tmpdir(), 'persim-drill-'));
-        const stagedPath = join(stage, 'candidate.sqlite');
-        // VACUUM INTO includes committed WAL pages even for a source that is still open.
-        copy.prepare('VACUUM INTO ?').run(stagedPath);
-        copy.close();
-        copy = new DatabaseSync(stagedPath);
-        // Check the exact snapshot that will be migrated, including tables installed outside the ledger.
-        report.missingTables = missingBackupTables(copy, required);
-        if (report.missingTables.length) {
-          for (const table of report.missingTables) report.tables[table] = -1;
-          report.error = '必需表缺失或不可读：' + report.missingTables.join('、');
-          return report;
-        }
-        initSchema(copy);
-      }
-    }
+    const present = new Set(listTables(copy));
+    const createdOnUpgrade = new Set(pendingSchemaMigrations(copy).flatMap(step => step.createsTables ?? []));
     for (const [table,columns] of schema) {
+      if (!present.has(table) && createdOnUpgrade.has(table)) {
+        report.tables[table] = 0;
+        continue;
+      }
       try {
         const fields = columns.map(c => `typeof(t."${c}")`).join(', ');
         copy.prepare(`SELECT ${fields} FROM "${table}" AS t LIMIT 1`).get();
@@ -475,7 +441,6 @@ export function runRestoreDrill(backupFile: string): RestoreDrillReport {
     } catch {
       // ignore
     }
-    if (stage) rmSync(stage, { recursive: true, force: true });
   }
   return report;
 }

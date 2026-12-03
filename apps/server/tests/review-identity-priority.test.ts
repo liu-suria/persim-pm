@@ -125,7 +125,7 @@ for (const state of ['archived', 'trashed'] as const) {
   });
 }
 
-it('a reopened archived preview revokes its own requirement token with the site-context viewer', async t => {
+it('a reopened archived preview revokes the token of the identity it shows', async t => {
   const { app, root, req, admin, both, issue } = await tokenFixture(t);
   const workbenchToken = await issue(admin);
   const memberToken = await issue(both);
@@ -141,9 +141,10 @@ it('a reopened archived preview revokes its own requirement token with the site-
   const res = await revoke(page.json().viewer);
   assert.equal(res.statusCode, 200, res.body);
   assert.equal(res.json().revoked, 1);
+  // The reopened page shows the workbench account and counted its token: that is the one revoked.
   assert.equal((await archive(false)).statusCode, 200);
-  assert.equal(resolveDevToken(app.db, memberToken), null);
-  assert.ok(resolveDevToken(app.db, workbenchToken));
+  assert.equal(resolveDevToken(app.db, workbenchToken), null);
+  assert.ok(resolveDevToken(app.db, memberToken));
 });
 
 it('version notifications sign and exclude the same actor on both hosts', async t => {

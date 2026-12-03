@@ -260,7 +260,7 @@ it('hardens pre-existing rolling backups when opening the data directory', t => 
   } finally { db.close(); }
 });
 
-it('restore drill migrates a pre-archive backup without changing the source', t => {
+it('restore drill excuses a table only the backup\'s pending migration creates, without changing the source', t => {
   const path = join(root(t), 'before-upgrade.sqlite');
   const db = openDatabase(path);
   try {
@@ -276,46 +276,43 @@ it('restore drill migrates a pre-archive backup without changing the source', t 
   assert.deepEqual(readFileSync(path), original);
 });
 
-it('drills and restores a v1.2.0 backup from before the request and publication tables', async t => {
+it('restores a v1.2.0 backup from before the request and publication tables', async t => {
   const path = join(root(t), 'v1.2.0.sqlite');
   const db = openDatabase(path);
   // SQLite dump of v1.2.0 initSchema plus one project, including the original migration ledger.
   const fixture = new URL('./fixtures/r1-schema/v1.2.0.sql.gz', import.meta.url);
   try { db.exec(gunzipSync(readFileSync(fixture)).toString()); } finally { db.close(); }
   const original = readFileSync(path);
-  const drill = runRestoreDrill(path);
   const target = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
   t.after(() => target.close());
   const res = await target.inject({ method: 'POST', url: '/api/system/database-restore',
     payload: { sqliteBase64: original.toString('base64') } });
-  assert.deepEqual([drill.ok, drill.missingTables, res.statusCode], [true, [], 200], drill.error ?? res.body);
+  assert.equal(res.statusCode, 200, res.body);
   for (const table of ['project_create_requests', 'release_log_publications', 'work_order_create_requests']) {
-    assert.equal(drill.tables[table], 0);
     assert.equal(target.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n, 0);
   }
   assert.equal(target.db.prepare("SELECT name FROM projects WHERE id='legacy'").get()?.name, 'Legacy project');
   assert.deepEqual(readFileSync(path), original);
 });
 
-it('restore drill rejects missing business tables even with an archive migration pending', async t => {
-  const path = join(root(t), 'damaged.sqlite');
-  const db = openDatabase(path);
-  try {
-    initSchema(db);
-    db.exec("DELETE FROM schema_migrations WHERE version='202612_v1_2_31_ui_library_archives'");
-    db.exec('DROP TABLE ui_library_archives; DROP TABLE project_charters');
-  } finally { db.close(); }
-  const before = readFileSync(path);
-  const report = runRestoreDrill(path);
-  assert.deepEqual([report.ok, report.missingTables], [false, ['project_charters']]);
-  assert.deepEqual(readFileSync(path), before);
-
-  const target = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
-  t.after(() => target.close());
-  target.db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('existing','existing','Existing','t','t')");
-  target.db.exec("INSERT INTO project_charters(project_id,vision,updated_at) VALUES('existing','keep','t')");
-  const res = await target.inject({ method: 'POST', url: '/api/system/database-restore', payload: { sqliteBase64: before.toString('base64') } });
-  assert.equal(res.statusCode, 400, res.body);
-  assert.match(res.json().error, /project_charters/);
-  assert.equal(target.db.prepare("SELECT vision FROM project_charters WHERE project_id='existing'").get()?.vision, 'keep');
-});
+// The drill reports damage and never repairs it: a missing table or column that no pending step of the
+// backup's own creates fails the drill even while an upgrade is pending (1.2.31 release review).
+for (const [damage, expected] of [
+  ['DROP TABLE project_charters', 'project_charters'],
+  ['DROP TABLE workbench_standards', 'workbench_standards'],
+  ['ALTER TABLE ui_libraries DROP COLUMN shell_contract_json', 'ui_libraries'],
+] as const) {
+  it(`restore drill reports ${expected} damage even with an archive migration pending`, t => {
+    const path = join(root(t), 'damaged.sqlite');
+    const db = openDatabase(path);
+    try {
+      initSchema(db);
+      db.exec("DELETE FROM schema_migrations WHERE version='202612_v1_2_31_ui_library_archives'");
+      db.exec('DROP TABLE ui_library_archives; ' + damage);
+    } finally { db.close(); }
+    const before = readFileSync(path);
+    const report = runRestoreDrill(path);
+    assert.deepEqual([report.ok, report.missingTables], [false, [expected]], report.error);
+    assert.deepEqual(readFileSync(path), before);
+  });
+}

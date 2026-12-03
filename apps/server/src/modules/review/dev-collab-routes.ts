@@ -580,11 +580,10 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     const member = actorInfo?.memberSession ?? (project && (project.deleted_at || project.status !== 'active')
       ? memberForOwnRevocation(app.db, app.parseCookie(request.headers.cookie ?? '')[MEMBER_COOKIE_NAME], project.id)
       : null);
-    const workbench = actorInfo?.workbenchSession ?? null;
-    const scope = workbench && !member ? getWorkbenchProjectScope(app.db, workbench.user) : null;
-    const owner = project && tokenOwner({
-      memberSession: member, workbenchSession: !scope || scope.has(project.id) ? workbench : null
-    });
+    const scoped = actorInfo?.workbenchSession ?? null;
+    const scope = scoped ? getWorkbenchProjectScope(app.db, scoped.user) : null;
+    const workbench = project && (!scope || scope.has(project.id)) ? scoped : null;
+    let owner = project && tokenOwner({ memberSession: member, workbenchSession: workbench });
     // One answer for every caller without a usable identity, so the response does not reveal
     // whether the project exists.
     if (!project || !actorInfo || !owner) {
@@ -596,9 +595,15 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     const viewer = reviewViewerKeyFor(app.db, request, project.id, actorInfo);
     // A page opened before archival can still carry the viewer that included this member.
     const previousViewer = member && !actorInfo.memberSession ? reviewViewerKey({
-      projectId: project.id, memberId: member.memberId, workbenchUserId: workbench?.user.id
+      projectId: project.id, memberId: member.memberId, workbenchUserId: scoped?.user.id
     }) : undefined;
     if (!acceptsReviewViewer(request, reply, viewer, previousViewer)) return reply;
+    // A page reopened after archival shows the identity without the filtered member: revoke that
+    // identity's tokens, the ones its count showed. Without the header, the member comes first.
+    if (previousViewer && request.headers['x-expected-viewer'] === viewer && viewer !== previousViewer) {
+      owner = tokenOwner({ memberSession: null, workbenchSession: workbench });
+      if (!owner) return reply.code(403).send({ error: '请先以项目成员或工作台账号登录' });
+    }
 
     const ts = nowIso();
     const revoked = Number(app.db.prepare(`UPDATE dev_tokens SET revoked_at = ?
@@ -608,7 +613,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     if (revoked > 0) {
       logAudit(app.db, {
         projectId: project.id,
-        actor: member ? member.username : actorInfo.actor,
+        actor: owner.startsWith('member:') && member ? member.username : actorInfo.actor,
         action: 'review_dev_token.revoked_mine',
         entityType: 'dev_token',
         entityId: project.id,
