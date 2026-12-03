@@ -3,7 +3,7 @@ import { parseJsonOr } from '../../utils/json.js';
 import { runTransaction } from '../../db/connection.js';
 import { annotationRequirementId } from '../review-access/target-scope.js';
 import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
-import { assertWorkbenchProjectAccess, projectScopeSql } from '../auth/project-scope.js';
+import { assertWorkbenchProjectAccess, liveProjectSql, projectScopeSql } from '../auth/project-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { NotificationsListResponse, NotificationsReadAllResponse, OkIdResponse } from '@persim/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -102,7 +102,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     const readerKey = resolveWorkbenchReaderKey(app.db, request);
 
     const scope = projectScopeSql(request.workbenchProjectScope, 'n.project_id', true);
-    const clauses = [scope.sql, workbenchInbox];
+    const clauses = [scope.sql, liveProjectSql('n.project_id'), workbenchInbox];
     const params = [readerKey, ...scope.params];
     if (projectId) {
       clauses.push('n.project_id = ?');
@@ -164,7 +164,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
          FROM notifications n
          LEFT JOIN notification_reads nr
            ON nr.notification_id = n.id AND nr.reader_key = ?
-         WHERE nr.read_at IS NULL AND n.is_read = 0 AND ${scope.sql} AND ${workbenchInbox}`
+         WHERE nr.read_at IS NULL AND n.is_read = 0 AND ${scope.sql} AND ${liveProjectSql('n.project_id')} AND ${workbenchInbox}`
       )
       .all(readerKey, ...scope.params) as Array<{ id: string }>;
 

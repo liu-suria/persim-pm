@@ -543,22 +543,28 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   });
 
   // A trashed project's review domain may have been bound by another project meanwhile. The project
-  // itself is closed to edits while in the trash (ADR-020), so restore can release the old binding in
-  // the same transaction when the caller asks; otherwise it refuses with REVIEW_DOMAIN_TAKEN.
-  app.post<{ Params: { id: string }; Body: { releaseDomain?: boolean } }>('/api/projects/:id/restore', async (request, reply) => {
+  // itself is closed to edits while in the trash (ADR-020), so restore refuses with REVIEW_DOMAIN_TAKEN
+  // and the confirmed retry releases the binding in the same transaction. The retry names the domain
+  // and trash batch the user confirmed: if either changed since, it is refused rather than restoring
+  // something other than what the dialog promised, and when it succeeds the project has no domain.
+  app.post<{ Params: { id: string }; Body: { releaseDomain?: string; deletedAt?: string } }>('/api/projects/:id/restore', async (request, reply) => {
     const existing = resolveAnyProject(app.db, request.params.id);
     if (!existing) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
-    const releaseDomain = request.body?.releaseDomain === true;
+    const release = typeof request.body?.releaseDomain === 'string' ? request.body.releaseDomain : undefined;
 
     const refused = commandTransaction(app.db, reply, () => {
+      if (release !== undefined && (release !== existing.public_domain || request.body?.deletedAt !== existing.deleted_at)) {
+        throw new CommandError('项目的回收状态或评审域名已变更，请刷新后重试', 409, 'RESTORE_STATE_CHANGED');
+      }
       const domainTaken = Boolean(existing.public_domain && (isWorkbenchHost(app.db, existing.public_domain) ||
         reviewDomainOwner(app.db, existing.public_domain, existing.id)));
-      if (domainTaken && !releaseDomain) {
-        throw new CommandError('原评审域名已被其他项目使用', 409, 'REVIEW_DOMAIN_TAKEN', { domain: existing.public_domain });
+      if (domainTaken && release === undefined) {
+        throw new CommandError('原评审域名已被其他项目使用', 409, 'REVIEW_DOMAIN_TAKEN', { domain: existing.public_domain, deletedAt: existing.deleted_at });
       }
-      const restored = app.db.prepare(`UPDATE projects SET deleted_at=NULL,updated_at=?${domainTaken ? ',public_domain=NULL' : ''} WHERE id=? AND deleted_at=?`)
+      const releasing = release !== undefined;
+      const restored = app.db.prepare(`UPDATE projects SET deleted_at=NULL,updated_at=?${releasing ? ',public_domain=NULL' : ''} WHERE id=? AND deleted_at=?`)
         .run(nowIso(), existing.id, existing.deleted_at);
       if (!restored.changes) throw new CommandError('项目回收状态已变更', 409);
       logAudit(app.db, {
@@ -567,7 +573,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         action: 'project.restored',
         entityType: 'project',
         entityId: existing.id,
-        payload: { slug: existing.slug, name: existing.name, ...(domainTaken ? { releasedDomain: existing.public_domain } : {}) }
+        payload: { slug: existing.slug, name: existing.name, ...(releasing ? { releasedDomain: existing.public_domain } : {}) }
       });
       return true;
     });

@@ -535,6 +535,8 @@ test('architecture ratchet: only listed routes accept a project in the trash (AD
     'apps/server/src/utils/primitives.ts',
     'apps/server/src/modules/projects/routes.ts', // delete, restore and purge a project
     'apps/server/src/modules/review/member-session-routes.ts', // review sign-out always revokes
+    'apps/server/src/modules/project-config/dev-token-routes.ts', // dev token revocation always runs
+    'apps/server/src/modules/review/dev-collab-routes.ts', // review dev token revocation always runs
     'apps/server/src/modules/auth/project-scope.ts', // authorization mapping must find the project
     'apps/server/src/modules/isolation/request-authorization.ts', // authorization mapping
     'apps/server/src/modules/mcp/tool-scope.ts' // authorization mapping

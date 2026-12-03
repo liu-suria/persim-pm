@@ -27,6 +27,14 @@ export function projectScopeSql(scope: Set<string> | undefined, column: string, 
   return { sql: includeGlobal ? `(${column} IS NULL OR ${selected})` : selected, params: [JSON.stringify([...scope])] };
 }
 
+/**
+ * Keeps rows whose project is not in the trash; rows owned by no project stay. Lists and bulk
+ * actions that span projects use it, because a trashed project answers as missing (ADR-020).
+ */
+export function liveProjectSql(column: string): string {
+  return `(${column} IS NULL OR EXISTS (SELECT 1 FROM projects lp WHERE lp.id = ${column} AND lp.deleted_at IS NULL))`;
+}
+
 export function listUserProjectIds(db: DatabaseSync, userId: string): string[] {
   return (
     db.prepare('SELECT project_id FROM workbench_user_projects WHERE user_id = ? AND project_id IS NOT NULL ORDER BY created_at').all(userId) as Array<{
@@ -48,8 +56,12 @@ export function setUserProjectIds(db: DatabaseSync, userId: string, mode: Projec
   for (const pid of new Set(projectIds)) insert.run(userId, ts, pid);
 }
 
-/** Entity URL prefix → table holding its project_id. */
-const ENTITY_ROUTES: Array<{ re: RegExp; table: string }> = [
+/**
+ * Entity URL prefix → table holding its project_id. Every `/api/<entity>/:id` route of a
+ * project-owned entity must be listed so authorization and the trash guard see its project;
+ * `project-entity-routes.test.ts` checks the registered routes against this list.
+ */
+export const ENTITY_ROUTES: Array<{ re: RegExp; table: string }> = [
   { re: /^\/api\/requirements\/([^/]+)/, table: 'requirements' },
   { re: /^\/api\/pages\/([^/]+)/, table: 'pages' },
   { re: /^\/api\/work-orders\/([^/]+)/, table: 'work_orders' },
@@ -61,6 +73,7 @@ const ENTITY_ROUTES: Array<{ re: RegExp; table: string }> = [
   { re: /^\/api\/annotations\/([^/]+)/, table: 'annotations' },
   { re: /^\/api\/guest-links\/([^/]+)/, table: 'guest_links' },
   { re: /^\/api\/page-links\/([^/]+)/, table: 'page_links' },
+  { re: /^\/api\/integrations\/([^/]+)/, table: 'integrations' },
   // v2.7.11 AI governance entity routes
   { re: /^\/api\/ai-governance\/pages\/([^/]+)/, table: 'pages' },
   { re: /^\/api\/ai-governance\/work-orders\/([^/]+)/, table: 'work_orders' },
@@ -72,6 +85,8 @@ const ENTITY_ROUTES: Array<{ re: RegExp; table: string }> = [
  * Unknown entity ids resolve to null so the route itself answers 404.
  */
 export function projectIdForPath(db: DatabaseSync, pathOnly: string): string | null {
+  // Collection routes that share the /api/projects/ prefix; never a project named like them.
+  if (/^\/api\/projects\/(?:trash|import-portable)$/.test(pathOnly)) return null;
   const proj = /^\/api\/(?:agent\/|ai-governance\/)?projects\/([^/]+)/.exec(pathOnly);
   if (proj) {
     const ref = decodeURIComponent(proj[1]);

@@ -139,7 +139,7 @@ export function ProjectsListPage({
           { confirmLabel: '解除绑定并恢复' }
         );
         if (!ok) return;
-        restored = await api.restoreProject(p.id, { releaseDomain: true });
+        restored = await api.restoreProject(p.id, { releaseDomain: String(err.data.domain ?? ''), deletedAt: String(err.data.deletedAt ?? '') });
       }
       setTrashedProjects((prev) => prev.filter((item) => item.id !== p.id));
       onProjectRestored?.(restored);

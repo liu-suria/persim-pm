@@ -1,4 +1,4 @@
-import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
+import { ARCHIVED_MESSAGE, projectArchived, projectInTrash } from '../../utils/project-archive.js';
 import type { ProductMcpActor } from './handlers/shared.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { canAcceptWorkOrder, canPairDevice, toolResult } from './handlers/shared.js';
@@ -9,7 +9,7 @@ import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipelin
 import { isAnnotationWithinActorScope } from '../review-access/target-scope.js';
 import { pageInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { resolveAnyProject } from '../../utils/primitives.js';
+import { PROJECT_NOT_FOUND, resolveAnyProject } from '../../utils/primitives.js';
 import { isProductEditor } from '@persim/shared';
 
 /**
@@ -206,6 +206,8 @@ export function registerDevMcpToolPolicy(app: FastifyInstance) {
     else if (body.params?.name && Object.hasOwn(DEV_TOOL_PERMISSIONS, body.params.name) && !devToolAllowed(body.params.name, token)) {
       return reply.send({ jsonrpc: '2.0', id: body.id ?? null, result: toolResult({ error: '当前研发令牌无权使用此工具' }, true) });
     }
+    else if (body.method === 'tools/call' && projectInTrash(app.db, token.projectId))
+      return reply.send({ jsonrpc: '2.0', id: body.id ?? null, result: toolResult({ error: PROJECT_NOT_FOUND }, true) });
     else if (body.method==='tools/call' && body.params?.name && Object.hasOwn(DEV_TOOL_PERMISSIONS,body.params.name) &&
       DEV_TOOL_PERMISSIONS[body.params.name]!=='read' && projectArchived(app.db,token.projectId))
       return reply.send({jsonrpc:'2.0',id:body.id??null,result:toolResult({error:ARCHIVED_MESSAGE},true)});

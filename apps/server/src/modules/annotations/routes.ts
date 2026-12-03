@@ -1,4 +1,4 @@
-import { assertWorkbenchProjectAccess, projectScopeSql } from '../auth/project-scope.js';
+import { assertWorkbenchProjectAccess, liveProjectSql, projectScopeSql } from '../auth/project-scope.js';
 import type { FastifyInstance } from 'fastify';
 import type { AnnotationCommentCreateResponse, AnnotationDeleteResponse, AnnotationResponse, AnnotationsListResponse } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
@@ -28,7 +28,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     const params: string[] = [];
 
     const scope = projectScopeSql(request.workbenchProjectScope, 'project_id');
-    clauses.push(scope.sql);
+    clauses.push(scope.sql, liveProjectSql('project_id'));
     params.push(...scope.params);
     if (request.query.projectId) {
       clauses.push('project_id = ?');

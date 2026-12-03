@@ -184,7 +184,9 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
       const row = pageProjectStmt().get(pageId) as { project_id?: string } | undefined;
       return row?.project_id ?? null;
     });
-    if (!allowed) {
+    // Sign-out revokes only the credential it is sent, checked against the project it names, so an old
+    // page still signs out after its domain moved to another project.
+    if (!allowed && !signOut) {
       return reply.code(404).send({ error: 'Not Found' });
     }
   });

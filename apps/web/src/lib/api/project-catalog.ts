@@ -69,12 +69,12 @@ export const projectCatalogApi = {
   },
 
   /** `releaseDomain` restores even when another project now uses this one's review domain, unbinding it. */
-  async restoreProject(id: string, opts: { releaseDomain?: boolean } = {}): Promise<ProjectSummary> {
+  async restoreProject(id: string, opts: { releaseDomain?: string; deletedAt?: string } = {}): Promise<ProjectSummary> {
     const data = await requestJson<ProjectRestoreResponse>(
       `/api/projects/${encodeURIComponent(id)}/restore`,
       {
         method: 'POST',
-        body: JSON.stringify(opts.releaseDomain ? { releaseDomain: true } : {}),
+        body: JSON.stringify(opts),
       }
     );
     return data.project;

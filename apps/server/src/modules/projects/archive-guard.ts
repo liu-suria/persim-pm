@@ -1,4 +1,4 @@
-import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
+import { ARCHIVED_MESSAGE, projectArchived, projectInTrash } from '../../utils/project-archive.js';
 import type { FastifyInstance } from 'fastify';
 import { projectIdForPath, projectIdsForRequestRefs } from '../auth/project-scope.js';
 import { routedPath } from '../isolation/route-policy.js';
@@ -16,10 +16,6 @@ const ALWAYS_OPEN =
 // Trashed projects answer as missing everywhere else; these act on the trash itself (ADR-020).
 const TRASH_LIFECYCLE = /^\/api\/projects\/[^/]+(?:\/restore|\/purge)?$/;
 const REVOKES_CREDENTIAL = /\/(?:review-logout|revoke)$/;
-
-function projectTrashed(db: FastifyInstance['db'], id: string): boolean {
-  return Boolean(db.prepare('SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NOT NULL').get(id));
-}
 
 /**
  * The one place a request's project lifecycle is enforced. The projects a request acts on are mapped
@@ -44,7 +40,7 @@ export function registerProjectArchive(app: FastifyInstance) {
     }
     if (ids.length === 0) return;
     const lifecycle = req.method === 'DELETE' || req.method === 'POST' ? TRASH_LIFECYCLE.test(path) : false;
-    if (!lifecycle && !REVOKES_CREDENTIAL.test(path) && ids.some((id) => projectTrashed(app.db, id))) {
+    if (!lifecycle && !REVOKES_CREDENTIAL.test(path) && ids.some((id) => projectInTrash(app.db, id))) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
     if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) || ALWAYS_OPEN.test(path)) return;

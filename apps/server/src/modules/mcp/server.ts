@@ -1,5 +1,6 @@
 import { CommandError } from '../../utils/command.js';
-import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
+import { ARCHIVED_MESSAGE, projectArchived, projectInTrash } from '../../utils/project-archive.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { findings } from '../materials/library.js';
 import { handleProposalTool } from './handlers/proposal-handlers.js';
 import { executionActor, executionViewer } from './handlers/shared.js';
@@ -177,7 +178,10 @@ export function executeProductTool(
     return toolResult({ error: violation }, true);
   }
 
-  if (PRODUCT_TOOL_PERMISSIONS[name] !== 'read' && projectIdsReferencedByToolArgs(db,args).some(id => projectArchived(db,id)))
+  const referenced = projectIdsReferencedByToolArgs(db, args);
+  // The same lifecycle as the HTTP guard: a trashed project answers as missing (ADR-020).
+  if (referenced.some(id => projectInTrash(db, id))) return toolResult({ error: PROJECT_NOT_FOUND }, true);
+  if (PRODUCT_TOOL_PERMISSIONS[name] !== 'read' && referenced.some(id => projectArchived(db, id)))
     return toolResult({error:ARCHIVED_MESSAGE},true);
 
   if (typeof args.workOrderId === 'string' && ['create_or_update_requirement', 'create_or_update_page', 'save_prd_draft',

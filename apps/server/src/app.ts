@@ -229,7 +229,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
       const rel = posix.normalize(raw);
       if (rel === '.' || rel.startsWith('/')) return reply.code(400).send({ error: '资源路径无效' });
       const pin = /^__review\/([^/]+)\/(.+)$/.exec(rel);
-      const projectRow = app.db.prepare('SELECT id FROM projects WHERE slug=?').get(slug);
+      const projectRow = app.db.prepare('SELECT id FROM projects WHERE slug=? AND deleted_at IS NULL').get(slug);
       if (!projectRow || (request.reviewSiteProjectId && request.reviewSiteProjectId !== projectRow.id))
         return reply.code(404).send({error:PROJECT_NOT_FOUND});
       const projectId = String(projectRow.id);

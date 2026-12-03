@@ -1,5 +1,5 @@
 import { BUILTIN_KNOWLEDGE_RULES, isBuiltinKnowledgeRule } from './product-methods.js';
-import { projectScopeSql } from '../auth/project-scope.js';
+import { liveProjectSql, projectScopeSql } from '../auth/project-scope.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isTaskRuleScene, type TaskRuleScene, type RuleCaseSelection, isConfigAdmin } from '@persim/shared';
 import type { KnowledgeRuleOkResponse, KnowledgeRuleResponse, KnowledgeRulesListResponse, OkResponse, PurgeDisabledResponse, RuleVersionsListResponse } from '@persim/shared';
@@ -105,7 +105,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     };
   }>('/api/knowledge/rules', async request => {
     const access = projectScopeSql(request.workbenchProjectScope, 'r.project_id', true);
-    const where = [access.sql];
+    const where = [access.sql, liveProjectSql('r.project_id')];
     if (request.query.methodsOnly === '1') {
       where.push('NOT EXISTS (SELECT 1 FROM skill_metadata m WHERE m.rule_id = r.id)');
     }
@@ -652,7 +652,7 @@ export async function registerKnowledgeRuleRoutes(app: FastifyInstance): Promise
     const deletedCount = runTransaction(app.db, () => {
       const res = projectId
         ? app.db.prepare(`DELETE FROM knowledge_rules WHERE enabled = 0 AND category='rule' AND id NOT IN (SELECT rule_id FROM rule_review_drafts WHERE status='pending') AND id NOT IN (SELECT rule_id FROM skill_metadata) AND project_id = ? AND id NOT IN (SELECT value FROM json_each(?))`).run(projectId, builtinIds)
-        : app.db.prepare(`DELETE FROM knowledge_rules WHERE enabled = 0 AND category='rule' AND id NOT IN (SELECT rule_id FROM rule_review_drafts WHERE status='pending') AND id NOT IN (SELECT rule_id FROM skill_metadata) AND ${access.sql} AND id NOT IN (SELECT value FROM json_each(?))`).run(...access.params, builtinIds);
+        : app.db.prepare(`DELETE FROM knowledge_rules WHERE enabled = 0 AND category='rule' AND id NOT IN (SELECT rule_id FROM rule_review_drafts WHERE status='pending') AND id NOT IN (SELECT rule_id FROM skill_metadata) AND ${access.sql} AND ${liveProjectSql('project_id')} AND id NOT IN (SELECT value FROM json_each(?))`).run(...access.params, builtinIds);
       return Number(res.changes ?? 0);
     });
 

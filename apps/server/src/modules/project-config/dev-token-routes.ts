@@ -1,4 +1,4 @@
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { resolveActiveProject, resolveAnyProject } from '../../utils/primitives.js';
 import type { DevTokenCreateResponse, DevTokenRevokeResponse, DevTokensListResponse, DevTokenViewer } from '@persim/shared';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { assertWorkbenchProjectAccess, getWorkbenchProjectScope } from '../auth/project-scope.js';
@@ -117,7 +117,8 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
   app.post<{ Params: { id: string; tokenId: string } }>(
     '/api/projects/:id/dev-tokens/:tokenId/revoke',
     async (request, reply) => {
-      const project = resolveActiveProject(app.db, request.params.id);
+      // Revocation also runs for a project in the trash, or a leaked token returns with a restore (ADR-020).
+      const project = resolveAnyProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }

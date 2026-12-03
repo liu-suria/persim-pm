@@ -16,7 +16,7 @@ import type {
   SearchResponse,
   SearchWorkOrderRow,
 } from '@persim/shared';
-import { projectScopeSql } from '../auth/project-scope.js';
+import { liveProjectSql, projectScopeSql } from '../auth/project-scope.js';
 import { liveMilestoneOwnerSql } from '../drafts/milestone-history.js';
 
 type SearchKind =
@@ -417,7 +417,7 @@ export function searchWorkbench(
         `SELECT r.id, r.title, r.category, r.project_id AS projectId FROM knowledge_rules r
       WHERE r.enabled=1 AND (r.category!='rule' OR r.first_public_version IS NOT NULL)
       AND ${options?.includeCatalog ? '1' : "r.category='rule' AND NOT EXISTS (SELECT 1 FROM skill_metadata m WHERE m.rule_id=r.id)"}
-      AND (r.project_id IS NULL OR EXISTS (SELECT 1 FROM projects p WHERE p.id=r.project_id AND p.deleted_at IS NULL))
+      AND ${liveProjectSql('r.project_id')}
       AND ${permitted.sql} AND (? IS NULL OR r.project_id IS NULL OR r.project_id=?) AND r.title LIKE ? ESCAPE '!'
       ORDER BY r.updated_at DESC, r.id DESC LIMIT 20`,
       )

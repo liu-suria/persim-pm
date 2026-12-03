@@ -20,7 +20,7 @@ import {
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { buildReviewDevPrompt, buildRoleAgentGuide } from './prompt-builder.js';
-import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { PROJECT_NOT_FOUND, resolveActiveProject, resolveAnyProject } from '../../utils/primitives.js';
 
 export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
   function tokenOwner(actor: ReturnType<typeof resolveReviewActor>): string {
@@ -579,7 +579,8 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     Params: { id: string };
     Body: { requirementId?: string; reason?: string };
   }>('/api/projects/:id/review-dev-token/revoke', async (request, reply) => {
-    const project = resolveActiveProject(app.db, request.params.id);
+    // Revocation also runs for a project in the trash, or the tokens return with a restore (ADR-020).
+    const project = resolveAnyProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

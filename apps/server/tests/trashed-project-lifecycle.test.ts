@@ -67,7 +67,8 @@ it('restore asks before releasing a review domain another project now uses', asy
   assert.equal(refused.json().code, 'REVIEW_DOMAIN_TAKEN');
   assert.ok(app.db.prepare("SELECT deleted_at FROM projects WHERE id='a'").get()?.deleted_at);
 
-  assert.equal((await call('POST', '/api/projects/a/restore', admin, { releaseDomain: true })).statusCode, 200);
+  const { domain, deletedAt } = refused.json();
+  assert.equal((await call('POST', '/api/projects/a/restore', admin, { releaseDomain: domain, deletedAt })).statusCode, 200);
   const a = app.db.prepare("SELECT deleted_at, public_domain FROM projects WHERE id='a'").get() as { deleted_at: string | null; public_domain: string | null };
   assert.equal(a.deleted_at, null);
   assert.ok(!a.public_domain);
@@ -87,4 +88,74 @@ it('review sign-out on a trashed project domain revokes the session for good', a
   assert.equal((await call('POST', '/api/projects/a/restore')).statusCode, 200);
   const after = await call('GET', '/api/projects/a/review-data', member, undefined, 'a.example.test');
   assert.notEqual(after.statusCode, 200);
+});
+
+it('a confirmed restore applies only to the domain and trash batch the dialog showed', async () => {
+  assert.equal((await call('DELETE', '/api/projects/a')).statusCode, 200);
+  app.db.exec("UPDATE projects SET public_domain='a.example.test' WHERE id='b'");
+  const conflict = (await call('POST', '/api/projects/a/restore')).json();
+  const confirm = { releaseDomain: conflict.domain, deletedAt: conflict.deletedAt };
+
+  // The other project lets the domain go while the dialog is open: the restore still drops it.
+  app.db.exec("UPDATE projects SET public_domain='b2.example.test' WHERE id='b'");
+  assert.equal((await call('POST', '/api/projects/a/restore', admin, confirm)).statusCode, 200);
+  assert.ok(!(app.db.prepare("SELECT public_domain FROM projects WHERE id='a'").get() as { public_domain: string | null }).public_domain);
+
+  // A dialog left over from an earlier trash batch does nothing to the current one.
+  app.db.exec("UPDATE projects SET public_domain='a.example.test' WHERE id='a'");
+  assert.equal((await call('DELETE', '/api/projects/a')).statusCode, 200);
+  const stale = await call('POST', '/api/projects/a/restore', admin, confirm);
+  assert.equal(stale.statusCode, 409);
+  assert.ok(app.db.prepare("SELECT deleted_at FROM projects WHERE id='a'").get()?.deleted_at);
+});
+
+it('integrations, MCP and bulk actions leave a trashed project alone', async () => {
+  app.db.exec(`
+    INSERT INTO integrations(id,project_id,provider,name,config_json,updated_at) VALUES('hook','a','feishu','群','{"webhookUrl":"https://example.test/hook"}','${ts}');
+    INSERT INTO knowledge_rules(id,project_id,scope,category,title,content,enabled,updated_at) VALUES('rule','a','project','rule','停用规则','x',0,'${ts}');
+    INSERT INTO notifications(id,project_id,type,title,created_at) VALUES('note','a','comment','回收站项目的通知','${ts}');
+  `);
+  assert.equal((await call('GET', '/api/notifications')).json().items.length, 1);
+  assert.equal((await call('DELETE', '/api/projects/a')).statusCode, 200);
+
+  assert.equal((await call('POST', '/api/integrations/hook/test')).statusCode, 404);
+  assert.equal((await call('DELETE', '/api/integrations/hook')).statusCode, 404);
+  assert.equal(count("SELECT COUNT(*) AS n FROM integrations WHERE id='hook'"), 1);
+
+  assert.equal((await call('POST', '/api/knowledge/rules/purge-disabled', admin, {})).statusCode, 200);
+  assert.equal(count("SELECT COUNT(*) AS n FROM knowledge_rules WHERE id='rule'"), 1);
+  assert.equal((await call('GET', '/api/notifications')).json().items.length, 0);
+
+  const mcp = await app.inject({
+    method: 'POST', url: '/mcp', headers: { cookie: admin, host: 'localhost' },
+    payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'save_prd_draft', arguments: { requirementId: 'r', content: '回收站中写入' } } }
+  });
+  assert.equal(mcp.json().result.isError, true, mcp.body);
+  assert.match(mcp.json().result.content[0].text, /项目不存在/);
+});
+
+it('credentials can still be revoked while the project is in the trash', async () => {
+  app.db.exec(`INSERT INTO dev_tokens(id,project_id,label,track,token_hash,token_prefix,created_at) VALUES('tok','a','leaked','fullstack','hash','prefix','${ts}')`);
+  assert.equal((await call('DELETE', '/api/projects/a')).statusCode, 200);
+  assert.equal((await call('POST', '/api/projects/a/dev-tokens/tok/revoke')).statusCode, 200);
+  assert.ok(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='tok'").get()?.revoked_at);
+});
+
+it('an old review page signs out after its domain moved to another project', async () => {
+  app.db.prepare('INSERT INTO project_members(id,project_id,username,display_name,role,password_hash,scope_type,scope_ids_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+    .run('m', 'a', 'alice', 'Alice', 'pm', hashPassword(password), 'project', '[]', ts, ts);
+  const login = await call('POST', '/api/projects/a/review-login', '', { username: 'alice', password }, 'a.example.test');
+  const member = login.cookies[0].name + '=' + login.cookies[0].value;
+  assert.equal((await call('DELETE', '/api/projects/a')).statusCode, 200);
+  app.db.exec("UPDATE projects SET public_domain='a.example.test' WHERE id='b'");
+  assert.equal((await call('POST', '/api/projects/a/review-logout', member, undefined, 'a.example.test')).statusCode, 200);
+  assert.equal(count('SELECT COUNT(*) AS n FROM revoked_review_sessions'), 1);
+});
+
+it('a project whose slug is "trash" does not hide the trash list', async () => {
+  app.db.exec("UPDATE projects SET slug='trash' WHERE id='a'");
+  assert.equal((await call('DELETE', '/api/projects/a')).statusCode, 200);
+  const list = await call('GET', '/api/projects/trash');
+  assert.equal(list.statusCode, 200);
+  assert.deepEqual(list.json().projects.map((p: { id: string }) => p.id), ['a']);
 });
