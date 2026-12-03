@@ -78,37 +78,50 @@ test('C04b the review site shows cached data only after the server confirms it',
   await expect(page.getByText('Removed title').first()).toBeVisible();
 });
 
-test('C04c a refresh withdraws data and comments the member may have lost', async ({ page }) => {
+test('C04c a refresh withdraws what the member may have lost and keeps what they typed', async ({ page }) => {
   await page.route('**/api/site-context*', route => route.fulfill({ json: {
     mode: 'formal-review', project: { id: 'proj', slug: 'proj', name: 'Review' }, authenticated: true,
     authType: 'member', member: { id: 'member', username: 'm', displayName: '成员', role: 'pm', canViewPrd: true }
   } }));
-  let revoked = false;
+  let phase: 'wide' | 'failing' | 'narrow' = 'wide';
   await page.route('**/review-data?**', route => {
-    if (revoked) return route.fulfill({ status: 503, json: { error: '请重试' } });
+    if (phase === 'failing') return route.fulfill({ status: 503, json: { error: '请重试' } });
     return route.fulfill({ json: {
-      project: { id: 'proj', name: 'Review', summary: '' },
-      requirements: [{ id: 'restricted', title: 'Removed title', previewMarkdown: 'Removed text' }], pages: [], activeSnapshot: { id: 'snap' }
+      project: { id: 'proj', name: 'Review', summary: '' }, pages: [], activeSnapshot: { id: 'snap' },
+      requirements: phase === 'wide' ? [{ id: 'restricted', title: 'Removed title', previewMarkdown: 'Removed text' }] : []
     } });
   });
-  let commentReadsAfterRevoke = 0;
+  const commentReads = { failing: 0, narrow: 0 };
   await page.route('**/api/projects/*/annotations', route => {
-    if (revoked) commentReadsAfterRevoke++;
-    return route.fulfill({ json: { annotations: revoked ? [] : [{
-      id: 'ann_out', projectId: 'proj', targetType: 'requirement', targetId: 'restricted', content: 'Out of scope comment',
+    if (phase !== 'wide') commentReads[phase]++;
+    return route.fulfill({ json: { annotations: phase !== 'wide' ? [] : [{
+      id: 'ann_out', projectId: 'proj', targetType: 'project', content: 'Out of scope comment',
       status: 'open', authorName: '成员', createdAt: '2026-12-03T00:00:00Z', comments: []
     }] } });
   });
   await page.goto('/?mode=formal-review');
   await expect(page.getByText('Removed title').first()).toBeVisible();
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: '全局评论' });
+  await expect(drawer.getByText('Out of scope comment')).toBeVisible();
+  await drawer.getByPlaceholder('输入针对本项目的全局评论...').fill('未发送的草稿');
+  await drawer.getByRole('button', { name: '关闭评论' }).click();
 
-  revoked = true;
+  // The refresh fails: nothing the member may have lost stays readable, and no comments are read.
+  phase = 'failing';
   await page.getByRole('button', { name: '账号：成员' }).click();
   await page.getByRole('button', { name: '刷新评审数据' }).click();
   await expect(page.getByText('请重试')).toBeVisible();
   await expect(page.getByText('Removed title')).toHaveCount(0);
-  await expect.poll(() => commentReadsAfterRevoke).toBe(1);
-  await expect(page.getByText('Out of scope comment')).toHaveCount(0);
+  expect(commentReads.failing).toBe(0);
+
+  // The retry succeeds under the narrowed scope: comments are read again, once, and the draft is back.
+  phase = 'narrow';
+  await page.getByRole('button', { name: '重试', exact: true }).click();
+  await expect.poll(() => commentReads.narrow).toBe(1);
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  await expect(drawer.getByText('Out of scope comment')).toHaveCount(0);
+  await expect(drawer.getByPlaceholder('输入针对本项目的全局评论...')).toHaveValue('未发送的草稿');
 });
 
 test('C05 a failed endpoint change hides the previous library editor', async ({ page }) => {

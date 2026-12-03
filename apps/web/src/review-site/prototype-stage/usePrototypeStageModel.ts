@@ -735,6 +735,10 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     const xPct = Math.round(((e.clientX - rect.left) / rect.width) * 1000) / 10;
     const yPct = Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10;
     onCapturePin({
+      // The pin belongs to this page even if a later refresh moves the selection elsewhere.
+      pageId: page.id,
+      pageCode: page.code,
+      pageTitle: page.title,
       xPct: Math.min(98, Math.max(2, xPct)),
       yPct: Math.min(98, Math.max(2, yPct)),
       entryCode: pageEntries.length > 1 ? displayCode : undefined,

@@ -47,6 +47,7 @@ import type { MainSelection, PendingPin, ReviewAnnotation, ReviewPage, ReviewReq
 import { useLinkedItemFocus } from '../lib/focus-linked-item';
 import { formatTimestamp } from '../lib/format';
 import { errorText, isConfigAdmin } from '@persim/shared';
+import { useTabDrafts } from './tab-drafts';
 
 
 interface AnnotationDrawerProps {
@@ -147,7 +148,7 @@ export function AnnotationDrawer({
   };
   const [category, setCategory] = useState<AnnotationCategory>('feedback');
   const draftKey = pendingPin ? `page:${pendingPin.pageId}` : selection ? `${selection.type}:${selection.id}` : 'project';
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useTabDrafts(`${projectId}:new-comment`);
   const content = drafts[draftKey] ?? '';
   const latestDraft = useRef({ draftKey, content, category, pendingPin });
   useLayoutEffect(() => { latestDraft.current = { draftKey, content, category, pendingPin }; }, [draftKey, content, category, pendingPin]);
@@ -162,7 +163,7 @@ export function AnnotationDrawer({
 
   // Threaded comments state
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
-  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [commentDrafts, setCommentDrafts] = useTabDrafts(`${projectId}:reply`);
 
   useEffect(() => {
     setAuthorNameState(prev => (prev.trim() ? prev : defaultAuthorName));
@@ -260,6 +261,11 @@ export function AnnotationDrawer({
     const trimmedAuthor = authorName.trim() || defaultAuthorName || '评审人';
     if (!trimmedContent) {
       setSubmitError('请输入具体的评论');
+      return;
+    }
+    // A pin is sent to the page it was dropped on, never to whatever is selected now.
+    if (pendingPin?.pageId && !pages.some(p => p.id === pendingPin.pageId)) {
+      setSubmitError('打点所在的页面已不在当前可见范围，评论未发送。文字已保留，可复制后在其他页面重新打点。');
       return;
     }
 

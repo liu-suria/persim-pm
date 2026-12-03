@@ -60,6 +60,7 @@ import { formatTimestamp } from '../lib/format';
 import { saveTextFile } from '../lib/download';
 import { useStoredChoice } from '../lib/storage';
 import { useFlash } from '../hooks/useFlash';
+import { useTabDrafts } from './tab-drafts';
 
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 
@@ -360,7 +361,7 @@ export function PrdReader({
 
   // v2.14.1 (A11): reply threads, same as the review drawer.
   const [openThreads, setOpenThreads] = useState<Record<string, boolean>>({});
-  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyDrafts, setReplyDrafts] = useTabDrafts(`${projectId}:prd-reply`);
   const handleAddComment = async (ann: ReviewAnnotation, text: string) => {
     await replyToReviewAnnotation(projectId, ann, text, defaultAuthorName || '项目成员', authorRole, setAnnotations);
     setReplyDrafts(prev => prev[ann.id]?.trim() === text ? { ...prev, [ann.id]: '' } : prev);

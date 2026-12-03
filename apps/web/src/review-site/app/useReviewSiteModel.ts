@@ -9,6 +9,7 @@ import { openPrdReader } from '../prdLink';
 import { buildPageDirectory, comparePageVersionsDesc, scopePagesToRequirements, normalizePageDedupeKey, type SidebarFilters } from '../page-directory';
 import type { PendingStatusSync } from '../SyncPagesStatusModal';
 import { resolveBrandColor, type MainSelection, type PendingPin, type RelatedPageVersion, type ReviewAnnotation, type ReviewDataResponse, type ReviewPage, type ReviewRequirement, type SelectionTarget, type StatusContextMenuState, type ViewMode } from '../types';
+import { clearTabDrafts } from '../tab-drafts';
 import { clearReviewCaches, pruneStaleReviewCaches, readReviewCache, reviewCacheKey, writeReviewCache } from '../reviewCache';
 import { fetchReviewRequirementContent } from '../review-api';
 import type { SiteContextReview } from '../../lib/api-types';
@@ -124,7 +125,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     authType === null ||
       authType === 'workbench' ||
       (authType === 'member' &&
-        (explicitCanEditSpec ?? isConfigAdmin(member?.role?.toLowerCase())))
+        (explicitCanEditSpec ?? Boolean(member?.role && isConfigAdmin(member.role.toLowerCase()))))
   );
 
   useEffect(() => {
@@ -177,8 +178,9 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   }, [project.id, project.name, project.brandLogoUrl]);
 
   const reviewGeneration = useRef(0);
-  const fetchReviewData = useCallback(async () => {
-    if (!authenticated) return;
+  /** True once the server has confirmed what is now on screen. */
+  const fetchReviewData = useCallback(async (): Promise<boolean> => {
+    if (!authenticated) return false;
     const cacheScope = `${member?.id || guest?.linkId || 'anon'}${isInternalPreview ? ':live' : ':formal'}`;
     const cacheKey = reviewCacheKey(project.id, cacheScope);
     pruneStaleReviewCaches();
@@ -206,10 +208,10 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
           credentials: 'include',
           headers,
         }));
-      if (generation !== reviewGeneration.current) return;
+      if (generation !== reviewGeneration.current) return false;
       if (res.status === 304 && cached && cachedEtag) {
         setReviewData(cached.data);
-        return;
+        return true;
       }
       if (res.status === 401 || res.status === 403) {
         setReviewData(null);
@@ -217,7 +219,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
         clearAnnotations();
         setError('访问权限已变化，请重新登录或重试。');
         await onRefreshContext();
-        return;
+        return false;
       }
       if (!res.ok) {
         const errData = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -239,24 +241,28 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
         requirements: normalizedRequirements,
         pages: normalizedPages,
       };
-      if (generation !== reviewGeneration.current) return;
+      if (generation !== reviewGeneration.current) return false;
       setReviewData(nextData);
       writeReviewCache(cacheKey, res.headers.get('etag'), nextData);
+      return true;
     } catch (err) {
       if (generation === reviewGeneration.current) {
         setError(errorText(err, '加载评审数据失败，请稍后重试'));
       }
+      return false;
     } finally {
       if (generation === reviewGeneration.current) setLoading(false);
     }
   }, [isInternalPreview, authenticated, guest?.linkId, member?.id, onRefreshContext, project.id, clearAnnotations]);
 
 
-  // Every user-started reload (refresh, retry) re-reads comments with the data: both are scoped
-  // by the same access, and comments outside a narrowed scope must not stay openable.
+  // Every user-started reload (refresh, retry) re-reads comments after the data: both are scoped
+  // by the same access, and comments outside a narrowed scope must not stay openable. Reading them
+  // after the confirmed data, not alongside it, means a scope that narrows mid-refresh cannot pair
+  // the new directory with comments read under the old scope.
   const reloadReviewData = useCallback(async () => {
     clearAnnotations();
-    await Promise.all([fetchReviewData(), fetchAnnotations()]);
+    if (await fetchReviewData()) await fetchAnnotations();
   }, [clearAnnotations, fetchReviewData, fetchAnnotations]);
 
   useEffect(() => {
@@ -647,6 +653,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     // Retire in-flight reads first, so none of them writes the cache back after it is cleared.
     reviewGeneration.current++;
     clearReviewCaches(project.id);
+    clearTabDrafts();
     try {
       const logoutUrl =
         authType === 'workbench'
