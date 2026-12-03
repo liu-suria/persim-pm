@@ -2,10 +2,8 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { DatabaseSync } from 'node:sqlite';
 import { routedPath } from '../isolation/route-policy.js';
-import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
-import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
-import { activeMemberSession } from '../review-access/review-credentials.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
 
 /**
@@ -30,14 +28,19 @@ export function reviewViewerKey(params: {
   return createHash('sha256').update(identity).digest('hex').slice(0, 16);
 }
 
-function requestViewerKey(db: DatabaseSync, request: FastifyRequest, projectId: string): string {
-  const member = activeMemberSession(db, request.cookies?.[MEMBER_COOKIE_NAME], projectId);
-  const workbench = request.reviewSiteProjectId ? null : resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
-  const guest = verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId);
+/**
+ * The viewer the comment routes authorize: an enabled, unrevoked member and a workbench session
+ * (dropped on review hosts) as resolveReviewActor finds them, and a guest link only when neither is
+ * there (resolveReviewTargetActor's isGuest). A guest link opened by a signed-in member therefore
+ * does not change who that member is.
+ */
+export function reviewViewerKeyFor(db: DatabaseSync, request: FastifyRequest, projectId: string): string {
+  const actor = resolveReviewActor(db, request, projectId);
+  const guest = actor.isMemberOrWorkbench ? null : verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId);
   return reviewViewerKey({
     projectId,
-    memberId: member?.memberId ?? null,
-    workbenchUserId: workbench?.user.id ?? null,
+    memberId: actor.memberSession?.memberId ?? null,
+    workbenchUserId: actor.workbenchSession?.user.id ?? null,
     guestLinkId: guest?.linkId ?? null
   });
 }
@@ -59,7 +62,7 @@ export function registerReviewViewerGuard(app: FastifyInstance) {
     try { ref = decodeURIComponent(match[1]); } catch { return; }
     const project = resolveActiveProject(app.db, ref);
     if (!project) return;
-    const viewer = requestViewerKey(app.db, request, String(project.id));
+    const viewer = reviewViewerKeyFor(app.db, request, String(project.id));
     reply.header('X-Review-Viewer', viewer);
     if (request.method === 'GET' || request.method === 'HEAD') return;
     const expected = request.headers['x-expected-viewer'];

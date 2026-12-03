@@ -75,6 +75,24 @@ it('review data names, opaquely, the viewer it was made for, on 200 and on 304',
   assert.equal(patch.statusCode, 409, 'status changes are guarded as well');
   const legacy = await post(bob);
   assert.equal(legacy.statusCode, 201, 'a write without the header is judged by the route alone');
+
+  // The page binds to the viewer its context names; review data for the same cookies names the same.
+  const context = await app.inject({ method: 'GET', url: '/api/site-context', headers: { cookie: bob, host } });
+  assert.equal(context.statusCode, 200, context.body);
+  assert.equal(context.json().viewer, bobKey);
+
+  // A member who also opens a guest link is still that member, to the comment routes and the key.
+  const share = await app.inject({ method: 'POST', url: root + '/guest-links', headers: { cookie: admin }, payload: { scopeType: 'project' } });
+  assert.equal(share.statusCode, 201, share.body);
+  const entered = await app.inject({ method: 'GET', url: share.json().sharePath, headers: { host } });
+  const guestCookie = ([] as string[]).concat(entered.headers['set-cookie'] ?? []).find(c => c.startsWith('suria_v2_guest='))!.split(';')[0];
+  const both = `${bob}; ${guestCookie}`;
+  const withGuest = await read(both);
+  assert.equal(withGuest.headers['x-review-viewer'], bobKey);
+  assert.equal((await post(both, bobKey)).statusCode, 201);
+  const guestOnly = await read(guestCookie);
+  assert.equal(guestOnly.statusCode, 200, guestOnly.body);
+  assert.notEqual(guestOnly.headers['x-review-viewer'], bobKey, 'a guest alone is someone else');
 });
 
 it('the viewer key changes when any identity behind the request changes, and differs per project', async () => {

@@ -8,6 +8,7 @@ import { resolveSystemSettings } from '../system/site-settings.js';
 import { requestHost } from '../../utils/request-origin.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
+import { reviewViewerKeyFor } from './review-viewer.js';
 
 interface SiteContextProjectRow {
   id: string;
@@ -124,6 +125,8 @@ export function registerSiteContextRoutes(app: FastifyInstance): void {
       }
       return {
         mode: 'formal-review' as const,
+        // ADR-024: whom the comment routes would authorize now; the page binds its session to it.
+        viewer: reviewViewerKeyFor(app.db, request, matchedProject.id),
         project: {
           id: matchedProject.id,
           slug: matchedProject.slug,

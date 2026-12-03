@@ -2,7 +2,7 @@ import { indexById } from '../../lib/collections';
 import { setFavicon } from '../../lib/favicon';
 import { toast as globalToast } from '../../components/ui/feedback';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReviewAnnotations } from './useReviewAnnotations';
 import type { ReviewLogsTab } from '../ReviewLogsModal';
 import { openPrdReader } from '../prdLink';
@@ -282,6 +282,12 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     clearAnnotations();
     if (await fetchReviewData()) await fetchAnnotations();
   }, [clearAnnotations, fetchReviewData, fetchAnnotations]);
+
+  // The page starts bound to the viewer its context was made for: review data answered for anyone
+  // else (a sign-in elsewhere before the first read) then counts as a change and re-reads the
+  // context, so the name a comment is signed with always belongs to whoever the server authorizes.
+  const contextViewer = initialContext.viewer;
+  useLayoutEffect(() => { if (contextViewer) bindReviewViewer(contextViewer); }, [contextViewer]);
 
   // A comment write the server refused because the cookies now belong to someone else: re-read
   // the session, which binds the new viewer, drops the old one's drafts and re-reads comments.

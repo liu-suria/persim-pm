@@ -3,8 +3,10 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'node:test';
 import {
+  convertReviewAnnotationsToWorkOrder,
   createReviewAnnotation,
   deleteReviewAnnotation,
+  listReviewAnnotations,
   postReviewReply,
   updateReviewAnnotation,
 } from '../src/review-site/review-api';
@@ -28,8 +30,10 @@ it('every review comment write carries the bound viewer, and a viewer conflict i
   await updateReviewAnnotation('p1', 'a1', { status: 'resolved' });
   await postReviewReply('p1', 'a1', 'r', 'n', 'pm');
   await deleteReviewAnnotation('p1', 'a1');
+  answer = () => new Response(JSON.stringify({ workOrderId: 'w1', created: true }), { status: 200 });
+  await convertReviewAnnotationsToWorkOrder('p1', ['a1']);
   assert.deepEqual(seen.map(s => [s.method, s.viewer]), [
-    ['POST', 'viewer-a'], ['PATCH', 'viewer-a'], ['POST', 'viewer-a'], ['DELETE', 'viewer-a'],
+    ['POST', 'viewer-a'], ['PATCH', 'viewer-a'], ['POST', 'viewer-a'], ['DELETE', 'viewer-a'], ['POST', 'viewer-a'],
   ]);
 
   let conflicts = 0;
@@ -40,19 +44,30 @@ it('every review comment write carries the bound viewer, and a viewer conflict i
   answer = () => new Response(JSON.stringify({ error: 'conflict' }), { status: 409 });
   await assert.rejects(postReviewReply('p1', 'a1', 'r', 'n', 'pm'));
   assert.equal(conflicts, 1, 'other conflicts are not viewer changes');
+
+  // A comment list answered for someone else is never shown: it may hold what only they may see.
+  const list = (viewer: string) => () => new Response(JSON.stringify({ annotations: [{ id: 'secret', content: 's', comments: [] }] }), {
+    status: 200, headers: { 'X-Review-Viewer': viewer },
+  });
+  answer = list('viewer-b');
+  await assert.rejects(listReviewAnnotations('p1'), (err: { status?: number }) => err.status === 409);
+  assert.equal(conflicts, 2, 'and the session is re-read');
+  answer = list('viewer-a');
+  assert.equal((await listReviewAnnotations('p1')).length, 1);
   stop();
 });
 
-// The guard above only holds while review-api is the one place that writes comments.
+// The guard above only holds while review-api is the one place that reads and writes comments.
 it('no review-site file but review-api calls the project annotation routes', () => {
-  const root = join(import.meta.dirname, '../src');
+  const root = join(import.meta.dirname, '../src/review-site');
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) { walk(path); continue; }
       if (!/\.tsx?$/.test(name) || path.endsWith(join('review-site', 'review-api.ts'))) continue;
-      if (/['"`][^'"`]*\/api\/projects\/[^'"`]*\/annotations/.test(readFileSync(path, 'utf8'))) offenders.push(path);
+      // Any literal holding an annotations path segment, however the URL is assembled around it.
+      if (/['"`][^'"`\n]*\/annotations\b/.test(readFileSync(path, 'utf8'))) offenders.push(path);
     }
   };
   walk(root);

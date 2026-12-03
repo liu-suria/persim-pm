@@ -58,10 +58,30 @@ export async function writeAsReviewViewer<T>(write: (headers: Record<string, str
   try {
     return await write(expectedViewerHeaders());
   } catch (err) {
-    if (err instanceof ApiError && err.status === 409 && err.data?.code === 'VIEWER_CHANGED') {
-      for (const listener of conflictListeners) listener();
-    }
+    if (err instanceof ApiError && err.status === 409 && err.data?.code === 'VIEWER_CHANGED') reportViewerConflict();
     throw err;
+  }
+}
+
+function reportViewerConflict(): void {
+  for (const listener of conflictListeners) listener();
+}
+
+/**
+ * Reads an answer only if it was made for the bound viewer. An answer for someone else (the cookies
+ * changed since the page was bound) is never shown: it may hold what only the new viewer may see.
+ * The session is re-read instead, and the caller gets the same refusal as a write.
+ */
+export async function readAsReviewViewer<T>(res: Response): Promise<T> {
+  const viewer = res.headers.get('x-review-viewer');
+  if (owner && viewer && viewer !== owner) {
+    reportViewerConflict();
+    throw new ApiError('登录身份已变化，请刷新页面后重试。', 409, { code: 'VIEWER_CHANGED' });
+  }
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiError('请求被登录页或代理拦截，未到达服务器，请刷新页面后重试', res.status);
   }
 }
 
@@ -88,10 +108,12 @@ export function useTabDrafts(namespace: string) {
     const entryId = id(key);
     return { entryId, epoch, version: store.get(entryId)?.version ?? 0 };
   }, [id]);
-  const clearIfUnchanged = useCallback((sent: { entryId: string; epoch: number; version: number }) => {
-    if (sent.epoch !== epoch || (store.get(sent.entryId)?.version ?? 0) !== sent.version) return;
+  /** Clears the sent entry if nothing changed it since; returns whether it did. */
+  const clearIfUnchanged = useCallback((sent: { entryId: string; epoch: number; version: number }): boolean => {
+    if (sent.epoch !== epoch || (store.get(sent.entryId)?.version ?? 0) !== sent.version) return false;
     store.delete(sent.entryId);
     notify();
+    return true;
   }, []);
   return { read, write, receipt, clearIfUnchanged };
 }
