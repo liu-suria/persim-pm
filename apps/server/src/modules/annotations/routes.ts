@@ -4,8 +4,7 @@ import type { AnnotationCommentCreateResponse, AnnotationDeleteResponse, Annotat
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
-import { annotationRequirementId, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
-import { GUEST_COOKIE_NAME } from '../review-access/guest-session.js';
+import { annotationRequirementId, annotationVisibleTo, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
 import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { VALID_ANNOTATION_STATUSES, loadAnnotationCommentsMap, mapAnnotationCommentRow, mapAnnotationRow, mapAnnotationRowsWithComments, visibleAnnotation, type AnnotationCommentRow } from './service.js';
@@ -110,7 +109,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       [projectId, resolveReviewTargetActor(app.db,request,projectId)] as const));
     const visible = rows.filter(row=>{
       const actor = actors.get(row.project_id)!;
-      return !actor.allowedRequirementIds || isAnnotationWithinActorScope(app.db,row.project_id,row,actor);
+      return annotationVisibleTo(app.db,row.project_id,row,actor);
     });
     return { annotations: mapAnnotationRowsWithComments(app.db, visible, projectId=>actors.get(projectId)?.memberPermissions?.canViewPrd !== false) } satisfies AnnotationsListResponse;
   });
@@ -380,7 +379,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     const reqFilter = request.query.targetType === 'requirement' ? request.query.targetId?.trim() : undefined;
     const filtered = rows.filter(row =>
       (!reqFilter || annotationRequirementId(app.db, project.id, row) === reqFilter) &&
-      (!actorInfo.allowedRequirementIds || isAnnotationWithinActorScope(app.db, project.id, row, actorInfo)));
+      annotationVisibleTo(app.db, project.id, row, actorInfo));
     return { annotations: mapAnnotationRowsWithComments(app.db, filtered, !!actorInfo.memberPermissions?.canViewPrd) } satisfies AnnotationsListResponse;
   });
 
@@ -439,7 +438,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
         }, actorInfo)) {
       return reply.code(403).send({ error: '批注目标超出可见范围' });
     }
-    const isGuestCaller = !actorInfo.isMemberOrWorkbench && Boolean(request.cookies?.[GUEST_COOKIE_NAME]);
+    const isGuestCaller = actorInfo.isGuest;
     const authorName = String(body.authorName ?? (isGuestCaller ? '评审访客' : 'reviewer')).trim() || (isGuestCaller ? '评审访客' : 'reviewer');
     const authorRole = isGuestCaller ? 'guest' : (String(body.authorRole ?? 'customer').trim() || 'customer');
 
@@ -520,7 +519,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     }
 
     const actorInfo = resolveReviewTargetActor(app.db, request, project.id);
-    if (actorInfo.allowedRequirementIds && !isAnnotationWithinActorScope(app.db, project.id, existing, actorInfo)) {
+    if (!annotationVisibleTo(app.db, project.id, existing, actorInfo)) {
       return reply.code(403).send({ error: '无权修改权限范围外的批注' });
     }
 
@@ -584,7 +583,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     }
 
     const actorInfo = resolveReviewTargetActor(app.db, request, project.id);
-    if (actorInfo.allowedRequirementIds && !isAnnotationWithinActorScope(app.db, project.id, existing, actorInfo)) {
+    if (!annotationVisibleTo(app.db, project.id, existing, actorInfo)) {
       return reply.code(403).send({ error: '无权删除权限范围外的批注' });
     }
 
@@ -614,7 +613,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       return reply.code(404).send({ error: '批注不存在' });
     }
     const actor = resolveReviewTargetActor(app.db, request, project.id);
-    if (actor.allowedRequirementIds && !isAnnotationWithinActorScope(app.db, project.id, existing, actor)) {
+    if (!annotationVisibleTo(app.db, project.id, existing, actor)) {
       return reply.code(403).send({ error: '无权查看权限范围外的批注' });
     }
     const commentsMap = loadAnnotationCommentsMap(app.db, [existing.id]);
@@ -637,7 +636,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     }
 
     const actorInfo = resolveReviewTargetActor(app.db, request, project.id);
-    if (actorInfo.allowedRequirementIds && !isAnnotationWithinActorScope(app.db, project.id, existing, actorInfo)) {
+    if (!annotationVisibleTo(app.db, project.id, existing, actorInfo)) {
       return reply.code(403).send({ error: '无权评论权限范围外的批注' });
     }
 
@@ -648,7 +647,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
 
     const id = createId('annc');
     const ts = nowIso();
-    const isGuestCaller = !actorInfo.isMemberOrWorkbench && Boolean(request.cookies?.[GUEST_COOKIE_NAME]);
+    const isGuestCaller = actorInfo.isGuest;
     const authorName = String(request.body?.authorName ?? (isGuestCaller ? '评审访客' : actorInfo.actor)).trim() || (isGuestCaller ? '评审访客' : actorInfo.actor);
     const authorRole = isGuestCaller ? 'guest' : (String(request.body?.authorRole ?? 'member').trim() || 'member');
 

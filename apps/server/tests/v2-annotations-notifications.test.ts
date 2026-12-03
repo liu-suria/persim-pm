@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
+import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 
 function extractCookieHeader(
   setCookieHeader: string | string[] | undefined,
@@ -619,6 +620,92 @@ describe('Suria PM v2 Annotations, Member Self-Service Password & Configurable N
 
     // Sanity check unused member IDs were created properly
     assert.ok(pmMemberId && customerMemberId);
+  });
+
+  async function enterGuestLink(payload: Record<string, unknown>): Promise<string> {
+    const linkRes = await app.inject({
+      method: 'POST', url: `/api/projects/${projectId}/guest-links`, headers: { cookie: adminCookie }, payload
+    });
+    assert.equal(linkRes.statusCode, 201);
+    const sharePath = linkRes.json().link?.sharePath ?? linkRes.json().sharePath;
+    const enterRes = await app.inject({ method: 'GET', url: sharePath, headers: { host: reviewHost } });
+    const raw = enterRes.headers['set-cookie'];
+    const cookie = (Array.isArray(raw) ? raw : raw ? [raw] : []).find(c => c.startsWith('suria_v2_guest='))?.split(';')[0] ?? '';
+    assert.ok(cookie, 'Expected suria_v2_guest cookie');
+    return cookie;
+  }
+
+  it('limits guests to annotations on what the review site publishes to them', async () => {
+    // A second requirement with a confirmed page, then a published snapshot, then a page added after it.
+    const otherReq = (await app.inject({
+      method: 'POST', url: `/api/projects/${projectId}/requirements`, headers: { cookie: adminCookie },
+      payload: { code: 'REQ-ANN-02', title: '另一条需求', summary: '访客范围外' }
+    })).json().id as string;
+    const otherPage = (await app.inject({
+      method: 'POST', url: `/api/requirements/${otherReq}/pages`, headers: { cookie: adminCookie },
+      payload: { code: 'PG-ANN-02', title: '另一条需求的页面', entryFile: 'other.html' }
+    })).json().id as string;
+    confirmReleaseFixture(app, projectId);
+    const published = await app.inject({
+      method: 'POST', url: `/api/projects/${projectId}/snapshots`, headers: { cookie: adminCookie }, payload: { activate: true }
+    });
+    assert.equal(published.statusCode, 201, published.body);
+    const draftPage = (await app.inject({
+      method: 'POST', url: `/api/requirements/${requirementId}/pages`, headers: { cookie: adminCookie },
+      payload: { code: 'PG-ANN-DRAFT', title: '快照之后新增的页面', entryFile: 'draft.html' }
+    })).json().id as string;
+
+    const annotate = async (payload: Record<string, unknown>) => {
+      const res = await app.inject({
+        method: 'POST', url: `/api/projects/${projectId}/annotations`, headers: { cookie: adminCookie },
+        payload: { xPct: 10, yPct: 10, category: 'feedback', ...payload }
+      });
+      assert.equal(res.statusCode, 201, res.body);
+      return res.json().annotation.id as string;
+    };
+    const onPublished = await annotate({ pageId, targetType: 'page', content: '已定稿页面上的批注' });
+    const onDraft = await annotate({ pageId: draftPage, targetType: 'page', content: '未定稿页面上的批注' });
+    const global = await annotate({ targetType: 'project', content: '项目全局讨论' });
+    const purged = await annotate({ pageId: otherPage, targetType: 'page', content: '页面被永久删除后的讨论' });
+    // Purging a page keeps its discussion but clears the page reference.
+    app.db.prepare('UPDATE annotations SET page_id = NULL WHERE id = ?').run(purged);
+
+    const listAs = async (headers: Record<string, string>, query = '') => {
+      const res = await app.inject({ method: 'GET', url: `/api/projects/${projectId}/annotations${query}`, headers });
+      assert.equal(res.statusCode, 200, res.body);
+      return new Set((res.json().annotations as Array<{ id: string }>).map(a => a.id));
+    };
+    const replyAs = (headers: Record<string, string>, annId: string, query = '') => app.inject({
+      method: 'POST', url: `/api/projects/${projectId}/annotations/${annId}/comments${query}`, headers,
+      payload: { content: '访客回复', authorName: '访客', authorRole: 'admin' }
+    });
+
+    // Project-wide guest link: only discussion on what the active snapshot publishes.
+    const projectGuest = await enterGuestLink({ scopeType: 'project', label: '全项目访客' });
+    const guestHeaders = { host: reviewHost, cookie: projectGuest };
+    const seen = await listAs(guestHeaders);
+    assert.ok(seen.has(onPublished));
+    for (const hidden of [onDraft, global, purged]) {
+      assert.ok(!seen.has(hidden), `guest must not see ${hidden}`);
+      assert.equal((await replyAs(guestHeaders, hidden)).statusCode, 403);
+    }
+    assert.equal((await replyAs(guestHeaders, onPublished)).statusCode, 201);
+
+    // Requirement-scoped guest link: a purged page's or project-wide discussion is not theirs either.
+    const reqGuest = await enterGuestLink({ scopeType: 'requirement', scopeIds: [requirementId], label: '单需求访客' });
+    const reqSeen = await listAs({ host: reviewHost, cookie: reqGuest });
+    assert.ok(reqSeen.has(onPublished));
+    for (const hidden of [onDraft, global, purged]) assert.ok(!reqSeen.has(hidden), `requirement guest must not see ${hidden}`);
+
+    // On the workbench host a page opened as a guest link acts as the guest, even beside a workbench session.
+    const both = { cookie: `${adminCookie}; ${projectGuest}` };
+    assert.ok((await listAs(both)).has(onDraft), 'the workbench view keeps its own access');
+    const guestView = await listAs(both, '?guest=1');
+    assert.ok(guestView.has(onPublished) && !guestView.has(onDraft) && !guestView.has(global));
+    const viaGuestView = await replyAs(both, onPublished, '?guest=1');
+    assert.equal(viaGuestView.statusCode, 201);
+    assert.equal(viaGuestView.json().comment.authorRole, 'guest');
+    assert.equal((await replyAs(both, onDraft, '?guest=1')).statusCode, 403);
   });
 
   it('allows guests to create pin annotations and reply while blocking resolve/edit/delete', async () => {
