@@ -353,6 +353,8 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
         db.exec('PRAGMA secure_delete = ON');
         try {
           db.exec('ALTER TABLE guest_links DROP COLUMN share_token');
+          // Rebuild every page so historical freelist/unrewritten pages from prior secure_delete=OFF writes cannot retain plaintext tokens.
+          db.exec('VACUUM');
         } finally {
           db.exec(`PRAGMA secure_delete = ${SECURE_DELETE[previous] ?? 'OFF'}`);
         }

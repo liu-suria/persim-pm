@@ -256,6 +256,81 @@ it('distinguishes a legacy verified receipt from a clean snapshot and schedules 
   assert.equal(isBackupDue(dbPath, 24, Date.now(), copyDir), false);
 });
 
+it('erases all plaintext tokens across a multi-page 400-row database created with secure_delete=OFF', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'guest-multipage-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dbPath = join(dir, 'persim.db');
+  const db = new DatabaseSync(dbPath);
+  t.after(() => db.close());
+  db.exec('PRAGMA journal_mode = WAL');
+  db.exec('PRAGMA secure_delete = OFF');
+  initSchema(db);
+  db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
+  db.exec('ALTER TABLE guest_links ADD COLUMN share_token TEXT');
+  db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(DROP_STEP);
+  const insert = db.prepare('INSERT INTO guest_links(id,project_id,token_hash,share_token,created_at) VALUES(?,?,?,?,?)');
+  const markers: string[] = [];
+  for (let i = 0; i < 400; i++) {
+    const marker = `multipage-secret-token-${String(i).padStart(4, '0')}-xyz`;
+    markers.push(marker);
+    insert.run(`g_${i}`, 'p', `hash_${i}`, marker, 'now');
+  }
+  db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+  assert.ok(readFileSync(dbPath).includes(Buffer.from(markers[0]!)));
+
+  initSchema(db);
+  assert.equal(hasColumn(db, 'guest_links', 'share_token'), false);
+  assert.equal(Number(db.prepare('SELECT count(*) AS n FROM guest_links').get()!.n), 400);
+  const raw = readFileSync(dbPath);
+  const surviving = markers.filter(m => raw.includes(Buffer.from(m)));
+  assert.deepEqual(surviving, [], 'VACUUM + TRUNCATE checkpoint must remove every plaintext marker across all pages');
+});
+
+it('WAL tidy never rotates off-site backups and legacy verified receipts never upgrade without verifying remote digest', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'guest-wal-offsite-rotate-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dbPath = join(dir, 'persim.db');
+  const copyDir = join(dir, 'offsite');
+  const db = new DatabaseSync(dbPath);
+  t.after(() => db.close());
+  db.exec('PRAGMA journal_mode = WAL');
+  initSchema(db);
+  db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
+
+  // Create two clean backups and deliver both off site.
+  const b1 = runSqliteMaintenance(db, dbPath, { createBackup: true, copyDir, maxBackups: 4 });
+  const b2 = runSqliteMaintenance(db, dbPath, { createBackup: true, copyDir, maxBackups: 4 });
+  assert.ok(b1.backupFile && b2.backupFile);
+  assert.equal(readdirSync(copyDir).filter(f => f.endsWith('.sqlite')).length, 2);
+
+  // WAL tidy with maxBackups=1 must NOT delete either off-site backup.
+  const tidy = runSqliteMaintenance(db, dbPath, { createBackup: false, copyDir, maxBackups: 1 });
+  assert.equal(tidy.backupFile, undefined);
+  assert.equal(readdirSync(copyDir).filter(f => f.endsWith('.sqlite')).length, 2, 'WAL tidy must not rotate off-site copyDir');
+
+  // Legacy verified receipt (no cleanVerified) where remote holds a different file under the same name
+  // must NOT be upgraded to cleanVerified: true.
+  const backupsDir = rollingBackupsDirectory(dbPath);
+  const taintedFile = join(dir, 'tainted.sqlite');
+  const tdb = new DatabaseSync(taintedFile);
+  initSchema(tdb);
+  tdb.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
+  tdb.exec("INSERT INTO guest_links(id,project_id,token_hash,created_at) VALUES('g','p','h','now')");
+  seedLegacyShareToken(tdb, 'old-remote-tainted-token');
+  tdb.close();
+  copyFileSync(taintedFile, join(copyDir, b2.backupFile!));
+  writeFileSync(
+    join(backupsDir, '.offsite.json'),
+    JSON.stringify({ destination: copyDir, filenames: [b1.backupFile, b2.backupFile], status: 'verified', filename: b2.backupFile })
+  );
+
+  assert.equal(isOffsiteCopyDue(dbPath, copyDir), true, 'legacy receipt without cleanVerified is due for reconciliation');
+  const reconcile = runSqliteMaintenance(db, dbPath, { createBackup: false, copyDir, maxBackups: 4 });
+  assert.equal(reconcile.offsite?.status, 'pending');
+  const receipt = JSON.parse(readFileSync(join(backupsDir, '.offsite.json'), 'utf8'));
+  assert.equal(receipt.cleanVerified, false);
+});
+
 it('no server code mentions the retired share_token column outside its historical add/drop steps', async () => {
   const { readFileSync: read, readdirSync: ls, statSync } = await import('node:fs');
   const root = join(import.meta.dirname, '..', 'src');

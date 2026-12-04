@@ -72,7 +72,7 @@ export function isOffsiteCopyDue(dbPath: string, copyDir: string) {
   const latest = listRollingBackups(dir)[0];
   if (!latest) return false;
   if (backupHoldsPlainGuestTokens(join(dir, latest.filename))) return true;
-  return !receipt || receipt.status === 'pending' || receipt.cleanVerified === false ||
+  return !receipt || receipt.status === 'pending' || receipt.cleanVerified !== true ||
     receipt.destination !== resolve(copyDir) || !receipt.filenames.includes(latest.filename);
 }
 
@@ -195,27 +195,44 @@ function backupHoldsPlainGuestTokens(file: string): boolean {
   }
 }
 
-function deliverBackup(local: string, remote: string, filename: string, copyDir: string) {
-  const stage = mkdtempSync(join(copyDir,'.copy-'));
+function deliverBackup(local: string, remote: string, filename: string, copyDir: string, backupsDir: string): boolean {
+  // Stage a frozen copy locally first and inspect THAT exact copy before any byte crosses to copyDir,
+  // preventing cache-spoofing or TOCTOU file replacement between inspection and off-site copy.
+  const localStage = mkdtempSync(join(backupsDir, '.deliver-'));
   try {
-    const tmp = join(stage,filename);
-    if (existsSync(remote) && !sameFileDigest(local,remote))
-      throw new Error('异地已有内容不同的同名恢复点：' + filename);
-    copyFileSync(local,tmp);
-    privateFile(tmp);
-    if (!verifyBackupFile(tmp) || !sameFileDigest(local,tmp)) throw new Error('异地数据库副本校验失败');
-    const localFiles = companionDirectory(local);
-    const stagedFiles = companionDirectory(tmp);
-    const remoteFiles = companionDirectory(remote);
-    if (existsSync(localFiles)) {
-      cpSync(localFiles, stagedFiles, { recursive: true });
-      const check = new DatabaseSync(tmp,{readOnly:true});
-      try { verifyCopiedInventory(check, stagedFiles); } finally { check.close(); }
-      if (existsSync(remoteFiles)) rmSync(remoteFiles, { recursive: true });
-      renameSync(stagedFiles, remoteFiles);
+    const frozen = join(localStage, filename);
+    copyFileSync(local, frozen);
+    privateFile(frozen);
+    const checkLocal = new DatabaseSync(frozen, { readOnly: true });
+    try {
+      if (holdsPlainGuestTokens(checkLocal)) return false;
+    } finally {
+      checkLocal.close();
     }
-    renameSync(tmp,remote);
-  } finally { rmSync(stage,{recursive:true,force:true}); }
+    if (!verifyBackupFile(frozen)) throw new Error('本地恢复点校验失败');
+
+    const stage = mkdtempSync(join(copyDir, '.copy-'));
+    try {
+      const tmp = join(stage, filename);
+      if (existsSync(remote) && !sameFileDigest(frozen, remote))
+        throw new Error('异地已有内容不同的同名恢复点：' + filename);
+      copyFileSync(frozen, tmp);
+      privateFile(tmp);
+      if (!verifyBackupFile(tmp) || !sameFileDigest(frozen, tmp)) throw new Error('异地数据库副本校验失败');
+      const localFiles = companionDirectory(local);
+      const stagedFiles = companionDirectory(tmp);
+      const remoteFiles = companionDirectory(remote);
+      if (existsSync(localFiles)) {
+        cpSync(localFiles, stagedFiles, { recursive: true });
+        const check = new DatabaseSync(tmp, { readOnly: true });
+        try { verifyCopiedInventory(check, stagedFiles); } finally { check.close(); }
+        if (existsSync(remoteFiles)) rmSync(remoteFiles, { recursive: true });
+        renameSync(stagedFiles, remoteFiles);
+      }
+      renameSync(tmp, remote);
+      return true;
+    } finally { rmSync(stage, { recursive: true, force: true }); }
+  } finally { rmSync(localStage, { recursive: true, force: true }); }
 }
 
 export function runSqliteMaintenance(
@@ -284,7 +301,10 @@ export function runSqliteMaintenance(
   if (copyDir && existsSync(backupsDir) && resolve(copyDir) !== backupsDir) {
     const receipt = join(backupsDir,'.offsite.json');
     const previous = deliveryReceipt(backupsDir);
-    const delivered = new Set(previous?.destination === resolve(copyDir) ? previous.filenames : []);
+    // Only trust previously delivered filenames when the receipt was cleanVerified for this exact destination.
+    const delivered = new Set(
+      previous?.destination === resolve(copyDir) && previous.cleanVerified === true ? previous.filenames : []
+    );
     const retained = listRollingBackups(backupsDir);
     let filename = retained[0]?.filename;
     try {
@@ -300,10 +320,14 @@ export function runSqliteMaintenance(
           continue;
         }
         if (delivered.has(filename) && existsSync(remote) && (!existsSync(companionDirectory(local)) || existsSync(companionDirectory(remote)))) continue;
-        deliverBackup(local,remote,filename,copyDir);
+        if (!deliverBackup(local, remote, filename, copyDir, backupsDir)) {
+          delivered.delete(filename);
+          continue;
+        }
         delivered.add(filename);
       }
-      rotate(copyDir,maxBackups);
+      // Only rotate the off-site copy when a backup was asked for; tidying the WAL never deletes off-site backups.
+      if (createBackup) rotate(copyDir, maxBackups);
       const newest = retained[0];
       if (newest) offsite = delivered.has(newest.filename)
         ? {status:'verified',filename:newest.filename}
