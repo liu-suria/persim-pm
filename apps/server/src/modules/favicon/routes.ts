@@ -1,8 +1,5 @@
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
-import { activeGuestSession, activeMemberSession } from '../review-access/review-credentials.js';
-import { GUEST_COOKIE_NAME } from '../review-access/guest-session.js';
-import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { buildSiteFaviconSvg, type SiteMode } from '@persim/shared';
 import { resolveReviewSiteProject } from '../isolation/host-guard.js';
@@ -72,12 +69,11 @@ export async function registerFaviconRoutes(app: FastifyInstance): Promise<void>
     const projectId = hostMatched?.id || request.query.projectId;
     reply.header('Content-Security-Policy', "sandbox; default-src 'none'; img-src data:; frame-ancestors 'none'").header('X-Content-Type-Options', 'nosniff');
     if (app.authRequired && !hostMatched && projectId) {
+      // On the workbench host (!hostMatched), host-guard already strips member/guest cookies (ADR-024).
       const session = resolveSessionUser(app.db, request.cookies[SESSION_COOKIE_NAME]);
+      if (!session) return reply.code(401).send();
       const id = resolveActiveProject(app.db, projectId)?.id;
-      const member = id && activeMemberSession(app.db, request.cookies[MEMBER_COOKIE_NAME], String(id));
-      const guest = id && activeGuestSession(app.db, request.cookies[GUEST_COOKIE_NAME], String(id));
-      if (!session && !member && !guest) return reply.code(401).send();
-      const scope = session && getWorkbenchProjectScope(app.db, session.user);
+      const scope = getWorkbenchProjectScope(app.db, session.user);
       if (!id || (scope && !scope.has(String(id)))) return reply.code(403).send();
     }
 

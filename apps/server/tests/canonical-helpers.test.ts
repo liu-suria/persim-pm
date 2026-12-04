@@ -278,7 +278,6 @@ it('one bad stored row does not break the endpoint or template lists', async () 
 const BOTH_IDENTITY_READERS = new Set([
   'modules/review-access/review-actor.ts', // the one resolver
   'modules/isolation/request-authorization.ts', // the route gate: may this request reach the handler at all
-  'modules/favicon/routes.ts', // serves a project's icon to anyone signed in to it, either way
 ]);
 it('only resolveReviewActor decides between a workbench session and a member credential', () => {
   const root = join(import.meta.dirname, '../src');
