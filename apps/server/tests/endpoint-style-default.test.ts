@@ -8,5 +8,7 @@ import { defaultStylePreset } from '../src/modules/templates/endpoint-style-kits
 it('new endpoints start from the style kit of their device form', () => {
   assert.deepEqual(Object.fromEntries(ENDPOINT_KINDS.map(kind => [kind, defaultStylePreset(kind)])), {
     mobile: 'mobile_consumer', desktop: 'enterprise_admin', miniprogram: 'mobile_consumer', h5: 'mobile_consumer', tablet: 'enterprise_admin',
+    // The device form of these four is an open owner question (backlog); today they count as phones.
+    car_hmi: 'mobile_consumer', pos: 'mobile_consumer', dashboard: 'mobile_consumer', iot_screen: 'mobile_consumer',
   });
 });

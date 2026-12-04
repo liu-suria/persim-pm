@@ -261,7 +261,7 @@ describe('v2.13 authenticated review and handoff', () => {
     }
     assert.equal((await request('POST', rules, { pageId: page, sourcePageId: cross })).statusCode, 400);
     assert.equal((await request('POST', notifs(page), { targetPageId: cross })).statusCode, 400);
-    const nextEp = (await ok('POST', root+'/endpoints', { name: 'Desktop', code: 'ADM', kind: 'admin' })).id;
+    const nextEp = (await ok('POST', root+'/endpoints', { name: 'Desktop', code: 'ADM', kind: 'desktop' })).id;
     for (const [id, direction] of [[target, '入边'], [page, '出边']]) {
       const res = await request('PATCH', `/api/pages/${id}`, { endpointId: nextEp });
       assert.equal(res.statusCode, 400, res.body);

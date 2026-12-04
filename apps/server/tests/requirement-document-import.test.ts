@@ -20,7 +20,7 @@ test('import previews Markdown, validates each selected section and replays the 
     const other = (await send('POST', '/api/projects', { name: '结算', slug: 'settlement' })).json().id;
     const url = '/api/projects/' + project + '/requirements/import-document';
     const endpoint = (
-      await send('POST', '/api/projects/' + other + '/endpoints', { name: 'iOS', kind: 'app' })
+      await send('POST', '/api/projects/' + other + '/endpoints', { name: 'iOS', kind: 'mobile' })
     ).json().id;
     assert.ok(endpoint);
     const body = {
