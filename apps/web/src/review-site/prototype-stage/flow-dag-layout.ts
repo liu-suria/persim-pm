@@ -13,8 +13,8 @@ const PHONE_PAGE_NODE_SIZE = { width: 356, height: 780 } as const;
 /** A live phone screen on the canvas: native iPhone viewport scaled down to the canvas width. */
 const NATIVE_PHONE_W = 390;
 const NATIVE_PHONE_H = 844;
-export const CANVAS_PHONE_W = 340;
-export const CANVAS_PHONE_SCALE = CANVAS_PHONE_W / NATIVE_PHONE_W;
+const CANVAS_PHONE_W = 340;
+const CANVAS_PHONE_SCALE = CANVAS_PHONE_W / NATIVE_PHONE_W;
 export const CANVAS_PHONE_H = Math.round(NATIVE_PHONE_H * CANVAS_PHONE_SCALE);
 
 type FlowchartRenderMode = 'compact' | 'phone';
@@ -136,12 +136,13 @@ export function getFlowNodeShortRef(node: FlowNodeView): string {
 
 function getNodeDimensions(
   kind: FlowNodeKind,
-  mode: FlowchartRenderMode = 'compact'
+  mode: FlowchartRenderMode = 'compact',
+  phonePageNodeSize: { width: number; height: number } = PHONE_PAGE_NODE_SIZE
 ): { width: number; height: number } {
   if (mode === 'phone') {
     if (kind === 'entry') return PHONE_ENTRY_NODE_SIZE;
     if (kind === 'decision') return PHONE_DECISION_NODE_SIZE;
-    return PHONE_PAGE_NODE_SIZE;
+    return phonePageNodeSize;
   }
   if (kind === 'entry') return ENTRY_NODE_SIZE;
   if (kind === 'decision') return DECISION_NODE_SIZE;
@@ -258,13 +259,15 @@ export function computeFlowchartTBLayout(params: {
   >;
   ignoreManualPositions?: boolean;
   mode?: FlowchartRenderMode;
+  pageNodeSize?: { width: number; height: number };
 }): FlowchartLayoutResult {
-  const { flow, edgesOverride, nodeOverrides, ignoreManualPositions, mode = 'compact' } = params;
-  const colStep = mode === 'phone' ? 496 : 244;
+  const { flow, edgesOverride, nodeOverrides, ignoreManualPositions, mode = 'compact', pageNodeSize } = params;
+  const effectivePhonePageSize = pageNodeSize ?? PHONE_PAGE_NODE_SIZE;
+  const basePageWidth = mode === 'phone' ? effectivePhonePageSize.width : PAGE_NODE_SIZE.width;
+  const colStep = mode === 'phone' ? basePageWidth + 140 : 244;
   const rowGap = mode === 'phone' ? 96 : 46;
   const padX = mode === 'phone' ? CANVAS_PAD_X : 28;
   const padY = mode === 'phone' ? CANVAS_PAD_Y : 28;
-  const basePageWidth = mode === 'phone' ? PHONE_PAGE_NODE_SIZE.width : PAGE_NODE_SIZE.width;
 
   const rawFlat = flattenFlowNodes(flow.nodes).filter(n => !n.parentNodeId || !n.targetFlowId);
   const flatNodes = rawFlat.map(n => {
@@ -420,14 +423,14 @@ export function computeFlowchartTBLayout(params: {
   const rowMaxHeight = new Map<number, number>();
   for (const n of flatNodes) {
     const r = rowMap.get(n.id) ?? 0;
-    const h = getNodeDimensions(getFlowNodeKind(n), mode).height;
+    const h = getNodeDimensions(getFlowNodeKind(n), mode, effectivePhonePageSize).height;
     rowMaxHeight.set(r, Math.max(rowMaxHeight.get(r) ?? 0, h));
   }
   const rowTopY = new Map<number, number>();
   let cursorY = padY + laneTopShift;
   for (let r = 0; r <= maxRow; r++) {
     rowTopY.set(r, cursorY);
-    const rh = rowMaxHeight.get(r) ?? getNodeDimensions('decision', mode).height;
+    const rh = rowMaxHeight.get(r) ?? getNodeDimensions('decision', mode, effectivePhonePageSize).height;
     cursorY += rh + rowGap;
   }
 
@@ -439,7 +442,7 @@ export function computeFlowchartTBLayout(params: {
 
   for (const n of flatNodes) {
     const kind = getFlowNodeKind(n);
-    const { width, height } = getNodeDimensions(kind, mode);
+    const { width, height } = getNodeDimensions(kind, mode, effectivePhonePageSize);
     const row = rowMap.get(n.id) ?? 0;
     const col = colMap.get(n.id) ?? 0;
 

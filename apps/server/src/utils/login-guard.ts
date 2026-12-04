@@ -16,7 +16,8 @@ export interface LoginThrottle {
  *
  * v2.7.6: when a database is passed the counters live in SQLite (`login_failures`), so every
  * process behind a load balancer shares them and restarts do not reset an attack window.
- * Without a database it falls back to an in-memory map (unit tests, tooling).
+ * The caller must run `initSchema(db)` before passing `db`; otherwise construction throws
+ * immediately. Without a database it falls back to an in-memory map (unit tests, tooling).
  */
 export function createLoginThrottle(
   db?: DatabaseSync | null,
@@ -24,6 +25,14 @@ export function createLoginThrottle(
   windowMs = LOGIN_WINDOW_MS
 ): LoginThrottle {
   if (db) {
+    const hasTable = db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'login_failures'")
+      .get();
+    if (!hasTable) {
+      throw new Error(
+        'createLoginThrottle requires an initialized database (missing table "login_failures"); call initSchema(db) before createLoginThrottle(db).'
+      );
+    }
     const getStmt = db.prepare('SELECT count, first_at FROM login_failures WHERE key = ?');
     const delStmt = db.prepare('DELETE FROM login_failures WHERE key = ?');
     const upsertStmt = db.prepare(

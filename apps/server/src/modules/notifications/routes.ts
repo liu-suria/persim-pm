@@ -9,7 +9,7 @@ import type { NotificationsListResponse, NotificationsReadAllResponse, OkIdRespo
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { nowIso } from '../../utils/ids.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
-import { resolveReviewActor } from '../review-access/review-actor.js';
+import { resolveReviewActor, tokenOwner } from '../review-access/review-actor.js';
 import { availableProjectMembers } from '../project-config/available-members.js';
 import { memberNotificationFilter } from './visibility.js';
 import {
@@ -38,18 +38,17 @@ function resolveReviewReader(
   request: FastifyRequest,
   projectId: string
 ): { readerKey: string; memberId: string | null; isWorkbench: boolean } | null {
-  const { notificationActor: { readerKey }, memberSession, workbenchSession } = resolveReviewActor(db, request, projectId);
-  return readerKey ? { readerKey, memberId: memberSession?.memberId ?? null, isWorkbench: Boolean(workbenchSession) } : null;
+  const { notificationActor: { readerKey, memberId }, workbenchSession } = resolveReviewActor(db, request, projectId);
+  return readerKey ? { readerKey, memberId, isWorkbench: Boolean(workbenchSession) } : null;
 }
 
 /**
- * Whose personal push channel a review page edits: the member session first, as in 1.2.30. The inbox
- * reads under the displayed identity (resolveReviewReader); push settings keep their 1.2.30 owner until
- * the page's displayed identity and resolveReviewActor share one source (backlog).
+ * Whose personal push channel a review page edits: matches tokenOwner and notificationActor
+ * (workbench account takes precedence over a leftover member cookie; on review hosts
+ * workbenchSession is already null).
  */
 function pushChannelOwner(db: DatabaseSync, request: FastifyRequest, projectId: string): string | null {
-  const { memberSession, workbenchSession } = resolveReviewActor(db, request, projectId);
-  return memberSession ? 'member:' + memberSession.memberId : workbenchSession ? 'user:' + workbenchSession.user.id : null;
+  return tokenOwner(resolveReviewActor(db, request, projectId));
 }
 
 function* visibleReviewRows(db: DatabaseSync, projectId: string, rows: Iterable<NotificationRow>,

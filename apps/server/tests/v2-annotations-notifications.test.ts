@@ -664,7 +664,7 @@ describe('Suria PM v2 Annotations, Member Self-Service Password & Configurable N
       assert.equal(res.statusCode, 201, res.body);
       return res.json().annotation.id as string;
     };
-    const onPublished = await annotate({ pageId, targetType: 'page', content: '已定稿页面上的批注' });
+    const onPublished = await annotate({ pageId, targetType: 'page', content: '已定稿页面上的批注', reviewSource: 'snapshot' });
     const onDraft = await annotate({ pageId: draftPage, targetType: 'page', content: '未定稿页面上的批注' });
     const global = await annotate({ targetType: 'project', content: '项目全局讨论' });
     const purged = await annotate({ pageId: otherPage, targetType: 'page', content: '页面被永久删除后的讨论' });

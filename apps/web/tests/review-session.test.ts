@@ -12,6 +12,8 @@ import {
   updateReviewAnnotation,
 } from '../src/review-site/review-api';
 import { mountReviewViewer, onReviewViewerConflict } from '../src/review-site/review-session';
+import { ApiError } from '../src/lib/api-types';
+import { shouldClearInboxOnError } from '../src/lib/inbox';
 
 // ADR-024: every comment write names the viewer the page was made for, so the server can refuse it
 // once the shared cookies belong to someone else; that refusal makes the page re-read the session.
@@ -95,4 +97,13 @@ it('no review-site file but review-api calls the project annotation routes', () 
   };
   walk(root);
   assert.deepEqual(offenders, []);
+});
+
+it('clears the bell badge and pauses silent polling on 401/403, VIEWER_CHANGED, or stripped X-Review-Viewer', () => {
+  assert.equal(shouldClearInboxOnError(new ApiError('未登录', 401)), true);
+  assert.equal(shouldClearInboxOnError(new ApiError('无权访问', 403)), true);
+  assert.equal(shouldClearInboxOnError(new ApiError('身份变化', 409, { code: 'VIEWER_CHANGED' })), true);
+  assert.equal(shouldClearInboxOnError(new ApiError('缺少查看者头', 200, { code: 'VIEWER_UNKNOWN' })), true);
+  assert.equal(shouldClearInboxOnError(new ApiError('服务暂不可用', 503)), false);
+  assert.equal(shouldClearInboxOnError(new Error('network error')), false);
 });

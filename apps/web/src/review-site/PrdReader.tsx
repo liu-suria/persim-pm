@@ -78,6 +78,8 @@ interface PrdReaderProps {
   readOnly?: boolean;
   defaultAuthorName?: string;
   authorRole?: string;
+  reviewSource?: 'live' | 'snapshot';
+  snapshotId?: string | null;
   watermarkText?: string;
   annotations: ReviewAnnotation[];
   setAnnotations: Dispatch<SetStateAction<ReviewAnnotation[]>>;
@@ -99,6 +101,8 @@ export function PrdReader({
   readOnly = false,
   defaultAuthorName = '项目成员',
   authorRole = 'reviewer',
+  reviewSource,
+  snapshotId,
   watermarkText,
   annotations, setAnnotations, annotationsLoading, annotationsError, fetchAnnotations, linkedAnnotationId,
   onClose,
@@ -349,7 +353,7 @@ export function PrdReader({
 
   const composer = usePrdCommentComposer({
     projectId, requirementId: requirement.id, readOnly, pendingPin,
-    authorName: defaultAuthorName, authorRole, setAnnotations, fetchAnnotations, onCreated: setActivePinId,
+    authorName: defaultAuthorName, authorRole, reviewSource, snapshotId, setAnnotations, fetchAnnotations, onCreated: setActivePinId,
   });
 
   const handleToggleAnnotationStatus = async (ann: ReviewAnnotation) => {

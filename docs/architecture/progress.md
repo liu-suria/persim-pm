@@ -458,3 +458,47 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
 ## 1.2.32 发版 · 2026-12-04
 
 负责人决定“先合并上线，问题列清单晚些修复”。内容：建表与 JSON 对象解析各归一处；评审页铃铛核对查看者，返回不带查看者标识时拒收；评审页身份只解析一处；新建 H5 产品端默认手机风格包；产品端类型收紧为固定列表；旧环境变量名不再读取（启动日志提示替换名，线上配置已核对全部为 `PERSIM_` 名）；访客链接只存哈希，完整链接只在生成时显示一次，启动时清空旧明文令牌，含明文的旧恢复点不再外传。数据库变更：启动时清空 `guest_links.share_token`（列保留，供回滚到 1.2.31 时仍能签发链接）。发布前验证：architecture:check、typecheck、build、服务端 926 项、前端 50 项通过；Chromium 264 项全部通过。访客链接一批的第二轮修复（`d0fad14`）未经 Codex 复审，负责人确认先发布；已知问题列在任务池“1.2.32 发布时带着的已知问题”。
+## 1.2.30 发版（2026-12-03）
+- 包含：角色组统一（5a6d2e6、cd2904f）、角色名统一与显示修复（fe84b5e、9313167）、文件下载统一（4b5a763）、原始 fetch 检查加严（2ea853d），以及全库验收和 ADR-024 提议等文档。以上都已通过 Codex 审查。
+- 不包含：评审站刷新批（2f8fe17、a1f3034、dfb06cf、39e32ec、dd3b7bb、67a4ebb）。这批经四轮审查仍有边角问题，由负责人决定暂不发布，留在 `c/governance-next`，等 ADR-024 从根上重做后再发。
+- 验证：shared 8、web 36、server 832、端到端 257 项全部通过。
+
+
+## 1.2.31 发版（2026-12-04）
+- 包含：ADR-024 评审会话（查看者、评审数据、评论与草稿归一处）、一人一身份规则（工作台域名只给工作台账号用；评审域名有登录就复用登录、没有就是访客；登录状态下打开访客链接直接进入评审页）、界面库归档、回收站守卫与归档功能，以及 1.2.30 之后的各批归一。发布前 Codex 审查三轮，阻断项全部修复。
+- 可见变化：未绑定评审域名的项目，成员与访客无法进入（工作台账号不受影响）；1.2.31 之前打开、仍停留在工作台域名的评审页，做个人操作（吊销或签发研发令牌、修改推送设置、标记已读）会提示刷新，刷新后正常。
+- 数据：新增一张空表 `ui_library_archives` 与一条迁移，已有数据在演练副本上逐表核对无变化；切换前热备份 `/data/pre-1.2.31-2026-12-04.db`（完整性检查通过）。
+- 验证：shared 11、web 49、server 896 通过（另 1 项计时测试在整组负载下偶发失败，单独运行通过）；端到端 264 项全部通过。线上 persim.shual.cn 与 gome.shual.cn 健康检查为 1.2.31。
+
+## 1.2.32 发版（2026-12-04）
+- 包含：建表与 JSON 对象解析各归一处；评审页铃铛核对查看者；评审页身份只解析一处；新建 H5 产品端默认手机风格包；产品端类型收紧为固定列表；旧环境变量名不再读取；访客链接只存哈希，完整链接只在生成时显示一次。
+- 可见变化：生成访客链接后完整地址只显示这一次，列表里不再能复制或打开旧链接，需要再发给别人时新建一条；已发出的链接照常可用。
+- 数据：启动时清空 `guest_links.share_token` 明文（列保留供回滚）；演练副本逐表核对行数无变化；切换前热备份 `/data/pre-1.2.32-2026-12-04.db`；线上 2 条访客链接明文为 0，检查点已完成。
+- 验证：server 926、web 50 通过；端到端 264 项全部通过。访客链接第二轮修复未经复审，负责人确认先上线；已知问题见任务池“1.2.32 发布时带着的已知问题”。
+
+## 1.2.32 之后（`gov/post-1.2.32` · 2026-12-04）
+
+基线为 `main@f0682f4`（v1.2.32），一次性收口 1.2.32 发布时留下的 P0/P1/P2 遗留问题（每项独立提交）：
+
+- **P0 访客链接只存哈希收尾**：
+  - 新增升级步骤 `202612_v1_2_33_drop_guest_link_share_token` 删除 `guest_links.share_token` 列，并在 `PRAGMA secure_delete = ON` 下执行（结束后按原值恢复 OFF/ON/FAST），要求 `PRAGMA wal_checkpoint(TRUNCATE)` 真正完成后才写入 `schema_migrations`；只读事务占用 WAL 时不记录完成，下次启动自动重试。删除 `db/guest-token-scrub.ts`、`persim_meta.guest_token_checkpoint_pending` 及 `maintenance.ts`/`system/routes.ts` 配套逻辑。新增旧备份恢复测试证明明文不会进入恢复后的库；守卫测试收紧为除历史加列与本条删列步骤外，服务端源码不得出现 `share_token`。
+  - 含明文的旧恢复点继续禁止外传；明文检查结果按 `(解析路径, 文件大小, mtimeMs)` 存入 `BoundedCache`，避免每次维护重复打开未变更的恢复点；只“整理 WAL”的维护不创建也不轮换快照。
+  - 区分“旧版已送达回执”与“最新干净快照已送达”（`cleanVerified`）：明文检查先于 `delivered` 跳过；旧版留下 `verified` 回执但最新本地恢复点仍含明文时，整理 WAL 仅将其降级为 `pending` 而不自建快照，允许自动备份的定时流程会尽快创建并外传干净快照。
+- **P1 受限成员不接收未发布草稿批注通知**：
+  - `annotations` 新增 `review_source`（`'live' | 'snapshot' | ''`）与 `snapshot_id` 列（升级步骤 `202612_v1_2_33_annotation_review_source`）。评审站三个发表入口按当前模式传入 `live` / `snapshot` 与快照 ID（未显式指定来源时默认为空字符串）。`isAnnotationWithinActorScope` 对受限成员与访客过滤 `review_source = 'live'`，批注列表、回复/修改与通知铃铛/外部推送统一生效。
+  - **存量默认值**：升级前已有批注没有来源记录（`review_source = ''`），默认按正式版可见处理（仍受目标页面/需求范围与已发布快照约束），不隐藏历史正式评审讨论。
+- **P1 四种产品端形态统一**：
+  - `car_hmi`（车机）、`pos`（POS 收银屏）、`iot_screen`（智能硬件屏）归为 `tablet`，`dashboard`（大屏看板）归为 `desktop`；`tokenFamilyForKind` 与 `endpointFormFactor` 合并为同一条规则。
+  - **已有行的行为变化**：这四类产品端不再被当作手机——原型视口不再套手机壳（`dashboard` 走桌面视口，其余三类走平板视口），界面库族别由 `app` 改为 `admin`，嵌套手机壳 lint 规则不再触发，默认风格包继续保持 `enterprise_admin`。
+- **P1 回收站守卫竞态与铃铛旧角标**：
+  - 附件上传在异步文本提取（`extractDocumentText`）结束后、写盘与入库前重新核对项目仍存在且 `deleted_at IS NULL`，否则丢弃并返回 404。
+  - 评审页通知铃铛在轮询遇 `401/403`、`VIEWER_CHANGED` 或反代剥离 `X-Review-Viewer`（`VIEWER_UNKNOWN`）时立即清空收件箱与未读角标并暂停静默轮询，打开抽屉时强制重新拉取。
+- **P2 规范与一致性**：
+  - MCP `get_prototype_template` 改用 `parseJsonObject` 解析 `design_tokens_json`（**MCP 返回值变化**：存量值为 `[]` 时现与 REST 一致返回 `{}`，不再返回 `[]`）。
+  - 未检查 JSON 属性约束改为基于 `rolldown/utils` AST 的属性访问检查：可拦截 `JSON.parse(raw).title` 等直接读取，放行已做空值/对象检查及透传用法，移除 `webhooks-and-updates.ts` 与 `ops/routes.ts` 的整文件豁免，既有内部直接读取收窄到具体调用点。
+  - 确认 `site-context-routes.ts` 已向 `reviewViewerKeyFor` 传入已解析的 `actor`；未开启登录（本地开发）时工作台域名双 Cookie 统一以工作台账号为准（署名、权限、推送归属一致），项目自有评审域名保持成员/访客规则。
+  - 移除 `favicon/routes.ts` 上被域名守卫前置过滤的冗余成员/访客判断，并从 `BOTH_IDENTITY_READERS` 移除其豁免。
+  - `createLoginThrottle` 构造时校验 `login_failures` 表已存在，未先执行 `initSchema` 时立即报错。
+- **三轮 Codex（`xhigh`）复审加固与最终验证**：
+  - 逐轮修复全部阻断项：删列迁移无条件 `VACUUM` + 独立压缩步骤 `202612_v1_2_33_compact_dropped_guest_tokens`（400 行 `secure_delete=OFF` 多页库 0 残留）；异地发送先冻结本地单一输入并 `VACUUM INTO` 压实再复检明文，`.offsite.json` 绑定本地/远端 SHA-256 摘要并核验配套 `.files` 清单，兼容旧版逐字节干净副本对账；整理 WAL 不轮换异地目录；`/preview/` 路径按 `URL.pathname` 识别且 `/?mode=formal-review` 保留正式来源；平板端单屏、流程画板、版本对比均采用平板视口；双 Cookie 正式评审结论、viewer key 及归档/撤权后的自助撤销统一以已授权工作台账号为准；铃铛按序号原子更新收件箱、轮询态与前台加载态。
+  - 验证：`architecture:check`（743 模块，0 环，0 不可达）、`typecheck`、`build`、`shared` 11/11、`web` 55/55、`server` 942/942、定向 Playwright E2E 14/14 全部通过。

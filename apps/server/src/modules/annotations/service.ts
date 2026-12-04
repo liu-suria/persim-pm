@@ -87,6 +87,8 @@ export function mapAnnotationRow(
     status: row.status,
     authorName: row.author_name,
     authorRole: row.author_role,
+    reviewSource: row.review_source || '',
+    snapshotId: row.snapshot_id ?? null,
     comments,
     createdAt: row.created_at,
     updatedAt: row.updated_at

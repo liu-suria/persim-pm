@@ -26,7 +26,6 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { getJournalMode, listTables, runTransaction } from '../../db/connection.js';
 import { dispatchOutboundWebhookEvent } from './webhooks-and-updates.js';
 import { databaseBackupInfo, formatBackupTimestamp, inspectSqliteHealth, isBackupDue, isOffsiteCopyDue, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
-import { guestTokenCheckpointPending } from '../../db/guest-token-scrub.js';
 import { registerRecoveryRoutes } from './recovery-routes.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
@@ -83,8 +82,8 @@ export async function registerSystemRoutes(
     let activeCloudUpload: Promise<void> | null = null;
     const tick = (forceCheckpoint: boolean) => {
       try {
-        const due = isBackupDue(dbPath, schedule.intervalHours);
-        if (due || forceCheckpoint || guestTokenCheckpointPending(app.db) || (schedule.copyDir && schedule.intervalHours > 0 && isOffsiteCopyDue(dbPath,schedule.copyDir))) {
+        const due = isBackupDue(dbPath, schedule.intervalHours, Date.now(), schedule.copyDir);
+        if (due || forceCheckpoint || (schedule.copyDir && schedule.intervalHours > 0 && isOffsiteCopyDue(dbPath,schedule.copyDir))) {
           const res = runSqliteMaintenance(app.db, dbPath, {
             createBackup: due,
             maxBackups: schedule.keep,

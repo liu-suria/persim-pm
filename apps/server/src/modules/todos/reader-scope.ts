@@ -16,7 +16,7 @@ export function hiddenTodoTargets(db: DatabaseSync, request: FastifyRequest, pro
     const scope = resolveReviewTargetActor(db, request, project);
     if (!scope.allowedRequirementIds) continue;
 
-    const comments = db.prepare(`SELECT id,page_id,requirement_id,target_type,anchor_text,work_order_id,milestone_id
+    const comments = db.prepare(`SELECT id,page_id,requirement_id,target_type,anchor_text,work_order_id,milestone_id,review_source
       FROM annotations WHERE project_id=? AND status='open'`).all(project) as unknown as
       Array<Parameters<typeof isAnnotationWithinActorScope>[2] & {id:string}>;
     for (const row of comments) {

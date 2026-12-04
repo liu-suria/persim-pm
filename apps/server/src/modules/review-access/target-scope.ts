@@ -21,6 +21,8 @@ export interface AnnotationScopeTarget {
   milestone_id: string | null;
   target_type: string;
   anchor_text: string;
+  review_source?: string | null;
+  snapshot_id?: string | null;
 }
 
 export interface ReviewTargetScope {
@@ -152,6 +154,9 @@ export function isAnnotationWithinActorScope(
   row: AnnotationTarget,
   scope: ReviewTargetScope
 ): boolean {
+  // Restricted readers (scoped members and guests) only see annotations on formal published
+  // versions, never annotations created on workbench live drafts (owner decision 2026-12-04).
+  if (isRestrictedScope(scope) && row.review_source === 'live') return false;
   const requirementId = row.target_type === 'requirement'
     ? annotationRequirementId(db, projectId, row) : null;
   if (row.target_type === 'requirement' && !requirementId && isRestrictedScope(scope)) return false;

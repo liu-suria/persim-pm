@@ -10,10 +10,8 @@ import {
   EDGE_STYLE_META,
   getFlowNodeLabel,
   type FlowchartNodeLayout,
-  CANVAS_PHONE_W,
-  CANVAS_PHONE_SCALE,
-  CANVAS_PHONE_H
 } from './flow-dag-layout';
+import { resolveStoryboardFrameMetrics } from './stage-viewport';
 import { computeEdgeGeometries } from './flow-edge-routing';
 import { GlobalFlowNavigatorPane } from './GlobalFlowNavigatorPane';
 import { FlowNodeEditor } from './FlowNodeEditor';
@@ -60,6 +58,9 @@ interface FlowCanvas2DProps {
   jumpsByNodeId?: Map<string, ResolvedFlowJump[]>;
   trailingNextFlows?: ResolvedFlowJump[];
   onJumpToFlow?: (targetFlow: RequirementFlowView, targetPageId?: string) => void;
+  viewportWidth?: number;
+  viewportHeight?: number;
+  isTablet?: boolean;
 }
 
 
@@ -132,6 +133,9 @@ export function FlowCanvas2D({
   jumpsByNodeId,
   trailingNextFlows,
   onJumpToFlow,
+  viewportWidth,
+  viewportHeight,
+  isTablet = false,
 }: FlowCanvas2DProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [rightPaneOpen, setRightPaneOpen] = useState(true);
@@ -164,6 +168,11 @@ export function FlowCanvas2D({
   >({});
   const [measuredPortalYs, setMeasuredPortalYs] = useState<Record<string, number>>({});
 
+  const frameMetrics = useMemo(
+    () => resolveStoryboardFrameMetrics({ viewportWidth, viewportHeight, isTablet }),
+    [viewportWidth, viewportHeight, isTablet]
+  );
+
   const layout = useMemo(
     () =>
       computeFlowchartTBLayout({
@@ -171,14 +180,15 @@ export function FlowCanvas2D({
         edgesOverride: edges,
         nodeOverrides: effectiveOverrides,
         mode: 'phone',
+        pageNodeSize: frameMetrics.canvasNodeSize,
       }),
-    [flow, edges, effectiveOverrides]
+    [flow, edges, effectiveOverrides, frameMetrics.canvasNodeSize]
   );
 
   // Compute standalone Cross-Flow Portal Blocks connected by orthogonal dashed indigo arrows (zero overlap!)
   const portalLayout = useMemo(
-    () => computePortalLayout({ layout, jumpsByNodeId, trailingNextFlows, enabled: Boolean(onJumpToFlow), measuredPortalYs }),
-    [layout, jumpsByNodeId, trailingNextFlows, onJumpToFlow, measuredPortalYs],
+    () => computePortalLayout({ layout, jumpsByNodeId, trailingNextFlows, enabled: Boolean(onJumpToFlow), measuredPortalYs, frameHeight: frameMetrics.canvasFrameH }),
+    [layout, jumpsByNodeId, trailingNextFlows, onJumpToFlow, measuredPortalYs, frameMetrics.canvasFrameH],
   );
 
   // Compact module-box layout for the Right Global Navigator Map
@@ -668,12 +678,14 @@ export function FlowCanvas2D({
                             className={`relative overflow-hidden rounded-[12px] border border-slate-200/80 bg-white ${
                               pinMode ? 'ring-2 ring-amber-400/80' : ''
                             }`}
-                            style={{ width: CANVAS_PHONE_W, height: CANVAS_PHONE_H }}
+                            style={{ width: frameMetrics.canvasFrameW, height: frameMetrics.canvasFrameH }}
                           >
                             <LazyStoryboardFrame
                               src={displaySrc}
                               title={`${displayCode} ${node.page.title}`}
-                              scale={CANVAS_PHONE_SCALE}
+                              scale={frameMetrics.canvasScale}
+                              nativeWidth={frameMetrics.nativeW}
+                              nativeHeight={frameMetrics.nativeH}
                               canLoad
                               entryKeywords={entryHighlight?.keywords}
                               onEntryRect={

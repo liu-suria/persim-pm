@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { endpointFormFactor } from '@persim/shared';
 import { DesktopCanvas } from './prototype-stage/DesktopCanvas';
 import { FlowStoryboardCanvas } from './prototype-stage/FlowStoryboardCanvas';
 import { MobileSingleStage } from './prototype-stage/MobileSingleStage';
@@ -63,6 +64,18 @@ export function PrototypeStage(props: PrototypeStageProps) {
     onCopySuccess,
   } = m;
 
+  const isTabletEndpoint = Boolean(endpoint && endpointFormFactor(endpoint.kind) === 'tablet');
+  const storyboardViewportW = isTabletEndpoint
+    ? rawInnerW
+    : endpoint?.viewportWidth && endpoint.viewportWidth > 0
+      ? endpoint.viewportWidth
+      : undefined;
+  const storyboardViewportH = isTabletEndpoint
+    ? rawInnerH
+    : endpoint?.viewportHeight && endpoint.viewportHeight > 0
+      ? endpoint.viewportHeight
+      : undefined;
+
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f3f5f7]">
       {/* Single-Row PrototypeToolbar: 编号 | PRD | 子视图 | 目录 | 标点 | 交互说明 */}
@@ -118,6 +131,9 @@ export function PrototypeStage(props: PrototypeStageProps) {
                 onOpenAnnotations={onOpenAnnotations}
                 buildRenderUrl={buildPreviewUrl}
                 onOpenSingle={m.openSingleScreen}
+                viewportWidth={storyboardViewportW}
+                viewportHeight={storyboardViewportH}
+                isTablet={isTabletEndpoint}
               />
             ) : (
               <Suspense fallback={null}>
@@ -132,6 +148,9 @@ export function PrototypeStage(props: PrototypeStageProps) {
                   pageLinks={pageLinks}
                   flowRules={flowRules}
                   activePageId={page.id}
+                  viewportWidth={storyboardViewportW}
+                  viewportHeight={storyboardViewportH}
+                  isTablet={isTabletEndpoint}
                   buildPreviewUrl={(targetPage, entryFile) => buildPreviewUrl(targetPage.id, entryFile)}
                   onFocusPage={(targetPageId, entryFile) => {
                     setMobileDisplay('single');
@@ -185,6 +204,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
             readOnly={readOnly}
             authorName={reviewerName}
             authorRole={reviewerRole}
+            reviewSource={props.isInternalPreview ? 'live' : 'snapshot'}
             onClose={() => setHeroCompareOpen(false)}
             onNotify={onCopySuccess}
           />

@@ -68,6 +68,7 @@ interface AnnotationDrawerProps {
   defaultAuthorName: string;
   authorRole: string;
   activeSnapshot?: { id: string; versionLabel: string } | null;
+  isInternalPreview?: boolean;
   pendingPin?: PendingPin | null;
   /** Clears this pin if it is still the one pending; a newer pin stays. */
   onClearPendingPin?: (pin: PendingPin) => void;
@@ -95,6 +96,7 @@ export function AnnotationDrawer({
   defaultAuthorName,
   authorRole,
   activeSnapshot,
+  isInternalPreview = false,
   pendingPin,
   onClearPendingPin,
   annotations, setAnnotations, fetchAnnotations, loading, error, linkedId, canViewPrd, targetUnavailable,
@@ -311,6 +313,8 @@ export function AnnotationDrawer({
         authorName: trimmedAuthor,
         authorRole,
         category,
+        reviewSource: isInternalPreview ? 'live' as const : 'snapshot' as const,
+        snapshotId: isInternalPreview ? null : (activeSnapshot?.id ?? null),
       };
 
       const created = await createReviewAnnotation(projectId, payload);

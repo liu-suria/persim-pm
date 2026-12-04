@@ -8,6 +8,11 @@ import { getPersonalPushConfig, savePersonalPushConfig, triggerExternalPushesAsy
 import { loadProjectDictionaries, saveProjectDictionaries } from '../src/modules/project-config/dictionaries.js';
 import { loadProjectStatusConfigs, saveProjectStatusConfigs } from '../src/modules/project-config/status-config.js';
 import { resolveDevToken } from '../src/modules/review-access/token-access.js';
+import { createSessionCookieForUser } from '../src/modules/auth/workbench-session.js';
+import { setUserProjectIds } from '../src/modules/auth/project-scope.js';
+import { resolveReviewActor, tokenOwner } from '../src/modules/review-access/review-actor.js';
+import { reviewViewerKey } from '../src/modules/review/review-viewer.js';
+import { hashPassword } from '../src/utils/crypto.js';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { isPersonalReviewWrite } from '../src/modules/isolation/host-guard.js';
 
@@ -691,4 +696,408 @@ it('the review page shows the permissions the server enforces for the workbench 
   assert.equal(memberPage.statusCode, 200, memberPage.body);
   assert.equal(memberPage.json().member.scopeType, 'project');
   assert.deepEqual(memberPage.json().member.scopeIds, [], 'a whole-project member has no scope ids, as enforced');
+});
+
+it('with auth disabled, dual cookies on the workbench host unify on the workbench account while review host stays member-scoped', async t => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false, logger: false });
+  t.after(() => app.close());
+
+  const ts = '2026-01-01T00:00:00.000Z';
+  const password = 'Fixture-Local-2026';
+  const reviewHost = 'local-dual.example.test';
+
+  app.db.prepare(
+    `INSERT INTO users (id, username, display_name, role, password_hash, created_at)
+     VALUES ('wb-local', 'staff', 'Staff Local', 'admin', ?, ?)`
+  ).run(hashPassword(password), ts);
+  const workbenchToken = createSessionCookieForUser(app.db, 'wb-local');
+  const workbenchCookie = `suria_v2_session=${workbenchToken}`;
+
+  const projectRes = await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: { name: 'Local Dual', slug: 'local-dual', publicDomain: reviewHost }
+  });
+  assert.equal(projectRes.statusCode, 201, projectRes.body);
+  const projectId = projectRes.json().id as string;
+  const root = `/api/projects/${projectId}`;
+
+  const reqA = (await app.inject({ method: 'POST', url: root + '/requirements', payload: { title: 'Scoped Req A' } })).json().id as string;
+  const reqB = (await app.inject({ method: 'POST', url: root + '/requirements', payload: { title: 'Unscoped Req B' } })).json().id as string;
+
+  const addMember = await app.inject({
+    method: 'POST',
+    url: root + '/members',
+    payload: {
+      username: 'cust',
+      displayName: 'Customer Scoped',
+      password,
+      role: 'customer',
+      canViewPrd: false,
+      canDownloadPrd: false,
+      scopeType: 'requirement',
+      scopeIds: [reqA]
+    }
+  });
+  assert.equal(addMember.statusCode, 201, addMember.body);
+  const memberId = addMember.json().member.id as string;
+
+  const login = await app.inject({
+    method: 'POST',
+    url: root + '/review-login',
+    headers: { host: 'localhost' },
+    payload: { username: 'cust', password }
+  });
+  assert.equal(login.statusCode, 200, login.body);
+  const memberToken = login.cookies.find(c => c.name === 'suria_v2_member')!.value;
+  const memberCookie = `suria_v2_member=${memberToken}`;
+  const both = `${workbenchCookie}; ${memberCookie}`;
+
+  // 1. Direct unit check on resolveReviewActor & tokenOwner with dual cookies on workbench host.
+  const syntheticReq = {
+    cookies: { suria_v2_session: workbenchToken, suria_v2_member: memberToken },
+    reviewSiteProjectId: undefined
+  } as unknown as Parameters<typeof resolveReviewActor>[1];
+  const resolved = resolveReviewActor(app.db, syntheticReq, projectId);
+  assert.equal(resolved.actor, 'staff');
+  assert.equal(resolved.notificationActor.readerKey, 'user:wb-local');
+  assert.equal(resolved.notificationActor.memberId, null);
+  assert.equal(tokenOwner(resolved), 'user:wb-local');
+  assert.equal(resolved.rolePermissions.normalizedRole, 'admin');
+  assert.equal(resolved.memberPermissions?.normalizedRole, 'admin');
+  assert.equal(resolved.memberPermissions?.canViewPrd, true);
+  assert.equal(resolved.memberPermissions?.canDownloadPrd, true);
+  assert.equal(resolved.memberPermissions?.canChangeStatus, true);
+  assert.equal(resolved.memberPermissions?.scopeType, 'project');
+  assert.deepEqual(resolved.memberPermissions?.scopeIds, []);
+  assert.equal(resolved.allowedRequirementIds, null);
+  assert.equal(resolved.canChangeStatus, true);
+
+  // 2. Site context & review-data on workbench host show and enforce workbench permissions & scope.
+  const ctx = await app.inject({
+    url: `/api/site-context?mode=formal-review&projectId=${projectId}`,
+    headers: { host: 'localhost', cookie: both }
+  });
+  assert.equal(ctx.statusCode, 200, ctx.body);
+  assert.equal(ctx.json().authType, 'workbench');
+  assert.equal(ctx.json().member.username, 'staff');
+  assert.equal(ctx.json().member.role, 'admin');
+  assert.equal(ctx.json().member.canChangeStatus, true);
+  assert.equal(ctx.json().member.canViewPrd, true);
+  assert.equal(ctx.json().member.scopeType, 'project');
+  assert.deepEqual(ctx.json().member.scopeIds, []);
+
+  const data = await app.inject({
+    url: root + '/review-data?lite=1',
+    headers: { host: 'localhost', cookie: both }
+  });
+  assert.equal(data.statusCode, 200, data.body);
+  assert.equal(data.headers['x-review-viewer'], ctx.json().viewer);
+  assert.deepEqual(
+    (data.json().requirements as Array<{ id: string }>).map(r => r.id).sort(),
+    [reqA, reqB].sort(),
+    'workbench session is not narrowed by the member cookie scope'
+  );
+
+  // 3. Personal push channel & dev token ownership go to the workbench account, not the member.
+  const savePush = await app.inject({
+    method: 'PUT',
+    url: root + '/review-push-channel',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': ctx.json().viewer },
+    payload: { channelType: 'webhook', enabled: true, endpoint: 'https://fixture.example.test/wb-local' }
+  });
+  assert.equal(savePush.statusCode, 200, savePush.body);
+  assert.equal(getPersonalPushConfig(app.db, projectId, 'user:wb-local').enabled, true);
+  assert.equal(getPersonalPushConfig(app.db, projectId, 'member:' + memberId).enabled, false);
+
+  const promptRes = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-prompt',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': ctx.json().viewer },
+    payload: { requirementId: reqB, track: 'fullstack' }
+  });
+  assert.equal(promptRes.statusCode, 200, promptRes.body);
+  const issuedToken = resolveDevToken(app.db, promptRes.json().rawToken);
+  assert.ok(issuedToken);
+  const tokenRow = app.db.prepare('SELECT review_owner FROM dev_tokens WHERE id = ?').get(issuedToken.id) as { review_owner: string };
+  assert.equal(tokenRow.review_owner, 'user:wb-local');
+
+  // 4. Review inbox & read receipts use the workbench account without member scope filtering.
+  const noteRes = await app.inject({
+    method: 'POST',
+    url: root + '/release-notify',
+    payload: { type: 'status_changed', title: 'Req B updated', body: 'outside member scope', entityType: 'requirement', entityId: reqB }
+  });
+  assert.equal(noteRes.statusCode, 201, noteRes.body);
+  const noteId = noteRes.json().notification.id as string;
+
+  const inbox = await app.inject({
+    url: root + '/review-notifications',
+    headers: { host: 'localhost', cookie: both }
+  });
+  assert.equal(inbox.statusCode, 200, inbox.body);
+  assert.ok((inbox.json().items as Array<{ id: string }>).some(n => n.id === noteId));
+
+  const readAll = await app.inject({
+    method: 'POST',
+    url: root + '/review-notifications/read-all',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': ctx.json().viewer }
+  });
+  assert.equal(readAll.statusCode, 200, readAll.body);
+  const receipt = app.db.prepare('SELECT reader_key FROM notification_reads WHERE notification_id = ?').get(noteId) as { reader_key: string } | undefined;
+  assert.equal(receipt?.reader_key, 'user:wb-local');
+
+  // 5. On the project's own review domain, workbenchSession is still dropped and member rules apply.
+  const reviewCtx = await app.inject({
+    url: '/api/site-context',
+    headers: { host: reviewHost, cookie: both }
+  });
+  assert.equal(reviewCtx.statusCode, 200, reviewCtx.body);
+  assert.equal(reviewCtx.json().authType, 'member');
+  assert.equal(reviewCtx.json().member.username, 'cust');
+  assert.equal(reviewCtx.json().member.role, 'customer');
+  assert.equal(reviewCtx.json().member.canChangeStatus, false);
+  assert.deepEqual(reviewCtx.json().member.scopeIds, [reqA]);
+
+  const memberPush = await app.inject({
+    method: 'PUT',
+    url: root + '/review-push-channel',
+    headers: { host: reviewHost, cookie: both, 'x-expected-viewer': reviewCtx.json().viewer },
+    payload: { channelType: 'webhook', enabled: true, endpoint: 'https://fixture.example.test/member-local' }
+  });
+  assert.equal(memberPush.statusCode, 200, memberPush.body);
+  assert.equal(getPersonalPushConfig(app.db, projectId, 'member:' + memberId).enabled, true);
+
+  // 6. Dual-cookie formal review verdicts & viewer key prioritize the workbench account on workbench host.
+  const workbenchOnlyViewer = reviewViewerKey({ projectId, memberId: null, workbenchUserId: 'wb-local', guestLinkId: null });
+  const preUpgradeDualViewer = reviewViewerKey({ projectId, memberId, workbenchUserId: 'wb-local', guestLinkId: null });
+  assert.equal(ctx.json().viewer, workbenchOnlyViewer);
+  assert.notEqual(ctx.json().viewer, preUpgradeDualViewer);
+
+  const staleVerdict = await app.inject({
+    method: 'POST',
+    url: root + '/verdicts',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': preUpgradeDualViewer },
+    payload: { verdict: 'approved', note: 'stale tab', targetType: 'project', targetId: projectId, snapshotId: 'none' }
+  });
+  assert.equal(staleVerdict.statusCode, 409, staleVerdict.body);
+  assert.equal(staleVerdict.json().code, 'VIEWER_CHANGED');
+
+  const wbVerdict = await app.inject({
+    method: 'POST',
+    url: root + '/verdicts',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': ctx.json().viewer },
+    payload: { verdict: 'approved', note: 'workbench approval', targetType: 'project', targetId: projectId, snapshotId: 'none' }
+  });
+  assert.equal(wbVerdict.statusCode, 201, wbVerdict.body);
+  assert.equal(wbVerdict.json().verdict.authorName, 'Staff Local');
+  assert.equal(wbVerdict.json().verdict.authorRole, 'admin');
+  const wbVerdictRow = app.db.prepare('SELECT reviewer_id, author_name, author_role FROM review_verdicts WHERE id = ?')
+    .get(wbVerdict.json().verdict.id) as { reviewer_id: string; author_name: string; author_role: string };
+  assert.deepEqual({ ...wbVerdictRow }, { reviewer_id: 'user:wb-local', author_name: 'Staff Local', author_role: 'admin' });
+
+  const myWbVerdicts = await app.inject({
+    url: root + '/verdicts?mine=1',
+    headers: { host: 'localhost', cookie: both }
+  });
+  assert.equal(myWbVerdicts.statusCode, 200, myWbVerdicts.body);
+  assert.deepEqual(
+    (myWbVerdicts.json().verdicts as Array<{ id: string }>).map(v => v.id),
+    [wbVerdict.json().verdict.id]
+  );
+
+  // On the review host, the workbench session is dropped so verdicts attribute to the member.
+  const memberVerdict = await app.inject({
+    method: 'POST',
+    url: root + '/verdicts',
+    headers: { host: reviewHost, cookie: both, 'x-expected-viewer': reviewCtx.json().viewer },
+    payload: { verdict: 'changes_requested', note: 'member feedback', targetType: 'requirement', targetId: reqA, snapshotId: 'none' }
+  });
+  assert.equal(memberVerdict.statusCode, 201, memberVerdict.body);
+  const memberVerdictRow = app.db.prepare('SELECT reviewer_id, author_name, author_role FROM review_verdicts WHERE id = ?')
+    .get(memberVerdict.json().verdict.id) as { reviewer_id: string; author_name: string; author_role: string };
+  assert.deepEqual({ ...memberVerdictRow }, { reviewer_id: 'member:' + memberId, author_name: 'Customer Scoped', author_role: 'customer' });
+});
+
+it('archived project self-revoke rejects legacy dual-cookie viewer key when workbench session is active with requireAuth: false while pure member still revokes on review host', async t => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false, logger: false });
+  t.after(() => app.close());
+
+  const reviewHost = 'archive-dual-noauth.example.test';
+  const created = await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: { name: 'Archive Dual NoAuth', slug: 'archive-dual-noauth', publicDomain: reviewHost }
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  const projectId = created.json().id as string;
+  const root = '/api/projects/' + projectId;
+
+  const req = (await app.inject({
+    method: 'POST',
+    url: root + '/requirements',
+    payload: { title: 'Archived Requirement' }
+  })).json() as { id: string };
+
+  const password = 'Fixture-Archive-NoAuth-2026';
+  app.db.prepare(
+    `INSERT INTO users (id, username, display_name, role, password_hash, created_at)
+     VALUES ('wb-archive', 'staff_archive', 'Staff Archive', 'admin', ?, '2026-01-01T00:00:00.000Z')`
+  ).run(hashPassword(password));
+  const wbCookie = `suria_v2_session=${createSessionCookieForUser(app.db, 'wb-archive')}`;
+
+  const addMember = await app.inject({
+    method: 'POST',
+    url: root + '/members',
+    payload: { username: 'pm_archive', displayName: 'PM Archive', password, role: 'pm' }
+  });
+  assert.equal(addMember.statusCode, 201, addMember.body);
+  const memberId = String(addMember.json().member.id);
+
+  const memberLogin = await app.inject({
+    method: 'POST',
+    url: root + '/review-login',
+    headers: { host: reviewHost },
+    payload: { username: 'pm_archive', password }
+  });
+  assert.equal(memberLogin.statusCode, 200, memberLogin.body);
+  const memberCookie = ([] as string[]).concat(memberLogin.headers['set-cookie'] ?? []).find(c => c.startsWith('suria_v2_member='))!.split(';')[0];
+  const both = `${wbCookie}; ${memberCookie}`;
+
+  // Issue one dev token for the workbench user and one for the member.
+  const wbViewer = String((await app.inject({ url: root + '/review-data?lite=1', headers: { host: 'localhost', cookie: both } })).headers['x-review-viewer'] ?? '');
+  const memberViewer = String((await app.inject({ url: root + '/review-data?lite=1', headers: { host: reviewHost, cookie: memberCookie } })).headers['x-review-viewer'] ?? '');
+  assert.ok(wbViewer && memberViewer && wbViewer !== memberViewer);
+
+  const wbPrompt = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-prompt',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': wbViewer },
+    payload: { requirementId: req.id, track: 'fullstack' }
+  });
+  assert.equal(wbPrompt.statusCode, 200, wbPrompt.body);
+  const wbTokenId = resolveDevToken(app.db, wbPrompt.json().rawToken)!.id;
+
+  const memberPrompt = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-prompt',
+    headers: { host: reviewHost, cookie: memberCookie, 'x-expected-viewer': memberViewer },
+    payload: { requirementId: req.id, track: 'fullstack' }
+  });
+  assert.equal(memberPrompt.statusCode, 200, memberPrompt.body);
+  const memberTokenId = resolveDevToken(app.db, memberPrompt.json().rawToken)!.id;
+
+  // Archive the project.
+  const archived = await app.inject({
+    method: 'PATCH',
+    url: root,
+    payload: { status: 'archived' }
+  });
+  assert.equal(archived.statusCode, 200, archived.body);
+
+  // Dual-cookie self-revoke carrying pre-upgrade combined viewer key must be rejected with 409 VIEWER_CHANGED
+  // and must NOT revoke the workbench user's token.
+  const legacyDualViewer = reviewViewerKey({ projectId, memberId, workbenchUserId: 'wb-archive' });
+  const staleRevoke = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-token/revoke',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': legacyDualViewer }
+  });
+  assert.equal(staleRevoke.statusCode, 409, staleRevoke.body);
+  assert.equal(staleRevoke.json().code, 'VIEWER_CHANGED');
+  assert.equal(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(wbTokenId)?.revoked_at, null);
+  assert.equal(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(memberTokenId)?.revoked_at, null);
+
+  // Pure member on the review host can still self-revoke their own token using their pre-archival viewer key.
+  const memberRevoke = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-token/revoke',
+    headers: { host: reviewHost, cookie: memberCookie, 'x-expected-viewer': memberViewer }
+  });
+  assert.equal(memberRevoke.statusCode, 200, memberRevoke.body);
+  assert.equal(memberRevoke.json().revoked, 1);
+  assert.equal(memberRevoke.json().activeTokenCount, 0);
+  assert.equal(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(wbTokenId)?.revoked_at, null);
+  assert.ok(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(memberTokenId)?.revoked_at);
+});
+
+it('dual-cookie self-revoke returns 409 VIEWER_CHANGED and preserves member tokens when workbench user loses project scope', async t => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false, logger: false });
+  t.after(() => app.close());
+
+  const reviewHost = 'scope-loss-revoke.example.test';
+  const created = await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: { name: 'Scope Loss Revoke', slug: 'scope-loss-revoke', publicDomain: reviewHost }
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  const projectId = created.json().id as string;
+  const root = '/api/projects/' + projectId;
+
+  const req = (await app.inject({
+    method: 'POST',
+    url: root + '/requirements',
+    payload: { title: 'Scoped Requirement' }
+  })).json() as { id: string };
+
+  const password = 'Fixture-Scope-Loss-2026';
+  app.db.prepare(
+    `INSERT INTO users (id, username, display_name, role, project_scope_mode, password_hash, created_at)
+     VALUES ('wb-scoped', 'staff_scoped', 'Staff Scoped', 'pm', 'selected', ?, '2026-01-01T00:00:00.000Z')`
+  ).run(hashPassword(password));
+  setUserProjectIds(app.db, 'wb-scoped', 'selected', [projectId], '2026-01-01T00:00:00.000Z');
+  const wbCookie = `suria_v2_session=${createSessionCookieForUser(app.db, 'wb-scoped')}`;
+
+  const addMember = await app.inject({
+    method: 'POST',
+    url: root + '/members',
+    payload: { username: 'pm_scoped', displayName: 'PM Scoped', password, role: 'pm' }
+  });
+  assert.equal(addMember.statusCode, 201, addMember.body);
+
+  const memberLogin = await app.inject({
+    method: 'POST',
+    url: root + '/review-login',
+    headers: { host: reviewHost },
+    payload: { username: 'pm_scoped', password }
+  });
+  assert.equal(memberLogin.statusCode, 200, memberLogin.body);
+  const memberCookie = ([] as string[]).concat(memberLogin.headers['set-cookie'] ?? []).find(c => c.startsWith('suria_v2_member='))!.split(';')[0];
+  const both = `${wbCookie}; ${memberCookie}`;
+
+  // Capture old workbench viewer key while workbench user still has project scope.
+  const oldWbViewer = String((await app.inject({
+    url: root + '/review-data?lite=1',
+    headers: { host: 'localhost', cookie: both }
+  })).headers['x-review-viewer'] ?? '');
+  const memberViewer = String((await app.inject({
+    url: root + '/review-data?lite=1',
+    headers: { host: reviewHost, cookie: memberCookie }
+  })).headers['x-review-viewer'] ?? '');
+  assert.ok(oldWbViewer && memberViewer && oldWbViewer !== memberViewer);
+
+  // Issue a dev token for the member.
+  const memberPrompt = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-prompt',
+    headers: { host: reviewHost, cookie: memberCookie, 'x-expected-viewer': memberViewer },
+    payload: { requirementId: req.id, track: 'fullstack' }
+  });
+  assert.equal(memberPrompt.statusCode, 200, memberPrompt.body);
+  const memberTokenId = resolveDevToken(app.db, memberPrompt.json().rawToken)!.id;
+
+  // Revoke project scope from the workbench user.
+  setUserProjectIds(app.db, 'wb-scoped', 'selected', [], '2026-01-02T00:00:00.000Z');
+
+  // Dual-cookie self-revoke carrying the old workbench viewer key must fail with 409 VIEWER_CHANGED
+  // and must NOT revoke the member's token.
+  const staleRevoke = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-token/revoke',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': oldWbViewer }
+  });
+  assert.equal(staleRevoke.statusCode, 409, staleRevoke.body);
+  assert.equal(staleRevoke.json().code, 'VIEWER_CHANGED');
+  assert.equal(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(memberTokenId)?.revoked_at, null);
 });

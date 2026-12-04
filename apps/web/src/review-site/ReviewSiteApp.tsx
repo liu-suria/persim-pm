@@ -131,6 +131,8 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
               readOnly={isGuest}
               defaultAuthorName={authorName}
               authorRole={authorRole}
+              reviewSource={m.isInternalPreview ? 'live' : 'snapshot'}
+              snapshotId={m.isInternalPreview ? null : (activeSnapshot?.id ?? null)}
               watermarkText={watermarkText}
             />
           </div>

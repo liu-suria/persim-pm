@@ -1,6 +1,15 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { ensurePageSpecRevisionsAndFts } from '../page-storage-index.js';
 import { ensureFlowVersionNumbers } from '../flow-version-numbers.js';
 import { hasColumn, getTableSql, type SchemaMigrationStep } from './helpers.js';
+
+const SECURE_DELETE = ['OFF', 'ON', 'FAST'] as const;
+
+/** Whether an older backup database still holds a full guest link token in the retired share_token column. */
+export function holdsPlainGuestTokens(db: DatabaseSync): boolean {
+  if (!hasColumn(db, 'guest_links', 'share_token')) return false;
+  return Boolean(db.prepare('SELECT 1 FROM guest_links WHERE share_token IS NOT NULL LIMIT 1').get());
+}
 
 /** Upgrade steps, December 2026. Never edit a shipped step: its checksum is its version plus this exact source. */
 export const STEPS_2026_12: SchemaMigrationStep[] = [
@@ -334,6 +343,59 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
         CREATE INDEX IF NOT EXISTS idx_ui_library_archives_project ON ui_library_archives(project_id, created_at);
         CREATE INDEX IF NOT EXISTS idx_ui_library_archives_expiry ON ui_library_archives(expires_at);
       `);
+    }
+  },
+  {
+    version: '202612_v1_2_33_drop_guest_link_share_token',
+    apply(db) {
+      const previous = Number((db.prepare('PRAGMA secure_delete').get() as { secure_delete: number }).secure_delete);
+      db.exec('PRAGMA secure_delete = ON');
+      try {
+        if (getTableSql(db, 'guest_links') && hasColumn(db, 'guest_links', 'share_token')) {
+          db.exec('ALTER TABLE guest_links DROP COLUMN share_token');
+        }
+        // Always rebuild every page before recording completion so even a retry after a crash
+        // between DROP COLUMN and VACUUM leaves zero physical plaintext remnants.
+        db.exec('VACUUM');
+      } finally {
+        db.exec(`PRAGMA secure_delete = ${SECURE_DELETE[previous] ?? 'OFF'}`);
+      }
+      if (getTableSql(db, 'persim_meta')) {
+        db.prepare("DELETE FROM persim_meta WHERE key = 'guest_token_checkpoint_pending'").run();
+      }
+      const row = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get() as { busy?: number } | undefined;
+      if (Number(row?.busy ?? 0) !== 0) {
+        throw new Error('guest_links.share_token 已删除，但 WAL 检查点被只读事务占用，将在释放后重试');
+      }
+    }
+  },
+  {
+    version: '202612_v1_2_33_annotation_review_source',
+    apply(db) {
+      if (getTableSql(db, 'annotations') && !hasColumn(db, 'annotations', 'review_source')) {
+        db.exec("ALTER TABLE annotations ADD COLUMN review_source TEXT NOT NULL DEFAULT ''");
+      }
+      if (getTableSql(db, 'annotations') && !hasColumn(db, 'annotations', 'snapshot_id')) {
+        db.exec('ALTER TABLE annotations ADD COLUMN snapshot_id TEXT');
+      }
+    }
+  },
+  {
+    // Separate version so any DB that ran an earlier pre-VACUUM build of
+    // 202612_v1_2_33_drop_guest_link_share_token still compacts freelist pages and checkpoints cleanly.
+    version: '202612_v1_2_33_compact_dropped_guest_tokens',
+    apply(db) {
+      const previous = Number((db.prepare('PRAGMA secure_delete').get() as { secure_delete: number }).secure_delete);
+      db.exec('PRAGMA secure_delete = ON');
+      try {
+        db.exec('VACUUM');
+      } finally {
+        db.exec(`PRAGMA secure_delete = ${SECURE_DELETE[previous] ?? 'OFF'}`);
+      }
+      const row = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get() as { busy?: number } | undefined;
+      if (Number(row?.busy ?? 0) !== 0) {
+        throw new Error('WAL 检查点被只读事务占用，将在释放后重试压缩清理');
+      }
     }
   },
 ];
