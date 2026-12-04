@@ -257,12 +257,17 @@ it('one bad stored row does not break the endpoint or template lists', async () 
     assert.deepEqual(endpoint('[" /a ","/a"]').presetMenuPaths, ['/a']);
     const insert = app.db.prepare(`INSERT INTO prototype_templates(id,slug,name,design_tokens_json,updated_at) VALUES (?,?,?,?,?)`);
     insert.run('t_bad', 't-bad', 'bad', '{"color":{"toString":0}}', 't');
+    insert.run('t_arr', 't-arr', 'arr', '[]', 't');
     insert.run('t_ok', 't-ok', 'ok', '{"color":"#000"}', 't');
     const res = await app.inject({ method: 'GET', url: '/api/prototype-templates' });
     assert.equal(res.statusCode, 200);
     const byId = Object.fromEntries((res.json().templates as Array<{ id: string; designTokens: unknown }>).map(t => [t.id, t.designTokens]));
     assert.deepEqual(byId.t_bad, {});
+    assert.deepEqual(byId.t_arr, {});
     assert.deepEqual(byId.t_ok, { color: '#000' });
+    const { handleGetPrototypeTemplate } = await import('../src/modules/mcp/handlers/context-refs-handler.js');
+    const mcpRes = handleGetPrototypeTemplate({ db: app.db } as never, { templateId: 't_arr' });
+    assert.deepEqual(JSON.parse(mcpRes.content[0]!.text).template.designTokens, {});
   } finally { await app.close(); }
 });
 
