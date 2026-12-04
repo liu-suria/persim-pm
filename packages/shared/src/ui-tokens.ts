@@ -201,10 +201,12 @@ export function ensureContrast(fg: string, bg: string, required: number): string
 
 // ── Defaults ───────────────────────────────────────────────────────────────
 
+import { endpointFormFactor } from './endpoint-kinds.js';
+
 export type UiTokenFamily = 'desktop' | 'mobile';
 
 export function tokenFamilyForKind(kind: string | null | undefined): UiTokenFamily {
-  return kind === 'mobile' || kind === 'miniprogram' || kind === 'h5' ? 'mobile' : 'desktop';
+  return endpointFormFactor(kind) === 'phone' ? 'mobile' : 'desktop';
 }
 
 const SYSTEM_FONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif';
