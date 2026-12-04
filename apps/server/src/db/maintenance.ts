@@ -55,6 +55,7 @@ type DeliveryReceipt = {
   status: 'verified' | 'pending';
   filename: string;
   error?: string;
+  cleanVerified?: boolean;
 };
 
 function deliveryReceipt(dir: string): DeliveryReceipt | undefined {
@@ -69,8 +70,10 @@ export function isOffsiteCopyDue(dbPath: string, copyDir: string) {
   const dir = rollingBackupsDirectory(dbPath);
   const receipt = deliveryReceipt(dir);
   const latest = listRollingBackups(dir)[0];
-  return !!latest && (!receipt || receipt.status === 'pending' || receipt.destination !== resolve(copyDir) ||
-    !receipt.filenames.includes(latest.filename));
+  if (!latest) return false;
+  if (backupHoldsPlainGuestTokens(join(dir, latest.filename))) return true;
+  return !receipt || receipt.status === 'pending' || receipt.cleanVerified === false ||
+    receipt.destination !== resolve(copyDir) || !receipt.filenames.includes(latest.filename);
 }
 
 
@@ -290,10 +293,13 @@ export function runSqliteMaintenance(
       for (const item of retained) {
         filename = item.filename;
         const local = join(backupsDir,filename), remote = join(copyDir,filename);
-        if (delivered.has(filename) && existsSync(remote) && (!existsSync(companionDirectory(local)) || existsSync(companionDirectory(remote)))) continue;
         // Restore points from before guest links were hash-only hold usable link tokens: they stay
         // on this host and age out by rotation, never travel to the off-site copy.
-        if (backupHoldsPlainGuestTokens(local)) continue;
+        if (backupHoldsPlainGuestTokens(local)) {
+          delivered.delete(filename);
+          continue;
+        }
+        if (delivered.has(filename) && existsSync(remote) && (!existsSync(companionDirectory(local)) || existsSync(companionDirectory(remote)))) continue;
         deliverBackup(local,remote,filename,copyDir);
         delivered.add(filename);
       }
@@ -306,7 +312,16 @@ export function runSqliteMaintenance(
       if (filename) offsite = {status:'pending',filename,error:(err as Error).message};
     }
     const tmpReceipt = receipt + '.' + randomUUID();
-    writeFileSync(tmpReceipt,JSON.stringify({ destination:resolve(copyDir),filenames:retained.filter(x=>delivered.has(x.filename)).map(x=>x.filename), ...offsite }),{flag:'wx',mode:0o600});
+    writeFileSync(
+      tmpReceipt,
+      JSON.stringify({
+        destination: resolve(copyDir),
+        filenames: retained.filter(x => delivered.has(x.filename)).map(x => x.filename),
+        cleanVerified: offsite?.status === 'verified',
+        ...offsite
+      }),
+      { flag: 'wx', mode: 0o600 }
+    );
     renameSync(tmpReceipt,receipt);
   }
 
@@ -371,13 +386,27 @@ export function resolveBackupSchedule(env?: NodeJS.ProcessEnv): BackupSchedule {
  * Replaces the old "every 4th 6-hour tick" rule, which never fired on servers restarted
  * more often than once a day.
  */
-export function isBackupDue(dbPath: string, intervalHours: number, now = Date.now()): boolean {
+export function isBackupDue(
+  dbPath: string,
+  intervalHours: number,
+  now = Date.now(),
+  copyDir?: string | null
+): boolean {
   if (!dbPath || dbPath === ':memory:' || intervalHours <= 0) return false;
-  const backups = listRollingBackups(rollingBackupsDirectory(dbPath));
+  const dir = rollingBackupsDirectory(dbPath);
+  const backups = listRollingBackups(dir);
   const newest = backups[0];
   if (!newest) return true;
   const ts = Date.parse(newest.createdAt);
-  return !Number.isFinite(ts) || now - ts >= intervalHours * 60 * 60 * 1000;
+  if (!Number.isFinite(ts) || now - ts >= intervalHours * 60 * 60 * 1000) return true;
+  if (copyDir) {
+    try {
+      if (backupHoldsPlainGuestTokens(join(dir, newest.filename))) return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 export interface RestoreDrillReport {

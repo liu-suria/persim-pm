@@ -82,7 +82,7 @@ export async function registerSystemRoutes(
     let activeCloudUpload: Promise<void> | null = null;
     const tick = (forceCheckpoint: boolean) => {
       try {
-        const due = isBackupDue(dbPath, schedule.intervalHours);
+        const due = isBackupDue(dbPath, schedule.intervalHours, Date.now(), schedule.copyDir);
         if (due || forceCheckpoint || (schedule.copyDir && schedule.intervalHours > 0 && isOffsiteCopyDue(dbPath,schedule.copyDir))) {
           const res = runSqliteMaintenance(app.db, dbPath, {
             createBackup: due,

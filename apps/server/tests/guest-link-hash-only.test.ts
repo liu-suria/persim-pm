@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -10,7 +10,7 @@ import { listTables } from '../src/db/connection.js';
 import { hasColumn } from '../src/db/migrations/helpers.js';
 import { applyStagedDatabase } from '../src/db/restore-database.js';
 import { rollingBackupsDirectory } from '../src/db/rolling-backup-layout.js';
-import { runSqliteMaintenance } from '../src/db/maintenance.js';
+import { isBackupDue, isOffsiteCopyDue, runSqliteMaintenance } from '../src/db/maintenance.js';
 
 const DROP_STEP = '202612_v1_2_33_drop_guest_link_share_token';
 
@@ -205,6 +205,55 @@ it('retries the drop-column checkpoint until a WAL reader releases and plaintext
   initSchema(db);
   assert.equal(stepRecorded(), true);
   assert.equal(fileHolds(), false);
+});
+
+it('distinguishes a legacy verified receipt from a clean snapshot and schedules a clean replacement only when backups are allowed', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'guest-legacy-receipt-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dbPath = join(dir, 'persim.db');
+  const copyDir = join(dir, 'offsite');
+  const db = new DatabaseSync(dbPath);
+  t.after(() => db.close());
+  db.exec('PRAGMA journal_mode = WAL');
+  initSchema(db);
+  db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
+  db.exec("INSERT INTO guest_links(id,project_id,token_hash,created_at) VALUES('g','p','h','now')");
+  seedLegacyShareToken(db, 'legacy-verified-plain-token');
+
+  // Legacy release created a tainted backup and delivered it off site with status=verified.
+  const old = runSqliteMaintenance(db, dbPath, { createBackup: true, maxBackups: 2 });
+  assert.ok(old.backupFile);
+  const backupsDir = rollingBackupsDirectory(dbPath);
+  mkdirSync(copyDir, { recursive: true });
+  copyFileSync(join(backupsDir, old.backupFile!), join(copyDir, old.backupFile!));
+  writeFileSync(
+    join(backupsDir, '.offsite.json'),
+    JSON.stringify({ destination: copyDir, filenames: [old.backupFile], status: 'verified', filename: old.backupFile })
+  );
+
+  // Upgrade drops share_token on the live DB.
+  initSchema(db);
+
+  // Even though the old receipt said verified and the backup is <24h old:
+  assert.equal(isOffsiteCopyDue(dbPath, copyDir), true);
+  assert.equal(isBackupDue(dbPath, 24, Date.now(), copyDir), true, 'scheduled backup flow asks for a clean snapshot promptly');
+  assert.equal(isBackupDue(dbPath, 0, Date.now(), copyDir), false, 'never schedules a snapshot when automatic backups are disabled');
+
+  // WAL tidy alone does not create or rotate a snapshot, and downgrades the stale verified receipt to pending.
+  const tidy = runSqliteMaintenance(db, dbPath, { copyDir, maxBackups: 2 });
+  assert.equal(tidy.backupFile, undefined);
+  assert.equal(tidy.offsite?.status, 'pending');
+  assert.deepEqual(readdirSync(backupsDir).filter(f => f.endsWith('.sqlite')), [old.backupFile]);
+
+  // Backup-allowed flow creates a clean snapshot and delivers it off site as cleanVerified.
+  const clean = runSqliteMaintenance(db, dbPath, { createBackup: true, copyDir, maxBackups: 2 });
+  assert.ok(clean.backupFile);
+  assert.equal(clean.offsite?.status, 'verified');
+  assert.equal(clean.offsite?.filename, clean.backupFile);
+  const receipt = JSON.parse(readFileSync(join(backupsDir, '.offsite.json'), 'utf8'));
+  assert.equal(receipt.cleanVerified, true);
+  assert.equal(isOffsiteCopyDue(dbPath, copyDir), false);
+  assert.equal(isBackupDue(dbPath, 24, Date.now(), copyDir), false);
 });
 
 it('no server code mentions the retired share_token column outside its historical add/drop steps', async () => {
