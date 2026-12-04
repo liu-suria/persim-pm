@@ -17,8 +17,8 @@ test('compare two actual deliveries and rerun only current rules against frozen 
   provider.listen(0, '127.0.0.1');
   await once(provider, 'listening');
   const baseUrl = 'http://127.0.0.1:' + (provider.address() as AddressInfo).port;
-  const oldTargets = process.env.SURIA_V2_MODEL_TARGETS;
-  process.env.SURIA_V2_MODEL_TARGETS = JSON.stringify({ [baseUrl]: '127.0.0.1' });
+  const oldTargets = process.env.PERSIM_MODEL_TARGETS;
+  process.env.PERSIM_MODEL_TARGETS = JSON.stringify({ [baseUrl]: '127.0.0.1' });
   const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: true });
   try {
     const origin = await app.listen({ port: 0, host: '127.0.0.1' });
@@ -77,7 +77,7 @@ test('compare two actual deliveries and rerun only current rules against frozen 
   } finally {
     await app.close();
     provider.close();
-    if (oldTargets === undefined) delete process.env.SURIA_V2_MODEL_TARGETS;
-    else process.env.SURIA_V2_MODEL_TARGETS = oldTargets;
+    if (oldTargets === undefined) delete process.env.PERSIM_MODEL_TARGETS;
+    else process.env.PERSIM_MODEL_TARGETS = oldTargets;
   }
 });

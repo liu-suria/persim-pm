@@ -387,7 +387,7 @@ export async function registerDomainProvisioningRoutes(
         failJob(
           job,
           'caddy',
-          `未配置 PERSIM_CADDY_SITES_FILE / SURIA_V2_CADDY_SITES_FILE 环境变量，且外部反向代理尚未就绪（${probeErr}），无法自动写入 Caddy 反向代理配置`
+          `未配置 PERSIM_CADDY_SITES_FILE 环境变量，且外部反向代理尚未就绪（${probeErr}），无法自动写入 Caddy 反向代理配置`
         );
         return;
       }

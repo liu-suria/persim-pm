@@ -107,7 +107,7 @@ describe('migration health, refreeze-changed, legacy api doc import, and version
       });
       await ok('POST', `/api/projects/${project.id}/endpoints`, {
         name: 'Web 端',
-        kind: 'web',
+        kind: 'desktop',
         techStack: '',
       });
       const req1 = await ok('POST', `/api/projects/${project.id}/requirements`, { title: '需求一' });

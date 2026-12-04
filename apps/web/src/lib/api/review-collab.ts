@@ -170,7 +170,10 @@ export const reviewCollabApi = {
     );
   },
 
-  async createGuestLink(projectId: string, input: CreateGuestLinkInput): Promise<GuestLinkItem> {
+  async createGuestLink(
+    projectId: string,
+    input: CreateGuestLinkInput
+  ): Promise<{ link: GuestLinkItem; sharePath: string }> {
     const watermark =
       typeof input.watermark === 'string'
         ? input.watermark
@@ -194,7 +197,8 @@ export const reviewCollabApi = {
         body: JSON.stringify(payload),
       }
     );
-    return normalizeGuestLink(data.link, { token: data.token, sharePath: data.sharePath });
+    // The only time the full link exists outside the recipient: show it once, keep only the hash.
+    return { link: normalizeGuestLink(data.link), sharePath: data.sharePath };
   },
 
   async revokeGuestLink(linkId: string): Promise<GuestLinkItem | { ok: boolean }> {

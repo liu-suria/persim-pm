@@ -1,4 +1,4 @@
-import { endpointFormFactor } from '@persim/shared';
+import { ENDPOINT_KINDS, endpointFormFactor, isEndpointKind } from '@persim/shared';
 import type { PrototypeTemplateRecord } from '@persim/shared';
 import { brandBadgeStyle } from '../../lib/brand';
 import { confirmMessage } from '../../components/ui/feedback';
@@ -8,7 +8,8 @@ import { type EndpointItem, type ProjectSummary } from '@persim/shared';
 import { api } from '../../lib/api';
 import type { EndpointKind } from '@persim/shared';
 import { ApiError } from '../../lib/api-types';
-import { ENDPOINT_KIND_META, ModalFrame } from "./shared";
+import { ENDPOINT_KIND_BADGE, ModalFrame } from "./shared";
+import { endpointKindLabel } from '../../lib/labels';
 import { UiLibraryArchivesPanel } from './UiLibraryArchivesPanel';
 import { Button } from '../../components/ui/Button';
 import { readFileAsDataUrl } from '../../lib/files';
@@ -42,6 +43,8 @@ export function EndpointsTab({
   const [code, setCode] = useState('');
   const [codePrefix, setCodePrefix] = useState('');
   const [kind, setKind] = useState<EndpointKind>('miniprogram');
+  // The kind the endpoint had when the form opened: one stored before the fixed list stays selectable.
+  const [storedKind, setStoredKind] = useState<EndpointKind>('');
   const [viewportWidth, setViewportWidth] = useState<number>(0);
   const [viewportHeight, setViewportHeight] = useState<number>(0);
   const [deviceFrame, setDeviceFrame] = useState<'auto' | 'phone' | 'tablet' | 'none'>('auto');
@@ -103,6 +106,7 @@ export function EndpointsTab({
       setCode('');
       setCodePrefix('');
       setKind('miniprogram');
+      setStoredKind('');
       setViewportWidth(0);
       setViewportHeight(0);
       setDeviceFrame('auto');
@@ -119,6 +123,7 @@ export function EndpointsTab({
       setCode(target.code);
       setCodePrefix(target.codePrefix || '');
       setKind(target.kind as EndpointKind);
+      setStoredKind(target.kind as EndpointKind);
       setViewportWidth(Number(target.viewportWidth ?? 0));
       setViewportHeight(Number(target.viewportHeight ?? 0));
       setDeviceFrame(target.deviceFrame ?? 'auto');
@@ -334,11 +339,10 @@ export function EndpointsTab({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {endpoints.map((ep) => {
-            const epKind = ep.kind as EndpointKind;
-            const kindMeta =
-              epKind === 'h5'
-                ? { label: 'H5 移动网页', cls: 'bg-teal-50 text-teal-700 border-teal-200' }
-                : ENDPOINT_KIND_META[ep.kind] ?? ENDPOINT_KIND_META.mobile;
+            const kindMeta = {
+              label: endpointKindLabel(ep.kind),
+              cls: (isEndpointKind(ep.kind) && ENDPOINT_KIND_BADGE[ep.kind]) || 'bg-stone-100 text-stone-700 border-stone-200',
+            };
             return (
               <div
                 key={ep.id}
@@ -373,8 +377,8 @@ export function EndpointsTab({
                         {ep.techStack && <p className="text-xs text-stone-600 break-words">技术栈备注：{ep.techStack}</p>}
                         <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                           <span className="font-mono text-[10px] text-stone-400">{ep.code}</span>
-                          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border ${kindMeta?.cls || 'bg-stone-100 text-stone-700 border-stone-200'}`}>
-                            {kindMeta?.label || ep.kind}
+                          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border ${kindMeta.cls}`}>
+                            {kindMeta.label}
                           </span>
                           {ep.viewportWidth && ep.viewportHeight ? (
                             <span className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -500,43 +504,19 @@ export function EndpointsTab({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-stone-700">产品端形态（支持预设或自定义）</label>
-                <div className="flex gap-1.5">
-                  <select
-                    value={
-                      ['miniprogram', 'h5', 'mobile', 'desktop', 'tablet', 'car_hmi', 'pos', 'dashboard', 'iot_screen'].includes(kind)
-                        ? kind
-                        : '__custom__'
-                    }
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      // v2.13: picking 「其他自定义形态」 must switch to the free-text field (it used to snap back).
-                      setKind(v === '__custom__' ? '' : v);
-                    }}
-                    className="flex-1 rounded-xl border border-line bg-white px-2.5 py-2 text-xs focus:border-brand focus:outline-none"
-                  >
-                    <option value="miniprogram">小程序 (miniprogram)</option>
-                    <option value="h5">H5 移动网页 (h5)</option>
-                    <option value="mobile">移动端 App (mobile)</option>
-                    <option value="desktop">桌面管理后台 (desktop)</option>
-                    <option value="tablet">平板端 (tablet)</option>
-                    <option value="car_hmi">车机横屏 (car_hmi)</option>
-                    <option value="pos">POS 收银屏 (pos)</option>
-                    <option value="dashboard">大屏看板 (dashboard)</option>
-                    <option value="iot_screen">智能硬件屏 (iot_screen)</option>
-                    <option value="__custom__">其他自定义形态…</option>
-                  </select>
-                  {!['miniprogram', 'h5', 'mobile', 'desktop', 'tablet', 'car_hmi', 'pos', 'dashboard', 'iot_screen'].includes(kind) && (
-                    <input
-                      type="text"
-                      value={kind}
-                      onChange={(e) => setKind(e.target.value.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase())}
-                      placeholder="英文标识，如 watch"
-                      autoFocus
-                      className="w-36 rounded-xl border border-line px-2.5 py-2 text-xs font-mono"
-                    />
+                <label className="block text-xs font-semibold text-stone-700">产品端形态</label>
+                <select
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value as EndpointKind)}
+                  className="w-full rounded-xl border border-line bg-white px-2.5 py-2 text-xs focus:border-brand focus:outline-none"
+                >
+                  {ENDPOINT_KINDS.map(value => (
+                    <option key={value} value={value}>{endpointKindLabel(value)} ({value})</option>
+                  ))}
+                  {storedKind && !isEndpointKind(storedKind) && (
+                    <option value={storedKind}>{storedKind}（旧类型，保留不变）</option>
                   )}
-                </div>
+                </select>
               </div>
               <div className="space-y-1">
                 <label className="block text-xs font-semibold text-stone-700">产品端品牌色</label>

@@ -96,3 +96,14 @@ it('development track names come from lib/labels', () => {
     .map(([rel]) => rel);
   assert.deepEqual(offenders, []);
 });
+
+// Endpoint kinds are the shared ENDPOINT_KINDS and their names come from endpointKindLabel. Pickers and
+// badges used to carry their own lists and names, which disagreed (three names for desktop) and showed
+// any unknown kind as a mobile App.
+it('endpoint kind names and option lists come from lib/labels and ENDPOINT_KINDS', () => {
+  const offenders = sources(root)
+    .filter(([rel, text]) => rel !== 'lib/labels.ts' &&
+      (/\bh5:\s*(?:\{\s*label:\s*)?'H5/.test(text) || /value="(?:miniprogram|h5|car_hmi|iot_screen)"/.test(text)))
+    .map(([rel]) => rel);
+  assert.deepEqual(offenders, []);
+});

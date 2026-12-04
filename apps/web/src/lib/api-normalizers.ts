@@ -244,12 +244,8 @@ export function normalizeContract(raw: Record<string, unknown>): ApiContractItem
   };
 }
 
-export function normalizeGuestLink(
-  raw: Record<string, unknown>,
-  extras?: { token?: string; sharePath?: string }
-): GuestLinkItem {
-  const token = extras?.token ?? String(raw.token ?? '');
-  const sharePath = extras?.sharePath ?? String(raw.sharePath ?? (token ? `/guest/${token}` : ''));
+/** A guest link as listed. The full link is never stored, so it is not part of the item. */
+export function normalizeGuestLink(raw: Record<string, unknown>): GuestLinkItem {
   const rawWatermark = raw.watermark;
   const watermarkText =
     typeof rawWatermark === 'string'
@@ -265,12 +261,10 @@ export function normalizeGuestLink(
   return {
     id: String(raw.id ?? ''),
     projectId: String(raw.projectId ?? raw.project_id ?? ''),
-    token,
     label: raw.label != null ? String(raw.label) : undefined,
     scope,
     scopeType: raw.scopeType != null ? String(raw.scopeType) : raw.scope_type != null ? String(raw.scope_type) : undefined,
     scopeIds: Array.isArray(raw.scopeIds) ? raw.scopeIds.map(String) : undefined,
-    sharePath,
     watermark,
     watermarkText: watermarkText || undefined,
     allowPrdDownload: raw.allowPrdDownload !== undefined ? Boolean(raw.allowPrdDownload) : undefined,

@@ -1,3 +1,4 @@
+import { parseJsonObject } from '../../utils/json.js';
 import { PUBLIC_SPEC_KIND_SQL } from '../../db/project-specs.js';
 import type { FastifyInstance } from 'fastify';
 import { coveredByGuard, readProjectRules } from '../knowledge/task-rules.js';
@@ -652,17 +653,7 @@ export function registerWorkOrderAttachmentsAndPolishRoutes(
       ruleItems.length > 0 ? `【业务规则与约束】${ruleItems.join('；').slice(0, 560)}` : '',
     ].filter(Boolean);
 
-    let persistedDef: Record<string, unknown> = {};
-    if (body.currentDefinition === undefined && targetReq?.jtbd_json) {
-      try {
-        const parsed = JSON.parse(targetReq.jtbd_json);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          persistedDef = parsed as Record<string, unknown>;
-        }
-      } catch {
-        persistedDef = {};
-      }
-    }
+    const persistedDef = body.currentDefinition === undefined ? parseJsonObject(targetReq?.jtbd_json) : {};
     const effectiveDef = body.currentDefinition !== undefined ? curDef : {
       background: typeof persistedDef.background === 'string' ? persistedDef.background : '',
       goal: typeof persistedDef.goal === 'string' ? persistedDef.goal : '',

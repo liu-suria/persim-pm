@@ -335,8 +335,8 @@ describe('v2.7.5 closure: ops', () => {
   });
 
   it('flags insecure production configuration at startup', () => {
-    const warnings = collectStartupWarnings({ NODE_ENV: 'production', SURIA_V2_AUTH: '0' });
+    const warnings = collectStartupWarnings({ NODE_ENV: 'production', PERSIM_AUTH: '0' });
     assert.equal(warnings.filter(w => w.level === 'error').length, 2);
-    assert.deepEqual(collectStartupWarnings({ SURIA_V2_AUTH: '1', SURIA_V2_SECRET: 'x'.repeat(32) }), []);
+    assert.deepEqual(collectStartupWarnings({ PERSIM_AUTH: '1', PERSIM_SECRET: 'x'.repeat(32) }), []);
   });
 });

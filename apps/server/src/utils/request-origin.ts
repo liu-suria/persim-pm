@@ -4,7 +4,7 @@ import { envSetting } from '../config/env.js';
 /**
  * Proxy trust for X-Forwarded-* headers.
  *
- * SURIA_V2_TRUST_PROXY:
+ * PERSIM_TRUST_PROXY:
  *   unset            → loopback + private networks (typical nginx / docker / k8s sidecar)
  *   "1" | "true"     → trust every hop (legacy v2.7.3 behaviour; only behind a proxy that
  *                       always overwrites X-Forwarded-Host)

@@ -56,12 +56,12 @@ describe('v2.7.7 backups', () => {
 
   it('reads the schedule from the environment with safe fallbacks', () => {
     assert.deepEqual(resolveBackupSchedule({}), { intervalHours: 24, keep: 14, copyDir: null });
-    assert.deepEqual(resolveBackupSchedule({ SURIA_V2_BACKUP_INTERVAL_HOURS: '6', SURIA_V2_BACKUP_KEEP: '30' }), {
+    assert.deepEqual(resolveBackupSchedule({ PERSIM_BACKUP_INTERVAL_HOURS: '6', PERSIM_BACKUP_KEEP: '30' }), {
       intervalHours: 6,
       keep: 30,
       copyDir: null
     });
-    assert.deepEqual(resolveBackupSchedule({ SURIA_V2_BACKUP_INTERVAL_HOURS: 'x', SURIA_V2_BACKUP_KEEP: '0' }), {
+    assert.deepEqual(resolveBackupSchedule({ PERSIM_BACKUP_INTERVAL_HOURS: 'x', PERSIM_BACKUP_KEEP: '0' }), {
       intervalHours: 24,
       keep: 14,
       copyDir: null

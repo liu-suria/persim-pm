@@ -38,7 +38,7 @@ export function AuthGate({ children }: AuthGateProps) {
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  // First run on a protected deployment: the one-time credential the operator set (SURIA_V2_SETUP_TOKEN).
+  // First run on a protected deployment: the one-time credential the operator set (PERSIM_SETUP_TOKEN).
   const [setupToken, setSetupToken] = useState('');
   // v2.7.10 two-step verification: shown after the server answers `otpRequired`.
   const [otpRequired, setOtpRequired] = useState(false);
@@ -275,7 +275,7 @@ export function AuthGate({ children }: AuthGateProps) {
                   autoComplete="off"
                   value={setupToken}
                   onChange={(e) => setSetupToken(e.target.value)}
-                  placeholder="部署时设置的 SURIA_V2_SETUP_TOKEN"
+                  placeholder="部署时设置的 PERSIM_SETUP_TOKEN"
                   className={INPUT_CLASS}
                 />
                 <p className="mt-1.5 text-[11px] text-stone-500">

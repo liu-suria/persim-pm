@@ -1,4 +1,4 @@
-import { sha256 } from '../utils/ids.js';
+import { nowIso, sha256 } from '../utils/ids.js';
 import { MAX_RECOVERY_DIRECTORIES, recoveryDirectories } from './recovery-directories.js';
 import { masterKeyFingerprint } from '../utils/secret-box.js';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -127,7 +127,7 @@ export function buildFullRecoveryArchive(opts: {
   const manifest: RecoveryArchiveManifest = {
     ...(fingerprint ? { masterKeyFingerprint: fingerprint } : {}),
     format: 'persim-recovery-archive/v1',
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso(),
     directories: [...recoveryDirectories(directories)],
     files: entries.map((e) => ({
       path: e.path,

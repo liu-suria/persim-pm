@@ -69,6 +69,25 @@ test('architecture ratchet: no new source files exceed 900 LOC', () => {
   );
 });
 
+test('architecture ratchet: server table and trigger definitions belong in src/db', () => {
+  const root = join(REPO_ROOT, 'apps/server/src');
+  const violations: string[] = [];
+  for (const path of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+    const rel = path.replace(/\\/g, '/');
+    const file = join(root, path);
+    if (rel.startsWith('db/') || !statSync(file).isFile()) continue;
+    let source = readFileSync(file, 'utf8');
+    if (rel === 'modules/system/recovery-routes.ts') {
+      source = source.replace('CREATE TABLE IF NOT EXISTS suria_redacted_export(format_version INTEGER);', '');
+    }
+    if (/\bCREATE\s+(?:(?:TEMP(?:ORARY)?|VIRTUAL)\s+)?TABLE\b/i.test(source)) violations.push(rel);
+    // Persistent triggers too: a database opened with initSchema alone must enforce the same rules.
+    // TEMP triggers depend on per-connection SQL functions and stay with the code that registers them.
+    if (/\bCREATE\s+TRIGGER\b/i.test(source)) violations.push(`${rel} (trigger)`);
+  }
+  assert.deepEqual(violations, []);
+});
+
 test('architecture ratchet: no new direct system_settings SQL outside utils/system-settings.ts', () => {
   const files = walkTsFiles(join(REPO_ROOT, 'apps/server/src'));
   const violations: string[] = [];
@@ -794,4 +813,23 @@ test('runtime dev-token queries never select owners by label', () => {
     return /\b(?:FROM|UPDATE|JOIN)\s+dev_tokens\b[^`;)]*?\bWHERE\b[^`;)]*?\blabel\s*(?:=|LIKE\b|GLOB\b|IN\s*\()/i.test(sql);
   });
   assert.deepEqual(violations.map(file => relative(REPO_ROOT, file)), []);
+});
+
+test('initSchema alone installs the domain triggers', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { initSchema } = await import('../src/db/schema.js');
+  const db = new DatabaseSync(':memory:');
+  initSchema(db);
+  initSchema(db);
+  const names = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type='trigger'").all() as Array<{ name: string }>).map(r => r.name));
+  for (const name of ['cleanup_milestone_asset', 'remember_project_restore', 'rotate_member_session', 'retain_snapshot_publish_job',
+    'trg_rev_workbench_standards_INSERT', 'trg_rev_workbench_standards_UPDATE', 'trg_rev_workbench_standards_DELETE']) {
+    assert.ok(names.has(name), name);
+  }
+  db.close();
+});
+
+test('no dependency directory or link is tracked', () => {
+  const tracked = execFileSync('git', ['ls-files'], { cwd: REPO_ROOT, encoding: 'utf8' }).split('\n');
+  assert.deepEqual(tracked.filter(f => /(^|\/)node_modules(\/|$)/.test(f)), []);
 });

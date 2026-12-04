@@ -5,6 +5,7 @@ import { verifyPersimDatabaseBeforeWrite } from './db/v1-extensions.js';
 import { collectStartupWarnings, ensurePersistentAppSecret } from './config/startup-checks.js';
 
 const cfg = resolveRuntimeConfig();
+for (const notice of cfg.retiredEnvNotices) console.warn(`[persim-pm] WARN: ${notice}`);
 verifyPersimDatabaseBeforeWrite(cfg.dbPath);
 
 const secretSource = ensurePersistentAppSecret(cfg.dbPath);

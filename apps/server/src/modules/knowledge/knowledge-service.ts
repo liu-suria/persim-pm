@@ -1,3 +1,4 @@
+import { parseJsonObject } from '../../utils/json.js';
 import { isBuiltinKnowledgeRule } from './product-methods.js';
 import type { TaskRuleScene } from '@persim/shared';
 import { workbenchVersion } from '../../version.js';
@@ -168,16 +169,7 @@ export function tryParseEncryptedObject(
 }
 
 export function safeParseObject(raw: string): Record<string, unknown> {
-  try {
-    const decrypted = safeDecryptSecretValue(raw);
-    const parsed = JSON.parse(decrypted);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-    return {};
-  } catch {
-    return {};
-  }
+  return parseJsonObject(safeDecryptSecretValue(raw));
 }
 
 export function pickConfigString(cfg: Record<string, unknown>, ...keys: string[]): string {

@@ -13,8 +13,68 @@ const HOMES: Record<string, string> = {
   hasColumn: 'apps/server/src/db/migrations/helpers.ts',
   safeParseJson: 'apps/server/src/utils/json.ts',
   parseJsonOr: 'apps/server/src/utils/json.ts',
+  parseJsonObject: 'apps/server/src/utils/json.ts',
+  parseJsonArray: 'apps/server/src/utils/json.ts',
+  parseJsonStringArray: 'apps/server/src/utils/json.ts',
   safeJsonParse: '',
 };
+
+// "Parse JSON, keep it only if it is a plain object, else {}" is parseJsonObject. These files still check
+// the object shape by hand for a different reason: they also accept a bare string, tell a decrypt failure
+// apart from bad JSON, or skip the row when parsing fails.
+const OBJECT_SHAPE_EXCEPTIONS = new Set([
+  'utils/json.ts',
+  'utils/primitives.ts', // isPlainObject, the type guard for values that are already parsed
+  'modules/ui-library/library-store.ts', // parseJson picks array or object by the fallback's shape
+  'modules/work-orders/attachments-and-polish.ts',
+  'modules/work-orders/brief/work-order-brief.ts',
+  'modules/builtin-ai/completion-response.ts',
+  'modules/drafts/routes.ts',
+  'modules/search/query.ts',
+  'modules/knowledge/knowledge-service.ts',
+]);
+it('server code parses JSON objects with parseJsonObject', () => {
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const shape = /typeof (\w+) === 'object' && !Array\.isArray\(\1\)/;
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      if (!name.endsWith('.ts')) continue;
+      const rel = path.slice(root.length + 1);
+      const text = readFileSync(path, 'utf8');
+      if (!OBJECT_SHAPE_EXCEPTIONS.has(rel) && /JSON\.parse|safeParseJson|parseJsonOr/.test(text) && shape.test(text)) offenders.push(rel);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
+
+// The other half of the same drift: parse into an object-typed variable with no shape check at all.
+// A stored `null` (or an array) then reaches property reads, and one such row failed a whole review
+// payload. Read such values with parseJsonObject. These pass the parsed value on unchanged (an outbound
+// webhook body, the ops audit list), so normalising it to {} would change what they send.
+const UNCHECKED_PARSE_EXCEPTIONS = new Set([
+  'modules/system/webhooks-and-updates.ts',
+  'modules/ops/routes.ts',
+]);
+it('server code does not assign an unchecked JSON.parse result to an object-typed variable', () => {
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const unchecked = /(?:let|const) (\w+): (?:Record<string, unknown>|\{[^=]{0,160}\}) = \{\};\s*try \{\s*\1 = JSON\.parse\(/;
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      if (!name.endsWith('.ts')) continue;
+      const rel = path.slice(root.length + 1);
+      if (!UNCHECKED_PARSE_EXCEPTIONS.has(rel) && unchecked.test(readFileSync(path, 'utf8'))) offenders.push(rel);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
 
 it('shared server helpers are defined, aliased and re-exported only in their home', () => {
   const repo = join(import.meta.dirname, '../../..');
@@ -122,6 +182,110 @@ it('requirement membership checks use requirementInProject', () => {
       if (statSync(path).isDirectory()) { walk(path); continue; }
       const rel = path.slice(root.length + 1);
       if (name.endsWith('.ts') && !allowed.has(rel) && check.test(readFileSync(path, 'utf8'))) offenders.push(rel);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
+
+it('parseJsonObject keeps only plain objects', async () => {
+  const { parseJsonObject } = await import('../src/utils/json.js');
+  assert.deepEqual(parseJsonObject('{"a":1}'), { a: 1 });
+  for (const raw of [null, undefined, '', '  ', 'not json', '[1]', '"text"', '3', 'null', 42]) {
+    assert.deepEqual(parseJsonObject(raw), {}, String(raw));
+  }
+});
+
+// "Now" as an ISO string is nowIso (utils/ids.ts), so tests and clocks have one place to hook.
+// proto-sync-script.ts is the source text of a script that runs on the developer's machine.
+it('server code takes the current ISO time from nowIso', () => {
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      const rel = path.slice(root.length + 1);
+      if (!name.endsWith('.ts') || rel === 'utils/ids.ts' || rel === 'modules/review/proto-sync-script.ts') continue;
+      if (/new Date\(\)\.toISOString\(\)/.test(readFileSync(path, 'utf8'))) offenders.push(rel);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
+
+// Developer tokens have one format, hash and display prefix: mintDevToken.
+it('developer tokens are minted only by mintDevToken', () => {
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      const rel = path.slice(root.length + 1);
+      if (name.endsWith('.ts') && rel !== 'modules/project-config/dev-token-mint.ts' && readFileSync(path, 'utf8').includes('suria_dev_')) offenders.push(rel);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
+
+it('mintDevToken stores the hash and the 18-character display prefix', async () => {
+  const { mintDevToken } = await import('../src/modules/project-config/dev-token-mint.js');
+  const { sha256 } = await import('../src/utils/ids.js');
+  const a = mintDevToken(), b = mintDevToken();
+  assert.match(a.rawToken, /^suria_dev_[0-9a-f]{48}$/);
+  assert.equal(a.tokenHash, sha256(a.rawToken));
+  assert.equal(a.tokenPrefix, a.rawToken.slice(0, 18));
+  assert.match(a.id, /^dtk_/);
+  assert.notEqual(a.rawToken, b.rawToken);
+});
+
+it('parseJsonStringArray refuses an item that cannot become text instead of dropping the whole list', async () => {
+  const { parseJsonStringArray } = await import('../src/utils/json.js');
+  assert.throws(() => parseJsonStringArray('["req_other",{"toString":0}]'), TypeError);
+  assert.deepEqual(parseJsonStringArray('[" a ","a","b"]'), ['a', 'b']);
+});
+
+it('one bad stored row does not break the endpoint or template lists', async () => {
+  const { mapEndpointRow } = await import('../src/modules/project-config/endpoint-mapper.js');
+  const { createApp } = await import('../src/app.js');
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  try {
+    const endpoint = (menu: string) => mapEndpointRow({ id: 'e', project_id: 'p', name: 'n', kind: 'mobile', menu_paths_json: menu } as never);
+    assert.deepEqual(endpoint('[{"toString":0}]').presetMenuPaths, []);
+    assert.deepEqual(endpoint('[" /a ","/a"]').presetMenuPaths, ['/a']);
+    const insert = app.db.prepare(`INSERT INTO prototype_templates(id,slug,name,design_tokens_json,updated_at) VALUES (?,?,?,?,?)`);
+    insert.run('t_bad', 't-bad', 'bad', '{"color":{"toString":0}}', 't');
+    insert.run('t_ok', 't-ok', 'ok', '{"color":"#000"}', 't');
+    const res = await app.inject({ method: 'GET', url: '/api/prototype-templates' });
+    assert.equal(res.statusCode, 200);
+    const byId = Object.fromEntries((res.json().templates as Array<{ id: string; designTokens: unknown }>).map(t => [t.id, t.designTokens]));
+    assert.deepEqual(byId.t_bad, {});
+    assert.deepEqual(byId.t_ok, { color: '#000' });
+  } finally { await app.close(); }
+});
+
+// Who is looking at a review page (workbench account or project member) is decided by resolveReviewActor.
+// A file that reads both credentials is deciding it again, as /api/site-context once did, and drifted:
+// the page showed permissions the server did not enforce. Only these may read both, each for its own
+// reason; anything else asks resolveReviewActor.
+const BOTH_IDENTITY_READERS = new Set([
+  'modules/review-access/review-actor.ts', // the one resolver
+  'modules/isolation/request-authorization.ts', // the route gate: may this request reach the handler at all
+  'modules/favicon/routes.ts', // serves a project's icon to anyone signed in to it, either way
+]);
+it('only resolveReviewActor decides between a workbench session and a member credential', () => {
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      if (!name.endsWith('.ts')) continue;
+      const rel = path.slice(root.length + 1);
+      const text = readFileSync(path, 'utf8');
+      if (/\bresolveSessionUser\(/.test(text) && /\b(verifyMemberCookie|activeMemberSession)\(/.test(text) && !BOTH_IDENTITY_READERS.has(rel)) offenders.push(rel);
     }
   };
   walk(root);

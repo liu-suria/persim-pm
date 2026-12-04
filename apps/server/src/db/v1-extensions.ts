@@ -338,6 +338,13 @@ export function verifyPersimDatabaseBeforeWrite(dbPath: string): void {
  */
 export function ensurePersimV1Baseline(db: DatabaseSync): void {
   db.exec(V1_EXTENSION_DDL);
+  // Older databases may have the feature tables without the columns added by route initialization.
+  if (!hasColumn(db, 'project_members', 'session_version')) {
+    db.exec('ALTER TABLE project_members ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!hasColumn(db, 'method_replay_runs', 'temperature')) {
+    db.exec('ALTER TABLE method_replay_runs ADD COLUMN temperature REAL');
+  }
   if (!hasColumn(db, 'outbound_webhook_deliveries', 'lease_token')) {
     db.exec('ALTER TABLE outbound_webhook_deliveries ADD COLUMN lease_token TEXT');
   }

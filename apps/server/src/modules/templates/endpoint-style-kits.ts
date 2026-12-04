@@ -1,9 +1,20 @@
+import { tokenFamilyForKind } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { buildDesignSystemMcpGuide, compileDesignSystemCss, resolveEndpointTokens, upgradeLegacyTokens, resolveStyleKitTokenPatch, type EndpointDesignTokens, type EndpointStyleKit } from './design-system.js';
 import { UiLibraryError, validateEndpointCustomCss } from './template-validation.js';
 import { runTransaction } from '../../db/connection.js';
+
+/**
+ * The kit a new endpoint starts from follows the token family its styles are built from, so the
+ * kit's name and its actual values agree: H5 starts from the consumer kit (owner decision
+ * 2026-12-04). Car HMI, POS, dashboard and IoT screen stay on the admin kit until the owner settles
+ * their device form (backlog), at which point the token family and endpointFormFactor become one.
+ */
+export function defaultStylePreset(kind: string | null | undefined): 'mobile_consumer' | 'enterprise_admin' {
+  return tokenFamilyForKind(kind) === 'mobile' ? 'mobile_consumer' : 'enterprise_admin';
+}
 
 /**
  * Saves an endpoint style kit. Tokens are merged over the stored ones so a caller that only
@@ -34,7 +45,7 @@ export function persistEndpointStyleKit(
     typeof input.presetKey === 'string' && input.presetKey.trim()
       ? input.presetKey.trim()
       : stored?.presetKey ??
-        (ep.kind === 'mobile' || ep.kind === 'miniprogram' ? 'mobile_consumer' : 'enterprise_admin');
+        defaultStylePreset(ep.kind);
   if (input.customCss !== undefined && typeof input.customCss !== 'string') throw new UiLibraryError('customCss 必须是字符串');
   const customCss = input.customCss ?? stored?.customCss ?? '';
   const issues = validateEndpointCustomCss(customCss);
@@ -123,9 +134,7 @@ export function loadSingleEndpointStyleKit(
   const presetKey =
     typeof parsed.presetKey === 'string' && parsed.presetKey.trim()
       ? parsed.presetKey.trim()
-      : ep.kind === 'mobile' || ep.kind === 'miniprogram'
-        ? 'mobile_consumer'
-        : 'enterprise_admin';
+      : defaultStylePreset(ep.kind);
   const customCss = typeof parsed.customCss === 'string' ? parsed.customCss : '';
   const componentNotes = typeof parsed.componentNotes === 'string' ? parsed.componentNotes : '';
   const styleKit: EndpointStyleKit = {

@@ -7,7 +7,7 @@ import { ProjectIntake } from '../components/ProjectIntake';
 
 import { getPrdScoreMeta } from '../lib/prd-score';
 
-import { plainTextPreview } from '@persim/shared';
+import { ENDPOINT_KINDS, plainTextPreview } from '@persim/shared';
 
 import { useEffect, useMemo, useState } from 'react';
 
@@ -611,11 +611,7 @@ export function ProjectOverviewPage({
                     onChange={(e) => setEpKind(e.target.value as EndpointKind)}
                     className="flex-1 rounded-lg border border-line bg-white px-2 py-1.5 text-xs"
                   >
-                    <option value="mobile">移动端 App</option>
-                    <option value="miniprogram">小程序</option>
-                    <option value="h5">H5 移动网页</option>
-                    <option value="desktop">桌面 Web 后台</option>
-                    <option value="tablet">平板/大屏</option>
+                    {ENDPOINT_KINDS.map(value => <option key={value} value={value}>{endpointKindLabel(value)}</option>)}
                   </select>
                   <Button
                     variant="primary"

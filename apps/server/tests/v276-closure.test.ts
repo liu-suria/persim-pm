@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { resolveRequireAuthDefault, resolveSeedDemoDefault } from '../src/config/startup-checks.js';
 import { createLoginThrottle } from '../src/utils/login-guard.js';
+import { initSchema } from '../src/db/schema.js';
 import { openDatabase } from '../src/db/connection.js';
 
 function firstCookie(raw: string | string[] | undefined): string {
@@ -24,16 +25,17 @@ async function makeProject(app: FastifyInstance, headers: Record<string, string>
 describe('v2.7.6 production defaults', () => {
   it('turns auth on and demo seeding off in production unless explicitly overridden', () => {
     assert.equal(resolveRequireAuthDefault({ NODE_ENV: 'production' }), true);
-    assert.equal(resolveRequireAuthDefault({ NODE_ENV: 'production', SURIA_V2_AUTH: '0' }), false);
+    assert.equal(resolveRequireAuthDefault({ NODE_ENV: 'production', PERSIM_AUTH: '0' }), false);
     assert.equal(resolveRequireAuthDefault({ NODE_ENV: 'development' }), false);
-    assert.equal(resolveRequireAuthDefault({ SURIA_V2_AUTH: '1' }), true);
+    assert.equal(resolveRequireAuthDefault({ PERSIM_AUTH: '1' }), true);
     assert.equal(resolveSeedDemoDefault({ NODE_ENV: 'production' }), false);
-    assert.equal(resolveSeedDemoDefault({ NODE_ENV: 'production', SEED_DEMO: 'true' }), true);
+    assert.equal(resolveSeedDemoDefault({ NODE_ENV: 'production', PERSIM_DEMO: 'true' }), true);
     assert.equal(resolveSeedDemoDefault({ NODE_ENV: 'development' }), true);
   });
 
   it('keeps login failure counters in SQLite so every process shares them', () => {
     const db = openDatabase(':memory:');
+    initSchema(db);
     const a = createLoginThrottle(db, 3);
     const b = createLoginThrottle(db, 3);
     a.recordFailure('ip|admin');

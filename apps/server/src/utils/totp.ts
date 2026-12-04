@@ -3,7 +3,7 @@ import { getAppSecret } from './crypto.js';
 
 /**
  * v2.7.10 RFC 6238 TOTP (SHA-1, 6 digits, 30 s) for optional workbench two-step verification.
- * Secrets are stored AES-256-GCM encrypted with a key derived from SURIA_V2_SECRET.
+ * Secrets are stored AES-256-GCM encrypted with a key derived from PERSIM_SECRET.
  */
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 

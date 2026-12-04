@@ -43,9 +43,9 @@ it('A2 setup requires the deployment credential', async () => {
   assert.equal((await call('POST', '/api/auth/setup', '', { username: 'owner', password })).statusCode, 403);
 });
 it('A3 ops issues an opaque exchange code before creating a session', async t => {
-  const prior = process.env.SURIA_V2_OPS_SECRET;
-  process.env.SURIA_V2_OPS_SECRET = password;
-  t.after(() => { if (prior === undefined) delete process.env.SURIA_V2_OPS_SECRET; else process.env.SURIA_V2_OPS_SECRET = prior; });
+  const prior = process.env.PERSIM_OPS_SECRET;
+  process.env.PERSIM_OPS_SECRET = password;
+  t.after(() => { if (prior === undefined) delete process.env.PERSIM_OPS_SECRET; else process.env.PERSIM_OPS_SECRET = prior; });
   const res = await app.inject({ method: 'POST', url: '/api/ops/issue-session', headers: { 'x-suria-ops-secret': password } });
   assert.equal(res.statusCode, 200);
   assert.equal(app.db.prepare('SELECT count(*) AS n FROM sessions').get()?.n, 1);
@@ -217,22 +217,22 @@ it('A34 production preserves a damaged signing key and refuses startup', async t
   const file = join(dir, '.suria-v2-secret');
   const prior = { ...process.env };
   t.after(() => {
-    for (const key of ['SURIA_V2_SECRET', 'SURIA_V2_AUTH', 'NODE_ENV']) {
+    for (const key of ['PERSIM_SECRET', 'PERSIM_AUTH', 'NODE_ENV']) {
       if (prior[key] === undefined) delete process.env[key]; else process.env[key] = prior[key];
     }
     rmSync(dir, { recursive: true, force: true });
   });
-  delete process.env.SURIA_V2_SECRET;
+  delete process.env.PERSIM_SECRET;
   process.env.NODE_ENV = 'production';
-  process.env.SURIA_V2_AUTH = '1';
+  process.env.PERSIM_AUTH = '1';
   writeFileSync(file, 'damaged fixture');
   assert.throws(() => ensurePersistentAppSecret(join(dir, 'fixture.db')), /持久签名密钥/);
   assert.equal(readFileSync(file, 'utf8'), 'damaged fixture');
 });
 it('A35 ops issues and redeems only for enabled administrators', async t => {
-  const prior = process.env.SURIA_V2_OPS_SECRET;
-  process.env.SURIA_V2_OPS_SECRET = password;
-  t.after(() => { if (prior === undefined) delete process.env.SURIA_V2_OPS_SECRET; else process.env.SURIA_V2_OPS_SECRET = prior; });
+  const prior = process.env.PERSIM_OPS_SECRET;
+  process.env.PERSIM_OPS_SECRET = password;
+  t.after(() => { if (prior === undefined) delete process.env.PERSIM_OPS_SECRET; else process.env.PERSIM_OPS_SECRET = prior; });
   const issue = () => app.inject({ method: 'POST', url: '/api/ops/issue-session', headers: { 'x-suria-ops-secret': password } });
   app.db.exec("UPDATE users SET disabled_at='disabled' WHERE id='owner'");
   user('other', 'dev');
@@ -244,12 +244,12 @@ it('A35 ops issues and redeems only for enabled administrators', async t => {
   assert.equal((await call('GET', ticket.json().enterUrl, '')).statusCode, 401);
 });
 it('A11 legacy cookies survive idempotent upgrades until credentials rotate', async () => {
-  const { initReviewCredentials } = await import('../src/modules/review-access/review-credentials.js');
+  const { initSchema } = await import('../src/db/schema.js');
   const { signToken } = await import('../src/utils/crypto.js');
   await member('fullstack');
   const old = 'suria_v2_member=' + signToken({ memberId: 'm', projectId: 'a', role: 'fullstack', username: 'alice', scopeType: 'project', scopeIds: [], exp: Date.now() + 60000 });
-  initReviewCredentials(app.db);
-  initReviewCredentials(app.db);
+  initSchema(app.db);
+  initSchema(app.db);
   assert.equal((await call('GET', '/api/projects/a/review-data', old, undefined, host)).statusCode, 200);
   const personal = await call('POST', '/api/projects/a/review-agent-token/rotate', old, {}, host);
   const secret = personal.json().rawToken;
@@ -260,9 +260,9 @@ it('A11 legacy cookies survive idempotent upgrades until credentials rotate', as
   assert.equal((await app.inject({ url: '/dev-mcp', headers: { authorization: 'Bearer ' + secret } })).statusCode, 401);
 });
 it('A2 deployment bootstrap is single-use even if the database loses its last user', async t => {
-  const prior = process.env.SURIA_V2_SETUP_TOKEN;
-  process.env.SURIA_V2_SETUP_TOKEN = password;
-  t.after(() => { if (prior === undefined) delete process.env.SURIA_V2_SETUP_TOKEN; else process.env.SURIA_V2_SETUP_TOKEN = prior; });
+  const prior = process.env.PERSIM_SETUP_TOKEN;
+  process.env.PERSIM_SETUP_TOKEN = password;
+  t.after(() => { if (prior === undefined) delete process.env.PERSIM_SETUP_TOKEN; else process.env.PERSIM_SETUP_TOKEN = prior; });
   const setup = () => app.inject({ method: 'POST', url: '/api/auth/setup', headers: { 'x-suria-setup-token': password }, payload: { username: 'first', password } });
   app.db.exec('DELETE FROM users');
   assert.equal((await setup()).statusCode, 201);
@@ -344,13 +344,13 @@ it('A3 exchange survives restart and consumption persists', async t => {
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const dir = mkdtempSync(join(tmpdir(), 'r1-exchange-'));
-  const prior = process.env.SURIA_V2_OPS_SECRET;
+  const prior = process.env.PERSIM_OPS_SECRET;
   t.after(() => {
-    if (prior === undefined) delete process.env.SURIA_V2_OPS_SECRET;
-    else process.env.SURIA_V2_OPS_SECRET = prior;
+    if (prior === undefined) delete process.env.PERSIM_OPS_SECRET;
+    else process.env.PERSIM_OPS_SECRET = prior;
     rmSync(dir, { recursive: true, force: true });
   });
-  process.env.SURIA_V2_OPS_SECRET = password;
+  process.env.PERSIM_OPS_SECRET = password;
   const open = () => createApp({ dbPath: join(dir, 'fixture.sqlite'), requireAuth: true, seedDemo: false });
   let server = await open();
   try {

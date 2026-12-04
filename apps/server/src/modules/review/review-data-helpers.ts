@@ -17,6 +17,7 @@ import { snapshotRows } from '../review-access/snapshot-store.js';
 import { type Snapshot } from './snapshot-content.js';
 import { liveRequirementPageRefs, snapshotDocument } from '../review-access/snapshot-store.js';
 import { parseJsonArray } from '../../utils/primitives.js';
+import { parseJsonObject } from '../../utils/json.js';
 
 export interface AssembleReviewDataParams {
   app: FastifyInstance;
@@ -349,12 +350,7 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
 
   const apiDocs = rawApiDocs
     .map(row => {
-      let parsed: Record<string, unknown> = {};
-      try {
-        parsed = JSON.parse(row.value_json);
-      } catch {
-        parsed = {};
-      }
+      const parsed = parseJsonObject(row.value_json);
       const type = String(parsed.type ?? row.label ?? row.key ?? '').trim();
       const url = String(parsed.url ?? '').trim();
       const endpointId =
@@ -394,12 +390,7 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
   const updateRecords = rawReleaseLogs
     .filter(row => specInScope(app.db, { allowedRequirementIds: scopedRequirementIds, canViewPrd: !hidePrd }, { ...row, kind: 'release_log' }))
     .map(row => {
-      let parsed: Record<string, unknown> = {};
-      try {
-        parsed = JSON.parse(row.value_json);
-      } catch {
-        parsed = {};
-      }
+      const parsed = parseJsonObject(row.value_json);
       const title = String(parsed.title ?? row.label ?? '').trim();
       if (!title) return null;
       const content = String(parsed.content ?? parsed.summary ?? '').trim();
@@ -444,12 +435,7 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
 
   const statusHistory = rawStatusAudits
     .map(row => {
-      let payload: Record<string, unknown> = {};
-      try {
-        payload = JSON.parse(row.payload_json);
-      } catch {
-        payload = {};
-      }
+      const payload = parseJsonObject(row.payload_json);
       const kind =
         row.entity_type === 'page'
           ? 'page'
@@ -621,9 +607,11 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
 
   const projectSpecialSpecs = rawSpecialSpecs
     .map(s => {
-      let parsed: { markdown?: string; enabled?: boolean; category?: string } = {};
+      // A value that is not JSON is the markdown itself (older rows); a JSON non-object holds no spec.
+      let parsed: { markdown?: string; enabled?: boolean; category?: string };
       try {
-        parsed = JSON.parse(s.value_json);
+        JSON.parse(s.value_json);
+        parsed = parseJsonObject(s.value_json);
       } catch {
         parsed = { markdown: s.value_json, enabled: true };
       }

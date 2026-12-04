@@ -11,6 +11,8 @@ import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { governanceApi } from './governanceApi';
 import { errorText } from '@persim/shared';
+import { ENDPOINT_KINDS } from '@persim/shared';
+import { endpointKindLabel } from '../../lib/labels';
 
 type BuilderMode = 'preset' | 'example' | 'advanced';
 
@@ -277,9 +279,7 @@ export function LintGuardBuilder({
         </select>
         <select value={endpointKind} onChange={e => setEndpointKind(e.target.value)} className="rounded-lg border border-line bg-white px-2 py-1.5">
           <option value="all">全部产品端</option>
-          <option value="mobile">移动端</option>
-          <option value="miniprogram">小程序</option>
-          <option value="desktop">桌面后台</option>
+          {ENDPOINT_KINDS.map(kind => <option key={kind} value={kind}>{endpointKindLabel(kind)}</option>)}
         </select>
         <select
           value={matchMode}

@@ -24,7 +24,6 @@ import { createCredentialThrottle } from '../../utils/login-guard.js';
 import { envSetting } from '../../config/env.js';
 
 export function registerSessionLifecycle(app: FastifyInstance): void {
-  app.db.exec('CREATE TABLE IF NOT EXISTS used_setup_tokens (digest TEXT PRIMARY KEY)');
   try {
     purgeExpiredSessions(app.db);
   } catch {
@@ -65,7 +64,7 @@ export async function registerAccountRoutes(
       const provided = request.headers['x-suria-setup-token'];
       const digest = (v: string) => createHash('sha256').update(v).digest();
       if (!expected || expected.length < 16 || typeof provided !== 'string' || !timingSafeEqual(digest(expected), digest(provided))) {
-        return reply.code(403).send({ error: '首次初始化需要部署方配置 SURIA_V2_SETUP_TOKEN 并提供 X-Suria-Setup-Token' });
+        return reply.code(403).send({ error: '首次初始化需要部署方配置 PERSIM_SETUP_TOKEN 并提供 X-Suria-Setup-Token' });
       }
       setupDigest = sha256(provided);
       if (app.db.prepare('SELECT 1 FROM used_setup_tokens WHERE digest=?').get(setupDigest)) {

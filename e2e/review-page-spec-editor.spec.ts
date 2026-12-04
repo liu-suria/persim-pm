@@ -13,7 +13,7 @@ test('同一份页面规格可以从评审预览、原型卡片和画板节点�
   const project = await post(request, '/api/projects', { slug, name: '页面规格联调' });
   const base = '/api/projects/' + project.id;
   const req = await post(request, base + '/requirements', { title: '签收校验', initialPrdMarkdown: '# 确认签收' });
-  const endpoint = await post(request, base + '/endpoints', { code: 'WEB', name: '网页端', kind: 'web' });
+  const endpoint = await post(request, base + '/endpoints', { code: 'WEB', name: '网页端', kind: 'desktop' });
   const pagesPath = '/api/requirements/' + req.id + '/pages';
   const screen = await post(request, pagesPath, { code: 'WEB-001', title: '确认签收', endpointId: endpoint.id, initialHtml: '<main>确认签收</main>' });
   const { flow } = await post(request, base + '/requirements/' + req.id + '/flows', {

@@ -75,12 +75,10 @@ export interface CreateAnnotationInput {
 export interface GuestLinkItem {
   id: string;
   projectId: string;
-  token: string;
   label?: string;
   scope: 'internal-preview' | 'formal-review';
   scopeType?: string;
   scopeIds?: string[];
-  sharePath: string;
   watermark: boolean | string;
   watermarkText?: string;
   allowPrdDownload?: boolean;

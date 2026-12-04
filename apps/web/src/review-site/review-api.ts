@@ -129,11 +129,12 @@ export interface ReviewNotificationItem {
   createdAt: string;
 }
 
+/** The bell's inbox, read for the bound viewer: another tab's sign-in never shows its messages here. */
 export async function listReviewNotifications(
   projectId: string,
   limit: number
 ): Promise<{ items?: ReviewNotificationItem[]; unreadCount?: number }> {
-  return requestJson(projectPath(projectId, `review-notifications?limit=${limit}`));
+  return readAsReviewViewer(await requestFile(projectPath(projectId, `review-notifications?limit=${limit}`)));
 }
 
 export async function markReviewNotificationRead(projectId: string, notificationId: string): Promise<void> {

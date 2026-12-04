@@ -1,9 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
-import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { resolveReviewSiteProject } from '../isolation/host-guard.js';
-import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
-import { normalizeScopeType, parseScopeIdsJson, resolveProjectRolePermissions } from '../project-config/permissions.js';
+import { resolveReviewActor, type EnrichedMemberPermissions } from '../review-access/review-actor.js';
 import { resolveSystemSettings } from '../system/site-settings.js';
 import { requestHost } from '../../utils/request-origin.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
@@ -19,6 +17,26 @@ interface SiteContextProjectRow {
   brand_color: string;
   logo_url: string | null;
   public_domain: string | null;
+}
+
+/** The permissions the review page shows, exactly as resolveReviewActor enforces them. */
+function displayedPermissions(perms: EnrichedMemberPermissions) {
+  return {
+    role: perms.normalizedRole,
+    canViewPrd: perms.canViewPrd,
+    canDownloadPrd: perms.canDownloadPrd,
+    canViewStatus: perms.canViewStatus,
+    canViewStatusLogs: perms.canViewStatusLogs,
+    canChangeStatus: perms.canChangeStatus,
+    allowedReviewStatuses: perms.allowedReviewStatuses,
+    allowedVersionStatuses: perms.allowedVersionStatuses,
+    canUseDevPrompt: perms.canUseDevPrompt,
+    promptMode: perms.promptMode,
+    canViewContracts: perms.canViewContracts,
+    canViewDevIssues: perms.canViewDevIssues,
+    scopeType: perms.scopeType,
+    scopeIds: perms.scopeIds
+  };
 }
 
 /**
@@ -56,48 +74,13 @@ export function registerSiteContextRoutes(app: FastifyInstance): void {
       // NEVER on project-dedicated public domains (e.g. demo.example.com) which strictly use member/guest auth.
       // There it wins even with ?guest=1, as it does for every route the page calls (resolveReviewActor,
       // ADR-024), so the page shows the identity its actions are signed and read with.
-      const workbenchSession =
-        !hostMatched
-          ? resolveSessionUser(app.db, request.cookies?.[SESSION_COOKIE_NAME])
-          : null;
-      const member = verifyMemberCookie(
-        request.cookies?.[MEMBER_COOKIE_NAME],
-        matchedProject.id
-      );
-      const memberRow = member
-        ? (app.db
-            .prepare(
-              'SELECT role, enabled, can_view_prd, can_download_prd, scope_type, scope_ids_json FROM project_members WHERE id = ? AND project_id = ?'
-            )
-            .get(member.memberId, matchedProject.id) as
-            | {
-                role: string;
-                enabled: number;
-                can_view_prd: number;
-                can_download_prd: number;
-                scope_type?: string | null;
-                scope_ids_json?: string | null;
-              }
-            | undefined)
-        : undefined;
-      const activeMember = !memberRow || !memberRow.enabled ? null : member;
-      const activeRolePerms = workbenchSession
-        ? resolveProjectRolePermissions(app.db, matchedProject.id, 'admin')
-        : activeMember
-          ? resolveProjectRolePermissions(
-              app.db,
-              matchedProject.id,
-              memberRow?.role ?? activeMember.role
-            )
-          : null;
-      const activeScopeType = activeMember
-        ? normalizeScopeType(memberRow?.scope_type ?? activeMember.scopeType)
-        : 'project';
-      const activeScopeIds = activeMember
-        ? memberRow?.scope_ids_json
-          ? parseScopeIdsJson(memberRow.scope_ids_json)
-          : activeMember.scopeIds
-        : [];
+      // Who is looking and what they may do come from resolveReviewActor, the same resolution every
+      // review route enforces, so the page never shows an identity or a permission the server would not
+      // apply. (The workbench session only counts off a project's own domain; a disabled member is none.)
+      const actor = resolveReviewActor(app.db, request, matchedProject.id);
+      const workbenchSession = actor.workbenchSession;
+      const activeMember = actor.memberSession;
+      const perms = actor.memberPermissions;
 
       // Only activate guest session when URL explicitly carries ?guest=1 and neither workbench nor member session is active.
       // If a user visits the root formal review site (e.g. https://demo.example.com/) without ?guest=1,
@@ -130,7 +113,7 @@ export function registerSiteContextRoutes(app: FastifyInstance): void {
       return {
         mode: 'formal-review' as const,
         // ADR-024: whom the comment routes would authorize now; the page binds its session to it.
-        viewer: reviewViewerKeyFor(app.db, request, matchedProject.id),
+        viewer: reviewViewerKeyFor(app.db, request, matchedProject.id, actor),
         project: {
           id: matchedProject.id,
           slug: matchedProject.slug,
@@ -145,49 +128,21 @@ export function registerSiteContextRoutes(app: FastifyInstance): void {
         // True on a project's own domain, where only member and guest sign-in exist.
         hostPinned: Boolean(hostMatched),
         authType: resolvedAuthType,
-        member: workbenchSession && activeRolePerms
+        member: workbenchSession && perms
           ? {
               id: workbenchSession.user.id,
               username: workbenchSession.user.username,
               displayName: workbenchSession.user.displayName || workbenchSession.user.username,
-              role: 'admin',
-              canViewPrd: true,
-              canDownloadPrd: true,
-              canViewStatus: activeRolePerms.canViewStatus,
-              canViewStatusLogs: activeRolePerms.canViewStatusLogs,
-              canChangeStatus: activeRolePerms.canChangeStatus,
-              canEditSpec: true,
-              allowedReviewStatuses: activeRolePerms.allowedReviewStatuses,
-              allowedVersionStatuses: activeRolePerms.allowedVersionStatuses,
-              canUseDevPrompt: activeRolePerms.canUseDevPrompt,
-              promptMode: activeRolePerms.promptMode,
-              canViewContracts: activeRolePerms.canViewContracts,
-              canViewDevIssues: activeRolePerms.canViewDevIssues,
-              scopeType: 'project' as const,
-              scopeIds: []
+              ...displayedPermissions(perms),
+              canEditSpec: true
             }
-          : activeMember && activeRolePerms
+          : activeMember && perms
             ? {
                 id: activeMember.memberId,
                 username: activeMember.username,
                 displayName: activeMember.displayName,
-                role: activeRolePerms.normalizedRole,
-                canViewPrd: memberRow ? Boolean(memberRow.can_view_prd) : Boolean(activeMember.canViewPrd),
-                canDownloadPrd: memberRow
-                  ? Boolean(memberRow.can_download_prd)
-                  : Boolean(activeMember.canDownloadPrd),
-                canViewStatus: activeRolePerms.canViewStatus,
-                canViewStatusLogs: activeRolePerms.canViewStatusLogs,
-                canChangeStatus: activeRolePerms.canChangeStatus,
-                canEditSpec: Boolean(activeRolePerms.canEditSpec),
-                allowedReviewStatuses: activeRolePerms.allowedReviewStatuses,
-                allowedVersionStatuses: activeRolePerms.allowedVersionStatuses,
-                canUseDevPrompt: activeRolePerms.canUseDevPrompt,
-                promptMode: activeRolePerms.promptMode,
-                canViewContracts: activeRolePerms.canViewContracts,
-                canViewDevIssues: activeRolePerms.canViewDevIssues,
-                scopeType: activeScopeType,
-                scopeIds: activeScopeIds
+                ...displayedPermissions(perms),
+                canEditSpec: Boolean(perms.canEditSpec)
               }
             : null,
         guest: guest

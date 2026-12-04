@@ -194,8 +194,8 @@ test('a modern local snapshot with an empty inventory clears later additions; ex
 
 test('a legacy SQLite backup cannot replace the live database when the administrator TOTP secret cannot be decrypted', async () => {
   const root = mkdtempSync(join(tmpdir(), 'restore-2fa-'));
-  const prior = process.env.SURIA_V2_SECRET;
-  process.env.SURIA_V2_SECRET = 'fixture-signing-key-for-source';
+  const prior = process.env.PERSIM_SECRET;
+  process.env.PERSIM_SECRET = 'fixture-signing-key-for-source';
   const app = await createApp({ dbPath: join(root, 'app.sqlite'), seedDemo: false, requireAuth: false });
   try {
     app.db
@@ -205,7 +205,7 @@ test('a legacy SQLite backup cannot replace the live database when the administr
       .run(hashPassword('old-password'), encryptTotpSecret('JBSWY3DPEHPK3PXP'));
     const copy = join(root, 'legacy.sqlite');
     app.db.exec(`VACUUM INTO '${copy}'`);
-    process.env.SURIA_V2_SECRET = 'fixture-signing-key-for-target';
+    process.env.PERSIM_SECRET = 'fixture-signing-key-for-target';
     app.db.exec("UPDATE users SET display_name='live'");
     const res = await app.inject({
       method: 'POST',
@@ -218,7 +218,7 @@ test('a legacy SQLite backup cannot replace the live database when the administr
   } finally {
     await app.close();
     rmSync(root, { recursive: true, force: true });
-    if (prior === undefined) delete process.env.SURIA_V2_SECRET;
-    else process.env.SURIA_V2_SECRET = prior;
+    if (prior === undefined) delete process.env.PERSIM_SECRET;
+    else process.env.PERSIM_SECRET = prior;
   }
 });

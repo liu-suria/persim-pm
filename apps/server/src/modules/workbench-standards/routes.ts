@@ -4,12 +4,12 @@ import { runTransaction } from '../../db/connection.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 
-import { DEFAULT_WORKBENCH_STANDARDS, VALID_STANDARD_DIMENSIONS, ensureWorkbenchStandardsTable, listWorkbenchStandards, type WorkbenchStandardItem, type WorkbenchStandardDimension, type WorkbenchStandardRow } from './standards.js';
+import { DEFAULT_WORKBENCH_STANDARDS, VALID_STANDARD_DIMENSIONS, initializeWorkbenchStandards, listWorkbenchStandards, type WorkbenchStandardItem, type WorkbenchStandardDimension, type WorkbenchStandardRow } from './standards.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
 
 export async function registerWorkbenchStandardsRoutes(app: FastifyInstance): Promise<void> {
-  ensureWorkbenchStandardsTable(app.db);
+  initializeWorkbenchStandards(app.db);
 
   // GET /api/workbench/standards
   app.get('/api/workbench/standards', async () => {

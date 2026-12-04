@@ -135,6 +135,64 @@ it('stores each contract under its stable identity', t => {
   assert.deepEqual(readdirSync(folder).map(f=>readFileSync(join(folder,f),'utf8')).sort(),['结算','订单'].sort());
 });
 
+it('initSchema creates the feature tables before any routes are registered', () => {
+  const db = openDatabase(':memory:');
+  try {
+    initSchema(db);
+    const tables = new Set(db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all().map(row => row.name));
+    const required = [
+      'used_setup_tokens', 'revoked_review_sessions', 'login_failures', 'ops_exchange_codes',
+      'project_trash_history', 'project_trash_views', 'method_replay_samples', 'method_replay_runs',
+      'method_replay_origins', 'method_replay_assessments', 'snapshot_publish_requests',
+      'milestone_page_packages', 'milestone_asset_blobs', 'milestone_asset_files', 'workbench_standards'
+    ];
+    assert.deepEqual(required.filter(table => !tables.has(table)), []);
+  } finally { db.close(); }
+});
+
+it('restore drill reports a missing replay assessments table', t => {
+  const path = join(root(t), 'backup.sqlite');
+  const db = openDatabase(path);
+  try {
+    initSchema(db);
+    const complete = runRestoreDrill(path);
+    assert.equal(complete.ok, true, complete.error);
+    db.exec('DROP TABLE IF EXISTS method_replay_assessments');
+    const incomplete = runRestoreDrill(path);
+    assert.equal(incomplete.ok, false);
+    assert.deepEqual(incomplete.missingTables, ['method_replay_assessments']);
+  } finally { db.close(); }
+});
+
+it('upgrades existing members and replay runs in place on repeated initialization', () => {
+  const db = openDatabase(':memory:');
+  try {
+    initSchema(db);
+    // An old database has neither the column nor the trigger that maintains it.
+    db.exec(`DROP TRIGGER rotate_member_session;
+      ALTER TABLE project_members DROP COLUMN session_version;
+      ALTER TABLE method_replay_runs DROP COLUMN temperature;
+      INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES ('p','demo','Demo','t','t');
+      INSERT INTO project_members(id,project_id,username,display_name,password_hash,created_at,updated_at)
+        VALUES ('m','p','member','Member','hash','t','t');
+      INSERT INTO method_replay_samples(id,project_id,work_order_id,title,brief,criteria,instructions,
+        user_input,created_by,created_at,family_id,version,layout,messages)
+        VALUES ('s','p','w','title','brief','[]','prompt','input','pm','t','f',1,'{}','[]');
+      INSERT INTO method_replay_runs(id,sample_id,source,model,status,delivery,created_by,created_at)
+        VALUES ('r','s','external','model','done','original','pm','t')`);
+    initSchema(db);
+    const member = db.prepare("SELECT session_version FROM project_members WHERE id='m'");
+    const replay = db.prepare("SELECT temperature, delivery FROM method_replay_runs WHERE id='r'");
+    assert.equal(member.get()?.session_version, 0);
+    assert.equal(replay.get()?.temperature, null);
+    db.exec("UPDATE project_members SET session_version=7 WHERE id='m'; UPDATE method_replay_runs SET temperature=0.5 WHERE id='r'");
+    initSchema(db);
+    assert.equal(member.get()?.session_version, 7);
+    assert.deepEqual({ ...replay.get() }, { temperature: 0.5, delivery: 'original' });
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { db.close(); }
+});
+
 it('restore drill rejects an inaccessible administrator and incomplete business schema', async t => {
   const path=join(root(t),'db');
   const app=await createApp({dbPath:path,requireAuth:true,seedDemo:false});
@@ -186,9 +244,9 @@ it('restores only its own deletion batch when timestamps coincide', async t => {
 it('verifies recovery files, signing key and foreign keys on an independent copy', async t => {
   const dir=root(t), path=join(dir,'db'), copyDir=join(dir,'offsite');
   const app=await createApp({dbPath:path,requireAuth:true,seedDemo:false});
-  const prior=process.env.SURIA_V2_SECRET;
+  const prior=process.env.PERSIM_SECRET;
   try {
-    process.env.SURIA_V2_SECRET='restore-drill-fixture-secret';
+    process.env.PERSIM_SECRET='restore-drill-fixture-secret';
     app.db.prepare(`INSERT INTO users(id,username,display_name,role,password_hash,created_at)
       VALUES('admin','admin','A','admin',?,'t')`).run(hashPassword('fixture-login-password'));
     app.db.exec(`INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','fixture','P','t','t');
@@ -218,9 +276,9 @@ it('verifies recovery files, signing key and foreign keys on an independent copy
       assert.equal(login.statusCode,200,login.body);
     } finally { await restored.close(); }
     assert.equal(readFileSync(join(backup+'.files','assets-private','fixture','work-order-attachments','spec.txt'),'utf8'),'spec');
-    process.env.SURIA_V2_SECRET='a-different-signing-key';
+    process.env.PERSIM_SECRET='a-different-signing-key';
     assert.match(runRestoreDrill(backup).error!,/签名/);
-    process.env.SURIA_V2_SECRET='restore-drill-fixture-secret';
+    process.env.PERSIM_SECRET='restore-drill-fixture-secret';
     writeFileSync(artifact,'[]'); assert.match(runRestoreDrill(backup).error!,/校验/);
     writeFileSync(artifact,'{}');
     const copy=openDatabase(backup);
@@ -228,7 +286,7 @@ it('verifies recovery files, signing key and foreign keys on an independent copy
     finally { copy.close(); }
     assert.match(runRestoreDrill(backup).error!,/外键/);
   } finally {
-    if (prior === undefined) delete process.env.SURIA_V2_SECRET; else process.env.SURIA_V2_SECRET=prior;
+    if (prior === undefined) delete process.env.PERSIM_SECRET; else process.env.PERSIM_SECRET=prior;
     await app.close();
   }
 });

@@ -12,7 +12,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import type { EndpointKind } from '@persim/shared';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
-import { isProductEditor } from '@persim/shared';
+import { isEndpointKind, isProductEditor, unknownEndpointKindError } from '@persim/shared';
 
 export async function registerEndpointConfigRoutes(app: FastifyInstance): Promise<void> {
   // ── 2. Endpoints Update / Delete ────────────────────────────────────────────
@@ -71,9 +71,18 @@ export async function registerEndpointConfigRoutes(app: FastifyInstance): Promis
         params.push(nextCode);
       }
     }
+    if (body.kind !== undefined && typeof body.kind !== 'string') {
+      return reply.code(400).send({ error: unknownEndpointKindError(String(body.kind)) });
+    }
     if (typeof body.kind === 'string' && body.kind.trim()) {
-      updates.push('kind = ?');
-      params.push(body.kind.trim().toLowerCase().slice(0, 40));
+      const nextKind = body.kind.trim().toLowerCase();
+      // A kind stored before the fixed list may be kept (sent back exactly as stored, odd case or
+      // spacing included), but not changed to another unknown one.
+      if (body.kind !== existing.kind && nextKind !== existing.kind) {
+        if (!isEndpointKind(nextKind)) return reply.code(400).send({ error: unknownEndpointKindError(nextKind) });
+        updates.push('kind = ?');
+        params.push(nextKind);
+      }
     }
     if (typeof body.viewportWidth === 'number' && Number.isFinite(body.viewportWidth)) {
       updates.push('viewport_width = ?');

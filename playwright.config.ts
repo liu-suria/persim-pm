@@ -27,7 +27,7 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
   webServer: [
     {
-      command: `rm -rf .e2e-data && PORT=${API_PORT} HOST=127.0.0.1 DB_PATH=.e2e-data/suria.db SEED_DEMO=true SURIA_V2_AUTH=0 NODE_ENV=test npx tsx apps/server/src/index.ts`,
+      command: `rm -rf .e2e-data && PERSIM_PORT=${API_PORT} PERSIM_HOST=127.0.0.1 PERSIM_DB_PATH=.e2e-data/suria.db PERSIM_DEMO=true PERSIM_AUTH=0 NODE_ENV=test npx tsx apps/server/src/index.ts`,
       url: `http://127.0.0.1:${API_PORT}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,
