@@ -13,10 +13,7 @@ test('every endpoint kind has one device form, older free-form names included', 
 
 // The form-factor rule lives only in endpointFormFactor. Comparing a kind to a form-factor name, or
 // listing the phone kinds, anywhere else in the apps reintroduces the drift this removed.
-const EXEMPT = new Map([
-  // Owner decision pending (backlog): whether h5 endpoints get the consumer style kit.
-  ['apps/server/src/modules/templates/endpoint-style-kits.ts', 2],
-]);
+const EXEMPT = new Map<string, number>();
 test('no app source classifies endpoint kinds by hand', () => {
   const repo = join(import.meta.dirname, '../../..');
   const found = new Map<string, number>();
