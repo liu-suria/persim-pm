@@ -67,6 +67,11 @@ it('every review comment write carries the bound viewer, and a viewer conflict i
   assert.equal((await listReviewNotifications('p1', 60)).unreadCount, 1);
   stop();
   unmount();
+  // Once the re-read session remounts the page for B, the bell shows B's inbox again.
+  const remounted = mountReviewViewer('p1', 'viewer-b');
+  answer = inbox('viewer-b');
+  assert.equal((await listReviewNotifications('p1', 60)).unreadCount, 1);
+  remounted();
 });
 
 // The guard above only holds while review-api is the one place that reads and writes comments.
