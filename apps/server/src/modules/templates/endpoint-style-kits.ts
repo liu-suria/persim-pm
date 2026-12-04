@@ -1,4 +1,4 @@
-import { endpointFormFactor } from '@persim/shared';
+import { tokenFamilyForKind } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
@@ -6,9 +6,14 @@ import { buildDesignSystemMcpGuide, compileDesignSystemCss, resolveEndpointToken
 import { UiLibraryError, validateEndpointCustomCss } from './template-validation.js';
 import { runTransaction } from '../../db/connection.js';
 
-/** Phones (H5 and mini programs included) start from the consumer kit, tablets and desktops from the admin kit (owner decision 2026-12-04). */
+/**
+ * The kit a new endpoint starts from follows the token family its styles are built from, so the
+ * kit's name and its actual values agree: H5 starts from the consumer kit (owner decision
+ * 2026-12-04). Car HMI, POS, dashboard and IoT screen stay on the admin kit until the owner settles
+ * their device form (backlog), at which point the token family and endpointFormFactor become one.
+ */
 export function defaultStylePreset(kind: string | null | undefined): 'mobile_consumer' | 'enterprise_admin' {
-  return endpointFormFactor(kind) === 'phone' ? 'mobile_consumer' : 'enterprise_admin';
+  return tokenFamilyForKind(kind) === 'mobile' ? 'mobile_consumer' : 'enterprise_admin';
 }
 
 /**

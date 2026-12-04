@@ -51,6 +51,8 @@ export const REVIEW_DDL = `
       milestone_id TEXT REFERENCES milestones(id) ON DELETE SET NULL,
       label TEXT NOT NULL DEFAULT '外部评审链接',
       token_hash TEXT NOT NULL UNIQUE,
+      -- Retired 2026-12-04 (only the hash is kept). Never written; emptied at every start by
+      -- scrubRetiredGuestTokens. Kept so a rolled-back release can still create links.
       share_token TEXT,
       scope_type TEXT NOT NULL DEFAULT 'project',
       scope_ids_json TEXT NOT NULL DEFAULT '[]',

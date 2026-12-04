@@ -2,6 +2,7 @@ import type { SqliteBackupEntry } from '@persim/shared';
 import { AUTO_BACKUP_FILE_RE, companionDirectory, rollingBackupFilename, rollingBackupsDirectory } from './rolling-backup-layout.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { privateDirectory, privateFile, protectBackupDirectory } from './private-storage.js';
+import { guestTokenCheckpointPending, holdsPlainGuestTokens, noteGuestTokenCheckpoint } from './guest-token-scrub.js';
 import { captureRecoveryFiles, verifyRecoveryFiles, verifyCopiedInventory } from './recovery-files.js';
 import { closeSync, openSync, readSync, copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -172,6 +173,11 @@ function nextBackupName(dir: string) {
   }
 }
 
+function backupHoldsPlainGuestTokens(file: string): boolean {
+  const copy = new DatabaseSync(file, { readOnly: true });
+  try { return holdsPlainGuestTokens(copy); } finally { copy.close(); }
+}
+
 function deliverBackup(local: string, remote: string, filename: string, copyDir: string) {
   const stage = mkdtempSync(join(copyDir,'.copy-'));
   try {
@@ -212,6 +218,7 @@ export function runSqliteMaintenance(
   } catch {
     checkpointed = false;
   }
+  if (guestTokenCheckpointPending(db)) noteGuestTokenCheckpoint(db, checkpointed);
 
   const isDisk = Boolean(dbPath && dbPath !== ':memory:');
   if (!isDisk) {
@@ -227,7 +234,6 @@ export function runSqliteMaintenance(
   const resolvedDb = resolve(dbPath);
   const backupsDir = rollingBackupsDirectory(resolvedDb);
   let backupFile: string | undefined;
-
   let offsite: SqliteMaintenanceResult['offsite'];
   if (createBackup || existsSync(backupsDir)) {
     privateDirectory(backupsDir);
@@ -272,11 +278,17 @@ export function runSqliteMaintenance(
         filename = item.filename;
         const local = join(backupsDir,filename), remote = join(copyDir,filename);
         if (delivered.has(filename) && existsSync(remote) && (!existsSync(companionDirectory(local)) || existsSync(companionDirectory(remote)))) continue;
+        // Restore points from before guest links were hash-only hold usable link tokens: they stay
+        // on this host and age out by rotation, never travel to the off-site copy.
+        if (backupHoldsPlainGuestTokens(local)) continue;
         deliverBackup(local,remote,filename,copyDir);
         delivered.add(filename);
       }
       rotate(copyDir,maxBackups);
-      if (retained[0]) offsite = {status:'verified',filename:retained[0].filename};
+      const newest = retained[0];
+      if (newest) offsite = delivered.has(newest.filename)
+        ? {status:'verified',filename:newest.filename}
+        : {status:'pending',filename:newest.filename,error:'最新恢复点含访客链接原文，只留在本机；下一次定时或手动备份后再外传'};
     } catch (err) {
       if (filename) offsite = {status:'pending',filename,error:(err as Error).message};
     }

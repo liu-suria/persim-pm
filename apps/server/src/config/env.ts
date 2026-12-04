@@ -33,7 +33,8 @@ function parseRootEnvFile(env: NodeJS.ProcessEnv): Record<string, string> {
       if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
         val = val.slice(1, -1);
       }
-      if (val) parsed[key] = val;
+      // Empty values are kept: a retired name set to nothing still gets its startup notice.
+      parsed[key] = val;
     }
   } catch {
     // Ignore unreadable .env
@@ -109,11 +110,14 @@ export const RETIRED_ENV_NAMES: Readonly<Record<string, EnvSetting>> = {
   SURIA_V2_BACKUP_COPY_DIR: 'backupCopyDir'
 };
 
-/** One line per retired name that is still set, in the process or the root .env file. */
+/**
+ * One line per retired name that is still present, in the process or the root .env file. Presence,
+ * not a value, counts: an empty old backup interval used to turn backups off.
+ */
 export function retiredEnvNotices(env: NodeJS.ProcessEnv, dotenv: Record<string, string> = {}): string[] {
   const notices: string[] = [];
   for (const [old, setting] of Object.entries(RETIRED_ENV_NAMES)) {
-    const where = env[old]?.trim() ? '环境变量' : dotenv[old] ? '.env 文件' : null;
+    const where = env[old] !== undefined ? '环境变量' : dotenv[old] !== undefined ? '.env 文件' : null;
     if (!where) continue;
     notices.push(`${where}里的 ${old} 已停用，不再读取；请改用 ${ENV_NAMES[setting]}。`);
   }

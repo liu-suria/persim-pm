@@ -11,7 +11,6 @@ export interface GuestLinkRow {
   milestone_id: string | null;
   label: string;
   token_hash: string;
-  share_token?: string | null;
   scope_type: string;
   scope_ids_json: string;
   watermark: string;
@@ -60,9 +59,7 @@ export function mapGuestLinkRow(row: GuestLinkRow) {
     accessCount: Number(row.access_count ?? 0),
     lastAccessedAt: row.last_accessed_at,
     createdBy: row.created_by,
-    createdAt: row.created_at,
-    token: row.share_token ?? null,
-    sharePath: row.share_token ? `/guest/${row.share_token}` : null
+    createdAt: row.created_at
   };
 }
 

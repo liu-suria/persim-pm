@@ -91,10 +91,10 @@ export function registerGuestRoutes(app: FastifyInstance): void {
     app.db
       .prepare(
         `INSERT INTO guest_links (
-           id, project_id, milestone_id, label, token_hash, share_token, scope_type, scope_ids_json,
+           id, project_id, milestone_id, label, token_hash, scope_type, scope_ids_json,
            watermark, passcode_hash, expires_at, revoked_at, access_count, last_accessed_at,
            created_by, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?)`
       )
       .run(
         id,
@@ -102,7 +102,6 @@ export function registerGuestRoutes(app: FastifyInstance): void {
         body.milestoneId ?? null,
         label,
         tokenHash,
-        token,
         scopeType,
         JSON.stringify(scopeIds),
         watermark,

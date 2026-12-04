@@ -289,8 +289,6 @@ export type GuestLinkRecord = {
   lastAccessedAt: string | null;
   createdBy: string;
   createdAt: string;
-  token?: string | null;
-  sharePath?: string | null;
 };
 
 /** GET /api/projects/:id/guest-links */
