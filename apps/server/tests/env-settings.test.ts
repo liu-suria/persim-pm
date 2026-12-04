@@ -35,7 +35,8 @@ test('startup names every retired variable that is still set, with its replaceme
   assert.match(cfg.retiredEnvNotices.join('\n'), /SURIA_V2_SECRET[^\n]*PERSIM_SECRET/);
   assert.match(cfg.retiredEnvNotices.join('\n'), /PORT[^\n]*PERSIM_PORT/);
   assert.deepEqual(retiredEnvNotices({ PERSIM_SECRET: 'x' }), []);
-  assert.deepEqual(retiredEnvNotices({ SESSION_SECRET: '  ' }), []);
+  // Presence counts: an empty old backup interval used to turn backups off.
+  assert.match(retiredEnvNotices({ SURIA_V2_BACKUP_INTERVAL_HOURS: '' })[0], /PERSIM_BACKUP_INTERVAL_HOURS/);
   assert.match(retiredEnvNotices({}, { OPS_SECRET: 'y' })[0], /\.env[^\n]*OPS_SECRET[^\n]*PERSIM_OPS_SECRET/);
 });
 
@@ -81,8 +82,10 @@ test('settings whose empty value had a meaning keep their raw reading', async ()
  */
 test('no code, test, e2e or deploy file still uses a retired variable name', () => {
   const root = resolve(import.meta.dirname, '..', '..', '..');
-  const allowed = new Set(['apps/server/src/config/env.ts', 'apps/server/tests/env-settings.test.ts']);
-  const roots = ['apps/server/src', 'apps/server/tests', 'apps/web/src', 'apps/web/vite.config.ts', 'packages/shared/src', 'e2e', 'scripts', 'playwright.config.ts', 'playwright.auth.config.ts', 'Dockerfile', 'docker-compose.yml', '.env.example'];
+  // env.ts may name each retired variable once: its line in the retirement table.
+  const table = 'apps/server/src/config/env.ts';
+  const allowed = new Set(['apps/server/tests/env-settings.test.ts']);
+  const roots = ['apps/server/src', 'apps/server/tests', 'apps/web/src', 'apps/web/vite.config.ts', 'packages/shared/src', 'e2e', 'tools', '.github/workflows', 'playwright.config.ts', 'playwright.auth.config.ts', 'Dockerfile', 'docker-compose.yml', '.env.example'];
   const files: string[] = [];
   const walk = (p: string) => {
     let st;
@@ -95,7 +98,7 @@ test('no code, test, e2e or deploy file still uses a retired variable name', () 
   const generic = new Set(['PORT', 'HOST']);
   const patterns = Object.keys(RETIRED_ENV_NAMES).map((name) =>
     generic.has(name)
-      ? new RegExp(`(env\\.${name}\\b|env\\[['"]${name}['"]\\]|(^|[\\s'"\`])${name}=)`)
+      ? new RegExp(`(env\\.${name}\\b|env\\[['"]${name}['"]\\]|(^|[\\s'"\`{,])${name}(=|\\s*:))`, 'm')
       : new RegExp(`\\b${name}\\b`)
   );
   const hits: string[] = [];
@@ -103,6 +106,13 @@ test('no code, test, e2e or deploy file still uses a retired variable name', () 
     const rel = relative(root, f);
     if (allowed.has(rel)) continue;
     const text = readFileSync(f, 'utf8');
+    if (rel === table) {
+      for (const name of Object.keys(RETIRED_ENV_NAMES)) {
+        const count = text.split(new RegExp(`\\b${name}\\b`)).length - 1;
+        if (count !== 1) hits.push(`${rel}: ${name} appears ${count} times (only its table line is allowed)`);
+      }
+      continue;
+    }
     for (const re of patterns) if (re.test(text)) hits.push(`${rel}: ${re.source}`);
   }
   assert.deepEqual(hits, []);

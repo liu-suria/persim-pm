@@ -36,6 +36,18 @@ export function endpointFormFactor(kind: string | null | undefined): EndpointFor
 /** Which UI library family an endpoint's starter kit, component codes and package endpoints use. */
 export type UiLibraryFamily = 'app' | 'admin';
 
+/**
+ * A kind for a row being copied in from elsewhere (project bundles): a listed kind stays, anything
+ * else becomes the listed kind of the same device form, so imports cannot add kinds outside the list.
+ */
+export function importedEndpointKind(raw: unknown): KnownEndpointKind {
+  const kind = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (!kind) return 'desktop';
+  if (isEndpointKind(kind)) return kind;
+  const form = endpointFormFactor(kind);
+  return form === 'desktop' ? 'desktop' : form === 'tablet' ? 'tablet' : 'mobile';
+}
+
 export function uiLibraryFamily(kind: string | null | undefined): UiLibraryFamily {
   return endpointFormFactor(kind) === 'phone' ? 'app' : 'admin';
 }

@@ -15,7 +15,7 @@ import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { loadProjectStatusConfigs } from '../project-config/status-config.js';
 import { projectDictionaryOverrides, writeProjectDictionaries } from '../project-config/dictionaries.js';
 import type { ProjectDictionaries, ProjectStatusConfigs, RequirementOutcome } from '@persim/shared';
-import { validatePageChangeItems } from '@persim/shared';
+import { importedEndpointKind, validatePageChangeItems } from '@persim/shared';
 import { sanitizeDefinedRiskFlags } from '../ai-governance/risk-flags.js';
 import { parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
@@ -316,7 +316,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               newProjectId,
               String(ep.code ?? 'EP-1'),
               String(ep.name ?? '默认端'),
-              String(ep.kind ?? 'web_admin'),
+              importedEndpointKind(ep.kind),
               String(ep.brand_color ?? '#4F46E5'),
               String(ep.tech_stack ?? ''),
               ep.status === 'archived' ? 'archived' : 'active',
