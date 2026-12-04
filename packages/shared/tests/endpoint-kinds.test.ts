@@ -5,7 +5,8 @@ import test from 'node:test';
 import { ENDPOINT_KINDS, endpointFormFactor, uiLibraryFamily } from '../src/endpoint-kinds.js';
 
 test('every endpoint kind has one device form, older free-form names included', () => {
-  assert.deepEqual(ENDPOINT_KINDS.map(endpointFormFactor), ['phone', 'desktop', 'phone', 'phone', 'tablet']);
+  // car_hmi, pos, dashboard and iot_screen are read as phones, as before the fixed list (form pending).
+  assert.deepEqual(ENDPOINT_KINDS.map(endpointFormFactor), ['phone', 'desktop', 'phone', 'phone', 'tablet', 'phone', 'phone', 'phone', 'phone']);
   for (const k of ['web', 'pc', 'admin', 'console', 'portal']) assert.equal(endpointFormFactor(k), 'desktop');
   assert.equal(endpointFormFactor('pad'), 'tablet');
   assert.equal(endpointFormFactor(undefined), 'phone');
@@ -36,7 +37,7 @@ test('no app source classifies endpoint kinds by hand', () => {
 // Phones use the app UI library family, tablets and desktops the admin one. The server starter kit
 // and the workbench's template filter, component codes and package import all ask uiLibraryFamily.
 test('the UI library family follows the device form, decided in one place', () => {
-  assert.deepEqual(ENDPOINT_KINDS.map(uiLibraryFamily), ['app', 'admin', 'app', 'app', 'admin']);
+  assert.deepEqual(ENDPOINT_KINDS.map(uiLibraryFamily), ['app', 'admin', 'app', 'app', 'admin', 'app', 'app', 'app', 'app']);
   const offenders: string[] = [];
   const root = join(import.meta.dirname, '../../../apps');
   const walk = (dir: string) => {

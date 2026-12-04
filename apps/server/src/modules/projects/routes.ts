@@ -1,4 +1,4 @@
-import { type EndpointKind } from '@persim/shared';
+import { isEndpointKind, unknownEndpointKindError, type EndpointKind } from '@persim/shared';
 import { canonicalTimeZone, DEFAULT_PROJECT_TIME_ZONE } from '../../utils/time-zone.js';
 import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -643,9 +643,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     const id = createId('ep');
     const code = (body.code && body.code.trim()) || slugify(name, 'ep');
     const kind: EndpointKind =
-      typeof body.kind === 'string' && body.kind.trim()
-        ? body.kind.trim().toLowerCase().slice(0, 40)
-        : 'mobile';
+      typeof body.kind === 'string' && body.kind.trim() ? body.kind.trim().toLowerCase() : 'mobile';
+    if (!isEndpointKind(kind)) return reply.code(400).send({ error: unknownEndpointKindError(kind) });
     const viewportWidth =
       typeof body.viewportWidth === 'number' && Number.isFinite(body.viewportWidth)
         ? Math.max(0, Math.min(7680, Math.round(body.viewportWidth)))

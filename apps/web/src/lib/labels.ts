@@ -1,14 +1,18 @@
-import { isWorkbenchRole, type WorkbenchUserRole } from '@persim/shared';
+import { isEndpointKind, isWorkbenchRole, type KnownEndpointKind, type WorkbenchUserRole } from '@persim/shared';
 /**
  * v2.14.4 one place for the Chinese names people see for stored enum codes (E02 / B05).
  * Unknown or custom codes fall back to the code itself, so new values still render.
  */
-const ENDPOINT_KIND_LABELS: Record<string, string> = {
+const ENDPOINT_KIND_LABELS: Record<KnownEndpointKind, string> = {
   mobile: '移动端 App',
   miniprogram: '小程序',
   h5: 'H5 移动网页',
   desktop: '桌面 Web 后台',
-  tablet: '平板/大屏',
+  tablet: '平板端',
+  car_hmi: '车机横屏',
+  pos: 'POS 收银屏',
+  dashboard: '大屏看板',
+  iot_screen: '智能硬件屏',
 };
 
 /** Development tracks of dev tokens and review dev prompts. */
@@ -26,7 +30,7 @@ export function devTrackLabel(track: string | null | undefined): string {
 
 export function endpointKindLabel(kind: string | null | undefined): string {
   if (!kind) return '';
-  return ENDPOINT_KIND_LABELS[kind] ?? kind;
+  return isEndpointKind(kind) ? ENDPOINT_KIND_LABELS[kind] : kind;
 }
 
 /** Prompt template roles (same names as the 产品方法库 role catalog). */

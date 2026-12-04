@@ -1,7 +1,7 @@
 import type { MemberRoleKey } from '@persim/shared';
 import { memberRoleLabel } from '../../lib/labels';
 import { X } from 'lucide-react';
-import { type EndpointItem } from '@persim/shared';
+import { type KnownEndpointKind } from '@persim/shared';
 import { type DevTokenTrack } from '../../lib/api';
 import { devTrackLabel } from '../../lib/labels';
 import { Button } from '../../components/ui/Button';
@@ -72,12 +72,12 @@ export const ROLE_SELECT_OPTIONS: Array<{ value: MemberRoleKey; label: string }>
   (['customer', 'pm', 'designer', 'fullstack', 'frontend', 'backend', 'qa', 'admin'] as const)
     .map(value => ({ value, label: memberRoleLabel(value) }));
 
-export const ENDPOINT_KIND_META: Record<EndpointItem['kind'], { label: string; cls: string }> = {
-  miniprogram: { label: '小程序', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  mobile: { label: '移动端 App', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-  h5: { label: 'H5 移动网页', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
-  desktop: { label: '桌面端 Web', cls: 'bg-stone-100 text-stone-700 border-stone-200' },
-  tablet: { label: '平板端', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+/** Badge colours of endpoint kinds; the names come from endpointKindLabel. Other kinds use neutral grey. */
+export const ENDPOINT_KIND_BADGE: Partial<Record<KnownEndpointKind, string>> = {
+  miniprogram: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  mobile: 'bg-amber-50 text-amber-800 border-amber-200',
+  h5: 'bg-teal-50 text-teal-700 border-teal-200',
+  tablet: 'bg-sky-50 text-sky-700 border-sky-200',
 };
 
 export const TRACK_META: Record<DevTokenTrack, { label: string; cls: string }> = {

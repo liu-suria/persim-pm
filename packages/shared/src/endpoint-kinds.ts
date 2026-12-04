@@ -1,13 +1,27 @@
 /**
  * The kinds of product endpoint the workbench offers, and the one rule for which device form each is
- * built for. The API stores any short kind string, so the rule also reads the older free-form names
- * (web, pc, admin, console, portal as desktop; pad as tablet); everything else is a phone. Every screen, lint rule and starter kit that treats
- * an endpoint as a phone, a tablet or a desktop asks endpointFormFactor rather than listing kinds.
+ * built for. New and changed endpoints must use one of ENDPOINT_KINDS (owner decision 2026-12-04);
+ * rows stored earlier may hold older free-form names, so the rule also reads them (web, pc, admin,
+ * console, portal as desktop; pad as tablet); everything else is a phone. Every screen, lint rule and
+ * starter kit that treats an endpoint as a phone, a tablet or a desktop asks endpointFormFactor rather
+ * than listing kinds.
  */
-export const ENDPOINT_KINDS = ['mobile', 'desktop', 'miniprogram', 'h5', 'tablet'] as const;
+export const ENDPOINT_KINDS = ['mobile', 'desktop', 'miniprogram', 'h5', 'tablet', 'car_hmi', 'pos', 'dashboard', 'iot_screen'] as const;
 
-/** A stored endpoint kind; unknown strings from older rows are still accepted and treated as phones. */
-export type EndpointKind = (typeof ENDPOINT_KINDS)[number] | (string & {});
+export type KnownEndpointKind = (typeof ENDPOINT_KINDS)[number];
+
+/** A stored endpoint kind; rows from before the fixed list may hold other strings. */
+export type EndpointKind = KnownEndpointKind | (string & {});
+
+/** Whether a value is one of the kinds a new or changed endpoint may use. */
+export function isEndpointKind(value: unknown): value is KnownEndpointKind {
+  return typeof value === 'string' && (ENDPOINT_KINDS as readonly string[]).includes(value);
+}
+
+/** The API's answer to a kind outside ENDPOINT_KINDS. */
+export function unknownEndpointKindError(kind: string): string {
+  return `不支持的产品端类型：${kind.slice(0, 40)}。可选：${ENDPOINT_KINDS.join('、')}`;
+}
 
 const DESKTOP_ALIASES: ReadonlySet<string> = new Set(['desktop', 'web', 'pc', 'admin', 'console', 'portal']);
 

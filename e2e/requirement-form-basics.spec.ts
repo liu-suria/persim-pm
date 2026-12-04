@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('新建需求的基础属性：文档模式、状态、优先级、所属产品端与置顶随提交保存', async ({ page, request }) => {
   const project = await request.post('/api/projects', { data: { name: '基础属性验证', slug: 'req-basics-' + Date.now() } });
   const pid = (await project.json()).id;
-  const ep = await request.post('/api/projects/' + pid + '/endpoints', { data: { name: '门店端', kind: 'web_admin' } });
+  const ep = await request.post('/api/projects/' + pid + '/endpoints', { data: { name: '门店端', kind: 'desktop' } });
   expect(ep.ok(), await ep.text()).toBeTruthy();
   const epJson = await ep.json();
   const endpointId = (epJson.endpoint ?? epJson).id as string;
