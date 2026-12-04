@@ -47,6 +47,7 @@
 ## 治理分支审查记下的建议（`gov/schema-ssot`，非阻断）
 - 合入后的发布说明写明：恢复演练现在会把缺少 `method_replay_assessments` 等原路由建表的备份判为不完整（原来会通过）。跳过演练直接恢复时，目标库同名表仍会被清空，此风险早于本分支。
 - 同一字段的读取仍有分歧：~~旧 API 文档 `value_json` 为文本 `null` 时，评审数据组装读取 `parsed.type` 会抛错（`review/review-data-helpers.ts`）~~（已在 `gov/json-readers` 处理，见进度）；模板设计令牌为 `[]` 时 REST 返回 `{}`、MCP 返回 `[]`（`mcp/handlers/context-refs-handler.ts`）。两处均为原有问题，改为 `parseJsonObject` 前需确认 MCP 返回值变化可接受。
+- `gov/json-readers` 审查建议（非阻断）：“不得把未检查的 `JSON.parse` 结果声明为对象”的约束按写法匹配，`JSON.parse(raw).title` 这类直接读取会漏检，已先做空值检查的写法会误报；若要保证“未经检查不得读属性”，需改为检查属性访问。两处例外目前按整文件豁免，可缩到具体调用点。
 - `createLoginThrottle` 现在要求库已初始化（表移入 schema）。主服务满足；独立调用方需先 `initSchema`。
 
 ## 待负责人确认
