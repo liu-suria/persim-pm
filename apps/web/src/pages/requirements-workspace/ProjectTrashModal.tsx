@@ -10,6 +10,7 @@ import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 
 /**
@@ -82,8 +83,7 @@ export function ProjectTrashModal({
   const empty = trash && trash.requirements.length === 0 && trash.pages.length === 0;
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/45" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -199,6 +199,6 @@ export function ProjectTrashModal({
           )}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

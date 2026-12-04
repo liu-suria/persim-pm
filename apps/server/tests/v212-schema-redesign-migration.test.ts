@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { initSchema, runSchemaMigrations } from '../src/db/schema.js';
+import { initSchema } from '../src/db/schema.js';
+import { runSchemaMigrations } from '../src/db/migrations.js';
 import { createApp } from '../src/app.js';
 
 describe('v2.12 schema redesign migrations & single-source flow sync', () => {

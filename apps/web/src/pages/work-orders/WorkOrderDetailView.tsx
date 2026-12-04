@@ -73,6 +73,7 @@ import { WorkOrderFlowOutputs } from '../flows/WorkOrderFlowOutputs';
 
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
+import { useDismiss } from '../../hooks/useDismiss';
 
 
 /**
@@ -161,14 +162,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
   useEffect(() => {
     if (annotationId) setLowerTab('annotations');
   }, [annotationId, annotationsReady]);
-  useEffect(() => {
-    if (!moreOpen) return;
-    const close = (e: MouseEvent) => {
-      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [moreOpen]);
+  useDismiss(moreRef, () => setMoreOpen(false), moreOpen);
 
   const buildReviewPageUrl = (page: PageItem) => {
     const params = new URLSearchParams();

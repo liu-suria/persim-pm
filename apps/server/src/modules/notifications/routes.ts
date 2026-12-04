@@ -3,13 +3,14 @@ import { parseJsonOr } from '../../utils/json.js';
 import { runTransaction } from '../../db/connection.js';
 import { annotationRequirementId } from '../review-access/target-scope.js';
 import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
-import { assertWorkbenchProjectAccess, projectScopeSql } from '../auth/project-scope.js';
+import { assertWorkbenchProjectAccess, liveProjectSql, projectScopeSql } from '../auth/project-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { NotificationsListResponse, NotificationsReadAllResponse, OkIdResponse } from '@persim/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { nowIso } from '../../utils/ids.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
-import { MEMBER_COOKIE_NAME, verifyMemberCookie } from '../project-config/config-shared.js';
+import { resolveReviewActor } from '../review-access/review-actor.js';
+import { availableProjectMembers } from '../project-config/available-members.js';
 import { memberNotificationFilter } from './visibility.js';
 import {
   DEFAULT_NOTIFICATION_RULES,
@@ -37,32 +38,27 @@ function resolveReviewReader(
   request: FastifyRequest,
   projectId: string
 ): { readerKey: string; memberId: string | null; isWorkbench: boolean } | null {
-  const memberCookie = verifyMemberCookie(request.cookies?.[MEMBER_COOKIE_NAME], projectId);
-  if (memberCookie) {
-    return {
-      readerKey: `member:${memberCookie.memberId}`,
-      memberId: memberCookie.memberId,
-      isWorkbench: false
-    };
-  }
-  const wb = resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
-  if (wb) {
-    return {
-      readerKey: `user:${wb.user.id}`,
-      memberId: null,
-      isWorkbench: true
-    };
-  }
-  return null;
+  const { notificationActor: { readerKey }, memberSession, workbenchSession } = resolveReviewActor(db, request, projectId);
+  return readerKey ? { readerKey, memberId: memberSession?.memberId ?? null, isWorkbench: Boolean(workbenchSession) } : null;
+}
+
+/**
+ * Whose personal push channel a review page edits: the member session first, as in 1.2.30. The inbox
+ * reads under the displayed identity (resolveReviewReader); push settings keep their 1.2.30 owner until
+ * the page's displayed identity and resolveReviewActor share one source (backlog).
+ */
+function pushChannelOwner(db: DatabaseSync, request: FastifyRequest, projectId: string): string | null {
+  const { memberSession, workbenchSession } = resolveReviewActor(db, request, projectId);
+  return memberSession ? 'member:' + memberSession.memberId : workbenchSession ? 'user:' + workbenchSession.user.id : null;
 }
 
 function* visibleReviewRows(db: DatabaseSync, projectId: string, rows: Iterable<NotificationRow>,
-  reader: { memberId: string | null; isWorkbench: boolean }): Generator<NotificationRow> {
-  if (reader.isWorkbench) {
+  reader: { memberId: string | null }): Generator<NotificationRow> {
+  if (!reader.memberId) {
     yield* rows; // SQL has applied workbenchInbox.
     return;
   }
-  const visible = memberNotificationFilter(db, projectId, reader.memberId ?? '');
+  const visible = memberNotificationFilter(db, projectId, reader.memberId);
   for (let row of rows) {
     // Old reply events sometimes used a PRD excerpt as entity_id. Normalize before
     // both the authorization check and serialization.
@@ -102,7 +98,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     const readerKey = resolveWorkbenchReaderKey(app.db, request);
 
     const scope = projectScopeSql(request.workbenchProjectScope, 'n.project_id', true);
-    const clauses = [scope.sql, workbenchInbox];
+    const clauses = [scope.sql, liveProjectSql('n.project_id'), workbenchInbox];
     const params = [readerKey, ...scope.params];
     if (projectId) {
       clauses.push('n.project_id = ?');
@@ -164,7 +160,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
          FROM notifications n
          LEFT JOIN notification_reads nr
            ON nr.notification_id = n.id AND nr.reader_key = ?
-         WHERE nr.read_at IS NULL AND n.is_read = 0 AND ${scope.sql} AND ${workbenchInbox}`
+         WHERE nr.read_at IS NULL AND n.is_read = 0 AND ${scope.sql} AND ${liveProjectSql('n.project_id')} AND ${workbenchInbox}`
       )
       .all(readerKey, ...scope.params) as Array<{ id: string }>;
 
@@ -241,10 +237,13 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
 
       let recipients = memberIds;
       if (entityType === 'release_log') {
-        const candidates = app.db.prepare('SELECT id FROM project_members WHERE project_id=? AND enabled=1').all(project.id);
+        const candidates = availableProjectMembers(app.db, project.id);
         recipients = candidates.map(row => String(row.id)).filter(id => memberNotificationFilter(app.db, project.id, id)({
           type: 'release_published', title, body: content, entityId, entityType, targetMemberIds: memberIds
         }));
+      } else if (memberIds.length) {
+        const selected = new Set(memberIds);
+        recipients = availableProjectMembers(app.db, project.id).map(member => member.id).filter(id => selected.has(id));
       }
 
       const created = createNotification(app.db, {
@@ -255,7 +254,8 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
         targetTab: 'review',
         targetId: entityId,
         entityType, entityId,
-        targetMemberIds: entityType === 'release_log' && !recipients.length ? ['__none__'] : recipients
+        // The release form's “all members” option is the explicit broadcast.
+        targetMemberIds: entityType === 'release_log' || body.memberIds?.length ? recipients : undefined
       });
 
       if (intent) app.db.prepare('UPDATE release_log_publications SET notification_id=?, notified_count=? WHERE log_id=?')
@@ -480,11 +480,11 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
-      const reader = resolveReviewReader(app.db, request, project.id);
-      if (!reader) return reply.code(401).send({ error: '请先登录项目成员账号' });
+      const owner = pushChannelOwner(app.db, request, project.id);
+      if (!owner) return reply.code(401).send({ error: '请先登录项目成员账号' });
 
       return {
-        config: maskPushConfig(getPersonalPushConfig(app.db, project.id, reader.readerKey)),
+        config: maskPushConfig(getPersonalPushConfig(app.db, project.id, owner)),
         channels: PUSH_CHANNEL_META
       };
     }
@@ -496,12 +496,12 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
-      const reader = resolveReviewReader(app.db, request, project.id);
-      if (!reader) return reply.code(401).send({ error: '请先登录项目成员账号' });
+      const owner = pushChannelOwner(app.db, request, project.id);
+      if (!owner) return reply.code(401).send({ error: '请先登录项目成员账号' });
 
-      const existing = getPersonalPushConfig(app.db, project.id, reader.readerKey);
+      const existing = getPersonalPushConfig(app.db, project.id, owner);
       const merged = mergeIncomingPushSecret(existing, request.body);
-      const saved = savePersonalPushConfig(app.db, project.id, reader.readerKey, merged);
+      const saved = savePersonalPushConfig(app.db, project.id, owner, merged);
       return { ok: true, config: maskPushConfig(saved) };
     }
   );
@@ -512,17 +512,17 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
-      const reader = resolveReviewReader(app.db, request, project.id);
-      if (!reader) return reply.code(401).send({ error: '请先登录项目成员账号' });
+      const owner = pushChannelOwner(app.db, request, project.id);
+      if (!owner) return reply.code(401).send({ error: '请先登录项目成员账号' });
 
       const body = request.body as Record<string, unknown> | undefined;
-      const existing = getPersonalPushConfig(app.db, project.id, reader.readerKey);
+      const existing = getPersonalPushConfig(app.db, project.id, owner);
       const saved =
         body && typeof body.endpoint === 'string' && body.endpoint.trim()
           ? savePersonalPushConfig(
               app.db,
               project.id,
-              reader.readerKey,
+              owner,
               mergeIncomingPushSecret(existing, body)
             )
           : existing;

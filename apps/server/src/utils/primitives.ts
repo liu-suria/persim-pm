@@ -48,9 +48,14 @@ export function resolveAnyProject(db: DatabaseSync, idOrSlug: string): ResolvedP
   return row ?? null;
 }
 
-export { parseJsonArray, parseJsonOr as safeJsonParse, parseJsonStringArray } from './json.js';
+export { parseJsonArray, parseJsonOr, parseJsonStringArray } from './json.js';
 
 /** Clamps a numeric input into `[min, max]`, falling back when NaN/non-finite. */
+/** A JSON-style object: not null, not an array. */
+export function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
 export function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
@@ -59,3 +64,8 @@ export function clampInt(value: unknown, min: number, max: number, fallback: num
 
 /** What every route, tool and job says when a project does not exist or is in the trash (ADR-020). */
 export const PROJECT_NOT_FOUND = '项目不存在';
+
+/** The requirement exists in this project and is not in its trash. */
+export function requirementInProject(db: DatabaseSync, projectId: string, requirementId: string): boolean {
+  return Boolean(db.prepare('SELECT 1 FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL').get(requirementId, projectId));
+}

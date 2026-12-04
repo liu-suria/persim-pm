@@ -1,11 +1,12 @@
+import type { RequirementFlowView } from '@persim/shared';
 import type { MouseEvent } from 'react';
-import type { ReviewPage, ReviewRequirementFlow, StatusContextMenuState } from './types';
+import type { ReviewPage, StatusContextMenuState } from './types';
 
 type StatusItem = Pick<ReviewPage, 'id' | 'code' | 'title' | 'status'>;
 type Target =
   | ['page', StatusItem]
   | ['requirement' | 'version', StatusItem & {status: string}]
-  | ['flow', Pick<ReviewRequirementFlow, 'id' | 'title' | 'projectFlowCode' | 'reviewStatus'>];
+  | ['flow', Pick<RequirementFlowView, 'id' | 'title' | 'projectFlowCode' | 'reviewStatus'>];
 
 export function reviewStatusMenuOpener(canChangeStatus: boolean, open: (menu: StatusContextMenuState) => void) {
   return (event: Pick<MouseEvent, 'clientX' | 'clientY' | 'preventDefault' | 'stopPropagation'>, ...[kind, item]: Target) => {

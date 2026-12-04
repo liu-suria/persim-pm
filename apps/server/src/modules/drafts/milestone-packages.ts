@@ -1,5 +1,4 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { runTransaction } from '../../db/connection.js';
@@ -203,7 +202,7 @@ function storePagePackage(
   const link = db.prepare('INSERT INTO milestone_asset_files(milestone_id,path,hash) VALUES(?,?,?)');
   const hashes = paths.map((path) => {
     const bytes = read(path);
-    const hash = bytes ? createHash('sha256').update(bytes).digest('hex') : 'missing';
+    const hash = bytes ? sha256(bytes) : 'missing';
     if (bytes) {
       blob.run(hash, bytes);
       link.run(milestoneId, path, hash);

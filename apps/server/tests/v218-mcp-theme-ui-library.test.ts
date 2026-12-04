@@ -100,6 +100,7 @@ describe('v2.18 MCP endpoint theme & UI library write tools', () => {
   let providerEpId: string;
   let userEpId: string;
   let productToken: string;
+  const reviewHost = 'library.example.test';
 
   const api = async (method: HTTPMethods, url: string, payload?: unknown, headers: Record<string, string> = { cookie: adminCookie }) => {
     const res = await app.inject({ method, url, payload: payload as Json, headers: { host: 'localhost', ...headers } });
@@ -152,7 +153,7 @@ describe('v2.18 MCP endpoint theme & UI library write tools', () => {
     assert.equal(setupRes.statusCode, 201, setupRes.body);
     adminCookie = cookieOf(setupRes);
 
-    const proj = await api('POST', '/api/projects', { name: '星河服务管家', slug: 'persim-demo', brandColor: '#f58212' });
+    const proj = await api('POST', '/api/projects', { name: '星河服务管家', slug: 'persim-demo', publicDomain: reviewHost, brandColor: '#f58212' });
     projectId = proj.id as string;
     projectSlug = proj.slug as string;
 
@@ -651,12 +652,12 @@ describe('v2.18 MCP endpoint theme & UI library write tools', () => {
       const login = await app.inject({
         method: 'POST',
         url: `/api/projects/${projectId}/review-login`,
-        headers: { host: 'localhost' },
+        headers: { host: reviewHost },
         payload: { username, password: PASSWORD }
       });
       assert.equal(login.statusCode, 200);
       const memberCookie = cookieOf(login, 'suria_v2_member');
-      const rot = await api('POST', `/api/projects/${projectId}/review-agent-token/rotate`, {}, { cookie: memberCookie });
+      const rot = await api('POST', `/api/projects/${projectId}/review-agent-token/rotate`, {}, { cookie: memberCookie, host: reviewHost });
       return rot.rawToken as string;
     };
 

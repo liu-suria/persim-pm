@@ -105,3 +105,29 @@ test('role labels: workbench accounts and project members each have one vocabula
   assert.equal(memberRoleLabel(null), '');
 });
 
+
+// One place turns a project's public domain into a link (lib/review-links.ts reviewSiteOrigin).
+test('no web source but review-links builds an https origin from a domain by hand', async () => {
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      if (!/\.tsx?$/.test(name) || path.endsWith(join('lib', 'review-links.ts'))) continue;
+      if (readFileSync(path, 'utf8').includes('`https://${')) offenders.push(path);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
+
+test('reviewSiteOrigin keeps a scheme, adds https, drops trailing slashes and empty domains', async () => {
+  const { reviewSiteOrigin } = await import('../src/lib/review-links');
+  assert.equal(reviewSiteOrigin(' review.example.com/ '), 'https://review.example.com');
+  assert.equal(reviewSiteOrigin('http://local.test//'), 'http://local.test');
+  assert.equal(reviewSiteOrigin('  '), null);
+  assert.equal(reviewSiteOrigin(null), null);
+});

@@ -1,3 +1,4 @@
+import type { StatusScope } from './statuses.js';
 import type { WorkbenchUserRole } from './roles.js';
 import type {
   AskFirstPolicyConfig,
@@ -17,7 +18,6 @@ import type {
  * of failing silently at runtime. Extend this file as endpoints are migrated.
  */
 
-export type StatusScopeKind = 'version' | 'requirement' | 'page';
 
 export interface StatusConfigsResponse {
   statusConfigs: ProjectStatusConfigs;
@@ -32,12 +32,12 @@ export interface StatusUsageItem {
 }
 
 export interface StatusUsageResponse {
-  usage: Record<StatusScopeKind, StatusUsageItem[]>;
+  usage: Record<StatusScope, StatusUsageItem[]>;
 }
 
 export interface StatusMigrateResponse {
   ok: true;
-  kind: StatusScopeKind;
+  kind: StatusScope;
   from: string;
   to: string;
   migrated: number;

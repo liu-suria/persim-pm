@@ -1,5 +1,4 @@
-import type { FlowNodeRole as PageChangeRole } from '@persim/shared';
-export type { FlowNodeRole as PageChangeRole } from '@persim/shared';
+import type { FlowNodeRole } from '@persim/shared';
 
 export const CHANGE_ROLE_META = {
   new: {
@@ -17,4 +16,4 @@ export const CHANGE_ROLE_META = {
     shortLabel: '复用',
     badgeClass: 'border border-slate-300 bg-slate-100 text-slate-600',
   },
-} satisfies Record<PageChangeRole, { label: string; shortLabel: string; badgeClass: string }>;
+} satisfies Record<FlowNodeRole, { label: string; shortLabel: string; badgeClass: string }>;

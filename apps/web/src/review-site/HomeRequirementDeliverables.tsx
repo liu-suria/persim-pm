@@ -1,12 +1,13 @@
+import type { RequirementFlowView } from '@persim/shared';
 import { GitBranch } from 'lucide-react';
 import { ReviewStatusBadge } from './badges';
 import { prefetchPageRender } from './app/pageRenderPrefetch';
 import { reviewRenderHref } from '../lib/review-links';
-import type { MainSelection, ReviewPage, ReviewRequirementFlow, ViewMode } from './types';
+import type { MainSelection, ReviewPage, ViewMode } from './types';
 
 interface HomeRequirementDeliverablesProps {
   projectId?: string;
-  flows: ReviewRequirementFlow[];
+  flows: RequirementFlowView[];
   pages: ReviewPage[];
   hideStatus?: boolean;
   onNavigateMode: (mode: ViewMode, nextSelection?: MainSelection) => void;

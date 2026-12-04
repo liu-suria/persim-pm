@@ -9,6 +9,7 @@ import { Button } from './ui/Button';
 import { requestJson } from '../lib/api/client';
 import { formatTimestamp } from '../lib/format';
 import { errorText } from '@persim/shared';
+import { Overlay } from './ui/Overlay';
 
 
 type PushChannelType =
@@ -210,13 +211,8 @@ export function PersonalPushModal({
   const activeMeta = channels[config.channelType] ?? DEFAULT_META.feishu;
 
   return (
-    <div
-      className="ui-overlay ui-overlay-solo fixed inset-0 z-[1500] flex items-center justify-center bg-stone-900/40 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-2xl space-y-4">
+    <Overlay onDismiss={onClose} layer="raised">
+      <div className="relative w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-2xl space-y-4">
         <div className="flex items-center justify-between gap-2 border-b border-line/80 pb-3">
           <div className="flex items-center gap-2">
             <BellRing className="h-4 w-4" style={{ color: brandColor }} />
@@ -356,6 +352,6 @@ export function PersonalPushModal({
           </div>
         )}
       </div>
-    </div>
+    </Overlay>
   );
 }

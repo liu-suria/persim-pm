@@ -27,12 +27,11 @@ function htmlContainsLandmark(html: string, region: string): boolean {
 }
 
 export async function registerEndpointConsistencyRoutes(app: FastifyInstance): Promise<void> {
-  const resolveProject = (idOrSlug: string) => resolveActiveProject(app.db, idOrSlug);
 
   app.get<{ Params: { id: string; epId: string } }>(
     '/api/projects/:id/endpoints/:epId/consistency',
     async (request, reply) => {
-      const project = resolveProject(request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const summary = getEndpointConsistencySummary(app.db, project.id, request.params.epId);
       if (!summary) return reply.code(404).send({ error: '产品端不存在' });
@@ -44,7 +43,7 @@ export async function registerEndpointConsistencyRoutes(app: FastifyInstance): P
     Params: { id: string; epId: string };
     Body: { variant?: ShellVariant; fixedRegions?: string[]; contentSlot?: string; notes?: string };
   }>('/api/projects/:id/endpoints/:epId/shell-contract', async (request, reply) => {
-    const project = resolveProject(request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const ep = app.db
       .prepare('SELECT id, name, kind FROM endpoints WHERE id = ? AND project_id = ?')
@@ -123,7 +122,7 @@ export async function registerEndpointConsistencyRoutes(app: FastifyInstance): P
   app.post<{ Params: { id: string; epId: string }; Body: { pageId?: string; note?: string } }>(
     '/api/projects/:id/endpoints/:epId/golden-pages',
     async (request, reply) => {
-      const project = resolveProject(request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const ep = app.db
         .prepare('SELECT id FROM endpoints WHERE id = ? AND project_id = ?')
@@ -180,7 +179,7 @@ export async function registerEndpointConsistencyRoutes(app: FastifyInstance): P
   app.delete<{ Params: { id: string; epId: string; pageId: string } }>(
     '/api/projects/:id/endpoints/:epId/golden-pages/:pageId',
     async (request, reply) => {
-      const project = resolveProject(request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const ep = app.db
         .prepare('SELECT id FROM endpoints WHERE id = ? AND project_id = ?')
@@ -196,7 +195,7 @@ export async function registerEndpointConsistencyRoutes(app: FastifyInstance): P
   app.post<{ Params: { id: string; epId: string } }>(
     '/api/projects/:id/endpoints/:epId/consistency/lint',
     async (request, reply) => {
-      const project = resolveProject(request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const summary = getEndpointConsistencySummary(app.db, project.id, request.params.epId);
       if (!summary) return reply.code(404).send({ error: '产品端不存在' });

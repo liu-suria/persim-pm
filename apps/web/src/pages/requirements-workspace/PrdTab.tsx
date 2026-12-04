@@ -36,6 +36,7 @@ import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
 import { byNewestConfirmation } from '../../lib/milestones';
 import { errorText } from '@persim/shared';
+import { useDismiss } from '../../hooks/useDismiss';
 
 
 /**
@@ -83,16 +84,7 @@ export function PrdTab({ ws }: { ws: RequirementsWorkspace }) {
   const [prdBeforeHumanize, setPrdBeforeHumanize] = useState<string | null>(null);
   const [humanizedModel, setHumanizedModel] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!docToolsOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (docToolsRef.current && !docToolsRef.current.contains(e.target as Node)) {
-        setDocToolsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, [docToolsOpen]);
+  useDismiss(docToolsRef, () => setDocToolsOpen(false), docToolsOpen);
 
   // Reset version selection, edit mode, and humanize state when switching requirements
   useEffect(() => {

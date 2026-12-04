@@ -1,5 +1,5 @@
 import { proposeRule } from './rule-review.js';
-import { projectScopeSql } from '../auth/project-scope.js';
+import { liveProjectSql, projectScopeSql } from '../auth/project-scope.js';
 import type { FastifyInstance } from 'fastify';
 import type { LessonAdoptResponse, LessonDismissResponse, LessonResponse, LessonsListResponse } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
@@ -25,7 +25,7 @@ export async function registerLessonRoutes(app: FastifyInstance): Promise<void> 
     Querystring: { status?: string; projectId?: string };
   }>('/api/lessons', async request => {
     const access = projectScopeSql(request.workbenchProjectScope, 'project_id');
-    const where = [access.sql];
+    const where = [access.sql, liveProjectSql('project_id')];
     const params = [...access.params];
 
     const status = request.query?.status?.trim();

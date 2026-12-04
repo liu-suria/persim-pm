@@ -1,3 +1,4 @@
+import { sha256 } from '../../utils/ids.js';
 import { listProjectFlowBlueprints, listProjectFlows } from '../flows/service.js';
 import { projectReviewFlows } from '../flows/review-projection.js';
 import { readAcceptanceItems } from '../requirements/acceptance-items.js';
@@ -6,7 +7,6 @@ import { reviewFlowRows, reviewLinkRows, reviewNotificationRows } from '../page-
 import { scanPageMarkupEdges } from '../page-graph/link-scan.js';
 import type { PageDbRow } from '../page-graph/page-graph-types.js';
 import { pageResourceValidator } from '../drafts/page-resources.js';
-import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRootFile } from '../../utils/safe-file.js';
@@ -63,7 +63,7 @@ export function prepareReviewContent(
     : 'SELECT bytes FROM milestone_asset_blobs WHERE hash=?');
   const capturedFiles = new Map<string, string>();
   const localBytes = new Map<string, Buffer>();
-  function capture(path: string, bytes: Buffer, hash = createHash('sha256').update(bytes).digest('hex')) {
+  function capture(path: string, bytes: Buffer, hash = sha256(bytes)) {
     const prior = capturedFiles.get(path);
     localBytes.set(hash, bytes);
     if (prior && prior !== hash) throw new CommandError('同一资源路径存在不同定稿内容，请统一依赖后重新定稿：' + path, 409);
@@ -102,7 +102,7 @@ export function prepareReviewContent(
       ({ id, title, givenText, whenText, thenText, status }) => ({ id, title, givenText, whenText, thenText, status })
     );
     const bytes = Buffer.from(JSON.stringify(criteria));
-    requirement.acceptanceHash = createHash('sha256').update(bytes).digest('hex');
+    requirement.acceptanceHash = sha256(bytes);
     capture(`documents/acceptance/${requirement.id}`, bytes, requirement.acceptanceHash);
   }
   const reqIds = new Set(manifest.requirements.map(r => r.id));
@@ -152,7 +152,7 @@ export function prepareReviewContent(
     }
   };
   const shared = sharedFiles.map(([path, hash]) => ['assets/' + path, hash]).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
-  manifest.sharedAssetHash = createHash('sha256').update(JSON.stringify(shared)).digest('hex');
+  manifest.sharedAssetHash = sha256(JSON.stringify(shared));
   const readContent = db.prepare('SELECT content FROM milestones WHERE id=?');
   for (const kind of ['requirements', 'pages'] as const) {
     for (const row of kind === 'pages' ? pages : requirements) {
@@ -256,7 +256,7 @@ export function captureSharedProjectFiles(assetsRootDir: string, slug: string, c
       if (entry.isDirectory()) walk(path + '/');
       else if (entry.isFile()) {
         const bytes = readRootFile(root, path);
-        if (bytes) { capture('assets/' + path, bytes); found.push([path, createHash('sha256').update(bytes).digest('hex')]); }
+        if (bytes) { capture('assets/' + path, bytes); found.push([path, sha256(bytes)]); }
       }
     }
   };

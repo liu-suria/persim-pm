@@ -6,7 +6,7 @@ import { ProjectTrashModal } from './requirements-workspace/ProjectTrashModal';
 import { RequirementDetailPane } from './requirements-workspace/RequirementDetailPane';
 import { WorkspacePageModals } from './requirements-workspace/WorkspacePageModals';
 import { ReadFailure } from './requirements-workspace/WorkspaceAlerts';
-import { STATUS_META } from './requirements-workspace/WorkspaceModals';
+import { STATUS_META } from './requirements-workspace/RequirementFormModal';
 import type { RequirementsWorkspacePageProps } from './requirements-workspace/types';
 import { useRequirementsWorkspace } from './requirements-workspace/useRequirementsWorkspace';
 

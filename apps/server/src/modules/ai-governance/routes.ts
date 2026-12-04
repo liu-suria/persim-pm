@@ -10,7 +10,7 @@ import {
   saveAskFirstPolicy
 } from './model-dialects.js';
 import { listProjectRiskFlags, projectRiskFlagMeta, sanitizeProjectRiskFlags } from './risk-flags.js';
-import { projectScopeSql } from '../auth/project-scope.js';
+import { liveProjectSql, projectScopeSql } from '../auth/project-scope.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { isConfigAdmin } from '@persim/shared';
 
@@ -125,12 +125,12 @@ export async function registerAiGovernanceRoutes(
           ? app.db
               .prepare(
                 `SELECT * FROM custom_lint_guards
-                 WHERE (scope = 'global' OR project_id = ?) AND ${scope.sql}
+                 WHERE (scope = 'global' OR project_id = ?) AND ${scope.sql} AND ${liveProjectSql('project_id')}
                  ORDER BY enabled DESC, updated_at DESC`
               )
               .all(pid, ...scope.params)
           : app.db
-              .prepare(`SELECT * FROM custom_lint_guards WHERE ${scope.sql} ORDER BY enabled DESC, updated_at DESC`)
+              .prepare(`SELECT * FROM custom_lint_guards WHERE ${scope.sql} AND ${liveProjectSql('project_id')} ORDER BY enabled DESC, updated_at DESC`)
               .all(...scope.params)
       ) as unknown as Array<Parameters<typeof mapCustomLintGuardRow>[0]>;
       const guards = rows.map(mapCustomLintGuardRow);

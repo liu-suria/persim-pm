@@ -10,6 +10,7 @@ import { createApp } from './fixtures/authenticated-setup.js';
 import { runSchemaMigrations } from '../src/db/migrations.js';
 import { savePersonalPushConfig } from '../src/modules/notifications/push-channels.js';
 import { createNotification } from '../src/modules/notifications/delivery.js';
+import { isPersonalReviewWrite } from '../src/modules/isolation/host-guard.js';
 
 const password = 'Fixture-Only-2026';
 const host = 'review.security.test';
@@ -20,8 +21,15 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
   let dir: string, admin: string, project: string, other: string, base: string;
   let visible: string, hidden: string, page: string, hiddenPage: string;
 
-  function request(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
-    return app.inject({ method, url, payload, headers: { cookie, host: domain } });
+  // Personal review writes name the viewer the page was loaded for, as the 1.2.31 review page does.
+  async function request(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
+    const headers: Record<string, string> = { cookie, host: domain };
+    if (isPersonalReviewWrite(method, url.split('?')[0])) {
+      const data = await app.inject({ url: url.replace(/^(\/api\/projects\/[^/]+).*/, '$1/review-data?lite=1'), headers });
+      const viewer = data.headers['x-review-viewer'];
+      if (viewer) headers['x-expected-viewer'] = String(viewer);
+    }
+    return app.inject({ method, url, payload, headers });
   }
   async function ok(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
     const res = await request(method, url, payload, cookie, domain);
@@ -268,14 +276,18 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     assert.equal((await ok('POST', url, { projectId: project, annotationIds: [mine.id] }, cookie)).boundCount, 1);
   });
 
-  it('counts and pages only annotations visible in the active project member scope', async () => {
-    const allowed = (await ok('POST','/api/annotations',{projectId:project,pageId:page,content:'Visible discussion'})).annotation;
-    await ok('POST','/api/annotations',{projectId:project,pageId:hiddenPage,content:'Restricted discussion'});
-    const session = admin + '; ' + await member('inbox-reader');
-    const feed = await ok('GET','/api/todos?projectId='+project+'&kind=open_annotation&limit=1',undefined,session);
-    assert.equal(feed.summary.openAnnotations,1);
-    assert.deepEqual(feed.items.map((item:{id:string})=>item.id),[allowed.id]);
-    assert.equal(feed.nextCursor,null);
+  it('counts and pages workbench annotations independently of a member cookie', async () => {
+    const first = (await ok('POST','/api/annotations',{projectId:project,pageId:page,content:'Visible discussion'})).annotation;
+    const second = (await ok('POST','/api/annotations',{projectId:project,pageId:hiddenPage,content:'Restricted discussion'})).annotation;
+    const cookie = admin + '; ' + await member('inbox-reader');
+    const url = '/api/todos?projectId='+project+'&kind=open_annotation&limit=1';
+    const feed = await ok('GET',url,undefined,cookie);
+    assert.equal(feed.summary.openAnnotations,2);
+    assert.equal(feed.items.length,1);
+    assert.ok(feed.nextCursor);
+    const next = await ok('GET',url+'&cursor='+encodeURIComponent(feed.nextCursor),undefined,cookie);
+    assert.deepEqual([feed.items[0].id,next.items[0].id].sort(),[first.id,second.id].sort());
+    assert.equal(next.nextCursor,null);
   });
 
   it('S5 computes todo totals and notification counts before pagination and marking read', async () => {
@@ -868,9 +880,9 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     await ok('PATCH', grants, { scopeType: 'project', canViewPrd: true });
     await ok('DELETE', '/api/pages/' + removed);
     await ok('DELETE', '/api/pages/' + removed + '/purge');
-    const sessionTool = async (name: string, args: Body) => (await ok('POST', '/mcp', {
+    const sessionTool = async (name: string, args: Body, session = admin + '; ' + cookie) => (await ok('POST', '/mcp', {
       jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { workOrderId: order.id, ...args } }
-    }, admin + '; ' + cookie)).result;
+    }, session)).result;
     assert.ok((await tool('submit_work_order', { summary: 'Ready' })).isError);
     const saved = await sessionTool('submit_work_order', { summary: 'Ready' });
     assert.ok(!saved.isError, saved.content[0].text);
@@ -881,7 +893,8 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     const replay = await sessionTool('submit_work_order', { summary: 'Ready' });
     assert.ok(!replay.isError);
     assert.equal(JSON.parse(replay.content[0].text).receipt.id, JSON.parse(saved.content[0].text).receipt.id);
-    assert.ok(!replay.content[0].text.includes(removed) && !replay.content[0].text.includes(excerpt));
+    assert.ok(replay.content[0].text.includes(removed));
+    assert.deepEqual(replay, await sessionTool('submit_work_order', { summary: 'Ready' }, admin));
     for (const name of ['get_work_order_relay', 'get_work_order_brief', 'list_work_orders']) {
       const result = await tool(name, { projectId: project });
       assert.ok(!result.isError && !result.content[0].text.includes(excerpt), name);
@@ -891,9 +904,9 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     assert.ok((await tool('submit_work_order', { summary: 'Ready' })).isError);
   });
 
-  it('M2 authorizes all acceptance paths and nested delivery targets before side effects', async () => {
+  it('M2 enforces workbench project grants and validates nested delivery targets before acceptance', async () => {
     const reader = await member('merge-reader');
-    const cookie = admin + '; ' + reader;
+    const outsideProject = (await account('outside-acceptance', [other])).cookie + '; ' + reader;
     const ready = async (req: string, pg?: string) => {
       const id = (await ok('POST', base + '/work-orders', { title: 'Review', requirementId: req, pageId: pg })).workOrder.id;
       await ok('POST', '/api/work-orders/' + id + '/stage-action', { action: 'confirm_scope' });
@@ -908,40 +921,45 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
         ['GET', url + '/acceptance-scope', undefined], ['PATCH', url, { status: 'accepted' }],
         ['POST', url + '/stage-action', { action: 'accept' }], ['POST', url + '/accept', {}],
         ['POST', base + '/work-orders/batch-accept', { workOrderIds: [yes, id] }]
-      ] as const) assert.equal((await request(method, path, args, cookie)).statusCode, 403, path);
+      ] as const) assert.equal((await request(method, path, args, outsideProject)).statusCode, 403, path);
       const call = await ok('POST', '/mcp', { jsonrpc: '2.0', method: 'tools/call', id: 1,
-        params: { name: 'accept_work_order', arguments: { workOrderId: id } } }, cookie);
+        params: { name: 'accept_work_order', arguments: { workOrderId: id } } }, outsideProject);
       assert.ok(call.result.isError);
       assert.equal(app.db.prepare('SELECT status FROM work_orders WHERE id=?').get(yes)!.status, 'awaiting_review');
     }
+    const otherReq = (await ok('POST', '/api/projects/' + other + '/requirements', { title: 'Other project requirement' })).id;
+    const otherPage = (await ok('POST', '/api/requirements/' + otherReq + '/pages', { title: 'Other project delivery' })).id;
     const stored = String(app.db.prepare('SELECT pipeline_json FROM work_orders WHERE id=?').get(yes)!.pipeline_json);
     app.db.prepare('UPDATE work_orders SET pipeline_json=? WHERE id=?')
-      .run(JSON.stringify({ ...JSON.parse(stored), outputs: [{ type: 'page', id: hiddenPage }] }), yes);
-    assert.equal((await request('POST', '/api/work-orders/' + yes + '/accept', {}, cookie)).statusCode, 403);
+      .run(JSON.stringify({ ...JSON.parse(stored), outputs: [{ type: 'page', id: otherPage }] }), yes);
+    assert.equal((await request('POST', '/api/work-orders/' + yes + '/accept', {}, admin + '; ' + reader)).statusCode, 403);
     assert.equal(app.db.prepare("SELECT COUNT(*) n FROM audit_logs WHERE action='work_order.accepted'").get()!.n, 0);
     app.db.prepare('UPDATE work_orders SET pipeline_json=? WHERE id=?').run(stored, yes);
-    const accepted = await ok('POST', '/api/work-orders/' + yes + '/accept', {}, cookie);
+    const accepted = await ok('POST', '/api/work-orders/' + yes + '/accept', {}, admin + '; ' + reader);
     assert.equal(accepted.workOrder.status, 'accepted');
   });
 
   it('linked work order annotation reads honor the active member scope and PRD visibility', async () => {
-    const cookie = admin + '; ' + await member('pin-reader');
+    const reader = await member('pin-reader');
     const grants = base + '/members/' + memberId('pin-reader');
     await ok('PATCH',grants,{canViewPrd:false});
     const visiblePin = (await ok('POST',base+'/annotations',{projectId:project,targetType:'requirement',targetId:visible,anchorText:'Selected paragraph',content:'Visible note'})).annotation;
     const hiddenPin = (await ok('POST','/api/annotations',{projectId:project,pageId:hiddenPage,content:'Other requirement note'})).annotation;
+    const ids = (rows: Array<{id: string}>) => rows.map(a => a.id).sort();
+    const onReview = async () => (await ok('GET',base+'/annotations',undefined,reader,host)).annotations;
+    const annotations = await onReview();
+    assert.deepEqual(ids(annotations), [visiblePin.id]);
+    assert.ok(!JSON.stringify(annotations).includes('Selected paragraph'));
+    await ok('PATCH',grants,{scopeType:'requirement',scopeIds:[hidden]});
+    assert.deepEqual(ids(await onReview()), [hiddenPin.id]);
     for (const path of ['/api/annotations?projectId='+project,base+'/annotations']) {
-      const {annotations}=await ok('GET',path,undefined,cookie);
-      assert.ok(annotations.some((a:{id:string})=>a.id===visiblePin.id));
-      assert.ok(!annotations.some((a:{id:string})=>a.id===hiddenPin.id));
-      assert.ok(!JSON.stringify(annotations).includes('Selected paragraph'));
-      await ok('PATCH',grants,{scopeType:'requirement',scopeIds:[hidden]});
-      assert.ok(!(await ok('GET',path,undefined,cookie)).annotations.some((a:{id:string})=>a.id===visiblePin.id));
-      await ok('PATCH',grants,{scopeType:'requirement',scopeIds:[visible]});
+      const workbench = await ok('GET',path,undefined,admin + '; ' + reader);
+      assert.deepEqual(ids(workbench.annotations), [visiblePin.id,hiddenPin.id].sort());
+      assert.match(JSON.stringify(workbench.annotations), /Selected paragraph/);
     }
   });
 
-  it('M3 scopes verdict handling, conversion and retries to frozen ownership and live targets', async () => {
+  it('M3 enforces host access to verdict handling and checks frozen ownership and live targets on retries', async () => {
     const memberCookie = await member('verdict-reader');
     const cookie = admin + '; ' + memberCookie;
     confirmReleaseFixture(app, project);
@@ -951,12 +969,12 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     const yes = await verdict(page), no = await verdict(hiddenPage);
     for (const action of ['handle', 'to-work-order']) {
       const route = base + '/verdicts/' + no + '/' + action;
-      assert.equal((await request('POST', route, {}, cookie)).statusCode, 403);
-      assert.ok((await request('POST', route, {}, memberCookie, host)).statusCode >= 400);
+      assert.equal((await request('POST', route, {}, memberCookie)).statusCode, 401);
+      assert.equal((await request('POST', route, {}, memberCookie, host)).statusCode, 404);
     }
     const converted = await ok('POST', base + '/verdicts/' + no + '/to-work-order', {});
     assert.ok(converted.verdict.workOrderId);
-    assert.equal((await request('POST', base + '/verdicts/' + no + '/to-work-order', {}, cookie)).statusCode, 403);
+    assert.equal((await ok('POST', base + '/verdicts/' + no + '/to-work-order', {}, cookie)).verdict.workOrderId, converted.verdict.workOrderId);
     const excerpt = 'Quoted requirement paragraph';
     const requirementVerdict = (await ok('POST', base + '/verdicts', { snapshotId: snap, targetType: 'requirement',
       targetId: visible, verdict: 'changes_requested', note: excerpt })).verdict.id;
@@ -966,8 +984,11 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     for (const [method, path] of [['GET', base + '/verdicts'], ['POST', conversion], ['GET', '/api/work-orders/' + requirementOrder]] as const) {
       const response = await request(method, path, method === 'POST' ? {} : undefined, cookie);
       assert.equal(response.statusCode, 200, response.body);
-      assert.ok(!response.body.includes(excerpt));
+      assert.deepEqual(response.json(), await ok(method, path, method === 'POST' ? {} : undefined, admin));
     }
+    const memberVerdicts = await review('GET', '/verdicts', memberCookie);
+    assert.equal(memberVerdicts.statusCode, 200, memberVerdicts.body);
+    assert.ok(!memberVerdicts.body.includes(excerpt));
     await ok('DELETE', '/api/pages/' + page);
     assert.equal((await ok('POST', base + '/verdicts/' + yes + '/handle', {}, cookie)).verdict.targetTitle, 'Page A');
     assert.equal((await request('POST', base + '/verdicts/' + yes + '/to-work-order', {}, cookie)).statusCode, 409);
@@ -985,10 +1006,10 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     writeFileSync(join(folder, 'entries.json'), JSON.stringify([{ file: 'a.html', code: 'A', title: 'Screen', prdExcerpt: 'private-paragraph' }]));
     assert.equal((await bearer(token, base + '/pages')).statusCode, 401);
     const rows = (await ok('GET', base + '/pages', undefined, cookie)).pages;
-    assert.deepEqual(rows.map((p: { id: string }) => p.id), [page]);
-    assert.deepEqual(rows[0].entries, [{ file: 'a.html', code: 'A', title: 'Screen' }]);
+    assert.deepEqual(rows.map((p: { id: string }) => p.id).sort(), [page, hiddenPage].sort());
+    assert.deepEqual(rows.find((p: { id: string }) => p.id === page).entries, [{ file: 'a.html', code: 'A', title: 'Screen' }]);
     await ok('PATCH', base + '/members/' + memberId('pages-reader'), { scopeIds: [hidden], canViewPrd: false });
-    assert.deepEqual((await ok('GET', base + '/pages', undefined, cookie)).pages.map((p: { id: string }) => p.id), [hiddenPage]);
+    assert.deepEqual((await ok('GET', base + '/pages', undefined, cookie)).pages, rows);
     const limited = await account('pages-wb', [project]);
     await ok('PATCH', '/api/workbench-users/' + limited.id, { projectScopeMode: 'selected', projectIds: [] });
     assert.equal((await request('GET', base + '/pages', undefined, limited.cookie)).statusCode, 403);
@@ -1033,7 +1054,7 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     assert.deepEqual(pushed, ['/full']);
   });
 
-  it('M6 preserves legacy annotation ownership and redacts conversion, detail and transfer receipts', async () => {
+  it('M6 preserves legacy annotation ownership and restricts workbench conversion and transfer to workbench users', async () => {
     const reader = await member('legacy-transfer', 'fullstack');
     const cookie = admin + '; ' + reader;
     await ok('PATCH', base + '/members/' + memberId('legacy-transfer'), { canViewPrd: false });
@@ -1051,11 +1072,11 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     assert.equal(own.statusCode, 201, own.body);
     assert.equal(own.json().workOrder.requirementId, visible);
     assert.equal(own.json().annotations[0].targetId, visible);
-    assert.ok(!own.body.includes(text));
+    assert.ok(own.body.includes(text));
     const detail = await request('GET', '/api/work-orders/' + own.json().workOrder.id, undefined, cookie);
     assert.equal(detail.statusCode, 200, detail.body);
-    assert.ok(!detail.body.includes(text));
-    assert.equal((await convert([first, additional], cookie)).statusCode, 403);
+    assert.deepEqual(detail.json(), await ok('GET', '/api/work-orders/' + own.json().workOrder.id, undefined, admin));
+    assert.equal((await convert([first, additional], reader)).statusCode, 401);
     // The first legacy row now has only its old work order to prove ownership.
     app.db.prepare('UPDATE annotations SET page_id=NULL, requirement_id=NULL WHERE id=?').run(first);
     const both = await request('POST', route, { projectId: project, requirementId: hidden,
@@ -1065,8 +1086,8 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     assert.equal(order.pageId, hiddenPage);
     assert.equal(app.db.prepare('SELECT requirement_id FROM annotations WHERE id=?').get(first)!.requirement_id, visible);
     assert.deepEqual(new Set([order.requirementId, ...order.linkedRequirementIds]), new Set([visible, hidden]));
-    assert.ok(!(await ok('GET', base + '/work-orders', undefined, cookie)).workOrders.some((w: {id: string}) => w.id === order.id));
-    assert.equal((await convert([first], cookie)).statusCode, 403);
+    assert.ok((await ok('GET', base + '/work-orders', undefined, cookie)).workOrders.some((w: {id: string}) => w.id === order.id));
+    assert.equal((await convert([first], reader)).statusCode, 401);
   });
 
   it('M7 sends acceptance pushes only for committed batches and fully visible work orders', async t => {

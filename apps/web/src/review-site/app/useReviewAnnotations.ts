@@ -30,7 +30,6 @@ export function useReviewAnnotations(projectId: string, enabled: boolean) {
   const [annotationsLoading, setLoading] = useState(false);
   const [annotationsError, setError] = useState('');
   const reads = useRef(0);
-  const writes = useRef(0);
   const authority = useRef({ generation: 0, denied: false });
   const generation = authority.current.generation;
 
@@ -43,27 +42,28 @@ export function useReviewAnnotations(projectId: string, enabled: boolean) {
 
   const setAnnotations = useCallback((update: SetStateAction<ReviewAnnotation[]>) => {
     if (generation !== authority.current.generation || authority.current.denied) return;
-    writes.current++;
     storeAnnotations(update);
   }, [generation]);
 
   const fetchAnnotations = useCallback(async () => {
     if (!enabled) return;
     const request = ++reads.current;
-    const writeAtStart = writes.current;
     setLoading(true);
     setError('');
     try {
       const loaded = await listReviewAnnotations(projectId);
       if (request !== reads.current) return;
       authority.current.denied = false;
-      if (writeAtStart === writes.current) storeAnnotations(loaded);
+      // The server's list is the authority: a receipt that landed during the read may belong to a
+      // scope that has since narrowed, and a comment it added is in the list if it is still visible.
+      storeAnnotations(loaded);
     } catch (err) {
       if (request !== reads.current) return;
-      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
-        authority.current = { generation: authority.current.generation + 1, denied: true };
-        storeAnnotations([]);
-      }
+      // A list that could not be re-read is not shown as if it were current, and a write sent before
+      // the failure cannot add its comment back: the scope it was read under may be gone.
+      const denied = err instanceof ApiError && [401, 403, 404].includes(err.status);
+      authority.current = { generation: authority.current.generation + 1, denied: denied || authority.current.denied };
+      storeAnnotations([]);
       setError(err instanceof Error ? `加载评论失败：${err.message}` : '加载评论失败');
     } finally {
       if (request === reads.current) setLoading(false);

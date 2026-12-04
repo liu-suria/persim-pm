@@ -50,7 +50,7 @@ test('only the reviewed continue receipt can create or attach one candidate with
   }
 });
 
-test('source page ownership and later work order relinking cannot broaden historical access', async (t) => {
+test('source page ownership stays immutable and workbench research evidence survives order relinking', async (t) => {
   const app = await authenticatedApp({ dbPath: ':memory:', seedDemo: false, requireAuth: true });
   t.after(() => app.close());
   const password = 'Receipt-Test-2026';
@@ -62,7 +62,8 @@ test('source page ownership and later work order relinking cannot broaden histor
     assert.ok(res.statusCode < 300, res.body);
     return res.json();
   }
-  const project = (await post('/api/projects', { name: '研究', slug: 'research-permissions' })).id;
+  const reviewHost = 'research.example.test';
+  const project = (await post('/api/projects', { name: '研究', slug: 'research-permissions', publicDomain: reviewHost })).id;
   const base = '/api/projects/' + project;
   const original = (await post(base + '/requirements', { title: '访谈来源' })).id;
   const target = (await post(base + '/requirements', { title: '拟办需求' })).id;
@@ -89,14 +90,21 @@ test('source page ownership and later work order relinking cannot broaden histor
   const member = await app.inject({
     method: 'POST',
     url: base + '/review-login',
+    headers: { host: reviewHost },
     payload: { username: 'scoped', password }
   });
-  const scopedHeaders = {
-    cookie: cookie + '; ' + String(member.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0]
-  };
+  assert.equal(member.statusCode, 200, member.body);
+  const memberCookie = String(member.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
   const sourcesUrl = base + '/requirements/' + target + '/research-sources';
-  const scoped = async () => (await app.inject({ url: sourcesUrl, headers: scopedHeaders })).json().sources;
-  assert.deepEqual(await scoped(), []);
+  const checkSources = async () => {
+    const denied = await app.inject({ url: sourcesUrl, headers: { cookie: memberCookie } });
+    assert.equal(denied.statusCode, 401);
+    assert.doesNotMatch(denied.body, /访谈原文/);
+    const result = await app.inject({ url: sourcesUrl, headers: { cookie: cookie + '; ' + memberCookie } });
+    assert.equal(result.statusCode, 200, result.body);
+    assert.equal(result.json().sources[0].report.evidence, '访谈原文');
+  };
+  await checkSources();
   assert.throws(
     () => app.db.prepare('UPDATE pages SET requirement_id=? WHERE id=?').run(target, page),
     /ownership is immutable/
@@ -105,6 +113,5 @@ test('source page ownership and later work order relinking cannot broaden histor
   app.db
     .prepare("UPDATE work_orders SET requirement_id=?, linked_page_ids_json='[]' WHERE id=?")
     .run(target, workOrder.id);
-  assert.deepEqual(await scoped(), []);
-  assert.equal((await app.inject({ url: sourcesUrl, headers })).json().sources[0].report.evidence, '访谈原文');
+  await checkSources();
 });

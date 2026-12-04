@@ -41,3 +41,15 @@ test('新建工单时勾选参考需求和参考页面：选页面会自动关�
   expect(body.linkedRequirementIds).toEqual([b.id]);
   expect(body.linkedPageIds).toEqual([pageOf(b.id).id]);
 });
+
+test('Esc 用于取消输入法候选时，新建工单弹窗保持打开、已填内容不丢', async ({ page }) => {
+  await page.goto('/?project=persim-demo&tab=work-orders');
+  await page.getByRole('button', { name: '新建协作工单' }).first().click();
+  const form = page.getByRole('dialog', { name: '新建协作工单' });
+  const goal = form.getByPlaceholder(/客户扫码提交售后工单/);
+  await goal.fill('结算页改版');
+  // Esc while an IME composition is open belongs to the input method, not to the dialog.
+  await goal.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })));
+  await expect(form).toBeVisible();
+  await expect(goal).toHaveValue('结算页改版');
+});

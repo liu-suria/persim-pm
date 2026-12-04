@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { api } from '../../lib/api';
 import { endpointKindLabel } from '../../lib/labels';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 /**
  * Optional per-endpoint tech-stack notes handed to dev handoffs and Dev MCP. Drafts are kept while
@@ -39,8 +40,7 @@ export function TechStackNotesDialog({ open, projectId, endpoints, editable, onC
 
   if (!open || endpoints.length === 0) return null;
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="absolute inset-0 bg-stone-900/45" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
         <div className="relative w-full max-w-2xl rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
           <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -91,6 +91,6 @@ export function TechStackNotesDialog({ open, projectId, endpoints, editable, onC
             })}
           </div>
         </div>
-      </div>
+      </Overlay>
   );
 }

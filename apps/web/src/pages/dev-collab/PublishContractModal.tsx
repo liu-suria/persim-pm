@@ -3,6 +3,7 @@ import { FileCode2, X } from 'lucide-react';
 import { api, type ApiContractItem } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 const SAMPLE_OPENAPI_SPEC = `{
   "openapi": "3.1.0",
@@ -100,8 +101,7 @@ export function PublishContractModal({
   };
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/45" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
       <form
         onSubmit={handleSubmit}
         className="relative w-full max-w-xl rounded-2xl border border-stone-200 bg-white shadow-2xl overflow-hidden"
@@ -182,6 +182,6 @@ export function PublishContractModal({
           </Button>
         </div>
       </form>
-    </div>
+    </Overlay>
   );
 }

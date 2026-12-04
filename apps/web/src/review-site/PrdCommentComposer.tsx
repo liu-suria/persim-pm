@@ -1,36 +1,42 @@
-import { useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from 'react';
+import { useState, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from 'react';
 import { Loader2, MapPin, Send, X } from 'lucide-react';
 import { errorText } from '@persim/shared';
 import { createReviewAnnotation } from './review-api';
+import { clearDraftsIfUnchanged, useTabDrafts } from './review-session';
 import { ANNOTATION_CATEGORIES, type AnnotationCategory, type PendingPin } from './prd-reader-helpers';
 import type { ReviewAnnotation } from './types';
 
 /**
- * The PRD comment being written: category, text, submit state. Lives in the reader (not the panel) so the
- * draft survives closing the panel. A draft edited while the save was in flight is kept after it lands.
+ * The PRD comment being written: category, text, submit state. The text lives in the tab's review
+ * session, so it survives closing the panel and the reader unmounting while the session is re-read,
+ * and belongs to the viewer who typed it. A draft edited while the save was in flight is kept.
  */
 export function usePrdCommentComposer(opts: {
   projectId: string;
   requirementId: string;
   readOnly: boolean;
   pendingPin: PendingPin | null;
-  clearPin: () => void;
   authorName: string;
   authorRole: string;
   setAnnotations: Dispatch<SetStateAction<ReviewAnnotation[]>>;
   fetchAnnotations: () => Promise<void>;
   onCreated: (annotationId: string) => void;
 }) {
-  const { projectId, requirementId, readOnly, pendingPin, clearPin, authorName, authorRole, setAnnotations, fetchAnnotations, onCreated } = opts;
-  const [category, setCategory] = useState<AnnotationCategory>('feedback');
-  const [draft, setDraftText] = useState('');
+  const { projectId, requirementId, readOnly, pendingPin, authorName, authorRole, setAnnotations, fetchAnnotations, onCreated } = opts;
+  // The category belongs to the draft: kept with it, so a retry after the reader remounts sends the
+  // comment the reviewer wrote, not a milder one.
+  const categories = useTabDrafts(`${projectId}:prd-comment-category`);
+  const stored = categories.read(requirementId);
+  const category: AnnotationCategory = ANNOTATION_CATEGORIES.some(c => c.id === stored) ? (stored as AnnotationCategory) : 'feedback';
+  const setCategory = (next: AnnotationCategory) => categories.write(requirementId, next === 'feedback' ? '' : next);
+  const drafts = useTabDrafts(`${projectId}:prd-comment`);
+  const draft = drafts.read(requirementId);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const latest = useRef({ draft, pendingPin, category });
-  useLayoutEffect(() => { latest.current = { draft, pendingPin, category }; }, [draft, pendingPin, category]);
+  const pins = useTabDrafts(`${projectId}:prd-comment-pin`);
 
   const setDraft = (text: string) => {
-    setDraftText(text);
+    drafts.write(requirementId, text);
     if (error) setError(null);
   };
 
@@ -44,6 +50,9 @@ export function usePrdCommentComposer(opts: {
     }
     setSubmitting(true);
     setError(null);
+    // The text, pin and category were sent together and are cleared together, only if none of them
+    // was edited since (in this reader or one mounted after it), and never the next viewer's.
+    const sent = [drafts.receipt(requirementId), pins.receipt(requirementId), categories.receipt(requirementId)];
     try {
       const created = await createReviewAnnotation(projectId, {
         targetType: 'requirement',
@@ -63,11 +72,7 @@ export function usePrdCommentComposer(opts: {
       } else {
         await fetchAnnotations();
       }
-      const now = latest.current;
-      if (now.draft === draft && now.pendingPin === pendingPin && now.category === category) {
-        setDraftText('');
-        clearPin();
-      }
+      clearDraftsIfUnchanged(sent);
     } catch (err) {
       setError(errorText(err, '发表评论失败'));
     } finally {

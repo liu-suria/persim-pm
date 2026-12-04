@@ -1,3 +1,5 @@
+import { availableProjectMembers } from '../project-config/available-members.js';
+import { requirementInProject } from '../../utils/primitives.js';
 import { releaseLogInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
@@ -23,8 +25,7 @@ export interface NotificationAudience {
 }
 
 export function memberNotificationFilter(db: DatabaseSync, projectId: string, memberId: string) {
-  const member = db.prepare('SELECT role, scope_type, scope_ids_json, can_view_prd FROM project_members WHERE project_id=? AND id=? AND enabled=1')
-    .get(projectId, memberId);
+  const [member] = availableProjectMembers(db, projectId, { id: memberId });
   if (!member) return () => false;
   const permissions = resolveProjectRolePermissions(db, projectId, String(member.role));
   const snapshot = activeReviewSnapshot(db, projectId);
@@ -52,7 +53,7 @@ export function memberNotificationFilter(db: DatabaseSync, projectId: string, me
       snapshotRequirements ??= new Set(snapshot.manifest.requirements.map(r => r.id));
       return snapshotRequirements.has(id);
     }
-    return !!db.prepare('SELECT 1 FROM requirements WHERE project_id=? AND id=? AND deleted_at IS NULL').get(projectId, id);
+    return !!requirementInProject(db, projectId, id);
   }
   function seesReleasePage(id: string) {
     if (publishedPageIds) return publishedPageIds.has(id);

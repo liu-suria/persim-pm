@@ -9,8 +9,9 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
-export function sha256(content: string): string {
-  return createHash('sha256').update(content, 'utf8').digest('hex');
+/** Hex SHA-256 of text (UTF-8) or bytes: the one content digest compared across snapshots, assets and archives. */
+export function sha256(content: string | Uint8Array): string {
+  return createHash('sha256').update(content).digest('hex');
 }
 
 export function slugify(input: string, fallback = 'project'): string {

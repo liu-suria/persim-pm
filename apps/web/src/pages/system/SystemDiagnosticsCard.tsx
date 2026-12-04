@@ -18,6 +18,7 @@ import { formatBytes } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 import { formatPreciseTime } from '../../lib/format';
 import { errorText } from '@persim/shared';
+import { reviewSiteOrigin } from '../../lib/review-links';
 
 
 export function SystemDiagnosticsCard({
@@ -157,9 +158,7 @@ export function SystemDiagnosticsCard({
             ) : (
               <div className="flex flex-wrap gap-2">
                 {diag.boundDomains.map((d) => {
-                  const href = /^https?:\/\//i.test(d.publicDomain)
-                    ? d.publicDomain
-                    : `https://${d.publicDomain}`;
+                  const href = reviewSiteOrigin(d.publicDomain) ?? undefined;
                   return (
                     <a
                       key={`${d.projectId}-${d.publicDomain}`}

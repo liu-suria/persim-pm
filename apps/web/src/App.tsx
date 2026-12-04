@@ -1,4 +1,5 @@
 import { browserSiteSettings } from './lib/review-links';
+import { ReviewViewerBoundary } from './review-site/app/ReviewViewerBoundary';
 import { PrototypePrincipal } from './components/prototype-principal';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ReadError } from './components/ui/ReadError';
@@ -39,7 +40,8 @@ export function App() {
   const [contextError, setContextError] = useState('');
   const [needsWorkbenchLogin, setNeedsWorkbenchLogin] = useState(false);
   const contextGeneration = useRef(0);
-  const refreshSiteContext = useCallback(async () => {
+  /** Re-reads the context; resolves to the review viewer it names (ADR-024), if any. */
+  const refreshSiteContext = useCallback(async (): Promise<string | undefined> => {
     const request = ++contextGeneration.current;
     // A sign-in or sign-out refreshes the context; review data prefetched under the previous
     // identity must never reach the next one.
@@ -76,6 +78,7 @@ export function App() {
       setContextError('');
       setNeedsWorkbenchLogin(false);
       setSiteContext(ctx);
+      if (ctx.mode === 'formal-review') return ctx.viewer;
       if (ctx.mode === 'workbench') {
         setSystemSettings({
           workbenchUrl: ctx.workbenchUrl || DEFAULT_SYSTEM_SETTINGS.workbenchUrl,
@@ -86,8 +89,11 @@ export function App() {
     } catch (err) {
       if (request !== contextGeneration.current) return;
       const errStatus = err && typeof err === 'object' && 'status' in err ? Number((err as { status?: unknown }).status) : 0;
-      // A guest link that no longer holds a session cannot be fixed by a workbench sign-in.
-      if (isInternalPreviewPath() && errStatus === 401 && !['1', 'true'].includes(parseSiteContextParams(window.location).guest ?? '')) {
+      // The workbench host is for workbench accounts: when it asks for a sign-in, that is the workbench
+      // login. A project's review host shows its own member sign-in, and a 401 from anywhere else (a
+      // proxy, an expired guest link) is shown as an error.
+      const errCode = err && typeof err === 'object' && 'data' in err ? (err as { data?: { code?: unknown } }).data?.code : undefined;
+      if (errStatus === 401 && errCode === 'WORKBENCH_LOGIN_REQUIRED') {
         setNeedsWorkbenchLogin(true);
         setContextError('');
         setSiteContext(null);
@@ -128,7 +134,7 @@ export function App() {
         }
       >
         <AuthGate>
-          {() => <InternalPreviewAuthBridge onAuthenticated={refreshSiteContext} />}
+          {() => <InternalPreviewAuthBridge onAuthenticated={async () => { await refreshSiteContext(); }} />}
         </AuthGate>
       </Suspense>
     );
@@ -148,21 +154,9 @@ export function App() {
           </div>
         }
       >
-        <PrototypePrincipal.Provider
-          value={
-            ctx.authType === 'workbench'
-              ? 'workbench:' + (ctx.member?.id ?? 'local')
-              : ctx.authType === 'member'
-                ? 'member:' + ctx.member?.id
-                : 'guest:' + ctx.guest?.linkId
-          }
-        >
-          <ReviewSiteApp
-            key={JSON.stringify([ctx.project.id, ctx.authenticated, ctx.authType, ctx.member, ctx.guest])}
-            initialContext={ctx}
-            onRefreshContext={refreshSiteContext}
-          />
-        </PrototypePrincipal.Provider>
+        <ReviewViewerBoundary context={ctx}>
+          <ReviewSiteApp initialContext={ctx} onRefreshContext={refreshSiteContext} />
+        </ReviewViewerBoundary>
       </Suspense>
     );
 
@@ -178,7 +172,7 @@ export function App() {
           <AuthGate>
             {({ user }) =>
               user ? (
-                <InternalPreviewAuthBridge onAuthenticated={refreshSiteContext} />
+                <InternalPreviewAuthBridge onAuthenticated={async () => { await refreshSiteContext(); }} />
               ) : (
                 renderReviewSite({
                   ...siteContext,

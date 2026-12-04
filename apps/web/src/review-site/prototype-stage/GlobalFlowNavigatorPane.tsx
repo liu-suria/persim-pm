@@ -1,13 +1,12 @@
 import { useMemo } from 'react';
 import { ArrowUpRight, Maximize2, PanelRightClose } from 'lucide-react';
-import type { FlowEdgeType, RequirementFlowEdge } from '@persim/shared';
-import type { ReviewFlowNode, ReviewRequirementFlow } from '../types';
+import type { FlowEdgeType, RequirementFlowEdge, FlowNodeView, RequirementFlowView } from '@persim/shared';
 import type { ResolvedFlowJump } from './flow-links';
 import { getFlowNodeLabel, getFlowNodeShortRef, computeFlowchartTBLayout } from './flow-dag-layout';
 
 /** The canvas's right-hand outline of the whole flow: where you are, branches, merges and jumps to other flows. */
 interface NavTreeRow {
-  node: ReviewFlowNode;
+  node: FlowNodeView;
   kind: 'page' | 'entry' | 'decision';
   depth: number;
   stepTag: string;
@@ -33,7 +32,7 @@ export function GlobalFlowNavigatorPane({
   navLayout: ReturnType<typeof computeFlowchartTBLayout>;
   activeNodeId: string | null;
   visibleNodeIds: Set<string>;
-  selectedPageNode: ReviewFlowNode | null;
+  selectedPageNode: FlowNodeView | null;
   assetMapMode: boolean;
   previewNewerScreens: boolean;
   onJumpToNode: (nodeId: string) => void;
@@ -41,7 +40,7 @@ export function GlobalFlowNavigatorPane({
   onCollapse: () => void;
   jumpsByNodeId?: Map<string, ResolvedFlowJump[]>;
   trailingNextFlows?: ResolvedFlowJump[];
-  onJumpToFlow?: (targetFlow: ReviewRequirementFlow, targetPageId?: string) => void;
+  onJumpToFlow?: (targetFlow: RequirementFlowView, targetPageId?: string) => void;
 }) {
   // Build a crisp, 1:1 native-scale vertical flow outline (zero horizontal clipping, zero tiny text!)
   const rows = useMemo<NavTreeRow[]>(() => {

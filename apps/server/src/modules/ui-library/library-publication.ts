@@ -15,7 +15,8 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { persistEndpointStyleKit } from '../templates/endpoint-style-kits.js';
 import { UI_LIBRARY_LIMITS, normalizeComponent, normalizeScene, validateUiLibraryDocument } from './document.js';
-import { starterFamilyForKind, starterItems } from './starter-kit.js';
+import { starterItems } from './starter-kit.js';
+import { uiLibraryFamily } from '@persim/shared';
 import {
   type EndpointRow,
   parseJson,
@@ -63,7 +64,7 @@ export function createLibraryFromStarter(
     : null;
   if (options.templateId && !template) throw new UiLibraryError('起步包不存在', 404);
 
-  const family = starterFamilyForKind(endpoint.kind);
+  const family = uiLibraryFamily(endpoint.kind);
   const { components, scenes } = starterItems(family);
   const warnings: string[] = [];
   if (template?.skeleton_html.trim()) {
@@ -120,7 +121,7 @@ export function syncStarterKitToLibrary(
   const library = getLibrary(db, endpoint.id);
   if (!library) throw new UiLibraryError('该端还没有界面库', 404);
   const existing = new Set(listItems(db, library.id).map(i => i.code));
-  const family = starterFamilyForKind(endpoint.kind);
+  const family = uiLibraryFamily(endpoint.kind);
   const { components, scenes } = starterItems(family);
   const missingComponents = components.filter(c => !existing.has(c.code));
   const missingScenes = scenes.filter(s => !existing.has(s.code));

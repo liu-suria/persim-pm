@@ -19,6 +19,7 @@ import type { ReviewDevIssue, ReviewRequirement } from './types';
 import { requestJson } from '../lib/api/client';
 import { formatTimestamp } from '../lib/format';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../components/ui/Overlay';
 
 
 interface DevCollabDrawerProps {
@@ -297,12 +298,7 @@ export function DevCollabDrawer({
   if (!open) return null;
 
   return (
-    <div className="ui-overlay ui-overlay-right fixed inset-0 z-50 flex justify-end">
-      <div
-        className="fixed inset-0 bg-[#0f172a]/30"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <Overlay onDismiss={onClose} kind="right" tone="review">
 
       <aside
         role="dialog"
@@ -593,6 +589,6 @@ export function DevCollabDrawer({
           )}
         </div>
       </aside>
-    </div>
+    </Overlay>
   );
 }

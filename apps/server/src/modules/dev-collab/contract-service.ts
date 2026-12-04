@@ -48,6 +48,11 @@ export interface ContractRow {
   updated_at: string;
 }
 
+/** The stored dev issue with this id: the one typed read of a `dev_issues` row. */
+export function loadDevIssue(db: DatabaseSync, id: string): DevIssueRow | undefined {
+  return db.prepare('SELECT * FROM dev_issues WHERE id = ?').get(id) as unknown as DevIssueRow | undefined;
+}
+
 export interface DevIssueRow {
   id: string;
   project_id: string;

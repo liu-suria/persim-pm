@@ -91,7 +91,6 @@ export type {
   SystemDiagnosticsDoctor,
   SystemDiagnostics,
   DraftPairWithLint,
-  EndpointKind,
   PageItemWithMeta,
   CreatePageInput,
   UpdatePageInput,
@@ -175,7 +174,6 @@ export interface ProjectVersionItem {
   updatedAt?: string;
 }
 
-export type { WorkbenchUser, WorkbenchUserRole } from '@persim/shared';
 
 
 export const api = {

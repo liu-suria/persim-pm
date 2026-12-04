@@ -12,7 +12,13 @@ test('a trashed project is refused by project routes and available again after r
       `/api/projects/${project.id}/annotations`,
       `/api/projects/${project.id}/versions`,
       `/api/projects/${project.id}/review-dev-issues`,
-      `/api/projects/${project.slug}/review-data`
+      `/api/projects/${project.slug}/review-data`,
+      // These checked only that the project row existed and kept answering from the trash.
+      `/api/projects/${project.id}/work-orders`,
+      `/api/projects/${project.id}/guest-links`,
+      `/api/projects/${project.id}/requirements`,
+      `/api/projects/${project.id}/dev-issues`,
+      `/api/projects/${project.id}/endpoints`
     ];
     for (const url of reads) assert.equal((await app.inject({ url })).statusCode, 200, url);
 

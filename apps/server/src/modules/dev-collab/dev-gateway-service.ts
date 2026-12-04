@@ -1,3 +1,4 @@
+import { requirementInProject } from '../../utils/primitives.js';
 import { runTransaction } from '../../db/connection.js';
 import { pageInScope } from '../auth/content-scope.js';
 import { canAccessIssue } from '../review-access/target-scope.js';
@@ -9,7 +10,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
 import { isValidProjectStatus } from '../project-config/status-config.js';
-import { evaluateContractAlignmentAndDiff, mapContractRow, mapDevIssueRow, parseOpenApiSpec, serializeContractSummaryPayload, savePublishedContractAck, VALID_CONTRACT_STATUSES, type ContractRow, type DevIssueRow } from './contract-service.js';
+import { evaluateContractAlignmentAndDiff, mapContractRow, mapDevIssueRow, parseOpenApiSpec, serializeContractSummaryPayload, savePublishedContractAck, VALID_CONTRACT_STATUSES, type ContractRow, type DevIssueRow, loadDevIssue } from './contract-service.js';
 import type { AuthenticatedDevToken } from '../review-access/dev-auth.js';
 
 export function publishProjectContract(
@@ -41,9 +42,7 @@ export function publishProjectContract(
     return { ok: false, statusCode: 403, error: '该接口契约超出当前令牌的授权范围' };
   }
   if (requirementId) {
-    const reqExists = db
-      .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
-      .get(requirementId, token.projectId) as { id: string } | undefined;
+    const reqExists = requirementInProject(db, token.projectId, requirementId);
     if (!reqExists) {
       return { ok: false, statusCode: 404, error: '该项目中不存在此需求' };
     }
@@ -286,7 +285,7 @@ export function createProjectDevIssue(
       entityType: body.requirementId ? 'requirement' : body.pageId ? 'page' : '', entityId: body.requirementId || body.pageId || null
     });
 
-    const row = db.prepare('SELECT * FROM dev_issues WHERE id = ?').get(id) as unknown as DevIssueRow;
+    const row = loadDevIssue(db, id)!;
     return { ok: true as const, issue: mapDevIssueRow(row), notificationCreated: Boolean(notification) };
   });
 }
@@ -356,7 +355,7 @@ export function updateProjectDevIssue(
     });
   }
 
-  const row = db.prepare('SELECT * FROM dev_issues WHERE id = ?').get(existing.id) as unknown as DevIssueRow;
+  const row = loadDevIssue(db, existing.id)!;
   return { ok: true, issue: mapDevIssueRow(row) };
 }
 

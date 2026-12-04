@@ -48,11 +48,9 @@ function sendError(reply: FastifyReply, err: unknown) {
 }
 
 export async function registerUiLibraryRoutes(app: FastifyInstance): Promise<void> {
-  const resolveProject = (idOrSlug: string) =>
-    resolveActiveProject(app.db, idOrSlug);
 
   const resolveEndpoint = (params: EpParams, reply: FastifyReply): EndpointRow | null => {
-    const project = resolveProject(params.id);
+    const project = resolveActiveProject(app.db, params.id);
     if (!project) {
       void reply.code(404).send({ error: PROJECT_NOT_FOUND });
       return null;
@@ -89,7 +87,7 @@ export async function registerUiLibraryRoutes(app: FastifyInstance): Promise<voi
   };
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/ui-libraries', async (request, reply) => {
-    const project = resolveProject(request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const endpoints = app.db
       .prepare(
@@ -354,7 +352,7 @@ export async function registerUiLibraryRoutes(app: FastifyInstance): Promise<voi
   );
 
   app.get<{ Params: { id: string; pageId: string } }>('/api/projects/:id/pages/:pageId/ui-library-status', async (request, reply) => {
-    const project = resolveProject(request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const status = pageUiLibraryStatus(app.db, project.id, request.params.pageId);
     if (!status) return reply.code(404).send({ error: '页面不存在' });

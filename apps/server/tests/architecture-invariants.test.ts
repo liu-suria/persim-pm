@@ -293,7 +293,7 @@ test('architecture ratchet: browser storage goes through lib/storage.ts', () => 
 });
 
 test('architecture ratchet: server JSON with a fallback is parsed through utils/json.ts', () => {
-  // A try/JSON.parse/catch that only returns a fallback is what parseJsonOr (safeJsonParse) and
+  // A try/JSON.parse/catch that only returns a fallback is what parseJsonOr (parseJsonOr) and
   // parseJsonArray do; twelve copies of it were removed. Parsing that rejects bad input stays local.
   const shape = /try\s*\{\s*(?:return|const \w+(?::[^=]+)? =|\w+ =)\s*JSON\.parse\([^;]{1,80}\)(?: as [^;]+)?;\s*(?:return [^;]+;\s*)?\}\s*catch\s*(?:\([^)]*\))?\s*\{\s*(?:return [^;]{1,60};|\/\*[^*]*\*\/|\/\/[^\n]*)?\s*\}/;
   const violations: string[] = [];
@@ -302,7 +302,7 @@ test('architecture ratchet: server JSON with a fallback is parsed through utils/
     if (rel === 'apps/server/src/utils/json.ts') continue;
     if (shape.test(readFileSync(file, 'utf8'))) violations.push(rel);
   }
-  assert.deepEqual(violations, [], `Use safeJsonParse / parseJsonArray from utils/primitives.ts:\n${violations.join('\n')}`);
+  assert.deepEqual(violations, [], `Use parseJsonOr / parseJsonArray from utils/primitives.ts:\n${violations.join('\n')}`);
 });
 
 test('architecture ratchet: server code logs through the app logger', () => {
@@ -535,6 +535,8 @@ test('architecture ratchet: only listed routes accept a project in the trash (AD
     'apps/server/src/utils/primitives.ts',
     'apps/server/src/modules/projects/routes.ts', // delete, restore and purge a project
     'apps/server/src/modules/review/member-session-routes.ts', // review sign-out always revokes
+    'apps/server/src/modules/project-config/dev-token-routes.ts', // dev token revocation always runs
+    'apps/server/src/modules/review/dev-collab-routes.ts', // review dev token revocation always runs
     'apps/server/src/modules/auth/project-scope.ts', // authorization mapping must find the project
     'apps/server/src/modules/isolation/request-authorization.ts', // authorization mapping
     'apps/server/src/modules/mcp/tool-scope.ts' // authorization mapping
@@ -783,4 +785,13 @@ test('domain ratchet allows acyclic growth and requires review for new or retire
     'Remove retired domain cycle allowance: a -> b', 'Remove retired domain cycle allowance: b -> c',
     'Remove retired domain cycle allowance: c -> a'
   ]);
+});
+
+test('runtime dev-token queries never select owners by label', () => {
+  const violations = walkTsFiles(join(REPO_ROOT, 'apps/server/src/modules')).filter(file => {
+    // Check predicates, allowing label in projections and INSERT values.
+    const sql = readFileSync(file, 'utf8');
+    return /\b(?:FROM|UPDATE|JOIN)\s+dev_tokens\b[^`;)]*?\bWHERE\b[^`;)]*?\blabel\s*(?:=|LIKE\b|GLOB\b|IN\s*\()/i.test(sql);
+  });
+  assert.deepEqual(violations.map(file => relative(REPO_ROOT, file)), []);
 });

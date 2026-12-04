@@ -11,11 +11,12 @@ import {
 import { Check, Copy, ExternalLink, Globe, Info, Link2, Loader2, Lock, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
 import type { ProjectSummary, RequirementItem } from '@persim/shared';
 import { api, type GuestLinkItem, type ProjectVersionItem } from '../../lib/api';
-import { isGuestLinkExpired, formatExpiry, normalizePublicOrigin, type NotifyFn, type ShareDraft } from './types';
+import { isGuestLinkExpired, formatExpiry, type NotifyFn, type ShareDraft } from './types';
 import { Button } from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
 import { errorText } from '@persim/shared';
+import { reviewSiteOrigin } from '../../lib/review-links';
 
 interface GuestLinksTabProps {
   /** v2.14.1: jump to 「发布正式版」 when nothing has been published yet. */
@@ -66,7 +67,7 @@ export function GuestLinksTab({
   const [copiedId, flashCopiedId] = useFlash<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
 
-  const publicOrigin = useMemo(() => normalizePublicOrigin(project.publicDomain), [project.publicDomain]);
+  const publicOrigin = useMemo(() => reviewSiteOrigin(project.publicDomain), [project.publicDomain]);
 
   useEffect(() => {
     setSelectedReqIds((prev) => {

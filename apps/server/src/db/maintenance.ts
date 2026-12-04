@@ -1,3 +1,4 @@
+import type { SqliteBackupEntry } from '@persim/shared';
 import { AUTO_BACKUP_FILE_RE, companionDirectory, rollingBackupFilename, rollingBackupsDirectory } from './rolling-backup-layout.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { privateDirectory, privateFile, protectBackupDirectory } from './private-storage.js';
@@ -16,12 +17,6 @@ export const databaseBackupInfo = {
 
 function backupRetention(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.trunc(value) : 14;
-}
-
-export interface SqliteBackupEntry {
-  filename: string;
-  sizeBytes: number;
-  createdAt: string;
 }
 
 export interface SqliteHealthReport {

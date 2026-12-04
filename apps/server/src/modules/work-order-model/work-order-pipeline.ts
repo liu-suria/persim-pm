@@ -439,6 +439,11 @@ export function describePipelineProgress(
   };
 }
 
+/** The stored work order with this id: the one typed read of a `work_orders` row. */
+export function loadWorkOrder(db: DatabaseSync, id: string): WorkOrderRow | undefined {
+  return db.prepare('SELECT * FROM work_orders WHERE id = ?').get(id) as unknown as WorkOrderRow | undefined;
+}
+
 export interface WorkOrderRow {
   id: string;
   project_id: string;
@@ -520,9 +525,7 @@ export function recordWorkOrderOutput(
   workOrderId: string,
   output: WorkOrderOutputItem
 ): void {
-  const row = db
-    .prepare('SELECT * FROM work_orders WHERE id = ?')
-    .get(workOrderId) as unknown as WorkOrderRow | undefined;
+  const row = loadWorkOrder(db, workOrderId);
   if (!row) throw new CommandError('工单不存在', 404);
   assertOutputProject(db, row.project_id, output);
   const pipeline = ensureWorkOrderPipeline(db, row);
@@ -540,6 +543,11 @@ export function recordWorkOrderOutput(
     nowIso(),
     row.id
   );
+}
+
+/** The stored annotation with this id: the one typed read of a `annotations` row. */
+export function loadAnnotation(db: DatabaseSync, id: string): AnnotationAnchorRow | undefined {
+  return db.prepare('SELECT * FROM annotations WHERE id = ?').get(id) as unknown as AnnotationAnchorRow | undefined;
 }
 
 export interface AnnotationAnchorRow {

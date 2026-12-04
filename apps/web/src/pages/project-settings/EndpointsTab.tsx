@@ -1,16 +1,17 @@
+import { endpointFormFactor } from '@persim/shared';
 import type { PrototypeTemplateRecord } from '@persim/shared';
 import { brandBadgeStyle } from '../../lib/brand';
 import { confirmMessage } from '../../components/ui/feedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Edit3, Layers, Loader2, Plus, RotateCcw, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { type EndpointItem, type ProjectSummary } from '@persim/shared';
-import { api, type EndpointKind } from '../../lib/api';
+import { api } from '../../lib/api';
+import type { EndpointKind } from '@persim/shared';
 import { ApiError } from '../../lib/api-types';
-import { requestFile } from '../../lib/api/client';
 import { ENDPOINT_KIND_META, ModalFrame } from "./shared";
+import { UiLibraryArchivesPanel } from './UiLibraryArchivesPanel';
 import { Button } from '../../components/ui/Button';
 import { readFileAsDataUrl } from '../../lib/files';
-import { saveTextFile } from '../../lib/download';
 import { errorText } from '@persim/shared';
 
 function splitRoleTokens(text: string): string[] {
@@ -29,6 +30,7 @@ export function EndpointsTab({
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }) {
   const [endpoints, setEndpoints] = useState<EndpointItem[]>([]);
+  const [archivesKey, setArchivesKey] = useState(0);
   const [templates, setTemplates] = useState<PrototypeTemplateRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
@@ -281,34 +283,23 @@ export function EndpointsTab({
   const handleDelete = async (ep: EndpointItem) => {
     if (!(await confirmMessage(`确定删除产品端「${ep.name}」吗？关联的需求与页面不会删除，但将解除端绑定。`))) return;
     try {
+      let archived = false;
       try {
         await api.deleteEndpoint(project.id, ep.id);
       } catch (err) {
         if (!(err instanceof ApiError) || err.data?.code !== 'HAS_UI_LIBRARY') throw err;
-        const ok = await confirmMessage(`${err.message}，删除后无法恢复。确认后会先下载一份完整备份（草稿、全部版本和待补记录），下载成功才删除。`, {
+        // ADR-025: the server archives the whole library in the same step as the delete.
+        const ok = await confirmMessage(`${err.message}。服务器会在删除的同时保存一份完整归档（草稿、全部版本和待补记录），保留 90 天，管理员和产品经理可在本页下载。`, {
           confirmLabel: '一并删除',
           cancelLabel: '取消',
           danger: true,
         });
         if (!ok) return;
-        {
-          // Safety net: a full, verified copy is saved before anything is deleted.
-          const text = await requestFile(api.uiLibraryExportUrl(project.id, ep.id, 'all'))
-            .then(res => res.text())
-            .catch((err: unknown) => { throw new Error(`界面库备份没有拿到，已取消删除：${errorText(err, '读取失败')}`); });
-          let backup: { format?: string } | null = null;
-          try {
-            backup = JSON.parse(text) as { format?: string };
-          } catch {
-            backup = null;
-          }
-          if (backup?.format !== 'suria-ui-library-backup') throw new Error('界面库备份没有拿到，已取消删除');
-          saveTextFile(text, `ui-library-${ep.code}-backup.json`, 'application/json');
-        }
-        await api.deleteEndpoint(project.id, ep.id, { withUiLibrary: true });
+        archived = Boolean((await api.deleteEndpoint(project.id, ep.id, { withUiLibrary: true })).uiLibraryArchive);
       }
       setEndpoints((prev) => prev.filter((x) => x.id !== ep.id));
-      onNotify(`已删除产品端「${ep.name}」`, 'success');
+      if (archived) setArchivesKey(k => k + 1);
+      onNotify(archived ? `已删除产品端「${ep.name}」，界面库已归档 90 天` : `已删除产品端「${ep.name}」`, 'success');
     } catch (err) {
       onNotify(errorText(err, '删除失败'), 'error');
     }
@@ -833,14 +824,14 @@ export function EndpointsTab({
                   value={presetMenuPathsText}
                   onChange={(e) => setPresetMenuPathsText(e.target.value)}
                   placeholder={
-                    kind === 'desktop'
+                    endpointFormFactor(kind) === 'desktop'
                       ? '维修服务 / 维修服务类目\n维修服务 / 区域与上门费规则\n订单中心 / 维修订单管理\n财务结算 / 师傅结算单'
                       : '首页 / 家庭维修\n订单 / 维修履约\n我的 / 服务包\n我的 / 常用地址\n公共 / 通用组件页'
                   }
                   className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-mono text-stone-800 leading-relaxed focus:border-brand focus:outline-none"
                 />
                 <p className="text-[10.5px] text-stone-400">
-                  {kind === 'desktop'
+                  {endpointFormFactor(kind) === 'desktop'
                     ? 'PC 后台建议按「一级菜单 / 二级菜单」维护；'
                     : '小程序 / App 建议按「底部 Tab / 业务模块」两级维护（如 首页 / 家庭维修），避免按多层跳转路径嵌套。'}
                 </p>
@@ -858,6 +849,7 @@ export function EndpointsTab({
           </form>
         </ModalFrame>
       )}
+      <UiLibraryArchivesPanel projectId={project.id} refreshKey={archivesKey} onNotify={onNotify} />
     </div>
   );
 }

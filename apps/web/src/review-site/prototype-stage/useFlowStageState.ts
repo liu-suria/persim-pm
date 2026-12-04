@@ -1,5 +1,6 @@
+import type { RequirementFlowView } from '@persim/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementFlow } from '../types';
+import type { ReviewEndpoint, ReviewPage, ReviewRequirement } from '../types';
 import { isNewestFlowVersion, partitionPageBranches, resolveFlowGraphLinks } from './flow-links';
 import type { StepNavItem, StoryboardZoom } from './FlowPortalCards';
 import { useStoredChoice } from '../../lib/storage';
@@ -8,7 +9,7 @@ export function useFlowStageState(params: {
   page: ReviewPage;
   requirement: ReviewRequirement | null;
   endpoint: ReviewEndpoint | null;
-  requirementFlows: ReviewRequirementFlow[];
+  requirementFlows: RequirementFlowView[];
   preferredFlowId?: string;
   viewMode: 'requirements' | 'pages' | 'version' | 'home';
 }) {

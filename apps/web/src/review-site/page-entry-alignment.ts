@@ -20,7 +20,7 @@ export interface AlignedVersionResult {
   };
 }
 
-export function extractEntryLastSegment(title: string): string {
+function extractEntryLastSegment(title: string): string {
   return (
     String(title ?? '')
       .split(/\s*(?:→|->|>|\/)\s*/)

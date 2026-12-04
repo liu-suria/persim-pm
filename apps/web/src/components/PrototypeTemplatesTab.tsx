@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, Code2, Eye, LayoutTemplate, Loader2, Plus, S
 import { api } from '../lib/api';
 import { Button } from './ui/Button';
 import { errorText } from '@persim/shared';
+import { Overlay } from './ui/Overlay';
 
 const INDUSTRY_LABELS: Record<string, string> = {
   o2o: '到家服务 / O2O',
@@ -392,8 +393,7 @@ export function PrototypeTemplatesTab({
       </div>
 
       {previewOpen && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-stone-900/50" onClick={() => setPreviewOpen(false)} />
+        <Overlay onDismiss={() => setPreviewOpen(false)}>
           <div className="relative z-10 w-full max-w-5xl h-[82vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
             <div className="px-4 py-3 border-b border-line flex items-center justify-between">
               <span className="text-xs font-bold text-stone-800">骨架实时预览 · {name}</span>
@@ -405,7 +405,7 @@ export function PrototypeTemplatesTab({
               className="w-full flex-1 border-0 bg-white"
             />
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

@@ -20,7 +20,7 @@ import { createReviewAnnotation, deleteReviewAnnotation, updateReviewAnnotation 
 import { replyToReviewAnnotation, toggleReviewAnnotationStatus } from './app/useReviewAnnotations';
 
 
-import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useMemo, useState, type FormEvent } from 'react';
 
 import {
   ArrowUpRight,
@@ -47,6 +47,8 @@ import type { MainSelection, PendingPin, ReviewAnnotation, ReviewPage, ReviewReq
 import { useLinkedItemFocus } from '../lib/focus-linked-item';
 import { formatTimestamp } from '../lib/format';
 import { errorText, isConfigAdmin } from '@persim/shared';
+import { clearDraftsIfUnchanged, useTabDrafts } from './review-session';
+import { Overlay } from '../components/ui/Overlay';
 
 
 interface AnnotationDrawerProps {
@@ -67,7 +69,8 @@ interface AnnotationDrawerProps {
   authorRole: string;
   activeSnapshot?: { id: string; versionLabel: string } | null;
   pendingPin?: PendingPin | null;
-  onClearPendingPin?: () => void;
+  /** Clears this pin if it is still the one pending; a newer pin stays. */
+  onClearPendingPin?: (pin: PendingPin) => void;
   annotations: ReviewAnnotation[];
   setAnnotations: Dispatch<SetStateAction<ReviewAnnotation[]>>;
   fetchAnnotations: () => Promise<void>;
@@ -145,12 +148,26 @@ export function AnnotationDrawer({
       writeStored('persim_guest_author_name', trimmed || null);
     }
   };
-  const [category, setCategory] = useState<AnnotationCategory>('feedback');
   const draftKey = pendingPin ? `page:${pendingPin.pageId}` : selection ? `${selection.type}:${selection.id}` : 'project';
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const content = drafts[draftKey] ?? '';
-  const latestDraft = useRef({ draftKey, content, category, pendingPin });
-  useLayoutEffect(() => { latestDraft.current = { draftKey, content, category, pendingPin }; }, [draftKey, content, category, pendingPin]);
+  // The new comment's text, category and the pin it is placed at are one draft, kept in the tab's
+  // review session (ADR-024) and cleared together after a send only if none of them changed since.
+  const drafts = useTabDrafts(`${projectId}:new-comment`);
+  const content = drafts.read(draftKey);
+  const categories = useTabDrafts(`${projectId}:new-comment-category`);
+  const storedCategory = categories.read(draftKey);
+  const category: AnnotationCategory = categoryItems.some(c => c.id === storedCategory) ? (storedCategory as AnnotationCategory) : 'feedback';
+  const setCategory = (next: AnnotationCategory) => categories.write(draftKey, next === 'feedback' ? '' : next);
+  // The pin itself is owned by the stage; the session records where it is, so a move counts as an edit.
+  const pins = useTabDrafts(`${projectId}:new-comment-pin`);
+  const pinSignature = pendingPin ? JSON.stringify([pendingPin.pageId, pendingPin.xPct, pendingPin.yPct, pendingPin.entryCode ?? '']) : '';
+  useLayoutEffect(() => { if (pins.read(draftKey) !== pinSignature) pins.write(draftKey, pinSignature); }, [pins, draftKey, pinSignature]);
+  // A pin is sent to the page it was dropped on, so the form names that page (from the visible
+  // directory, never from the pin), and a pin whose page left the visible scope is not sent.
+  const pinPage = pendingPin?.pageId ? pages.find(p => p.id === pendingPin.pageId) ?? null : null;
+  const pinPageUnavailable = Boolean(pendingPin?.pageId && !pinPage);
+  const formSelection: SelectionTarget | null = pendingPin?.pageId ? { type: 'page', id: pendingPin.pageId } : selection;
+  const formTargetTitle = pendingPin?.pageId ? pinPage?.title ?? '原页面已不可见' : targetTitle;
+  const formTargetCode = pendingPin?.pageId ? pinPage?.code : targetCode;
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -162,7 +179,7 @@ export function AnnotationDrawer({
 
   // Threaded comments state
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
-  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const replyDrafts = useTabDrafts(`${projectId}:reply`);
 
   useEffect(() => {
     setAuthorNameState(prev => (prev.trim() ? prev : defaultAuthorName));
@@ -262,9 +279,15 @@ export function AnnotationDrawer({
       setSubmitError('请输入具体的评论');
       return;
     }
+    // A pin is sent to the page it was dropped on, never to whatever is selected now.
+    if (pinPageUnavailable) {
+      setSubmitError('打点所在的页面已不在当前可见范围，评论未发送。文字已保留，可复制后在其他页面重新打点。');
+      return;
+    }
 
     setSubmitting(true);
     setSubmitError(null);
+    const sent = [drafts.receipt(draftKey), categories.receipt(draftKey), pins.receipt(draftKey)];
     try {
       const isPage = selection?.type === 'page';
       const isReq = selection?.type === 'requirement';
@@ -300,13 +323,8 @@ export function AnnotationDrawer({
       } else {
         await fetchAnnotations();
       }
-      const latest = latestDraft.current;
-      if (latest.draftKey !== draftKey || (latest.pendingPin === pendingPin && latest.category === category)) {
-        setDrafts(prev => prev[draftKey] === content ? { ...prev, [draftKey]: '' } : prev);
-      }
-      if (latest.draftKey === draftKey && latest.content === content && latest.pendingPin === pendingPin && latest.category === category) {
-        onClearPendingPin?.();
-      }
+      // The stage drops this pin only if it is still the current one (a new pin dropped since stays).
+      if (clearDraftsIfUnchanged(sent) && pendingPin) onClearPendingPin?.(pendingPin);
       onNotify?.('评论已提交');
     } catch (err) {
       setSubmitError(errorText(err, '发表评论失败'));
@@ -363,8 +381,9 @@ export function AnnotationDrawer({
   };
 
   const handleAddComment = async (ann: ReviewAnnotation, text: string) => {
+    const sent = replyDrafts.receipt(ann.id);
     await replyToReviewAnnotation(projectId, ann, text, authorName.trim() || defaultAuthorName || '评审人', authorRole, setAnnotations);
-    setCommentDrafts(prev => prev[ann.id]?.trim() === text ? { ...prev, [ann.id]: '' } : prev);
+    replyDrafts.clearIfUnchanged(sent);
   };
 
   if (!open) return null;
@@ -373,13 +392,7 @@ export function AnnotationDrawer({
   const resolvedCountInScope = scopeFiltered.filter(a => a.status === 'resolved').length;
 
   return (
-    <div className="ui-overlay ui-overlay-right fixed inset-0 z-50 flex justify-end" data-no-dirty-guard>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-[#0f172a]/25 transition-opacity"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <Overlay onDismiss={onClose} kind="right" tone="review" guardsOwnInput>
 
       {/* 480px Drawer Panel */}
       <aside
@@ -709,8 +722,8 @@ export function AnnotationDrawer({
                       comments={comments}
                       canReply={true}
                       brandColor={brandColor}
-                      draft={commentDrafts[ann.id] ?? ''}
-                      onDraftChange={(text) => setCommentDrafts(prev => ({ ...prev, [ann.id]: text }))}
+                      draft={replyDrafts.read(ann.id)}
+                      onDraftChange={(text) => replyDrafts.write(ann.id, text)}
                       onSubmit={text => handleAddComment(ann, text)}
                     />
                   )}
@@ -722,11 +735,11 @@ export function AnnotationDrawer({
 
         {/* New Annotation Form */}
         <AnnotationComposerForm
-          selection={selection}
-          targetTitle={targetTitle}
-          targetCode={targetCode}
+          selection={formSelection}
+          targetTitle={formTargetTitle}
+          targetCode={formTargetCode}
           pendingPin={pendingPin}
-          onClearPendingPin={onClearPendingPin}
+          onClearPendingPin={pendingPin && onClearPendingPin ? () => onClearPendingPin(pendingPin) : undefined}
           authorName={authorName}
           onAuthorNameChange={setAuthorName}
           category={category}
@@ -734,7 +747,7 @@ export function AnnotationDrawer({
           categoryItems={categoryItems}
           content={content}
           onContentChange={value => {
-            setDrafts(prev => ({ ...prev, [draftKey]: value }));
+            drafts.write(draftKey, value);
             if (submitError) setSubmitError(null);
           }}
           submitError={submitError}
@@ -743,6 +756,6 @@ export function AnnotationDrawer({
         />
         </>}
       </aside>
-    </div>
+    </Overlay>
   );
 }

@@ -4,6 +4,7 @@ import { Link2, Plus, Trash2, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 interface RefItem {
   id: string;
@@ -164,15 +165,10 @@ export const RequirementPageRefsBar: React.FC<{
       </Button>
 
       {modalOpen && (
-        <div
-          className="ui-overlay ui-overlay-solo fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !saving) setModalOpen(false);
-          }}
-        >
+        <Overlay onDismiss={() => { if (!saving) setModalOpen(false); }}>
           <form
             onSubmit={handleAdd}
-            className="w-full max-w-md rounded-2xl border border-stone-200 bg-white shadow-xl overflow-hidden"
+            className="relative w-full max-w-md rounded-2xl border border-stone-200 bg-white shadow-xl overflow-hidden"
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-stone-200 bg-stone-50">
               <div className="text-sm font-bold text-stone-800">引用存量页面（仅串联 · 无需开发）</div>
@@ -244,7 +240,7 @@ export const RequirementPageRefsBar: React.FC<{
               </button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );

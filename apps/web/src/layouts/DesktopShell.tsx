@@ -1,6 +1,6 @@
 import { filterSwitcherProjects } from './project-switcher';
 import { brandBadgeStyle } from '../lib/brand';
-import { livePreviewHref, reviewSiteHref } from '../lib/review-links';
+import { livePreviewHref, reviewSiteOrigin } from '../lib/review-links';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/app-version';
 import { PersonalPushModal } from '../components/PersonalPushModal';
@@ -476,7 +476,7 @@ export function DesktopShell({
             {location.scope === 'project' && activeProject && (
               <a
                 href={
-                  activeProject.publicDomain ? reviewSiteHref(activeProject.publicDomain) : livePreviewHref(activeProject.slug)
+                  activeProject.publicDomain ? (reviewSiteOrigin(activeProject.publicDomain) ?? undefined) : livePreviewHref(activeProject.slug)
                 }
                 target="_blank"
                 rel="noopener noreferrer"

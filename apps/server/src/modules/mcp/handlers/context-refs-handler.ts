@@ -1,3 +1,4 @@
+import { safeParseJson } from '../../../utils/json.js';
 import { previewTaskRules, readProjectRules } from '../../knowledge/task-rules.js';
 import { isTaskRuleScene } from '@persim/shared';
 import { specInScope } from '../../auth/content-scope.js';
@@ -9,8 +10,8 @@ import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../../templates/
 import { projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/agent-guide.js';
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import { getEndpointConsistencySummary } from '../../endpoints/consistency.js';
-import { safeParseJson, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
-import { parseJsonArray, resolveActiveProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
+import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
+import { parseJsonArray, resolveActiveProject, parseJsonOr, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
 
 interface TargetPageRow {
   id: string;
@@ -266,7 +267,7 @@ export function handleGetPrototypeTemplate(
         industry: row.industry,
         endpointKind: row.endpoint_kind,
         description: row.description,
-        designTokens: safeJsonParse<unknown>(String(row.design_tokens_json ?? '{}'), {}),
+        designTokens: parseJsonOr<unknown>(String(row.design_tokens_json ?? '{}'), {}),
         sopRules: row.sop_rules,
         skeletonHtml: row.skeleton_html
       }

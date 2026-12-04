@@ -1,3 +1,5 @@
+import type { RequirementFlowView } from '@persim/shared';
+import { endpointFormFactor } from '@persim/shared';
 import { indexById } from '../lib/collections';
 import { reviewStatusMenuOpener } from './status-menu-event';
 import { smoothScroll } from '../motion';
@@ -6,17 +8,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent
 import { ChevronRight, ChevronsDownUp, GitBranch, Layers } from 'lucide-react';
 import { ReviewStatusBadge } from './badges';
 import { useReviewStatusConfig } from './statusConfig';
-import type {
-  MainSelection,
-  ReviewEndpoint,
-  ReviewPage,
-  ReviewRequirement,
-  ReviewRequirementFlow,
-  ReviewRequirementPageRef,
-  ReviewVersion,
-  StatusContextMenuState,
-  ViewMode,
-} from './types';
+import type { MainSelection, ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementPageRef, ReviewVersion, StatusContextMenuState, ViewMode } from './types';
 import { groupPagesByRequirement, type EndpointPageDirectoryGroup, type PageMenuTreeNode, type SidebarFilters } from './page-directory';
 import { flattenFlowNodes, flowScreens } from './prototype-stage/flow-links';
 import { ReviewSidebarFilterBar } from './ReviewSidebarFilterBar';
@@ -32,7 +24,7 @@ interface ReviewSidebarProps {
   requirements: ReviewRequirement[];
   pages: ReviewPage[];
   requirementPageRefs?: ReviewRequirementPageRef[];
-  requirementFlows?: ReviewRequirementFlow[];
+  requirementFlows?: RequirementFlowView[];
   pageDirectory: EndpointPageDirectoryGroup[];
   selection: MainSelection;
   /** Incremented only on explicit deep-link arrival (?ver= / ?req= / ?page=). */
@@ -220,7 +212,7 @@ export function ReviewSidebar({
     options?: { subtitle?: string; menuPathTag?: string; versionCount?: number; activeOverride?: boolean; indentPx?: number }
   ) => {
     const ep = endpointById.get(pg.endpointId ?? '');
-    const isDesktopEp = ep ? ep.kind === 'web' || ep.kind === 'desktop' || ep.kind === 'admin' : false;
+    const isDesktopEp = ep ? endpointFormFactor(ep.kind) === 'desktop' : false;
     return (
       <SidebarPageRow key={pg.id} page={pg} projectId={projectId} mobileViewport={!isDesktopEp}
         active={options?.activeOverride ?? (selection.type === 'page' && selection.id === pg.id)}
@@ -252,7 +244,7 @@ export function ReviewSidebar({
       {epGroups.map((eg, egIdx) => {
         const epId = eg.pages[0]?.endpointId ?? null;
         const epMeta = epId ? endpoints.find(e => e.id === epId) : undefined;
-        const isDesktopEp = epMeta?.kind === 'desktop';
+        const isDesktopEp = epMeta ? endpointFormFactor(epMeta.kind) === 'desktop' : false;
         const { flows: epFlows, ungroupedPages } = endpointGroupFlows(requirementFlows, r.id, epId, eg.pages);
 
         return (
@@ -756,7 +748,7 @@ export function ReviewSidebar({
               pageDirectory.map(group => {
                 const epFlows = requirementFlows.filter(f => f.endpointId === group.endpointId);
                 // Deduplicate by projectFlowId: always pick the highest flowVersionNum (falling back to updatedAt)
-                const latestByKey = new Map<string, ReviewRequirementFlow>();
+                const latestByKey = new Map<string, RequirementFlowView>();
                 for (const fl of epFlows) {
                   const key = fl.projectFlowId || `${fl.endpointId || ''}:${fl.title}`;
                   const prev = latestByKey.get(key);

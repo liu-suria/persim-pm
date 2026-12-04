@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { runSchemaMigrations } from '../src/db/migrations.js';
+import { isPersonalReviewWrite } from '../src/modules/isolation/host-guard.js';
 
 const password = 'Only-for-local-tests-2146';
 const host = 'final.review.test';
@@ -16,8 +17,16 @@ type Body = Record<string, unknown>;
 describe('v2.14 final server review', () => {
   let app: FastifyInstance, dir: string, admin: string, project: string, base: string;
   let req: string, page: string;
-  const request = (method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') =>
-    app.inject({ method, url, payload, headers: { cookie, host: domain } });
+  // Personal review writes name the viewer the page was loaded for, as the 1.2.31 review page does.
+  async function request(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
+    const headers: Record<string, string> = { cookie, host: domain };
+    if (isPersonalReviewWrite(method, url.split('?')[0])) {
+      const data = await app.inject({ url: url.replace(/^(\/api\/projects\/[^/]+).*/, '$1/review-data?lite=1'), headers });
+      const viewer = data.headers['x-review-viewer'];
+      if (viewer) headers['x-expected-viewer'] = String(viewer);
+    }
+    return app.inject({ method, url, payload, headers });
+  }
   async function ok(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
     const result = await request(method, url, payload, cookie, domain);
     assert.ok(result.statusCode < 300, method + ' ' + url + ' ' + result.body);
@@ -36,8 +45,8 @@ describe('v2.14 final server review', () => {
   function bearer(token: string, url: string, payload: Body) {
     return app.inject({ method: 'POST', url, payload, headers: { authorization: 'Bearer ' + token } });
   }
-  async function rotate(cookie: string) {
-    return (await ok('POST', base + '/review-agent-token/rotate', {}, cookie)).rawToken as string;
+  async function rotate(cookie: string, domain = 'localhost') {
+    return (await ok('POST', base + '/review-agent-token/rotate', {}, cookie, domain)).rawToken as string;
   }
   function rerun(...versions: string[]) {
     for (const version of versions) app.db.prepare('DELETE FROM schema_migrations WHERE version=?').run('202611_v2_' + version);
@@ -63,9 +72,9 @@ describe('v2.14 final server review', () => {
     const lost = db.prepare('SELECT id FROM dev_tokens WHERE review_owner=?').get('user:' + user.id)!.id;
     db.prepare("UPDATE audit_logs SET payload_json=json_remove(payload_json,'$.reviewOwner') WHERE entity_id=?").run(lost);
     db.prepare('DELETE FROM users WHERE id=?').run(user.id);
-    await rotate(same.cookie);
+    await rotate(same.cookie, host);
     const future = await member('later');
-    await rotate(future.cookie);
+    await rotate(future.cookie, host);
     db.prepare("UPDATE project_members SET created_at='2099-01-01' WHERE id=?").run(future.id);
     db.exec('DROP INDEX idx_dev_token_review_owner; ALTER TABLE dev_tokens DROP COLUMN review_owner; ALTER TABLE dev_tokens DROP COLUMN review_token_kind');
     const versions = ['19_review_target_ownership', '21_review_token_access', '23_verify_review_issuers'];
@@ -125,7 +134,7 @@ describe('v2.14 final server review', () => {
 
   it('F4 enforces member target statuses on status writes and progress reports', async () => {
     const frontend = await member('dev');
-    const token = await rotate(frontend.cookie);
+    const token = await rotate(frontend.cookie, host);
     const wb = await rotate(admin);
     for (const [url, target] of [['/api/dev/status', { kind: 'page', id: page }],
       ['/api/dev/progress', { entityType: 'requirement', entityId: req }]] as const) {
@@ -234,7 +243,7 @@ describe('v2.14 final server review', () => {
 
   it('F9 counts only acknowledgments matching the current contract text', async () => {
     const frontend = await member('dev');
-    const token = await rotate(frontend.cookie);
+    const token = await rotate(frontend.cookie, host);
     const createSpec = (title: string) => JSON.stringify({ openapi: '3.0.3', info: { title }, paths: {} });
     const { contract } = await ok('POST', base + '/contracts', { title: 'Contract', status: 'published',
       version: 'v1', specText: createSpec('initial') });

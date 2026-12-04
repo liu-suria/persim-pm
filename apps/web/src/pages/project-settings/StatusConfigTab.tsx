@@ -14,10 +14,9 @@ import {
   SCOPE_META,
   cloneConfigs,
   type ColorPalettePreset,
-  type StatusScope,
   type StatusUsage,
 } from './status-config-presets';
-import { errorText } from '@persim/shared';
+import { errorText, type StatusScope } from '@persim/shared';
 
 interface StatusConfigTabProps {
   project: ProjectSummary;

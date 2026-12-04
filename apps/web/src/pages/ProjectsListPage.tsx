@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 
 import type { ProjectSummary } from '@persim/shared';
-import { api, type TrashedProjectSummary } from '../lib/api';
+import { ApiError, api, type TrashedProjectSummary } from '../lib/api';
 
 import { useConfigAccess } from '../components/workbench-access';
 
@@ -38,6 +38,8 @@ import { SegmentedToggle } from '../components/ui/SegmentedToggle';
 import { formatTimestamp } from '../lib/format';
 import { useStoredChoice } from '../lib/storage';
 import { errorText } from '@persim/shared';
+import { reviewSiteOrigin } from '../lib/review-links';
+import { Overlay } from '../components/ui/Overlay';
 
 
 type ProjectsViewMode = 'table' | 'cards';
@@ -127,7 +129,18 @@ export function ProjectsListPage({
   const handleRestoreProject = async (p: TrashedProjectSummary) => {
     setRestoringId(p.id);
     try {
-      const restored = await api.restoreProject(p.id);
+      let restored;
+      try {
+        restored = await api.restoreProject(p.id);
+      } catch (err) {
+        if (!(err instanceof ApiError && err.data?.code === 'REVIEW_DOMAIN_TAKEN')) throw err;
+        const ok = await confirmMessage(
+          `原评审域名 ${String(err.data.domain ?? '')} 已被其他项目使用。\n恢复后「${p.name}」不再绑定评审域名，可在项目设置中重新绑定。`,
+          { confirmLabel: '解除绑定并恢复' }
+        );
+        if (!ok) return;
+        restored = await api.restoreProject(p.id, { releaseDomain: String(err.data.domain ?? ''), deletedAt: String(err.data.deletedAt ?? '') });
+      }
       setTrashedProjects((prev) => prev.filter((item) => item.id !== p.id));
       onProjectRestored?.(restored);
       onNotify?.(`已从回收站恢复项目「${p.name}」`, 'success');
@@ -393,11 +406,7 @@ export function ProjectsListPage({
                 </thead>
                 <tbody className="divide-y divide-line/60 text-xs">
                   {page.items.map((p) => {
-                    const domainHref = p.publicDomain
-                      ? /^https?:\/\//i.test(p.publicDomain.trim())
-                        ? p.publicDomain.trim()
-                        : `https://${p.publicDomain.trim()}`
-                      : null;
+                    const domainHref = reviewSiteOrigin(p.publicDomain);
                     return (
                       <tr
                         key={p.id}
@@ -583,11 +592,7 @@ export function ProjectsListPage({
       {statusFilter === 'trash' ? trashPage.controls : page.controls}
       {/* Permanent Purge Confirmation Modal */}
       {confirmPurgeProject && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center px-4">
-          <div
-            className="absolute inset-0 bg-stone-900/45"
-            onClick={() => !purgingId && setConfirmPurgeProject(null)}
-          />
+        <Overlay onDismiss={() => !purgingId && setConfirmPurgeProject(null)}>
           <div className="relative w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
               <span className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
@@ -623,7 +628,7 @@ export function ProjectsListPage({
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </PageContainer>
   );

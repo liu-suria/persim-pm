@@ -1,16 +1,16 @@
+import type { FlowNodeView, RequirementFlowView } from '@persim/shared';
 import { indexById } from '../../lib/collections';
-import type { ReviewFlowNode, ReviewRequirementFlow } from '../types';
 
 export interface ResolvedFlowJump {
   id: string;
-  targetFlow: ReviewRequirementFlow;
+  targetFlow: RequirementFlowView;
   triggerLabel: string;
   source: 'explicit' | 'auto';
   crossEndpoint: boolean;
 }
 
 export interface FlowUpstreamLink {
-  sourceFlow: ReviewRequirementFlow;
+  sourceFlow: RequirementFlowView;
   sourceNodeId: string;
   sourcePageId: string;
   sourceStepIndex: number;
@@ -28,8 +28,8 @@ export interface FlowUpstreamLink {
  * 3. Upstream flows that lead into `activeFlow`
  */
 export function resolveFlowGraphLinks(
-  activeFlow: ReviewRequirementFlow,
-  allFlows: ReviewRequirementFlow[]
+  activeFlow: RequirementFlowView,
+  allFlows: RequirementFlowView[]
 ): {
   upstreamLinks: FlowUpstreamLink[];
   jumpsByNodeId: Map<string, ResolvedFlowJump[]>;
@@ -134,7 +134,7 @@ export function resolveFlowGraphLinks(
     const crossEndpoint = Boolean(
       activeFlow.endpointId && other.endpointId && activeFlow.endpointId !== other.endpointId
     );
-    let explicitHit: { node: ReviewFlowNode; index: number; triggerLabel: string } | null = null;
+    let explicitHit: { node: FlowNodeView; index: number; triggerLabel: string } | null = null;
     for (let i = 0; i < other.nodes.length; i++) {
       const n = other.nodes[i];
       if (n.targetFlowId === activeFlow.id) {
@@ -191,7 +191,7 @@ export function resolveFlowGraphLinks(
  * and the screen to open first (the first top-level page, else the first page found deeper).
  * Entry and decision nodes have no page and are skipped.
  */
-export function flowScreens(nodes: ReviewFlowNode[]) {
+export function flowScreens(nodes: FlowNodeView[]) {
   const pages = flattenFlowNodes(nodes).filter((n) => Boolean(n.pageId));
   return {
     pageIds: new Set(pages.map((n) => n.pageId as string)),
@@ -200,10 +200,10 @@ export function flowScreens(nodes: ReviewFlowNode[]) {
   };
 }
 
-export function flattenFlowNodes(nodes: ReviewFlowNode[]): ReviewFlowNode[] {
-  const result: ReviewFlowNode[] = [];
+export function flattenFlowNodes(nodes: FlowNodeView[]): FlowNodeView[] {
+  const result: FlowNodeView[] = [];
   const seen = new Set<string>();
-  const walk = (list: ReviewFlowNode[]) => {
+  const walk = (list: FlowNodeView[]) => {
     for (const n of list) {
       if (seen.has(n.id)) continue;
       seen.add(n.id);
@@ -218,12 +218,12 @@ export function flattenFlowNodes(nodes: ReviewFlowNode[]): ReviewFlowNode[] {
 }
 
 /** Splits a step's branches into page-screen branches vs explicit flow-jump rows. */
-export function partitionPageBranches(node: ReviewFlowNode): ReviewFlowNode[] {
+export function partitionPageBranches(node: FlowNodeView): FlowNodeView[] {
   return node.branches.filter(b => !b.targetFlowId);
 }
 
 /** Every version of the main flow `flow` belongs to, oldest first. */
-function flowVersionChain(flow: ReviewRequirementFlow, pool: ReviewRequirementFlow[]): ReviewRequirementFlow[] {
+function flowVersionChain(flow: RequirementFlowView, pool: RequirementFlowView[]): RequirementFlowView[] {
   if (!flow.projectFlowId) return [];
   return pool
     .filter(f => f.projectFlowId === flow.projectFlowId)
@@ -234,7 +234,7 @@ function flowVersionChain(flow: ReviewRequirementFlow, pool: ReviewRequirementFl
  * "Show newer screens" only applies to the newest version of a main flow: an older version keeps
  * its own screens so the picture matches its version code. Without a main flow it always applies.
  */
-export function isNewestFlowVersion(flow: ReviewRequirementFlow | null | undefined, pool: ReviewRequirementFlow[]): boolean {
+export function isNewestFlowVersion(flow: RequirementFlowView | null | undefined, pool: RequirementFlowView[]): boolean {
   if (!flow?.projectFlowId) return true;
   return flowVersionChain(flow, pool).at(-1)?.id === flow.id;
 }

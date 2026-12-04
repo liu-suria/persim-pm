@@ -47,7 +47,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
     pageQueryParams,
     setPageQueryParams,
     showToast,
-    fetchReviewData,
+    reloadReviewData,
     versions,
     scopedRequirements,
     scopedPages,
@@ -91,7 +91,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
             <p className="text-sm font-semibold text-rose-700">{error}</p>
             <button
               type="button"
-              onClick={() => void fetchReviewData()}
+              onClick={() => void reloadReviewData()}
               className="rounded-lg border border-[#cbd3da] bg-white px-4 py-2 text-xs font-semibold text-[#202d3d] hover:bg-[#f8fafc]"
             >
               重试加载

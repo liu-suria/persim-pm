@@ -4,8 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
-import { getProjectNotificationRules } from '../notifications/rules.js';
+import { dispatchRoutedNotification, type NotificationActor } from '../notifications/delivery.js';
 import type { RolePermissionSet } from '../project-config/permissions.js';
 import { getProjectStatusLabel, isValidProjectStatus, isStatusAllowedForRole, lifecycleForReviewStatus } from '../project-config/status-config.js';
 
@@ -46,23 +45,19 @@ export interface StatusChangeTarget {
   review_status: string | null;
 }
 
-export interface StatusChangeInput {
+export type StatusChangeInput = {
   projectId: string;
   kind: 'requirement' | 'page';
   target: StatusChangeTarget;
   status: string;
-  /** Actor shown in audit logs and notification body. */
-  actor: string;
-  origin: 'review' | 'dev_gateway';
-  /** Display name for notifications (defaults to `actor`). */
-  actorLabel?: string;
   /** Optional status-change remark included in audit logs and notifications. */
   note?: string | null;
   /** Requirement only: move child pages that were in the same (normalised) status. */
   syncMatchingPages?: boolean;
-  excludeMemberId?: string | null;
-  excludeActorUsername?: string | null;
-}
+} & (
+  | { origin: 'review'; actor: NotificationActor }
+  | { origin: 'dev_gateway'; actor: string; actorLabel?: string }
+);
 
 export interface StatusChangeResult {
   changed: boolean;
@@ -70,7 +65,8 @@ export interface StatusChangeResult {
 }
 
 export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInput): StatusChangeResult {
-  const { projectId, kind, target, status, actor, origin } = input;
+  const { projectId, kind, target, status, origin } = input;
+  const actor = input.origin === 'review' ? input.actor.name : input.actor;
   const note = typeof input.note === 'string' ? input.note.trim() : '';
   const prevStatus = (target.review_status || 'ready').trim();
   const changed = prevStatus.toLowerCase() !== status.trim().toLowerCase();
@@ -177,7 +173,7 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
       const prevLabel = getProjectStatusLabel(db, projectId, kind, prevStatus);
       const nextLabel = getProjectStatusLabel(db, projectId, kind, status);
       const name = [target.code, target.title].filter(Boolean).join(' ');
-      const actorName = input.actorLabel ?? actor;
+      const actorName = input.origin === 'review' ? input.actor.name : input.actorLabel ?? actor;
       const bodyParts = [`${actorName} 将状态从「${prevLabel}」更新为「${nextLabel}」`];
       if (note) {
         bodyParts.push(`备注：${note}`);
@@ -185,7 +181,7 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
       const title = `${kindLabel}状态变更：${name}（${prevLabel} → ${nextLabel}）`;
       const body = bodyParts.join('\n');
 
-      const dispatched = dispatchRoutedNotification(db, {
+      dispatchRoutedNotification(db, {
         projectId,
         eventKey: 'status_changed',
         targetStatus: status,
@@ -195,25 +191,8 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
         targetId: target.id,
         entityType: kind,
         entityId: target.id,
-        excludeMemberId: input.excludeMemberId ?? null,
-        excludeActorUsername: input.excludeActorUsername ?? null
+        actor: input.origin === 'review' ? input.actor : undefined
       });
-      if (!dispatched) {
-        const rules = getProjectNotificationRules(db, projectId);
-        if (rules.options.enableStatusNotify && !(status in rules.statusRules)) {
-          createNotification(db, {
-            projectId,
-            type: 'status_changed',
-            title,
-            body,
-            targetTab: 'review',
-            targetId: target.id,
-            entityType: kind,
-            entityId: target.id,
-            targetMemberIds: []
-          });
-        }
-      }
     } catch {
       // best effort: a notification failure never rolls back the status change
     }

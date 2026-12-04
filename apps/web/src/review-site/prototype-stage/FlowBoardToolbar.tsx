@@ -1,6 +1,6 @@
+import type { FlowNodeView } from '@persim/shared';
 import { useState } from 'react';
 import { Diamond, Link2, LogIn, Maximize2, Minus, Network, Plus, RotateCcw, StickyNote, X } from 'lucide-react';
-import type { ReviewFlowNode } from '../types';
 import { getFlowNodeShortRef } from './flow-dag-layout';
 
 export type BoardViewMode = 'flowchart' | 'gallery' | 'classic';
@@ -21,7 +21,7 @@ export function FlowBoardToolbar({
   selectedNodeId: string | null;
   connectOpen: boolean;
   onToggleConnect: () => void;
-  nodes: ReviewFlowNode[];
+  nodes: FlowNodeView[];
   defaultTargetId: string;
   /** Resolves true once saved. */
   onCreateNode: (kind: 'entry' | 'decision', label: string, targetId: string) => Promise<boolean>;

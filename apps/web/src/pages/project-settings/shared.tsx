@@ -3,7 +3,9 @@ import { memberRoleLabel } from '../../lib/labels';
 import { X } from 'lucide-react';
 import { type EndpointItem } from '@persim/shared';
 import { type DevTokenTrack } from '../../lib/api';
+import { devTrackLabel } from '../../lib/labels';
 import { Button } from '../../components/ui/Button';
+import { Overlay } from '../../components/ui/Overlay';
 
 export type SpecSubTab = "glossary" | "persona" | "field_constraint" | "reference_material";
 
@@ -79,10 +81,10 @@ export const ENDPOINT_KIND_META: Record<EndpointItem['kind'], { label: string; c
 };
 
 export const TRACK_META: Record<DevTokenTrack, { label: string; cls: string }> = {
-  frontend: { label: '前端', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-  backend: { label: '后端', cls: 'bg-sky-50 text-sky-800 border-sky-200' },
-  fullstack: { label: '全栈', cls: 'bg-brand-soft text-brand-ink border-brand-border' },
-  product: { label: '产品', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  frontend: { label: devTrackLabel('frontend'), cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  backend: { label: devTrackLabel('backend'), cls: 'bg-sky-50 text-sky-800 border-sky-200' },
+  fullstack: { label: devTrackLabel('fullstack'), cls: 'bg-brand-soft text-brand-ink border-brand-border' },
+  product: { label: devTrackLabel('product'), cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
 };
 
 export const SPEC_SUBTABS: { id: SpecSubTab; label: string; placeholderKey: string; placeholderLabel: string }[] = [
@@ -103,8 +105,7 @@ export function ModalFrame({
   children: React.ReactNode;
 }) {
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/40" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
       <div className="relative flex max-h-[calc(100dvh-2rem)] flex-col w-full max-w-lg rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
         <div className="shrink-0 px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between">
           <h3 className="text-sm font-bold text-stone-900">{title}</h3>
@@ -112,6 +113,6 @@ export function ModalFrame({
         </div>
         <div className="min-h-0 overflow-y-auto p-5">{children}</div>
       </div>
-    </div>
+    </Overlay>
   );
 }

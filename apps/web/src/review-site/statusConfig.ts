@@ -523,17 +523,3 @@ export function getPriorityMeta(raw?: string | null): PriorityMeta | null {
   return PRIORITY_MAP[key] ?? null;
 }
 
-export function isMobileEndpointKind(kind?: string | null, name?: string | null): boolean {
-  const k = (kind ?? '').trim().toLowerCase();
-  if (['mobile', 'miniprogram', 'miniapp', 'mini-program', 'app', 'h5', 'ios', 'android', 'wechat'].includes(k)) {
-    return true;
-  }
-  if (['desktop', 'web', 'pc', 'admin', 'console', 'portal'].includes(k)) {
-    return false;
-  }
-  const n = (name ?? '').toLowerCase();
-  if (/(后台|管理|控制台|中控台|大屏|pc|web|运营平台|服务商后台)/.test(n)) {
-    return false;
-  }
-  return /(mobile|app|ios|android|h5|mini|wechat|小程序|移动端|手机|用户端)/.test(n);
-}

@@ -1,6 +1,6 @@
+import type { FlowNodeView, RequirementFlowView } from '@persim/shared';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowRight, CornerDownRight, CornerUpLeft, GitBranch } from 'lucide-react';
-import type { ReviewFlowNode, ReviewRequirementFlow } from '../types';
 import type { FlowUpstreamLink, ResolvedFlowJump } from './flow-links';
 
 export type StoryboardZoom = 'lg' | 'md' | 'sm';
@@ -28,7 +28,7 @@ export function FlowUpstreamChips({
   onJumpToFlow,
 }: {
   upstreamLinks: FlowUpstreamLink[];
-  onJumpToFlow: (flow: ReviewRequirementFlow, targetPageId?: string) => void;
+  onJumpToFlow: (flow: RequirementFlowView, targetPageId?: string) => void;
 }) {
   if (upstreamLinks.length === 0) return null;
   const isSingle = upstreamLinks.length === 1;
@@ -114,10 +114,10 @@ export function StepInlineActionBadges({
   onScrollToBranches,
   onJumpToFlow,
 }: {
-  branches: ReviewFlowNode[];
+  branches: FlowNodeView[];
   jumps: ResolvedFlowJump[];
   onScrollToBranches: () => void;
-  onJumpToFlow: (flow: ReviewRequirementFlow) => void;
+  onJumpToFlow: (flow: RequirementFlowView) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
@@ -286,7 +286,7 @@ export function TrailingFlowBranchPortals({
 }: {
   jumps: ResolvedFlowJump[];
   cardHeight: number;
-  onJumpToFlow: (flow: ReviewRequirementFlow) => void;
+  onJumpToFlow: (flow: RequirementFlowView) => void;
 }) {
   if (jumps.length === 0) return null;
 

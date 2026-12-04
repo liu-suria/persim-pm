@@ -5,7 +5,7 @@ import { api } from '../../../lib/api';
 import { uiLibraryIssues } from '../../../lib/api/ui-library';
 import { Button } from '../../../components/ui/Button';
 import { ModalFrame } from '../shared';
-import { errorText } from '@persim/shared';
+import { errorText, uiLibraryFamily } from '@persim/shared';
 
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_PACKAGE_BYTES = 7 * 1024 * 1024;
@@ -15,8 +15,6 @@ type PackageEndpoint = { key: string; name: string; family: 'desktop' | 'mobile'
 type Source =
   | { type: 'json'; document: unknown }
   | { type: 'package'; manifest: unknown; files: Record<string, string>; endpoints: PackageEndpoint[]; packageEndpoint: string };
-
-const isMobileKind = (kind: string) => kind === 'mobile' || kind === 'miniprogram' || kind === 'h5';
 
 function packageEndpoints(manifest: unknown): PackageEndpoint[] {
   const eps = (manifest as { endpoints?: Record<string, { name?: string; css?: string }> } | null)?.endpoints;
@@ -30,7 +28,7 @@ function packageEndpoints(manifest: unknown): PackageEndpoint[] {
 
 /** Best guess of which package endpoint feeds this workbench endpoint (same family, closest name). */
 function guessEndpoint(list: PackageEndpoint[], endpoint: { name: string; kind: string }): string {
-  const family = isMobileKind(endpoint.kind) ? 'mobile' : 'desktop';
+  const family = uiLibraryFamily(endpoint.kind) === 'app' ? 'mobile' : 'desktop';
   const same = list.filter(e => e.family === family);
   const byName = same.find(e => e.name.includes(endpoint.name) || endpoint.name.includes(e.name.split(/[（(]/)[0]!.trim()));
   return (byName ?? same[0] ?? list[0])?.key ?? '';

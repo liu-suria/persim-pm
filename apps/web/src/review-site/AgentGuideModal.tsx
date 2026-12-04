@@ -16,6 +16,7 @@ import { requestJson } from '../lib/api/client';
 import { copyText } from '../lib/clipboard';
 import { useFlash } from '../hooks/useFlash';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../components/ui/Overlay';
 
 interface RoleAgentGuide {
   role: string;
@@ -149,13 +150,8 @@ export function AgentGuideModal({
 
 
   return (
-    <div className="ui-overlay ui-overlay-solo fixed inset-0 z-[1500] flex items-center justify-center bg-[#0f172a]/40 p-4"
-      onClick={(e) => {
-        // v2.13: clicking the backdrop (and Esc, via overlay-behavior) closes like every other dialog.
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-2xl">
+    <Overlay onDismiss={onClose} tone="review" layer="raised">
+      <div className="relative flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] px-5 py-4">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -438,6 +434,6 @@ export function AgentGuideModal({
           ) : null}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

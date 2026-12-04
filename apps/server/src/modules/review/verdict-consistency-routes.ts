@@ -1,3 +1,5 @@
+import { parseJsonOr } from '../../utils/json.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 /** Formal review verdicts and the requirement ↔ prototype consistency check. */
 import { readReviewAsset } from '../../utils/assets-root.js';
@@ -18,7 +20,7 @@ import { snapshotRows } from '../review-access/snapshot-store.js';
 import { type Manifest } from './snapshot-content.js';
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { canAccessReviewTarget, resolveReviewTargetActor } from '../review-access/target-scope.js';
-import { type VerdictRow, resolveProject, safeParseJson } from './snapshot-manifest.js';
+import { type VerdictRow } from './snapshot-manifest.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
@@ -100,7 +102,7 @@ function enrichVerdictRows(db: DatabaseSync, projectId: string, rows: VerdictRow
     let manifest = active?.id === id ? active.manifest : undefined;
     if (!manifest) {
       const row = db.prepare('SELECT manifest_json FROM review_snapshots WHERE project_id=? AND id=?').get(projectId, id);
-      if (row) manifest = safeParseJson<Manifest | undefined>(String(row.manifest_json), undefined);
+      if (row) manifest = parseJsonOr<Manifest | undefined>(String(row.manifest_json), undefined);
     }
     if (!manifest) continue;
     const targets = new Map<string, { code: string; title: string; requirementId: string }>();
@@ -237,7 +239,7 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
     Params: { id: string };
     Querystring: { history?: string; mine?: string; snapshotId?: string; targetType?: string; targetId?: string };
   }>('/api/projects/:id/verdicts', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -287,7 +289,7 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
       authorRole?: string;
     };
   }>('/api/projects/:id/verdicts', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -356,7 +358,7 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
   for (const action of ['handle', 'to-work-order'] as const) {
     app.post<{ Params: { id: string; verdictId: string } }>(`/api/projects/:id/verdicts/:verdictId/${action}`, async (request, reply) =>
       runTransaction(app.db, () => {
-        const project = resolveProject(app.db, request.params.id);
+        const project = resolveActiveProject(app.db, request.params.id);
         if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
         assertWorkbenchProjectAccess(request.workbenchProjectScope, project.id);
         const scope = resolveReviewTargetActor(app.db, request, project.id);

@@ -1,7 +1,5 @@
 import { parseEndpointTargetUsersJson } from '../../utils/json.js';
-import type { EndpointDeviceFrame, EndpointItem } from '@persim/shared';
-
-type EndpointKind = EndpointItem['kind'];
+import type { EndpointDeviceFrame, EndpointItem, EndpointKind } from '@persim/shared';
 
 /** DB row of `endpoints` (shared by project + project-config routes). */
 export interface EndpointRow {

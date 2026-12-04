@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
-import { requestJson } from '../lib/api/client';
 import { errorText } from '@persim/shared';
-
-type Cluster = {key:string; targetLabel:string; category:string; items:{id:string; content:string}[]};
+import { clusterReviewAnnotations, convertReviewAnnotationsToWorkOrder, type ReviewAnnotationCluster as Cluster } from './review-api';
 type Props = {
   projectId:string;
   visibleIds:Set<string>;
@@ -18,30 +16,25 @@ export function AnnotationClusterPanel({projectId, visibleIds, onConverted}:Prop
   const [busy,setBusy] = useState(false);
   const [loading,setLoading] = useState(false);
   const [reload,setReload] = useState(0);
-  const base = '/api/projects/' + encodeURIComponent(projectId) + '/annotations/';
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
     setLoading(true);
     setError('');
-    requestJson<{clusters:Cluster[]}>(base+'summarize-and-cluster', {
-      method:'POST',body:JSON.stringify({status:'open'}),signal:controller.signal,
-    }).then(result => {
-      if (!controller.signal.aborted) setClusters(result.clusters);
+    clusterReviewAnnotations(projectId, controller.signal).then(result => {
+      if (!controller.signal.aborted) setClusters(result);
     }).catch(err => {
       if (!controller.signal.aborted) { setClusters([]); setError(err.message); }
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  },[open,base,reload]);
+  },[open,projectId,reload]);
   const groups = clusters.map(c => ({...c, items:c.items.filter(i=>visibleIds.has(i.id))})).filter(c=>c.items.length);
   const ids = groups.flatMap(c=>c.items.filter(i=>selected.includes(i.id)).map(i=>i.id));
   async function convert() {
     if (!ids.length || busy) return;
     setBusy(true); setError(''); setReceipt('');
     try {
-      const result = await requestJson<{workOrderId:string;created:boolean}>(base+'batch-to-work-order',{
-        method:'POST',body:JSON.stringify({annotationIds:ids}),
-      });
+      const result = await convertReviewAnnotationsToWorkOrder(projectId, ids);
       setReceipt((result.created ? '已创建工单 ' : '已关联工单 ')+result.workOrderId);
       setSelected([]);
       await onConverted(ids, result.workOrderId);

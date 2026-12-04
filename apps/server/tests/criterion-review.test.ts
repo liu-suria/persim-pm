@@ -97,7 +97,7 @@ test('partial receipt reviews keep untouched passes, invalidate changed evidence
   await post(w + '/accept', { revision: view.deliveryRevision });
 });
 
-test('a restricted second session cannot read the archived evidence or authorize a previously visible receipt', async (t) => {
+test('a workbench owner can read archived evidence and review the receipt with a restricted member cookie', async (t) => {
   const app = await createSecureApp({ dbPath: ':memory:', requireAuth: true, seedDemo: false });
   t.after(() => app.close());
   const password = 'Evidence-ACL-Demo2026';
@@ -136,11 +136,17 @@ test('a restricted second session cannot read the archived evidence or authorize
     headers: { host: 'criterion.example.test' },
     payload: { username: 'reader', password }
   });
-  const headers = { cookie: cookie + '; ' + String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0] };
-  const hidden = await app.inject({ url: check + '?receiptId=' + current.review.receiptId, headers });
-  assert.equal(hidden.statusCode, 200);
-  assert.equal(hidden.json().review, null);
-  assert.doesNotMatch(hidden.body, /内部凭证/);
+  assert.equal(login.statusCode, 200, login.body);
+  const member = String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
+  const headers = { cookie: cookie + '; ' + member };
+  const url = check + '?receiptId=' + current.review.receiptId;
+  const memberOnly = await app.inject({ url, headers: { cookie: member } });
+  assert.equal(memberOnly.statusCode, 401);
+  assert.doesNotMatch(memberOnly.body, /内部凭证/);
+  const receipt = await app.inject({ url, headers });
+  assert.equal(receipt.statusCode, 200);
+  assert.deepEqual(receipt.json().review, current.review);
+  assert.match(receipt.body, /内部凭证/);
   const decision = await app.inject({
     url: check,
     method: 'POST',
@@ -149,10 +155,10 @@ test('a restricted second session cannot read the archived evidence or authorize
       receiptId: current.review.receiptId,
       revision: current.review.revision,
       deliveryRevision: current.deliveryRevision,
-      items: [{ index: 0, verdict: 'pass', reason: '冒用旧窗口' }]
+      items: [{ index: 0, verdict: 'pass', reason: '核对内部凭证' }]
     }
   });
-  assert.equal(decision.statusCode, 409);
+  assert.equal(decision.statusCode, 200, decision.body);
 });
 
 test('only supplied report fields can support a pass, including when an older receipt referenced an empty field', async (t) => {

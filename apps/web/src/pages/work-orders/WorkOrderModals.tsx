@@ -6,6 +6,7 @@ import { Lightbulb, RefreshCw, Scissors, X } from 'lucide-react';
 import type { PageItem } from '@persim/shared';
 import { Button } from '../../components/ui/Button';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 interface ReworkWorkOrderModalProps {
   open: boolean;
@@ -30,11 +31,7 @@ export function ReworkWorkOrderModal({
 }: ReworkWorkOrderModalProps) {
   if (!open) return null;
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-stone-900/45"
-        onClick={() => !busy && onClose()}
-      />
+    <Overlay onDismiss={() => !busy && onClose()}>
       <form
         onSubmit={onSubmit}
         className="relative w-full max-w-lg rounded-2xl border border-line bg-white shadow-2xl overflow-hidden"
@@ -84,7 +81,7 @@ export function ReworkWorkOrderModal({
           </Button>
         </div>
       </form>
-    </div>
+    </Overlay>
   );
 }
 
@@ -121,11 +118,7 @@ export function RescopeWorkOrderModal({
 }: RescopeWorkOrderModalProps) {
   if (!open) return null;
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-stone-900/45"
-        onClick={() => !busy && onClose()}
-      />
+    <Overlay onDismiss={() => !busy && onClose()}>
       <form
         onSubmit={onSubmit}
         className="relative w-full max-w-lg rounded-2xl border border-line bg-white shadow-2xl overflow-hidden"
@@ -221,7 +214,7 @@ export function RescopeWorkOrderModal({
           </Button>
         </div>
       </form>
-    </div>
+    </Overlay>
   );
 }
 
@@ -261,11 +254,7 @@ export function CaptureLessonModal({projectId, orderId, orderTitle, onClose}: {
     }
   };
   return (
-    <div data-no-dirty-guard className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-stone-900/45"
-        onClick={() => void close()}
-      />
+    <Overlay guardsOwnInput onDismiss={() => void close()}>
       <form
         role="dialog" aria-modal="true" aria-label="沉淀复盘经验"
         onSubmit={onSubmit}
@@ -340,6 +329,6 @@ export function CaptureLessonModal({projectId, orderId, orderTitle, onClose}: {
           </Button>}
         </div>
       </form>
-    </div>
+    </Overlay>
   );
 }

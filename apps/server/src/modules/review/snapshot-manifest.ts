@@ -1,4 +1,4 @@
-import { resolveActiveProject } from '../../utils/primitives.js';
+import type { SnapshotDiffPageEntry, SnapshotDiffRequirementEntry, SnapshotDiffSummary } from '@persim/shared';
 /** Review snapshot manifests: build the current manifest, diff two manifests, list-item mapping. */
 import type { UnconfirmedReleaseItem } from '@persim/shared';
 import { parseJsonOr } from '../../utils/json.js';
@@ -82,42 +82,6 @@ export interface SnapshotManifest {
   pages: SnapshotPageItem[];
 }
 
-export interface DiffRequirementEntry {
-  id: string;
-  code: string;
-  title: string;
-  confirmedVersion: number;
-  previousVersion?: number;
-  previousTitle?: string;
-}
-
-export interface DiffPageEntry {
-  id: string;
-  requirementId: string;
-  code: string;
-  title: string;
-  confirmedVersion: number;
-  previousVersion?: number;
-  previousTitle?: string;
-  /** Only the page's jump rules / links / notifications changed (content and version unchanged). */
-  relationsOnly?: boolean;
-  placementChanges?: string[];
-}
-
-export interface SnapshotDiffSummary {
-  incomparablePages?: Array<{ id: string; fields: string[] }>;
-  sharedAssetsChanged?: boolean;
-  changedEndpointStyles?: string[];
-  baseSnapshotId: string | null;
-  baseVersionLabel: string | null;
-  addedRequirements: DiffRequirementEntry[];
-  changedRequirements: DiffRequirementEntry[];
-  removedRequirements: DiffRequirementEntry[];
-  addedPages: DiffPageEntry[];
-  changedPages: DiffPageEntry[];
-  removedPages: DiffPageEntry[];
-}
-
 export interface VerdictRow {
   id: string;
   project_id: string;
@@ -134,12 +98,7 @@ export interface VerdictRow {
   created_at: string;
 }
 
-export const safeParseJson = parseJsonOr;
 
-export function resolveProject(db: DatabaseSync, idOrSlug: string): { id: string; slug: string; name: string; review_rev: number } | undefined {
-  const project = resolveActiveProject(db, idOrSlug);
-  return project ? { id: project.id, slug: project.slug, name: project.name, review_rev: project.review_rev } : undefined;
-}
 
 /**
  * Per-page fingerprint of what the formal site shows around a page besides its content: the rules it owns,
@@ -267,7 +226,7 @@ export function buildCurrentManifest(
       id: r.id,
       projectId: r.project_id,
       endpointId: r.endpoint_id,
-      endpointIds: safeParseJson<string[]>(r.endpoint_ids_json, []),
+      endpointIds: parseJsonOr<string[]>(r.endpoint_ids_json, []),
       code: r.code,
       title: r.title,
       status: r.status,
@@ -367,13 +326,13 @@ export function diffManifests(
     themes?: Record<string, string>; runtimes?: Record<string, string>;
   }}).catalog;
   const frozenBindings = new Map(catalog?.requirements?.map(row => [String(row.id),
-    typeof row.endpoint_ids_json === 'string' ? safeParseJson<string[]>(row.endpoint_ids_json, []) : undefined]));
+    typeof row.endpoint_ids_json === 'string' ? parseJsonOr<string[]>(row.endpoint_ids_json, []) : undefined]));
   const prevReqMap = new Map(previous.requirements.map(r => [r.id, r]));
   const currReqMap = new Map(current.requirements.map(r => [r.id, r]));
 
-  const addedRequirements: DiffRequirementEntry[] = [];
-  const changedRequirements: DiffRequirementEntry[] = [];
-  const removedRequirements: DiffRequirementEntry[] = [];
+  const addedRequirements: SnapshotDiffRequirementEntry[] = [];
+  const changedRequirements: SnapshotDiffRequirementEntry[] = [];
+  const removedRequirements: SnapshotDiffRequirementEntry[] = [];
 
   for (const r of current.requirements) {
     const prev = prevReqMap.get(r.id);
@@ -421,9 +380,9 @@ export function diffManifests(
   const prevPageMap = new Map(previous.pages.map(p => [p.id, p]));
   const currPageMap = new Map(current.pages.map(p => [p.id, p]));
 
-  const addedPages: DiffPageEntry[] = [];
-  const changedPages: DiffPageEntry[] = [];
-  const removedPages: DiffPageEntry[] = [];
+  const addedPages: SnapshotDiffPageEntry[] = [];
+  const changedPages: SnapshotDiffPageEntry[] = [];
+  const removedPages: SnapshotDiffPageEntry[] = [];
 
   const itemsChangedSince = (prev: SnapshotPageItem) => {
     const before = previousChangeItems(previous, prev);
@@ -515,7 +474,7 @@ export type SnapshotListRow = Omit<SnapshotRow, 'manifest_json' | 'diff_summary_
 export function mapSnapshotListItem(row: SnapshotListRow, fullDiff?: Record<string, unknown>) {
   const requirementCount = row.requirement_count ?? 0;
   const pageCount = row.page_count ?? 0;
-  const {excludedUnconfirmed, ...listDiff} = safeParseJson<Record<string, unknown>>(row.list_diff_json ?? '{}', {});
+  const {excludedUnconfirmed, ...listDiff} = parseJsonOr<Record<string, unknown>>(row.list_diff_json ?? '{}', {});
   return {
     id: row.id,
     projectId: row.project_id,

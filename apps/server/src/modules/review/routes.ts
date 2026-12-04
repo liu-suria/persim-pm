@@ -313,7 +313,7 @@ export async function registerReviewRoutes(
         try {
           const prevLabel = getProjectStatusLabel(app.db, projectId, 'version', existingVer.status);
           const nextLabel = getProjectStatusLabel(app.db, projectId, 'version', status);
-          const bodyParts = [`${actorInfo.actor} 将版本状态从「${prevLabel}」更新为「${nextLabel}」`];
+          const bodyParts = [`${actorInfo.notificationActor.name} 将版本状态从「${prevLabel}」更新为「${nextLabel}」`];
           if (note) {
             bodyParts.push(`备注：${note}`);
           }
@@ -326,8 +326,7 @@ export async function registerReviewRoutes(
             targetId,
             entityType: 'version',
             entityId: targetId,
-            excludeMemberId: actorInfo.memberSession?.memberId ?? null,
-            excludeActorUsername: actorInfo.memberSession?.username ?? null
+            actor: actorInfo.notificationActor
           });
         } catch {
           // best effort
@@ -378,12 +377,10 @@ export async function registerReviewRoutes(
       kind,
       target: existing,
       status,
-      actor: actorInfo.actor,
       origin: 'review',
       note: note || undefined,
       syncMatchingPages: canSyncPages,
-      excludeMemberId: actorInfo.memberSession?.memberId ?? null,
-      excludeActorUsername: actorInfo.memberSession?.username ?? null
+      actor: actorInfo.notificationActor
     });
 
     return {

@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/Button';
 import { confirmMessage } from '../../components/ui/feedback';
 import { formatTimestamp } from '../../lib/format';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 
 interface RuleVersionHistoryModalProps {
@@ -90,8 +91,7 @@ export function RuleVersionHistoryModal({
   };
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-stone-900/40" onClick={onClose} />
+    <Overlay onDismiss={onClose}>
       <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -159,6 +159,6 @@ export function RuleVersionHistoryModal({
           )}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

@@ -1,6 +1,6 @@
 import { sha256 } from '../../utils/ids.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { projectScopeSql } from '../auth/project-scope.js';
+import { liveProjectSql, projectScopeSql } from '../auth/project-scope.js';
 import type { MilestoneItem } from '@persim/shared';
 
 export interface MilestoneWithContent extends MilestoneItem {
@@ -37,7 +37,7 @@ export function listMilestones(
 
   clauses.push(liveMilestoneOwnerSql);
   const scope = projectScopeSql(filters.scope, 'project_id');
-  clauses.push(scope.sql);
+  clauses.push(scope.sql, liveProjectSql('project_id'));
   params.push(...scope.params);
   if (filters.projectId) {
     clauses.push('project_id = ?');

@@ -60,10 +60,10 @@ import { formatTimestamp } from '../lib/format';
 import { saveTextFile } from '../lib/download';
 import { useStoredChoice } from '../lib/storage';
 import { useFlash } from '../hooks/useFlash';
+import { useTabDrafts } from './review-session';
 
 /** v2.13: honour prefers-reduced-motion for programmatic scrolling. */
 
-export { openPrdReader } from './prdLink';
 
 
 interface PrdReaderProps {
@@ -121,7 +121,14 @@ export function PrdReader({
   const [copied, flashCopied, setCopied] = useFlash(false);
   const [annotationsOpen, setAnnotationsOpen] = useState(false);
   const [pinMode, setPinMode] = useState(false);
-  const [pendingPin, setPendingPin] = useState<PendingPin | null>(null);
+  // The paragraph a draft comment is pinned to is part of the draft: kept in the tab's review session
+  // with its text, so a reader remounted while the session is re-read sends it to the same place.
+  const pinDrafts = useTabDrafts(`${projectId}:prd-comment-pin`);
+  const savedPin = pinDrafts.read(requirement.id);
+  const pendingPin = useMemo<PendingPin | null>(() => {
+    try { return savedPin ? (JSON.parse(savedPin) as PendingPin) : null; } catch { return null; }
+  }, [savedPin]);
+  const setPendingPin = (pin: PendingPin | null) => pinDrafts.write(requirement.id, pin ? JSON.stringify(pin) : '');
   const [activePinId, setActivePinId] = useState<string | null>(null);
 
   // Inline pins state
@@ -341,7 +348,7 @@ export function PrdReader({
   }, [markdown, linkedAnnotationId, requirementAnnotations, handleJumpToPin]);
 
   const composer = usePrdCommentComposer({
-    projectId, requirementId: requirement.id, readOnly, pendingPin, clearPin: () => setPendingPin(null),
+    projectId, requirementId: requirement.id, readOnly, pendingPin,
     authorName: defaultAuthorName, authorRole, setAnnotations, fetchAnnotations, onCreated: setActivePinId,
   });
 
@@ -360,10 +367,11 @@ export function PrdReader({
 
   // v2.14.1 (A11): reply threads, same as the review drawer.
   const [openThreads, setOpenThreads] = useState<Record<string, boolean>>({});
-  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const replyDrafts = useTabDrafts(`${projectId}:prd-reply`);
   const handleAddComment = async (ann: ReviewAnnotation, text: string) => {
+    const sent = replyDrafts.receipt(ann.id);
     await replyToReviewAnnotation(projectId, ann, text, defaultAuthorName || '项目成员', authorRole, setAnnotations);
-    setReplyDrafts(prev => prev[ann.id]?.trim() === text ? { ...prev, [ann.id]: '' } : prev);
+    replyDrafts.clearIfUnchanged(sent);
   };
 
   const documentBody = useMemo(
@@ -821,8 +829,8 @@ export function PrdReader({
                         if (isMobile) setAnnotationsOpen(false);
                         requestAnimationFrame(() => handleJumpToPin(ann));
                       }}
-                      replyDraft={replyDrafts[ann.id] ?? ''}
-                      onReplyDraft={text => setReplyDrafts(prev => ({ ...prev, [ann.id]: text }))}
+                      replyDraft={replyDrafts.read(ann.id)}
+                      onReplyDraft={text => replyDrafts.write(ann.id, text)}
                       onReply={(text) => handleAddComment(ann, text)} />
                   );
                 })

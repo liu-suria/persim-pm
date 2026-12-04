@@ -18,17 +18,13 @@ import {
 
 import { api } from '../lib/api';
 
-import type {
-  ReviewApiDocLink,
-  ReviewContract,
-  ReviewContractOperation,
-  ReviewRequirement,
-} from './types';
+import type { ReviewApiDocLink, ReviewContract, ReviewContractOperation, ReviewRequirement } from './types';
 import { formatTimestamp } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { saveTextFile } from '../lib/download';
 import { useFlash } from '../hooks/useFlash';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../components/ui/Overlay';
 
 interface ContractsModalProps {
   open: boolean;
@@ -199,12 +195,7 @@ export function ContractsModal({
         : `${filteredApiDocs.length} 份外部接口文档`;
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="fixed inset-0 bg-[#2b1d10]/35"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <Overlay onDismiss={onClose} tone="review">
       <div
         role="dialog"
         aria-label="接口文档"
@@ -553,6 +544,6 @@ export function ContractsModal({
           <span>支持各产品端 Swagger / Knife4j 外链直达与 OpenAPI 3.x 契约托管</span>
         </footer>
       </div>
-    </div>
+    </Overlay>
   );
 }

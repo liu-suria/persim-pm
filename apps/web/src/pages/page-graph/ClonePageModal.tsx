@@ -5,6 +5,7 @@ import { errorText } from '@persim/shared';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { useMountedRef } from '../../hooks/useMountedRef';
+import { Overlay } from '../../components/ui/Overlay';
 
 /**
  * Starts a revision of a graph page: copies its prototype into a page of the chosen requirement (by
@@ -57,11 +58,7 @@ export function ClonePageModal({ node, requirements, upstreamCount, downstreamCo
   };
 
   return (
-    <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-stone-900/45"
-        onClick={() => !cloning && onClose()}
-      />
+    <Overlay onDismiss={() => !cloning && onClose()}>
       <form
         onSubmit={submit}
         className="relative w-full max-w-md rounded-2xl border border-line bg-white shadow-2xl overflow-hidden"
@@ -157,6 +154,6 @@ export function ClonePageModal({ node, requirements, upstreamCount, downstreamCo
           </Button>
         </div>
       </form>
-    </div>
+    </Overlay>
   );
 }

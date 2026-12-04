@@ -1,3 +1,4 @@
+import type { RequirementFlowView } from '@persim/shared';
 import { groupPagesByRequirement } from './page-directory';
 
 import { brandBadgeStyle } from '../lib/brand';
@@ -24,17 +25,7 @@ import { HomeRequirementDeliverables } from './HomeRequirementDeliverables';
 import { computeHomeFlowStats, computeUniqueLogicalPages } from './project-home-stats';
 
 import { REVIEW_STATUSES, useReviewStatusConfig } from './statusConfig';
-import type {
-  MainSelection,
-  ReviewContract,
-  ReviewEndpoint,
-  ReviewMilestone,
-  ReviewPage,
-  ReviewRequirement,
-  ReviewRequirementFlow,
-  ReviewVersion,
-  ViewMode,
-} from './types';
+import type { MainSelection, ReviewContract, ReviewEndpoint, ReviewMilestone, ReviewPage, ReviewRequirement, ReviewVersion, ViewMode } from './types';
 import { formatDate } from '../lib/format';
 import { byNewestConfirmation } from '../lib/milestones';
 
@@ -50,7 +41,7 @@ interface ProjectHomeViewProps {
   versions: ReviewVersion[];
   requirements: ReviewRequirement[];
   pages: ReviewPage[];
-  requirementFlows?: ReviewRequirementFlow[];
+  requirementFlows?: RequirementFlowView[];
   milestones: ReviewMilestone[];
   contracts: ReviewContract[];
   hideStatus?: boolean;

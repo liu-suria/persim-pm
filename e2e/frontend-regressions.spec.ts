@@ -6,6 +6,7 @@ import { WorkOrderBriefModal } from '../apps/web/src/pages/work-orders/WorkOrder
 import { VersionDiffModal } from '../apps/web/src/pages/requirements-workspace/WorkspaceModals';
 import { VersionsTab } from '../apps/web/src/pages/review-delivery/VersionsTab';
 import { scopePagesToRequirements } from '../apps/web/src/review-site/page-directory';
+import { AnnotationDrawer } from '../apps/web/src/review-site/AnnotationDrawer';
 import type { ComponentProps } from 'react';
 import { openCommandPalette } from './support/command-palette';
 
@@ -78,6 +79,179 @@ test('C04b the review site shows cached data only after the server confirms it',
   await expect(page.getByText('Removed title').first()).toBeVisible();
 });
 
+test('C04c a refresh withdraws what the member may have lost and keeps what they typed', async ({ page }) => {
+  await page.route('**/api/site-context*', route => route.fulfill({ json: {
+    mode: 'formal-review', project: { id: 'proj', slug: 'proj', name: 'Review' }, authenticated: true,
+    authType: 'member', member: { id: 'member', username: 'm', displayName: '成员', role: 'pm', canViewPrd: true }
+  } }));
+  let phase: 'wide' | 'failing' | 'narrow' = 'wide';
+  await page.route('**/review-data?**', route => {
+    if (phase === 'failing') return route.fulfill({ status: 503, json: { error: '请重试' } });
+    return route.fulfill({ json: {
+      project: { id: 'proj', name: 'Review', summary: '' }, pages: [], activeSnapshot: { id: 'snap' },
+      requirements: phase === 'wide' ? [{ id: 'restricted', title: 'Removed title', previewMarkdown: 'Removed text' }] : []
+    } });
+  });
+  const commentReads = { failing: 0, narrow: 0 };
+  await page.route('**/api/projects/*/annotations', route => {
+    if (phase !== 'wide') commentReads[phase]++;
+    return route.fulfill({ json: { annotations: phase !== 'wide' ? [] : [{
+      id: 'ann_out', projectId: 'proj', targetType: 'project', content: 'Out of scope comment',
+      status: 'open', authorName: '成员', createdAt: '2026-12-03T00:00:00Z', comments: []
+    }] } });
+  });
+  await page.goto('/?mode=formal-review');
+  await expect(page.getByText('Removed title').first()).toBeVisible();
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: '全局评论' });
+  await expect(drawer.getByText('Out of scope comment')).toBeVisible();
+  await drawer.getByPlaceholder('输入针对本项目的全局评论...').fill('未发送的草稿');
+  await drawer.getByRole('button', { name: '关闭评论' }).click();
+
+  // The refresh fails: nothing the member may have lost stays readable, and no comments are read.
+  phase = 'failing';
+  await page.getByRole('button', { name: '账号：成员' }).click();
+  await page.getByRole('button', { name: '刷新评审数据' }).click();
+  await expect(page.getByText('请重试')).toBeVisible();
+  await expect(page.getByText('Removed title')).toHaveCount(0);
+  expect(commentReads.failing).toBe(0);
+
+  // The retry succeeds under the narrowed scope: comments are read again, once, and the draft is back.
+  phase = 'narrow';
+  await page.getByRole('button', { name: '重试', exact: true }).click();
+  await expect.poll(() => commentReads.narrow).toBe(1);
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  await expect(drawer.getByText('Out of scope comment')).toHaveCount(0);
+  await expect(drawer.getByPlaceholder('输入针对本项目的全局评论...')).toHaveValue('未发送的草稿');
+});
+
+test('C04d a sign-in made in another tab drops the previous viewer\'s unsent drafts', async ({ page }) => {
+  await page.route('**/api/site-context*', route => route.fulfill({ json: {
+    mode: 'formal-review', project: { id: 'proj', slug: 'proj', name: 'Review' }, authenticated: true,
+    authType: 'member', member: { id: 'member', username: 'm', displayName: '成员', role: 'pm', canViewPrd: true }
+  } }));
+  // Cookies are shared by tabs: the server names whom it answered for, and that changes under the page.
+  let viewer = 'aaaaaaaaaaaaaaaa';
+  await page.route('**/review-data?**', route => route.fulfill({
+    headers: { 'X-Review-Viewer': viewer },
+    json: { project: { id: 'proj', name: 'Review', summary: '' }, pages: [], requirements: [], activeSnapshot: { id: 'snap' } }
+  }));
+  await page.route('**/api/projects/*/annotations', route => route.fulfill({ json: { annotations: [] } }));
+  await page.goto('/?mode=formal-review');
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: '全局评论' });
+  const box = drawer.getByPlaceholder('输入针对本项目的全局评论...');
+  await box.fill('上一位的草稿');
+  await drawer.getByRole('button', { name: '关闭评论' }).click();
+
+  // Same viewer: a refresh keeps the draft.
+  await page.getByRole('button', { name: '账号：成员' }).click();
+  await page.getByRole('button', { name: '刷新评审数据' }).click();
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  await expect(box).toHaveValue('上一位的草稿');
+  await drawer.getByRole('button', { name: '关闭评论' }).click();
+
+  // Another account signed in elsewhere: while the answer is on its way the drafts cannot be opened,
+  // and once it names another viewer they are gone.
+  viewer = 'bbbbbbbbbbbbbbbb';
+  let answer: () => void = () => {};
+  const answered = new Promise<void>(resolve => { answer = resolve; });
+  await page.unroute('**/review-data?**');
+  await page.route('**/review-data?**', async route => {
+    await answered;
+    await route.fulfill({
+      headers: { 'X-Review-Viewer': viewer },
+      json: { project: { id: 'proj', name: 'Review', summary: '' }, pages: [], requirements: [], activeSnapshot: { id: 'snap' } }
+    });
+  });
+  await page.getByRole('button', { name: '账号：成员' }).click();
+  await page.getByRole('button', { name: '刷新评审数据' }).click();
+  await page.getByRole('button', { name: '评论', exact: true }).click({ timeout: 2000 }).catch(() => {});
+  await expect(page.getByText('上一位的草稿')).toHaveCount(0);
+  await expect(page.getByPlaceholder('输入针对本项目的全局评论...')).toHaveCount(0);
+  answer();
+  // A click made while loading may open the drawer once the data is confirmed; either way it is empty.
+  // The queued click can open the drawer a moment later (the page behind it then turns inert), so
+  // open it only while it is still closed and settle on the drawer itself.
+  await expect(async () => {
+    if (!(await box.isVisible())) await page.getByRole('button', { name: '评论', exact: true }).click({ timeout: 1000 });
+    await expect(box).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(box).toHaveValue('');
+});
+
+test('C04g a hover-opened top-bar menu stays open when its button is then clicked', async ({ page }) => {
+  await page.route('**/api/site-context*', route => route.fulfill({ json: {
+    mode: 'formal-review', project: { id: 'proj', slug: 'proj', name: 'Review' }, authenticated: true,
+    authType: 'member', member: { id: 'member', username: 'm', displayName: '成员', role: 'pm', canViewPrd: true }
+  } }));
+  await page.route('**/review-data?**', route => route.fulfill({
+    json: { project: { id: 'proj', name: 'Review', summary: '' }, pages: [], requirements: [], activeSnapshot: { id: 'snap' } }
+  }));
+  await page.route('**/api/projects/*/annotations', route => route.fulfill({ json: { annotations: [] } }));
+  await page.goto('/?mode=formal-review');
+  const account = page.getByRole('button', { name: '账号：成员' });
+  const refresh = page.getByRole('button', { name: '刷新评审数据' });
+  await account.hover();
+  await expect(refresh).toBeVisible();
+  await account.click();
+  await expect(refresh).toBeVisible();
+  // A second click on a menu the click now owns closes it.
+  await account.click();
+  await expect(refresh).toHaveCount(0);
+});
+
+test('C04e a late send receipt keeps text typed after the send, even when it reads the same', async ({ page }) => {
+  await page.route('**/api/site-context*', route => route.fulfill({ json: {
+    mode: 'formal-review', project: { id: 'proj', slug: 'proj', name: 'Review' }, authenticated: true,
+    authType: 'member', member: { id: 'member', username: 'm', displayName: '成员', role: 'pm', canViewPrd: true }
+  } }));
+  await page.route('**/review-data?**', route => route.fulfill({
+    json: { project: { id: 'proj', name: 'Review', summary: '' }, pages: [], requirements: [], activeSnapshot: { id: 'snap' } }
+  }));
+  let release: () => void = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/projects/*/annotations', async route => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { annotations: [] } });
+    await held;
+    return route.fulfill({ json: { annotation: {
+      id: 'ann_sent', projectId: 'proj', targetType: 'project', content: '同一句话', status: 'open',
+      authorName: '成员', createdAt: '2026-12-03T00:00:00Z', comments: []
+    } } });
+  });
+  await page.goto('/?mode=formal-review');
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: '全局评论' });
+  const box = drawer.getByPlaceholder('输入针对本项目的全局评论...');
+  await box.fill('同一句话');
+  const sent = page.waitForRequest(r => r.method() === 'POST' && r.url().includes('/annotations'));
+  await drawer.locator('form').evaluate(form => (form as HTMLFormElement).requestSubmit());
+  await sent;
+  // Typed again while the send is in flight, ending on the same words: it is new text.
+  await box.fill('改一下');
+  await box.fill('同一句话');
+  release();
+  await expect(drawer.getByText('同一句话').first()).toBeVisible();
+  await expect(box).toHaveValue('同一句话');
+});
+
+test('C04f the form names the pinned page and sends there, whatever page is selected now', () => {
+  const pageOf = (id: string, code: string, title: string) => ({ id, code, title, projectId: 'p', requirementId: 'r', endpointId: null }) as never;
+  const render = (pages: never[]) => renderToStaticMarkup(createElement(AnnotationDrawer, {
+    open: true, onClose: noop, projectId: 'p', brandColor: '#000', canViewPrd: true, targetUnavailable: false, linkedId: null,
+    selection: { type: 'page', id: 'page_b' }, targetTitle: 'Version B', targetCode: 'P-B',
+    pages, defaultAuthorName: '成员', authorRole: 'pm',
+    pendingPin: { pageId: 'page_a', xPct: 40, yPct: 60 },
+    annotations: [], setAnnotations: noop, fetchAnnotations: async () => {}, loading: false, error: '',
+  } as unknown as ComponentProps<typeof AnnotationDrawer>));
+  const both = render([pageOf('page_a', 'P-A', 'Version A'), pageOf('page_b', 'P-B', 'Version B')]);
+  expect(both).toContain('提交到：P-A · Version A');
+  expect(both).not.toContain('Version B');
+  const revoked = render([pageOf('page_b', 'P-B', 'Version B')]);
+  expect(revoked).toContain('原页面已不可见');
+  expect(revoked).not.toContain('Version A');
+});
+
 test('C05 a failed endpoint change hides the previous library editor', async ({ page }) => {
   await page.goto(project + 'settings&section=ui-library');
   const endpoints = page.getByRole('tablist', { name: '选择产品端' }).getByRole('tab');
@@ -92,7 +266,7 @@ test('C05 a failed endpoint change hides the previous library editor', async ({ 
 test('C06 a mismatched relay cannot be displayed or copied', () => {
   const props: ComponentProps<typeof WorkOrderBriefModal> = {
     open: true, workOrderId: 'B', orderTitle: 'B', briefData: { workOrderId: 'A', relayPrompt: 'foreign relay' } as ComponentProps<typeof WorkOrderBriefModal>['briefData'],
-    briefBusy: false, briefCopied: false, briefPreviewMode: 'relay', onChangeMode: noop, onRefresh: noop, onCopied: noop, onNotify: noop, onClose: noop
+    briefBusy: false, briefCopied: false, briefPreviewMode: 'relay', onChangeMode: noop, onRefresh: async () => null, onCopied: noop, onNotify: noop, onClose: noop
   };
   const html = renderToStaticMarkup(createElement(WorkOrderBriefModal, props));
   expect(html.includes('foreign relay')).toBe(false);

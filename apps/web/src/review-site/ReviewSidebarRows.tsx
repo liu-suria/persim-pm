@@ -1,3 +1,5 @@
+import type { RequirementFlowView } from '@persim/shared';
+import { endpointFormFactor } from '@persim/shared';
 import type { MouseEvent, ReactNode } from 'react';
 import { ChevronRight, FileCode2, Folder, FolderOpen, GitBranch, Monitor, Smartphone } from 'lucide-react';
 import { Collapse } from '../components/ui/motion';
@@ -7,7 +9,7 @@ import { ReviewStatusBadge } from './badges';
 import type { PageMenuTreeNode } from './page-directory';
 import { flowScreens } from './prototype-stage/flow-links';
 import { splitFlowTitle } from './review-sidebar-model';
-import type { MainSelection, ReviewPage, ReviewRequirementFlow, ReviewRequirementPageRef } from './types';
+import type { MainSelection, ReviewPage, ReviewRequirementPageRef } from './types';
 
 /** Warms the prototype render a row would open, using the page's confirmed revision as the cache key. */
 function prefetchSidebarPage(projectId: string | undefined, pageId: string, page: ReviewPage | undefined, entryFile: string | undefined, mobileViewport: boolean) {
@@ -78,7 +80,7 @@ export function SidebarPageRow({
 export function SidebarFlowRow({
   flow: fl, previousTitle, selection, projectId, pageById, mobileViewport, hideStatus, canChangeStatus, onSelect, onOpenStatus,
 }: {
-  flow: ReviewRequirementFlow;
+  flow: RequirementFlowView;
   previousTitle: string | null;
   selection: MainSelection;
   projectId?: string;
@@ -250,8 +252,8 @@ export function SidebarEndpointHeader({ kind, label, flowCount, pageCount }: {
   flowCount: number;
   pageCount: number;
 }) {
-  const EpIcon = kind === 'desktop' ? Monitor : Smartphone;
-  const iconCls = kind === 'desktop' ? 'text-sky-400' : kind === 'miniprogram' ? 'text-emerald-400' : 'text-amber-400';
+  const EpIcon = endpointFormFactor(kind) === 'desktop' ? Monitor : Smartphone;
+  const iconCls = endpointFormFactor(kind) === 'desktop' ? 'text-sky-400' : kind === 'miniprogram' ? 'text-emerald-400' : 'text-amber-400';
   return (
     <div className="flex items-center justify-between gap-2 px-3 pb-1 pt-0.5">
       <span className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-semibold tracking-wide text-[#cbd8e6]">

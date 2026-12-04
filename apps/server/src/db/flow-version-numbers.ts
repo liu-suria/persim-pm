@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from './connection.js';
+import { hasColumn } from './migrations/helpers.js';
 
 /** Highest number a bundle may carry; far above any real history, far below integer limits. */
 export const MAX_FLOW_VERSION_NO = 1_000_000;
@@ -20,8 +21,7 @@ export function ensureFlowVersionNumbers(db: DatabaseSync): void {
 }
 
 function install(db: DatabaseSync): void {
-  const hasColumn = (db.prepare("SELECT 1 FROM pragma_table_info('requirement_flows') WHERE name = 'version_no'").get());
-  if (!hasColumn) db.exec('ALTER TABLE requirement_flows ADD COLUMN version_no INTEGER');
+  if (!hasColumn(db, 'requirement_flows', 'version_no')) db.exec('ALTER TABLE requirement_flows ADD COLUMN version_no INTEGER');
 
   const pending = db.prepare(
     `SELECT f.id, f.project_flow_id, f.created_at, COALESCE(r.code, '') AS req_code

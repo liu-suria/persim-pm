@@ -1,3 +1,4 @@
+import { availableProjectMembers } from '../project-config/available-members.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { nowIso } from '../../utils/ids.js';
 import { isValidProjectMemberRole } from '../project-config/dictionaries.js';
@@ -183,35 +184,22 @@ export function saveProjectNotificationRules(
 
 /**
  * Resolve concrete enabled project_member IDs for a given set of roles.
- * Returns null if no roles are configured (meaning: skip sending notification).
  * Returns string[] (non-empty) of target member IDs, or [] if no members currently hold those roles.
  */
 export function resolveTargetMemberIdsByRoles(
   db: DatabaseSync,
   projectId: string,
   roles: ProjectMemberRole[],
-  options?: { excludeMemberId?: string | null; excludeActorUsername?: string | null }
+  excludeMemberId?: string | null
 ): string[] {
   if (!roles || roles.length === 0) return [];
   const roleSet = new Set<ProjectMemberRole>(roles);
-  const members = db
-    .prepare(
-      `SELECT id, username, role FROM project_members
-       WHERE project_id = ? AND enabled = 1`
-    )
-    .all(projectId) as Array<{ id: string; username: string; role: string }>;
-
+  const members = availableProjectMembers(db, projectId);
   const ids: string[] = [];
   for (const m of members) {
     const normRole = normalizeMemberRole(m.role);
     if (!roleSet.has(normRole)) continue;
-    if (options?.excludeMemberId && m.id === options.excludeMemberId) continue;
-    if (
-      options?.excludeActorUsername &&
-      m.username.toLowerCase() === options.excludeActorUsername.toLowerCase()
-    ) {
-      continue;
-    }
+    if (m.id === excludeMemberId) continue;
     ids.push(m.id);
   }
   return ids;

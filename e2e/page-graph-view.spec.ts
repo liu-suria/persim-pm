@@ -387,7 +387,7 @@ for (const source of ['live', 'published'] as const) {
 
 test('节点详情列出上下游跳转（断链标红、手动连线可删除），并基于此页发起改版到另一需求', async ({ page }) => {
   const view = graph('源页面', 'live');
-  view.versionRequirements.push({ id: 'r2', code: 'R2', title: '新版菜单' });
+  view.versionRequirements!.push({ id: 'r2', code: 'R2', title: '新版菜单' });
   view.nodes.push({ ...view.nodes[0], id: 'pg0', code: 'P0', title: '首页', isOrphan: false, isDeadEnd: false });
   view.edges.push(
     { id: 'in', sourcePageId: 'pg0', targetPageId: 'pg', targetCanonicalKey: 'screen', targetCode: 'P1',

@@ -2,6 +2,7 @@ import { brandBadgeStyle } from '../lib/brand';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, FolderKanban, Search, X } from 'lucide-react';
 import type { ProjectSummary } from '@persim/shared';
+import { Overlay } from './ui/Overlay';
 
 /**
  * v2.14.1 — when "新建工单" is pressed outside any project and there is more than one project,
@@ -49,9 +50,8 @@ export function ProjectPickerDialog({
   }, [onClose]);
 
   return (
-    <div className="ui-overlay fixed inset-0 z-[1500] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="project-picker-title">
-      <div className="absolute inset-0 bg-stone-900/40" onClick={onClose} />
-      <div className="relative w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-2xl">
+    <Overlay onDismiss={onClose} layer="raised">
+      <div role="dialog" aria-modal="true" aria-labelledby="project-picker-title" className="relative w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="project-picker-title" className="text-[15px] font-semibold text-stone-900">{title}</h2>
@@ -114,6 +114,6 @@ export function ProjectPickerDialog({
         </ul>
         )}
       </div>
-    </div>
+    </Overlay>
   );
 }

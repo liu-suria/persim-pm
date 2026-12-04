@@ -7,7 +7,8 @@ import type {
   UiLibraryItemKind,
   UiLibraryItemRecord,
   UiLibraryListResponse,
-  UiLibraryRecord
+  UiLibraryRecord,
+  UiLibraryArchivesResponse
 } from '@persim/shared';
 import { ApiError } from '../api-types';
 import { requestJson } from './client';
@@ -90,6 +91,13 @@ export const uiLibraryApi = {
       `${base(projectId, endpointId)}/import-package`,
       { method: 'POST', body: JSON.stringify(body) }
     );
+  },
+  /** ADR-025: deleted endpoints' UI libraries kept 90 days (admins and PMs; others get 403). */
+  listUiLibraryArchives(projectId: string) {
+    return requestJson<UiLibraryArchivesResponse>(`/api/projects/${encodeURIComponent(projectId)}/ui-library-archives`);
+  },
+  uiLibraryArchiveUrl(projectId: string, archiveId: string) {
+    return `/api/projects/${encodeURIComponent(projectId)}/ui-library-archives/${encodeURIComponent(archiveId)}`;
   },
   uiLibraryExportUrl(projectId: string, endpointId: string, version: number | 'draft' | 'latest' | 'all') {
     return `${base(projectId, endpointId)}/export?version=${version}`;

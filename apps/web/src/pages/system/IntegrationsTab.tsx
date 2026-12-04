@@ -23,6 +23,7 @@ import { api, type IntegrationItem, type IntegrationTestResult } from '../../lib
 import { Button } from '../../components/ui/Button';
 import { formatPreciseTime } from '../../lib/format';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 
 type IntegrationProvider = 'llm' | 'feishu' | 'bark' | 'mcp';
@@ -445,8 +446,7 @@ export function IntegrationsTab({
       )}
 
       {modalOpen && (
-        <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-stone-900/40" onClick={() => setModalOpen(false)} />
+        <Overlay onDismiss={() => setModalOpen(false)}>
           <div className="relative w-full max-w-lg rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-line/80 bg-canvas flex items-center justify-between">
               <h3 className="text-sm font-bold text-stone-900">
@@ -660,7 +660,7 @@ export function IntegrationsTab({
               </div>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

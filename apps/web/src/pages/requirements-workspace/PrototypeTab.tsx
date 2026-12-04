@@ -1,3 +1,4 @@
+import { endpointFormFactor } from '@persim/shared';
 import { useEffect, useState } from 'react';
 
 import {
@@ -203,7 +204,7 @@ export function PrototypeTab({ ws }: { ws: RequirementsWorkspace }) {
         <div className="space-y-3">
           {pages.map((p, idx) => {
             const ep = p.endpointId ? endpoints.find((e) => e.id === p.endpointId) ?? null : null;
-            const isMobileEp = ep ? ['mobile', 'miniprogram', 'h5'].includes(ep.kind) : false;
+            const isMobileEp = ep ? endpointFormFactor(ep.kind) === 'phone' : false;
             const isExpanded = expandedPageId === p.id;
             const isActiveDataLoaded = selectedPageId === p.id;
             const isReordering = reorderingPageId === p.id;

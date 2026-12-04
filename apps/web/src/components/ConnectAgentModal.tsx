@@ -28,8 +28,9 @@ import { ApiError } from '../lib/api-types';
 import { formatTimestamp } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { useFlash } from '../hooks/useFlash';
-import { errorText as failureText } from '@persim/shared';
+import { errorText } from '@persim/shared';
 import { workbenchRoleLabel } from '../lib/labels';
+import { Overlay } from './ui/Overlay';
 
 
 interface PairingInspectResult {
@@ -100,7 +101,7 @@ export function ConnectAgentModal({
   const [inspecting, setInspecting] = useState(false);
   const [deciding, setDeciding] = useState<'approve' | 'deny' | null>(null);
   const [inspected, setInspected] = useState<PairingInspectResult | null>(null);
-  const [errorText, setErrorText] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [resultBanner, setResultBanner] = useState<{ kind: 'approved' | 'denied'; clientName: string } | null>(null);
 
   const [credentials, setCredentials] = useState<DeviceCredentialItem[]>([]);
@@ -128,7 +129,7 @@ export function ConnectAgentModal({
   // Reset transient inspect state on open/close or user switch
   useEffect(() => {
     setInspected(null);
-    setErrorText(null);
+    setErrorMessage(null);
     setResultBanner(null);
     if (open) {
       void loadCredentials();
@@ -152,7 +153,7 @@ export function ConnectAgentModal({
     const trimmed = userCode.trim();
     if (!trimmed || inspecting) return;
     setInspecting(true);
-    setErrorText(null);
+    setErrorMessage(null);
     setResultBanner(null);
     setInspected(null);
     try {
@@ -162,7 +163,7 @@ export function ConnectAgentModal({
       });
       setInspected(data);
     } catch (err) {
-      setErrorText(err instanceof ApiError
+      setErrorMessage(err instanceof ApiError
         ? translatePairingError(pairingErrorCode(err), err.status)
         : '网络异常，无法核对短码，请稍后重试。');
     } finally {
@@ -173,7 +174,7 @@ export function ConnectAgentModal({
   const handleDecide = async (action: 'approve' | 'deny') => {
     if (!inspected || deciding) return;
     setDeciding(action);
-    setErrorText(null);
+    setErrorMessage(null);
     try {
       try {
         await requestJson('/api/device/authorize', {
@@ -188,7 +189,7 @@ export function ConnectAgentModal({
       } catch (err) {
         if (!(err instanceof ApiError)) throw err;
         const code = pairingErrorCode(err);
-        setErrorText(translatePairingError(code, err.status));
+        setErrorMessage(translatePairingError(code, err.status));
         if (code === 'lookup_again' || code === 'already_decided' || err.status === 401 || err.status === 403) {
           setInspected(null);
         }
@@ -208,7 +209,7 @@ export function ConnectAgentModal({
         window.setTimeout(() => void loadCredentials(), 6000);
       }
     } catch {
-      setErrorText('提交决定失败，请检查网络后重试。');
+      setErrorMessage('提交决定失败，请检查网络后重试。');
     } finally {
       setDeciding(null);
     }
@@ -228,7 +229,7 @@ export function ConnectAgentModal({
       );
       onNotify?.(`已断开设备「${cred.name}」`, 'success');
     } catch (err) {
-      onNotify?.(failureText(err, '断开设备失败'), 'error');
+      onNotify?.(errorText(err, '断开设备失败'), 'error');
     } finally {
       setRevokingId(null);
     }
@@ -260,13 +261,8 @@ node ./shishi-mcp.mjs pair --origin "${origin}" --name "我的开发机"`;
   const activeCount = credentials.filter((c) => !c.revokedAt).length;
 
   return (
-    <div
-      className="ui-overlay ui-overlay-solo fixed inset-0 z-50 flex items-center justify-center bg-stone-900/45 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-2xl">
+    <Overlay onDismiss={onClose}>
+      <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-line/80 bg-canvas px-5 py-4">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -300,7 +296,7 @@ node ./shishi-mcp.mjs pair --origin "${origin}" --name "我的开发机"`;
                 onChange={(e) => {
                   setUserCode(e.target.value.toUpperCase());
                   setInspected(null);
-                  setErrorText(null);
+                  setErrorMessage(null);
                   setResultBanner(null);
                 }}
                 placeholder="例如：K7FM-2QPX"
@@ -312,10 +308,10 @@ node ./shishi-mcp.mjs pair --origin "${origin}" --name "我的开发机"`;
               </Button>
             </form>
 
-            {errorText && (
+            {errorMessage && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
                 <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{errorText}</span>
+                <span>{errorMessage}</span>
               </div>
             )}
 
@@ -563,6 +559,6 @@ node ./shishi-mcp.mjs pair --origin "${origin}" --name "我的开发机"`;
           </div>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

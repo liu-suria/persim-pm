@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { initSchema, runSchemaMigrations } from '../src/db/schema.js';
+import { initSchema } from '../src/db/schema.js';
+import { runSchemaMigrations } from '../src/db/migrations.js';
 
 const at = '2026-12-01T00:00:00.000Z';
 function seed() {

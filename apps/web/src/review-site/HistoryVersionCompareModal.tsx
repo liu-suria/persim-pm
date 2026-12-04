@@ -24,15 +24,8 @@ import {
   type AlignedVersionResult,
 } from './page-entry-alignment';
 import { formatTimestamp } from '../lib/format';
+import { Overlay } from '../components/ui/Overlay';
 
-export {
-  alignVersionEntries,
-  extractEntryLastSegment,
-  normalizePageEntries,
-  type AlignedScreenRow,
-  type AlignedScreenStatus,
-  type AlignedVersionResult,
-} from './page-entry-alignment';
 
 
 const COMPARE_PHONE_WIDTH = 407;
@@ -292,12 +285,9 @@ export function HistoryVersionCompareModal({
   const otherVersions = relatedPageVersions.filter(v => v.pageId !== currentVersion.pageId);
 
   return (
-    <div
-      className="ui-overlay ui-overlay-solo fixed inset-0 z-[1500] flex items-center justify-center bg-slate-900/55 p-3 sm:p-4"
-      onClick={onClose}
-    >
+    <Overlay onDismiss={onClose} tone="review" layer="raised">
       <div
-        className={`flex flex-col overflow-hidden rounded-xl border border-[#dfe5e9] bg-white shadow-2xl ${
+        className={`relative flex flex-col overflow-hidden rounded-xl border border-[#dfe5e9] bg-white shadow-2xl ${
           compareVersion
             ? 'h-[92vh] w-[96vw] max-w-[1440px]'
             : 'max-h-[86vh] w-full max-w-[660px]'
@@ -721,6 +711,6 @@ export function HistoryVersionCompareModal({
           </div>
         )}
       </div>
-    </div>
+    </Overlay>
   );
 }

@@ -1,3 +1,4 @@
+import { scheduleBackgroundJob } from '../../utils/background-job.js';
 import { SESSION_COOKIE_NAME, resolveSessionUser, mapPublicUser, createSessionCookieForUser, purgeExpiredSessions, type UserRow } from './workbench-session.js';
 import { isSecureRequest } from '../../utils/request-origin.js';
 import { runTransaction } from '../../db/connection.js';
@@ -29,15 +30,7 @@ export function registerSessionLifecycle(app: FastifyInstance): void {
   } catch {
     // non-fatal
   }
-  const sessionSweep = setInterval(() => {
-    try {
-      purgeExpiredSessions(app.db);
-    } catch {
-      // DB may be closing
-    }
-  }, 60 * 60 * 1000);
-  sessionSweep.unref();
-  app.addHook('onClose', async () => clearInterval(sessionSweep));
+  scheduleBackgroundJob(app, 'expired session purge', 60 * 60 * 1000, () => purgeExpiredSessions(app.db));
 }
 
 export async function registerAccountRoutes(

@@ -1,3 +1,4 @@
+import type { RequirementFlowView } from '@persim/shared';
 import { prototypePinScope } from '../annotation-utils';
 import { reviewStatusMenuOpener } from '../status-menu-event';
 import { reviewRenderHref } from '../../lib/review-links';
@@ -16,24 +17,16 @@ import {
 import { normalizePageEntries } from '../page-entry-alignment';
 import { parseSpecSections } from '../../lib/page-spec-sections';
 import type { StoryboardItem } from '../MobileStoryboardView';
-import { isMobileEndpointKind, useReviewStatusConfig } from '../statusConfig';
-import type {
-  PendingPin,
-  RelatedPageVersion,
-  ReviewAnnotation,
-  ReviewEndpoint,
-  ReviewPage,
-  ReviewPageLink,
-  ReviewRequirement,
-  ReviewRequirementFlow,
-  ReviewRequirementPageRef,
-  StatusContextMenuState,
-} from '../types';
+import { useReviewStatusConfig } from '../statusConfig';
+import { endpointFormFactor } from '@persim/shared';
+import type { PendingPin, RelatedPageVersion, ReviewAnnotation, ReviewEndpoint, ReviewPage, ReviewPageLink, ReviewRequirement, ReviewRequirementPageRef, StatusContextMenuState } from '../types';
 import { detectHeroVariants, STYLE_PICK_CATEGORY } from '../hero-variants/heroVariants';
 import { useInnerPhoneShell } from './useInnerPhoneShell';
 import { useFlowStageState } from './useFlowStageState';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
+import { useDismiss } from '../../hooks/useDismiss';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 /**
  * Module-level handoff flag that survives `<PrototypeStage key={activePage.id}>` remounts
@@ -54,7 +47,7 @@ export interface PrototypeStageProps {
   requirementPageRefs?: ReviewRequirementPageRef[];
   pageLinks?: ReviewPageLink[];
   flowRules?: PageFlowRule[];
-  requirementFlows?: ReviewRequirementFlow[];
+  requirementFlows?: RequirementFlowView[];
   preferredFlowId?: string;
   pageNotifications?: PageNotificationRule[];
   onPageNotificationsChanged?: (pageId: string, next: PageNotificationRule[]) => void;
@@ -76,7 +69,7 @@ export interface PrototypeStageProps {
   onTogglePinMode: (next: boolean) => void;
   onCapturePin: (pin: PendingPin) => void;
   onSelectPage: (pageId: string) => void;
-  onSelectFlow?: (flow: ReviewRequirementFlow, targetPageId?: string) => void;
+  onSelectFlow?: (flow: RequirementFlowView, targetPageId?: string) => void;
   onOpenRequirementPrd: (requirementId: string) => void;
   onDownloadPrd: (requirement: ReviewRequirement) => void;
   onOpenAnnotations: () => void;
@@ -150,11 +143,11 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   const hasCustomFramedViewport =
     endpoint?.deviceFrame === 'phone' ||
     endpoint?.deviceFrame === 'tablet' ||
-    ((endpoint?.viewportWidth ?? 0) > 0 && endpoint?.kind !== 'desktop');
+    ((endpoint?.viewportWidth ?? 0) > 0 && endpointFormFactor(endpoint?.kind) !== 'desktop');
   const isMobile =
     isMobileScreenPage ||
     hasCustomFramedViewport ||
-    isMobileEndpointKind(endpoint?.kind, endpoint?.name);
+    (endpoint ? endpointFormFactor(endpoint.kind) === 'phone' : false);
 
   const rawInnerW =
     endpoint?.viewportWidth && endpoint.viewportWidth > 0 ? endpoint.viewportWidth : 391;
@@ -485,17 +478,8 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   }, [activeEntryFile]);
 
 
-  // Close "全部 ▾" menu on outside click
-  useEffect(() => {
-    if (!allMenuOpen) return;
-    const onDown = (e: globalThis.MouseEvent) => {
-      if (navRootRef.current && !navRootRef.current.contains(e.target as Node)) {
-        setAllMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [allMenuOpen]);
+  // Close "全部 ▾" menu on an outside press or Esc
+  useDismiss(navRootRef, () => setAllMenuOpen(false), allMenuOpen);
 
   // Listen for intra-page sub-view links from iframe
   useEffect(() => {
@@ -525,14 +509,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     return () => window.removeEventListener('message', onMessage);
   }, [page.id, pageEntries, syncEntryParamInUrl]);
 
-  useEffect(() => {
-    if (!pinMode) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onTogglePinMode(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pinMode, onTogglePinMode]);
+  useEscapeKey(() => onTogglePinMode(false), pinMode);
 
   const currentEntryIdx = pageEntries.findIndex(e => e.file === activeEntryFile);
   const currentEntry = currentEntryIdx >= 0 ? pageEntries[currentEntryIdx] : pageEntries[0] ?? null;
@@ -735,6 +712,8 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     const xPct = Math.round(((e.clientX - rect.left) / rect.width) * 1000) / 10;
     const yPct = Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10;
     onCapturePin({
+      // The pin belongs to this page even if a later refresh moves the selection elsewhere.
+      pageId: page.id,
       xPct: Math.min(98, Math.max(2, xPct)),
       yPct: Math.min(98, Math.max(2, yPct)),
       entryCode: pageEntries.length > 1 ? displayCode : undefined,

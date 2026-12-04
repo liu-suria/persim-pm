@@ -1,3 +1,4 @@
+import type { StatusScope } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ProjectStatusConfigs, StatusItemConfig } from '@persim/shared';
 import { BUILTIN_REVIEW_STATUS_ITEMS, BUILTIN_VERSION_STATUS_ITEMS, REQUIREMENT_LIFECYCLE_KEYS, REQUIREMENT_LIFECYCLE_MAP } from '@persim/shared';
@@ -6,7 +7,6 @@ import { createRevisionCache } from '../../db/revisions.js';
 import { CommandError } from '../../utils/command.js';
 
 export type { ProjectStatusConfigs, StatusItemConfig };
-export type StatusScopeKind = 'version' | 'requirement' | 'page';
 
 
 
@@ -16,7 +16,7 @@ export const DEFAULT_STATUS_CONFIGS: ProjectStatusConfigs = {
   page: BUILTIN_REVIEW_STATUS_ITEMS.map(item => ({ ...item }))
 };
 
-const SCOPE_LABELS: Record<StatusScopeKind, string> = {
+const SCOPE_LABELS: Record<StatusScope, string> = {
   version: '版本状态配置',
   requirement: '需求状态配置',
   page: '页面状态配置'
@@ -181,7 +181,7 @@ export function loadProjectStatusConfigs(db: DatabaseSync, projectId: string): P
   };
 }
 
-function validateScopeItems(scope: StatusScopeKind, rawItems: unknown): StatusItemConfig[] {
+function validateScopeItems(scope: StatusScope, rawItems: unknown): StatusItemConfig[] {
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     throw new CommandError(`${SCOPE_LABELS[scope]}不能为空`, 400);
   }
@@ -232,12 +232,12 @@ function monotonicTimestamp(prevIso?: string | null): string {
 export function saveProjectStatusConfigs(
   db: DatabaseSync,
   projectId: string,
-  partialConfigs: Partial<Record<StatusScopeKind, StatusItemConfig[] | null>>,
+  partialConfigs: Partial<Record<StatusScope, StatusItemConfig[] | null>>,
   options: { manageTransaction?: boolean } = {}
 ): ProjectStatusConfigs {
   const manageTransaction = options.manageTransaction !== false;
-  const scopes: StatusScopeKind[] = ['version', 'requirement', 'page'];
-  const validated = new Map<StatusScopeKind, StatusItemConfig[] | null>();
+  const scopes: StatusScope[] = ['version', 'requirement', 'page'];
+  const validated = new Map<StatusScope, StatusItemConfig[] | null>();
 
   for (const scope of scopes) {
     if (partialConfigs[scope] === undefined) continue;
@@ -313,7 +313,7 @@ export function saveProjectStatusConfigs(
 export function isValidProjectStatus(
   db: DatabaseSync,
   projectId: string,
-  kind: StatusScopeKind,
+  kind: StatusScope,
   statusKey: string
 ): boolean {
   const trimmed = String(statusKey ?? '').trim();
@@ -343,7 +343,7 @@ export function isValidRequirementLifecycleOrCustomStatus(
 export function getDefaultProjectStatus(
   db: DatabaseSync,
   projectId: string,
-  kind: StatusScopeKind
+  kind: StatusScope
 ): string {
   const items = peekProjectStatusConfigs(db, projectId)[kind].filter(it => it.enabled !== false);
   const explicitDefault = items.find(it => it.isDefault);
@@ -355,7 +355,7 @@ export function getDefaultProjectStatus(
 export function getProjectStatusLabel(
   db: DatabaseSync,
   projectId: string,
-  kind: StatusScopeKind,
+  kind: StatusScope,
   statusKey: string
 ): string {
   const trimmed = String(statusKey ?? '').trim();
@@ -372,7 +372,7 @@ export function getProjectStatusLabel(
 export function isStatusAllowedForRole(
   db: DatabaseSync,
   projectId: string,
-  kind: StatusScopeKind,
+  kind: StatusScope,
   statusKey: string,
   role: string | null | undefined
 ): boolean {
@@ -386,7 +386,7 @@ export function isStatusAllowedForRole(
 export function listEnabledProjectStatuses(
   db: DatabaseSync,
   projectId: string,
-  kind: StatusScopeKind
+  kind: StatusScope
 ): Array<{ key: string; label: string }> {
   return peekProjectStatusConfigs(db, projectId)
     [kind].filter(it => it.enabled !== false)

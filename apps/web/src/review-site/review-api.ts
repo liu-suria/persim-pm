@@ -5,8 +5,9 @@
  * callers branch on `ApiError.status` and show `error.message`, which carries the server's
  * message and, for 5xx, its request ID.
  */
-import { requestJson } from '../lib/api/client';
+import { requestFile, requestJson } from '../lib/api/client';
 import { normalizeReviewAnnotation } from './annotation-utils';
+import { readAsReviewViewer } from './review-session';
 import type { ReviewAnnotation } from './types';
 
 const enc = encodeURIComponent;
@@ -40,10 +41,31 @@ export async function listReviewAnnotationRecords(
   filter: { pageId?: string } = {}
 ): Promise<Array<Record<string, unknown>>> {
   const query = filter.pageId ? `?pageId=${enc(filter.pageId)}` : '';
-  const data = await requestJson<{ annotations?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>> }>(
-    projectPath(projectId, 'annotations' + query)
+  const data = await readAsReviewViewer<{ annotations?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>> }>(
+    await requestFile(projectPath(projectId, 'annotations' + query))
   );
   return data.annotations ?? data.items ?? [];
+}
+
+export interface ReviewAnnotationCluster {
+  key: string;
+  targetLabel: string;
+  category: string;
+  items: { id: string; content: string }[];
+}
+
+/** Open annotations grouped for conversion; read for the bound viewer like the list. */
+export async function clusterReviewAnnotations(projectId: string, signal?: AbortSignal): Promise<ReviewAnnotationCluster[]> {
+  const res = await requestFile(projectPath(projectId, 'annotations/summarize-and-cluster'), {
+    method: 'POST', body: JSON.stringify({ status: 'open' }), headers: { 'Content-Type': 'application/json' }, signal,
+  });
+  return (await readAsReviewViewer<{ clusters: ReviewAnnotationCluster[] }>(res)).clusters;
+}
+
+/** Turns the selected annotations into one work order, as the bound viewer. */
+export async function convertReviewAnnotationsToWorkOrder(projectId: string, annotationIds: string[]) {
+  return requestJson<{ workOrderId: string; created: boolean }>(
+    projectPath(projectId, 'annotations/batch-to-work-order'), json('POST', { annotationIds }));
 }
 
 export async function listReviewAnnotations(projectId: string): Promise<ReviewAnnotation[]> {

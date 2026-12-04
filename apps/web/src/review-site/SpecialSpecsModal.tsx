@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BookMarked, X } from 'lucide-react';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
 import type { ReviewSpecialSpec } from './types';
+import { Overlay } from '../components/ui/Overlay';
 
 export const SpecialSpecsModal: React.FC<{
   open: boolean;
@@ -22,12 +23,9 @@ export const SpecialSpecsModal: React.FC<{
   const active = specs.find(s => s.key === selectedKey) ?? specs[0] ?? null;
 
   return (
-    <div
-      className="ui-overlay ui-overlay-solo fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/50 p-4"
-      onClick={onClose}
-    >
+    <Overlay onDismiss={onClose} tone="review" layer="raised">
       <div
-        className="flex h-[82vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        className="relative flex h-[82vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -91,6 +89,6 @@ export const SpecialSpecsModal: React.FC<{
           </div>
         )}
       </div>
-    </div>
+    </Overlay>
   );
 };

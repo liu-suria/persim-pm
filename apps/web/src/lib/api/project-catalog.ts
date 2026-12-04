@@ -1,11 +1,12 @@
 import type { EndpointDeviceFrame, EndpointItem, ProjectSummary } from '@persim/shared';
-import { type EndpointKind, type TrashedProjectSummary } from '../api-types';
+import { type TrashedProjectSummary } from '../api-types';
+import type { EndpointKind } from '@persim/shared';
 import { requestJson } from './client';
 import type {
   EndpointCreateResponse,
   EndpointsListResponse,
   EndpointUpdateResponse,
-  OkResponse,
+  EndpointDeleteResponse,
   ProjectDeleteResponse,
   ProjectDetailResponse,
   ProjectResponse,
@@ -67,12 +68,13 @@ export const projectCatalogApi = {
     return data.projects;
   },
 
-  async restoreProject(id: string): Promise<ProjectSummary> {
+  /** `releaseDomain` restores even when another project now uses this one's review domain, unbinding it. */
+  async restoreProject(id: string, opts: { releaseDomain?: string; deletedAt?: string } = {}): Promise<ProjectSummary> {
     const data = await requestJson<ProjectRestoreResponse>(
       `/api/projects/${encodeURIComponent(id)}/restore`,
       {
         method: 'POST',
-        body: JSON.stringify({}),
+        body: JSON.stringify(opts),
       }
     );
     return data.project;
@@ -165,12 +167,11 @@ export const projectCatalogApi = {
     return data.endpoint;
   },
 
-  async deleteEndpoint(projectId: string, epId: string, options?: { withUiLibrary?: boolean }): Promise<{ ok: boolean }> {
-    await requestJson<OkResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/endpoints/${encodeURIComponent(epId)}${options?.withUiLibrary ? '?withUiLibrary=1' : ''}`,
+  deleteEndpoint(projectId: string, epId: string, options?: { withUiLibrary?: boolean }): Promise<EndpointDeleteResponse> {
+    return requestJson<EndpointDeleteResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/endpoints/${encodeURIComponent(epId)}${options?.withUiLibrary ? '?withUiLibrary=archive' : ''}`,
       { method: 'DELETE' }
     );
-    return { ok: true };
   },
 
 };

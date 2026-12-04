@@ -13,9 +13,6 @@ import type {
   WorkOrderGovernanceStateResponse,
 } from '@persim/shared';
 
-export type {
-  RiskFlagVocabItem,
-} from '@persim/shared';
 export type WorkOrderGovernanceState = WorkOrderGovernanceStateResponse;
 export type PageCopyBundle = PageCopyBundleResponse;
 

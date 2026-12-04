@@ -141,8 +141,8 @@ it('restore drill rejects an inaccessible administrator and incomplete business 
   try {
     app.db.exec("INSERT INTO users(id,username,display_name,role,password_hash,created_at) VALUES('admin','a','a','admin','','t')");
     assert.equal(runRestoreDrill(path).ok,false);
-    app.db.exec('DELETE FROM users; DROP TABLE workbench_standards');
-    assert.ok(runRestoreDrill(path).missingTables.includes('workbench_standards'));
+    app.db.exec('DELETE FROM users; DROP TABLE workbench_standards; DROP TABLE ui_library_archives');
+    assert.deepEqual(runRestoreDrill(path).missingTables.sort(), ['ui_library_archives', 'workbench_standards']);
   } finally { await app.close(); }
 });
 
@@ -259,3 +259,64 @@ it('hardens pre-existing rolling backups when opening the data directory', t => 
     assert.equal(statSync(backup).mode & 0o777,0o600);
   } finally { db.close(); }
 });
+
+it('a backup from before the archive table drills as incomplete but restores and gains the table', async t => {
+  const path = join(root(t), 'before-upgrade.sqlite');
+  const db = openDatabase(path);
+  try {
+    initSchema(db);
+    db.exec("DELETE FROM schema_migrations WHERE version='202612_v1_2_31_ui_library_archives'");
+    db.exec("DROP TABLE ui_library_archives; INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','Project','t','t')");
+  } finally { db.close(); }
+  const original = readFileSync(path);
+  // The drill checks a backup against the running schema exactly as 1.2.30 did: it never excuses or
+  // repairs a missing table, so damage cannot hide behind a pending upgrade.
+  const report = runRestoreDrill(path);
+  assert.deepEqual([report.ok, report.missingTables], [false, ['ui_library_archives']]);
+  assert.deepEqual(readFileSync(path), original);
+  const target = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => target.close());
+  const res = await target.inject({ method: 'POST', url: '/api/system/database-restore', payload: { sqliteBase64: original.toString('base64') } });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(target.db.prepare('SELECT count(*) AS n FROM ui_library_archives').get()?.n, 0);
+  assert.equal(target.db.prepare("SELECT name FROM projects WHERE id='p'").get()?.name, 'Project');
+});
+
+it('restores a v1.2.0 backup from before the request and publication tables', async t => {
+  const path = join(root(t), 'v1.2.0.sqlite');
+  const db = openDatabase(path);
+  // SQLite dump of v1.2.0 initSchema plus one project, including the original migration ledger.
+  const fixture = new URL('./fixtures/r1-schema/v1.2.0.sql.gz', import.meta.url);
+  try { db.exec(gunzipSync(readFileSync(fixture)).toString()); } finally { db.close(); }
+  const original = readFileSync(path);
+  const target = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  t.after(() => target.close());
+  const res = await target.inject({ method: 'POST', url: '/api/system/database-restore',
+    payload: { sqliteBase64: original.toString('base64') } });
+  assert.equal(res.statusCode, 200, res.body);
+  for (const table of ['project_create_requests', 'release_log_publications', 'work_order_create_requests']) {
+    assert.equal(target.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n, 0);
+  }
+  assert.equal(target.db.prepare("SELECT name FROM projects WHERE id='legacy'").get()?.name, 'Legacy project');
+  assert.deepEqual(readFileSync(path), original);
+});
+
+// The drill reports damage and never repairs it: a missing table or column fails it (1.2.31 release review).
+for (const [damage, expected] of [
+  ['DROP TABLE project_charters', 'project_charters'],
+  ['DROP TABLE workbench_standards', 'workbench_standards'],
+  ['ALTER TABLE ui_libraries DROP COLUMN shell_contract_json', 'ui_libraries'],
+] as const) {
+  it(`restore drill reports ${expected} damage`, t => {
+    const path = join(root(t), 'damaged.sqlite');
+    const db = openDatabase(path);
+    try {
+      initSchema(db);
+      db.exec(damage);
+    } finally { db.close(); }
+    const before = readFileSync(path);
+    const report = runRestoreDrill(path);
+    assert.deepEqual([report.ok, report.missingTables], [false, [expected]], report.error);
+    assert.deepEqual(readFileSync(path), before);
+  });
+}

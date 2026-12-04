@@ -1,3 +1,6 @@
+import { isWorkbenchHost } from '../isolation/host-guard.js';
+import { requestHost } from '../../utils/request-origin.js';
+import { resolveActiveProject } from '../../utils/primitives.js';
 import type { FastifyInstance } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { hashPasswordAsync, logAudit, signToken } from '../../utils/crypto.js';
@@ -6,14 +9,7 @@ import { createCredentialThrottle } from '../../utils/login-guard.js';
 import { validateMemberPassword } from '../../utils/password-policy.js';
 import { resolveAnyProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { isSecureRequest } from '../../utils/request-origin.js';
-import {
-  mapMemberRow,
-  MEMBER_COOKIE_NAME,
-  MEMBER_SESSION_TTL_MS,
-  resolveProject,
-  verifyMemberCookie,
-  type ProjectMemberRow
-} from '../project-config/config-shared.js';
+import { mapMemberRow, MEMBER_COOKIE_NAME, MEMBER_SESSION_TTL_MS, verifyMemberCookie, type ProjectMemberRow } from '../project-config/config-shared.js';
 import { memberRoleEnabled } from '../project-config/permissions.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
 import { activeMemberSession, activeReviewProject, revokeReviewCookie } from '../review-access/review-credentials.js';
@@ -26,7 +22,7 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
     Params: { id: string };
     Body: { username?: string; password?: string };
   }>('/api/projects/:id/review-login', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -39,6 +35,11 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
     }
 
     if (!activeReviewProject(app.db, project.id)) return reply.code(404).send({ error: '项目已停用' });
+    // Members sign in on their project's review host; the workbench host is for workbench accounts and
+    // would ignore the cookie (owner decision 2026-12-04).
+    if (app.authRequired && !request.reviewSiteProjectId) {
+      return reply.code(409).send({ error: '项目成员请通过项目评审站登录', code: 'REVIEW_HOST_REQUIRED' });
+    }
     const attempt = loginThrottle(request, `member:${project.id}:${username}`);
     if (attempt.limited) {
       return reply.code(429).send({ error: '登录失败次数过多，请 15 分钟后再试' });
@@ -94,7 +95,7 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
     Params: { id: string };
     Body: { currentPassword?: string; newPassword?: string };
   }>('/api/projects/:id/review-password', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -156,15 +157,23 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
 
   app.post<{ Params: { id: string } }>('/api/projects/:id/review-logout', async (request, reply) => {
     const project = resolveAnyProject(app.db, request.params.id);
-    if (project) {
-      for (const [name, verify] of [[MEMBER_COOKIE_NAME, verifyMemberCookie], [GUEST_COOKIE_NAME, verifyGuestCookie]] as const) {
-        const raw = request.cookies[name];
-        const session = verify(raw, String(project.id));
-        if (raw && session) revokeReviewCookie(app.db, raw, session.exp);
-      }
+    // The workbench host signs no one in as a member or guest (owner decision 2026-12-04): sign-out there
+    // only clears leftovers, it does not read or revoke them.
+    const reviewCredentials = !(app.authRequired && !request.reviewSiteProjectId && isWorkbenchHost(app.db, requestHost(request)));
+    const sent = app.parseCookie(String(request.headers.cookie ?? ''));
+    // A page of a project whose domain now serves another project must not sign the browser out of
+    // that other project: there only this project's own credential is cleared.
+    // A host that serves no project (a domain since unbound) clears nothing it cannot verify either.
+    const ownHost = request.reviewSiteProjectId ? request.reviewSiteProjectId === project?.id : !reviewCredentials || !app.authRequired;
+    for (const [name, verify] of [[MEMBER_COOKIE_NAME, verifyMemberCookie], [GUEST_COOKIE_NAME, verifyGuestCookie]] as const) {
+      const raw = sent[name];
+      // Read the cookies as sent: the session hooks drop ones that are no longer active (a project in
+      // the trash, an archived review site), and those must still be revoked so a restore cannot
+      // bring back a session its owner signed out of. The signature check still applies.
+      const session = raw && project && reviewCredentials ? verify(raw, String(project.id)) : null;
+      if (session) revokeReviewCookie(app.db, raw, session.exp);
+      if (ownHost || session) reply.clearCookie(name, { path: '/' });
     }
-    reply.clearCookie(MEMBER_COOKIE_NAME, { path: '/' });
-    reply.clearCookie(GUEST_COOKIE_NAME, { path: '/' });
     return { ok: true };
   });
 }

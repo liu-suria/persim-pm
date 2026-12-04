@@ -12,7 +12,7 @@ import {
   saveWorkingDraft
 } from '../../drafts/service.js';
 import { syncAutoPageLinksForPage } from '../../page-graph/link-scan.js';
-import { recordWorkOrderOutput, type WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';
+import { recordWorkOrderOutput, type WorkOrderRow, loadWorkOrder } from '../../work-order-model/work-order-pipeline.js';
 import { workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveActiveProject } from '../../../utils/primitives.js';
 
@@ -50,9 +50,7 @@ export function handleCreateOrUpdateRequirement(
   if (editError) return toolResult({ error: editError }, true);
   let wo: WorkOrderRow | undefined;
   if (workOrderId) {
-    wo = db
-      .prepare('SELECT * FROM work_orders WHERE id = ?')
-      .get(workOrderId) as unknown as WorkOrderRow | undefined;
+    wo = loadWorkOrder(db, workOrderId);
     if (!wo) {
       return toolResult({ error: `工单不存在：${workOrderId}` }, true);
     }
@@ -114,9 +112,7 @@ export function handleCreateOrUpdatePage(
   if (editError) return toolResult({ error: editError }, true);
   let wo: WorkOrderRow | undefined;
   if (workOrderId) {
-    wo = db
-      .prepare('SELECT * FROM work_orders WHERE id = ?')
-      .get(workOrderId) as unknown as WorkOrderRow | undefined;
+    wo = loadWorkOrder(db, workOrderId);
     if (!wo) {
       return toolResult({ error: `工单不存在：${workOrderId}` }, true);
     }

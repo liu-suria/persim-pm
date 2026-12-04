@@ -1,3 +1,4 @@
+import { resolveActiveProject, resolveAnyProject } from '../../utils/primitives.js';
 import type { DevTokenCreateResponse, DevTokenRevokeResponse, DevTokensListResponse, DevTokenViewer } from '@persim/shared';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { assertWorkbenchProjectAccess, getWorkbenchProjectScope } from '../auth/project-scope.js';
@@ -7,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import { DevTokenRow, DevTokenTrack, VALID_TOKEN_TRACKS, mapDevTokenRow, resolveProject } from './config-shared.js';
+import { DevTokenRow, DevTokenTrack, VALID_TOKEN_TRACKS, mapDevTokenRow } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 /** Marks a token minted with no signed-in user (only possible while auth is off); revoked once auth is on. */
@@ -38,7 +39,7 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
   // ── 4. Dev Access Tokens ────────────────────────────────────────────────────
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/dev-tokens', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -59,7 +60,7 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
     Params: { id: string };
     Body: { label?: string; track?: DevTokenTrack };
   }>('/api/projects/:id/dev-tokens', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -116,7 +117,8 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
   app.post<{ Params: { id: string; tokenId: string } }>(
     '/api/projects/:id/dev-tokens/:tokenId/revoke',
     async (request, reply) => {
-      const project = resolveProject(app.db, request.params.id);
+      // Revocation also runs for a project in the trash, or a leaked token returns with a restore (ADR-020).
+      const project = resolveAnyProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }

@@ -27,15 +27,37 @@ export interface EnrichedMemberPermissions extends RolePermissionSet {
   scopeIds: string[];
 }
 
+export interface ReviewSessions {
+  memberSession: ReturnType<typeof verifyMemberCookie>;
+  workbenchSession: ReturnType<typeof resolveSessionUser>;
+}
+
+/** Token ownership follows the member scope even when the workbench account signs the audit. */
+export function tokenOwner({ memberSession, workbenchSession }: ReviewSessions): string | null {
+  if (memberSession) return 'member:' + memberSession.memberId;
+  return workbenchSession ? 'user:' + workbenchSession.user.id : null;
+}
+
+function notificationActor({ memberSession, workbenchSession }: ReviewSessions) {
+  if (workbenchSession) {
+    const { id, username, displayName } = workbenchSession.user;
+    return { readerKey: 'user:' + id, name: username, displayName: displayName || username, memberId: null };
+  }
+  if (memberSession) {
+    const { username, displayName, memberId } = memberSession;
+    return { readerKey: 'member:' + memberId, name: username || displayName, displayName: displayName || username, memberId };
+  }
+  return { readerKey: null, name: 'guest', displayName: null, memberId: null };
+}
+
 export function resolveReviewActor(
   db: DatabaseSync,
   request: FastifyRequest,
   projectId: string,
   catalog?: FrozenReviewScope
-): {
-  memberSession: ReturnType<typeof verifyMemberCookie>;
+): ReviewSessions & {
   memberPermissions: EnrichedMemberPermissions | null;
-  workbenchSession: ReturnType<typeof resolveSessionUser>;
+  notificationActor: ReturnType<typeof notificationActor>;
   isMemberOrWorkbench: boolean;
   canChangeStatus: boolean;
   rolePermissions: RolePermissionSet;
@@ -121,11 +143,10 @@ export function resolveReviewActor(
 
   const isMemberOrWorkbench = Boolean(memberSession || workbenchSession);
   const canChangeStatus = Boolean(workbenchSession || rolePermissions.canChangeStatus);
-  const actor =
-    memberSession?.username ||
-    memberSession?.displayName ||
-    workbenchSession?.user.username ||
-    'guest';
+  // Who acted, for records (work order creator, audit): on the workbench host a signed-in workbench
+  // account, as the page shows it (owner decision 2026-12-04), even if the browser also holds a member
+  // cookie. What may be done is unchanged: a member cookie still narrows the combined session.
+  const identity = notificationActor({ memberSession, workbenchSession });
 
   return {
     memberSession,
@@ -135,7 +156,8 @@ export function resolveReviewActor(
     canChangeStatus,
     rolePermissions,
     allowedRequirementIds,
-    actor
+    notificationActor: identity,
+    actor: identity.name
   };
 }
 
@@ -311,10 +333,10 @@ export function resolveActorDevTrack(
   const existing = db
     .prepare(
       `SELECT track FROM dev_tokens
-       WHERE project_id = ? AND label LIKE ? AND revoked_at IS NULL
+       WHERE project_id = ? AND review_owner = ? AND review_token_kind = 'requirement' AND revoked_at IS NULL
        ORDER BY created_at DESC, id DESC LIMIT 1`
     )
-    .get(projectId, `review:${actorInfo.actor}%`) as { track?: string } | undefined;
+    .get(projectId, tokenOwner(actorInfo)) as { track?: string } | undefined;
   if (existing?.track === 'frontend' || existing?.track === 'backend') {
     return existing.track;
   }

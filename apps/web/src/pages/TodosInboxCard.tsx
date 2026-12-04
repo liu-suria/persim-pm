@@ -24,6 +24,7 @@ import { api, type TodoInboxItem, type TodosSummary } from '../lib/api';
 import { Button } from '../components/ui/Button';
 import { formatRelativeTime } from '../lib/format';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../components/ui/Overlay';
 
 
 type TodoFilter = 'owner_decision' | 'all' | 'work_order_review' | 'work_order_scope' | 'annotation' | 'dev_issue' | 'review_verdict' | 'outcome_review';
@@ -187,12 +188,12 @@ export function TodosInboxCard({
 
   return (
     <section className="rounded-2xl border border-line bg-white overflow-hidden">
-      {answering?.workOrderId && <div role="dialog" aria-modal="true" aria-label="回答待拍板问题" className="ui-overlay ui-overlay-solo fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" onClick={e => { if (e.target === e.currentTarget) setAnswering(null); }}>
-        <div className="w-full max-w-xl max-h-[85vh] overflow-auto rounded-xl bg-white p-5">
+      {answering?.workOrderId && <Overlay onDismiss={() => setAnswering(null)}>
+        <div role="dialog" aria-modal="true" aria-label="回答待拍板问题" className="relative w-full max-w-xl max-h-[85vh] overflow-auto rounded-xl bg-white p-5">
           <Button onClick={()=>setAnswering(null)}>关闭</Button>
           <OwnerDecisionPanel orderId={answering.workOrderId} questionId={answering.id}
             onChange={()=>{setAnswering(null);void fetchTodos(true);}}/>
-        </div></div>}
+        </div></Overlay>}
       {/* Header */}
       <div className={`flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 ${compact ? 'px-4 py-3' : 'px-5 py-3.5'}`}>
         <div className="flex items-center gap-2">

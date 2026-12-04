@@ -80,7 +80,9 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'dev-issues-create', methods: ['POST'], pattern: proj('review-dev-issues'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'dev-issue-item', methods: ['PATCH'], pattern: proj('review-dev-issues/[^/]+'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'dev-prompt', methods: ['GET', 'POST'], pattern: proj('review-dev-prompt'), review: 'project', projectFrom: 'param', auth: 'member' },
-  { id: 'dev-token-revoke', methods: ['POST'], pattern: proj('review-dev-token/revoke'), review: 'project', projectFrom: 'param', auth: 'member' },
+  // Like sign-out, revoking one's own tokens checks the caller's credential in the handler, so it also
+  // works while the project is in the trash (ADR-020).
+  { id: 'dev-token-revoke', methods: ['POST'], pattern: proj('review-dev-token/revoke'), review: 'project', projectFrom: 'param', auth: 'public' },
   { id: 'agent-guide', methods: ['GET'], pattern: proj('review-agent-guide'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'agent-token-rotate', methods: ['POST'], pattern: proj('review-agent-token/rotate'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'push-channel', methods: ['GET', 'PUT'], pattern: proj('review-push-channel'), review: 'project', projectFrom: 'param', auth: 'member' },
@@ -160,6 +162,8 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'dictionaries-write', methods: ['PUT', 'PATCH', 'POST', 'DELETE'], pattern: proj('dictionaries(?:/.*)?'), review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   // Endpoint theme: same editors as the UI library (MCP already enforces this for update_endpoint_theme).
   { id: 'endpoint-style-kit-write', methods: ['PUT', 'PATCH', 'POST', 'DELETE'], pattern: proj('endpoints/[^/]+/style-kit'), review: false, auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
+  // ADR-025: a deleted endpoint's UI library, kept 90 days; admins and PMs list and download it.
+  { id: 'ui-library-archives-read', methods: ['GET'], pattern: proj('ui-library-archives(?:/[^/]+)?'), review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'ui-library-write', methods: ['PUT', 'PATCH', 'POST', 'DELETE'], pattern: proj('endpoints/[^/]+/ui-library(?:/.*)?'), review: false, auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'members-write', methods: ['PUT', 'PATCH', 'POST', 'DELETE'], pattern: proj('members(?:/.*)?'), review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'project-spec-edit', methods: ['PATCH', 'PUT'], pattern: proj('specs/[^/]+'), review: false, auth: 'workbench' },

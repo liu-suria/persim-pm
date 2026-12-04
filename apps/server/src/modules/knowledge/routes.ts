@@ -1,6 +1,4 @@
 import type { FastifyInstance } from 'fastify';
-export * from './knowledge-service.js';
-export { BUILTIN_KNOWLEDGE_RULES, isBuiltinKnowledgeRule } from './product-methods.js';
 import { registerKnowledgeRuleRoutes } from './rules-routes.js';
 import { registerIntegrationRoutes } from './integrations-routes.js';
 import { registerAuditLogRoutes } from './audit-routes.js';

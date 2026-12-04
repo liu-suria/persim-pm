@@ -1,3 +1,4 @@
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { type DictionariesResponse } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
 import type { ProjectDictionaries } from '@persim/shared';
@@ -7,14 +8,13 @@ import {
   saveProjectDictionaries
 } from './dictionaries.js';
 import { logAudit } from '../../utils/crypto.js';
-import { resolveProject } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerDictionaryRoutes(app: FastifyInstance): Promise<void> {
   // ── 6. Project Flexible Dictionaries (Priorities, Roles, Categories, Snippets, etc.) ──
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/dictionaries', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -28,7 +28,7 @@ export async function registerDictionaryRoutes(app: FastifyInstance): Promise<vo
     Params: { id: string };
     Body: Partial<ProjectDictionaries> & { dictionaries?: Partial<ProjectDictionaries> };
   }>('/api/projects/:id/dictionaries', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

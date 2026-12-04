@@ -6,7 +6,7 @@ import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 import { workOrderInScope, workOrderRequirementIds, type AgentContentScope } from '../auth/content-scope.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
 import { ensureWorkOrderPipeline, foreignWorkOrderReferences, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
-import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { PROJECT_NOT_FOUND, requirementInProject } from '../../utils/primitives.js';
 import { isConfigAdmin } from '@persim/shared';
 
 export type TargetKind = 'requirement' | 'work_order';
@@ -77,9 +77,7 @@ export function visible(db: DatabaseSync, row: IntakeRow, ctx: Context) {
   if (row.kind === 'requirement')
     return (
       (!ctx.allowedRequirementIds || ctx.allowedRequirementIds.has(row.target)) &&
-      !!db
-        .prepare('SELECT 1 FROM requirements WHERE project_id=? AND id=? AND deleted_at IS NULL')
-        .get(ctx.project, row.target)
+      !!requirementInProject(db, ctx.project, row.target)
     );
   return !!canSeeOrder(db, ctx.project, order(db, ctx.project, row.target), ctx);
 }
@@ -153,9 +151,7 @@ export function bind(
   if (kind === 'requirement') {
     if (
       (ctx.allowedRequirementIds && !ctx.allowedRequirementIds.has(target)) ||
-      !db
-        .prepare('SELECT 1 FROM requirements WHERE id=? AND project_id=? AND deleted_at IS NULL')
-        .get(target, ctx.project)
+      !requirementInProject(db, ctx.project, target)
     )
       throw new CommandError('找不到可见需求', 404);
     audience = [target];

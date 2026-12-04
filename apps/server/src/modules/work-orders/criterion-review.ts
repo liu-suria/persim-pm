@@ -5,7 +5,7 @@ import type { CriterionEvidence, CriterionReview, CriterionReviewItem, Submissio
 import { createId, sha256 } from '../../utils/ids.js';
 import { workOrderInScope, type AgentContentScope } from '../auth/content-scope.js';
 import { briefCriteria } from './brief/brief-versions.js';
-import { acceptanceScope, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
+import { acceptanceScope, type WorkOrderRow, loadWorkOrder } from '../work-order-model/work-order-pipeline.js';
 
 interface Row {
   structured: number;
@@ -157,7 +157,7 @@ export function recordCriterionSubmission(
     });
   }
   // The submission command has just written the new delivery; read that version inside its transaction.
-  const submitted = db.prepare('SELECT * FROM work_orders WHERE id=?').get(wo.id) as unknown as WorkOrderRow;
+  const submitted = loadWorkOrder(db, wo.id)!;
   const sources = criterionSources(db, submitted, access);
   const hashes = evidenceHashes(sources);
   for (const evidence of byIndex.values()) {

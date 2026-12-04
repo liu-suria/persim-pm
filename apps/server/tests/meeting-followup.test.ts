@@ -129,7 +129,7 @@ test('a meeting decision, an open question and a chosen action retain their evid
   assert.doesNotMatch(signed, /西区是否加入/);
 });
 
-test('a restricted reviewer cannot turn visible or hidden meeting evidence into a collaboration order', async (t) => {
+test('a member cookie alone cannot turn meeting evidence into a workbench collaboration order', async (t) => {
   const { createApp: authenticatedApp } = await import('./fixtures/authenticated-setup.js');
   const app = await authenticatedApp({ dbPath: ':memory:', requireAuth: true, seedDemo: false });
   t.after(() => app.close());
@@ -144,7 +144,8 @@ test('a restricted reviewer cannot turn visible or hidden meeting evidence into 
     assert.ok(r.statusCode < 300, r.body);
     return r.json();
   };
-  const p = (await create('/api/projects', { name: '受限会议' })).id,
+  const reviewHost = 'meeting.example.test';
+  const p = (await create('/api/projects', { name: '受限会议', publicDomain: reviewHost })).id,
     base = '/api/projects/' + p;
   const r = (await create(base + '/requirements', { title: '门店试点' })).id;
   await create(base + '/members', {
@@ -154,7 +155,7 @@ test('a restricted reviewer cannot turn visible or hidden meeting evidence into 
     scopeType: 'requirement',
     scopeIds: [r]
   });
-  const login = await post(base + '/review-login', { username: 'partial', password });
+  const login = await app.inject({ method: 'POST', url: base + '/review-login', headers: { host: reviewHost }, payload: { username: 'partial', password } });
   const member = String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)?.[0];
   assert.ok(member, login.body);
   for (const visibility of ['requirement', 'private']) {
@@ -183,9 +184,9 @@ test('a restricted reviewer cannot turn visible or hidden meeting evidence into 
     const result = await post(
       base + '/work-orders',
       { materialActionId: id, goal: '确认门店收货', assignee: '小周' },
-      owner + '; ' + member
+      member
     );
-    assert.equal(result.statusCode, 403, result.body);
+    assert.equal(result.statusCode, 401, result.body);
     assert.doesNotMatch(result.body, /小周联系门店/);
   }
   assert.equal(app.db.prepare('SELECT count(*) n FROM work_orders WHERE project_id=?').get(p)?.n, 0);

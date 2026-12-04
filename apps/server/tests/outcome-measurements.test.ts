@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp } from './fixtures/authenticated-setup.js';
 
-test('only observed releases in the readable requirement scope are selectable and each evidence revision travels independently', async (t) => {
+test('workbench users can select observed releases for the requirement and each evidence revision travels independently', async (t) => {
   const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: true });
   t.after(() => app.close());
   const password = 'Receipt-Test-2026';
@@ -17,7 +17,8 @@ test('only observed releases in the readable requirement scope are selectable an
     assert.ok(r.statusCode < 300, r.body);
     return r.json();
   };
-  const p = (await post('/api/projects', { name: '样本', slug: 'outcome-samples' })).id,
+  const reviewHost = 'outcomes.example.test';
+  const p = (await post('/api/projects', { name: '样本', slug: 'outcome-samples', publicDomain: reviewHost })).id,
     prefix = '/api/projects/' + p;
   const a = (await post(prefix + '/requirements', { title: '甲需求' })).id,
     b = (await post(prefix + '/requirements', { title: '乙需求' })).id;
@@ -47,12 +48,14 @@ test('only observed releases in the readable requirement scope are selectable an
   const login = await app.inject({
     method: 'POST',
     url: prefix + '/review-login',
+    headers: { host: reviewHost },
     payload: { username: 'limited', password }
   });
-  const limited = cookie + '; ' + String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
+  const member = String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
+  const both = cookie + '; ' + member;
   assert.deepEqual(
-    (await get(url, limited)).rolloutChoices.map((r: { id: string }) => r.id),
-    [own.id]
+    (await get(url, both)).rolloutChoices.map((r: { id: string }) => r.id).sort(),
+    [own.id, mixed.id].sort()
   );
   await put({ revision: 0, action: 'plan', expectation: '原始预期', observeOn: (await get()).today });
   const measure = { rolloutId: mixed.id, before: { total: 10, events: 0 }, after: { total: 20, events: 8 } };
@@ -64,18 +67,18 @@ test('only observed releases in the readable requirement scope are selectable an
     evidenceUrl: 'https://example.org/count',
     measurement: measure
   };
-  assert.equal((await put(review, limited)).statusCode, 400);
+  assert.equal((await put(review, member)).statusCode, 401);
   assert.equal((await put({ ...review, measurement: { ...measure, rolloutId: unrelated.id } })).statusCode, 400);
   for (const total of [-1, 0, 1.5, 5])
     assert.equal((await put({ ...review, measurement: { ...measure, after: { total, events: 8 } } })).statusCode, 400);
   const writes = await Promise.all([put(review), put(review)]);
   assert.deepEqual(writes.map((r) => r.statusCode).sort(), [200, 409]);
-  assert.equal((await get(url, limited)).outcome.measurement, undefined);
+  assert.equal((await get(url, both)).outcome.measurement.rollout.id, mixed.id);
   assert.equal(
-    (await put({ ...review, revision: 2, measurement: { ...measure, rolloutId: own.id } }, limited)).statusCode,
-    403
+    (await put({ ...review, revision: 2, measurement: { ...measure, rolloutId: own.id } }, member)).statusCode,
+    401
   );
-  assert.equal((await put({ ...review, revision: 2, measurement: { ...measure, rolloutId: own.id } })).statusCode, 200);
+  assert.equal((await put({ ...review, revision: 2, measurement: { ...measure, rolloutId: own.id } }, both)).statusCode, 200);
   const saved = await get();
   // These result revisions predate any batch planning records. Both remain authoritative.
   assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM rollout_observation_links').get()!.n, 0);
@@ -85,7 +88,7 @@ test('only observed releases in the readable requirement scope are selectable an
   }
   assert.equal(saved.history[0].measurement.rollout.coverage, 'AB联合');
   assert.equal(saved.outcome.measurement.rollout.coverage, 'A试点');
-  assert.equal((await get(url, limited)).history[0].measurement, undefined);
+  assert.equal((await get(url, both)).history[0].measurement.rollout.id, mixed.id);
   const bundle = await get(prefix + '/export/portable');
   const copy = (await post('/api/projects/import-portable', { bundle, newSlug: 'copied-samples' })).projectId;
   const reqs = (await get('/api/projects/' + copy + '/requirements')).requirements;
@@ -97,7 +100,7 @@ test('only observed releases in the readable requirement scope are selectable an
   assert.equal(restored.outcome.expectation, '原始预期');
 });
 
-test('batch plans reuse one reminder and keep an independent scoped disposition per release and requirement', async (t) => {
+test('workbench batch plans reuse one reminder and keep an independent disposition per release and requirement', async (t) => {
   const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: true });
   t.after(() => app.close());
   const password = 'Rollout-Review-2026';
@@ -108,7 +111,8 @@ test('batch plans reuse one reminder and keep an independent scoped disposition 
     assert.ok(response.statusCode < 300, response.body);
     return response.json();
   };
-  const project = (await post('/api/projects', { name: '批次观察', slug: 'batch-observation' })).id;
+  const reviewHost = 'batch.example.test';
+  const project = (await post('/api/projects', { name: '批次观察', slug: 'batch-observation', publicDomain: reviewHost })).id;
   const base = '/api/projects/' + project;
   const a = (await post(base + '/requirements', { title: '门店' })).id;
   const b = (await post(base + '/requirements', { title: '仓库' })).id;
@@ -132,13 +136,15 @@ test('batch plans reuse one reminder and keep an independent scoped disposition 
   const login = await app.inject({
     method: 'POST',
     url: base + '/review-login',
+    headers: { host: reviewHost },
     payload: { username: 'limited', password }
   });
-  const limited = cookie + '; ' + String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
+  const member = String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
+  const both = cookie + '; ' + member;
   const day = (await get(url(a))).today;
   const plan = { action: 'plan', revision: 0, expectation: '降低漏单率', observeOn: day, rolloutId: first.id };
-  assert.equal((await put(a, plan, limited)).statusCode, 400);
-  assert.equal((await put(a, plan)).statusCode, 200);
+  assert.equal((await put(a, plan, member)).statusCode, 401);
+  assert.equal((await put(a, plan, both)).statusCode, 200);
   assert.equal((await put(a, plan)).statusCode, 200);
   assert.equal((await put(a, { ...plan, expectation: '另一份计划' })).statusCode, 409);
   const reuse = { action: 'reuse-rollout', rolloutId: second.id, revision: 1 };
@@ -147,7 +153,7 @@ test('batch plans reuse one reminder and keep an independent scoped disposition 
   assert.equal(result.outcome.observeOn, day);
   assert.equal(result.outcome.measurement.rollout.id, first.id);
   assert.equal((await put(a, reuse)).json().outcome.revision, 2);
-  assert.equal((await get(url(a), limited)).outcome.measurement, undefined);
+  assert.equal((await get(url(a), both)).outcome.measurement.rollout.id, first.id);
   const skip = { action: 'skip-rollout', revision: 0, rolloutId: first.id };
   assert.equal((await put(b, { ...skip, rolloutId: second.id })).statusCode, 400);
   assert.equal((await put(b, skip)).statusCode, 200);

@@ -47,15 +47,9 @@ import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
 import { useFlash } from '../../hooks/useFlash';
 import { errorText } from '@persim/shared';
+import { reviewSiteOrigin } from '../../lib/review-links';
 
 
-function normalizePublicOrigin(raw?: string | null): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim().replace(/\/+$/, '');
-  if (!trimmed) return null;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
-}
 
 export function DevAccessTab({
   project,
@@ -206,7 +200,7 @@ export function DevAccessTab({
     systemSettings?.workbenchUrl?.trim() ||
     (typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:4200')
   ).replace(/\/+$/, '');
-  const devOrigin = normalizePublicOrigin(project.publicDomain);
+  const devOrigin = reviewSiteOrigin(project.publicDomain);
   const devHost = devOrigin ?? 'https://<请先绑定评审站域名>';
   const tokenPlaceholder = revealedToken?.rawToken ?? '<DEV_TOKEN>';
 

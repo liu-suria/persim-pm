@@ -33,6 +33,7 @@ import {
 import { copyText } from '../../lib/clipboard';
 import { useElapsedSeconds } from '../../hooks/useElapsedSeconds';
 import { errorText } from '@persim/shared';
+import { Overlay } from '../../components/ui/Overlay';
 
 interface CreateWorkOrderModalProps {
   open: boolean;
@@ -424,8 +425,7 @@ function WorkOrderDraft({
   };
 
   return (
-    <div data-no-dirty-guard className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
-      <div className="absolute inset-0 bg-stone-900/50" onClick={() => void close()} />
+    <Overlay guardsOwnInput onDismiss={() => void close()}>
       <div role="dialog" aria-modal="true" aria-label={step === 1 ? '新建协作工单' : '工单已创建'} className="relative w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl border border-line bg-white shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between bg-canvas">
@@ -891,6 +891,6 @@ function WorkOrderDraft({
           </div>
         )}
       </div>
-    </div>
+    </Overlay>
   );
 }

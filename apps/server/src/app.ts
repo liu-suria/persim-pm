@@ -1,10 +1,10 @@
+import { sha256 } from './utils/ids.js';
 import { registerCoreDomainModules, registerIntegrationDomainModules } from './modules/registry.js';
 import { workbenchVersion } from './version.js';
 import { resolveTrustProxySetting } from './utils/request-origin.js';
 import { registerObservability, resolveRequestId } from './modules/observability/index.js';
 import { registerRateLimiting } from './utils/rate-limiter.js';
 import { resolveRequireAuthDefault } from './config/startup-checks.js';
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, join, posix, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -229,7 +229,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
       const rel = posix.normalize(raw);
       if (rel === '.' || rel.startsWith('/')) return reply.code(400).send({ error: '资源路径无效' });
       const pin = /^__review\/([^/]+)\/(.+)$/.exec(rel);
-      const projectRow = app.db.prepare('SELECT id FROM projects WHERE slug=?').get(slug);
+      const projectRow = app.db.prepare('SELECT id FROM projects WHERE slug=? AND deleted_at IS NULL').get(slug);
       if (!projectRow || (request.reviewSiteProjectId && request.reviewSiteProjectId !== projectRow.id))
         return reply.code(404).send({error:PROJECT_NOT_FOUND});
       const projectId = String(projectRow.id);
@@ -271,7 +271,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
         if (!bytes) return reply.code(404).send({ error: '快照未包含此资源' });
         const mime = ASSET_MIME[extname(file).toLowerCase()] ?? 'application/octet-stream';
         const body = /javascript|css|html/.test(mime) ? Buffer.from(pinAssetUrls(bytes.toString(), slug, snap.id)) : bytes;
-        const hash = createHash('sha256').update(body).digest('hex');
+        const hash = sha256(body);
         // Access-controlled: the browser keeps the bytes but asks every time, so revoked access, a
         // switched account or a replaced snapshot is checked again; unchanged files cost a 304.
         const cacheControl = 'private, no-cache';
@@ -304,7 +304,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
       }
       if (!bytes) return reply.code(404).send({error:'资源不存在'});
       const mime = ASSET_MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
-      const hash = createHash('sha256').update(bytes).digest('hex');
+      const hash = sha256(bytes);
       const cacheControl = projectAssetCacheControl(rel,hash);
       if (!cacheControl) return reply.code(404).send({error:'资源内容与地址不符'});
       const etag = '"' + hash + '"';

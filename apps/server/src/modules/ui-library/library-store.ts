@@ -16,7 +16,7 @@ import {
   UI_TOKEN_SPECS,
   extractRootTokenDefaults
 } from '@persim/shared';
-import { safeJsonParse } from '../../utils/primitives.js';
+import { parseJsonOr } from '../../utils/primitives.js';
 import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { loadSingleEndpointStyleKit } from '../templates/endpoint-style-kits.js';
@@ -86,7 +86,7 @@ export interface GapRow {
 
 
 export function parseJson<T>(raw: string | null | undefined, fallback: T): T {
-  const value = safeJsonParse<unknown>(raw, null);
+  const value = parseJsonOr<unknown>(raw, null);
   const valid = Array.isArray(fallback) ? Array.isArray(value) : value && typeof value === 'object' && !Array.isArray(value);
   return valid ? value as T : fallback;
 }

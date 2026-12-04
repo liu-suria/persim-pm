@@ -1,5 +1,6 @@
 import { CommandError } from '../../utils/command.js';
-import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
+import { ARCHIVED_MESSAGE, projectArchived, projectInTrash } from '../../utils/project-archive.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { findings } from '../materials/library.js';
 import { handleProposalTool } from './handlers/proposal-handlers.js';
 import { executionActor, executionViewer } from './handlers/shared.js';
@@ -18,7 +19,7 @@ import { activeReviewProject } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
 import { withPageFileTransaction, type StagePageFiles } from '../drafts/page-files.js';
-import { ensureWorkOrderPipeline, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
+import { ensureWorkOrderPipeline, loadWorkOrder } from '../work-order-model/work-order-pipeline.js';
 
 import { resolveReviewActor } from '../review-access/review-actor.js';
 
@@ -80,7 +81,9 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
-function extractBearerToken(request: FastifyRequest): string | null {
+// Differs from review-access/dev-auth on purpose: a personal key (spk_) is accepted only in the
+// Authorization header here, never from x-dev-token or ?token=, where it could leak into logs.
+function extractMcpBearerToken(request: FastifyRequest): string | null {
   const auth = request.headers.authorization;
   if (auth && typeof auth === 'string') {
     const match = auth.match(/^Bearer\s+(.+)$/i);
@@ -107,7 +110,7 @@ function authenticateProductMcp(
   request: FastifyRequest,
   options: { touch?: boolean } = {}
 ): ProductMcpActor | null {
-  const bearer = extractBearerToken(request);
+  const bearer = extractMcpBearerToken(request);
   if (bearer) {
     if (bearer.startsWith('spk_')) {
       const device = resolveDeviceCredential(db, bearer, { touch: options.touch === true });
@@ -175,17 +178,20 @@ export function executeProductTool(
     return toolResult({ error: violation }, true);
   }
 
-  if (PRODUCT_TOOL_PERMISSIONS[name] !== 'read' && projectIdsReferencedByToolArgs(db,args).some(id => projectArchived(db,id)))
+  const referenced = projectIdsReferencedByToolArgs(db, args);
+  // The same lifecycle as the HTTP guard: a trashed project answers as missing (ADR-020).
+  if (referenced.some(id => projectInTrash(db, id))) return toolResult({ error: PROJECT_NOT_FOUND }, true);
+  if (PRODUCT_TOOL_PERMISSIONS[name] !== 'read' && referenced.some(id => projectArchived(db, id)))
     return toolResult({error:ARCHIVED_MESSAGE},true);
 
   if (typeof args.workOrderId === 'string' && ['create_or_update_requirement', 'create_or_update_page', 'save_prd_draft',
     'save_page_draft', 'link_requirement_context_pages', 'upsert_page_flow_rules', 'save_requirement_flow'].includes(name)) {
-    const order = db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow | undefined;
+    const order = loadWorkOrder(db, args.workOrderId);
     if (order && ensureWorkOrderPipeline(db, order).deliveryKind !== 'product') return toolResult({ error: '此工单交付独立报告，关联页面与需求仅供查阅' }, true);
   }
   const executionTools = ['advance_work_order_task','create_or_update_requirement','create_or_update_page','save_prd_draft','save_page_draft','link_requirement_context_pages','upsert_page_flow_rules','save_requirement_flow'];
   if (typeof args.workOrderId === 'string' && (executionTools.includes(name) || name === 'execute_work_order_step')) {
-    const wo = db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow | undefined;
+    const wo = loadWorkOrder(db, args.workOrderId);
     if (!wo) return toolResult({error:'找不到工单'},true);
     try {
       if (name==='execute_work_order_step') {
@@ -204,7 +210,7 @@ export function executeProductTool(
   }
   const result = dispatchProductTool(ctx,name,args);
   if (!result.isError && name !== 'save_requirement_flow' && executionTools.includes(name) && typeof args.attemptId==='string' && typeof args.workOrderId==='string') {
-    const wo=db.prepare('SELECT * FROM work_orders WHERE id=?').get(args.workOrderId) as unknown as WorkOrderRow;
+    const wo=loadWorkOrder(db, args.workOrderId)!;
     recordStepWrite(db,wo,args.attemptId,name,result.content[0].text,args,auth);
   }
   return result;
@@ -429,7 +435,7 @@ export async function registerProductMcpServer(
         const execute = () => executeProductTool(app.db, toolName, toolArgs, current, assetsRootDir, stage, requestOrigin(request));
         if (!UI_CONFIG_WRITE_TOOLS.has(toolName)) return execute();
         if (current.tokenId) return withAuditCredential(current.tokenId, execute);
-        const bearer = extractBearerToken(request);
+        const bearer = extractMcpBearerToken(request);
         if (!bearer) return execute();
         const device = app.db.prepare('SELECT key_id FROM device_credentials WHERE token_hash = ?').get(sha256(bearer));
         return device ? withAuditCredential(String(device.key_id), execute) : execute();

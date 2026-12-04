@@ -7,7 +7,7 @@ import type { SiteContextReview } from '../lib/api-types';
 
 interface ReviewLoginViewProps {
   project: SiteContextReview['project'];
-  onRefreshContext: () => Promise<void>;
+  onRefreshContext: () => Promise<string | undefined | void>;
   /** Provided when navigating here from a customer/guest share link so visitors can return to previewing. */
   onContinuePreview?: () => void;
 }
@@ -21,7 +21,6 @@ interface ReviewLoginViewProps {
 import { reviewLoginPalette } from '../lib/brand';
 import { requestJson } from '../lib/api/client';
 import { ApiError } from '../lib/api-types';
-export { reviewLoginPalette } from '../lib/brand';
 
 export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }: ReviewLoginViewProps) {
   const brandColor = resolveBrandColor(project.brandColor);

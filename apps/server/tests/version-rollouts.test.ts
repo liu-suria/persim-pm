@@ -63,7 +63,7 @@ test('product acceptance keeps its receipt and an owner separately records pilot
   assert.equal(history.rollouts[1].requirements[0].title, '签收登记');
 });
 
-test('a scoped review session can only read and record rollout facts for allowed requirements', async (t) => {
+test('workbench rollout choices and writes use the workbench project grant', async (t) => {
   const app = await authenticatedApp({ dbPath: ':memory:', seedDemo: false, requireAuth: true });
   t.after(() => app.close());
   const password = 'Receipt-Test-2026';
@@ -74,7 +74,8 @@ test('a scoped review session can only read and record rollout facts for allowed
     assert.ok(res.statusCode < 300, res.body);
     return res.json();
   };
-  const id = (await post('/api/projects', { name: '灰度', slug: 'rollout-scope' })).id;
+  const reviewHost = 'rollout.example.test';
+  const id = (await post('/api/projects', { name: '灰度', slug: 'rollout-scope', publicDomain: reviewHost })).id;
   const base = '/api/projects/' + id;
   const a = (await post(base + '/requirements', { title: '可见' })).id,
     b = (await post(base + '/requirements', { title: '隐藏' })).id;
@@ -92,17 +93,18 @@ test('a scoped review session can only read and record rollout facts for allowed
   const login = await app.inject({
     method: 'POST',
     url: base + '/review-login',
+    headers: { host: reviewHost },
     payload: { username: 'scoped', password }
   });
   const member = String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
   const headers = { cookie: cookie + '; ' + member };
   const index = (await app.inject({ url, headers })).json();
-  assert.deepEqual(index.rollouts, []);
+  assert.deepEqual(index.rollouts.map((r: { coverage: string }) => r.coverage), ['试点']);
   assert.deepEqual(
-    index.choices.map((r: { id: string }) => r.id),
-    [a]
+    index.choices.map((r: { id: string }) => r.id).sort(),
+    [a, b].sort()
   );
-  assert.equal((await app.inject({ method: 'POST', url, headers, payload: data })).statusCode, 403);
+  assert.equal((await app.inject({ method: 'POST', url, headers: { cookie: member }, payload: data })).statusCode, 401);
   assert.equal(
     (
       await app.inject({
@@ -116,19 +118,24 @@ test('a scoped review session can only read and record rollout facts for allowed
   );
 });
 
-test('portable export of release and observation records requires project-wide document access', async t => {
+test('portable export of release and observation records requires a workbench account', async t => {
   const app = await authenticatedApp({dbPath:':memory:',seedDemo:false,requireAuth:true});
   t.after(()=>app.close());
   const password='Permission-Test-2026';
   const setup=await app.inject({method:'POST',url:'/api/auth/setup',payload:{username:'owner',password}});
   const cookie=String(setup.headers['set-cookie']).split(';')[0]!;
-  const project=await app.inject({method:'POST',url:'/api/projects',headers:{cookie},payload:{name:'导出测试',slug:'export-access'}});
+  const reviewHost = 'export.example.test';
+  const project=await app.inject({method:'POST',url:'/api/projects',headers:{cookie},payload:{name:'导出测试',slug:'export-access',publicDomain:reviewHost}});
   const base='/api/projects/'+project.json().id;
   const create=await app.inject({method:'POST',url:base+'/members',headers:{cookie},payload:{
     username:'limited',password,role:'frontend',scopeType:'project',canViewPrd:false}});
   assert.equal(create.statusCode,201,create.body);
-  const login=await app.inject({method:'POST',url:base+'/review-login',payload:{username:'limited',password}});
+  const login=await app.inject({method:'POST',url:base+'/review-login',headers:{host:reviewHost},payload:{username:'limited',password}});
   const member=String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
-  assert.equal((await app.inject({url:base+'/export/portable',headers:{cookie:cookie+'; '+member}})).statusCode,403);
-  assert.equal((await app.inject({url:base+'/export/portable',headers:{cookie}})).statusCode,200);
+  assert.equal((await app.inject({url:base+'/export/portable',headers:{cookie:member}})).statusCode,401);
+  for (const session of [cookie, cookie + '; ' + member]) {
+    const exported = await app.inject({ url: base + '/export/portable', headers: { cookie: session } });
+    assert.equal(exported.statusCode, 200, exported.body);
+    assert.equal(exported.json().project.id, project.json().id);
+  }
 });

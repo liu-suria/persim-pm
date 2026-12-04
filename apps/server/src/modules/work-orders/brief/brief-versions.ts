@@ -12,7 +12,7 @@ import { deliveryRuleScene, type TaskRuleScene, type ModelPersonaDialect } from 
 import { createId, nowIso, sha256 } from '../../../utils/ids.js';
 import type { AgentContentScope } from '../../auth/content-scope.js';
 import { projectGuardHints } from '../../knowledge/task-rules.js';
-import { describePipelineProgress, ensureWorkOrderPipeline, type WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';
+import { describePipelineProgress, ensureWorkOrderPipeline, type WorkOrderRow, loadWorkOrder } from '../../work-order-model/work-order-pipeline.js';
 import { assembleWorkOrderBrief, resolveWorkbenchOrigin, selectContextKnowledgeRules, type AssembledWorkOrderBrief } from './work-order-brief.js';
 
 type Version = { id: string; number: number };
@@ -62,7 +62,7 @@ export function liveBriefBasisHash(db: DatabaseSync, wo: WorkOrderRow) {
   return sha256(JSON.stringify(basis(db,wo)));
 }
 export function freezeBrief(db: DatabaseSync, orderId: string, origin?: string, issueNewVersion=false) {
-  const wo = db.prepare('SELECT * FROM work_orders WHERE id=?').get(orderId) as unknown as WorkOrderRow;
+  const wo = loadWorkOrder(db, orderId)!;
   const contract = basis(db, wo);
   const latest = lookup(db, orderId);
   const serialized = JSON.stringify(contract);

@@ -1,6 +1,6 @@
 {
   "name": "persim-pm",
-  "version": "1.2.30",
+  "version": "1.2.31",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -14,7 +14,7 @@
     "dev:web": "npm --workspace=@persim/web run dev",
     "build": "npm --workspace=@persim/shared run build && npm --workspace=@persim/server run build && npm --workspace=@persim/web run build",
     "test": "npm --workspace=@persim/shared run build && npm --workspace=@persim/shared run test && npm --workspace=@persim/web run test && npm --workspace=@persim/server run test",
-    "typecheck": "npm --workspace=@persim/shared run build && npm --workspace=@persim/server run typecheck && npm --workspace=@persim/web run typecheck",
+    "typecheck": "npm --workspace=@persim/shared run build && npm --workspace=@persim/server run typecheck && npm --workspace=@persim/web run typecheck && tsc -p e2e/tsconfig.json --noEmit",
     "test:e2e": "playwright test",
     "backup:drill": "npm --workspace=@persim/server run backup:drill --",
     "test:visual": "playwright test -c playwright.visual.config.ts",

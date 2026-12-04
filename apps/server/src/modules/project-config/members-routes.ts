@@ -1,3 +1,4 @@
+import { resolveActiveProject } from '../../utils/primitives.js';
 import { hashManagedPassword } from '../auth/managed-password.js';
 import { validateMemberPassword } from '../../utils/password-policy.js';
 import { mayIssueMemberToken } from './permissions.js';
@@ -18,14 +19,14 @@ import {
   type MemberScopeType,
   type ProjectMemberRole
 } from './permissions.js';
-import { ProjectMemberRow, mapMemberRow, resolveProject } from './config-shared.js';
+import { ProjectMemberRow, mapMemberRow } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerMemberRoutes(app: FastifyInstance): Promise<void> {
   // ── 1. Review Site & Project Members ────────────────────────────────────────
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/members', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -55,7 +56,7 @@ export async function registerMemberRoutes(app: FastifyInstance): Promise<void> 
       scopeIds?: string[];
     };
   }>('/api/projects/:id/members', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -145,7 +146,7 @@ export async function registerMemberRoutes(app: FastifyInstance): Promise<void> 
       enabled?: boolean;
     };
   }>('/api/projects/:id/members/:memberId', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -265,7 +266,7 @@ export async function registerMemberRoutes(app: FastifyInstance): Promise<void> 
   app.delete<{ Params: { id: string; memberId: string } }>(
     '/api/projects/:id/members/:memberId',
     async (request, reply) => {
-      const project = resolveProject(app.db, request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) {
         return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       }

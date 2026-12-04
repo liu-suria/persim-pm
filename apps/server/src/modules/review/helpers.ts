@@ -15,7 +15,6 @@ export const PAGE_ASSET_MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8'
 };
 
-export { REQUIREMENT_LIFECYCLE_MAP } from '../project-config/status-config.js';
 
 export function buildRenderedPageHtml(
   rawHtml: string,

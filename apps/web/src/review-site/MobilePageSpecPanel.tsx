@@ -34,6 +34,7 @@ import type { ReviewAnnotation, ReviewPage } from './types';
 import { listPageNotificationRules } from '../lib/api/page-notifications';
 import { copyText } from '../lib/clipboard';
 import { useFlash } from '../hooks/useFlash';
+import { Overlay } from '../components/ui/Overlay';
 
 export const MobilePageSpecPanel: React.FC<{
   projectId: string;
@@ -605,8 +606,7 @@ export const MobilePageSpecPanel: React.FC<{
   if (asDrawer) {
     return (
       <>
-        <div className="ui-overlay ui-overlay-right fixed inset-0 z-50 flex justify-end">
-          <div className="fixed inset-0 bg-slate-900/25" onClick={onCloseDrawer} />
+        <Overlay onDismiss={onCloseDrawer} kind="right" tone="review">
           <div className="relative z-10 flex h-full w-[420px] max-w-[92vw] flex-col border-l border-slate-200 bg-[#f7f8fa] shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
@@ -625,7 +625,7 @@ export const MobilePageSpecPanel: React.FC<{
             </div>
             <div className="flex-1 overflow-y-auto p-3.5">{bodyContent}</div>
           </div>
-        </div>
+        </Overlay>
         {editorDrawer}
       </>
     );

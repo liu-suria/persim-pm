@@ -1,26 +1,15 @@
 import { issuePriority, legacyApiDocFields, legacyApiDocsToImport } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
-import { resolveActiveProject, safeJsonParse, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { resolveActiveProject, parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { ensureDevIssueCategory, isValidDevIssueStatus } from '../project-config/dictionaries.js';
 import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssueToWorkOrderResponse, DevIssuesListResponse, ImportLegacyApiDocsResponse, OkIdResponse } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
-import { createNotification } from '../notifications/delivery.js';
+import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { WORK_ORDER_SELECT, mapWorkOrderRow, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
-import {
-  VALID_CONTRACT_STATUSES,
-  evaluateContractAlignmentAndDiff,
-  managementContract,
-  mapContractRow,
-  mapDevIssueRow,
-  parseOpenApiSpec,
-  savePublishedContractAck,
-  serializeContractSummaryPayload,
-  type ContractRow,
-  type DevIssueRow,
-} from './contract-service.js';
+import { VALID_CONTRACT_STATUSES, evaluateContractAlignmentAndDiff, managementContract, mapContractRow, mapDevIssueRow, parseOpenApiSpec, savePublishedContractAck, serializeContractSummaryPayload, type ContractRow, type DevIssueRow, loadDevIssue } from './contract-service.js';
 
 export async function registerDevCollabRoutes(app: FastifyInstance): Promise<void> {
   // Contracts
@@ -521,18 +510,17 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       payload: { fromTrack, toTrack, category, title }
     });
 
-    createNotification(app.db, {
+    dispatchRoutedNotification(app.db, {
       projectId: project.id,
-      type: 'dev_issue.created',
+      eventKey: 'dev_issue_created',
+      notificationType: 'dev_issue.created',
       title: `新研发协同问题：${title}`,
       body: description || `${fromTrack} → ${toTrack} (${category})`,
       targetTab: 'dev-collab',
       targetId: id
     });
 
-    const row = app.db
-      .prepare('SELECT * FROM dev_issues WHERE id = ?')
-      .get(id) as unknown as DevIssueRow;
+    const row = loadDevIssue(app.db, id)!;
     return reply.code(201).send({ issue: mapDevIssueRow(row) } satisfies DevIssueResponse);
   });
 
@@ -597,9 +585,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       }
     }
 
-    const row = app.db
-      .prepare('SELECT * FROM dev_issues WHERE id = ?')
-      .get(existing.id) as unknown as DevIssueRow;
+    const row = loadDevIssue(app.db, existing.id)!;
     return { issue: mapDevIssueRow(row) } satisfies DevIssueResponse;
   });
 
@@ -607,9 +593,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     Params: { id: string };
     Body: { title?: string; workflowType?: string } | undefined;
   }>('/api/dev-issues/:id/to-work-order', async (request, reply) => runTransaction(app.db, () => {
-    const issue = app.db
-      .prepare('SELECT * FROM dev_issues WHERE id = ?')
-      .get(request.params.id) as unknown as DevIssueRow | undefined;
+    const issue = loadDevIssue(app.db, request.params.id);
     if (!issue) {
       return reply.code(404).send({ error: '研发问题不存在' });
     }
@@ -699,9 +683,7 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
     const woRow = app.db
       .prepare(`${WORK_ORDER_SELECT} WHERE wo.id = ?`)
       .get(woId) as unknown as WorkOrderRow;
-    const updatedIssue = app.db
-      .prepare('SELECT * FROM dev_issues WHERE id = ?')
-      .get(issue.id) as unknown as DevIssueRow;
+    const updatedIssue = loadDevIssue(app.db, issue.id)!;
 
     reply.code(201);
     return {
@@ -714,6 +696,6 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
 
 /** A legacy doc's stored value as an object; anything else counts as empty. */
 function legacyDocValue(raw: string): Record<string, unknown> {
-  const parsed = safeJsonParse<unknown>(raw, null);
+  const parsed = parseJsonOr<unknown>(raw, null);
   return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
 }

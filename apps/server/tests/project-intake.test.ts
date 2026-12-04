@@ -19,7 +19,8 @@ test('intake preserves independent sources, matches offline and creates exactly 
     assert.ok(r.statusCode < 300, r.body);
     return r.json();
   };
-  const p = (await create('/api/projects', { name: '门店', slug: 'voice-store' })).id;
+  const reviewHost = 'intake.example.test';
+  const p = (await create('/api/projects', { name: '门店', slug: 'voice-store', publicDomain: reviewHost })).id;
   const other = (await create('/api/projects', { name: '他店', slug: 'voice-other' })).id;
   const base = '/api/projects/' + p,
     inbox = base + '/intake';
@@ -97,11 +98,11 @@ test('intake preserves independent sources, matches offline and creates exactly 
     scopeType: 'requirement',
     scopeIds: [a],
   });
-  const member = await post(base + '/review-login', { username: 'partial', password });
-  const scoped = cookie + '; ' + String(member.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
-  assert.ok(!(await get(inbox, scoped)).body.includes('签收隐藏样本'));
-  assert.ok(!(await get(inbox + '/' + first.id + '/matches', scoped)).body.includes(b));
-  assert.equal((await get(inbox + '/' + third.id + '/matches', scoped)).statusCode, 404);
+  const member = await app.inject({ method: 'POST', url: base + '/review-login', headers: { host: reviewHost }, payload: { username: 'partial', password } });
+  const both = cookie + '; ' + String(member.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)![0];
+  assert.ok((await get(inbox, both)).body.includes('签收隐藏样本'));
+  assert.ok((await get(inbox + '/' + first.id + '/matches', both)).body.includes(b));
+  assert.equal((await get(inbox + '/' + third.id + '/matches', both)).statusCode, 200);
   await create('/api/workbench-users', { username: 'ordinary', password, role: 'reviewer', projectIds: [p] });
   const user = String(
     (await post('/api/auth/login', { username: 'ordinary', password })).headers['set-cookie'],

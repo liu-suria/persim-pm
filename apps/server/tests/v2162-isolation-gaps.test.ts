@@ -164,6 +164,7 @@ describe('v2.16.2 isolation gaps', () => {
       const res = await app.inject({
         method: 'POST',
         url: `/api/projects/${projectId}/review-login`,
+        headers: { host: hostA },
         payload: { username, password: PWD }
       });
       assert.equal(res.statusCode, 200, res.body);
@@ -179,13 +180,12 @@ describe('v2.16.2 isolation gaps', () => {
     const get = (url: string, cookie?: string, host?: string) =>
       app.inject({ method: 'GET', url, headers: { ...(cookie ? { cookie } : {}), ...(host ? { host } : {}) } });
 
-    for (const cookie of [admin, pm.cookie]) {
+    for (const [cookie, host] of [[admin, 'localhost'], [pm.cookie, hostA]]) {
       for (const file of ['app.js', 'index.html']) {
-        assert.equal((await get(`/project-assets/${slug}/pages/${draftPage}/${file}`, cookie)).statusCode, 200, 'internal readers keep live files');
+        assert.equal((await get(`/project-assets/${slug}/pages/${draftPage}/${file}`, cookie, host)).statusCode, 200, 'internal readers keep live files');
       }
     }
     for (const [who, cookie, host] of [
-      ['customer', customer, undefined],
       ['customer@review-host', customer, hostA],
       ['guest', guest, hostA]
     ] as const) {
@@ -223,7 +223,7 @@ describe('v2.16.2 isolation gaps', () => {
       assert.equal(res.statusCode, 200, res.body);
       return new URL(res.json().assetRoot).pathname;
     };
-    for (const [who, cookie, host] of [['customer', customer, undefined], ['guest', guest, hostA]] as const) {
+    for (const [who, cookie, host] of [['customer', customer, hostA], ['guest', guest, hostA]] as const) {
       const draftRoot = await grantRoot(draftPage, cookie, host);
       for (const p of ['page/app.js', 'page/index.html', `shared/pages/${draftPage}/app.js`]) {
         const res = await get(draftRoot + p, undefined, host);
@@ -245,12 +245,12 @@ describe('v2.16.2 isolation gaps', () => {
     assert.equal((await get(adminRoot + 'page/app.js')).statusCode, 200, 'workbench grant keeps live files');
 
     // A grant follows the member's current role: demoted to customer, the old grant stops.
-    const pmRoot = await grantRoot(draftPage, pm.cookie);
-    assert.equal((await get(pmRoot + 'page/app.js')).statusCode, 200, 'internal member grant keeps live files');
+    const pmRoot = await grantRoot(draftPage, pm.cookie, hostA);
+    assert.equal((await get(pmRoot + 'page/app.js', undefined, hostA)).statusCode, 200, 'internal member grant keeps live files');
     await call('PATCH', `/api/projects/${projectId}/members/${pm.id}`, { role: 'customer' });
-    assert.equal((await get(pmRoot + 'page/app.js')).statusCode, 404, 'demoted member keeps reading drafts');
+    assert.equal((await get(pmRoot + 'page/app.js', undefined, hostA)).statusCode, 404, 'demoted member keeps reading drafts');
 
-    // With an active snapshot, a customer reads the published files on the workbench host too.
+    // With an active snapshot, a customer reads the published files on the review host.
     confirmReleaseFixture(app, projectId);
     const snap = await app.inject({
       method: 'POST',
@@ -260,7 +260,7 @@ describe('v2.16.2 isolation gaps', () => {
     });
     assert.equal(snap.statusCode, 201, snap.body);
     writeFileSync(join(root, 'assets', slug, 'pages', confirmedPage, 'app.js'), "window.marker='AFTER-SNAPSHOT';");
-    for (const [who, cookie, host] of [['customer', customer, undefined], ['customer@review-host', customer, hostA], ['guest', guest, hostA]] as const) {
+    for (const [who, cookie, host] of [['customer', customer, hostA], ['guest', guest, hostA]] as const) {
       const res = await get(`/project-assets/${slug}/pages/${confirmedPage}/app.js`, cookie, host);
       assert.equal(res.statusCode, 200, `${who} ${res.body.slice(0, 80)}`);
       assert.ok(res.body.includes('CONFIRMED-FILE') && !res.body.includes('AFTER-SNAPSHOT'), `${who} reads live files past the snapshot`);
@@ -269,7 +269,7 @@ describe('v2.16.2 isolation gaps', () => {
     assert.ok(live.body.includes('AFTER-SNAPSHOT'), 'workbench session keeps the live file');
   });
 
-  it('keeps every spelling of the main document and dual-session grants on the confirmed rule', async () => {
+  it('serves confirmed entry variants to customers and binds asset grants to the issuing host identity', async () => {
     const slug = 'gap-entry';
     const entryHost = 'review.gap-entry.example.com';
     const projectId = (await call('POST', '/api/projects', { name: 'Gap Entry', slug, publicDomain: `https://${entryHost}` })).id as string;
@@ -299,10 +299,10 @@ describe('v2.16.2 isolation gaps', () => {
     }
 
     await call('POST', `/api/projects/${projectId}/members`, { scopeType: 'project', username: 'entry-cust', displayName: 'c', role: 'customer', password: PWD });
-    const login = await app.inject({ method: 'POST', url: `/api/projects/${projectId}/review-login`, payload: { username: 'entry-cust', password: PWD } });
+    const login = await app.inject({ method: 'POST', url: `/api/projects/${projectId}/review-login`, headers: { host: entryHost }, payload: { username: 'entry-cust', password: PWD } });
     assert.equal(login.statusCode, 200, login.body);
     const customer = cookieOf(login.headers['set-cookie'], 'suria_v2_member');
-    const get = (url: string, cookie: string) => app.inject({ method: 'GET', url, headers: { cookie } });
+    const get = (url: string, cookie: string, host = entryHost) => app.inject({ method: 'GET', url, headers: { cookie, host } });
 
     for (const entry of ['./index.html', 'INDEX.HTML', 'index.html/', 'Index.html']) {
       const res = await get(`/api/projects/${projectId}/review-pages/${plain}/render?entry=${encodeURIComponent(entry)}`, customer);
@@ -345,7 +345,7 @@ describe('v2.16.2 isolation gaps', () => {
     }
     assert.equal((await get(root1 + 'page/app.js', customer)).statusCode, 200);
 
-    // Dual session (workbench + customer member cookie).
+    // Send both browser cookies to each host.
     await call('POST', '/api/workbench-users', { username: 'entry-admin2', role: 'admin', password: PWD });
     const wb = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'entry-admin2', password: PWD } });
     const both = `${cookieOf(wb.headers['set-cookie'])}; ${customer}`;
@@ -364,43 +364,44 @@ describe('v2.16.2 isolation gaps', () => {
     // On the review host the member identity counts (as in site-context): no draft files.
     const onReviewHost = await dualGrant(entryHost);
     assert.equal((await read(onReviewHost, entryHost)).statusCode, 404, 'review-host dual session reads draft files');
-    const onHost = (url: string, cookie: string) => app.inject({ method: 'GET', url, headers: { cookie, host: entryHost } });
-    const directScript = await onHost(`/api/projects/${projectId}/review-pages/${draftOnly}/app.js`, both);
+    const directScript = await get(`/api/projects/${projectId}/review-pages/${draftOnly}/app.js`, both);
     assert.equal(directScript.statusCode, 404, 'review-host dual session reads the draft script directly');
-    const directRender = await onHost(`/api/projects/${projectId}/review-pages/${draftOnly}/render`, both);
+    const directRender = await get(`/api/projects/${projectId}/review-pages/${draftOnly}/render`, both);
     assert.ok(!directRender.body.includes('NEXT-V2-UNCONFIRMED'), 'review-host dual session renders the draft');
     // Workbench + guest cookie (no member) on the review host: the guest identity decides.
     const link = await call('POST', `/api/projects/${projectId}/guest-links`, { scopeType: 'project', label: '入口访客' });
     const entry = await app.inject({ method: 'GET', url: link.sharePath, headers: { host: entryHost } });
     assert.equal(entry.statusCode, 302, entry.body);
     const wbGuest = `${cookieOf(wb.headers['set-cookie'])}; ${cookieOf(entry.headers['set-cookie'], 'suria_v2_guest')}`;
-    const guestRender = await onHost(`/api/projects/${projectId}/review-pages/${draftOnly}/render?bootstrap=1`, wbGuest);
+    const guestRender = await get(`/api/projects/${projectId}/review-pages/${draftOnly}/render?bootstrap=1`, wbGuest);
     assert.equal(guestRender.statusCode, 200, guestRender.body);
     const guestRoot = new URL(guestRender.json().assetRoot).pathname;
-    assert.equal((await onHost(guestRoot + 'page/app.js', wbGuest)).statusCode, 404, 'workbench + guest grant reads draft files');
-    assert.equal((await onHost(`/api/projects/${projectId}/review-pages/${draftOnly}/app.js`, wbGuest)).statusCode, 404);
+    assert.equal((await get(guestRoot + 'page/app.js', wbGuest)).statusCode, 404, 'workbench + guest grant reads draft files');
+    assert.equal((await get(`/api/projects/${projectId}/review-pages/${draftOnly}/app.js`, wbGuest)).statusCode, 404);
 
-    // On the workbench host the workbench session allows the live preview to load its script…
+    // On the workbench host the workbench session allows the live preview to load its script.
     const g1 = await dualGrant();
     assert.equal((await read(g1)).statusCode, 200, 'workbench preview reads its page script');
-    // …but the member's requirement scope still applies to the grant.
+    // Grants follow their issuer when the customer's scope changes.
     const other = (await call('POST', `/api/projects/${projectId}/requirements`, { title: '其它需求' })).id as string;
     const custId = (app.db.prepare("SELECT id FROM project_members WHERE project_id = ? AND username = 'entry-cust'").get(projectId) as { id: string }).id;
     await call('PATCH', `/api/projects/${projectId}/members/${custId}`, { scopeType: 'requirement', scopeIds: [other] });
-    assert.equal((await read(g1)).statusCode, 403, 'grant ignores the narrowed member scope');
+    assert.equal((await read(g1)).statusCode, 200);
+    assert.equal((await read(onReviewHost, entryHost)).statusCode, 403);
     await call('PATCH', `/api/projects/${projectId}/members/${custId}`, { scopeType: 'project', scopeIds: [] });
 
-    // review-logout with the member cookie revokes the grant.
+    // Member logout invalidates the member grant and preserves the workbench grant.
     const g2 = await dualGrant();
     assert.equal((await read(g2)).statusCode, 200);
-    await app.inject({ method: 'POST', url: `/api/projects/${projectId}/review-logout`, headers: { cookie: both }, payload: {} });
-    assert.ok([403, 404].includes((await read(g2)).statusCode), 'grant outlives review-logout');
+    await app.inject({ method: 'POST', url: `/api/projects/${projectId}/review-logout`, headers: { cookie: both, host: entryHost }, payload: {} });
+    assert.equal((await read(g2)).statusCode, 200);
+    assert.equal((await read(onReviewHost, entryHost)).statusCode, 403);
 
     // Workbench logout ends a grant whose draft rights came from that session.
     const g3 = await dualGrant();
     assert.equal((await read(g3)).statusCode, 200);
     await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie: both }, payload: {} });
-    const after = await get(g3 + 'page/app.js', customer);
+    const after = await get(g3 + 'page/app.js', customer, 'localhost');
     assert.ok([403, 404].includes(after.statusCode), `grant outlives the workbench logout: ${after.statusCode}`);
   });
 });

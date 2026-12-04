@@ -1,3 +1,4 @@
+import { scheduleBackgroundJob } from '../../utils/background-job.js';
 import { afterCommit } from '../../db/connection.js';
 import { createHmac } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -9,7 +10,7 @@ import { outbound, readSystemProxyConfig } from '../../utils/outbound.js';
 import { decryptSecretValue, encryptSecretValue } from '../../utils/secret-box.js';
 import { workbenchVersion } from '../../version.js';
 import { envSetting, isTestRuntime } from '../../config/env.js';
-import { parseJsonArray, safeJsonParse } from '../../utils/primitives.js';
+import { parseJsonArray, parseJsonOr } from '../../utils/primitives.js';
 import { errorText } from '@persim/shared';
 
 const WEBHOOK_EVENT_TYPES = [
@@ -277,7 +278,7 @@ export async function registerWebhooksAndUpdateRoutes(app: FastifyInstance): Pro
         name: r.name,
         url: r.url,
         hasSecret: Boolean(r.secret_enc),
-        events: safeJsonParse<string[]>(r.events_json, ['*']),
+        events: parseJsonOr<string[]>(r.events_json, ['*']),
         useProxy: r.use_proxy === 1,
         enabled: r.enabled === 1,
         lastStatus: r.last_status,
@@ -539,12 +540,6 @@ export async function registerWebhooksAndUpdateRoutes(app: FastifyInstance): Pro
 
   // Periodic background retry processor for pending webhook outbox deliveries
   if (!isTestRuntime()) {
-    const retryTimer = setInterval(() => {
-      void processPendingWebhookDeliveries(app.db, 10).catch(() => {});
-    }, 60_000);
-    retryTimer.unref();
-    app.addHook('onClose', async () => {
-      clearInterval(retryTimer);
-    });
+    scheduleBackgroundJob(app, 'webhook delivery retry', 60_000, () => processPendingWebhookDeliveries(app.db, 10));
   }
 }

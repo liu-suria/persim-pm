@@ -10,7 +10,7 @@ import { runTransaction } from '../../db/connection.js';
 import { isValidProjectStatus } from '../project-config/status-config.js';
 import { transitionError } from '../work-order-model/status-machine.js';
 import { REVIEWABLE_WORK_ORDER_STATUSES } from '@persim/shared';
-import { WORK_ORDER_SELECT, type WorkOrderRow, ensureWorkOrderPipeline, mapOrderForReader } from '../work-order-model/work-order-pipeline.js';
+import { WORK_ORDER_SELECT, type WorkOrderRow, ensureWorkOrderPipeline, mapOrderForReader, loadWorkOrder } from '../work-order-model/work-order-pipeline.js';
 import { orderAccess, assertOrderAccess } from '../work-order-model/order-access.js';
 import { pageScope } from './page-scope.js';
 
@@ -28,9 +28,7 @@ export function registerOrderRescope(app: FastifyInstance) {
       actor?: string;
     };
   }>('/api/work-orders/:id/rescope', async (request, reply) => runTransaction(app.db, () => {
-    const existing = app.db
-      .prepare('SELECT * FROM work_orders WHERE id = ?')
-      .get(request.params.id) as unknown as WorkOrderRow | undefined;
+    const existing = loadWorkOrder(app.db, request.params.id);
     if (!existing) {
       return reply.code(404).send({ error: '工单不存在' });
     }

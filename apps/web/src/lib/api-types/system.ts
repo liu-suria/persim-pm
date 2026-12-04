@@ -10,6 +10,8 @@ export interface SiteContextWorkbench extends PublicSiteSettings {
 }
 
 export interface SiteContextReview {
+  /** ADR-024: opaque key of the viewer the comment routes authorize, as of this answer. */
+  viewer?: string;
   mode: 'formal-review';
   project: {
     id: string;

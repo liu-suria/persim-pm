@@ -1,3 +1,4 @@
+import { resolveActiveProject } from '../../utils/primitives.js';
 import type { StatusConfigsResponse, StatusMigrateResponse, StatusRenameResponse, StatusUsageResponse } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { isBuiltinStatusKey } from '@persim/shared';
@@ -13,7 +14,6 @@ import {
   saveProjectStatusConfigs,
   type StatusItemConfig
 } from './status-config.js';
-import { resolveProject } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
 
@@ -30,7 +30,7 @@ export async function registerStatusConfigRoutes(
   // ── 5. Customizable Status & Visual Style Configs ───────────────────────────
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/status-configs', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -54,7 +54,7 @@ export async function registerStatusConfigRoutes(
       };
     };
   }>('/api/projects/:id/status-configs', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -105,7 +105,7 @@ export async function registerStatusConfigRoutes(
   } as const;
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/status-configs/usage', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -136,7 +136,7 @@ export async function registerStatusConfigRoutes(
     Params: { id: string };
     Body: { kind?: string; from?: string; to?: string };
   }>('/api/projects/:id/status-configs/migrate', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }
@@ -184,7 +184,7 @@ export async function registerStatusConfigRoutes(
     Params: { id: string };
     Body: { kind?: string; from?: string; to?: string; label?: string };
   }>('/api/projects/:id/status-configs/rename', async (request, reply) => {
-    const project = resolveProject(app.db, request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) {
       return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     }

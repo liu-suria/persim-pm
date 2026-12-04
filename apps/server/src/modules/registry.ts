@@ -13,6 +13,7 @@ import { registerWebhooksAndUpdateRoutes } from './system/webhooks-and-updates.j
 import { registerDigestRoutes } from './system/digest-routes.js';
 import { registerAuditAndBudgetRoutes } from './system/audit-and-budget-routes.js';
 import { registerProjectArchive } from './projects/archive-guard.js';
+import { registerReviewViewerGuard } from './review/review-viewer.js';
 import { registerNotificationRoutes } from './notifications/routes.js';
 import { registerOpsRoutes } from './ops/routes.js';
 import { registerFaviconRoutes } from './favicon/routes.js';
@@ -48,6 +49,7 @@ import { registerPromptRoutes } from './prompts/routes.js';
 import { registerWorkOrderBriefRoutes } from './work-orders/brief/brief-routes.js';
 import { registerPrototypeTemplateRoutes } from './templates/routes.js';
 import { registerUiLibraryRoutes } from './ui-library/routes.js';
+import { registerUiLibraryArchiveRoutes } from './ui-library/archive-routes.js';
 import { registerSkillImportRoutes } from './skills/routes.js';
 import { registerAutopilotRoutes } from './skills/autopilot.js';
 import { registerWorkOrderRoutes } from './work-orders/routes.js';
@@ -97,6 +99,7 @@ export async function registerCoreDomainModules(
   await registerWebhooksAndUpdateRoutes(app);
   await registerDigestRoutes(app);
   registerProjectArchive(app);
+  registerReviewViewerGuard(app);
   await registerAuditAndBudgetRoutes(app);
   await registerNotificationRoutes(app);
   await registerOpsRoutes(app, { dbPath });
@@ -123,6 +126,7 @@ export async function registerCoreDomainModules(
   registerWorkOrderBriefRoutes(app);
   await registerPrototypeTemplateRoutes(app);
   await registerUiLibraryRoutes(app);
+  await registerUiLibraryArchiveRoutes(app);
   await registerSkillImportRoutes(app);
   await registerAutopilotRoutes(app);
 

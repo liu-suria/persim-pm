@@ -16,6 +16,7 @@ import { VersionRetrospectiveTab } from './review-delivery/VersionRetrospectiveT
 import { VersionsTab } from './review-delivery/VersionsTab';
 import type { ReviewTab, ShareDraft } from './review-delivery/types';
 import { errorText } from '@persim/shared';
+import { reviewDataUrl } from '../lib/review-links';
 
 type ReviewDeliverySection = 'versions' | 'delivery';
 
@@ -106,7 +107,7 @@ type ExportCatalog = {
   activeSnapshot?: { id: string; versionLabel: string } | null;
 };
 const readExportCatalog = (projectId: string) =>
-  requestJson<ExportCatalog>(`/api/projects/${encodeURIComponent(projectId)}/review-data?lite=1`);
+  requestJson<ExportCatalog>(reviewDataUrl(projectId, false));
 
 export function ReviewDeliveryPage({
   currentUserId,

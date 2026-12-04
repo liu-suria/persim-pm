@@ -2,18 +2,20 @@ import { indexById } from '../../lib/collections';
 import { setFavicon } from '../../lib/favicon';
 import { toast as globalToast } from '../../components/ui/feedback';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReviewAnnotations } from './useReviewAnnotations';
 import type { ReviewLogsTab } from '../ReviewLogsModal';
 import { openPrdReader } from '../prdLink';
 import { buildPageDirectory, comparePageVersionsDesc, scopePagesToRequirements, normalizePageDedupeKey, type SidebarFilters } from '../page-directory';
 import type { PendingStatusSync } from '../SyncPagesStatusModal';
 import { resolveBrandColor, type MainSelection, type PendingPin, type RelatedPageVersion, type ReviewAnnotation, type ReviewDataResponse, type ReviewPage, type ReviewRequirement, type SelectionTarget, type StatusContextMenuState, type ViewMode } from '../types';
+import { bindReviewViewer, clearTabDrafts, onReviewViewerConflict } from '../review-session';
 import { clearReviewCaches, pruneStaleReviewCaches, readReviewCache, reviewCacheKey, writeReviewCache } from '../reviewCache';
 import { fetchReviewRequirementContent } from '../review-api';
 import type { SiteContextReview } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
 import { consumePrefetchedReviewData } from './reviewDataPrefetch';
+import { reviewDataUrl } from '../../lib/review-links';
 import { useReviewPermissions } from './useReviewPermissions';
 import { useReviewStatusChange } from './useReviewStatusChange';
 import { useReviewUrlState } from './useReviewUrlState';
@@ -23,7 +25,7 @@ import { errorText, isConfigAdmin } from '@persim/shared';
 
 export interface ReviewSiteAppProps {
   initialContext: SiteContextReview;
-  onRefreshContext: () => Promise<void>;
+  onRefreshContext: () => Promise<string | undefined | void>;
 }
 
 export const DEFAULT_FILTERS: SidebarFilters = {
@@ -124,7 +126,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     authType === null ||
       authType === 'workbench' ||
       (authType === 'member' &&
-        (explicitCanEditSpec ?? isConfigAdmin(member?.role?.toLowerCase())))
+        (explicitCanEditSpec ?? Boolean(member?.role && isConfigAdmin(member.role.toLowerCase()))))
   );
 
   useEffect(() => {
@@ -177,46 +179,71 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   }, [project.id, project.name, project.brandLogoUrl]);
 
   const reviewGeneration = useRef(0);
-  const fetchReviewData = useCallback(async () => {
-    if (!authenticated) return;
+  const fetchReviewDataRef = useRef<(attempt?: number, expected?: string) => Promise<boolean>>(async () => false);
+  // The viewer the context last confirmed: the only one whose review data this page shows.
+  const contextViewerRef = useRef(initialContext.viewer);
+  useLayoutEffect(() => { contextViewerRef.current = initialContext.viewer; }, [initialContext.viewer]);
+  /** True once the server has confirmed what is now on screen. */
+  const fetchReviewData = useCallback(async (attempt = 0, expected?: string): Promise<boolean> => {
+    if (!authenticated) return false;
     const cacheScope = `${member?.id || guest?.linkId || 'anon'}${isInternalPreview ? ':live' : ':formal'}`;
     const cacheKey = reviewCacheKey(project.id, cacheScope);
     pruneStaleReviewCaches();
     const cached = readReviewCache<ReviewDataResponse>(cacheKey);
     const cachedEtag: string | null = cached?.etag ?? null;
     const generation = ++reviewGeneration.current;
-    // The cache is shown only once the server confirms it (304). Its ETag covers the active snapshot
-    // and the viewer's effective scope, which can change without any change the browser can see
-    // (a snapshot moving a requirement out of a version, a scope narrowed and widened again).
-    // Data already confirmed in this tab stays on screen while a refresh is in flight.
+    // Nothing is shown until the server confirms it: the cache only answers a 304. The ETag covers
+    // the active snapshot and the viewer's effective scope, which can change without any change the
+    // browser can see (a snapshot moving a requirement out of a version, a narrowed scope). A refresh
+    // also withdraws what is on screen, so a failed one never leaves revoked content readable.
+    setReviewData(null);
     setLoading(true);
     setError(null);
     try {
       const headers: Record<string, string> = {};
       if (cachedEtag) headers['If-None-Match'] = cachedEtag;
-      const sourceQuery = isInternalPreview ? '&source=live' : '';
       // Always take the one-shot prefetch: left unconsumed after an ETag hit, it would later be
       // handed to whoever loads next in this tab, possibly another account after a switch.
       const prefetchedAny = consumePrefetchedReviewData(project.id, isInternalPreview);
       const prefetched = !cachedEtag ? prefetchedAny : null;
       const res =
         (prefetched ? await prefetched : null) ??
-        (await fetch(`/api/projects/${encodeURIComponent(project.id)}/review-data?lite=1${sourceQuery}`, {
+        (await fetch(reviewDataUrl(project.id, isInternalPreview), {
           credentials: 'include',
           headers,
         }));
-      if (generation !== reviewGeneration.current) return;
+      if (generation !== reviewGeneration.current) return false;
+      // The server names whom it answered for. Cookies are shared across tabs, so a sign-in in
+      // another tab changes the viewer under this page. An answer is used only if it was made for
+      // the viewer the context last confirmed; any other is dropped with the caches and comments,
+      // the context is re-read, the session binds to the viewer it confirms (dropping the previous
+      // one's drafts only if that viewer really changed), and the data is read again against it.
+      if (res.ok || res.status === 304) {
+        const viewer = res.headers.get('x-review-viewer');
+        const want = expected ?? contextViewerRef.current;
+        if (viewer && (want ? viewer !== want : bindReviewViewer(viewer))) {
+          clearReviewCaches(project.id);
+          clearAnnotations();
+          const confirmed = await onRefreshContext();
+          if (generation !== reviewGeneration.current) return false;
+          if (typeof confirmed === 'string') bindReviewViewer(confirmed);
+          if (attempt < 2) return fetchReviewDataRef.current(attempt + 1, typeof confirmed === 'string' ? confirmed : undefined);
+          setError('登录身份已变化，请重试。');
+          return false;
+        }
+      }
       if (res.status === 304 && cached && cachedEtag) {
         setReviewData(cached.data);
-        return;
+        return true;
       }
       if (res.status === 401 || res.status === 403) {
         setReviewData(null);
+        clearTabDrafts();
         clearReviewCaches(project.id);
         clearAnnotations();
         setError('访问权限已变化，请重新登录或重试。');
         await onRefreshContext();
-        return;
+        return false;
       }
       if (!res.ok) {
         const errData = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -238,25 +265,40 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
         requirements: normalizedRequirements,
         pages: normalizedPages,
       };
-      if (generation !== reviewGeneration.current) return;
+      if (generation !== reviewGeneration.current) return false;
       setReviewData(nextData);
       writeReviewCache(cacheKey, res.headers.get('etag'), nextData);
+      return true;
     } catch (err) {
       if (generation === reviewGeneration.current) {
         setError(errorText(err, '加载评审数据失败，请稍后重试'));
       }
+      return false;
     } finally {
       if (generation === reviewGeneration.current) setLoading(false);
     }
   }, [isInternalPreview, authenticated, guest?.linkId, member?.id, onRefreshContext, project.id, clearAnnotations]);
+  useLayoutEffect(() => { fetchReviewDataRef.current = fetchReviewData; }, [fetchReviewData]);
 
+
+  // Every user-started reload (refresh, retry) re-reads comments after the data: both are scoped
+  // by the same access, and comments outside a narrowed scope must not stay openable. Reading them
+  // after the confirmed data, not alongside it, means a scope that narrows mid-refresh cannot pair
+  // the new directory with comments read under the old scope.
+  const reloadReviewData = useCallback(async () => {
+    clearAnnotations();
+    if (await fetchReviewData()) await fetchAnnotations();
+  }, [clearAnnotations, fetchReviewData, fetchAnnotations]);
+
+  // A comment write the server refused because the cookies now belong to someone else: re-read
+  // the session, which binds the new viewer, drops the old one's drafts and re-reads comments.
+  useEffect(() => onReviewViewerConflict(() => { void reloadReviewData(); }), [reloadReviewData]);
 
   useEffect(() => {
     if (authenticated) {
-      void fetchReviewData();
-      // StrictMode replays mount effects before microtasks. Start a single read for the live mount.
-      const generation = reviewGeneration.current;
-      queueMicrotask(() => { if (generation === reviewGeneration.current) void fetchAnnotations(); });
+      // Comments are read once the data is confirmed, as on a reload. A StrictMode replay retires
+      // the first read, which then reports false and reads no comments.
+      void fetchReviewData().then(confirmed => { if (confirmed) void fetchAnnotations(); });
     } else {
       setReviewData(null);
       clearAnnotations();
@@ -639,6 +681,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     // Retire in-flight reads first, so none of them writes the cache back after it is cleared.
     reviewGeneration.current++;
     clearReviewCaches(project.id);
+    clearTabDrafts();
     try {
       const logoutUrl =
         authType === 'workbench'
@@ -688,7 +731,9 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     setFilters,
     mobileSidebarOpen,
     setMobileSidebarOpen,
-    annotationsOpen: annotationsOpen && urlRestored,
+    // Comments and unsent drafts open only over data the server has confirmed for this viewer, so a
+    // reload still answering cannot show the previous viewer's drafts before its viewer check.
+    annotationsOpen: annotationsOpen && urlRestored && reviewData !== null,
     commentTargetUnavailable: Boolean(linkedCommentTarget && (linkedCommentTarget.type !== drawerSelection?.type ||
       ![drawerSelection?.id, drawerTargetCode].some(id => id?.toLowerCase() === linkedCommentTarget.id.toLowerCase()))),
     setAnnotationsOpen,
@@ -735,7 +780,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     pageQueryParams,
     setPageQueryParams,
     showToast,
-    fetchReviewData,
+    reloadReviewData,
     prdFailure, retryPrd: () => setPrdAttempt(n => n + 1),
     fetchAnnotations,
     versions,

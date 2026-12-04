@@ -4,7 +4,6 @@ import { logAudit } from '../../utils/crypto.js';
 import { setJsonSystemSetting } from '../../utils/system-settings.js';
 
 import { BUDGET_SETTING_KEY, computeMonthlyAiSpend, queueBudgetWarning, readAiBudgetConfig, validPricing, type AiBudgetConfig } from './ai-budget.js';
-export { computeMonthlyAiSpend, readAiBudgetConfig, type AiBudgetConfig, type AiModelPricing } from './ai-budget.js';
 
 export async function registerAuditAndBudgetRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/system/ai-budget', async () => {

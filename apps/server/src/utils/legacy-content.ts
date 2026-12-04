@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256 } from './ids.js';
 
 // Old page packages used both a bare digest filename and the synthetic
 // __project-assets__ directory for immutable project-owned media.
@@ -11,7 +11,7 @@ export function legacyContentPath(relative: string): string | undefined {
 
 export function verifiedLegacyContent(path: string, bytes: Buffer | undefined): Buffer | undefined {
   const name = path.split('/').at(-1) ?? '';
-  if (!bytes || createHash('sha256').update(bytes).digest('hex') !== name.split('.')[0].toLowerCase())
+  if (!bytes || sha256(bytes) !== name.split('.')[0].toLowerCase())
     return undefined;
   return bytes;
 }

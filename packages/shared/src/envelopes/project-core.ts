@@ -124,6 +124,31 @@ export interface EndpointUpdateResponse {
   endpoint: EndpointItem;
 }
 
+/** A deleted endpoint's whole UI library, kept on the server for 90 days (ADR-025). */
+export interface UiLibraryArchiveSummary {
+  id: string;
+  endpointCode: string;
+  endpointName: string;
+  publishedVersion: number;
+  itemCount: number;
+  gapCount: number;
+  sizeBytes: number;
+  deletedBy: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+/** DELETE /api/projects/:id/endpoints/:epId — the archive made of its UI library, if it had one. */
+export interface EndpointDeleteResponse {
+  ok: true;
+  uiLibraryArchive: UiLibraryArchiveSummary | null;
+}
+
+/** GET /api/projects/:id/ui-library-archives (admins and PMs) */
+export interface UiLibraryArchivesResponse {
+  archives: UiLibraryArchiveSummary[];
+}
+
 // ── Requirements, pages, page refs, page links ───────────────────────────────
 
 /** GET /api/projects/:id/requirements */

@@ -151,7 +151,7 @@ test('cited decisions retain their signed version, follow live permissions and r
   assert.equal(redacted.rawPayload.includes(Buffer.from(nextRaw)), false);
 });
 
-test('review membership limits project discovery, search, raw files, pins and MCP in a combined browser session', async (t) => {
+test('materials, search, references and MCP use workbench access when both cookies are sent', async (t) => {
   const { createApp: authenticatedApp } = await import('./fixtures/authenticated-setup.js');
   const app = await authenticatedApp({ dbPath: ':memory:', requireAuth: true, seedDemo: false });
   t.after(() => app.close());
@@ -167,7 +167,8 @@ test('review membership limits project discovery, search, raw files, pins and MC
     assert.ok(result.statusCode < 300, result.body);
     return result.json();
   };
-  const project = (await post('/api/projects', { name: '权限试点' })).id;
+  const reviewHost = 'materials.example.test';
+  const project = (await post('/api/projects', { name: '权限试点', publicDomain: reviewHost })).id;
   const prefix = '/api/projects/' + project,
     base = prefix + '/materials';
   const visible = (await post(prefix + '/requirements', { title: '授权需求' })).id;
@@ -206,6 +207,7 @@ test('review membership limits project discovery, search, raw files, pins and MC
   const login = await app.inject({
     method: 'POST',
     url: prefix + '/review-login',
+    headers: { host: reviewHost },
     payload: { username: 'partial', password }
   });
   const token = String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)?.[0];
@@ -221,11 +223,13 @@ test('review membership limits project discovery, search, raw files, pins and MC
     const result = await get(url);
     assert.equal(result.statusCode, 200, result.body);
     assert.match(result.body, /可见证据/);
-    assert.doesNotMatch(result.body, /隐私证据|其他范围证据|项目全量证据/);
+    const workbench = await req('GET', url);
+    assert.deepEqual(result.json(), workbench.json());
+    assert.match(result.body, /其他范围证据/);
   }
-  for (const [index, item] of rows.entries()) {
+  for (const item of rows) {
     const detail = await get(base + '/' + item.id);
-    assert.equal(detail.statusCode, index === 0 ? 200 : 404, detail.body);
+    assert.equal(detail.statusCode, 200, detail.body);
     const mcp = await req(
       'POST',
       '/mcp',
@@ -238,11 +242,12 @@ test('review membership limits project discovery, search, raw files, pins and MC
       session
     );
     assert.equal(mcp.statusCode, 200, mcp.body);
-    assert.equal(!!mcp.json().result.isError, index !== 0, mcp.body);
+    assert.equal(!!mcp.json().result.isError, item.title === '隐私证据', mcp.body);
   }
   app.db.prepare("UPDATE project_members SET can_view_prd=0 WHERE project_id=? AND username='partial'").run(project);
-  const blocked = await get(base + '/knowledge');
-  assert.deepEqual(blocked.json().items, []);
+  const knowledge = await get(base + '/knowledge');
+  assert.deepEqual(knowledge.json().items, (await req('GET', base + '/knowledge')).json().items);
+  assert.equal((await req('GET', base + '/knowledge', undefined, token)).statusCode, 401);
 });
 
 test('a reviewer must verify operational model numbers in both the finding and its scope against the quote', async (t) => {

@@ -14,6 +14,10 @@ export function registerReviewSessionLifecycle(app: FastifyInstance): void {
     const cookies = request.cookies;
     if (cookies[MEMBER_COOKIE_NAME] && !activeMemberSession(app.db, cookies[MEMBER_COOKIE_NAME])) delete cookies[MEMBER_COOKIE_NAME];
     if (cookies[GUEST_COOKIE_NAME] && !activeGuestSession(app.db, cookies[GUEST_COOKIE_NAME])) delete cookies[GUEST_COOKIE_NAME];
+    // On a review host a signed-in member is who the browser is; a guest link it also holds does not
+    // narrow or relabel what that member sees (owner decision 2026-12-04).
+    if (request.reviewSiteProjectId && cookies[GUEST_COOKIE_NAME] &&
+      activeMemberSession(app.db, cookies[MEMBER_COOKIE_NAME], request.reviewSiteProjectId)) delete cookies[GUEST_COOKIE_NAME];
   });
   app.addHook('preSerialization', async (request, _reply, payload) => {
     if (request.routeOptions.url !== '/api/projects/:id/effective-standards' ||

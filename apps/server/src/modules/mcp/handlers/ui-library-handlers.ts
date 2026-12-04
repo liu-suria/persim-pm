@@ -18,14 +18,10 @@ import {
 } from '../../ui-library/service.js';
 import { SHARED_UI_KIT_GUIDE } from '../../templates/design-system.js';
 import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
-import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND, isPlainObject } from '../../../utils/primitives.js';
 import { UiLibraryError } from '../../templates/template-validation.js';
 
 const MAX_PACKAGE_BYTES = 8 * 1024 * 1024;
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-}
 
 export function resolveProjectEndpointForMcp(
   ctx: ProductToolContext,

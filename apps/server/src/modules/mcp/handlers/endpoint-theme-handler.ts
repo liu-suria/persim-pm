@@ -1,3 +1,4 @@
+import { isPlainObject } from '../../../utils/primitives.js';
 import {
   UI_DERIVED_KEYS,
   UI_FONT_SCALE_KEYS,
@@ -15,10 +16,6 @@ import { resolveProjectEndpointForMcp } from './ui-library-handlers.js';
 
 const LENGTH_RE = /^\d{1,3}(?:\.\d{1,2})?(?:px|rem|em)$/;
 const DERIVED_KEY_SET = new Set<string>(UI_DERIVED_KEYS);
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-}
 
 function tokenFormatHint(key: string): string {
   const spec = UI_TOKEN_SPEC_BY_KEY.get(key);

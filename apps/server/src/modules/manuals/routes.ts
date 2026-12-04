@@ -6,7 +6,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
 import { parseJsonArray as safeParseArray } from '../../utils/json.js';
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
-import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { resolveActiveProject, PROJECT_NOT_FOUND, requirementInProject } from '../../utils/primitives.js';
 
 export type ManualAudience = 'end_user' | 'ops' | 'internal';
 export type ManualVisibilityScope = 'project_all' | 'version_scoped' | 'internal_only';
@@ -202,13 +202,11 @@ function buildDeterministicManualChunks(
 }
 
 export async function registerManualRoutes(app: FastifyInstance): Promise<void> {
-  const resolveProject = (idOrSlug: string) =>
-    resolveActiveProject(app.db, idOrSlug);
 
   app.get<{ Params: { id: string }; Querystring: { versionId?: string } }>(
     '/api/projects/:id/manuals',
     async (request, reply) => {
-      const project = resolveProject(request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const versionId = (request.query.versionId ?? '').trim();
       const rows = (
@@ -235,7 +233,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
   app.get<{ Params: { id: string; manualId: string } }>(
     '/api/projects/:id/manuals/:manualId',
     async (request, reply) => {
-      const project = resolveProject(request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const row = app.db
         .prepare('SELECT * FROM version_manuals WHERE id = ? AND project_id = ?')
@@ -252,7 +250,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
     Params: { id: string; versionId: string };
     Body: { audience?: ManualAudience; title?: string; visibilityScope?: ManualVisibilityScope };
   }>('/api/projects/:id/versions/:versionId/manuals/generate', async (request, reply) => {
-    const project = resolveProject(request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const ver = app.db
       .prepare('SELECT id, code, title FROM project_versions WHERE id = ? AND project_id = ?')
@@ -368,7 +366,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
       }>;
     };
   }>('/api/projects/:id/manuals/:manualId', { bodyLimit: 8 * 1024 * 1024 }, async (request, reply) => {
-    const project = resolveProject(request.params.id);
+    const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const existing = app.db
       .prepare('SELECT * FROM version_manuals WHERE id = ? AND project_id = ?')
@@ -405,9 +403,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
           seenIds.add(ch.id.trim());
         }
         if (ch.requirementId) {
-          const validReq = app.db
-            .prepare('SELECT id FROM requirements WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
-            .get(String(ch.requirementId), project.id);
+          const validReq = requirementInProject(app.db, project.id, String(ch.requirementId));
           if (!validReq) {
             return reply.code(400).send({ error: `章节关联的需求不存在或不属于当前项目：${ch.requirementId}` });
           }
@@ -479,7 +475,7 @@ export async function registerManualRoutes(app: FastifyInstance): Promise<void> 
   app.delete<{ Params: { id: string; manualId: string } }>(
     '/api/projects/:id/manuals/:manualId',
     async (request, reply) => {
-      const project = resolveProject(request.params.id);
+      const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
       const res = app.db
         .prepare('DELETE FROM version_manuals WHERE id = ? AND project_id = ?')

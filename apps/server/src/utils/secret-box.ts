@@ -1,4 +1,5 @@
-import { createHash, createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
+import { sha256 } from './ids.js';
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { envSetting } from '../config/env.js';
 
 const ENVELOPE_PREFIX = 'enc:v1:';
@@ -19,7 +20,7 @@ function resolveMasterKey(): Buffer | null {
 
 export function masterKeyFingerprint(): string | null {
   const key = resolveMasterKey();
-  return key && createHash('sha256').update(key).digest('hex');
+  return key && sha256(key);
 }
 
 export function isMasterKeyConfigured(): boolean {

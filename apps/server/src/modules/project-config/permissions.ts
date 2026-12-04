@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { BUILTIN_REVIEW_STATUS_KEYS, BUILTIN_VERSION_STATUS_KEYS, isConfigAdmin } from '@persim/shared';
-import { loadProjectDictionaries } from './dictionaries.js';
+import { loadProjectDictionaries, peekProjectDictionaries } from './dictionaries.js';
 import { peekProjectStatusConfigs } from './status-config.js';
 import { CommandError } from '../../utils/command.js';
 
@@ -64,7 +64,7 @@ export function isValidMemberRoleInput(
 
 export function memberRoleEnabled(db: DatabaseSync, projectId: string, role: string) {
   const key = normalizeMemberRole(role);
-  const configured = loadProjectDictionaries(db, projectId).memberRoles.find(item => item.key === key);
+  const configured = peekProjectDictionaries(db, projectId).memberRoles.find(item => item.key === key);
   return configured ? configured.enabled !== false : (PROJECT_MEMBER_ROLES as readonly string[]).includes(key);
 }
 

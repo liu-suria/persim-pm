@@ -1,6 +1,4 @@
-import { resolveActiveProject } from '../../utils/primitives.js';
 import { safeParseJson } from '../../utils/json.js';
-import type { DatabaseSync } from 'node:sqlite';
 import { verifySignedToken } from '../../utils/crypto.js';
 import {
   MEMBER_SCOPE_TYPES,
@@ -16,11 +14,9 @@ import {
 export const MEMBER_COOKIE_NAME = 'suria_v2_member';
 export const MEMBER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-export type { MemberScopeType, ProjectMemberRole };
 export type DevTokenTrack = 'frontend' | 'backend' | 'fullstack' | 'product';
 
 export const VALID_TOKEN_TRACKS: DevTokenTrack[] = ['frontend', 'backend', 'fullstack', 'product'];
-export type EndpointKind = 'mobile' | 'desktop' | 'miniprogram' | 'h5' | 'tablet' | (string & {});
 
 export interface ProjectMemberRow {
   id: string;
@@ -79,10 +75,6 @@ export interface MemberSessionPayload {
   version?: number;
 }
 
-export function resolveProject(db: DatabaseSync, idOrSlug: string): { id: string } | undefined {
-  const project = resolveActiveProject(db, idOrSlug);
-  return project ? { id: project.id } : undefined;
-}
 
 export function mapMemberRow(row: ProjectMemberRow) {
   const scopeType = normalizeScopeType(row.scope_type);
@@ -104,7 +96,6 @@ export function mapMemberRow(row: ProjectMemberRow) {
 }
 
 
-export { safeParseJson } from '../../utils/json.js';
 
 export function mapSpecRow(row: ProjectSpecRow) {
   return {

@@ -1,3 +1,4 @@
+import { requirementInProject } from '../../utils/primitives.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { CreateFlowRuleSchema, type PageFlowRule, type FlowActionType, type FlowExternalEntryType } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
@@ -91,7 +92,7 @@ export function projectPage(db: DatabaseSync, projectId: string, id: string) {
 
 export function checkRequirement(db: DatabaseSync, projectId: string, id: string | null, scope?: Set<string> | null) {
   if (!id) return;
-  if (!db.prepare('SELECT 1 FROM requirements WHERE id=? AND project_id=? AND deleted_at IS NULL').get(id, projectId)) {
+  if (!requirementInProject(db, projectId, id)) {
     throw new CommandError('该项目中不存在此需求', 404);
   }
   if (scope && !scope.has(id)) throw new CommandError('当前账号无权操作该需求范围', 403);
@@ -138,8 +139,7 @@ export function writeFlowRule(db: DatabaseSync, projectId: string, pageId: strin
   checkRequirement(db, projectId, owner.requirement_id, scope);
   if (existing) {
     if (existing.requirementId) {
-      const requirement = db.prepare('SELECT id FROM requirements WHERE id=? AND project_id=? AND deleted_at IS NULL')
-        .get(existing.requirementId, projectId);
+      const requirement = requirementInProject(db, projectId, existing.requirementId);
       if (!requirement || (scope && !scope.has(existing.requirementId))) {
         throw new CommandError('原规则所属需求超出当前账号的范围', 403);
       }
