@@ -163,7 +163,8 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
     const sent = app.parseCookie(String(request.headers.cookie ?? ''));
     // A page of a project whose domain now serves another project must not sign the browser out of
     // that other project: there only this project's own credential is cleared.
-    const ownHost = !request.reviewSiteProjectId || request.reviewSiteProjectId === project?.id;
+    // A host that serves no project (a domain since unbound) clears nothing it cannot verify either.
+    const ownHost = request.reviewSiteProjectId ? request.reviewSiteProjectId === project?.id : !reviewCredentials || !app.authRequired;
     for (const [name, verify] of [[MEMBER_COOKIE_NAME, verifyMemberCookie], [GUEST_COOKIE_NAME, verifyGuestCookie]] as const) {
       const raw = sent[name];
       // Read the cookies as sent: the session hooks drop ones that are no longer active (a project in

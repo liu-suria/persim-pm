@@ -9,6 +9,7 @@ import { loadProjectDictionaries, saveProjectDictionaries } from '../src/modules
 import { loadProjectStatusConfigs, saveProjectStatusConfigs } from '../src/modules/project-config/status-config.js';
 import { resolveDevToken } from '../src/modules/review-access/token-access.js';
 import { createApp } from './fixtures/authenticated-setup.js';
+import { isPersonalReviewWrite } from '../src/modules/isolation/host-guard.js';
 
 async function browserCookies(t: TestContext) {
   const app = await createApp({ dbPath: ':memory:', requireAuth: true, seedDemo: false, logger: false });
@@ -252,7 +253,8 @@ it('workbench issuance and revocation leave a suspended member’s tokens untouc
   const { app, req, root, reviewHost, admin, both, issue, post } = await tokenFixture(t);
   const oldMemberId = resolveDevToken(app.db, await issue(both, reviewHost))!.id;
   disablePmRole(app.db, req.projectId);
-  const issued = await issue(both);
+  // The workbench host ignores member cookies; a leftover one is covered by the pre-1.2.31 test below.
+  const issued = await issue(admin);
   const result = await post('/review-dev-token/revoke', admin, {});
   assert.equal(result.revoked, 1);
   assert.equal(result.activeTokenCount, 0);
@@ -351,7 +353,8 @@ it('preview inbox read and read-all belong to the displayed workbench user', asy
     ids.push(note.json().notification.id);
   }
   for (const path of [ids[0] + '/read', 'read-all']) {
-    const res = await app.inject({ method: 'POST', url: root + '/review-notifications/' + path, headers: { cookie: both } });
+    // The 1.2.31 review page names the viewer it shows on every write.
+    const res = await app.inject({ method: 'POST', url: root + '/review-notifications/' + path, headers: { cookie: both, 'x-expected-viewer': preview.json().viewer } });
     assert.equal(res.statusCode, 200, res.body);
   }
   const readBy = app.db.prepare('SELECT reader_key FROM notification_reads WHERE notification_id IN (?,?)').all(...ids);
@@ -512,17 +515,24 @@ it('with sign-in disabled a member can still log in on localhost', async t => {
 it('a page opened before 1.2.31 cannot apply a member’s personal writes to the workbench account', async t => {
   const { app, root, admin, both } = await browserCookies(t);
   const tokens = () => Number(app.db.prepare('SELECT COUNT(*) AS n FROM dev_tokens WHERE revoked_at IS NULL').get()!.n);
+  const requirement = (await app.inject({ method: 'POST', url: root + '/requirements', headers: { cookie: admin }, payload: { title: 'Prompt' } })).json().id as string;
   const before = tokens();
   for (const [method, url, payload] of [
     ['POST', root + '/review-dev-token/revoke', {}],
     ['POST', root + '/review-agent-token/rotate', {}],
     ['PUT', root + '/review-push-channel', { channelType: 'webhook', enabled: true, endpoint: 'https://fixture.example.test/member' }],
+    ['POST', root + '/review-dev-prompt', { requirementId: requirement, track: 'fullstack' }],
+    ['POST', root + '/review-notifications/read-all', {}],
+    ['POST', root + '/review-notifications/ntf-fixture/read', {}],
   ] as const) {
     const res = await app.inject({ method, url, headers: { cookie: both }, payload });
     assert.equal(res.statusCode, 409, url + ' ' + res.body);
     assert.equal(res.json().code, 'VIEWER_CHANGED');
   }
   assert.equal(tokens(), before);
+  // Reads are not writes: a HEAD on a personal route is not refused.
+  const head = await app.inject({ method: 'HEAD', url: root + '/review-push-channel', headers: { cookie: both } });
+  assert.notEqual(head.statusCode, 409, head.body);
   const userId = String(app.db.prepare('SELECT id FROM users LIMIT 1').get()!.id);
   assert.equal(getPersonalPushConfig(app.db, String(root.split('/').pop()), 'user:' + userId).enabled, false);
   // Without a leftover member cookie, or from a 1.2.31 page that names its viewer, the account acts.
@@ -565,6 +575,12 @@ it('sign-out on the workbench host only clears leftovers and a moved domain keep
   const oldTab = await app.inject({ method: 'POST', url: root + '/review-logout', headers: { host, cookie: bMember.name + '=' + bMember.value } });
   assert.equal(oldTab.statusCode, 200, oldTab.body);
   assert.equal(oldTab.cookies.some(c => c.name === 'suria_v2_member'), false, 'B’s session is left alone');
+
+  // Then the domain is unbound altogether: A's old tab still cannot clear B's cookie there.
+  app.db.prepare('UPDATE projects SET public_domain=NULL WHERE id=?').run(b);
+  const unbound = await app.inject({ method: 'POST', url: root + '/review-logout', headers: { host, cookie: bMember.name + '=' + bMember.value } });
+  assert.equal(unbound.statusCode, 200, unbound.body);
+  assert.equal(unbound.cookies.some(c => c.name === 'suria_v2_member'), false, 'an unbound host clears nothing it cannot verify');
 });
 
 it('a former review host never accepts the workbench account', async t => {
@@ -583,4 +599,50 @@ it('only the workbench host asks the page for a workbench sign-in', async t => {
   const review = await app.inject({ url: '/api/site-context', headers: { host } });
   assert.equal(review.statusCode, 200, review.body);
   assert.equal(review.json().authenticated, false);
+});
+
+// Every review write is classed here. A personal one acts on the signed-in person's own tokens, push
+// channel or read marks, so a page opened before 1.2.31 must not apply it to the workbench account; a new
+// review write route fails this test until it is added to one list (and, if personal, to the guard).
+const PERSONAL_REVIEW_ROUTES = [
+  'POST /review-agent-token/rotate', 'POST /review-dev-prompt', 'POST /review-dev-token/revoke',
+  'POST /review-notifications/:ntfId/read', 'POST /review-notifications/read-all',
+  'PUT /review-push-channel', 'POST /review-push-channel/test',
+];
+// Project-level writes (recorded under whoever the page shows), sign-in and sign-out, and the
+// member-only password change, which needs a member cookie the workbench host never accepts.
+const SHARED_REVIEW_ROUTES = [
+  'POST /review-contracts/:contractId/ack', 'POST /review-dev-issues', 'PATCH /review-dev-issues/:issueId',
+  'POST /review-login', 'POST /review-logout',
+  'PATCH /review-pages/:pageId/change-items', 'PATCH /review-pages/:pageId/spec', 'POST /review-password',
+  'POST /review-snapshots/refreeze-changed', 'POST /review-status', 'PATCH /review-status',
+];
+it('every review write route is classed as personal or shared, and the guard matches exactly the personal ones', async t => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: true, seedDemo: false, logger: false });
+  t.after(() => app.close());
+  await app.ready();
+  // Rebuild full paths from the printed route tree (each level indents by four columns).
+  const stack: string[] = [];
+  const writes: string[] = [];
+  for (const line of app.printRoutes({ commonPrefix: false }).split('\n')) {
+    const m = /^(.*?)[├└]── (\S+)(?: \(([^)]*)\))?/.exec(line);
+    if (!m) continue;
+    const depth = Math.round(m[1].length / 4);
+    stack.length = depth;
+    stack[depth] = m[2];
+    const full = stack.join('');
+    const prefix = '/api/projects/:id/review-';
+    if (!full.startsWith(prefix) || !m[3]) continue;
+    for (const method of m[3].split(',').map(x => x.trim())) {
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) writes.push(method + ' ' + full.slice('/api/projects/:id'.length));
+    }
+  }
+  assert.ok(writes.length >= 10, 'the route tree was read: ' + writes.join(', '));
+  assert.deepEqual([...writes].sort(), [...PERSONAL_REVIEW_ROUTES, ...SHARED_REVIEW_ROUTES].sort());
+  for (const route of writes) {
+    const [method, path] = route.split(' ');
+    const concrete = '/api/projects/p1' + path.replace(/:[A-Za-z]+/g, 'x1');
+    assert.equal(isPersonalReviewWrite(method, concrete), PERSONAL_REVIEW_ROUTES.includes(route), route);
+    assert.equal(isPersonalReviewWrite('HEAD', concrete), false, route);
+  }
 });

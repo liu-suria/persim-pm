@@ -148,8 +148,13 @@ function isAllowedOnReviewSite(
   return hit.ref === matched.id || hit.ref === matched.slug;
 }
 
-/** Review-page writes that act on the signed-in person's own tokens or push channel. */
-const PERSONAL_REVIEW_WRITE = /^\/api\/projects\/[^/]+\/(review-dev-token\/revoke|review-agent-token\/rotate|review-push-channel(\/test)?)$/;
+/** Review-page writes that act on the signed-in person's own tokens, push channel or read marks. */
+const PERSONAL_REVIEW_WRITE = /^\/api\/projects\/[^/]+\/(review-dev-token\/revoke|review-agent-token\/rotate|review-dev-prompt|review-push-channel(\/test)?|review-notifications\/(read-all|[^/]+\/read))$/;
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+/** Whether a request writes the signed-in person's own review state (see the route-coverage test). */
+export function isPersonalReviewWrite(method: string, path: string): boolean {
+  return WRITE_METHODS.has(method) && PERSONAL_REVIEW_WRITE.test(path);
+}
 
 export function registerHostIsolationGuard(app: FastifyInstance): void {
   const pageProjectStmt = () => app.db.prepare('SELECT project_id FROM pages WHERE id = ?');
@@ -177,7 +182,7 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
         delete request.cookies[MEMBER_COOKIE_NAME];
         // A page opened before 1.2.31 may have shown that member's tokens or push settings. Its
         // personal writes carry no viewer; refuse them instead of applying them to the workbench account.
-        if (PERSONAL_REVIEW_WRITE.test(routedPath(request)) && request.method !== 'GET' && !request.headers['x-expected-viewer']) {
+        if (isPersonalReviewWrite(request.method, routedPath(request)) && !request.headers['x-expected-viewer']) {
           return reply.code(409).header('Cache-Control', 'no-store').send({ error: '页面登录身份已变更，请刷新后重试', code: 'VIEWER_CHANGED' });
         }
       }
