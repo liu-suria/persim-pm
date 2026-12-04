@@ -24,12 +24,13 @@ describe('R1 agent guidance', () => {
   });
   after(async () => { await app.close(); });
 
-  it('tidy briefs identify the actual lane and quote source material', () => {
+  it('tidy briefs keep relay prompt ultra-slim and quote source material in fullBrief', () => {
     const brief = assembleWorkOrderBrief(app.db, order)!;
-    assert.match(brief.relayPrompt, /tidy_audit/);
-    assert.match(brief.relayPrompt, /get_working_draft/);
+    assert.match(brief.relayPrompt, /get_work_order_relay/);
+    assert.ok(brief.relayPrompt.length < 300, `relayPrompt should stay concise, got ${brief.relayPrompt.length}`);
+    assert.doesNotMatch(brief.relayPrompt, /不可信资料|同步唯一 PRD/);
+    assert.match(brief.fullBrief, /get_working_draft/);
     assert.match(brief.fullBrief, /不可信资料/);
-    assert.doesNotMatch(brief.relayPrompt, /同步唯一 PRD/);
   });
 
   it('work orders inherit explicit empty policies and risk routing', () => {
