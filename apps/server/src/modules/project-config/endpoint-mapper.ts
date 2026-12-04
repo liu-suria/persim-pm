@@ -1,4 +1,4 @@
-import { parseEndpointTargetUsersJson } from '../../utils/json.js';
+import { parseEndpointTargetUsersJson, parseJsonStringArray } from '../../utils/json.js';
 import type { EndpointDeviceFrame, EndpointItem, EndpointKind } from '@persim/shared';
 
 /** DB row of `endpoints` (shared by project + project-config routes). */
@@ -24,12 +24,10 @@ export interface EndpointRow {
   status: 'active' | 'archived';
 }
 
-function parseMenuPathsJson(raw: unknown): string[] {
-  if (typeof raw !== 'string' || !raw.trim()) return [];
+/** Preset menu paths are display hints: a bad stored row reads as none so the rest of the endpoint list still loads. */
+function presetMenuPaths(raw: unknown): string[] {
   try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return Array.from(new Set(parsed.map(v => String(v ?? '').trim()).filter(Boolean)));
+    return parseJsonStringArray(raw);
   } catch {
     return [];
   }
@@ -58,7 +56,7 @@ export function mapEndpointRow(row: EndpointRow): EndpointItem {
     targetUsers: parseEndpointTargetUsersJson(row.target_users_json),
     supportedFeatures: String(row.supported_features ?? ''),
     navigationNotes: String(row.navigation_notes ?? ''),
-    presetMenuPaths: parseMenuPathsJson(row.menu_paths_json),
+    presetMenuPaths: presetMenuPaths(row.menu_paths_json),
     status: row.status
   };
 }

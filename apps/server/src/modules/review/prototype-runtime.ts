@@ -1,4 +1,4 @@
-import { sha256 } from '../../utils/ids.js';
+import { nowIso, sha256 } from '../../utils/ids.js';
 import { projectLive } from '../../utils/project-archive.js';
 import { activeReviewProject, cookieRevoked, memberSessionCurrent } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
@@ -124,14 +124,14 @@ function issuingSubject(app: FastifyInstance, request: FastifyRequest, project: 
 
 function sessionMayRead(db: DatabaseSync, sessionId: string, projectId: string): boolean {
   const user = db.prepare(`SELECT u.id, u.role FROM sessions s JOIN users u ON s.user_id = u.id
-    WHERE s.id = ? AND s.expires_at > ? AND u.disabled_at IS NULL`).get(sessionId, new Date().toISOString()) as { id: string; role: string } | undefined;
+    WHERE s.id = ? AND s.expires_at > ? AND u.disabled_at IS NULL`).get(sessionId, nowIso()) as { id: string; role: string } | undefined;
   if (!user) return false;
   const scope = getWorkbenchProjectScope(db, user);
   return !scope || scope.has(projectId);
 }
 
 function mayRead(db: DatabaseSync, g: Grant): boolean {
-  const now = new Date().toISOString();
+  const now = nowIso();
   // A grant issued before the project went to the trash, or was purged, stops working with it (ADR-020).
   if (!projectLive(db, g.projectId)) return false;
   if ((g.subject.kind === 'member' || g.subject.kind === 'guest') && !activeReviewProject(db, g.projectId)) return false;

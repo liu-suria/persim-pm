@@ -32,25 +32,6 @@ type Route = { Params: Params; Body: Body };
 
 export function registerMethodReplayRoutes(app: FastifyInstance) {
   const db = app.db;
-  db.exec(`CREATE TABLE IF NOT EXISTS method_replay_samples (
-    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    work_order_id TEXT NOT NULL,title TEXT NOT NULL,brief TEXT NOT NULL,criteria TEXT NOT NULL,
-    instructions TEXT NOT NULL, user_input TEXT NOT NULL,created_by TEXT NOT NULL,created_at TEXT NOT NULL,
-    family_id TEXT NOT NULL, version INTEGER NOT NULL,layout TEXT NOT NULL, messages TEXT NOT NULL, UNIQUE(family_id,version));
-    CREATE INDEX IF NOT EXISTS idx_method_replay_project ON method_replay_samples(project_id,created_at);
-    CREATE TABLE IF NOT EXISTS method_replay_runs (
-    id TEXT PRIMARY KEY,sample_id TEXT NOT NULL REFERENCES method_replay_samples(id) ON DELETE CASCADE,
-    request_id TEXT,source TEXT NOT NULL,model TEXT NOT NULL,status TEXT NOT NULL, delivery TEXT NOT NULL DEFAULT '',
-    error TEXT NOT NULL DEFAULT '',created_by TEXT NOT NULL,created_at TEXT NOT NULL, UNIQUE(sample_id,request_id));
-    CREATE TABLE IF NOT EXISTS method_replay_origins (
-    sample_id TEXT PRIMARY KEY REFERENCES method_replay_samples(id) ON DELETE CASCADE,receipt TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS method_replay_assessments (
-    id INTEGER PRIMARY KEY,run_id TEXT NOT NULL REFERENCES method_replay_runs(id) ON DELETE CASCADE,
-    reviewer TEXT NOT NULL,reviewed_at TEXT NOT NULL,items TEXT NOT NULL);
-    CREATE INDEX IF NOT EXISTS idx_method_replay_assessments ON method_replay_assessments(run_id,id);`);
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('method_replay_runs') WHERE name='temperature'").get()) {
-    db.exec('ALTER TABLE method_replay_runs ADD COLUMN temperature REAL');
-  }
   function expireStalledRuns() {
     const cutoff = new Date(Date.now() - replayTimeoutMs).toISOString();
     db.prepare(`UPDATE method_replay_runs SET status='failed',error='运行超时或服务中断，未收到完整交付'

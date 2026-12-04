@@ -106,6 +106,16 @@ export const REVIEW_DDL = `
       created_at TEXT NOT NULL,
       activated_at TEXT
     );
+    CREATE TABLE IF NOT EXISTS snapshot_publish_requests (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      request_id TEXT NOT NULL,
+      actor_id TEXT NOT NULL,
+      payload_hash TEXT NOT NULL,
+      job_id TEXT NOT NULL UNIQUE,
+      archived_job TEXT,
+      PRIMARY KEY(project_id, request_id)
+    );
+
     CREATE TABLE IF NOT EXISTS page_file_commits (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS page_previous_packages (
       page_id TEXT PRIMARY KEY REFERENCES pages(id) ON DELETE CASCADE,

@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { resolveRequireAuthDefault, resolveSeedDemoDefault } from '../src/config/startup-checks.js';
 import { createLoginThrottle } from '../src/utils/login-guard.js';
+import { initSchema } from '../src/db/schema.js';
 import { openDatabase } from '../src/db/connection.js';
 
 function firstCookie(raw: string | string[] | undefined): string {
@@ -34,6 +35,7 @@ describe('v2.7.6 production defaults', () => {
 
   it('keeps login failure counters in SQLite so every process shares them', () => {
     const db = openDatabase(':memory:');
+    initSchema(db);
     const a = createLoginThrottle(db, 3);
     const b = createLoginThrottle(db, 3);
     a.recordFailure('ip|admin');

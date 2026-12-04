@@ -1,3 +1,4 @@
+import { nowIso } from '../../utils/ids.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyRequest } from 'fastify';
 import type { RequirementOutcomeResponse } from '@persim/shared';
@@ -34,7 +35,7 @@ export function requirementPublication(
       FROM project_members WHERE project_id=? AND enabled=1 ORDER BY display_name,id`).all(projectId);
     const links = pageCount ? db.prepare(`SELECT label,scope_type,scope_ids_json FROM guest_links
       WHERE project_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)
-      ORDER BY created_at,id`).all(projectId, new Date().toISOString()) : [];
+      ORDER BY created_at,id`).all(projectId, nowIso()) : [];
     const enabledRoles = new Set([...new Set(members.map(row => String(row.role)))]
       .filter(role => memberRoleEnabled(db, projectId, role)));
     audience = {

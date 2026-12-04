@@ -19,6 +19,17 @@ export function parseJsonOr<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
+/** Parses a JSON object string; returns `{}` for empty, invalid, or non-object (array, scalar) inputs. */
+export function parseJsonObject(raw: unknown): Record<string, unknown> {
+  if (typeof raw !== 'string' || !raw.trim()) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
 /** Parses a JSON array string; returns `[]` for empty, invalid, or non-array inputs. */
 export function parseJsonArray<T = unknown>(raw: unknown): T[] {
   if (typeof raw !== 'string' || !raw.trim()) return [];
@@ -30,7 +41,10 @@ export function parseJsonArray<T = unknown>(raw: unknown): T[] {
   }
 }
 
-/** Parses a JSON string array into deduplicated, trimmed non-empty strings. */
+/**
+ * Parses a JSON string array into deduplicated, trimmed non-empty strings. An item that cannot become
+ * text throws: reference checks (work-order requirement/page links) must not mistake a bad row for "no links".
+ */
 export function parseJsonStringArray(raw: unknown): string[] {
   return Array.from(
     new Set(

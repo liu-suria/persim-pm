@@ -1,3 +1,4 @@
+import { nowIso } from '../../utils/ids.js';
 export type SystemLogLevel = 'info' | 'warn' | 'error';
 
 export interface SystemLogEntry {
@@ -34,7 +35,7 @@ class SystemLogRingBuffer {
   push(entry: Omit<SystemLogEntry, 'id' | 'ts'> & { ts?: string }): void {
     const item: SystemLogEntry = {
       id: ++this.seq,
-      ts: entry.ts ?? new Date().toISOString(),
+      ts: entry.ts ?? nowIso(),
       level: entry.level,
       reqId: entry.reqId,
       method: entry.method,

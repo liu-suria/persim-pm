@@ -7,11 +7,11 @@ import { canAccessIssue, canAccessReviewTarget, resolveReviewTargetActor } from 
 import { ensureDevIssueCategory } from '../project-config/dictionaries.js';
 import { listEnabledProjectStatuses } from '../project-config/status-config.js';
 import { isValidDevIssueStatus } from '../project-config/dictionaries.js';
-import { randomBytes } from 'node:crypto';
+import { mintDevToken } from '../project-config/dev-token-mint.js';
 import type { FastifyInstance } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
-import { createId, nowIso, sha256 } from '../../utils/ids.js';
+import { createId, nowIso } from '../../utils/ids.js';
 import { type ContractRow, type DevIssueRow, mapContractRow, mapDevIssueRow, serializeContractSummaryPayload, savePublishedContractAck, loadDevIssue } from '../dev-collab/contract-service.js';
 import { createNotification, dispatchRoutedNotification } from '../notifications/delivery.js';
 import { tokenOwner, resolveActorDevTrack, resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
@@ -461,10 +461,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     // Labels are for display. Rotate by stable owner and requirement in one transaction.
     const tokenLabel = `review:${actorInfo.actor}:${reqRow.code}`;
     const ts = nowIso();
-    const rawToken = `suria_dev_${randomBytes(24).toString('hex')}`;
-    const tokenHash = sha256(rawToken);
-    const tokenPrefix = rawToken.slice(0, 18);
-    const tokenId = createId('dtk');
+    const { id: tokenId, rawToken, tokenHash, tokenPrefix } = mintDevToken();
 
     runTransaction(app.db, () => {
       app.db
@@ -741,10 +738,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
         )
         .run(ts, project.id, owner);
 
-      const rawToken = `suria_dev_${randomBytes(24).toString('hex')}`;
-      const tokenHash = sha256(rawToken);
-      const tokenPrefix = rawToken.slice(0, 18);
-      const tokenId = createId('dtk');
+      const { id: tokenId, rawToken, tokenHash, tokenPrefix } = mintDevToken();
 
       app.db
         .prepare(

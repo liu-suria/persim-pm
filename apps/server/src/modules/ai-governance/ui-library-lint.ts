@@ -1,3 +1,4 @@
+import { parseJsonObject } from '../../utils/json.js';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   UI_MISSING_CODE,
@@ -319,13 +320,7 @@ export function recordPageLibraryUsage(db: DatabaseSync, pageId: string, html: s
   const snap = getPublishedSnapshot(db, page.endpoint_id);
   if (!snap) return;
   const hash = sha256(html).slice(0, 24);
-  let usage: Record<string, number> = {};
-  try {
-    const parsed = JSON.parse(page.ui_library_usage_json || '{}') as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) usage = parsed as Record<string, number>;
-  } catch {
-    usage = {};
-  }
+  const usage = parseJsonObject(page.ui_library_usage_json) as Record<string, number>;
   const version = Number.isInteger(usage[hash]) ? usage[hash]! : snap.version;
   const next = Object.fromEntries([...Object.entries(usage).filter(([k]) => k !== hash), [hash, version]].slice(-8));
   const known = new Set(snap.doc.components.map(c => c.code));

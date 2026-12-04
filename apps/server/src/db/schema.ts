@@ -1,5 +1,6 @@
+import { ensureDomainTriggers } from './schema/triggers.js';
 import { ensureMaterialsTables } from './materials-schema.js';
-import { ensureWorkbenchStandardsTable } from '../modules/workbench-standards/standards.js';
+import { initializeWorkbenchStandards } from '../modules/workbench-standards/standards.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { ensureProposalReviewTables } from './proposal-review-schema.js';
 import { runSchemaMigrations } from './migrations.js';
@@ -75,6 +76,7 @@ export function initSchema(db: DatabaseSync): void {
   ensurePersimV1Baseline(db);
   ensureRevisionTriggers(db);
   ensurePageSpecRevisionsAndFts(db);
-  ensureWorkbenchStandardsTable(db);
+  ensureDomainTriggers(db);
+  initializeWorkbenchStandards(db);
   backfillSnapshotSummaries(db);
 }

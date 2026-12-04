@@ -244,12 +244,12 @@ it('A35 ops issues and redeems only for enabled administrators', async t => {
   assert.equal((await call('GET', ticket.json().enterUrl, '')).statusCode, 401);
 });
 it('A11 legacy cookies survive idempotent upgrades until credentials rotate', async () => {
-  const { initReviewCredentials } = await import('../src/modules/review-access/review-credentials.js');
+  const { initSchema } = await import('../src/db/schema.js');
   const { signToken } = await import('../src/utils/crypto.js');
   await member('fullstack');
   const old = 'suria_v2_member=' + signToken({ memberId: 'm', projectId: 'a', role: 'fullstack', username: 'alice', scopeType: 'project', scopeIds: [], exp: Date.now() + 60000 });
-  initReviewCredentials(app.db);
-  initReviewCredentials(app.db);
+  initSchema(app.db);
+  initSchema(app.db);
   assert.equal((await call('GET', '/api/projects/a/review-data', old, undefined, host)).statusCode, 200);
   const personal = await call('POST', '/api/projects/a/review-agent-token/rotate', old, {}, host);
   const secret = personal.json().rawToken;

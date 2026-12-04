@@ -3,7 +3,7 @@ import type { AuthenticatedDevToken } from '../review-access/dev-auth.js';
 import { readHandoffRelease } from './handoff-release.js';
 import { listProjectSpecs } from '../../db/project-specs.js';
 import { workbenchStandardsForAgents } from '../workbench-standards/standards.js';
-import { safeParseJson } from '../../utils/json.js';
+import { parseJsonObject, safeParseJson } from '../../utils/json.js';
 import { getOpenDevIssueStatuses, listEnabledDictionaryKeys } from '../project-config/dictionaries.js';
 import { listEnabledProjectStatuses } from '../project-config/status-config.js';
 import { buildGovernanceVocabulary } from '../ai-governance/risk-flags.js';
@@ -78,11 +78,7 @@ export function buildConfirmedDevHandoff(db: DatabaseSync, projectId: string, to
   const fieldRegistry = specRows
     .filter(s => s.kind === 'field_constraint')
     .map(s => {
-      const parsed = safeParseJson(s.value_json);
-      const obj =
-        parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-          ? (parsed as Record<string, unknown>)
-          : {};
+      const obj = parseJsonObject(s.value_json);
       return {
         id: s.id,
         key: s.key,
@@ -95,11 +91,7 @@ export function buildConfirmedDevHandoff(db: DatabaseSync, projectId: string, to
   const specialSpecs = specRows
     .filter(s => s.kind === 'special_spec')
     .map(s => {
-      const parsed = safeParseJson(s.value_json);
-      const obj =
-        parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-          ? (parsed as Record<string, unknown>)
-          : {};
+      const obj = parseJsonObject(s.value_json);
       return {
         id: s.id,
         key: s.key,

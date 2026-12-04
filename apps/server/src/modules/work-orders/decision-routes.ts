@@ -116,7 +116,7 @@ export function registerDecisionRoutes(app: FastifyInstance) {
           pipe.scope.acceptance = acceptance;
           db.prepare('UPDATE work_orders SET pipeline_json=?,updated_at=? WHERE id=?').run(
             JSON.stringify(pipe),
-            new Date().toISOString(),
+            nowIso(),
             wo.id
           );
         }
