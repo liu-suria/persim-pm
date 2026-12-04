@@ -28,6 +28,8 @@ interface NewReviewAnnotation {
   entryName?: string;
   xPct?: number;
   yPct?: number;
+  reviewSource?: 'live' | 'snapshot';
+  snapshotId?: string | null;
 }
 
 interface ReviewRequirementContent {

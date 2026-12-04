@@ -366,4 +366,15 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
       }
     }
   },
+  {
+    version: '202612_v1_2_33_annotation_review_source',
+    apply(db) {
+      if (getTableSql(db, 'annotations') && !hasColumn(db, 'annotations', 'review_source')) {
+        db.exec("ALTER TABLE annotations ADD COLUMN review_source TEXT NOT NULL DEFAULT ''");
+      }
+      if (getTableSql(db, 'annotations') && !hasColumn(db, 'annotations', 'snapshot_id')) {
+        db.exec('ALTER TABLE annotations ADD COLUMN snapshot_id TEXT');
+      }
+    }
+  },
 ];

@@ -185,6 +185,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
             readOnly={readOnly}
             authorName={reviewerName}
             authorRole={reviewerRole}
+            reviewSource={props.isInternalPreview ? 'live' : 'snapshot'}
             onClose={() => setHeroCompareOpen(false)}
             onNotify={onCopySuccess}
           />

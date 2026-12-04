@@ -18,11 +18,13 @@ export function usePrdCommentComposer(opts: {
   pendingPin: PendingPin | null;
   authorName: string;
   authorRole: string;
+  reviewSource?: 'live' | 'snapshot';
+  snapshotId?: string | null;
   setAnnotations: Dispatch<SetStateAction<ReviewAnnotation[]>>;
   fetchAnnotations: () => Promise<void>;
   onCreated: (annotationId: string) => void;
 }) {
-  const { projectId, requirementId, readOnly, pendingPin, authorName, authorRole, setAnnotations, fetchAnnotations, onCreated } = opts;
+  const { projectId, requirementId, readOnly, pendingPin, authorName, authorRole, reviewSource, snapshotId, setAnnotations, fetchAnnotations, onCreated } = opts;
   // The category belongs to the draft: kept with it, so a retry after the reader remounts sends the
   // comment the reviewer wrote, not a milder one.
   const categories = useTabDrafts(`${projectId}:prd-comment-category`);
@@ -65,6 +67,8 @@ export function usePrdCommentComposer(opts: {
         authorName: authorName || '项目成员',
         authorRole,
         category,
+        reviewSource,
+        snapshotId,
       });
       if (created) {
         setAnnotations(prev => [...prev.filter(item => item.id !== created.id), created]);

@@ -4,7 +4,8 @@ import type { AnnotationCommentCreateResponse, AnnotationDeleteResponse, Annotat
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
-import { annotationRequirementId, annotationVisibleTo, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
+import { annotationRequirementId, annotationVisibleTo, isRestrictedScope, resolveReviewTargetActor, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
+import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { type AnnotationAnchorRow, loadAnnotation } from '../work-order-model/work-order-pipeline.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { VALID_ANNOTATION_STATUSES, loadAnnotationCommentsMap, mapAnnotationCommentRow, mapAnnotationRow, mapAnnotationRowsWithComments, visibleAnnotation, type AnnotationCommentRow } from './service.js';
@@ -132,6 +133,8 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       content?: string;
       authorName?: string;
       authorRole?: string;
+      reviewSource?: string;
+      snapshotId?: string | null;
     };
   }>('/api/annotations', async (request, reply) => {
     const body = request.body ?? {};
@@ -164,13 +167,18 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     const xPct = typeof body.xPct === 'number' && Number.isFinite(body.xPct) ? body.xPct : 0;
     const yPct = typeof body.yPct === 'number' && Number.isFinite(body.yPct) ? body.yPct : 0;
 
+    const reviewSource = body.reviewSource === 'snapshot' ? 'snapshot' : 'live';
+    const snapshotId = reviewSource === 'snapshot' && typeof body.snapshotId === 'string' && body.snapshotId.trim()
+      ? body.snapshotId.trim()
+      : null;
+
     app.db
       .prepare(
         `INSERT INTO annotations (
            id, project_id, page_id, work_order_id, milestone_id, target_type, category,
            x_pct, y_pct, css_selector, element_tag, entry_name, viewport, anchor_text,
-           content, status, author_name, author_role, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`
+           content, status, author_name, author_role, review_source, snapshot_id, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -190,6 +198,8 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
         content,
         workbenchActor(request, body.authorName, 'reviewer'),
         request.workbenchUser?.role ?? (String(body.authorRole ?? 'pm').trim() || 'pm'),
+        reviewSource,
+        snapshotId,
         ts,
         ts
       );
@@ -394,6 +404,8 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       content?: string;
       authorName?: string;
       authorRole?: string;
+      reviewSource?: string;
+      snapshotId?: string | null;
     };
   }>('/api/projects/:id/annotations', async (request, reply) => {
     const project = resolveActiveProject(app.db, request.params.id);
@@ -433,14 +445,30 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     const isGuestCaller = actorInfo.isGuest;
     const authorName = String(body.authorName ?? (isGuestCaller ? '评审访客' : 'reviewer')).trim() || (isGuestCaller ? '评审访客' : 'reviewer');
     const authorRole = isGuestCaller ? 'guest' : (String(body.authorRole ?? 'customer').trim() || 'customer');
+    const activeSnapshot = activeReviewSnapshot(app.db, project.id);
+    const rawSource = typeof body.reviewSource === 'string' ? body.reviewSource.trim() : '';
+    let reviewSource = '';
+    let snapshotId: string | null = null;
+    if (isRestrictedScope(actorInfo)) {
+      reviewSource = activeSnapshot ? 'snapshot' : '';
+      snapshotId = activeSnapshot?.id ?? null;
+    } else if (rawSource === 'live') {
+      reviewSource = 'live';
+    } else if (rawSource === 'snapshot') {
+      reviewSource = 'snapshot';
+      snapshotId = (typeof body.snapshotId === 'string' && body.snapshotId.trim()) || activeSnapshot?.id || null;
+    } else if (activeSnapshot) {
+      reviewSource = 'snapshot';
+      snapshotId = activeSnapshot.id;
+    }
 
     app.db
       .prepare(
         `INSERT INTO annotations (
            id, project_id, requirement_id, page_id, work_order_id, milestone_id, target_type, category,
            x_pct, y_pct, css_selector, element_tag, entry_name, viewport, anchor_text,
-           content, status, author_name, author_role, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`
+           content, status, author_name, author_role, review_source, snapshot_id, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -461,6 +489,8 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
         content,
         authorName,
         authorRole,
+        reviewSource,
+        snapshotId,
         ts,
         ts
       );

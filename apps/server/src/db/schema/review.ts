@@ -22,6 +22,8 @@ export const REVIEW_DDL = `
       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'dismissed')),
       author_name TEXT NOT NULL DEFAULT 'reviewer',
       author_role TEXT NOT NULL DEFAULT 'pm',
+      review_source TEXT NOT NULL DEFAULT '',
+      snapshot_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );

@@ -32,6 +32,7 @@ interface HeroVariantCompareViewProps {
   readOnly: boolean;
   authorName: string;
   authorRole: string;
+  reviewSource?: 'live' | 'snapshot';
   onClose: () => void;
   onNotify: (message: string) => void;
 }
@@ -53,6 +54,7 @@ export function HeroVariantCompareView({
   readOnly,
   authorName,
   authorRole,
+  reviewSource,
   onClose,
   onNotify,
 }: HeroVariantCompareViewProps) {
@@ -135,6 +137,7 @@ export function HeroVariantCompareView({
         content: buildStylePickContent(selectedVariant, comment),
         authorName,
         authorRole,
+        reviewSource,
       });
       setComment('');
       await loadPicks();
