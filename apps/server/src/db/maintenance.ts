@@ -2,7 +2,7 @@ import type { SqliteBackupEntry } from '@persim/shared';
 import { AUTO_BACKUP_FILE_RE, companionDirectory, rollingBackupFilename, rollingBackupsDirectory } from './rolling-backup-layout.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { privateDirectory, privateFile, protectBackupDirectory } from './private-storage.js';
-import { guestTokenCheckpointPending, holdsPlainGuestTokens, noteGuestTokenCheckpoint } from './guest-token-scrub.js';
+import { holdsPlainGuestTokens } from './migrations/steps-2026-12.js';
 import { captureRecoveryFiles, verifyRecoveryFiles, verifyCopiedInventory } from './recovery-files.js';
 import { closeSync, openSync, readSync, copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -218,7 +218,6 @@ export function runSqliteMaintenance(
   } catch {
     checkpointed = false;
   }
-  if (guestTokenCheckpointPending(db)) noteGuestTokenCheckpoint(db, checkpointed);
 
   const isDisk = Boolean(dbPath && dbPath !== ':memory:');
   if (!isDisk) {

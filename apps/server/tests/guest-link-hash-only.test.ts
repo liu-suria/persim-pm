@@ -6,15 +6,28 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../src/app.js';
 import { initSchema } from '../src/db/schema.js';
+import { listTables } from '../src/db/connection.js';
+import { hasColumn } from '../src/db/migrations/helpers.js';
+import { applyStagedDatabase } from '../src/db/restore-database.js';
 import { rollingBackupsDirectory } from '../src/db/rolling-backup-layout.js';
 import { runSqliteMaintenance } from '../src/db/maintenance.js';
-import { guestTokenCheckpointPending, scrubRetiredGuestTokens } from '../src/db/guest-token-scrub.js';
+
+const DROP_STEP = '202612_v1_2_33_drop_guest_link_share_token';
+
+/** Simulates a pre-1.2.33 database that still has guest_links.share_token with a plaintext token. */
+function seedLegacyShareToken(db: DatabaseSync, token: string): void {
+  db.exec('ALTER TABLE guest_links ADD COLUMN share_token TEXT');
+  db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(DROP_STEP);
+  db.prepare('UPDATE guest_links SET share_token = ?').run(token);
+}
 
 // Owner decision 2026-12-04: a guest link is kept as its hash only. The full link appears once, in the
 // create response; lists never carry it, and links made earlier keep working.
-it('keeps only the hash of a guest link and still opens links that were sent earlier', async t => {
+it('keeps only the hash of a guest link, drops share_token on upgrade, and still opens earlier links', async t => {
   const app = await createApp({ dbPath: ':memory:', requireAuth: false });
   t.after(() => app.close());
+  assert.equal(hasColumn(app.db, 'guest_links', 'share_token'), false);
+
   const projectId = (await app.inject({ method: 'POST', url: '/api/projects', payload: { name: '评审', slug: 'hash-only' } })).json().id;
   const created = await app.inject({ method: 'POST', url: `/api/projects/${projectId}/guest-links`, payload: { scopeType: 'project', label: '终审' } });
   assert.equal(created.statusCode, 201);
@@ -25,14 +38,73 @@ it('keeps only the hash of a guest link and still opens links that were sent ear
   assert.doesNotMatch(JSON.stringify(app.db.prepare('SELECT * FROM guest_links').all()), new RegExp(token));
   assert.doesNotMatch((await app.inject({ url: `/api/projects/${projectId}/guest-links` })).body, new RegExp(token));
 
-  // A release from before the decision (rolled back to, or whose backup was restored) wrote the token.
-  // The column is kept so that release can still create links; every start empties it again.
-  app.db.prepare('UPDATE guest_links SET share_token=?').run(token);
+  // Upgrading a legacy DB that still has share_token drops the column completely.
+  seedLegacyShareToken(app.db, token);
   initSchema(app.db);
+  assert.equal(hasColumn(app.db, 'guest_links', 'share_token'), false);
   assert.doesNotMatch(JSON.stringify(app.db.prepare('SELECT * FROM guest_links').all()), new RegExp(token));
 
   const opened = await app.inject({ url: sharePath });
   assert.equal(opened.statusCode < 400, true, `the earlier link still opens (${opened.statusCode})`);
+});
+
+it('restores PRAGMA secure_delete to its original value (OFF/ON/FAST) after dropping share_token', () => {
+  const modes = [
+    ['OFF', 0],
+    ['ON', 1],
+    ['FAST', 2]
+  ] as const;
+  for (const [label, expected] of modes) {
+    const db = new DatabaseSync(':memory:');
+    try {
+      initSchema(db);
+      db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
+      db.exec("INSERT INTO guest_links(id,project_id,token_hash,created_at) VALUES('g','p','h','now')");
+      seedLegacyShareToken(db, 'secret-token-' + label);
+      db.exec(`PRAGMA secure_delete = ${label}`);
+      initSchema(db);
+      assert.equal(hasColumn(db, 'guest_links', 'share_token'), false);
+      const actual = Number((db.prepare('PRAGMA secure_delete').get() as { secure_delete: number }).secure_delete);
+      assert.equal(actual, expected, `secure_delete should be restored to ${label} (${expected})`);
+    } finally {
+      db.close();
+    }
+  }
+});
+
+it('restoring an older backup with plaintext share_token never lets plaintext enter the restored DB', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'guest-restore-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const marker = 'legacy-backup-plain-token-998877';
+
+  // Build an old backup containing plaintext share_token.
+  const backupPath = join(dir, 'old-backup.sqlite');
+  const oldDb = new DatabaseSync(backupPath);
+  initSchema(oldDb);
+  oldDb.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
+  oldDb.exec("INSERT INTO guest_links(id,project_id,token_hash,created_at) VALUES('g','p','h','now')");
+  seedLegacyShareToken(oldDb, marker);
+  oldDb.close();
+
+  // Stage-migrate the old backup (the exact path recovery-routes.ts uses) and apply to a live disk DB.
+  const stagedDb = new DatabaseSync(backupPath);
+  initSchema(stagedDb);
+  const srcTables = listTables(stagedDb);
+  assert.equal(hasColumn(stagedDb, 'guest_links', 'share_token'), false);
+  stagedDb.close();
+
+  const livePath = join(dir, 'live.db');
+  const liveDb = new DatabaseSync(livePath);
+  t.after(() => liveDb.close());
+  liveDb.exec('PRAGMA journal_mode = WAL');
+  initSchema(liveDb);
+  applyStagedDatabase(liveDb, backupPath, srcTables);
+  liveDb.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+
+  assert.equal(hasColumn(liveDb, 'guest_links', 'share_token'), false);
+  assert.equal(liveDb.prepare('SELECT count(*) AS n FROM guest_links').get()!.n, 1);
+  assert.doesNotMatch(JSON.stringify(liveDb.prepare('SELECT * FROM guest_links').all()), new RegExp(marker));
+  assert.equal(readFileSync(livePath).includes(Buffer.from(marker)), false, 'no plaintext bytes in restored db file');
 });
 
 it('never copies a restore point that still holds link tokens off site, and tidying the WAL makes no backup', async t => {
@@ -45,12 +117,15 @@ it('never copies a restore point that still holds link tokens off site, and tidy
   db.exec('PRAGMA journal_mode = WAL');
   initSchema(db);
   db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
+  db.exec("INSERT INTO guest_links(id,project_id,token_hash,created_at) VALUES('g','p','h','now')");
   // An old restore point: made while the token was still stored.
-  db.exec("INSERT INTO guest_links(id,project_id,token_hash,share_token,created_at) VALUES('g','p','h','plain-token-marker','now')");
+  seedLegacyShareToken(db, 'plain-token-marker');
   const old = runSqliteMaintenance(db, dbPath, { createBackup: true, maxBackups: 1 });
   assert.ok(old.backupFile);
-  initSchema(db); // the next start
-  assert.equal(db.prepare('SELECT share_token FROM guest_links').get()!.share_token, null);
+
+  // Upgrade drops the column.
+  initSchema(db);
+  assert.equal(hasColumn(db, 'guest_links', 'share_token'), false);
 
   // Tidying the WAL (no backup asked for) neither takes nor rotates a restore point.
   const tidy = runSqliteMaintenance(db, dbPath, { copyDir, maxBackups: 1 });
@@ -65,10 +140,14 @@ it('never copies a restore point that still holds link tokens off site, and tidy
   const sent = readdirSync(copyDir).filter(f => f.endsWith('.sqlite'));
   assert.deepEqual(sent, [next.backupFile]);
   const copy = new DatabaseSync(join(copyDir, sent[0]!), { readOnly: true });
-  try { assert.equal(copy.prepare('SELECT count(*) AS n FROM guest_links WHERE share_token IS NOT NULL').get()!.n, 0); } finally { copy.close(); }
+  try {
+    assert.equal(hasColumn(copy, 'guest_links', 'share_token'), false);
+  } finally {
+    copy.close();
+  }
 });
 
-it('keeps checkpointing until the emptied tokens are really gone from the database file', async t => {
+it('retries the drop-column checkpoint until a WAL reader releases and plaintext is gone from the database file', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'guest-wal-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const dbPath = join(dir, 'persim.db');
@@ -77,38 +156,44 @@ it('keeps checkpointing until the emptied tokens are really gone from the databa
   db.exec('PRAGMA journal_mode = WAL');
   initSchema(db);
   db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
-  db.exec("INSERT INTO guest_links(id,project_id,token_hash,share_token,created_at) VALUES('g','p','h','plain-token-marker','now')");
+  db.exec("INSERT INTO guest_links(id,project_id,token_hash,created_at) VALUES('g','p','h','now')");
+  seedLegacyShareToken(db, 'plain-token-marker');
   db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
   const fileHolds = () => readFileSync(dbPath).includes(Buffer.from('plain-token-marker'));
+  const stepRecorded = () => Boolean(db.prepare('SELECT 1 FROM schema_migrations WHERE version = ?').get(DROP_STEP));
   assert.ok(fileHolds());
 
-  // A reader holds the WAL while the new release starts.
+  // A reader holds the WAL while the upgrade runs.
   const reader = new DatabaseSync(dbPath, { readOnly: true });
   reader.exec('BEGIN');
   reader.prepare('SELECT count(*) FROM guest_links').get();
-  assert.equal(scrubRetiredGuestTokens(db), 1);
-  assert.equal(guestTokenCheckpointPending(db), true);
-  assert.ok(fileHolds(), 'the old page is still in the file while the reader blocks the checkpoint');
-  assert.equal(scrubRetiredGuestTokens(db), 0); // a restart meanwhile: column already empty, still pending
-  assert.equal(guestTokenCheckpointPending(db), true);
+  assert.throws(() => initSchema(db), /WAL 检查点/);
+  assert.equal(hasColumn(db, 'guest_links', 'share_token'), false, 'column is already dropped');
+  assert.equal(stepRecorded(), false, 'step stays unrecorded until checkpoint completes');
+  assert.ok(fileHolds(), 'old page is still in the file while the reader blocks the checkpoint');
+
+  // A retry while the reader still holds the WAL still refuses to record completion.
+  assert.throws(() => initSchema(db), /WAL 检查点/);
+  assert.equal(stepRecorded(), false);
   reader.exec('COMMIT');
   reader.close();
 
-  runSqliteMaintenance(db, dbPath, {});
-  assert.equal(guestTokenCheckpointPending(db), false);
+  // Once the reader releases, retrying initSchema completes the checkpoint and records the step.
+  initSchema(db);
+  assert.equal(stepRecorded(), true);
   assert.equal(fileHolds(), false);
 });
 
-it('no server code writes the retired share_token column', async () => {
-  const { readFileSync, readdirSync: ls, statSync } = await import('node:fs');
+it('no server code mentions the retired share_token column outside its historical add/drop steps', async () => {
+  const { readFileSync: read, readdirSync: ls, statSync } = await import('node:fs');
   const root = join(import.meta.dirname, '..', 'src');
-  const allowed = new Set(['db/schema/review.ts', 'db/guest-token-scrub.ts', 'db/migrations/steps-2026-11a.ts']);
+  const allowed = new Set(['db/migrations/steps-2026-11a.ts', 'db/migrations/steps-2026-12.ts']);
   const hits: string[] = [];
   const walk = (p: string) => {
     for (const e of ls(p)) {
       const f = join(p, e);
       if (statSync(f).isDirectory()) walk(f);
-      else if (/\.tsx?$/.test(f) && !allowed.has(f.slice(root.length + 1)) && readFileSync(f, 'utf8').includes('share_token')) hits.push(f.slice(root.length + 1));
+      else if (/\.tsx?$/.test(f) && !allowed.has(f.slice(root.length + 1)) && read(f, 'utf8').includes('share_token')) hits.push(f.slice(root.length + 1));
     }
   };
   walk(root);
