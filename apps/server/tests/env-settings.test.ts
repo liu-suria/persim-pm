@@ -85,7 +85,7 @@ test('no code, test, e2e or deploy file still uses a retired variable name', () 
   // env.ts may name each retired variable once: its line in the retirement table.
   const table = 'apps/server/src/config/env.ts';
   const allowed = new Set(['apps/server/tests/env-settings.test.ts']);
-  const roots = ['apps/server/src', 'apps/server/tests', 'apps/web/src', 'apps/web/vite.config.ts', 'packages/shared/src', 'e2e', 'tools', '.github/workflows', 'playwright.config.ts', 'playwright.auth.config.ts', 'Dockerfile', 'docker-compose.yml', '.env.example'];
+  const roots = ['apps/server/src', 'apps/server/tests', 'apps/web/src', 'apps/web/vite.config.ts', 'packages/shared/src', 'e2e', 'tools', '.github/workflows', 'playwright.config.ts', 'playwright.auth.config.ts', 'playwright.visual.config.ts', 'apps/web/tests', 'packages/shared/tests', 'Dockerfile', 'docker-compose.yml', '.env.example'];
   const files: string[] = [];
   const walk = (p: string) => {
     let st;

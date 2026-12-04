@@ -3,6 +3,7 @@ import { ensureMaterialsTables } from './materials-schema.js';
 import { initializeWorkbenchStandards } from '../modules/workbench-standards/standards.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { ensureProposalReviewTables } from './proposal-review-schema.js';
+import { scrubRetiredGuestTokens } from './guest-token-scrub.js';
 import { runSchemaMigrations } from './migrations.js';
 import { ACCOUNTS_DDL } from './schema/accounts.js';
 import { REQUIREMENTS_DDL } from './schema/requirements.js';
@@ -63,6 +64,7 @@ export function initSchema(db: DatabaseSync): void {
   db.exec(KNOWLEDGE_DDL);
 
   runSchemaMigrations(db);
+  scrubRetiredGuestTokens(db);
   ensureProposalReviewTables(db);
   ensureMaterialsTables(db);
   db.exec(`

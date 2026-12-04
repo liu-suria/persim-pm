@@ -642,7 +642,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
 
     const id = createId('ep');
     const code = (body.code && body.code.trim()) || slugify(name, 'ep');
-    if (body.kind != null && typeof body.kind !== 'string') return reply.code(400).send({ error: unknownEndpointKindError(String(body.kind)) });
+    if (body.kind !== undefined && typeof body.kind !== 'string') return reply.code(400).send({ error: unknownEndpointKindError(String(body.kind)) });
     const kind: EndpointKind = body.kind?.trim() ? body.kind.trim().toLowerCase() : 'mobile';
     if (!isEndpointKind(kind)) return reply.code(400).send({ error: unknownEndpointKindError(kind) });
     const viewportWidth =

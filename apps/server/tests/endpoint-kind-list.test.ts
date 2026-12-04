@@ -45,12 +45,16 @@ it('a kind that is not text is refused, and a stored kind sent back exactly as s
   const project = await app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'Kinds 2' } });
   const base = '/api/projects/' + project.json().id + '/endpoints';
   assert.equal((await app.inject({ method: 'POST', url: base, payload: { name: 'N', kind: 42 } })).statusCode, 400);
+  assert.equal((await app.inject({ method: 'POST', url: base, payload: { name: 'N', kind: null } })).statusCode, 400);
   const created = (await app.inject({ method: 'POST', url: base, payload: { name: 'Odd' } })).json();
   const id = String(created.id ?? created.endpoint?.id);
   app.db.prepare("UPDATE endpoints SET kind=' Watch ' WHERE id=?").run(id);
   const rename = await app.inject({ method: 'PATCH', url: base + '/' + id, payload: { name: 'Odd renamed', kind: ' Watch ' } });
   assert.equal(rename.statusCode < 300, true, rename.body);
   assert.equal(app.db.prepare('SELECT kind FROM endpoints WHERE id=?').get(id)!.kind, ' Watch ');
+  const bad = await app.inject({ method: 'PATCH', url: base + '/' + id, payload: { name: 'Should not stick', kind: 7 } });
+  assert.equal(bad.statusCode, 400);
+  assert.equal(app.db.prepare('SELECT name FROM endpoints WHERE id=?').get(id)!.name, 'Odd renamed');
 });
 
 it('a project bundle cannot add kinds outside the list: each becomes the listed kind of its device form', async t => {
@@ -60,7 +64,7 @@ it('a project bundle cannot add kinds outside the list: each becomes the listed 
   await app.inject({ method: 'POST', url: `/api/projects/${pid}/endpoints`, payload: { name: 'Seed', code: 'E0', kind: 'desktop' } });
   const bundle = (await app.inject({ url: `/api/projects/${pid}/export/portable` })).json();
   const template = bundle.endpoints[0];
-  const sent: Array<[unknown, string]> = [['h5', 'h5'], ['WeB', 'desktop'], ['pad', 'tablet'], ['watch', 'mobile'], [undefined, 'desktop'], [7, 'desktop']];
+  const sent: Array<[unknown, string]> = [['h5', 'h5'], ['WeB', 'desktop'], ['web_admin', 'desktop'], ['pad', 'tablet'], ['watch', 'mobile'], [undefined, 'desktop'], [7, 'desktop']];
   bundle.endpoints = sent.map(([kind], i) => {
     const row = { ...template, id: `ep_kind_${i}`, code: `K${i}`, name: `K${i}` };
     if (kind === undefined) delete row.kind; else row.kind = kind;

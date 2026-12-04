@@ -1,8 +1,8 @@
 /**
  * The kinds of product endpoint the workbench offers, and the one rule for which device form each is
  * built for. New and changed endpoints must use one of ENDPOINT_KINDS (owner decision 2026-12-04);
- * rows stored earlier may hold older free-form names, so the rule also reads them (web, pc, admin,
- * console, portal as desktop; pad as tablet); everything else is a phone. Every screen, lint rule and
+ * rows stored earlier may hold older free-form names, so the rule also reads them (web, web_admin,
+ * pc, admin, console, portal as desktop; pad as tablet); everything else is a phone. Every screen, lint rule and
  * starter kit that treats an endpoint as a phone, a tablet or a desktop asks endpointFormFactor rather
  * than listing kinds.
  */
@@ -23,7 +23,7 @@ export function unknownEndpointKindError(kind: string): string {
   return `不支持的产品端类型：${kind.slice(0, 40)}。可选：${ENDPOINT_KINDS.join('、')}`;
 }
 
-const DESKTOP_ALIASES: ReadonlySet<string> = new Set(['desktop', 'web', 'pc', 'admin', 'console', 'portal']);
+const DESKTOP_ALIASES: ReadonlySet<string> = new Set(['desktop', 'web', 'web_admin', 'pc', 'admin', 'console', 'portal']);
 
 export type EndpointFormFactor = 'phone' | 'tablet' | 'desktop';
 

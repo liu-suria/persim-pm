@@ -33,7 +33,8 @@ function parseRootEnvFile(env: NodeJS.ProcessEnv): Record<string, string> {
       if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
         val = val.slice(1, -1);
       }
-      if (val) parsed[key] = val;
+      // Empty values are kept: a retired name set to nothing still gets its startup notice.
+      parsed[key] = val;
     }
   } catch {
     // Ignore unreadable .env
