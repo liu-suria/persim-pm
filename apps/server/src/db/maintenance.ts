@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { initSchema } from './schema.js';
 import { getJournalMode, listTables } from './connection.js';
 import { envRaw } from '../config/env.js';
+import { BoundedCache } from '../utils/bounded-cache.js';
 
 export const databaseBackupInfo = {
   backupLabel: '数据库备份',
@@ -173,9 +174,22 @@ function nextBackupName(dir: string) {
   }
 }
 
+const plainGuestTokenCheckCache = new BoundedCache<string, boolean>({ maxEntries: 256 });
+
 function backupHoldsPlainGuestTokens(file: string): boolean {
-  const copy = new DatabaseSync(file, { readOnly: true });
-  try { return holdsPlainGuestTokens(copy); } finally { copy.close(); }
+  const resolved = resolve(file);
+  const st = statSync(resolved);
+  const key = `${resolved}\0${st.size}\0${st.mtimeMs}`;
+  const cached = plainGuestTokenCheckCache.get(key);
+  if (cached !== undefined) return cached;
+  const copy = new DatabaseSync(resolved, { readOnly: true });
+  try {
+    const result = holdsPlainGuestTokens(copy);
+    plainGuestTokenCheckCache.set(key, result);
+    return result;
+  } finally {
+    copy.close();
+  }
 }
 
 function deliverBackup(local: string, remote: string, filename: string, copyDir: string) {

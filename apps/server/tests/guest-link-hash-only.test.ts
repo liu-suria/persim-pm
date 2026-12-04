@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -134,12 +134,35 @@ it('never copies a restore point that still holds link tokens off site, and tidy
   assert.equal(tidy.offsite?.status, 'pending');
   assert.deepEqual(readdirSync(copyDir).filter(f => f.endsWith('.sqlite')), [], 'the tainted restore point stayed on this host');
 
+  // Repeat maintenance reuses the per-file (name, size, mtime) cache without re-opening the backup.
+  const oldPath = join(rollingBackupsDirectory(dbPath), old.backupFile!);
+  chmodSync(oldPath, 0o000);
+  try {
+    const cachedTidy = runSqliteMaintenance(db, dbPath, { copyDir, maxBackups: 1 });
+    assert.equal(cachedTidy.offsite?.status, 'pending');
+    assert.deepEqual(readdirSync(copyDir).filter(f => f.endsWith('.sqlite')), []);
+  } finally {
+    chmodSync(oldPath, 0o600);
+  }
+
+  // Replacing the file (changing size/mtime) invalidates the cache and re-inspects it.
+  const cleanFile = join(dir, 'clean.sqlite');
+  const cleanDb = new DatabaseSync(cleanFile);
+  initSchema(cleanDb);
+  cleanDb.close();
+  copyFileSync(cleanFile, oldPath);
+  const future = new Date(Date.now() + 10_000);
+  utimesSync(oldPath, future, future);
+  const afterReplace = runSqliteMaintenance(db, dbPath, { copyDir, maxBackups: 1 });
+  assert.equal(afterReplace.offsite?.status, 'verified');
+  assert.deepEqual(readdirSync(copyDir).filter(f => f.endsWith('.sqlite')), [old.backupFile]);
+
   // The next backup is clean and goes off site.
   const next = runSqliteMaintenance(db, dbPath, { createBackup: true, copyDir, maxBackups: 2 });
   assert.equal(next.offsite?.status, 'verified');
   const sent = readdirSync(copyDir).filter(f => f.endsWith('.sqlite'));
-  assert.deepEqual(sent, [next.backupFile]);
-  const copy = new DatabaseSync(join(copyDir, sent[0]!), { readOnly: true });
+  assert.equal(sent.includes(next.backupFile!), true);
+  const copy = new DatabaseSync(join(copyDir, next.backupFile!), { readOnly: true });
   try {
     assert.equal(hasColumn(copy, 'guest_links', 'share_token'), false);
   } finally {
