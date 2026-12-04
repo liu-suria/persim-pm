@@ -43,20 +43,22 @@ const listAccountsScript = \`
 ObjC.import("Security");
 function run(args) {
   const query = $.NSMutableDictionary.dictionary;
-  query.setObjectForKey($.kSecClassGenericPassword, $.kSecClass);
-  query.setObjectForKey($(args[0]), $.kSecAttrService);
-  query.setObjectForKey($.kCFBooleanTrue, $.kSecReturnAttributes);
-  query.setObjectForKey($.kSecMatchLimitAll, $.kSecMatchLimit);
+  query.setObjectForKey($("genp"), $("class"));
+  query.setObjectForKey($(args[0]), $("svce"));
+  query.setObjectForKey($(true), $("r_Attributes"));
+  query.setObjectForKey($("m_LimitAll"), $("m_Limit"));
   if (args[1]) {
     const keychain = Ref();
     if ($.SecKeychainOpen(args[1], keychain) !== 0) throw Error("Cannot open keychain");
-    query.setObjectForKey($.NSArray.arrayWithObject(keychain[0]), $.kSecMatchSearchList);
+    query.setObjectForKey($.NSArray.arrayWithObject(ObjC.castRefToObject(keychain[0])), $("m_SearchList"));
   }
   const result = Ref();
   const status = $.SecItemCopyMatching(query, result);
   if (status === -25300) return "[]";
   if (status !== 0) throw Error("Cannot list connector credentials");
-  return JSON.stringify(ObjC.deepUnwrap(result[0]).map(row => ({account: row.acct, profile: row.labl})));
+  const raw = ObjC.deepUnwrap(ObjC.castRefToObject(result[0])) || [];
+  const rows = Array.isArray(raw) ? raw : [raw];
+  return JSON.stringify(rows.map(row => ({account: row.acct, profile: row.labl})));
 }\`;
 
 function keychainStorage(keychain) {

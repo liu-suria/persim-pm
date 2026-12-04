@@ -246,6 +246,30 @@ it('isolates Keychain identities and requires an explicit profile or replacement
   assert.equal(buildWorkbenchMcpConnectorScript('https://pm.example.com'), raw);
 });
 
+it('lists, saves and reads profiles against a real temporary macOS Keychain', { skip: process.platform !== 'darwin' }, async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'shishi-kc-'));
+  const kc = join(dir, 'test.keychain-db');
+  try {
+    execFileSync('/usr/bin/security', ['create-keychain', '-p', 'testpass', kc]);
+    execFileSync('/usr/bin/security', ['unlock-keychain', '-p', 'testpass', kc]);
+    const script = readFileSync(new URL('../../../tools/shishi-mcp.mjs', import.meta.url), 'utf8');
+    const match = script.match(/const listAccountsScript = `([\s\S]*?)`;/);
+    assert.ok(match, 'listAccountsScript should exist');
+    const runList = () => JSON.parse(
+      execFileSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', match[1]!, '--', 'Suria PM Workbench MCP', kc], { encoding: 'utf8' })
+    );
+    assert.deepEqual(runList(), []);
+    execFileSync('/usr/bin/security', ['add-generic-password', '-s', 'Suria PM Workbench MCP', '-a', 'acct-1', '-l', 'work', '-w', token, kc]);
+    assert.deepEqual(runList(), [{ account: 'acct-1', profile: 'work' }]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 it('requires a real session for authorization, listing and revocation even with auth disabled', async t => {
   const f = await fixture(t, { requireAuth: false });
   const g = await f.start();
