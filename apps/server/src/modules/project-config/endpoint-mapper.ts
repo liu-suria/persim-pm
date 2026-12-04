@@ -24,6 +24,15 @@ export interface EndpointRow {
   status: 'active' | 'archived';
 }
 
+/** Preset menu paths are display hints: a bad stored row reads as none so the rest of the endpoint list still loads. */
+function presetMenuPaths(raw: unknown): string[] {
+  try {
+    return parseJsonStringArray(raw);
+  } catch {
+    return [];
+  }
+}
+
 /** Single endpoint mapper (the projects/routes copy used to drop `templateId`). */
 export function mapEndpointRow(row: EndpointRow): EndpointItem {
   const frameRaw = String(row.device_frame ?? 'auto');
@@ -47,7 +56,7 @@ export function mapEndpointRow(row: EndpointRow): EndpointItem {
     targetUsers: parseEndpointTargetUsersJson(row.target_users_json),
     supportedFeatures: String(row.supported_features ?? ''),
     navigationNotes: String(row.navigation_notes ?? ''),
-    presetMenuPaths: parseJsonStringArray(row.menu_paths_json),
+    presetMenuPaths: presetMenuPaths(row.menu_paths_json),
     status: row.status
   };
 }

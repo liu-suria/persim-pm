@@ -19,7 +19,8 @@ export function ensureDomainTriggers(db: DatabaseSync): void {
           ON CONFLICT(project_id) DO UPDATE SET last_deleted_at=excluded.last_deleted_at;
       END;
 
-    -- A new password or disabling a member ends that member's review sessions and tokens.
+    -- A new password or disabling a member bumps session_version, which ends review cookies. Developer
+    -- and OAuth tokens are revoked by the member routes, not here: SQL maintenance must revoke them itself.
     CREATE TRIGGER IF NOT EXISTS rotate_member_session AFTER UPDATE OF password_hash,enabled ON project_members
     WHEN NEW.password_hash != OLD.password_hash OR (OLD.enabled = 1 AND NEW.enabled = 0)
     BEGIN

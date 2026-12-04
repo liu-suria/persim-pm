@@ -216,8 +216,27 @@ it('mintDevToken stores the hash and the 18-character display prefix', async () 
   assert.notEqual(a.rawToken, b.rawToken);
 });
 
-it('one bad stored value does not break JSON list and token readers', async () => {
+it('parseJsonStringArray refuses an item that cannot become text instead of dropping the whole list', async () => {
   const { parseJsonStringArray } = await import('../src/utils/json.js');
-  assert.deepEqual(parseJsonStringArray('[{"toString":0}]'), []);
+  assert.throws(() => parseJsonStringArray('["req_other",{"toString":0}]'), TypeError);
   assert.deepEqual(parseJsonStringArray('[" a ","a","b"]'), ['a', 'b']);
+});
+
+it('one bad stored row does not break the endpoint or template lists', async () => {
+  const { mapEndpointRow } = await import('../src/modules/project-config/endpoint-mapper.js');
+  const { createApp } = await import('../src/app.js');
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
+  try {
+    const endpoint = (menu: string) => mapEndpointRow({ id: 'e', project_id: 'p', name: 'n', kind: 'mobile', menu_paths_json: menu } as never);
+    assert.deepEqual(endpoint('[{"toString":0}]').presetMenuPaths, []);
+    assert.deepEqual(endpoint('[" /a ","/a"]').presetMenuPaths, ['/a']);
+    const insert = app.db.prepare(`INSERT INTO prototype_templates(id,slug,name,design_tokens_json,updated_at) VALUES (?,?,?,?,?)`);
+    insert.run('t_bad', 't-bad', 'bad', '{"color":{"toString":0}}', 't');
+    insert.run('t_ok', 't-ok', 'ok', '{"color":"#000"}', 't');
+    const res = await app.inject({ method: 'GET', url: '/api/prototype-templates' });
+    assert.equal(res.statusCode, 200);
+    const byId = Object.fromEntries((res.json().templates as Array<{ id: string; designTokens: unknown }>).map(t => [t.id, t.designTokens]));
+    assert.deepEqual(byId.t_bad, {});
+    assert.deepEqual(byId.t_ok, { color: '#000' });
+  } finally { await app.close(); }
 });
