@@ -499,3 +499,6 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
   - 确认 `site-context-routes.ts` 已向 `reviewViewerKeyFor` 传入已解析的 `actor`；未开启登录（本地开发）时工作台域名双 Cookie 统一以工作台账号为准（署名、权限、推送归属一致），项目自有评审域名保持成员/访客规则。
   - 移除 `favicon/routes.ts` 上被域名守卫前置过滤的冗余成员/访客判断，并从 `BOTH_IDENTITY_READERS` 移除其豁免。
   - `createLoginThrottle` 构造时校验 `login_failures` 表已存在，未先执行 `initSchema` 时立即报错。
+- **三轮 Codex（`xhigh`）复审加固与最终验证**：
+  - 逐轮修复全部阻断项：删列迁移无条件 `VACUUM` + 独立压缩步骤 `202612_v1_2_33_compact_dropped_guest_tokens`（400 行 `secure_delete=OFF` 多页库 0 残留）；异地发送先冻结本地单一输入并 `VACUUM INTO` 压实再复检明文，`.offsite.json` 绑定本地/远端 SHA-256 摘要并核验配套 `.files` 清单，兼容旧版逐字节干净副本对账；整理 WAL 不轮换异地目录；`/preview/` 路径按 `URL.pathname` 识别且 `/?mode=formal-review` 保留正式来源；平板端单屏、流程画板、版本对比均采用平板视口；双 Cookie 正式评审结论、viewer key 及归档/撤权后的自助撤销统一以已授权工作台账号为准；铃铛按序号原子更新收件箱、轮询态与前台加载态。
+  - 验证：`architecture:check`（743 模块，0 环，0 不可达）、`typecheck`、`build`、`shared` 11/11、`web` 55/55、`server` 942/942、定向 Playwright E2E 14/14 全部通过。
