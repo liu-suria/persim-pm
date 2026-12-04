@@ -32,7 +32,13 @@ export interface PrototypeTemplateRow {
 export type PrototypeTemplateItem = PrototypeTemplateRecord;
 
 function parseTokens(raw: string): Record<string, string> {
-  return Object.fromEntries(Object.entries(parseJsonObject(raw)).map(([k, v]) => [k, String(v ?? '')]));
+  const out: Record<string, string> = {};
+  try {
+    for (const [k, v] of Object.entries(parseJsonObject(raw))) out[k] = String(v ?? '');
+  } catch {
+    return {}; // a value whose string conversion throws: treat the whole stored row as empty, as before
+  }
+  return out;
 }
 
 function mapPrototypeTemplateRow(row: PrototypeTemplateRow): PrototypeTemplateItem {

@@ -27,7 +27,7 @@ import {
 import { runSnapshotWorker, SnapshotWorkerError } from './snapshot-worker-runner.js';
 import type { ActivateCheckResult, PreparedPublishResult } from './snapshot-worker-task.js';
 
-import { claimPublication, initializePublishRequests, publicationReceipt } from './publish-requests.js';
+import { claimPublication, publicationReceipt } from './publish-requests.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
 
@@ -251,7 +251,6 @@ function commitPreparedSnapshot(
 }
 
 export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir: string): void {
-  initializePublishRequests(app.db);
   initializeMilestonePackages(app.db, assetsRootDir);
 
   app.get<{ Params:{id:string;requestId:string} }>('/api/projects/:id/snapshots/publish-requests/:requestId', async (request,reply) => {

@@ -196,12 +196,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   // Keep the last observed deletion across restores and audit-log retention sweeps.
   app.db.exec(`INSERT OR IGNORE INTO project_trash_history(project_id,last_deleted_at)
       SELECT p.id,MAX(a.created_at) FROM projects p JOIN audit_logs a ON p.id=a.entity_id
-      WHERE a.action='project.restored' GROUP BY p.id;
-    CREATE TRIGGER IF NOT EXISTS remember_project_restore AFTER UPDATE OF deleted_at ON projects
-      WHEN OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NULL BEGIN
-        INSERT INTO project_trash_history VALUES (NEW.id,OLD.deleted_at)
-          ON CONFLICT(project_id) DO UPDATE SET last_deleted_at=excluded.last_deleted_at;
-      END;`);
+      WHERE a.action='project.restored' GROUP BY p.id;`);
   const sessionId = (request: FastifyRequest) => resolveSessionUser(app.db, request.cookies[SESSION_COOKIE_NAME])?.sid ?? null;
   const recordView = app.db.prepare('INSERT OR IGNORE INTO project_trash_views(session_id,project_id,deleted_at) VALUES(?,?,?)');
   const mapRow = (row: ProjectRow) => mapProjectRow(row, getOpenDevIssueStatuses(app.db, row.id));

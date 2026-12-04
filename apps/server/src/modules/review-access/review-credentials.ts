@@ -5,14 +5,6 @@ import { availableProjectMembers } from '../project-config/available-members.js'
 import { resolveProjectRolePermissions } from '../project-config/permissions.js';
 import { verifyGuestCookie } from './guest-session.js';
 
-export function initReviewCredentials(db: DatabaseSync) {
-  db.exec(`CREATE TRIGGER IF NOT EXISTS rotate_member_session AFTER UPDATE OF password_hash,enabled ON project_members
-    WHEN NEW.password_hash != OLD.password_hash OR (OLD.enabled = 1 AND NEW.enabled = 0)
-    BEGIN
-      UPDATE project_members SET session_version=session_version+1 WHERE id=NEW.id;
-    END`);
-}
-
 export function activeReviewProject(db: DatabaseSync, projectId: string) {
   return Boolean(db.prepare("SELECT 1 FROM projects WHERE id=? AND deleted_at IS NULL AND status='active'").get(projectId));
 }

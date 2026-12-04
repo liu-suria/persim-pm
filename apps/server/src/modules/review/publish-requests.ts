@@ -2,22 +2,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
 import { createAsyncJob, getActiveJobWithHash, getAsyncJob, type AsyncJobItem } from '../jobs/service.js';
 
-// Receipts survive job-history pruning. Snapshot creation and job success already share a transaction.
-export function initializePublishRequests(db: DatabaseSync) {
-  db.exec(`CREATE TRIGGER IF NOT EXISTS retain_snapshot_publish_job BEFORE DELETE ON async_jobs
-  WHEN OLD.kind='snapshot_publish' BEGIN
-    UPDATE snapshot_publish_requests SET archived_job=json_object(
-      'id',OLD.id,'projectId',OLD.project_id,'kind',OLD.kind,'targetId',OLD.target_id,
-      'status',CASE WHEN OLD.status IN ('queued','running') THEN 'failed' ELSE OLD.status END,
-      'progressPct',OLD.progress_pct,'stageLabel',OLD.stage_label,'result',json(OLD.result_json),
-      'errorCode',CASE WHEN OLD.status IN ('queued','running') THEN 'job_removed' ELSE OLD.error_code END,
-      'errorText',CASE WHEN OLD.status IN ('queued','running') THEN '任务记录已清理，发布已中止' ELSE OLD.error_text END,
-      'errorDetails',json(OLD.error_details_json),'createdBy',OLD.created_by,'createdAt',OLD.created_at,
-      'startedAt',OLD.started_at,'finishedAt',OLD.finished_at,'updatedAt',OLD.updated_at
-    ) WHERE job_id=OLD.id;
-  END;`);
-}
-
 function conflict(message: string, code: string) {
   return Object.assign(new Error(message), { statusCode: 409, code });
 }

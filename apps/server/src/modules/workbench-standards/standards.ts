@@ -107,12 +107,6 @@ export const VALID_STANDARD_DIMENSIONS = new Set<WorkbenchStandardDimension>([
 ]);
 
 export function initializeWorkbenchStandards(db: DatabaseSync): void {
-  db.exec(`INSERT OR IGNORE INTO runtime_revisions(key, rev) VALUES ('workbench_standards', 0)`);
-  for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
-    db.exec(`CREATE TRIGGER IF NOT EXISTS trg_rev_workbench_standards_${event} AFTER ${event} ON workbench_standards
-      BEGIN UPDATE runtime_revisions SET rev = rev + 1 WHERE key = 'workbench_standards'; END`);
-  }
-
   const existingCount = (
     db.prepare('SELECT COUNT(*) AS cnt FROM workbench_standards').get() as { cnt: number }
   ).cnt;

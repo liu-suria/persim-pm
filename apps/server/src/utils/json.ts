@@ -41,15 +41,19 @@ export function parseJsonArray<T = unknown>(raw: unknown): T[] {
   }
 }
 
-/** Parses a JSON string array into deduplicated, trimmed non-empty strings. */
+/** Parses a JSON string array into deduplicated, trimmed non-empty strings; `[]` if any item cannot become text. */
 export function parseJsonStringArray(raw: unknown): string[] {
-  return Array.from(
-    new Set(
-      parseJsonArray<unknown>(raw)
-        .map(x => String(x ?? '').trim())
-        .filter(Boolean)
-    )
-  );
+  try {
+    return Array.from(
+      new Set(
+        parseJsonArray<unknown>(raw)
+          .map(x => String(x ?? '').trim())
+          .filter(Boolean)
+      )
+    );
+  } catch {
+    return [];
+  }
 }
 
 /** A list stored as a JSON array or, in older rows, a delimited string (endpoint target users). */

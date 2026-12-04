@@ -10,10 +10,6 @@ import { CommandError } from '../../utils/command.js';
 
 /** The file references share the milestone transaction and are collected on milestone deletion. */
 export function initializeMilestonePackages(db: DatabaseSync, assetsRoot: string) {
-  db.exec(`CREATE TRIGGER IF NOT EXISTS cleanup_milestone_asset AFTER DELETE ON milestone_asset_files BEGIN
-      DELETE FROM milestone_asset_blobs WHERE hash=OLD.hash AND NOT EXISTS
-        (SELECT 1 FROM milestone_asset_files WHERE hash=OLD.hash);
-    END`);
   // Capture recoverable packages before the first post-upgrade draft save. Older snapshots stay immutable.
   const legacy = db
     .prepare(

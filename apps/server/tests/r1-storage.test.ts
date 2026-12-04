@@ -168,7 +168,9 @@ it('upgrades existing members and replay runs in place on repeated initializatio
   const db = openDatabase(':memory:');
   try {
     initSchema(db);
-    db.exec(`ALTER TABLE project_members DROP COLUMN session_version;
+    // An old database has neither the column nor the trigger that maintains it.
+    db.exec(`DROP TRIGGER rotate_member_session;
+      ALTER TABLE project_members DROP COLUMN session_version;
       ALTER TABLE method_replay_runs DROP COLUMN temperature;
       INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES ('p','demo','Demo','t','t');
       INSERT INTO project_members(id,project_id,username,display_name,password_hash,created_at,updated_at)

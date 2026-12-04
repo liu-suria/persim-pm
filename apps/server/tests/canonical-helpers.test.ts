@@ -215,3 +215,9 @@ it('mintDevToken stores the hash and the 18-character display prefix', async () 
   assert.match(a.id, /^dtk_/);
   assert.notEqual(a.rawToken, b.rawToken);
 });
+
+it('one bad stored value does not break JSON list and token readers', async () => {
+  const { parseJsonStringArray } = await import('../src/utils/json.js');
+  assert.deepEqual(parseJsonStringArray('[{"toString":0}]'), []);
+  assert.deepEqual(parseJsonStringArray('[" a ","a","b"]'), ['a', 'b']);
+});
