@@ -116,6 +116,7 @@ export function ReviewMemberOverlays({ m }: { m: ReviewSiteModel }) {
             defaultAuthorName={authorName}
             authorRole={authorRole}
             activeSnapshot={activeSnapshot}
+            isInternalPreview={m.isInternalPreview}
             pendingPin={pendingPin}
             onClearPendingPin={pin => setPendingPin(current => (current === pin ? null : current))}
             annotations={annotations} setAnnotations={setAnnotations}

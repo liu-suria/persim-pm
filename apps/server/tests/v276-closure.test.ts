@@ -33,6 +33,26 @@ describe('v2.7.6 production defaults', () => {
     assert.equal(resolveSeedDemoDefault({ NODE_ENV: 'development' }), true);
   });
 
+  it('rejects createLoginThrottle on an uninitialized database until initSchema is called', () => {
+    const freshDb = openDatabase(':memory:');
+    try {
+      assert.throws(
+        () => createLoginThrottle(freshDb, 3),
+        /initSchema\(db\).*login_failures|login_failures.*initSchema\(db\)/
+      );
+      initSchema(freshDb);
+      const throttle = createLoginThrottle(freshDb, 2);
+      throttle.recordFailure('ip|tester');
+      assert.equal(throttle.isThrottled('ip|tester'), false);
+      throttle.recordFailure('ip|tester');
+      assert.equal(throttle.isThrottled('ip|tester'), true);
+      throttle.clear('ip|tester');
+      assert.equal(throttle.isThrottled('ip|tester'), false);
+    } finally {
+      freshDb.close();
+    }
+  });
+
   it('keeps login failure counters in SQLite so every process shares them', () => {
     const db = openDatabase(':memory:');
     initSchema(db);

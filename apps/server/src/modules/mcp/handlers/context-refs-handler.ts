@@ -11,7 +11,7 @@ import { projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/age
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import { getEndpointConsistencySummary } from '../../endpoints/consistency.js';
 import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
-import { parseJsonArray, resolveActiveProject, parseJsonOr, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
+import { parseJsonArray, parseJsonObject, resolveActiveProject, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
 
 interface TargetPageRow {
   id: string;
@@ -267,7 +267,7 @@ export function handleGetPrototypeTemplate(
         industry: row.industry,
         endpointKind: row.endpoint_kind,
         description: row.description,
-        designTokens: parseJsonOr<unknown>(String(row.design_tokens_json ?? '{}'), {}),
+        designTokens: parseJsonObject(row.design_tokens_json),
         sopRules: row.sop_rules,
         skeletonHtml: row.skeleton_html
       }

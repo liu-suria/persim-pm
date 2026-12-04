@@ -7,10 +7,9 @@ import { UiLibraryError, validateEndpointCustomCss } from './template-validation
 import { runTransaction } from '../../db/connection.js';
 
 /**
- * The kit a new endpoint starts from follows the token family its styles are built from, so the
- * kit's name and its actual values agree: H5 starts from the consumer kit (owner decision
- * 2026-12-04). Car HMI, POS, dashboard and IoT screen stay on the admin kit until the owner settles
- * their device form (backlog), at which point the token family and endpointFormFactor become one.
+ * The kit a new endpoint starts from follows endpointFormFactor / tokenFamilyForKind (one rule):
+ * phones (mobile, miniprogram, h5) start from the consumer kit; tablets (tablet, car_hmi, pos,
+ * iot_screen) and desktops (desktop, dashboard) start from the admin kit.
  */
 export function defaultStylePreset(kind: string | null | undefined): 'mobile_consumer' | 'enterprise_admin' {
   return tokenFamilyForKind(kind) === 'mobile' ? 'mobile_consumer' : 'enterprise_admin';

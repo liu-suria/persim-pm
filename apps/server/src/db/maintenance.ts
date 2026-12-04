@@ -2,7 +2,7 @@ import type { SqliteBackupEntry } from '@persim/shared';
 import { AUTO_BACKUP_FILE_RE, companionDirectory, rollingBackupFilename, rollingBackupsDirectory } from './rolling-backup-layout.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { privateDirectory, privateFile, protectBackupDirectory } from './private-storage.js';
-import { guestTokenCheckpointPending, holdsPlainGuestTokens, noteGuestTokenCheckpoint } from './guest-token-scrub.js';
+import { holdsPlainGuestTokens } from './migrations/steps-2026-12.js';
 import { captureRecoveryFiles, verifyRecoveryFiles, verifyCopiedInventory } from './recovery-files.js';
 import { closeSync, openSync, readSync, copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { initSchema } from './schema.js';
 import { getJournalMode, listTables } from './connection.js';
 import { envRaw } from '../config/env.js';
+import { BoundedCache } from '../utils/bounded-cache.js';
 
 export const databaseBackupInfo = {
   backupLabel: '数据库备份',
@@ -48,12 +49,16 @@ export interface SqliteMaintenanceResult {
   backupCount: number;
 }
 
+type DeliveryDigest = { local: string; remote: string };
+
 type DeliveryReceipt = {
   destination: string;
   filenames: string[];
+  digests?: Record<string, DeliveryDigest>;
   status: 'verified' | 'pending';
   filename: string;
   error?: string;
+  cleanVerified?: boolean;
 };
 
 function deliveryReceipt(dir: string): DeliveryReceipt | undefined {
@@ -64,12 +69,37 @@ function deliveryReceipt(dir: string): DeliveryReceipt | undefined {
   return undefined;
 }
 
+function receiptMatchesCurrentFiles(receipt: DeliveryReceipt | undefined, copyDir: string, local: string, remote: string, filename: string): boolean {
+  if (!receipt || receipt.cleanVerified !== true || receipt.destination !== resolve(copyDir)) return false;
+  if (!receipt.filenames.includes(filename)) return false;
+  const entry = receipt.digests?.[filename];
+  if (!entry || typeof entry.local !== 'string' || typeof entry.remote !== 'string') return false;
+  if (!existsSync(local) || !existsSync(remote)) return false;
+  if (fileDigest(local) !== entry.local || fileDigest(remote) !== entry.remote) return false;
+  if (existsSync(companionDirectory(local))) {
+    const remoteFiles = companionDirectory(remote);
+    if (!existsSync(remoteFiles)) return false;
+    const check = new DatabaseSync(remote, { readOnly: true });
+    try {
+      verifyCopiedInventory(check, remoteFiles);
+    } catch {
+      return false;
+    } finally {
+      check.close();
+    }
+  }
+  return true;
+}
+
 export function isOffsiteCopyDue(dbPath: string, copyDir: string) {
   const dir = rollingBackupsDirectory(dbPath);
   const receipt = deliveryReceipt(dir);
   const latest = listRollingBackups(dir)[0];
-  return !!latest && (!receipt || receipt.status === 'pending' || receipt.destination !== resolve(copyDir) ||
-    !receipt.filenames.includes(latest.filename));
+  if (!latest) return false;
+  const local = join(dir, latest.filename);
+  if (backupHoldsPlainGuestTokens(local)) return true;
+  if (!receipt || receipt.status === 'pending') return true;
+  return !receiptMatchesCurrentFiles(receipt, copyDir, local, join(copyDir, latest.filename), latest.filename);
 }
 
 
@@ -140,16 +170,13 @@ export function inspectSqliteHealth(db: DatabaseSync, dbPath?: string): SqliteHe
   };
 }
 
-function sameFileDigest(a: string,b: string) {
-  function hash(file: string) {
-    const fd = openSync(file,'r'), digest = createHash('sha256'), buffer = Buffer.alloc(128 * 1024);
-    try {
-      let n: number;
-      while ((n = readSync(fd,buffer)) > 0) digest.update(buffer.subarray(0,n));
-      return digest.digest('hex');
-    } finally { closeSync(fd); }
-  }
-  return hash(a) === hash(b);
+function fileDigest(file: string): string {
+  const fd = openSync(file, 'r'), digest = createHash('sha256'), buffer = Buffer.alloc(128 * 1024);
+  try {
+    let n: number;
+    while ((n = readSync(fd, buffer)) > 0) digest.update(buffer.subarray(0, n));
+    return digest.digest('hex');
+  } finally { closeSync(fd); }
 }
 
 function rotate(dir: string, keep: number) {
@@ -173,32 +200,107 @@ function nextBackupName(dir: string) {
   }
 }
 
+const plainGuestTokenCheckCache = new BoundedCache<string, boolean>({ maxEntries: 256 });
+
 function backupHoldsPlainGuestTokens(file: string): boolean {
-  const copy = new DatabaseSync(file, { readOnly: true });
-  try { return holdsPlainGuestTokens(copy); } finally { copy.close(); }
+  const resolved = resolve(file);
+  const st = statSync(resolved);
+  const key = `${resolved}\0${st.size}\0${st.mtimeMs}`;
+  const cached = plainGuestTokenCheckCache.get(key);
+  if (cached !== undefined) return cached;
+  const copy = new DatabaseSync(resolved, { readOnly: true });
+  try {
+    const result = holdsPlainGuestTokens(copy);
+    plainGuestTokenCheckCache.set(key, result);
+    return result;
+  } finally {
+    copy.close();
+  }
 }
 
-function deliverBackup(local: string, remote: string, filename: string, copyDir: string) {
-  const stage = mkdtempSync(join(copyDir,'.copy-'));
+function deliverBackup(local: string, remote: string, filename: string, copyDir: string, backupsDir: string): DeliveryDigest | null {
+  // Freeze a single local input copy first so digesting, taint-checking, and VACUUM INTO all operate
+  // on the exact same immutable bytes (zero TOCTOU window if another process touches local).
+  const localStage = mkdtempSync(join(backupsDir, '.deliver-'));
   try {
-    const tmp = join(stage,filename);
-    if (existsSync(remote) && !sameFileDigest(local,remote))
-      throw new Error('异地已有内容不同的同名恢复点：' + filename);
-    copyFileSync(local,tmp);
-    privateFile(tmp);
-    if (!verifyBackupFile(tmp) || !sameFileDigest(local,tmp)) throw new Error('异地数据库副本校验失败');
-    const localFiles = companionDirectory(local);
-    const stagedFiles = companionDirectory(tmp);
-    const remoteFiles = companionDirectory(remote);
-    if (existsSync(localFiles)) {
-      cpSync(localFiles, stagedFiles, { recursive: true });
-      const check = new DatabaseSync(tmp,{readOnly:true});
-      try { verifyCopiedInventory(check, stagedFiles); } finally { check.close(); }
-      if (existsSync(remoteFiles)) rmSync(remoteFiles, { recursive: true });
-      renameSync(stagedFiles, remoteFiles);
+    const rawFrozen = join(localStage, `raw-${filename}`);
+    copyFileSync(local, rawFrozen);
+    privateFile(rawFrozen);
+    const localSha = fileDigest(rawFrozen);
+
+    const compacted = join(localStage, filename);
+    const src = new DatabaseSync(rawFrozen, { readOnly: true });
+    try {
+      if (holdsPlainGuestTokens(src)) return null;
+      privateFile(compacted, true, true);
+      src.exec(`VACUUM INTO '${compacted.replace(/'/g, "''")}'`);
+    } finally {
+      src.close();
     }
-    renameSync(tmp,remote);
-  } finally { rmSync(stage,{recursive:true,force:true}); }
+    // Re-check the final compacted artifact that will actually cross to copyDir.
+    const checkFinal = new DatabaseSync(compacted, { readOnly: true });
+    try {
+      if (holdsPlainGuestTokens(checkFinal)) return null;
+    } finally {
+      checkFinal.close();
+    }
+    if (!verifyBackupFile(compacted)) throw new Error('本地恢复点校验失败');
+    const compactedSha = fileDigest(compacted);
+
+    const localFiles = companionDirectory(local);
+    const remoteFiles = companionDirectory(remote);
+
+    // Upgrade compatibility: an older release copied clean snapshots byte-for-byte. If remote already
+    // holds the exact bytes of rawFrozen (same SHA-256), is clean and valid, and its companion files
+    // pass inventory verification, reconcile the receipt without falsely reporting a name conflict.
+    if (existsSync(remote)) {
+      const remoteSha = fileDigest(remote);
+      if (remoteSha === localSha && verifyBackupFile(remote)) {
+        const remoteDb = new DatabaseSync(remote, { readOnly: true });
+        try {
+          if (!holdsPlainGuestTokens(remoteDb)) {
+            if (existsSync(localFiles)) {
+              if (!existsSync(remoteFiles)) {
+                const stageFiles = mkdtempSync(join(copyDir, '.copy-'));
+                try {
+                  const stagedFiles = companionDirectory(join(stageFiles, filename));
+                  cpSync(localFiles, stagedFiles, { recursive: true });
+                  verifyCopiedInventory(remoteDb, stagedFiles);
+                  renameSync(stagedFiles, remoteFiles);
+                } finally { rmSync(stageFiles, { recursive: true, force: true }); }
+              } else {
+                verifyCopiedInventory(remoteDb, remoteFiles);
+              }
+            }
+            return { local: localSha, remote: remoteSha };
+          }
+        } finally {
+          remoteDb.close();
+        }
+      }
+      if (remoteSha !== compactedSha) {
+        throw new Error('异地已有内容不同的同名恢复点：' + filename);
+      }
+    }
+
+    const stage = mkdtempSync(join(copyDir, '.copy-'));
+    try {
+      const tmp = join(stage, filename);
+      copyFileSync(compacted, tmp);
+      privateFile(tmp);
+      if (!verifyBackupFile(tmp) || fileDigest(tmp) !== compactedSha) throw new Error('异地数据库副本校验失败');
+      const stagedFiles = companionDirectory(tmp);
+      if (existsSync(localFiles)) {
+        cpSync(localFiles, stagedFiles, { recursive: true });
+        const check = new DatabaseSync(tmp, { readOnly: true });
+        try { verifyCopiedInventory(check, stagedFiles); } finally { check.close(); }
+        if (existsSync(remoteFiles)) rmSync(remoteFiles, { recursive: true });
+        renameSync(stagedFiles, remoteFiles);
+      }
+      renameSync(tmp, remote);
+      return { local: localSha, remote: compactedSha };
+    } finally { rmSync(stage, { recursive: true, force: true }); }
+  } finally { rmSync(localStage, { recursive: true, force: true }); }
 }
 
 export function runSqliteMaintenance(
@@ -218,7 +320,6 @@ export function runSqliteMaintenance(
   } catch {
     checkpointed = false;
   }
-  if (guestTokenCheckpointPending(db)) noteGuestTokenCheckpoint(db, checkpointed);
 
   const isDisk = Boolean(dbPath && dbPath !== ':memory:');
   if (!isDisk) {
@@ -268,7 +369,7 @@ export function runSqliteMaintenance(
   if (copyDir && existsSync(backupsDir) && resolve(copyDir) !== backupsDir) {
     const receipt = join(backupsDir,'.offsite.json');
     const previous = deliveryReceipt(backupsDir);
-    const delivered = new Set(previous?.destination === resolve(copyDir) ? previous.filenames : []);
+    const delivered = new Map<string, DeliveryDigest>();
     const retained = listRollingBackups(backupsDir);
     let filename = retained[0]?.filename;
     try {
@@ -277,14 +378,21 @@ export function runSqliteMaintenance(
       for (const item of retained) {
         filename = item.filename;
         const local = join(backupsDir,filename), remote = join(copyDir,filename);
-        if (delivered.has(filename) && existsSync(remote) && (!existsSync(companionDirectory(local)) || existsSync(companionDirectory(remote)))) continue;
         // Restore points from before guest links were hash-only hold usable link tokens: they stay
         // on this host and age out by rotation, never travel to the off-site copy.
-        if (backupHoldsPlainGuestTokens(local)) continue;
-        deliverBackup(local,remote,filename,copyDir);
-        delivered.add(filename);
+        if (backupHoldsPlainGuestTokens(local)) {
+          continue;
+        }
+        if (receiptMatchesCurrentFiles(previous, copyDir, local, remote, filename)) {
+          delivered.set(filename, previous!.digests![filename]!);
+          continue;
+        }
+        const sentDigest = deliverBackup(local, remote, filename, copyDir, backupsDir);
+        if (!sentDigest) continue;
+        delivered.set(filename, sentDigest);
       }
-      rotate(copyDir,maxBackups);
+      // Only rotate the off-site copy when a backup was asked for; tidying the WAL never deletes off-site backups.
+      if (createBackup) rotate(copyDir, maxBackups);
       const newest = retained[0];
       if (newest) offsite = delivered.has(newest.filename)
         ? {status:'verified',filename:newest.filename}
@@ -293,7 +401,20 @@ export function runSqliteMaintenance(
       if (filename) offsite = {status:'pending',filename,error:(err as Error).message};
     }
     const tmpReceipt = receipt + '.' + randomUUID();
-    writeFileSync(tmpReceipt,JSON.stringify({ destination:resolve(copyDir),filenames:retained.filter(x=>delivered.has(x.filename)).map(x=>x.filename), ...offsite }),{flag:'wx',mode:0o600});
+    const keptFilenames = retained.filter(x => delivered.has(x.filename)).map(x => x.filename);
+    const digests: Record<string, DeliveryDigest> = {};
+    for (const name of keptFilenames) digests[name] = delivered.get(name)!;
+    writeFileSync(
+      tmpReceipt,
+      JSON.stringify({
+        destination: resolve(copyDir),
+        filenames: keptFilenames,
+        digests,
+        cleanVerified: offsite?.status === 'verified',
+        ...offsite
+      }),
+      { flag: 'wx', mode: 0o600 }
+    );
     renameSync(tmpReceipt,receipt);
   }
 
@@ -358,13 +479,27 @@ export function resolveBackupSchedule(env?: NodeJS.ProcessEnv): BackupSchedule {
  * Replaces the old "every 4th 6-hour tick" rule, which never fired on servers restarted
  * more often than once a day.
  */
-export function isBackupDue(dbPath: string, intervalHours: number, now = Date.now()): boolean {
+export function isBackupDue(
+  dbPath: string,
+  intervalHours: number,
+  now = Date.now(),
+  copyDir?: string | null
+): boolean {
   if (!dbPath || dbPath === ':memory:' || intervalHours <= 0) return false;
-  const backups = listRollingBackups(rollingBackupsDirectory(dbPath));
+  const dir = rollingBackupsDirectory(dbPath);
+  const backups = listRollingBackups(dir);
   const newest = backups[0];
   if (!newest) return true;
   const ts = Date.parse(newest.createdAt);
-  return !Number.isFinite(ts) || now - ts >= intervalHours * 60 * 60 * 1000;
+  if (!Number.isFinite(ts) || now - ts >= intervalHours * 60 * 60 * 1000) return true;
+  if (copyDir) {
+    try {
+      if (backupHoldsPlainGuestTokens(join(dir, newest.filename))) return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 export interface RestoreDrillReport {

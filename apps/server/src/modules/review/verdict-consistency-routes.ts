@@ -229,8 +229,8 @@ function extractUiTermsFromHtml(html: string): string[] {
 }
 
 function reviewerId(actor: ReturnType<typeof resolveReviewTargetActor>) {
-  if (actor.memberSession) return 'member:' + actor.memberSession.memberId;
-  return actor.workbenchSession ? 'user:' + actor.workbenchSession.user.id : null;
+  if (actor.workbenchSession) return 'user:' + actor.workbenchSession.user.id;
+  return actor.memberSession ? 'member:' + actor.memberSession.memberId : null;
 }
 
 export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assetsRootDir: string): void {
@@ -329,9 +329,9 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
         if (!allowed) return reply.code(403).send({ error: '评审结论的目标超出当前账号的授权范围' });
       }
 
-      const authorName = actorInfo.memberSession?.displayName || actorInfo.memberSession?.username ||
-        actorInfo.workbenchSession?.user.displayName || actorInfo.workbenchSession?.user.username || actorInfo.actor;
-      const authorRole = actorInfo.memberSession?.role || actorInfo.workbenchSession?.user.role || 'pm';
+      const authorName = actorInfo.workbenchSession?.user.displayName || actorInfo.workbenchSession?.user.username ||
+        actorInfo.memberSession?.displayName || actorInfo.memberSession?.username || actorInfo.actor;
+      const authorRole = actorInfo.workbenchSession?.user.role || actorInfo.memberSession?.role || 'pm';
 
       const stableId = reviewerId(actorInfo)!;
       const target = targetType === 'project' ? project.id : targetId;

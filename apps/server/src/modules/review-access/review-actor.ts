@@ -32,10 +32,10 @@ export interface ReviewSessions {
   workbenchSession: ReturnType<typeof resolveSessionUser>;
 }
 
-/** Token ownership follows the member scope even when the workbench account signs the audit. */
+/** Workbench session takes precedence over a member cookie (on review hosts workbenchSession is already null). */
 export function tokenOwner({ memberSession, workbenchSession }: ReviewSessions): string | null {
-  if (memberSession) return 'member:' + memberSession.memberId;
-  return workbenchSession ? 'user:' + workbenchSession.user.id : null;
+  if (workbenchSession) return 'user:' + workbenchSession.user.id;
+  return memberSession ? 'member:' + memberSession.memberId : null;
 }
 
 function notificationActor({ memberSession, workbenchSession }: ReviewSessions) {
@@ -118,7 +118,7 @@ export function resolveReviewActor(
   }
 
   const workbenchSession = request.reviewSiteProjectId ? null : resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
-  if (workbenchSession && !memberSession) {
+  if (workbenchSession) {
     rolePermissions = enrichRolePermissionsWithCustomStatuses(
       db,
       projectId,
@@ -143,9 +143,9 @@ export function resolveReviewActor(
 
   const isMemberOrWorkbench = Boolean(memberSession || workbenchSession);
   const canChangeStatus = Boolean(workbenchSession || rolePermissions.canChangeStatus);
-  // Who acted, for records (work order creator, audit): on the workbench host a signed-in workbench
-  // account, as the page shows it (owner decision 2026-12-04), even if the browser also holds a member
-  // cookie. What may be done is unchanged: a member cookie still narrows the combined session.
+  // On the workbench host a signed-in workbench account takes precedence over a leftover member
+  // cookie across attribution, permissions, scope, and personal ownership (on review hosts
+  // workbenchSession is already null).
   const identity = notificationActor({ memberSession, workbenchSession });
 
   return {
@@ -314,7 +314,7 @@ export function resolveActorDevTrack(
   projectId: string,
   actorInfo: ReturnType<typeof resolveReviewActor>
 ): 'frontend' | 'backend' | 'fullstack' {
-  if (actorInfo.memberSession) {
+  if (actorInfo.memberSession && !actorInfo.workbenchSession) {
     // 1. Role-configured track (built-in role or v2.7.3 dictionary role) is authoritative.
     const roleTrack = actorInfo.rolePermissions.defaultTrack;
     if (roleTrack === 'frontend' || roleTrack === 'backend') {

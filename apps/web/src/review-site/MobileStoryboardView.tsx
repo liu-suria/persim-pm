@@ -33,6 +33,9 @@ interface MobileStoryboardViewProps {
   activePageId?: string;
   buildPreviewUrl: (page: ReviewPage, entryFile?: string) => string;
   onFocusPage: (pageId: string, entryFile?: string) => void;
+  viewportWidth?: number;
+  viewportHeight?: number;
+  isTablet?: boolean;
 }
 
 interface SwimlaneRow {
@@ -44,6 +47,8 @@ interface SwimlaneRow {
 function StoryboardPhoneFrame({
   src,
   widthPx,
+  nativeWidth = 390,
+  nativeHeight = 844,
   dimmed,
   eager,
   canLoad,
@@ -51,15 +56,15 @@ function StoryboardPhoneFrame({
 }: {
   src: string;
   widthPx: number;
+  nativeWidth?: number;
+  nativeHeight?: number;
   dimmed?: boolean;
   eager?: boolean;
   canLoad?: boolean;
   onReady?: () => void;
 }) {
-  const rawWidth = 390;
-  const rawHeight = 844;
-  const scale = widthPx / rawWidth;
-  const heightPx = Math.round(rawHeight * scale);
+  const scale = widthPx / nativeWidth;
+  const heightPx = Math.round(nativeHeight * scale);
 
   return (
     <div
@@ -75,6 +80,8 @@ function StoryboardPhoneFrame({
           src={src}
           title="Storyboard Preview"
           scale={scale}
+          nativeWidth={nativeWidth}
+          nativeHeight={nativeHeight}
           eager={eager}
           canLoad={canLoad}
           onReady={onReady}
@@ -93,6 +100,9 @@ export const MobileStoryboardView: React.FC<MobileStoryboardViewProps> = ({
   activePageId,
   buildPreviewUrl,
   onFocusPage,
+  viewportWidth,
+  viewportHeight,
+  isTablet = false,
 }) => {
   const { dictionaries } = useReviewStatusConfig();
   const [devOnly, setDevOnly] = useState(false);
@@ -424,6 +434,9 @@ export const MobileStoryboardView: React.FC<MobileStoryboardViewProps> = ({
                     const edgeMeta = nextItem ? findEdgeMeta(lane.name, page, nextItem.page) : undefined;
                     const returnRule = !nextItem ? findReturnRule(lane.name, page.id) : undefined;
 
+                    const frameWidthPx =
+                      isTablet || (viewportWidth ?? 0) > 500 ? Math.round(cardWidth * 1.5) : cardWidth;
+
                     return (
                       <React.Fragment key={`${lane.name}-${page.id}-${idx}`}>
                         <div
@@ -436,7 +449,7 @@ export const MobileStoryboardView: React.FC<MobileStoryboardViewProps> = ({
                                   ? 'border border-amber-300/90 bg-white shadow-xs hover:shadow-sm'
                                   : 'border border-emerald-300/80 bg-white shadow-xs hover:shadow-sm'
                           }`}
-                          style={{ width: cardWidth + 32 }}
+                          style={{ width: frameWidthPx + 32 }}
                         >
                           {/* Role Header */}
                           <div className="mb-1.5 flex items-center justify-between gap-1.5">
@@ -530,7 +543,9 @@ export const MobileStoryboardView: React.FC<MobileStoryboardViewProps> = ({
                           {/* Scaled Live Phone (Primary View Only) */}
                           <StoryboardPhoneFrame
                             src={previewUrl}
-                            widthPx={cardWidth}
+                            widthPx={frameWidthPx}
+                            nativeWidth={viewportWidth && viewportWidth > 0 ? viewportWidth : isTablet ? 1024 : 390}
+                            nativeHeight={viewportHeight && viewportHeight > 0 ? viewportHeight : isTablet ? 768 : 844}
                             dimmed={isCtx}
                             eager={laneIdx === 0 && idx === 0}
                             canLoad={laneIdx === 0 ? idx < loadedSeqCount : loadedSeqCount >= 2}

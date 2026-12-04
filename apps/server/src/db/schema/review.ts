@@ -22,6 +22,8 @@ export const REVIEW_DDL = `
       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'dismissed')),
       author_name TEXT NOT NULL DEFAULT 'reviewer',
       author_role TEXT NOT NULL DEFAULT 'pm',
+      review_source TEXT NOT NULL DEFAULT '',
+      snapshot_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -51,9 +53,6 @@ export const REVIEW_DDL = `
       milestone_id TEXT REFERENCES milestones(id) ON DELETE SET NULL,
       label TEXT NOT NULL DEFAULT '外部评审链接',
       token_hash TEXT NOT NULL UNIQUE,
-      -- Retired 2026-12-04 (only the hash is kept). Never written; emptied at every start by
-      -- scrubRetiredGuestTokens. Kept so a rolled-back release can still create links.
-      share_token TEXT,
       scope_type TEXT NOT NULL DEFAULT 'project',
       scope_ids_json TEXT NOT NULL DEFAULT '[]',
       watermark TEXT NOT NULL DEFAULT '',

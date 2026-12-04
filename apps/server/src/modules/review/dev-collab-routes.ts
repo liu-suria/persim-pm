@@ -599,10 +599,13 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
         : null);
       owner = tokenOwner({ memberSession: member, workbenchSession: workbench });
       if (!owner) return refuse();
-      const viewer = reviewViewerKeyFor(app.db, request, project.id, actorInfo);
+      const authorizedActor = { ...actorInfo, workbenchSession: workbench };
+      const viewer = reviewViewerKeyFor(app.db, request, project.id, authorizedActor);
       // A page opened before archival carries the viewer that included this member.
-      const previousViewer = member && !actorInfo.memberSession ? reviewViewerKey({
-        projectId: project.id, memberId: member.memberId, workbenchUserId: scoped?.user.id
+      // Only allow this compatibility match for pure members (no active workbench session)
+      // so a pre-upgrade dual-cookie tab with the old combined viewer key gets 409 VIEWER_CHANGED.
+      const previousViewer = !actorInfo.workbenchSession && member && !actorInfo.memberSession ? reviewViewerKey({
+        projectId: project.id, memberId: member.memberId, workbenchUserId: null
       }) : undefined;
       if (!acceptsReviewViewer(request, reply, viewer, previousViewer)) return reply;
       // Revoke the tokens of the identity the page shows, the ones its count used. A page reopened

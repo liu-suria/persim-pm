@@ -23,13 +23,14 @@ export function unknownEndpointKindError(kind: string): string {
   return `不支持的产品端类型：${kind.slice(0, 40)}。可选：${ENDPOINT_KINDS.join('、')}`;
 }
 
-const DESKTOP_ALIASES: ReadonlySet<string> = new Set(['desktop', 'web', 'web_admin', 'pc', 'admin', 'console', 'portal']);
+const DESKTOP_ALIASES: ReadonlySet<string> = new Set(['desktop', 'dashboard', 'web', 'web_admin', 'pc', 'admin', 'console', 'portal']);
+const TABLET_ALIASES: ReadonlySet<string> = new Set(['tablet', 'pad', 'car_hmi', 'pos', 'iot_screen']);
 
 export type EndpointFormFactor = 'phone' | 'tablet' | 'desktop';
 
 export function endpointFormFactor(kind: string | null | undefined): EndpointFormFactor {
   if (DESKTOP_ALIASES.has(kind ?? '')) return 'desktop';
-  if (kind === 'tablet' || kind === 'pad') return 'tablet';
+  if (TABLET_ALIASES.has(kind ?? '')) return 'tablet';
   return 'phone';
 }
 

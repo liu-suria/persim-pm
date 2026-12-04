@@ -1,4 +1,4 @@
-import { markInboxRead, type Inbox } from '../lib/inbox';
+import { markInboxRead, shouldClearInboxOnError, type Inbox } from '../lib/inbox';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -19,7 +19,6 @@ import {
 import type { MainSelection } from './types';
 import { listReviewNotifications, markAllReviewNotificationsRead, markReviewNotificationRead, type ReviewNotificationItem } from './review-api';
 
-import { ApiError } from '../lib/api-types';
 import { formatTimestamp } from '../lib/format';
 import { errorText } from '@persim/shared';
 import { Overlay } from '../components/ui/Overlay';
@@ -98,6 +97,7 @@ export function ReviewNotificationsDrawer({
 
   // Every load and every local "mark read" bumps this; a response only lands if nothing happened since.
   const fetchSeqRef = useRef(0);
+  const fgSeqRef = useRef(0);
   const authStoppedRef = useRef(false);
   const lastFetchAtRef = useRef(0);
   const fetchNotifications = useCallback(async (opts: { silent?: boolean; force?: boolean } = {}) => {
@@ -108,28 +108,29 @@ export function ReviewNotificationsDrawer({
     if (!opts.force && now - lastFetchAtRef.current < 3000) return;
     lastFetchAtRef.current = now;
     const seq = ++fetchSeqRef.current;
+    const fgSeq = opts.silent ? 0 : ++fgSeqRef.current;
     if (!opts.silent) {
       setLoading(true);
       setError(null);
     }
     try {
-      let data: Awaited<ReturnType<typeof listReviewNotifications>>;
-      try {
-        data = await listReviewNotifications(projectId, 60);
-      } catch (err) {
-        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) authStoppedRef.current = true;
-        throw err;
-      }
-      authStoppedRef.current = false;
+      const data = await listReviewNotifications(projectId, 60);
       if (seq !== fetchSeqRef.current) return;
+      authStoppedRef.current = false;
       const list = Array.isArray(data.items) ? data.items : [];
       const count = typeof data.unreadCount === 'number' ? data.unreadCount : list.filter(i => !i.isRead).length;
       setInbox({ items: list, unreadCount: count });
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
+      if (shouldClearInboxOnError(err)) {
+        authStoppedRef.current = true;
+        lastFetchAtRef.current = 0;
+        setInbox({ items: [], unreadCount: 0 });
+      }
       // A background refresh never replaces what's on screen with an error.
       if (!opts.silent) setError(errorText(err, '加载消息通知失败，请稍后重试'));
     } finally {
-      if (!opts.silent) setLoading(false);
+      if (!opts.silent && fgSeq === fgSeqRef.current) setLoading(false);
     }
   }, [projectId]);
 
@@ -150,7 +151,7 @@ export function ReviewNotificationsDrawer({
 
   useEffect(() => {
     if (projectId) {
-      void fetchNotifications();
+      void fetchNotifications({ force: open });
     }
   }, [projectId, open, fetchNotifications]);
 

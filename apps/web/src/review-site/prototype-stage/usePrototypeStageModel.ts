@@ -18,8 +18,8 @@ import { normalizePageEntries } from '../page-entry-alignment';
 import { parseSpecSections } from '../../lib/page-spec-sections';
 import type { StoryboardItem } from '../MobileStoryboardView';
 import { useReviewStatusConfig } from '../statusConfig';
-import { endpointFormFactor } from '@persim/shared';
 import type { PendingPin, RelatedPageVersion, ReviewAnnotation, ReviewEndpoint, ReviewPage, ReviewPageLink, ReviewRequirement, ReviewRequirementPageRef, StatusContextMenuState } from '../types';
+import { resolveStageViewport } from './stage-viewport';
 import { detectHeroVariants, STYLE_PICK_CATEGORY } from '../hero-variants/heroVariants';
 import { useInnerPhoneShell } from './useInnerPhoneShell';
 import { useFlowStageState } from './useFlowStageState';
@@ -140,23 +140,10 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
       pageEntries.every(e => /(?:^|\/)screen-\d+\.html?$/i.test(e.file)),
     [pageEntries]
   );
-  const hasCustomFramedViewport =
-    endpoint?.deviceFrame === 'phone' ||
-    endpoint?.deviceFrame === 'tablet' ||
-    ((endpoint?.viewportWidth ?? 0) > 0 && endpointFormFactor(endpoint?.kind) !== 'desktop');
-  const isMobile =
-    isMobileScreenPage ||
-    hasCustomFramedViewport ||
-    (endpoint ? endpointFormFactor(endpoint.kind) === 'phone' : false);
-
-  const rawInnerW =
-    endpoint?.viewportWidth && endpoint.viewportWidth > 0 ? endpoint.viewportWidth : 391;
-  const rawInnerH =
-    endpoint?.viewportHeight && endpoint.viewportHeight > 0 ? endpoint.viewportHeight : 850;
-  const frameMode = endpoint?.deviceFrame ?? 'auto';
-  const bezelPx = frameMode === 'none' ? 0 : frameMode === 'tablet' ? 6 : 8;
-  const rawOuterW = rawInnerW + bezelPx * 2;
-  const rawOuterH = rawInnerH + bezelPx * 2;
+  const { isMobile, rawInnerW, rawInnerH, frameMode, rawOuterW, rawOuterH } = resolveStageViewport(
+    endpoint,
+    isMobileScreenPage
+  );
 
   // Detect legacy HTML mobile pages that already embed their own inner phone frame(s)
   const [iframeHasInnerPhoneShell, setIframeHasInnerPhoneShell] = useState(false);

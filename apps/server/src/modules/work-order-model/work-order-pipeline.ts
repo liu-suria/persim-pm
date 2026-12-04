@@ -570,6 +570,8 @@ export interface AnnotationAnchorRow {
   status: 'open' | 'resolved' | 'dismissed';
   author_name: string;
   author_role: string;
+  review_source?: string;
+  snapshot_id?: string | null;
   created_at: string;
   updated_at: string;
 }

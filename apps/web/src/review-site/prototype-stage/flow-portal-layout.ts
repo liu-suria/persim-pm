@@ -6,12 +6,13 @@ import { CANVAS_PHONE_H, type FlowchartLayoutResult } from './flow-dag-layout';
  * that jumps (or below it), aligned to the measured jump button when known, never overlapping a card or
  * another block. Grows the canvas to fit. Returns no blocks when jumping to other flows is unavailable.
  */
-export function computePortalLayout({ layout, jumpsByNodeId, trailingNextFlows, enabled, measuredPortalYs }: {
+export function computePortalLayout({ layout, jumpsByNodeId, trailingNextFlows, enabled, measuredPortalYs, frameHeight = CANVAS_PHONE_H }: {
   layout: FlowchartLayoutResult;
   jumpsByNodeId?: Map<string, ResolvedFlowJump[]>;
   trailingNextFlows?: ResolvedFlowJump[];
   enabled: boolean;
   measuredPortalYs: Record<string, number>;
+  frameHeight?: number;
 }) {
   const blocks: Array<{
     key: string;
@@ -145,7 +146,7 @@ export function computePortalLayout({ layout, jumpsByNodeId, trailingNextFlows, 
         const yRatio = measuredPortalYs[pKey];
         const anchorY =
           !hasRightSiblings && yRatio != null
-            ? Math.round(phoneTopY + CANVAS_PHONE_H * yRatio)
+            ? Math.round(phoneTopY + frameHeight * yRatio)
             : Math.round(item.y + Math.min(200, item.height * 0.3));
 
         let by =
