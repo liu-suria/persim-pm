@@ -1,4 +1,4 @@
-import { markInboxRead, type Inbox } from '../lib/inbox';
+import { markInboxRead, shouldClearInboxOnError, type Inbox } from '../lib/inbox';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -19,7 +19,6 @@ import {
 import type { MainSelection } from './types';
 import { listReviewNotifications, markAllReviewNotificationsRead, markReviewNotificationRead, type ReviewNotificationItem } from './review-api';
 
-import { ApiError } from '../lib/api-types';
 import { formatTimestamp } from '../lib/format';
 import { errorText } from '@persim/shared';
 import { Overlay } from '../components/ui/Overlay';
@@ -117,7 +116,13 @@ export function ReviewNotificationsDrawer({
       try {
         data = await listReviewNotifications(projectId, 60);
       } catch (err) {
-        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) authStoppedRef.current = true;
+        if (shouldClearInboxOnError(err)) {
+          authStoppedRef.current = true;
+          lastFetchAtRef.current = 0;
+          if (seq === fetchSeqRef.current) {
+            setInbox({ items: [], unreadCount: 0 });
+          }
+        }
         throw err;
       }
       authStoppedRef.current = false;
@@ -150,7 +155,7 @@ export function ReviewNotificationsDrawer({
 
   useEffect(() => {
     if (projectId) {
-      void fetchNotifications();
+      void fetchNotifications({ force: open });
     }
   }, [projectId, open, fetchNotifications]);
 
