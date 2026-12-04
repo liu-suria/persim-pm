@@ -187,13 +187,19 @@ export function registerWorkOrderAttachmentRoutes(
     const img = isImageFile(fileName, mimeType);
     const extractedText = img ? '' : await extractDocumentText(buf, fileName, mimeType);
 
+    // Re-check after async extraction: the project may have been trashed or deleted while extracting.
+    const stillActive = app.db
+      .prepare('SELECT id, slug FROM projects WHERE id = ? AND deleted_at IS NULL')
+      .get(project.id) as { id: string; slug: string } | undefined;
+    if (!stillActive) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
+
     const workOrderId = parsedWoId?.trim() || null;
-    if (workOrderId && !app.db.prepare('SELECT 1 FROM work_orders WHERE id = ? AND project_id = ?').get(workOrderId, project.id)) {
+    if (workOrderId && !app.db.prepare('SELECT 1 FROM work_orders WHERE id = ? AND project_id = ?').get(workOrderId, stillActive.id)) {
       return reply.code(404).send({ error: '该项目中不存在此工单' });
     }
 
     const attId = createId('woa');
-    const safeSlug = project.slug.replace(/[^a-zA-Z0-9_-]/g, '') || project.id;
+    const safeSlug = stillActive.slug.replace(/[^a-zA-Z0-9_-]/g, '') || stillActive.id;
     const safeName = sanitizeFileName(fileName);
     const dir = resolve(privateRoot, safeSlug, 'work-order-attachments');
     mkdirSync(dir, { recursive: true, mode: 0o700 });
