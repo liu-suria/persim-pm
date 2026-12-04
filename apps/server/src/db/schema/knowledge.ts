@@ -55,6 +55,62 @@ export const KNOWLEDGE_DDL = `
     );
     CREATE INDEX IF NOT EXISTS idx_knowledge_rules_scope ON knowledge_rules(scope, enabled);
 
+    CREATE TABLE IF NOT EXISTS workbench_standards (
+      dimension TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      summary TEXT NOT NULL DEFAULT '',
+      markdown TEXT NOT NULL DEFAULT '',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      updated_by TEXT NOT NULL DEFAULT 'system',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS method_replay_samples (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      work_order_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      brief TEXT NOT NULL,
+      criteria TEXT NOT NULL,
+      instructions TEXT NOT NULL,
+      user_input TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      family_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      layout TEXT NOT NULL,
+      messages TEXT NOT NULL,
+      UNIQUE(family_id, version)
+    );
+    CREATE INDEX IF NOT EXISTS idx_method_replay_project ON method_replay_samples(project_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS method_replay_runs (
+      id TEXT PRIMARY KEY,
+      sample_id TEXT NOT NULL REFERENCES method_replay_samples(id) ON DELETE CASCADE,
+      request_id TEXT,
+      source TEXT NOT NULL,
+      model TEXT NOT NULL,
+      status TEXT NOT NULL,
+      delivery TEXT NOT NULL DEFAULT '',
+      error TEXT NOT NULL DEFAULT '',
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      temperature REAL,
+      UNIQUE(sample_id, request_id)
+    );
+    CREATE TABLE IF NOT EXISTS method_replay_origins (
+      sample_id TEXT PRIMARY KEY REFERENCES method_replay_samples(id) ON DELETE CASCADE,
+      receipt TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS method_replay_assessments (
+      id INTEGER PRIMARY KEY,
+      run_id TEXT NOT NULL REFERENCES method_replay_runs(id) ON DELETE CASCADE,
+      reviewer TEXT NOT NULL,
+      reviewed_at TEXT NOT NULL,
+      items TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_method_replay_assessments ON method_replay_assessments(run_id, id);
+
     CREATE TABLE IF NOT EXISTS rule_review_drafts (
       id TEXT PRIMARY KEY,
       rule_id TEXT NOT NULL REFERENCES knowledge_rules(id) ON DELETE CASCADE,

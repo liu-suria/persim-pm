@@ -4,12 +4,7 @@ import { createAsyncJob, getActiveJobWithHash, getAsyncJob, type AsyncJobItem } 
 
 // Receipts survive job-history pruning. Snapshot creation and job success already share a transaction.
 export function initializePublishRequests(db: DatabaseSync) {
-  db.exec(`CREATE TABLE IF NOT EXISTS snapshot_publish_requests (
-    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    request_id TEXT NOT NULL, actor_id TEXT NOT NULL, payload_hash TEXT NOT NULL,
-    job_id TEXT NOT NULL UNIQUE, archived_job TEXT, PRIMARY KEY(project_id,request_id)
-  );
-  CREATE TRIGGER IF NOT EXISTS retain_snapshot_publish_job BEFORE DELETE ON async_jobs
+  db.exec(`CREATE TRIGGER IF NOT EXISTS retain_snapshot_publish_job BEFORE DELETE ON async_jobs
   WHEN OLD.kind='snapshot_publish' BEGIN
     UPDATE snapshot_publish_requests SET archived_job=json_object(
       'id',OLD.id,'projectId',OLD.project_id,'kind',OLD.kind,'targetId',OLD.target_id,

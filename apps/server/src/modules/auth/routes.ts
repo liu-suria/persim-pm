@@ -24,7 +24,6 @@ import { createCredentialThrottle } from '../../utils/login-guard.js';
 import { envSetting } from '../../config/env.js';
 
 export function registerSessionLifecycle(app: FastifyInstance): void {
-  app.db.exec('CREATE TABLE IF NOT EXISTS used_setup_tokens (digest TEXT PRIMARY KEY)');
   try {
     purgeExpiredSessions(app.db);
   } catch {

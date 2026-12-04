@@ -9,22 +9,11 @@ import { readProjectAsset } from '../../utils/project-assets.js';
 import { CommandError } from '../../utils/command.js';
 
 /** The file references share the milestone transaction and are collected on milestone deletion. */
-function ensureMilestonePackageSchema(db: DatabaseSync) {
-  db.exec(`CREATE TABLE IF NOT EXISTS milestone_page_packages (
-      milestone_id TEXT PRIMARY KEY REFERENCES milestones(id) ON DELETE CASCADE, entry_file TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS milestone_asset_blobs (hash TEXT PRIMARY KEY, bytes BLOB NOT NULL);
-    CREATE TABLE IF NOT EXISTS milestone_asset_files (
-      milestone_id TEXT NOT NULL REFERENCES milestone_page_packages(milestone_id) ON DELETE CASCADE,
-      path TEXT NOT NULL, hash TEXT NOT NULL REFERENCES milestone_asset_blobs(hash), PRIMARY KEY(milestone_id,path));
-    CREATE INDEX IF NOT EXISTS idx_milestone_asset_hash ON milestone_asset_files(hash);
-    CREATE TRIGGER IF NOT EXISTS cleanup_milestone_asset AFTER DELETE ON milestone_asset_files BEGIN
+export function initializeMilestonePackages(db: DatabaseSync, assetsRoot: string) {
+  db.exec(`CREATE TRIGGER IF NOT EXISTS cleanup_milestone_asset AFTER DELETE ON milestone_asset_files BEGIN
       DELETE FROM milestone_asset_blobs WHERE hash=OLD.hash AND NOT EXISTS
         (SELECT 1 FROM milestone_asset_files WHERE hash=OLD.hash);
     END`);
-}
-
-export function initializeMilestonePackages(db: DatabaseSync, assetsRoot: string) {
-  ensureMilestonePackageSchema(db);
   // Capture recoverable packages before the first post-upgrade draft save. Older snapshots stay immutable.
   const legacy = db
     .prepare(
@@ -221,8 +210,6 @@ export function freezeMilestonePackage(
   assetsRoot: string | undefined,
   basis: { entryFile: string | null; files?: string[]; packageHash: string | null }
 ) {
-  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='milestone_page_packages'").get())
-    ensureMilestonePackageSchema(db);
   if (db.prepare('SELECT 1 FROM milestone_page_packages WHERE milestone_id=?').get(milestoneId)) return;
   const project = db.prepare('SELECT slug FROM projects WHERE id=?').get(projectId)!;
   const root = join(assetsRoot ?? resolveAssetsRootDir(db.location()), String(project.slug));

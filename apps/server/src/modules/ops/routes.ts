@@ -59,10 +59,6 @@ export async function registerOpsRoutes(
   app: FastifyInstance,
   options: { dbPath?: string } = {}
 ): Promise<void> {
-  app.db.exec(`CREATE TABLE IF NOT EXISTS ops_exchange_codes (
-    digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    valid_until INTEGER NOT NULL, session_until INTEGER NOT NULL)`);
-
   app.post<{
     Body: { ttlMinutes?: number; reason?: string };
   }>('/api/ops/issue-session', async (request, reply) => {

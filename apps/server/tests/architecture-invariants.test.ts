@@ -69,6 +69,22 @@ test('architecture ratchet: no new source files exceed 900 LOC', () => {
   );
 });
 
+test('architecture ratchet: server table definitions belong in src/db', () => {
+  const root = join(REPO_ROOT, 'apps/server/src');
+  const violations: string[] = [];
+  for (const path of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+    const rel = path.replace(/\\/g, '/');
+    const file = join(root, path);
+    if (rel.startsWith('db/') || !statSync(file).isFile()) continue;
+    let source = readFileSync(file, 'utf8');
+    if (rel === 'modules/system/recovery-routes.ts') {
+      source = source.replace('CREATE TABLE IF NOT EXISTS suria_redacted_export(format_version INTEGER);', '');
+    }
+    if (/\bCREATE\s+(?:(?:TEMP(?:ORARY)?|VIRTUAL)\s+)?TABLE\b/i.test(source)) violations.push(rel);
+  }
+  assert.deepEqual(violations, []);
+});
+
 test('architecture ratchet: no new direct system_settings SQL outside utils/system-settings.ts', () => {
   const files = walkTsFiles(join(REPO_ROOT, 'apps/server/src'));
   const violations: string[] = [];

@@ -6,12 +6,7 @@ import { resolveProjectRolePermissions } from '../project-config/permissions.js'
 import { verifyGuestCookie } from './guest-session.js';
 
 export function initReviewCredentials(db: DatabaseSync) {
-  if (!db.prepare('PRAGMA table_info(project_members)').all().some(col => col.name === 'session_version')) {
-    db.exec('ALTER TABLE project_members ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
-  }
-  db.exec(`CREATE TABLE IF NOT EXISTS revoked_review_sessions (
-      digest TEXT PRIMARY KEY, expires INTEGER NOT NULL);
-    CREATE TRIGGER IF NOT EXISTS rotate_member_session AFTER UPDATE OF password_hash,enabled ON project_members
+  db.exec(`CREATE TRIGGER IF NOT EXISTS rotate_member_session AFTER UPDATE OF password_hash,enabled ON project_members
     WHEN NEW.password_hash != OLD.password_hash OR (OLD.enabled = 1 AND NEW.enabled = 0)
     BEGIN
       UPDATE project_members SET session_version=session_version+1 WHERE id=NEW.id;

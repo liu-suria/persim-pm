@@ -27,6 +27,19 @@ export const ACCOUNTS_DDL = `
     CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
 
+    CREATE TABLE IF NOT EXISTS used_setup_tokens (digest TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS login_failures (
+      key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL,
+      first_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ops_exchange_codes (
+      digest TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      valid_until INTEGER NOT NULL,
+      session_until INTEGER NOT NULL
+    );
+
     -- 3. projects
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
@@ -154,6 +167,17 @@ export const ACCOUNTS_DDL = `
     CREATE INDEX IF NOT EXISTS idx_audit_logs_project_created ON audit_logs(project_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type, entity_id);
 
+    CREATE TABLE IF NOT EXISTS project_trash_history (
+      project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+      last_deleted_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS project_trash_views (
+      session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      deleted_at TEXT NOT NULL,
+      PRIMARY KEY(session_id, project_id)
+    );
+
     -- 20. project_members (review site & project-scoped members)
     CREATE TABLE IF NOT EXISTS project_members (
       id TEXT PRIMARY KEY,
@@ -169,9 +193,15 @@ export const ACCOUNTS_DDL = `
       enabled INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
+      session_version INTEGER NOT NULL DEFAULT 0,
       UNIQUE(project_id, username)
     );
     CREATE INDEX IF NOT EXISTS idx_project_members_project ON project_members(project_id);
+
+    CREATE TABLE IF NOT EXISTS revoked_review_sessions (
+      digest TEXT PRIMARY KEY,
+      expires INTEGER NOT NULL
+    );
 
     -- 21. dev_tokens (project-scoped developer access tokens)
     CREATE TABLE IF NOT EXISTS dev_tokens (

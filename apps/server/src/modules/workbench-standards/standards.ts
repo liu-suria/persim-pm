@@ -106,19 +106,7 @@ export const VALID_STANDARD_DIMENSIONS = new Set<WorkbenchStandardDimension>([
   'workflow_ai',
 ]);
 
-export function ensureWorkbenchStandardsTable(db: DatabaseSync): void {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS workbench_standards (
-      dimension TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      summary TEXT NOT NULL DEFAULT '',
-      markdown TEXT NOT NULL DEFAULT '',
-      enabled INTEGER NOT NULL DEFAULT 1,
-      updated_by TEXT NOT NULL DEFAULT 'system',
-      updated_at TEXT NOT NULL
-    )
-  `);
-
+export function initializeWorkbenchStandards(db: DatabaseSync): void {
   db.exec(`INSERT OR IGNORE INTO runtime_revisions(key, rev) VALUES ('workbench_standards', 0)`);
   for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
     db.exec(`CREATE TRIGGER IF NOT EXISTS trg_rev_workbench_standards_${event} AFTER ${event} ON workbench_standards

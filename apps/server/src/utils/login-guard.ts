@@ -24,11 +24,6 @@ export function createLoginThrottle(
   windowMs = LOGIN_WINDOW_MS
 ): LoginThrottle {
   if (db) {
-    db.exec(`CREATE TABLE IF NOT EXISTS login_failures (
-      key TEXT PRIMARY KEY,
-      count INTEGER NOT NULL,
-      first_at INTEGER NOT NULL
-    )`);
     const getStmt = db.prepare('SELECT count, first_at FROM login_failures WHERE key = ?');
     const delStmt = db.prepare('DELETE FROM login_failures WHERE key = ?');
     const upsertStmt = db.prepare(
