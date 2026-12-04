@@ -4,10 +4,10 @@ import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-sessi
 import { assertWorkbenchProjectAccess, getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { isConfigAdmin } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
-import { randomBytes } from 'node:crypto';
+import { mintDevToken } from './dev-token-mint.js';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
-import { createId, nowIso, sha256 } from '../../utils/ids.js';
+import { nowIso } from '../../utils/ids.js';
 import { DevTokenRow, DevTokenTrack, VALID_TOKEN_TRACKS, mapDevTokenRow } from './config-shared.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
@@ -75,10 +75,7 @@ export async function registerDevTokenRoutes(app: FastifyInstance): Promise<void
       return reply.code(400).send({ error: '无效的令牌 track' });
     }
     const track = body.track ?? 'fullstack';
-    const rawToken = `suria_dev_${randomBytes(24).toString('hex')}`;
-    const tokenHash = sha256(rawToken);
-    const tokenPrefix = rawToken.slice(0, 18);
-    const id = createId('dtk');
+    const { id, rawToken, tokenHash, tokenPrefix } = mintDevToken();
     const ts = nowIso();
 
     const issued = runTransaction(app.db, () => {

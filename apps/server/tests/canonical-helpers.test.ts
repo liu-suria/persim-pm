@@ -188,3 +188,30 @@ it('server code takes the current ISO time from nowIso', () => {
   walk(root);
   assert.deepEqual(offenders, []);
 });
+
+// Developer tokens have one format, hash and display prefix: mintDevToken.
+it('developer tokens are minted only by mintDevToken', () => {
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      const rel = path.slice(root.length + 1);
+      if (name.endsWith('.ts') && rel !== 'modules/project-config/dev-token-mint.ts' && readFileSync(path, 'utf8').includes('suria_dev_')) offenders.push(rel);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
+
+it('mintDevToken stores the hash and the 18-character display prefix', async () => {
+  const { mintDevToken } = await import('../src/modules/project-config/dev-token-mint.js');
+  const { sha256 } = await import('../src/utils/ids.js');
+  const a = mintDevToken(), b = mintDevToken();
+  assert.match(a.rawToken, /^suria_dev_[0-9a-f]{48}$/);
+  assert.equal(a.tokenHash, sha256(a.rawToken));
+  assert.equal(a.tokenPrefix, a.rawToken.slice(0, 18));
+  assert.match(a.id, /^dtk_/);
+  assert.notEqual(a.rawToken, b.rawToken);
+});
