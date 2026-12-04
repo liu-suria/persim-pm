@@ -10,6 +10,7 @@ import { createApp } from './fixtures/authenticated-setup.js';
 import { runSchemaMigrations } from '../src/db/migrations.js';
 import { savePersonalPushConfig } from '../src/modules/notifications/push-channels.js';
 import { createNotification } from '../src/modules/notifications/delivery.js';
+import { isPersonalReviewWrite } from '../src/modules/isolation/host-guard.js';
 
 const password = 'Fixture-Only-2026';
 const host = 'review.security.test';
@@ -20,8 +21,15 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
   let dir: string, admin: string, project: string, other: string, base: string;
   let visible: string, hidden: string, page: string, hiddenPage: string;
 
-  function request(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
-    return app.inject({ method, url, payload, headers: { cookie, host: domain } });
+  // Personal review writes name the viewer the page was loaded for, as the 1.2.31 review page does.
+  async function request(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
+    const headers: Record<string, string> = { cookie, host: domain };
+    if (isPersonalReviewWrite(method, url.split('?')[0])) {
+      const data = await app.inject({ url: url.replace(/^(\/api\/projects\/[^/]+).*/, '$1/review-data?lite=1'), headers });
+      const viewer = data.headers['x-review-viewer'];
+      if (viewer) headers['x-expected-viewer'] = String(viewer);
+    }
+    return app.inject({ method, url, payload, headers });
   }
   async function ok(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
     const res = await request(method, url, payload, cookie, domain);

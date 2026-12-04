@@ -61,8 +61,12 @@ it('a workbench account is recorded as the actor over a member cookie on the wor
 
 async function tokenFixture(t: TestContext) {
   const { app, root, reviewHost, admin, both, memberId } = await browserCookies(t);
+  // Like the 1.2.31 review page, name the viewer the page was loaded for on every write.
+  const viewerOf = async (cookie: string, host: string) =>
+    String((await app.inject({ url: root + '/review-data?lite=1', headers: { cookie, host } })).headers['x-review-viewer'] ?? '');
   const post = async (path: string, cookie: string, payload: Record<string, unknown>, host = 'localhost') => {
-    const res = await app.inject({ method: 'POST', url: root + path, headers: { cookie, host }, payload });
+    const viewer = await viewerOf(cookie, host);
+    const res = await app.inject({ method: 'POST', url: root + path, headers: { cookie, host, ...(viewer ? { 'x-expected-viewer': viewer } : {}) }, payload });
     assert.ok(res.statusCode < 300, res.body);
     return res.json();
   };
@@ -72,7 +76,7 @@ async function tokenFixture(t: TestContext) {
     assert.ok(resolveDevToken(app.db, res.rawToken), 'the issued bearer resolves before rotation');
     return res.rawToken as string;
   };
-  return { app, root, reviewHost, admin, both, memberId, req, issue, post };
+  return { app, root, reviewHost, admin, both, memberId, req, issue, post, viewerOf };
 }
 
 it('rotation follows the member and requirement across label changes', async t => {
@@ -130,7 +134,7 @@ for (const [state, owner] of [['archived', 'member'], ['trashed', 'workbench']] 
 }
 
 it('a page loaded before the upgrade with a member cookie must refresh before revoking on an archived project', async t => {
-  const { app, root, reviewHost, admin, both, issue } = await tokenFixture(t);
+  const { app, root, reviewHost, admin, both, issue, viewerOf } = await tokenFixture(t);
   const workbenchToken = await issue(admin);
   const memberToken = await issue(both, reviewHost);
   const archived = await app.inject({ method: 'PATCH', url: root, headers: { cookie: admin }, payload: { status: 'archived' } });
@@ -140,8 +144,12 @@ it('a page loaded before the upgrade with a member cookie must refresh before re
   assert.equal(res.statusCode, 409, res.body);
   assert.ok(resolveDevToken(app.db, workbenchToken));
   assert.ok(resolveDevToken(app.db, memberToken));
-  // An old page of the workbench account alone revokes what 1.2.30 revoked.
-  const own = await app.inject({ method: 'POST', url: root + '/review-dev-token/revoke', headers: { cookie: admin } });
+  // An old page of the workbench account alone (its member cookie may have expired) is asked to refresh
+  // too; once refreshed it names its viewer and revokes what 1.2.30 revoked.
+  const stale = await app.inject({ method: 'POST', url: root + '/review-dev-token/revoke', headers: { cookie: admin } });
+  assert.equal(stale.statusCode, 409, stale.body);
+  assert.ok(resolveDevToken(app.db, workbenchToken));
+  const own = await app.inject({ method: 'POST', url: root + '/review-dev-token/revoke', headers: { cookie: admin, 'x-expected-viewer': await viewerOf(admin, 'localhost') } });
   assert.equal(own.statusCode, 200, own.body);
   assert.equal(own.json().revoked, 1);
   assert.equal(resolveDevToken(app.db, workbenchToken), null);
@@ -525,9 +533,12 @@ it('a page opened before 1.2.31 cannot apply a member’s personal writes to the
     ['POST', root + '/review-notifications/read-all', {}],
     ['POST', root + '/review-notifications/ntf-fixture/read', {}],
   ] as const) {
-    const res = await app.inject({ method, url, headers: { cookie: both }, payload });
-    assert.equal(res.statusCode, 409, url + ' ' + res.body);
-    assert.equal(res.json().code, 'VIEWER_CHANGED');
+    // With a leftover member cookie, and after it expired (only the workbench session is sent).
+    for (const cookie of [both, admin]) {
+      const res = await app.inject({ method, url, headers: { cookie }, payload });
+      assert.equal(res.statusCode, 409, url + ' ' + res.body);
+      assert.equal(res.json().code, 'VIEWER_CHANGED');
+    }
   }
   assert.equal(tokens(), before);
   // Reads are not writes: a HEAD on a personal route is not refused.

@@ -235,7 +235,9 @@ it('self-revocation keeps the workbench project scope and does not reveal which 
   setUserProjectIds(app.db, 'pm', 'selected', ['b'], ts);
   const pm = 'suria_v2_session=' + createSessionCookieForUser(app.db, 'pm');
   app.db.exec(`INSERT INTO dev_tokens(id,project_id,label,track,token_hash,token_prefix,created_at,review_owner,review_token_kind) VALUES('old','a','x','fullstack','h','p','${ts}','user:pm','requirement')`);
-  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', pm, {})).statusCode, 403);
+  // A page that names no viewer is asked to refresh; one that names this account is still out of scope.
+  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', pm, {})).statusCode, 409);
+  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', pm, {}, 'localhost', 'user:pm')).statusCode, 403);
   assert.equal(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='old'").get()?.revoked_at, null);
   const missing = await call('POST', '/api/projects/nope/review-dev-token/revoke', '', {});
   const existing = await call('POST', '/api/projects/a/review-dev-token/revoke', '', {});

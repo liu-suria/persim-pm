@@ -175,14 +175,15 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
       // (Without sign-in every visitor is already the local admin; there is no boundary to keep.)
       if (app.authRequired) delete request.cookies[GUEST_COOKIE_NAME];
       const workbenchHost = isWorkbenchHost(app.db, requestHost(request));
-      if (app.authRequired && workbenchHost && request.cookies[MEMBER_COOKIE_NAME]) {
+      if (app.authRequired && workbenchHost) {
         // The workbench host is for workbench accounts only (owner decision 2026-12-04): project members,
         // like guest links, sign in on their project's review host. A member cookie sent here is ignored,
         // so no request on this host is ever partly member.
         delete request.cookies[MEMBER_COOKIE_NAME];
-        // A page opened before 1.2.31 may have shown that member's tokens or push settings. Its
-        // personal writes carry no viewer; refuse them instead of applying them to the workbench account.
-        if (isPersonalReviewWrite(request.method, routedPath(request)) && !request.headers['x-expected-viewer']) {
+        // A page opened before 1.2.31 may have shown a member's tokens, push settings or inbox, and its
+        // member cookie may since have expired. Every 1.2.31 review page names its viewer on writes, so a
+        // personal write without one is refused rather than applied to the workbench account it sends.
+        if (request.cookies.suria_v2_session && isPersonalReviewWrite(request.method, routedPath(request)) && !request.headers['x-expected-viewer']) {
           return reply.code(409).header('Cache-Control', 'no-store').send({ error: '页面登录身份已变更，请刷新后重试', code: 'VIEWER_CHANGED' });
         }
       }

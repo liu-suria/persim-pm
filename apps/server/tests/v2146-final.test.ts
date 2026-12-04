@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { runSchemaMigrations } from '../src/db/migrations.js';
+import { isPersonalReviewWrite } from '../src/modules/isolation/host-guard.js';
 
 const password = 'Only-for-local-tests-2146';
 const host = 'final.review.test';
@@ -16,8 +17,16 @@ type Body = Record<string, unknown>;
 describe('v2.14 final server review', () => {
   let app: FastifyInstance, dir: string, admin: string, project: string, base: string;
   let req: string, page: string;
-  const request = (method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') =>
-    app.inject({ method, url, payload, headers: { cookie, host: domain } });
+  // Personal review writes name the viewer the page was loaded for, as the 1.2.31 review page does.
+  async function request(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
+    const headers: Record<string, string> = { cookie, host: domain };
+    if (isPersonalReviewWrite(method, url.split('?')[0])) {
+      const data = await app.inject({ url: url.replace(/^(\/api\/projects\/[^/]+).*/, '$1/review-data?lite=1'), headers });
+      const viewer = data.headers['x-review-viewer'];
+      if (viewer) headers['x-expected-viewer'] = String(viewer);
+    }
+    return app.inject({ method, url, payload, headers });
+  }
   async function ok(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
     const result = await request(method, url, payload, cookie, domain);
     assert.ok(result.statusCode < 300, method + ' ' + url + ' ' + result.body);
