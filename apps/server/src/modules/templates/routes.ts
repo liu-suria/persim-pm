@@ -1,3 +1,4 @@
+import { parseJsonObject } from '../../utils/json.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { OkIdResponse, PrototypeTemplateRecord, PrototypeTemplateResponse, PrototypeTemplatesListResponse, TemplateEndpointKind } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
@@ -31,19 +32,7 @@ export interface PrototypeTemplateRow {
 export type PrototypeTemplateItem = PrototypeTemplateRecord;
 
 function parseTokens(raw: string): Record<string, string> {
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const out: Record<string, string> = {};
-      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-        out[k] = String(v ?? '');
-      }
-      return out;
-    }
-  } catch {
-    // ignore
-  }
-  return {};
+  return Object.fromEntries(Object.entries(parseJsonObject(raw)).map(([k, v]) => [k, String(v ?? '')]));
 }
 
 function mapPrototypeTemplateRow(row: PrototypeTemplateRow): PrototypeTemplateItem {

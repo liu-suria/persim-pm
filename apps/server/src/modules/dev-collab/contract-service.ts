@@ -1,3 +1,4 @@
+import { parseJsonObject } from '../../utils/json.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { sha256 } from '../../utils/ids.js';
 import { errorText, isContractEditor } from '@persim/shared';
@@ -331,13 +332,7 @@ export function evaluateContractAlignmentAndDiff(
   const conflicts: Array<{ key: string; label: string; expectedType: string; actualType: string }> = [];
 
   for (const row of constraintRows) {
-    let valObj: Record<string, unknown> = {};
-    try {
-      const p = JSON.parse(row.value_json);
-      if (p && typeof p === 'object' && !Array.isArray(p)) valObj = p as Record<string, unknown>;
-    } catch {
-      // ignore
-    }
+    const valObj = parseJsonObject(row.value_json);
     const fieldName = String(valObj.field ?? valObj.key ?? row.key ?? '').trim();
     if (!fieldName) continue;
     const norm = normFieldKey(fieldName);

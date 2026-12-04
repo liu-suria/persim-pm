@@ -1,4 +1,4 @@
-import { parseEndpointTargetUsersJson } from '../../utils/json.js';
+import { parseEndpointTargetUsersJson, parseJsonStringArray } from '../../utils/json.js';
 import type { EndpointDeviceFrame, EndpointItem, EndpointKind } from '@persim/shared';
 
 /** DB row of `endpoints` (shared by project + project-config routes). */
@@ -24,17 +24,6 @@ export interface EndpointRow {
   status: 'active' | 'archived';
 }
 
-function parseMenuPathsJson(raw: unknown): string[] {
-  if (typeof raw !== 'string' || !raw.trim()) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return Array.from(new Set(parsed.map(v => String(v ?? '').trim()).filter(Boolean)));
-  } catch {
-    return [];
-  }
-}
-
 /** Single endpoint mapper (the projects/routes copy used to drop `templateId`). */
 export function mapEndpointRow(row: EndpointRow): EndpointItem {
   const frameRaw = String(row.device_frame ?? 'auto');
@@ -58,7 +47,7 @@ export function mapEndpointRow(row: EndpointRow): EndpointItem {
     targetUsers: parseEndpointTargetUsersJson(row.target_users_json),
     supportedFeatures: String(row.supported_features ?? ''),
     navigationNotes: String(row.navigation_notes ?? ''),
-    presetMenuPaths: parseMenuPathsJson(row.menu_paths_json),
+    presetMenuPaths: parseJsonStringArray(row.menu_paths_json),
     status: row.status
   };
 }

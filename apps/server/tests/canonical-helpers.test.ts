@@ -13,8 +13,43 @@ const HOMES: Record<string, string> = {
   hasColumn: 'apps/server/src/db/migrations/helpers.ts',
   safeParseJson: 'apps/server/src/utils/json.ts',
   parseJsonOr: 'apps/server/src/utils/json.ts',
+  parseJsonObject: 'apps/server/src/utils/json.ts',
+  parseJsonArray: 'apps/server/src/utils/json.ts',
+  parseJsonStringArray: 'apps/server/src/utils/json.ts',
   safeJsonParse: '',
 };
+
+// "Parse JSON, keep it only if it is a plain object, else {}" is parseJsonObject. These files still check
+// the object shape by hand for a different reason: they also accept a bare string, tell a decrypt failure
+// apart from bad JSON, or skip the row when parsing fails.
+const OBJECT_SHAPE_EXCEPTIONS = new Set([
+  'utils/json.ts',
+  'utils/primitives.ts', // isPlainObject, the type guard for values that are already parsed
+  'modules/ui-library/library-store.ts', // parseJson picks array or object by the fallback's shape
+  'modules/work-orders/attachments-and-polish.ts',
+  'modules/work-orders/brief/work-order-brief.ts',
+  'modules/builtin-ai/completion-response.ts',
+  'modules/drafts/routes.ts',
+  'modules/search/query.ts',
+  'modules/knowledge/knowledge-service.ts',
+]);
+it('server code parses JSON objects with parseJsonObject', () => {
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const shape = /typeof (\w+) === 'object' && !Array\.isArray\(\1\)/;
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      if (!name.endsWith('.ts')) continue;
+      const rel = path.slice(root.length + 1);
+      const text = readFileSync(path, 'utf8');
+      if (!OBJECT_SHAPE_EXCEPTIONS.has(rel) && /JSON\.parse|safeParseJson|parseJsonOr/.test(text) && shape.test(text)) offenders.push(rel);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
 
 it('shared server helpers are defined, aliased and re-exported only in their home', () => {
   const repo = join(import.meta.dirname, '../../..');
@@ -126,4 +161,12 @@ it('requirement membership checks use requirementInProject', () => {
   };
   walk(root);
   assert.deepEqual(offenders, []);
+});
+
+it('parseJsonObject keeps only plain objects', async () => {
+  const { parseJsonObject } = await import('../src/utils/json.js');
+  assert.deepEqual(parseJsonObject('{"a":1}'), { a: 1 });
+  for (const raw of [null, undefined, '', '  ', 'not json', '[1]', '"text"', '3', 'null', 42]) {
+    assert.deepEqual(parseJsonObject(raw), {}, String(raw));
+  }
 });

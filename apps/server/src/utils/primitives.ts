@@ -48,14 +48,14 @@ export function resolveAnyProject(db: DatabaseSync, idOrSlug: string): ResolvedP
   return row ?? null;
 }
 
-export { parseJsonArray, parseJsonOr, parseJsonStringArray } from './json.js';
+export { parseJsonArray, parseJsonObject, parseJsonOr, parseJsonStringArray } from './json.js';
 
-/** Clamps a numeric input into `[min, max]`, falling back when NaN/non-finite. */
 /** A JSON-style object: not null, not an array. */
 export function isPlainObject(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
 
+/** Clamps a numeric input into `[min, max]`, falling back when NaN/non-finite. */
 export function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
