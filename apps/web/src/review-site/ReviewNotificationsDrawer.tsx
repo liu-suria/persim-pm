@@ -112,25 +112,19 @@ export function ReviewNotificationsDrawer({
       setError(null);
     }
     try {
-      let data: Awaited<ReturnType<typeof listReviewNotifications>>;
-      try {
-        data = await listReviewNotifications(projectId, 60);
-      } catch (err) {
-        if (shouldClearInboxOnError(err)) {
-          authStoppedRef.current = true;
-          lastFetchAtRef.current = 0;
-          if (seq === fetchSeqRef.current) {
-            setInbox({ items: [], unreadCount: 0 });
-          }
-        }
-        throw err;
-      }
-      authStoppedRef.current = false;
+      const data = await listReviewNotifications(projectId, 60);
       if (seq !== fetchSeqRef.current) return;
+      authStoppedRef.current = false;
       const list = Array.isArray(data.items) ? data.items : [];
       const count = typeof data.unreadCount === 'number' ? data.unreadCount : list.filter(i => !i.isRead).length;
       setInbox({ items: list, unreadCount: count });
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
+      if (shouldClearInboxOnError(err)) {
+        authStoppedRef.current = true;
+        lastFetchAtRef.current = 0;
+        setInbox({ items: [], unreadCount: 0 });
+      }
       // A background refresh never replaces what's on screen with an error.
       if (!opts.silent) setError(errorText(err, '加载消息通知失败，请稍后重试'));
     } finally {

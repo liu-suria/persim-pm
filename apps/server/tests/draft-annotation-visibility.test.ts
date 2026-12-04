@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { it } from 'node:test';
 import { createApp } from '../src/app.js';
+import { createApp as createAuthenticatedApp } from './fixtures/authenticated-setup.js';
 import { memberNotificationFilter } from '../src/modules/notifications/visibility.js';
+import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 
 // Owner decision 2026-12-04: restricted members do not receive notifications for annotations
 // created on unpublished workbench live drafts, nor see them in the review-site list.
@@ -173,4 +178,126 @@ it('hides workbench live-draft annotations and their notifications from restrict
   assert.equal(bodies.some(b => b.includes('工作台草稿内部讨论')), false);
   assert.equal(bodies.some(b => b.includes('草稿批注的内部回复')), false);
   assert.equal(bodies.some(b => b.includes('正式版评审意见')), true);
+});
+
+it('defaults omitted reviewSource to live for authenticated workbench users on localhost when an active snapshot exists, hiding it from restricted members', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'draft-ann-active-snap-'));
+  const app = await createAuthenticatedApp({ dbPath: join(root, 'app.sqlite'), requireAuth: true });
+  t.after(async () => {
+    await app.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const setup = await app.inject({
+    method: 'POST',
+    url: '/api/auth/setup',
+    payload: { username: 'operator', password: 'Test-only-draft-ann-2026' }
+  });
+  assert.equal(setup.statusCode, 201, setup.body);
+  const wbSession = setup.cookies.find(c => c.name === 'suria_v2_session')!;
+  const wbCookie = `${wbSession.name}=${wbSession.value}`;
+
+  const project = (await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    headers: { cookie: wbCookie },
+    payload: { name: '预升级预览页批注隔离', slug: 'pre-upgrade-preview', publicDomain: 'review.example.test' }
+  })).json();
+  const projectId = project.id as string;
+
+  const ep = (await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/endpoints`,
+    headers: { cookie: wbCookie },
+    payload: { name: '管理后台', code: 'admin', kind: 'desktop' }
+  })).json();
+  const epId = (ep.endpoint ?? ep).id as string;
+
+  const req = (await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/requirements`,
+    headers: { cookie: wbCookie },
+    payload: { title: '订单列表', code: 'REQ-01', endpointId: epId }
+  })).json();
+  const reqId = (req.requirement ?? req).id as string;
+
+  const page = (await app.inject({
+    method: 'POST',
+    url: `/api/requirements/${reqId}/pages`,
+    headers: { cookie: wbCookie },
+    payload: { title: '订单页', code: 'P-01', endpointId: epId, initialHtml: '<main>订单页</main>' }
+  })).json();
+  const pageId = (page.page ?? page).id as string;
+
+  const memberRes = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/members`,
+    headers: { cookie: wbCookie },
+    payload: { username: 'scoped_reviewer', displayName: '受限评审', password: 'pw12', role: 'pm', scopeType: 'requirement', scopeIds: [reqId] }
+  });
+  assert.equal(memberRes.statusCode, 201, memberRes.body);
+
+  // Publish and activate a review snapshot so activeSnapshot is present.
+  confirmReleaseFixture(app, projectId);
+  const snapRes = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/snapshots`,
+    headers: { cookie: wbCookie },
+    payload: { activate: true }
+  });
+  assert.equal(snapRes.statusCode, 201, snapRes.body);
+  const activeSnapId = snapRes.json().snapshot.id as string;
+
+  // Sign in as restricted member on the formal review host.
+  const loginRes = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/review-login`,
+    headers: { host: 'review.example.test' },
+    payload: { username: 'scoped_reviewer', password: 'pw12' }
+  });
+  assert.equal(loginRes.statusCode, 200, loginRes.body);
+  const scopedCookie = loginRes.headers['set-cookie'] as string;
+
+  // Authenticated workbench user on localhost (no reviewSiteProjectId) posts WITHOUT reviewSource.
+  const preUpgradeRes = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/annotations`,
+    headers: { cookie: wbCookie },
+    payload: {
+      targetType: 'page',
+      targetId: pageId,
+      pageId,
+      content: '旧版预览页未携带 reviewSource 的草稿批注'
+    }
+  });
+  assert.equal(preUpgradeRes.statusCode, 201, preUpgradeRes.body);
+  const preUpgradeAnn = preUpgradeRes.json().annotation;
+  assert.equal(preUpgradeAnn.reviewSource, 'live');
+  assert.equal(preUpgradeAnn.snapshotId, null);
+
+  // Restricted member must NOT see the defaulted live annotation.
+  const scopedList = await app.inject({
+    url: `/api/projects/${projectId}/annotations`,
+    headers: { host: 'review.example.test', cookie: scopedCookie }
+  });
+  assert.equal(scopedList.statusCode, 200, scopedList.body);
+  const scopedIds = (scopedList.json().annotations as Array<{ id: string }>).map(a => a.id);
+  assert.equal(scopedIds.includes(preUpgradeAnn.id), false, 'restricted member must not see defaulted live-draft annotation');
+
+  // Restricted member posting with an invalid snapshotId falls back to activeSnapshot.id.
+  const restrictedFallback = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/annotations`,
+    headers: { host: 'review.example.test', cookie: scopedCookie },
+    payload: {
+      targetType: 'page',
+      targetId: pageId,
+      pageId,
+      content: '受限成员传入无效快照ID',
+      snapshotId: 'snap_nonexistent'
+    }
+  });
+  assert.equal(restrictedFallback.statusCode, 201, restrictedFallback.body);
+  assert.equal(restrictedFallback.json().annotation.reviewSource, 'snapshot');
+  assert.equal(restrictedFallback.json().annotation.snapshotId, activeSnapId);
 });

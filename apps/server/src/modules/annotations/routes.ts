@@ -447,16 +447,23 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     const authorRole = isGuestCaller ? 'guest' : (String(body.authorRole ?? 'customer').trim() || 'customer');
     const activeSnapshot = activeReviewSnapshot(app.db, project.id);
     const rawSource = typeof body.reviewSource === 'string' ? body.reviewSource.trim() : '';
+    const requestedSnapshotId = typeof body.snapshotId === 'string' && body.snapshotId.trim() ? body.snapshotId.trim() : null;
     let reviewSource = '';
     let snapshotId: string | null = null;
     if (isRestrictedScope(actorInfo)) {
-      reviewSource = activeSnapshot ? 'snapshot' : '';
-      snapshotId = activeSnapshot?.id ?? null;
+      const validRequestedSnapshot = requestedSnapshotId
+        ? Boolean(app.db.prepare('SELECT 1 FROM review_snapshots WHERE id = ? AND project_id = ?').get(requestedSnapshotId, project.id))
+        : false;
+      reviewSource = validRequestedSnapshot || activeSnapshot ? 'snapshot' : '';
+      snapshotId = validRequestedSnapshot ? requestedSnapshotId : (activeSnapshot?.id ?? null);
     } else if (rawSource === 'live') {
       reviewSource = 'live';
     } else if (rawSource === 'snapshot') {
       reviewSource = 'snapshot';
-      snapshotId = (typeof body.snapshotId === 'string' && body.snapshotId.trim()) || activeSnapshot?.id || null;
+      snapshotId = requestedSnapshotId || activeSnapshot?.id || null;
+    } else if (!request.reviewSiteProjectId && actorInfo.workbenchSession && activeSnapshot) {
+      reviewSource = 'live';
+      snapshotId = null;
     } else if (activeSnapshot) {
       reviewSource = 'snapshot';
       snapshotId = activeSnapshot.id;
