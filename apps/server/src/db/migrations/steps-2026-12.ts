@@ -380,4 +380,22 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
       }
     }
   },
+  {
+    // Separate version so any DB that ran an earlier pre-VACUUM build of
+    // 202612_v1_2_33_drop_guest_link_share_token still compacts freelist pages and checkpoints cleanly.
+    version: '202612_v1_2_33_compact_dropped_guest_tokens',
+    apply(db) {
+      const previous = Number((db.prepare('PRAGMA secure_delete').get() as { secure_delete: number }).secure_delete);
+      db.exec('PRAGMA secure_delete = ON');
+      try {
+        db.exec('VACUUM');
+      } finally {
+        db.exec(`PRAGMA secure_delete = ${SECURE_DELETE[previous] ?? 'OFF'}`);
+      }
+      const row = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get() as { busy?: number } | undefined;
+      if (Number(row?.busy ?? 0) !== 0) {
+        throw new Error('WAL 检查点被只读事务占用，将在释放后重试压缩清理');
+      }
+    }
+  },
 ];

@@ -346,6 +346,56 @@ it('retries VACUUM if interrupted after DROP COLUMN, compacts physical remnants 
   assert.equal(receipt.cleanVerified, false);
 });
 
+it('reconciles a pre-upgrade byte-identical clean off-site copy without false conflict and compacts DBs that already recorded DROP_STEP', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'guest-upgrade-reconcile-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dbPath = join(dir, 'persim.db');
+  const copyDir = join(dir, 'offsite');
+  const db = new DatabaseSync(dbPath);
+  t.after(() => db.close());
+  db.exec('PRAGMA journal_mode = WAL');
+  db.exec('PRAGMA secure_delete = OFF');
+  initSchema(db);
+  db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
+
+  // Create a clean backup and simulate a pre-upgrade byte-for-byte copy + legacy receipt (no digests/cleanVerified).
+  const b1 = runSqliteMaintenance(db, dbPath, { createBackup: true, maxBackups: 4 });
+  assert.ok(b1.backupFile);
+  const backupsDir = rollingBackupsDirectory(dbPath);
+  mkdirSync(copyDir, { recursive: true });
+  copyFileSync(join(backupsDir, b1.backupFile!), join(copyDir, b1.backupFile!));
+  writeFileSync(
+    join(backupsDir, '.offsite.json'),
+    JSON.stringify({ destination: copyDir, filenames: [b1.backupFile], status: 'verified', filename: b1.backupFile })
+  );
+
+  // Reconciling must succeed as verified + cleanVerified: true with digests recorded (not a false name conflict).
+  const reconciled = runSqliteMaintenance(db, dbPath, { createBackup: false, copyDir, maxBackups: 4 });
+  assert.equal(reconciled.offsite?.status, 'verified');
+  assert.equal(isOffsiteCopyDue(dbPath, copyDir), false);
+  const receipt = JSON.parse(readFileSync(join(backupsDir, '.offsite.json'), 'utf8'));
+  assert.equal(receipt.cleanVerified, true);
+  assert.ok(receipt.digests?.[b1.backupFile!]?.local);
+
+  // Simulate a DB that already recorded DROP_STEP without running VACUUM, while compact step is unrecorded.
+  db.exec('ALTER TABLE guest_links ADD COLUMN share_token TEXT');
+  const ins = db.prepare('INSERT INTO guest_links(id,project_id,token_hash,share_token,created_at) VALUES(?,?,?,?,?)');
+  const markers: string[] = [];
+  for (let i = 0; i < 400; i++) {
+    const m = `already-recorded-secret-${String(i).padStart(4, '0')}-end`;
+    markers.push(m);
+    ins.run(`gr_${i}`, 'p', `hr_${i}`, m, 'now');
+  }
+  db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+  db.exec('ALTER TABLE guest_links DROP COLUMN share_token');
+  db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+  db.prepare("DELETE FROM schema_migrations WHERE version = '202612_v1_2_33_compact_dropped_guest_tokens'").run();
+  assert.ok(markers.some(m => readFileSync(dbPath).includes(Buffer.from(m))));
+
+  initSchema(db);
+  assert.deepEqual(markers.filter(m => readFileSync(dbPath).includes(Buffer.from(m))), []);
+});
+
 it('WAL tidy never rotates off-site backups and legacy verified receipts never upgrade without verifying remote digest', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'guest-wal-offsite-rotate-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

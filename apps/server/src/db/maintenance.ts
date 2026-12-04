@@ -75,8 +75,20 @@ function receiptMatchesCurrentFiles(receipt: DeliveryReceipt | undefined, copyDi
   const entry = receipt.digests?.[filename];
   if (!entry || typeof entry.local !== 'string' || typeof entry.remote !== 'string') return false;
   if (!existsSync(local) || !existsSync(remote)) return false;
-  if (existsSync(companionDirectory(local)) && !existsSync(companionDirectory(remote))) return false;
-  return fileDigest(local) === entry.local && fileDigest(remote) === entry.remote;
+  if (fileDigest(local) !== entry.local || fileDigest(remote) !== entry.remote) return false;
+  if (existsSync(companionDirectory(local))) {
+    const remoteFiles = companionDirectory(remote);
+    if (!existsSync(remoteFiles)) return false;
+    const check = new DatabaseSync(remote, { readOnly: true });
+    try {
+      verifyCopiedInventory(check, remoteFiles);
+    } catch {
+      return false;
+    } finally {
+      check.close();
+    }
+  }
+  return true;
 }
 
 export function isOffsiteCopyDue(dbPath: string, copyDir: string) {
@@ -207,35 +219,77 @@ function backupHoldsPlainGuestTokens(file: string): boolean {
 }
 
 function deliverBackup(local: string, remote: string, filename: string, copyDir: string, backupsDir: string): DeliveryDigest | null {
-  // Build a freshly compacted local copy via VACUUM INTO after verifying holdsPlainGuestTokens on the
-  // same read-only handle: this eliminates both cache-spoofing/TOCTOU swaps and any physical freelist
-  // plaintext remnants from older un-vacuumed restore points before a single byte crosses to copyDir.
+  // Freeze a single local input copy first so digesting, taint-checking, and VACUUM INTO all operate
+  // on the exact same immutable bytes (zero TOCTOU window if another process touches local).
   const localStage = mkdtempSync(join(backupsDir, '.deliver-'));
   try {
-    const localSha = fileDigest(local);
-    const frozen = join(localStage, filename);
-    const src = new DatabaseSync(local, { readOnly: true });
+    const rawFrozen = join(localStage, `raw-${filename}`);
+    copyFileSync(local, rawFrozen);
+    privateFile(rawFrozen);
+    const localSha = fileDigest(rawFrozen);
+
+    const compacted = join(localStage, filename);
+    const src = new DatabaseSync(rawFrozen, { readOnly: true });
     try {
       if (holdsPlainGuestTokens(src)) return null;
-      privateFile(frozen, true, true);
-      src.exec(`VACUUM INTO '${frozen.replace(/'/g, "''")}'`);
+      privateFile(compacted, true, true);
+      src.exec(`VACUUM INTO '${compacted.replace(/'/g, "''")}'`);
     } finally {
       src.close();
     }
-    if (!verifyBackupFile(frozen)) throw new Error('本地恢复点校验失败');
-    const frozenSha = fileDigest(frozen);
+    // Re-check the final compacted artifact that will actually cross to copyDir.
+    const checkFinal = new DatabaseSync(compacted, { readOnly: true });
+    try {
+      if (holdsPlainGuestTokens(checkFinal)) return null;
+    } finally {
+      checkFinal.close();
+    }
+    if (!verifyBackupFile(compacted)) throw new Error('本地恢复点校验失败');
+    const compactedSha = fileDigest(compacted);
+
+    const localFiles = companionDirectory(local);
+    const remoteFiles = companionDirectory(remote);
+
+    // Upgrade compatibility: an older release copied clean snapshots byte-for-byte. If remote already
+    // holds the exact bytes of rawFrozen (same SHA-256), is clean and valid, and its companion files
+    // pass inventory verification, reconcile the receipt without falsely reporting a name conflict.
+    if (existsSync(remote)) {
+      const remoteSha = fileDigest(remote);
+      if (remoteSha === localSha && verifyBackupFile(remote)) {
+        const remoteDb = new DatabaseSync(remote, { readOnly: true });
+        try {
+          if (!holdsPlainGuestTokens(remoteDb)) {
+            if (existsSync(localFiles)) {
+              if (!existsSync(remoteFiles)) {
+                const stageFiles = mkdtempSync(join(copyDir, '.copy-'));
+                try {
+                  const stagedFiles = companionDirectory(join(stageFiles, filename));
+                  cpSync(localFiles, stagedFiles, { recursive: true });
+                  verifyCopiedInventory(remoteDb, stagedFiles);
+                  renameSync(stagedFiles, remoteFiles);
+                } finally { rmSync(stageFiles, { recursive: true, force: true }); }
+              } else {
+                verifyCopiedInventory(remoteDb, remoteFiles);
+              }
+            }
+            return { local: localSha, remote: remoteSha };
+          }
+        } finally {
+          remoteDb.close();
+        }
+      }
+      if (remoteSha !== compactedSha) {
+        throw new Error('异地已有内容不同的同名恢复点：' + filename);
+      }
+    }
 
     const stage = mkdtempSync(join(copyDir, '.copy-'));
     try {
       const tmp = join(stage, filename);
-      if (existsSync(remote) && fileDigest(remote) !== frozenSha)
-        throw new Error('异地已有内容不同的同名恢复点：' + filename);
-      copyFileSync(frozen, tmp);
+      copyFileSync(compacted, tmp);
       privateFile(tmp);
-      if (!verifyBackupFile(tmp) || fileDigest(tmp) !== frozenSha) throw new Error('异地数据库副本校验失败');
-      const localFiles = companionDirectory(local);
+      if (!verifyBackupFile(tmp) || fileDigest(tmp) !== compactedSha) throw new Error('异地数据库副本校验失败');
       const stagedFiles = companionDirectory(tmp);
-      const remoteFiles = companionDirectory(remote);
       if (existsSync(localFiles)) {
         cpSync(localFiles, stagedFiles, { recursive: true });
         const check = new DatabaseSync(tmp, { readOnly: true });
@@ -244,7 +298,7 @@ function deliverBackup(local: string, remote: string, filename: string, copyDir:
         renameSync(stagedFiles, remoteFiles);
       }
       renameSync(tmp, remote);
-      return { local: localSha, remote: frozenSha };
+      return { local: localSha, remote: compactedSha };
     } finally { rmSync(stage, { recursive: true, force: true }); }
   } finally { rmSync(localStage, { recursive: true, force: true }); }
 }
