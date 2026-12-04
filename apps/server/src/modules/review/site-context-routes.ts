@@ -113,7 +113,7 @@ export function registerSiteContextRoutes(app: FastifyInstance): void {
       return {
         mode: 'formal-review' as const,
         // ADR-024: whom the comment routes would authorize now; the page binds its session to it.
-        viewer: reviewViewerKeyFor(app.db, request, matchedProject.id),
+        viewer: reviewViewerKeyFor(app.db, request, matchedProject.id, actor),
         project: {
           id: matchedProject.id,
           slug: matchedProject.slug,
