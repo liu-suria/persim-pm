@@ -455,9 +455,9 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
     assert.equal(barkTest.json().ok, true);
     assert.equal(barkTest.json().statusCode, 200);
 
-    // 3) LLM /models with Bearer auth (local HTTP test mock explicitly authorized via SURIA_V2_MODEL_TARGETS)
-    const prevModelTargets = process.env.SURIA_V2_MODEL_TARGETS;
-    process.env.SURIA_V2_MODEL_TARGETS = JSON.stringify({ [mockBaseUrl]: '127.0.0.1' });
+    // 3) LLM /models with Bearer auth (local HTTP test mock explicitly authorized via PERSIM_MODEL_TARGETS)
+    const prevModelTargets = process.env.PERSIM_MODEL_TARGETS;
+    process.env.PERSIM_MODEL_TARGETS = JSON.stringify({ [mockBaseUrl]: '127.0.0.1' });
     try {
       const llmCreate = await app.inject({
         method: 'POST',
@@ -477,8 +477,8 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
       assert.equal(llmTest.json().ok, true);
       assert.equal(llmTest.json().statusCode, 200);
     } finally {
-      if (prevModelTargets === undefined) delete process.env.SURIA_V2_MODEL_TARGETS;
-      else process.env.SURIA_V2_MODEL_TARGETS = prevModelTargets;
+      if (prevModelTargets === undefined) delete process.env.PERSIM_MODEL_TARGETS;
+      else process.env.PERSIM_MODEL_TARGETS = prevModelTargets;
     }
 
     // 4) Generic webhook with HEAD 405 -> GET fallback

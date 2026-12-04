@@ -65,14 +65,14 @@ it('connects to the pinned model with the original Host and rejects a redirect',
   const address=server.address();
   assert.ok(address && typeof address === 'object');
   const origin='http://model.invalid:'+address.port;
-  const before=process.env.SURIA_V2_MODEL_TARGETS;
-  process.env.SURIA_V2_MODEL_TARGETS=JSON.stringify({[origin]:'127.0.0.1'});
+  const before=process.env.PERSIM_MODEL_TARGETS;
+  process.env.PERSIM_MODEL_TARGETS=JSON.stringify({[origin]:'127.0.0.1'});
   try {
     assert.equal(await (await outbound.fetch(origin+'/health',{}, {model:true})).text(),'ok');
     await assert.rejects(outbound.fetch(origin+'/redirect',{}, {model:true}),/重定向/);
     assert.deepEqual(hosts,[new URL(origin).host,new URL(origin).host]);
   } finally {
-    if (before===undefined) delete process.env.SURIA_V2_MODEL_TARGETS; else process.env.SURIA_V2_MODEL_TARGETS=before;
+    if (before===undefined) delete process.env.PERSIM_MODEL_TARGETS; else process.env.PERSIM_MODEL_TARGETS=before;
     await new Promise<void>(resolve=>server.close(()=>resolve()));
   }
 });

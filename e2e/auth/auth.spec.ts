@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * v2.7.13: the whole sign-in surface with SURIA_V2_AUTH=1 (the production mode), which the main
+ * v2.7.13: the whole sign-in surface with PERSIM_AUTH=1 (the production mode), which the main
  * suite (auth off) cannot reach: first-run admin setup, login / wrong password, per-project
  * workbench scope, and enrolling two-step verification by QR code.
  */
@@ -56,7 +56,7 @@ test('first run creates the admin through the setup screen', async ({ page }) =>
   await page.goto('/');
   await expect(page.getByText('首次启用访问保护')).toBeVisible();
   // v2.18.3: a protected deployment's first admin needs the operator's one-time setup credential.
-  await page.getByPlaceholder('部署时设置的 SURIA_V2_SETUP_TOKEN').fill('e2e-setup-token-not-for-production');
+  await page.getByPlaceholder('部署时设置的 PERSIM_SETUP_TOKEN').fill('e2e-setup-token-not-for-production');
   await page.getByPlaceholder('例如：owner 或 admin').fill(ADMIN.username);
   await page.getByPlaceholder('至少 8 位，避免常见密码').fill(ADMIN.password);
   await page.getByPlaceholder('再次输入密码').fill(ADMIN.password);

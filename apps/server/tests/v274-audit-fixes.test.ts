@@ -158,7 +158,7 @@ describe('v2.7.4 audit fixes', () => {
     }
   });
 
-  it('gates review-site spec edits on DB role permissions + requirement scope, also under SURIA_V2_AUTH', async () => {
+  it('gates review-site spec edits on DB role permissions + requirement scope, also under PERSIM_AUTH', async () => {
     const app = await createApp({ dbPath: ':memory:', requireAuth: true });
     try {
       const setup = await app.inject({

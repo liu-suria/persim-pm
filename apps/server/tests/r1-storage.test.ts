@@ -244,9 +244,9 @@ it('restores only its own deletion batch when timestamps coincide', async t => {
 it('verifies recovery files, signing key and foreign keys on an independent copy', async t => {
   const dir=root(t), path=join(dir,'db'), copyDir=join(dir,'offsite');
   const app=await createApp({dbPath:path,requireAuth:true,seedDemo:false});
-  const prior=process.env.SURIA_V2_SECRET;
+  const prior=process.env.PERSIM_SECRET;
   try {
-    process.env.SURIA_V2_SECRET='restore-drill-fixture-secret';
+    process.env.PERSIM_SECRET='restore-drill-fixture-secret';
     app.db.prepare(`INSERT INTO users(id,username,display_name,role,password_hash,created_at)
       VALUES('admin','admin','A','admin',?,'t')`).run(hashPassword('fixture-login-password'));
     app.db.exec(`INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','fixture','P','t','t');
@@ -276,9 +276,9 @@ it('verifies recovery files, signing key and foreign keys on an independent copy
       assert.equal(login.statusCode,200,login.body);
     } finally { await restored.close(); }
     assert.equal(readFileSync(join(backup+'.files','assets-private','fixture','work-order-attachments','spec.txt'),'utf8'),'spec');
-    process.env.SURIA_V2_SECRET='a-different-signing-key';
+    process.env.PERSIM_SECRET='a-different-signing-key';
     assert.match(runRestoreDrill(backup).error!,/签名/);
-    process.env.SURIA_V2_SECRET='restore-drill-fixture-secret';
+    process.env.PERSIM_SECRET='restore-drill-fixture-secret';
     writeFileSync(artifact,'[]'); assert.match(runRestoreDrill(backup).error!,/校验/);
     writeFileSync(artifact,'{}');
     const copy=openDatabase(backup);
@@ -286,7 +286,7 @@ it('verifies recovery files, signing key and foreign keys on an independent copy
     finally { copy.close(); }
     assert.match(runRestoreDrill(backup).error!,/外键/);
   } finally {
-    if (prior === undefined) delete process.env.SURIA_V2_SECRET; else process.env.SURIA_V2_SECRET=prior;
+    if (prior === undefined) delete process.env.PERSIM_SECRET; else process.env.PERSIM_SECRET=prior;
     await app.close();
   }
 });

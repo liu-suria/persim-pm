@@ -68,7 +68,7 @@ export function verifyRecoveryFiles(db: DatabaseSync, companion: string, keyDir?
   const key = db.prepare("SELECT value FROM suria_recovery_meta WHERE key='signing_key_sha256'").get();
   if (key) {
     const secret = signingKey(keyDir ?? dirname(companion));
-    if (!secret || sha256(secret) !== key.value) throw new Error('需要单独恢复原签名密钥 SURIA_V2_SECRET 或 .suria-v2-secret');
+    if (!secret || sha256(secret) !== key.value) throw new Error('需要单独恢复原签名密钥 PERSIM_SECRET 或 .suria-v2-secret');
   } else if (db.prepare('SELECT 1 FROM users LIMIT 1').get()) throw new Error('缺少签名密钥核对记录');
   verifyCopiedInventory(db,companion);
   verifyReferencedResources(db,companion);

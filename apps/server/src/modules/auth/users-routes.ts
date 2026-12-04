@@ -13,7 +13,7 @@ import { listUserProjectIds, setUserProjectIds, type ProjectScopeMode } from './
  *
  * Until now only `/api/auth/setup` could create a workbench user (always admin), so the
  * role-gated config routes were unreachable for any other role. Access is enforced by the
- * route policy table (`workbench-users`: admin only when SURIA_V2_AUTH is on); the handlers
+ * route policy table (`workbench-users`: admin only when PERSIM_AUTH is on); the handlers
  * add the business guards: never lock out the last active admin, never disable yourself.
  */
 

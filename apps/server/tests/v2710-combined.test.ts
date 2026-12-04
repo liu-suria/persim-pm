@@ -167,7 +167,7 @@ describe('v2.7.10 per-project workbench access', () => {
 });
 
 describe('v2.7.10 off-site backups & restore drill', () => {
-  it('copies verified backups to SURIA_V2_BACKUP_COPY_DIR and drills a restore', () => {
+  it('copies verified backups to PERSIM_BACKUP_COPY_DIR and drills a restore', () => {
     const dir = mkdtempSync(join(tmpdir(), 'suria-offsite-'));
     const db = openDatabase(join(dir, 'suria.db'));
     try {

@@ -1,18 +1,57 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ENV_ALIASES, envSetting, envSwitch, parsePort, publishEnvSetting } from '../src/config/env.js';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import {
+  ENV_NAMES,
+  RETIRED_ENV_NAMES,
+  envSetting,
+  envSwitch,
+  parsePort,
+  publishEnvSetting,
+  resolveRuntimeConfig,
+  retiredEnvNotices
+} from '../src/config/env.js';
 
-test('a setting resolves its current name before historical aliases and skips blank values', () => {
-  assert.equal(envSetting('secret', { SURIA_V2_SECRET: 'legacy' }), 'legacy');
-  assert.equal(envSetting('secret', { PERSIM_SECRET: 'current', SURIA_V2_SECRET: 'legacy' }), 'current');
-  assert.equal(envSetting('secret', { PERSIM_SECRET: '  ', SESSION_SECRET: ' mid ' }), 'mid');
-  assert.equal(envSetting('publicUrl', { WORKBENCH_URL: 'https://wb.example' }), 'https://wb.example');
+test('a setting reads only its PERSIM_ name and skips blank values', () => {
+  assert.equal(envSetting('secret', { PERSIM_SECRET: ' current ' }), 'current');
+  assert.equal(envSetting('secret', { PERSIM_SECRET: '  ' }), undefined);
   assert.equal(envSetting('opsSecret', {}), undefined);
 });
 
+test('retired names are ignored (owner decision 2026-12-04)', () => {
+  assert.equal(envSetting('secret', { SURIA_V2_SECRET: 'legacy', SESSION_SECRET: 'legacy' }), undefined);
+  assert.equal(envSetting('publicUrl', { WORKBENCH_URL: 'https://wb.example' }), undefined);
+  assert.equal(envSwitch('allowHttpPush', { ALLOW_HTTP_PUSH: '1' }), false);
+  const cfg = resolveRuntimeConfig({ NODE_ENV: 'test', PORT: '9999', SURIA_V2_AUTH: '1', SEED_DEMO: 'true' });
+  assert.equal(cfg.port, 4200);
+  assert.equal(cfg.requireAuth, false);
+  assert.equal(cfg.seedDemo, false);
+});
+
+test('startup names every retired variable that is still set, with its replacement', () => {
+  const cfg = resolveRuntimeConfig({ NODE_ENV: 'test', SURIA_V2_SECRET: 'x'.repeat(32), PORT: '9999' });
+  assert.equal(cfg.retiredEnvNotices.length, 2);
+  assert.match(cfg.retiredEnvNotices.join('\n'), /SURIA_V2_SECRET[^\n]*PERSIM_SECRET/);
+  assert.match(cfg.retiredEnvNotices.join('\n'), /PORT[^\n]*PERSIM_PORT/);
+  assert.deepEqual(retiredEnvNotices({ PERSIM_SECRET: 'x' }), []);
+  assert.deepEqual(retiredEnvNotices({ SESSION_SECRET: '  ' }), []);
+  assert.match(retiredEnvNotices({}, { OPS_SECRET: 'y' })[0], /\.env[^\n]*OPS_SECRET[^\n]*PERSIM_OPS_SECRET/);
+});
+
+test('every retired name points at a current setting and none is still a current name', () => {
+  const current = new Set<string>(Object.values(ENV_NAMES));
+  for (const [old, setting] of Object.entries(RETIRED_ENV_NAMES)) {
+    assert.ok(setting in ENV_NAMES, `${old} -> ${setting}`);
+    assert.ok(!current.has(old), `${old} is retired and current at once`);
+  }
+  assert.equal(new Set(Object.values(ENV_NAMES)).size, Object.keys(ENV_NAMES).length);
+});
+
 test('switches accept only the literal 1', () => {
-  assert.equal(envSwitch('allowHttpPush', { ALLOW_HTTP_PUSH: '1' }), true);
-  assert.equal(envSwitch('allowHttpPush', { ALLOW_HTTP_PUSH: 'true' }), false);
+  assert.equal(envSwitch('allowHttpPush', { PERSIM_ALLOW_HTTP_PUSH: '1' }), true);
+  assert.equal(envSwitch('allowHttpPush', { PERSIM_ALLOW_HTTP_PUSH: 'true' }), false);
+  assert.equal(envSwitch('allowHttpPush', { PERSIM_ALLOW_HTTP_PUSH: ' 1' }), false);
   assert.equal(envSwitch('allowHttpPush', {}), false);
 });
 
@@ -23,31 +62,48 @@ test('ports fall back to the default for missing or invalid values', () => {
   assert.equal(parsePort('x'), 4200);
 });
 
-test('publishing a resolved value updates the product-owned names so every reader agrees', () => {
-  const env: NodeJS.ProcessEnv = { SESSION_SECRET: 'from-session' };
+test('publishing a resolved value writes the setting name only', () => {
+  const env: NodeJS.ProcessEnv = {};
   publishEnvSetting('secret', 'resolved', env);
-  assert.equal(env.PERSIM_SECRET, 'resolved');
-  assert.equal(env.SURIA_V2_SECRET, 'resolved');
-  assert.equal(env.SESSION_SECRET, 'from-session');
-  assert.equal(envSetting('secret', env), 'resolved');
-});
-
-test('no environment name is claimed by two settings', () => {
-  const seen = new Map<string, string>();
-  for (const [setting, names] of Object.entries(ENV_ALIASES)) {
-    for (const name of names) {
-      assert.equal(seen.get(name), undefined, `${name} is listed under ${seen.get(name)} and ${setting}`);
-      seen.set(name, setting);
-    }
-  }
+  assert.deepEqual(env, { PERSIM_SECRET: 'resolved' });
 });
 
 test('settings whose empty value had a meaning keep their raw reading', async () => {
   const { resolveBackupSchedule } = await import('../src/db/maintenance.js');
-  assert.equal(resolveBackupSchedule({ SURIA_V2_BACKUP_INTERVAL_HOURS: '' }).intervalHours, 0);
+  assert.equal(resolveBackupSchedule({ PERSIM_BACKUP_INTERVAL_HOURS: '' }).intervalHours, 0);
+  assert.equal(resolveBackupSchedule({ SURIA_V2_BACKUP_INTERVAL_HOURS: '' }).intervalHours, 24);
   assert.equal(resolveBackupSchedule({}).intervalHours, 24);
-  assert.equal(envSwitch('allowHttpPush', { ALLOW_HTTP_PUSH: ' 1' }), false);
-  // PERSIM_ names are primary; the older names still work as aliases.
-  assert.equal(envSwitch('allowHttpPush', { PERSIM_ALLOW_HTTP_PUSH: '1', ALLOW_HTTP_PUSH: '0' }), true);
-  assert.equal(resolveBackupSchedule({ PERSIM_BACKUP_INTERVAL_HOURS: '6', SURIA_V2_BACKUP_INTERVAL_HOURS: '12' }).intervalHours, 6);
+});
+
+/**
+ * Guard: retired names live only in the retirement table and this test. Generic words such as
+ * PORT and HOST are checked only where they are read as variables (`env.PORT`, `PORT=`).
+ */
+test('no code, test, e2e or deploy file still uses a retired variable name', () => {
+  const root = resolve(import.meta.dirname, '..', '..', '..');
+  const allowed = new Set(['apps/server/src/config/env.ts', 'apps/server/tests/env-settings.test.ts']);
+  const roots = ['apps/server/src', 'apps/server/tests', 'apps/web/src', 'apps/web/vite.config.ts', 'packages/shared/src', 'e2e', 'scripts', 'playwright.config.ts', 'playwright.auth.config.ts', 'Dockerfile', 'docker-compose.yml', '.env.example'];
+  const files: string[] = [];
+  const walk = (p: string) => {
+    let st;
+    try { st = statSync(p); } catch { return; }
+    if (st.isDirectory()) {
+      for (const e of readdirSync(p)) if (e !== 'node_modules' && e !== 'dist') walk(join(p, e));
+    } else if (/\.(ts|tsx|mjs|js|sh|yml|yaml)$|Dockerfile$|\.env\.example$/.test(p)) files.push(p);
+  };
+  for (const r of roots) walk(join(root, r));
+  const generic = new Set(['PORT', 'HOST']);
+  const patterns = Object.keys(RETIRED_ENV_NAMES).map((name) =>
+    generic.has(name)
+      ? new RegExp(`(env\\.${name}\\b|env\\[['"]${name}['"]\\]|(^|[\\s'"\`])${name}=)`)
+      : new RegExp(`\\b${name}\\b`)
+  );
+  const hits: string[] = [];
+  for (const f of files) {
+    const rel = relative(root, f);
+    if (allowed.has(rel)) continue;
+    const text = readFileSync(f, 'utf8');
+    for (const re of patterns) if (re.test(text)) hits.push(`${rel}: ${re.source}`);
+  }
+  assert.deepEqual(hits, []);
 });

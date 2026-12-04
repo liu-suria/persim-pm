@@ -20,8 +20,8 @@ test('从示例纪要核对三类事项，下次打开原纪要可找到选中�
   provider.listen(0, '127.0.0.1');
   await once(provider, 'listening');
   const url = 'http://127.0.0.1:' + (provider.address() as AddressInfo).port;
-  const previous = process.env.SURIA_V2_MODEL_TARGETS;
-  process.env.SURIA_V2_MODEL_TARGETS = JSON.stringify({ [url]: '127.0.0.1' });
+  const previous = process.env.PERSIM_MODEL_TARGETS;
+  process.env.PERSIM_MODEL_TARGETS = JSON.stringify({ [url]: '127.0.0.1' });
   const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false });
   try {
     const origin = await app.listen({ port: 0, host: '127.0.0.1' });
@@ -108,7 +108,7 @@ test('从示例纪要核对三类事项，下次打开原纪要可找到选中�
     await page.close();
     await app.close();
     await new Promise<void>((resolve) => provider.close(() => resolve()));
-    if (previous === undefined) delete process.env.SURIA_V2_MODEL_TARGETS;
-    else process.env.SURIA_V2_MODEL_TARGETS = previous;
+    if (previous === undefined) delete process.env.PERSIM_MODEL_TARGETS;
+    else process.env.PERSIM_MODEL_TARGETS = previous;
   }
 });

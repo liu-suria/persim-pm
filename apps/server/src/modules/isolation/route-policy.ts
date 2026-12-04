@@ -10,7 +10,7 @@ import { CONFIG_ADMINS, CONTRACT_EDITORS, PRODUCT_EDITORS, WORKBENCH_ROLES, type
  * - `review`: reachable on a Formal Review Site host. `'project'` additionally requires the
  *   project captured by the pattern (group 1 = id or slug, or a page id for `projectFrom:
  *   'page'`) to be the host's project; `'any'` skips that check (the route enforces it).
- * - `auth`: principal accepted when SURIA_V2_AUTH=1 (workbench sessions are considered only on the workbench host).
+ * - `auth`: principal accepted when PERSIM_AUTH=1 (workbench sessions are considered only on the workbench host).
  *     public          – no session needed (route may do its own token auth)
  *     guestOrMember   – valid guest link cookie or enabled project member cookie
  *     member          – enabled project member cookie

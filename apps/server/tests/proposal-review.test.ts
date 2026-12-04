@@ -93,11 +93,11 @@ test('竞稿来源、实时范围、并发和人工签发在同一工单下闭�
   await new Promise<void>((resolve) => model.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise<void>((resolve) => model.close(() => resolve())));
   const baseUrl = 'http://127.0.0.1:' + (model.address() as AddressInfo).port;
-  const previousTargets = process.env.SURIA_V2_MODEL_TARGETS;
-  process.env.SURIA_V2_MODEL_TARGETS = JSON.stringify({ [baseUrl]: '127.0.0.1' });
+  const previousTargets = process.env.PERSIM_MODEL_TARGETS;
+  process.env.PERSIM_MODEL_TARGETS = JSON.stringify({ [baseUrl]: '127.0.0.1' });
   t.after(() => {
-    if (previousTargets === undefined) delete process.env.SURIA_V2_MODEL_TARGETS;
-    else process.env.SURIA_V2_MODEL_TARGETS = previousTargets;
+    if (previousTargets === undefined) delete process.env.PERSIM_MODEL_TARGETS;
+    else process.env.PERSIM_MODEL_TARGETS = previousTargets;
   });
   app.db
     .prepare(

@@ -51,7 +51,7 @@ export function ensurePersistentAppSecret(dbPath: string | undefined | null): 'e
 }
 
 /**
- * Workbench auth defaults to ON in production. PERSIM_AUTH=1/true (or SURIA_V2_AUTH) forces it on,
+ * Workbench auth defaults to ON in production. PERSIM_AUTH=1/true forces it on,
  * 0/false explicitly allows anonymous mode (e.g. a trusted intranet or isolated test).
  */
 export function resolveRequireAuthDefault(env: NodeJS.ProcessEnv = process.env): boolean {

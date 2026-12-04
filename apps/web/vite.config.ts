@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 function resolveBackendPort(): number {
-  const fromEnv = (process.env.PERSIM_PORT ?? process.env.PORT ?? '').trim();
+  const fromEnv = (process.env.PERSIM_PORT ?? '').trim();
   if (fromEnv) {
     const n = Number(fromEnv);
     if (Number.isInteger(n) && n > 0 && n <= 65535) return n;
@@ -14,12 +14,10 @@ function resolveBackendPort(): number {
     const rootEnvPath = resolve(import.meta.dirname, '../../.env');
     if (existsSync(rootEnvPath)) {
       const content = readFileSync(rootEnvPath, 'utf8');
-      for (const key of ['PERSIM_PORT', 'PORT']) {
-        const match = content.match(new RegExp(`^\\s*${key}\\s*=\\s*['"]?(\\d+)['"]?\\s*$`, 'm'));
-        if (match) {
-          const n = Number(match[1]);
-          if (Number.isInteger(n) && n > 0 && n <= 65535) return n;
-        }
+      const match = content.match(/^\s*PERSIM_PORT\s*=\s*['"]?(\d+)['"]?\s*$/m);
+      if (match) {
+        const n = Number(match[1]);
+        if (Number.isInteger(n) && n > 0 && n <= 65535) return n;
       }
     }
   } catch {

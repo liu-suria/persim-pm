@@ -552,10 +552,10 @@ paths:
       logger: false
     });
 
-    const prevSecret = process.env.SURIA_V2_OPS_SECRET;
+    const prevSecret = process.env.PERSIM_OPS_SECRET;
     try {
       // 1. Unconfigured env var -> 503
-      delete process.env.SURIA_V2_OPS_SECRET;
+      delete process.env.PERSIM_OPS_SECRET;
       const unconfRes = await opsApp.inject({
         method: 'POST',
         url: '/api/ops/issue-session',
@@ -565,7 +565,7 @@ paths:
 
       // 2. Configure valid secret (>= 16 chars)
       const opsSecret = 'suria-ops-secret-test-2026-abcdef';
-      process.env.SURIA_V2_OPS_SECRET = opsSecret;
+      process.env.PERSIM_OPS_SECRET = opsSecret;
 
       // Missing header -> 401
       const missingSecretRes = await opsApp.inject({
@@ -680,9 +680,9 @@ paths:
       );
     } finally {
       if (prevSecret === undefined) {
-        delete process.env.SURIA_V2_OPS_SECRET;
+        delete process.env.PERSIM_OPS_SECRET;
       } else {
-        process.env.SURIA_V2_OPS_SECRET = prevSecret;
+        process.env.PERSIM_OPS_SECRET = prevSecret;
       }
       await opsApp.close();
       rmSync(opsDir, { recursive: true, force: true });

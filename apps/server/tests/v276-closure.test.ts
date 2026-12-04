@@ -25,11 +25,11 @@ async function makeProject(app: FastifyInstance, headers: Record<string, string>
 describe('v2.7.6 production defaults', () => {
   it('turns auth on and demo seeding off in production unless explicitly overridden', () => {
     assert.equal(resolveRequireAuthDefault({ NODE_ENV: 'production' }), true);
-    assert.equal(resolveRequireAuthDefault({ NODE_ENV: 'production', SURIA_V2_AUTH: '0' }), false);
+    assert.equal(resolveRequireAuthDefault({ NODE_ENV: 'production', PERSIM_AUTH: '0' }), false);
     assert.equal(resolveRequireAuthDefault({ NODE_ENV: 'development' }), false);
-    assert.equal(resolveRequireAuthDefault({ SURIA_V2_AUTH: '1' }), true);
+    assert.equal(resolveRequireAuthDefault({ PERSIM_AUTH: '1' }), true);
     assert.equal(resolveSeedDemoDefault({ NODE_ENV: 'production' }), false);
-    assert.equal(resolveSeedDemoDefault({ NODE_ENV: 'production', SEED_DEMO: 'true' }), true);
+    assert.equal(resolveSeedDemoDefault({ NODE_ENV: 'production', PERSIM_DEMO: 'true' }), true);
     assert.equal(resolveSeedDemoDefault({ NODE_ENV: 'development' }), true);
   });
 
