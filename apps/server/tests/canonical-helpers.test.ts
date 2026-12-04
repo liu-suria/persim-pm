@@ -51,6 +51,31 @@ it('server code parses JSON objects with parseJsonObject', () => {
   assert.deepEqual(offenders, []);
 });
 
+// The other half of the same drift: parse into an object-typed variable with no shape check at all.
+// A stored `null` (or an array) then reaches property reads, and one such row failed a whole review
+// payload. Read such values with parseJsonObject. These pass the parsed value on unchanged (an outbound
+// webhook body, the ops audit list), so normalising it to {} would change what they send.
+const UNCHECKED_PARSE_EXCEPTIONS = new Set([
+  'modules/system/webhooks-and-updates.ts',
+  'modules/ops/routes.ts',
+]);
+it('server code does not assign an unchecked JSON.parse result to an object-typed variable', () => {
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const unchecked = /(?:let|const) (\w+): (?:Record<string, unknown>|\{[^=]{0,160}\}) = \{\};\s*try \{\s*\1 = JSON\.parse\(/;
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      if (!name.endsWith('.ts')) continue;
+      const rel = path.slice(root.length + 1);
+      if (!UNCHECKED_PARSE_EXCEPTIONS.has(rel) && unchecked.test(readFileSync(path, 'utf8'))) offenders.push(rel);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
+
 it('shared server helpers are defined, aliased and re-exported only in their home', () => {
   const repo = join(import.meta.dirname, '../../..');
   const offenders: string[] = [];
