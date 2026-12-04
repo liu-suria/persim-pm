@@ -1,6 +1,6 @@
 {
   "name": "persim-pm",
-  "version": "1.2.33",
+  "version": "1.2.34",
   "private": true,
   "type": "module",
   "workspaces": [
