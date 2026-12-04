@@ -53,7 +53,7 @@ export function WorkOrderBriefModal({
               </h3>
             </div>
             <p className="text-[11px] text-stone-500">
-              完整简报包含当前任务、适用规则和验收依据，可直接交给任意模型。
+              接入 MCP 的 Agent 复制极简接力指令即可自动拉取实时上下文与规则；无 MCP 环境再切换完整离线简报。
             </p>
           </div>
           <Button variant="ghost" size="xs" icon={X} iconOnly aria-label="关闭" className="shrink-0" onClick={onClose} />
@@ -83,7 +83,7 @@ export function WorkOrderBriefModal({
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                完整工单简报（{activeFull.length} 字符）
+                完整离线简报（{activeFull.length} 字符）
               </button>
             </div>
 
@@ -150,7 +150,7 @@ export function WorkOrderBriefModal({
                   onNotify(
                     briefPreviewMode === 'relay'
                       ? '已复制轻量 MCP 接力指令到剪贴板'
-                      : '已复制完整工单简报到剪贴板',
+                      : '已复制完整离线简报到剪贴板',
                     'success'
                   );
                 } catch {
@@ -164,7 +164,7 @@ export function WorkOrderBriefModal({
                   ? '已复制'
                   : briefPreviewMode === 'relay'
                     ? '复制轻量 MCP 接力指令'
-                    : '复制完整工单简报'}
+                    : '复制完整离线简报'}
               </span>
             </Button>
           </div>

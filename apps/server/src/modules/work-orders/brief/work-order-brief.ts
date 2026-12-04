@@ -432,10 +432,17 @@ export function assembleWorkOrderBrief(
   ].filter(Boolean).join('\n');
   if (pipeline.deliveryKind !== 'product') {
     const origin = resolveWorkbenchOrigin(db, options?.origin);
-    const relayPrompt = [untrustedPolicy, contract, standaloneGuidance(pipeline),
+    const relayPrompt = [
+      `请通过 Persim MCP（${origin}/mcp）接手以下工单：`,
+      `- projectId: ${wo.project_id}`,
+      `- workOrderId: ${wo.id}`,
+      '',
+      `请先调用 get_work_order_relay(workOrderId="${wo.id}") 读取当前步骤的实时指令、上下文资料、适用规则与验收要求，然后按返回要求推进并回写。`
+    ].join('\n');
+    const standaloneHeader = [untrustedPolicy, contract, standaloneGuidance(pipeline),
       `MCP: ${origin}/mcp · get_work_order_relay(workOrderId="${wo.id}")`,
       '范围确认用 confirm_work_order_scope 记录负责人原话，提交后凭本次报告 revision 验收。'].join('\n');
-    const facts = [relayPrompt, untrustedMaterial(wo.title),
+    const facts = [standaloneHeader, untrustedMaterial(wo.title),
       options?.access?.canViewPrd !== false && wo.brief && untrustedMaterial(wo.brief),
       workOrderReferenceText(db, wo, options?.access, true, origin),
       pipeline.deliveryReport && untrustedMaterial(JSON.stringify(pipeline.deliveryReport))].filter((part): part is string => typeof part === 'string' && !!part);
@@ -805,30 +812,15 @@ export function assembleWorkOrderBrief(
 
   const origin = resolveWorkbenchOrigin(db, options?.origin);
   sections.push(`## 平台接力\n有 MCP 连接时从 ${origin}/mcp 调用 get_work_order_relay(workOrderId="${wo.id}")，核对最新进度后操作。`);
-  const projectName = project?.name || wo.project_id;
-  const reqLine = reqRow
-    ? `requirementId=${reqRow.id} (${reqRow.code} · ${untrustedMaterial(reqRow.title)})`
-    : '需求模式：待创建或关联需求（可在明确目标后调用 create_or_update_requirement 自动创建并绑定）';
-  const pageLine = pageRow ? `\npageId=${pageRow.id} (${pageRow.code} · ${untrustedMaterial(pageRow.title)})` : '';
-  const annLine =
-    openAnnotations.length > 0
-      ? `\n待处理 4D 画布打点批注：${openAnnotations.length} 条（通过 get_work_order_relay 读取锚点并调用 resolve_work_order_annotation 逐条核销）`
-      : '';
-
   const relayPrompt = [
-    untrustedMaterial(projectName) + '｜' + wo.id + '｜' + untrustedMaterial(wo.title),
-    'MCP：' + origin + '/mcp', 'projectId=' + wo.project_id, 'workOrderId=' + wo.id,
-    reqLine + pageLine + annLine,
-    '先读取 get_work_order_relay，再按当前步骤的实时指令推进。修订既有产物前核对原稿，逐条处理关联批注，完成自检后提交负责人验收。',
-    pipeline.lane === 'project_tidy' && '按 tidy_audit、tidy_calibrate、tidy_report 盘点、校准并提交报告。',
-    pipeline.lane === 'quick_fix' && '按 apply_fix、self_check 修补并自检。',
-    quickSpec && '轻量变更单只处理已确认页面、说明与验收清单。'
-  ].filter(Boolean).join('\n');
-
-  const relayWithRules = [
-    untrustedPolicy, contract, editDraftGuidance, relayPrompt,
-    '从 get_work_order_relay 的 governance、knowledgeRules 和 ruleIndex 读取当前工单的执行约定、检查与适用规则。'
-  ].join('\n');
+    `请通过 Persim MCP（${origin}/mcp）接手以下工单：`,
+    `- projectId: ${wo.project_id}`,
+    `- workOrderId: ${wo.id}`,
+    reqRow ? `- requirementId: ${reqRow.id}${reqRow.code ? ` (${reqRow.code})` : ''}` : null,
+    pageRow ? `- pageId: ${pageRow.id}${pageRow.code ? ` (${pageRow.code})` : ''}` : null,
+    '',
+    `请先调用 get_work_order_relay(workOrderId="${wo.id}") 读取当前步骤的实时指令、上下文资料、适用规则与关联批注，然后按返回要求推进并回写。`
+  ].filter(line => line !== null).join('\n');
 
   const layout: BriefLayout = { sections, stage: selectedRules.stage, standalone: false };
   options?.captureLayout?.(layout);
@@ -837,9 +829,9 @@ export function assembleWorkOrderBrief(
   return {
     workOrderId: wo.id,
     projectId: wo.project_id,
-    relayPrompt: relayWithRules,
+    relayPrompt,
     fullBrief,
-    brief: relayWithRules,
+    brief: relayPrompt,
     metadata: {
       matchedPromptSlugs: prompts.map(p => p.slug),
       specCount: specs.length,
