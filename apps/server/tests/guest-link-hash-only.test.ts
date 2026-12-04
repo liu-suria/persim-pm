@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,6 +8,7 @@ import { createApp } from '../src/app.js';
 import { initSchema } from '../src/db/schema.js';
 import { rollingBackupsDirectory } from '../src/db/rolling-backup-layout.js';
 import { runSqliteMaintenance } from '../src/db/maintenance.js';
+import { guestTokenCheckpointPending, scrubRetiredGuestTokens } from '../src/db/guest-token-scrub.js';
 
 // Owner decision 2026-12-04: a guest link is kept as its hash only. The full link appears once, in the
 // create response; lists never carry it, and links made earlier keep working.
@@ -34,7 +35,7 @@ it('keeps only the hash of a guest link and still opens links that were sent ear
   assert.equal(opened.statusCode < 400, true, `the earlier link still opens (${opened.statusCode})`);
 });
 
-it('never copies a restore point that still holds link tokens off site; a fresh clean one goes instead', async t => {
+it('never copies a restore point that still holds link tokens off site, and tidying the WAL makes no backup', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'guest-offsite-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const dbPath = join(dir, 'persim.db');
@@ -46,23 +47,56 @@ it('never copies a restore point that still holds link tokens off site; a fresh 
   db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
   // An old restore point: made while the token was still stored.
   db.exec("INSERT INTO guest_links(id,project_id,token_hash,share_token,created_at) VALUES('g','p','h','plain-token-marker','now')");
-  const old = runSqliteMaintenance(db, dbPath, { createBackup: true });
+  const old = runSqliteMaintenance(db, dbPath, { createBackup: true, maxBackups: 1 });
   assert.ok(old.backupFile);
   initSchema(db); // the next start
   assert.equal(db.prepare('SELECT share_token FROM guest_links').get()!.share_token, null);
 
-  const res = runSqliteMaintenance(db, dbPath, { copyDir });
-  assert.ok(res.backupFile, 'a fresh restore point was taken because the newest one held tokens');
-  assert.equal(res.offsite?.status, 'verified');
+  // Tidying the WAL (no backup asked for) neither takes nor rotates a restore point.
+  const tidy = runSqliteMaintenance(db, dbPath, { copyDir, maxBackups: 1 });
+  assert.equal(tidy.backupFile, undefined);
+  assert.deepEqual(readdirSync(rollingBackupsDirectory(dbPath)).filter(f => f.endsWith('.sqlite')), [old.backupFile]);
+  assert.equal(tidy.offsite?.status, 'pending');
+  assert.deepEqual(readdirSync(copyDir).filter(f => f.endsWith('.sqlite')), [], 'the tainted restore point stayed on this host');
+
+  // The next backup is clean and goes off site.
+  const next = runSqliteMaintenance(db, dbPath, { createBackup: true, copyDir, maxBackups: 2 });
+  assert.equal(next.offsite?.status, 'verified');
   const sent = readdirSync(copyDir).filter(f => f.endsWith('.sqlite'));
-  assert.equal(sent.length, 1);
-  assert.equal(sent.includes(old.backupFile!), false, 'the tainted restore point stayed on this host');
-  assert.ok(sent.includes(res.backupFile!));
-  for (const f of sent) {
-    const copy = new DatabaseSync(join(copyDir, f), { readOnly: true });
-    try { assert.equal(copy.prepare('SELECT count(*) AS n FROM guest_links WHERE share_token IS NOT NULL').get()!.n, 0); } finally { copy.close(); }
-  }
-  assert.ok(readdirSync(rollingBackupsDirectory(dbPath)).includes(old.backupFile!), 'it is still kept locally until rotation');
+  assert.deepEqual(sent, [next.backupFile]);
+  const copy = new DatabaseSync(join(copyDir, sent[0]!), { readOnly: true });
+  try { assert.equal(copy.prepare('SELECT count(*) AS n FROM guest_links WHERE share_token IS NOT NULL').get()!.n, 0); } finally { copy.close(); }
+});
+
+it('keeps checkpointing until the emptied tokens are really gone from the database file', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'guest-wal-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dbPath = join(dir, 'persim.db');
+  const db = new DatabaseSync(dbPath);
+  t.after(() => db.close());
+  db.exec('PRAGMA journal_mode = WAL');
+  initSchema(db);
+  db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
+  db.exec("INSERT INTO guest_links(id,project_id,token_hash,share_token,created_at) VALUES('g','p','h','plain-token-marker','now')");
+  db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+  const fileHolds = () => readFileSync(dbPath).includes(Buffer.from('plain-token-marker'));
+  assert.ok(fileHolds());
+
+  // A reader holds the WAL while the new release starts.
+  const reader = new DatabaseSync(dbPath, { readOnly: true });
+  reader.exec('BEGIN');
+  reader.prepare('SELECT count(*) FROM guest_links').get();
+  assert.equal(scrubRetiredGuestTokens(db), 1);
+  assert.equal(guestTokenCheckpointPending(db), true);
+  assert.ok(fileHolds(), 'the old page is still in the file while the reader blocks the checkpoint');
+  assert.equal(scrubRetiredGuestTokens(db), 0); // a restart meanwhile: column already empty, still pending
+  assert.equal(guestTokenCheckpointPending(db), true);
+  reader.exec('COMMIT');
+  reader.close();
+
+  runSqliteMaintenance(db, dbPath, {});
+  assert.equal(guestTokenCheckpointPending(db), false);
+  assert.equal(fileHolds(), false);
 });
 
 it('no server code writes the retired share_token column', async () => {
