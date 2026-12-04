@@ -49,9 +49,12 @@ export interface SqliteMaintenanceResult {
   backupCount: number;
 }
 
+type DeliveryDigest = { local: string; remote: string };
+
 type DeliveryReceipt = {
   destination: string;
   filenames: string[];
+  digests?: Record<string, DeliveryDigest>;
   status: 'verified' | 'pending';
   filename: string;
   error?: string;
@@ -66,14 +69,25 @@ function deliveryReceipt(dir: string): DeliveryReceipt | undefined {
   return undefined;
 }
 
+function receiptMatchesCurrentFiles(receipt: DeliveryReceipt | undefined, copyDir: string, local: string, remote: string, filename: string): boolean {
+  if (!receipt || receipt.cleanVerified !== true || receipt.destination !== resolve(copyDir)) return false;
+  if (!receipt.filenames.includes(filename)) return false;
+  const entry = receipt.digests?.[filename];
+  if (!entry || typeof entry.local !== 'string' || typeof entry.remote !== 'string') return false;
+  if (!existsSync(local) || !existsSync(remote)) return false;
+  if (existsSync(companionDirectory(local)) && !existsSync(companionDirectory(remote))) return false;
+  return fileDigest(local) === entry.local && fileDigest(remote) === entry.remote;
+}
+
 export function isOffsiteCopyDue(dbPath: string, copyDir: string) {
   const dir = rollingBackupsDirectory(dbPath);
   const receipt = deliveryReceipt(dir);
   const latest = listRollingBackups(dir)[0];
   if (!latest) return false;
-  if (backupHoldsPlainGuestTokens(join(dir, latest.filename))) return true;
-  return !receipt || receipt.status === 'pending' || receipt.cleanVerified !== true ||
-    receipt.destination !== resolve(copyDir) || !receipt.filenames.includes(latest.filename);
+  const local = join(dir, latest.filename);
+  if (backupHoldsPlainGuestTokens(local)) return true;
+  if (!receipt || receipt.status === 'pending') return true;
+  return !receiptMatchesCurrentFiles(receipt, copyDir, local, join(copyDir, latest.filename), latest.filename);
 }
 
 
@@ -144,16 +158,13 @@ export function inspectSqliteHealth(db: DatabaseSync, dbPath?: string): SqliteHe
   };
 }
 
-function sameFileDigest(a: string,b: string) {
-  function hash(file: string) {
-    const fd = openSync(file,'r'), digest = createHash('sha256'), buffer = Buffer.alloc(128 * 1024);
-    try {
-      let n: number;
-      while ((n = readSync(fd,buffer)) > 0) digest.update(buffer.subarray(0,n));
-      return digest.digest('hex');
-    } finally { closeSync(fd); }
-  }
-  return hash(a) === hash(b);
+function fileDigest(file: string): string {
+  const fd = openSync(file, 'r'), digest = createHash('sha256'), buffer = Buffer.alloc(128 * 1024);
+  try {
+    let n: number;
+    while ((n = readSync(fd, buffer)) > 0) digest.update(buffer.subarray(0, n));
+    return digest.digest('hex');
+  } finally { closeSync(fd); }
 }
 
 function rotate(dir: string, keep: number) {
@@ -195,30 +206,33 @@ function backupHoldsPlainGuestTokens(file: string): boolean {
   }
 }
 
-function deliverBackup(local: string, remote: string, filename: string, copyDir: string, backupsDir: string): boolean {
-  // Stage a frozen copy locally first and inspect THAT exact copy before any byte crosses to copyDir,
-  // preventing cache-spoofing or TOCTOU file replacement between inspection and off-site copy.
+function deliverBackup(local: string, remote: string, filename: string, copyDir: string, backupsDir: string): DeliveryDigest | null {
+  // Build a freshly compacted local copy via VACUUM INTO after verifying holdsPlainGuestTokens on the
+  // same read-only handle: this eliminates both cache-spoofing/TOCTOU swaps and any physical freelist
+  // plaintext remnants from older un-vacuumed restore points before a single byte crosses to copyDir.
   const localStage = mkdtempSync(join(backupsDir, '.deliver-'));
   try {
+    const localSha = fileDigest(local);
     const frozen = join(localStage, filename);
-    copyFileSync(local, frozen);
-    privateFile(frozen);
-    const checkLocal = new DatabaseSync(frozen, { readOnly: true });
+    const src = new DatabaseSync(local, { readOnly: true });
     try {
-      if (holdsPlainGuestTokens(checkLocal)) return false;
+      if (holdsPlainGuestTokens(src)) return null;
+      privateFile(frozen, true, true);
+      src.exec(`VACUUM INTO '${frozen.replace(/'/g, "''")}'`);
     } finally {
-      checkLocal.close();
+      src.close();
     }
     if (!verifyBackupFile(frozen)) throw new Error('本地恢复点校验失败');
+    const frozenSha = fileDigest(frozen);
 
     const stage = mkdtempSync(join(copyDir, '.copy-'));
     try {
       const tmp = join(stage, filename);
-      if (existsSync(remote) && !sameFileDigest(frozen, remote))
+      if (existsSync(remote) && fileDigest(remote) !== frozenSha)
         throw new Error('异地已有内容不同的同名恢复点：' + filename);
       copyFileSync(frozen, tmp);
       privateFile(tmp);
-      if (!verifyBackupFile(tmp) || !sameFileDigest(frozen, tmp)) throw new Error('异地数据库副本校验失败');
+      if (!verifyBackupFile(tmp) || fileDigest(tmp) !== frozenSha) throw new Error('异地数据库副本校验失败');
       const localFiles = companionDirectory(local);
       const stagedFiles = companionDirectory(tmp);
       const remoteFiles = companionDirectory(remote);
@@ -230,7 +244,7 @@ function deliverBackup(local: string, remote: string, filename: string, copyDir:
         renameSync(stagedFiles, remoteFiles);
       }
       renameSync(tmp, remote);
-      return true;
+      return { local: localSha, remote: frozenSha };
     } finally { rmSync(stage, { recursive: true, force: true }); }
   } finally { rmSync(localStage, { recursive: true, force: true }); }
 }
@@ -301,10 +315,7 @@ export function runSqliteMaintenance(
   if (copyDir && existsSync(backupsDir) && resolve(copyDir) !== backupsDir) {
     const receipt = join(backupsDir,'.offsite.json');
     const previous = deliveryReceipt(backupsDir);
-    // Only trust previously delivered filenames when the receipt was cleanVerified for this exact destination.
-    const delivered = new Set(
-      previous?.destination === resolve(copyDir) && previous.cleanVerified === true ? previous.filenames : []
-    );
+    const delivered = new Map<string, DeliveryDigest>();
     const retained = listRollingBackups(backupsDir);
     let filename = retained[0]?.filename;
     try {
@@ -316,15 +327,15 @@ export function runSqliteMaintenance(
         // Restore points from before guest links were hash-only hold usable link tokens: they stay
         // on this host and age out by rotation, never travel to the off-site copy.
         if (backupHoldsPlainGuestTokens(local)) {
-          delivered.delete(filename);
           continue;
         }
-        if (delivered.has(filename) && existsSync(remote) && (!existsSync(companionDirectory(local)) || existsSync(companionDirectory(remote)))) continue;
-        if (!deliverBackup(local, remote, filename, copyDir, backupsDir)) {
-          delivered.delete(filename);
+        if (receiptMatchesCurrentFiles(previous, copyDir, local, remote, filename)) {
+          delivered.set(filename, previous!.digests![filename]!);
           continue;
         }
-        delivered.add(filename);
+        const sentDigest = deliverBackup(local, remote, filename, copyDir, backupsDir);
+        if (!sentDigest) continue;
+        delivered.set(filename, sentDigest);
       }
       // Only rotate the off-site copy when a backup was asked for; tidying the WAL never deletes off-site backups.
       if (createBackup) rotate(copyDir, maxBackups);
@@ -336,11 +347,15 @@ export function runSqliteMaintenance(
       if (filename) offsite = {status:'pending',filename,error:(err as Error).message};
     }
     const tmpReceipt = receipt + '.' + randomUUID();
+    const keptFilenames = retained.filter(x => delivered.has(x.filename)).map(x => x.filename);
+    const digests: Record<string, DeliveryDigest> = {};
+    for (const name of keptFilenames) digests[name] = delivered.get(name)!;
     writeFileSync(
       tmpReceipt,
       JSON.stringify({
         destination: resolve(copyDir),
-        filenames: retained.filter(x => delivered.has(x.filename)).map(x => x.filename),
+        filenames: keptFilenames,
+        digests,
         cleanVerified: offsite?.status === 'verified',
         ...offsite
       }),

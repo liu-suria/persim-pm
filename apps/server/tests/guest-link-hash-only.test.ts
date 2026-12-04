@@ -9,7 +9,7 @@ import { initSchema } from '../src/db/schema.js';
 import { listTables } from '../src/db/connection.js';
 import { hasColumn } from '../src/db/migrations/helpers.js';
 import { applyStagedDatabase } from '../src/db/restore-database.js';
-import { rollingBackupsDirectory } from '../src/db/rolling-backup-layout.js';
+import { rollingBackupFilename, rollingBackupsDirectory } from '../src/db/rolling-backup-layout.js';
 import { isBackupDue, isOffsiteCopyDue, runSqliteMaintenance } from '../src/db/maintenance.js';
 
 const DROP_STEP = '202612_v1_2_33_drop_guest_link_share_token';
@@ -284,6 +284,66 @@ it('erases all plaintext tokens across a multi-page 400-row database created wit
   const raw = readFileSync(dbPath);
   const surviving = markers.filter(m => raw.includes(Buffer.from(m)));
   assert.deepEqual(surviving, [], 'VACUUM + TRUNCATE checkpoint must remove every plaintext marker across all pages');
+});
+
+it('retries VACUUM if interrupted after DROP COLUMN, compacts physical remnants before off-site delivery, and binds cleanVerified receipts to file digests', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'guest-retry-vacuum-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dbPath = join(dir, 'persim.db');
+  const copyDir = join(dir, 'offsite');
+  const db = new DatabaseSync(dbPath);
+  t.after(() => db.close());
+  db.exec('PRAGMA journal_mode = WAL');
+  db.exec('PRAGMA secure_delete = OFF');
+  initSchema(db);
+  db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
+  db.exec('ALTER TABLE guest_links ADD COLUMN share_token TEXT');
+  db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(DROP_STEP);
+  const insert = db.prepare('INSERT INTO guest_links(id,project_id,token_hash,share_token,created_at) VALUES(?,?,?,?,?)');
+  const markers: string[] = [];
+  for (let i = 0; i < 400; i++) {
+    const marker = `retry-vacuum-secret-${String(i).padStart(4, '0')}-xyz`;
+    markers.push(marker);
+    insert.run(`g_${i}`, 'p', `hash_${i}`, marker, 'now');
+  }
+  db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+
+  // Simulate crash right after DROP COLUMN before VACUUM: column is gone, step unrecorded, physical remnants remain.
+  db.exec('ALTER TABLE guest_links DROP COLUMN share_token');
+  db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+  const remnantsBefore = markers.filter(m => readFileSync(dbPath).includes(Buffer.from(m)));
+  assert.ok(remnantsBefore.length > 0, 'un-vacuumed DB still holds physical plaintext remnants');
+
+  // Copy this un-vacuumed file into rolling backups to test deliverBackup compaction (Blocker 2).
+  const backupsDir = rollingBackupsDirectory(dbPath);
+  mkdirSync(backupsDir, { recursive: true });
+  const unvacuumedName = rollingBackupFilename('20261204-120000', 0);
+  copyFileSync(dbPath, join(backupsDir, unvacuumedName));
+
+  // Retry initSchema: even though share_token is already dropped, VACUUM runs and erases all remnants (Blocker 1).
+  initSchema(db);
+  assert.deepEqual(markers.filter(m => readFileSync(dbPath).includes(Buffer.from(m))), []);
+
+  // Deliver the un-vacuumed rolling backup off site: VACUUM INTO strips all physical remnants before copyDir receives it.
+  const sent = runSqliteMaintenance(db, dbPath, { createBackup: false, copyDir, maxBackups: 4 });
+  assert.equal(sent.offsite?.status, 'verified');
+  const remoteBytes = readFileSync(join(copyDir, unvacuumedName));
+  assert.deepEqual(markers.filter(m => remoteBytes.includes(Buffer.from(m))), [], 'off-site copy must contain zero physical remnants');
+  assert.equal(isOffsiteCopyDue(dbPath, copyDir), false);
+
+  // Replace the local file with a different clean DB under the same name (Blocker 3):
+  // digest mismatch must mark offsite copy due and refuse to report verified.
+  const otherPath = join(dir, 'other-clean.sqlite');
+  const otherDb = new DatabaseSync(otherPath);
+  initSchema(otherDb);
+  otherDb.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p2','p2','p2','now','now')");
+  otherDb.close();
+  copyFileSync(otherPath, join(backupsDir, unvacuumedName));
+  assert.equal(isOffsiteCopyDue(dbPath, copyDir), true, 'local digest change must invalidate cleanVerified receipt');
+  const mismatch = runSqliteMaintenance(db, dbPath, { createBackup: false, copyDir, maxBackups: 4 });
+  assert.equal(mismatch.offsite?.status, 'pending');
+  const receipt = JSON.parse(readFileSync(join(backupsDir, '.offsite.json'), 'utf8'));
+  assert.equal(receipt.cleanVerified, false);
 });
 
 it('WAL tidy never rotates off-site backups and legacy verified receipts never upgrade without verifying remote digest', async t => {

@@ -348,16 +348,17 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
   {
     version: '202612_v1_2_33_drop_guest_link_share_token',
     apply(db) {
-      if (getTableSql(db, 'guest_links') && hasColumn(db, 'guest_links', 'share_token')) {
-        const previous = Number((db.prepare('PRAGMA secure_delete').get() as { secure_delete: number }).secure_delete);
-        db.exec('PRAGMA secure_delete = ON');
-        try {
+      const previous = Number((db.prepare('PRAGMA secure_delete').get() as { secure_delete: number }).secure_delete);
+      db.exec('PRAGMA secure_delete = ON');
+      try {
+        if (getTableSql(db, 'guest_links') && hasColumn(db, 'guest_links', 'share_token')) {
           db.exec('ALTER TABLE guest_links DROP COLUMN share_token');
-          // Rebuild every page so historical freelist/unrewritten pages from prior secure_delete=OFF writes cannot retain plaintext tokens.
-          db.exec('VACUUM');
-        } finally {
-          db.exec(`PRAGMA secure_delete = ${SECURE_DELETE[previous] ?? 'OFF'}`);
         }
+        // Always rebuild every page before recording completion so even a retry after a crash
+        // between DROP COLUMN and VACUUM leaves zero physical plaintext remnants.
+        db.exec('VACUUM');
+      } finally {
+        db.exec(`PRAGMA secure_delete = ${SECURE_DELETE[previous] ?? 'OFF'}`);
       }
       if (getTableSql(db, 'persim_meta')) {
         db.prepare("DELETE FROM persim_meta WHERE key = 'guest_token_checkpoint_pending'").run();
