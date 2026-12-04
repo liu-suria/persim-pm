@@ -663,3 +663,32 @@ it('every review write route is classed as personal or shared, and the guard mat
     assert.equal(isPersonalReviewWrite('HEAD', concrete), false, route);
   }
 });
+
+// The review page shows the identity and permissions resolveReviewActor enforces. It used to rebuild
+// them: the workbench account took the project's own "admin" role settings (which the server ignores for
+// workbench accounts), and a whole-project member kept stale scope ids.
+it('the review page shows the permissions the server enforces for the workbench account and members', async t => {
+  const { app, root, project, reviewHost: host, admin, member, memberId } = await browserCookies(t);
+  const dict = loadProjectDictionaries(app.db, project.id);
+  saveProjectDictionaries(app.db, project.id, {
+    ...dict, memberRoles: dict.memberRoles.map(r => r.key === 'admin' ? { ...r, enabled: false } : r)
+  });
+  const page = await app.inject({ url: '/api/site-context?mode=formal-review&projectId=' + project.id, headers: { cookie: admin } });
+  assert.equal(page.statusCode, 200, page.body);
+  const shown = page.json().member;
+  assert.equal(shown.role, 'admin');
+  assert.equal(shown.canChangeStatus, true, 'a workbench account may change status whatever the project role settings say');
+  assert.equal(shown.canViewStatus, true);
+  // And the server agrees: the same account changes a requirement's review status.
+  const req = await app.inject({ method: 'POST', url: root + '/requirements', headers: { cookie: admin }, payload: { title: 'Status' } });
+  const viewer = page.json().viewer as string;
+  const status = await app.inject({ method: 'PATCH', url: root + '/review-status', headers: { cookie: admin, 'x-expected-viewer': viewer },
+    payload: { targetType: 'requirement', targetId: req.json().id, status: shown.allowedReviewStatuses.at(-1) } });
+  assert.ok(status.statusCode < 300, status.body);
+
+  app.db.prepare("UPDATE project_members SET scope_type='project', scope_ids_json=? WHERE id=?").run(JSON.stringify(['stale']), memberId);
+  const memberPage = await app.inject({ url: '/api/site-context', headers: { host, cookie: member } });
+  assert.equal(memberPage.statusCode, 200, memberPage.body);
+  assert.equal(memberPage.json().member.scopeType, 'project');
+  assert.deepEqual(memberPage.json().member.scopeIds, [], 'a whole-project member has no scope ids, as enforced');
+});

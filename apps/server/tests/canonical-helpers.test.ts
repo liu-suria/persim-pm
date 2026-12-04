@@ -265,3 +265,29 @@ it('one bad stored row does not break the endpoint or template lists', async () 
     assert.deepEqual(byId.t_ok, { color: '#000' });
   } finally { await app.close(); }
 });
+
+// Who is looking at a review page (workbench account or project member) is decided by resolveReviewActor.
+// A file that reads both credentials is deciding it again, as /api/site-context once did, and drifted:
+// the page showed permissions the server did not enforce. Only these may read both, each for its own
+// reason; anything else asks resolveReviewActor.
+const BOTH_IDENTITY_READERS = new Set([
+  'modules/review-access/review-actor.ts', // the one resolver
+  'modules/isolation/request-authorization.ts', // the route gate: may this request reach the handler at all
+  'modules/favicon/routes.ts', // serves a project's icon to anyone signed in to it, either way
+]);
+it('only resolveReviewActor decides between a workbench session and a member credential', () => {
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      if (!name.endsWith('.ts')) continue;
+      const rel = path.slice(root.length + 1);
+      const text = readFileSync(path, 'utf8');
+      if (/\bresolveSessionUser\(/.test(text) && /\b(verifyMemberCookie|activeMemberSession)\(/.test(text) && !BOTH_IDENTITY_READERS.has(rel)) offenders.push(rel);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
