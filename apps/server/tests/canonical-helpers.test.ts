@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'node:test';
+import { parseSync } from 'rolldown/utils';
 
 // Each shared helper has one home. A local copy, a renamed alias or a forwarding wrapper elsewhere
 // brings back the drift removed here: a same-named safeParseJson that meant parseJsonOr, three names
@@ -51,25 +52,133 @@ it('server code parses JSON objects with parseJsonObject', () => {
   assert.deepEqual(offenders, []);
 });
 
-// The other half of the same drift: parse into an object-typed variable with no shape check at all.
-// A stored `null` (or an array) then reaches property reads, and one such row failed a whole review
-// payload. Read such values with parseJsonObject. These pass the parsed value on unchanged (an outbound
-// webhook body, the ops audit list), so normalising it to {} would change what they send.
-const UNCHECKED_PARSE_EXCEPTIONS = new Set([
-  'modules/system/webhooks-and-updates.ts',
-  'modules/ops/routes.ts',
+// Unchecked JSON.parse property reads:
+// 1) Direct non-optional property/element reads on JSON.parse(...) (e.g. JSON.parse(raw).title).
+// 2) Object-typed variables assigned from JSON.parse(...) that read a property without a null/object guard.
+// Pass-through variables that never read a property (like webhook/ops payloads) need no exemption at all;
+// existing internal-data direct reads are narrowed to exact call sites (never whole-file exemptions).
+const DIRECT_JSON_PARSE_ACCESS_CALL_SITES = new Set([
+  "db/recovery-files.ts:JSON.parse(String(latest.files)).some",
+  "modules/domain-provisioning/routes.ts:(JSON.parse(challengeRes.body) as { challenge?: unknown }).challenge",
+  "modules/lifecycle/research-decisions.ts:JSON.parse(order.submission_json || '{}').receipt",
+  "modules/requirements/outcome-measurements.ts:(JSON.parse(String(r.targets)) as { id: string }[]).map",
+  "modules/rule-evaluation/method-replays.ts:JSON.parse(row.criteria).length",
+  "modules/work-orders/brief/brief-versions.ts:JSON.parse(gunzipSync(row.variants!).toString('utf8'))[variantKey(!!options.access.allowedRequirementIds, options.access.canViewPrd !== false)]",
+  "modules/work-orders/brief/brief-versions.ts:(JSON.parse(row.basis) as Contract)['资料内容']",
+  "modules/work-orders/brief/brief-versions.ts:(JSON.parse(row.basis) as Contract)['验收条件']",
+  "modules/work-orders/brief/brief-versions.ts:JSON.parse(gunzipSync(row.variants!).toString('utf8'))[variantKey(restricted, prd)]",
+  "modules/work-orders/brief/brief-versions.ts:JSON.parse(wo.submission_json || '{}').receipt",
+  "modules/work-orders/criterion-review.ts:JSON.parse(row.source_hash)[source]",
+  "modules/work-orders/criterion-review.ts:JSON.parse(wo.submission_json || '{}').receipt",
+  "modules/work-orders/criterion-review.ts:(JSON.parse(row.items) as CriterionReviewItem[]).some",
+  "modules/work-orders/replay-receipts.ts:JSON.parse(wo.submission_json || '{}').receipt",
+  "modules/work-orders/step-executions.ts:(JSON.parse(String(row.record)) as StepAttempt).outcome",
+  "version.ts:JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version",
 ]);
-it('server code does not assign an unchecked JSON.parse result to an object-typed variable', () => {
+
+function findUncheckedJsonPropertyReads(filename: string, text: string): string[] {
+  if (!text.includes('JSON.parse')) return [];
+  const ast = parseSync(filename, text).program as unknown as Record<string, unknown>;
+  const unwrap = (n: any): any => {
+    while (n && (n.type === 'TSAsExpression' || n.type === 'TSTypeAssertion' || n.type === 'TSNonNullExpression' || n.type === 'ParenthesizedExpression')) {
+      n = n.expression;
+    }
+    return n;
+  };
+  const isJsonParse = (n: any): boolean => {
+    const u = unwrap(n);
+    return u?.type === 'CallExpression' &&
+      u.callee?.type === 'MemberExpression' &&
+      u.callee.object?.type === 'Identifier' && u.callee.object.name === 'JSON' &&
+      u.callee.property?.type === 'Identifier' && u.callee.property.name === 'parse';
+  };
+  const hasGuard = (scopeText: string, name: string): boolean => {
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return [
+      new RegExp(`typeof\\s+${esc}\\s*[!=]==\\s*['"]object['"]`),
+      new RegExp(`isPlainObject\\(\\s*${esc}\\s*\\)`),
+      new RegExp(`Array\\.isArray\\(\\s*${esc}\\s*\\)`),
+      new RegExp(`if\\s*\\(\\s*!${esc}\\b`),
+      new RegExp(`if\\s*\\(\\s*${esc}\\s*&&`),
+      new RegExp(`${esc}\\s*&&\\s*typeof\\s+${esc}`),
+      new RegExp(`${esc}\\s*[!=]==?\\s*null`),
+    ].some(re => re.test(scopeText));
+  };
+  const walkAst = (node: any, fn: (n: any, parents: any[]) => void, parents: any[] = []) => {
+    if (!node || typeof node !== 'object') return;
+    if (typeof node.type === 'string') fn(node, parents);
+    const next = typeof node.type === 'string' ? [...parents, node] : parents;
+    for (const key of Object.keys(node)) {
+      if (key === 'start' || key === 'end' || key === 'type') continue;
+      const val = node[key];
+      if (Array.isArray(val)) {
+        for (const item of val) walkAst(item, fn, next);
+      } else if (val && typeof val === 'object') {
+        walkAst(val, fn, next);
+      }
+    }
+  };
+
+  const hits: string[] = [];
+  walkAst(ast, (node, parents) => {
+    // 1. Direct non-optional property/element access on JSON.parse(...)
+    if (node.type === 'MemberExpression' && !node.optional && isJsonParse(node.object)) {
+      hits.push(text.slice(node.start, node.end));
+    }
+    // 2. Object-typed variable assigned from JSON.parse(...) and later read via non-optional property access without guard
+    if (node.type === 'AssignmentExpression' && node.operator === '=' && node.left?.type === 'Identifier' && isJsonParse(node.right)) {
+      const varName = node.left.name as string;
+      const fnScope = [...parents].reverse().find(p =>
+        p.type === 'FunctionDeclaration' || p.type === 'FunctionExpression' || p.type === 'ArrowFunctionExpression' || p.type === 'Program'
+      ) ?? ast;
+      const scopeText = text.slice(fnScope.start, fnScope.end);
+      const declRe = new RegExp(`(?:let|const)\\s+${varName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:\\s*(?:Record<string,\\s*unknown>|\\{[^=]{0,160}\\})\\s*=\\s*\\{\\}`);
+      if (declRe.test(scopeText) && !hasGuard(scopeText, varName)) {
+        let reported = false;
+        walkAst(fnScope, (n) => {
+          if (reported) return;
+          if (n.type === 'MemberExpression' && !n.optional && unwrap(n.object)?.type === 'Identifier' && unwrap(n.object).name === varName) {
+            hits.push(text.slice(n.start, n.end));
+            reported = true;
+          }
+        });
+      }
+    }
+  });
+  return hits;
+}
+
+it('unchecked JSON.parse property-access check catches direct and unguarded reads while allowing checked or pass-through code', () => {
+  assert.deepEqual(findUncheckedJsonPropertyReads('a.ts', 'const t = JSON.parse(raw).title;'), ['JSON.parse(raw).title']);
+  assert.deepEqual(findUncheckedJsonPropertyReads('a.ts', 'const t = (JSON.parse(raw) as { title: string }).title;'), ['(JSON.parse(raw) as { title: string }).title']);
+  assert.deepEqual(findUncheckedJsonPropertyReads('a.ts', 'const t = JSON.parse(raw)?.title;'), []);
+  assert.deepEqual(
+    findUncheckedJsonPropertyReads('a.ts', 'function f(raw: string) { let x: Record<string, unknown> = {}; try { x = JSON.parse(raw); } catch {} return x.title; }'),
+    ['x.title']
+  );
+  assert.deepEqual(
+    findUncheckedJsonPropertyReads('a.ts', 'function f(raw: string) { let x: Record<string, unknown> = {}; try { x = JSON.parse(raw); } catch {} if (x && typeof x === "object") return x.title; }'),
+    []
+  );
+  assert.deepEqual(
+    findUncheckedJsonPropertyReads('a.ts', 'function f(raw: string) { let payload: Record<string, unknown> = {}; try { payload = JSON.parse(raw); } catch {} return { payload }; }'),
+    []
+  );
+});
+
+it('server code does not read unchecked properties off JSON.parse results', () => {
   const root = join(import.meta.dirname, '../src');
   const offenders: string[] = [];
-  const unchecked = /(?:let|const) (\w+): (?:Record<string, unknown>|\{[^=]{0,160}\}) = \{\};\s*try \{\s*\1 = JSON\.parse\(/;
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) { walk(path); continue; }
       if (!name.endsWith('.ts')) continue;
       const rel = path.slice(root.length + 1);
-      if (!UNCHECKED_PARSE_EXCEPTIONS.has(rel) && unchecked.test(readFileSync(path, 'utf8'))) offenders.push(rel);
+      for (const expr of findUncheckedJsonPropertyReads(path, readFileSync(path, 'utf8'))) {
+        const key = `${rel}:${expr}`;
+        if (!DIRECT_JSON_PARSE_ACCESS_CALL_SITES.has(key)) offenders.push(key);
+      }
     }
   };
   walk(root);
