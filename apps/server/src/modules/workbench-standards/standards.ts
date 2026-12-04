@@ -75,7 +75,7 @@ export const DEFAULT_WORKBENCH_STANDARDS: Array<{
 - **语义状态色**：成功/已确认用绿色、待处理/警告用琥珀橙、失败/驳回/删除用玫红、已关闭/置灰用中性灰。
 
 ## 移动端与弹窗布局
-- **真机外壳契约**：移动端（APP / 小程序）原型页面**禁止**手写外层假手机框、\`● ● ●\` 文本状态栏或二次改写顶栏的壳层脚本；仅保留语义化的 \`.status\`、\`.nav\`（标题置于 \`<strong>\`）与 \`.screen-body\`，顶部 iOS 灵动岛、信号/Wi-Fi/电量、小程序微信胶囊（\`•●• | ◉\`）及底部 Home 指示条由平台渲染层按端类型统一注入。
+- **真机外壳契约**：移动端（APP / 小程序 / H5）原型页面**禁止**手写外层假手机框（如 \`.preview-stage\`、\`.device\`、\`.device-status\`、\`.phone\`、\`.screen-phone\`）、\`● ● ●\` 文本状态栏或二次改写顶栏的壳层脚本；直接输出业务页面内容（优先复用端界面库 \`.m-page\` / \`.ui-page\`），顶部 iOS 灵动岛状态栏（\`9:41\` + 灵动岛 + 矢量信号/Wi-Fi/电量）、底部 Home 指示条由平台渲染层统一注入，微信胶囊（\`•●• | ◉\`）仅在小程序端自动注入。
 - **PC 管理后台多子视图编号与顺序规范**：多子视图页面在 \`entries.json\` 中**仅填写短后缀**（如 \`LIST\`、\`DETAIL\`、\`CREATE\`、\`EDIT\`、\`CONFIG\`、\`DIALOGS\`，禁止重复拼接页面编号或旧模块前缀），并严格按 **列表（\`LIST\`）→ 详情（\`DETAIL\`）→ 新增（\`CREATE\`）→ 编辑（\`EDIT\`）→ 配置/其他（\`CONFIG\`）→ 弹窗汇总（\`DIALOGS\`）** 排序，默认首开列表页。
 - **安全区适配**：底部悬浮操作栏必须适配 iOS 底部安全区（\`safe-area-inset-bottom\`）。
 - **弹窗与抽屉**：信息选择类（地区、时间、优惠券、SKU）优先使用底部半屏抽屉；强确认类使用居中模态弹窗。
@@ -89,9 +89,10 @@ export const DEFAULT_WORKBENCH_STANDARDS: Array<{
 - **严格同端跳转**：跳转关系（\`page_flow_rules\`）与页面图谱（\`page_links\`）**仅允许同端页面之间互联**，禁止跨端直接跳页（跨端数据流转请在接口契约或 PRD 说明）。
 - **复用页原路返回**：地址管理、选择城市、选择时间等被多入口复用的子页，选完后必须配置 \`return_to_source\` 原路返回并回传参数。
 
-## 固定主流程与版本继承
+## 存量复用与固定主流程
+- **存量页面复用优先（禁止重复造页）**：迭代已有业务能力时，优先复用存量页面（直接挂载为 \`reused\`，或在已有页面基础上通过 \`sourcePageId\` + \`canonicalKey\` 升级版本为 \`modified\`）；凡是能在既有页面改版或页内多态（\`entries\`）承载的改动，**严禁另建一堆重复新页面**。
 - **1~12 屏黄金宽度**：移动端主流程按业务生命周期排序，单条流程控制在 1~12 屏内；超过 15 屏的重履约链路必须按自然阶段拆分为独立流程（并与 C/M 双端镜像对齐）。
-- **全流程版本继承**：迭代已有主流程（\`v2 / v3\`）时完整继承上一版本的页面拓扑，未改动屏标 \`reused\`、改版屏标 \`modified\`、新增屏标 \`new\`，保证「按页面」视角始终呈现完整最新产品基线。
+- **全流程版本继承与主流程编号绑定**：迭代已有主流程（\`v2 / v3\`）时完整继承上一版本的页面拓扑，未改动屏标 \`reused\`、改版屏标 \`modified\`、新增屏标 \`new\`；调用 \`save_requirement_flow\` 时必须传入 \`projectFlowId\` 或 \`projectFlowCode\`（如 \`F-M-01\`）绑定项目主流程（或沿用原主流程标题自动关联），确保流程卡片左上角正常展示流程编号与版本号，而非重复显示标题。
 
 ## 版本改版与 AI 生成要求
 - **改版要点去重与真实性**：迭代版本（如 \`v2\`）在 \`changeNote\` 写清 1 句话核心改动（不要与 \`specMd\` 重复）；已上线迭代页严禁沿用旧版「占位页/功能筹备中」过期描述，原型 HTML 严禁残留「测试专用」等测试脏文案。
@@ -136,7 +137,10 @@ const SHIPPED_STANDARD_HASHES: Record<string, readonly string[]> = {
     '06bb676629284fd2b59d60a5df82844db1d1597d7affae4c002254e65c499f1a',
     '92e4c4f2f4a272c6cf8dd46ae8d35bb76a51faffce3e78d23ee169f52833a7a0'
   ],
-  workflow_ai: ['583f072b0ae75b3ee415ff4e2a2392f0c9aedc19a0f157dea9c2e47f3a90361e']
+  workflow_ai: [
+    '583f072b0ae75b3ee415ff4e2a2392f0c9aedc19a0f157dea9c2e47f3a90361e',
+    '8fa018733ee546fa231cc3aedf12eaeadcc581ad26894e10ab9abdc9dfccf7fe'
+  ]
 };
 
 export function upgradeShippedStandards(db: DatabaseSync, shippedHashes: Record<string, readonly string[]> = SHIPPED_STANDARD_HASHES): void {

@@ -60,6 +60,17 @@ export function handleSaveRequirementFlow(
   const description = typeof args.description === 'string' ? args.description.trim() : '';
   const endpointId =
     typeof args.endpointId === 'string' && args.endpointId.trim() ? args.endpointId.trim() : null;
+  const projectFlowIdArg =
+    args.projectFlowId === null
+      ? null
+      : typeof args.projectFlowId === 'string' && args.projectFlowId.trim()
+        ? args.projectFlowId.trim()
+        : undefined;
+  const projectFlowCodeArg =
+    typeof args.projectFlowCode === 'string' && args.projectFlowCode.trim()
+      ? args.projectFlowCode.trim()
+      : undefined;
+  const hasExplicitProjectFlow = projectFlowIdArg !== undefined || projectFlowCodeArg !== undefined;
   const nodes = Array.isArray(args.nodes) ? (args.nodes as FlowNodeInput[]) : [];
 
   if (!projectId || !requirementId) {
@@ -95,33 +106,90 @@ export function handleSaveRequirementFlow(
             throw new Error('画板引用的页面超出可编辑范围');
         }
       }
+      let resolvedProjectFlowId: string | null | undefined = undefined;
+      if (projectFlowIdArg === null) {
+        resolvedProjectFlowId = null;
+      } else if (projectFlowIdArg) {
+        const pf = ctx.db
+          .prepare('SELECT id FROM project_flows WHERE id = ? AND project_id = ?')
+          .get(projectFlowIdArg, project.id) as { id: string } | undefined;
+        if (!pf) throw new Error('指定的 projectFlowId 不存在');
+        resolvedProjectFlowId = pf.id;
+      } else if (projectFlowCodeArg) {
+        const pf = ctx.db
+          .prepare('SELECT id FROM project_flows WHERE LOWER(code) = LOWER(?) AND project_id = ?')
+          .get(projectFlowCodeArg, project.id) as { id: string } | undefined;
+        if (!pf) throw new Error(`指定的 projectFlowCode 不存在：${projectFlowCodeArg}`);
+        resolvedProjectFlowId = pf.id;
+      }
       if (targetFlowId) {
         const existing = ctx.db
-          .prepare('SELECT id, title, description, endpoint_id, sort_order, updated_at FROM requirement_flows WHERE id = ? AND project_id = ? AND requirement_id = ?')
+          .prepare('SELECT id, title, description, endpoint_id, project_flow_id, version_no, sort_order, updated_at FROM requirement_flows WHERE id = ? AND project_id = ? AND requirement_id = ?')
           .get(targetFlowId, project.id, requirementId) as
-          | { id: string; title: string; description: string; endpoint_id: string | null; sort_order: number; updated_at: string }
+          | { id: string; title: string; description: string; endpoint_id: string | null; project_flow_id: string | null; version_no: number | null; sort_order: number; updated_at: string }
           | undefined;
         if (!existing) throw new Error('指定的 flowId 不存在');
         if (Array.isArray(args.nodes) && ctx.auth.allowedRequirementIds) {
           const pages = ctx.db.prepare('SELECT page_id FROM requirement_flow_nodes WHERE flow_id=? AND page_id IS NOT NULL').all(targetFlowId);
           if (pages.some(p => !pageInScope(ctx.db, ctx.auth, String(p.page_id)))) throw new Error('画板含有授权范围外的页面，无法替换');
         }
+        const nextProjectFlowId = hasExplicitProjectFlow ? (resolvedProjectFlowId ?? null) : existing.project_flow_id;
+        if (nextProjectFlowId && nextProjectFlowId !== existing.project_flow_id) {
+          const dup = ctx.db
+            .prepare('SELECT id FROM requirement_flows WHERE requirement_id = ? AND project_flow_id = ? AND id != ?')
+            .get(requirementId, nextProjectFlowId, existing.id) as { id: string } | undefined;
+          if (dup) throw new Error('当前需求已绑定该主流程，无法重复绑定');
+        }
+        let nextVersionNo = existing.version_no;
+        if (nextProjectFlowId !== existing.project_flow_id) {
+          if (nextProjectFlowId) {
+            const maxVer = ctx.db
+              .prepare('SELECT COALESCE(MAX(version_no), 0) AS n FROM requirement_flows WHERE project_flow_id = ?')
+              .get(nextProjectFlowId) as { n: number };
+            nextVersionNo = Number(maxVer.n) + 1;
+          } else {
+            nextVersionNo = null;
+          }
+        }
         ts = nextBoardRevision(existing.updated_at, args.expectedUpdatedAt, args.nodes !== undefined);
         ctx.db
           .prepare(
             `UPDATE requirement_flows
-             SET title = ?, description = ?, endpoint_id = ?, sort_order = ?, updated_at = ?
+             SET title = ?, description = ?, endpoint_id = ?, project_flow_id = ?, version_no = ?, sort_order = ?, updated_at = ?
              WHERE id = ?`
           )
           .run(
             title || existing.title,
             args.description !== undefined ? description : existing.description,
             args.endpointId !== undefined ? endpointId : existing.endpoint_id,
+            nextProjectFlowId,
+            nextVersionNo,
             boardSortOrder(args.sortOrder, existing.sort_order),
             ts,
             existing.id
           );
       } else {
+        let insertProjectFlowId: string | null = resolvedProjectFlowId ?? null;
+        if (!hasExplicitProjectFlow && title) {
+          const matched = ctx.db
+            .prepare(
+              `SELECT pf.id FROM project_flows pf
+               WHERE pf.project_id = ? AND pf.endpoint_id IS ? AND pf.title = ?
+                 AND NOT EXISTS (
+                   SELECT 1 FROM requirement_flows rf
+                   WHERE rf.requirement_id = ? AND rf.project_flow_id = pf.id
+                 )
+               LIMIT 1`
+            )
+            .get(project.id, endpointId, title, requirementId) as { id: string } | undefined;
+          if (matched) insertProjectFlowId = matched.id;
+        }
+        if (insertProjectFlowId) {
+          const dup = ctx.db
+            .prepare('SELECT id FROM requirement_flows WHERE requirement_id = ? AND project_flow_id = ?')
+            .get(requirementId, insertProjectFlowId) as { id: string } | undefined;
+          if (dup) throw new Error('当前需求已绑定该主流程，无法重复绑定');
+        }
         targetFlowId = createId('flw');
         const maxSort = ctx.db
           .prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM requirement_flows WHERE requirement_id = ?')
@@ -129,13 +197,14 @@ export function handleSaveRequirementFlow(
         ctx.db
           .prepare(
             `INSERT INTO requirement_flows
-               (id, project_id, requirement_id, endpoint_id, title, description, sort_order, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+               (id, project_id, requirement_id, project_flow_id, endpoint_id, title, description, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .run(
             targetFlowId,
             project.id,
             requirementId,
+            insertProjectFlowId,
             endpointId,
             title,
             description,

@@ -6,6 +6,31 @@
  */
 export function mobileNativeChromeCss(): string {
   return `
+.suria-ios-statusbar{
+  box-sizing:border-box!important;
+  position:sticky!important;
+  top:0!important;
+  z-index:9998!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  width:100%!important;
+  height:44px!important;
+  min-height:44px!important;
+  max-height:44px!important;
+  padding:10px 20px 6px!important;
+  margin:0!important;
+  background:#fff!important;
+  color:#0f172a!important;
+  border:0!important;
+  line-height:1!important;
+  overflow:visible!important;
+  flex-shrink:0!important;
+  user-select:none!important;
+}
+.device-status,.device>.sb,.screen>.sb,.device-notch,.device-home-bar{
+  display:none!important;
+}
 html body.page-toolbar-host[data-toolbar-area] .phone>.status,
 html body.page-toolbar-host[data-toolbar-area] .phone>.statusbar,
 html body.page-toolbar-host[data-toolbar-area] .mini-app-shell>.mini-app-statusbar,
@@ -192,45 +217,63 @@ export function mobileNativeChromeScript(forceMiniProgram: boolean): string {
   return `
 function enhanceMobileChrome(){
   try{
+    if(!document.body)return;
+    var statusHtml='<span class="suria-ios-time">9:41</span>'
+      +'<span class="suria-ios-island" aria-hidden="true"></span>'
+      +'<span class="suria-ios-icons">${signalSvg}${wifiSvg}${batterySvg}</span>';
     var shells=document.querySelectorAll('.phone,.mini-app-shell');
-    if(!shells.length)return;
     var isMini=${forceMiniProgram ? 'true' : 'false'}||/小程序/.test((document.body&&document.body.dataset&&document.body.dataset.toolbarArea)||'')||Boolean(document.querySelector('.mini-app-shell'));
-    shells.forEach(function(shell){
-      if(shell.dataset)shell.dataset.repairShellNormalized='true';
-      var st=shell.querySelector(':scope>.status,:scope>.statusbar,:scope>.mini-app-statusbar');
-      if(st&&!st.querySelector('.suria-ios-icons')){
-        st.innerHTML='<span class="suria-ios-time">9:41</span>'
-          +'<span class="suria-ios-island" aria-hidden="true"></span>'
-          +'<span class="suria-ios-icons">${signalSvg}${wifiSvg}${batterySvg}</span>';
-      }
-      var nav=shell.querySelector(':scope>.nav,:scope>.mini-app-navbar');
-      if(nav){
-        var backEl=nav.querySelector('[data-lucide="chevron-left"]');
-        if(backEl&&!backEl.querySelector('svg')){
-          var backSpan=document.createElement('span');
-          backSpan.style.cssText='display:inline-flex;align-items:center;color:#0f172a;flex-shrink:0;';
-          backSpan.innerHTML='${backChevronSvg}';
-          backEl.replaceWith(backSpan);
-        }
-      }
-      if(nav&&isMini&&!nav.querySelector('.suria-wx-capsule')){
-        var existingCap=nav.querySelector('.mini-app-capsule,.wx-capsule,.capsule,[data-lucide="more-horizontal"]');
-        var cap=document.createElement('span');
-        cap.className='suria-wx-capsule';
-        cap.setAttribute('aria-hidden','true');
-        cap.innerHTML='${wxDotsSvg}<span class="suria-wx-capsule-div"></span>${wxTargetSvg}';
-        if(existingCap){
-          existingCap.replaceWith(cap);
+    if(shells.length){
+      shells.forEach(function(shell){
+        if(shell.dataset)shell.dataset.repairShellNormalized='true';
+        var st=shell.querySelector(':scope>.status,:scope>.statusbar,:scope>.mini-app-statusbar,:scope>.suria-ios-statusbar');
+        if(st){
+          if(!st.querySelector('.suria-ios-icons'))st.innerHTML=statusHtml;
         }else{
-          var last=nav.lastElementChild;
-          if(last&&last.tagName!=='STRONG'&&last!==nav.firstElementChild&&!last.classList.contains('mini-app-title')){
-            last.replaceWith(cap);
-          }else{
-            nav.appendChild(cap);
+          var stBar=document.createElement('div');
+          stBar.className='suria-ios-statusbar';
+          stBar.setAttribute('aria-hidden','true');
+          stBar.innerHTML=statusHtml;
+          shell.insertBefore(stBar,shell.firstChild);
+        }
+        var nav=shell.querySelector(':scope>.nav,:scope>.mini-app-navbar');
+        if(nav){
+          var backEl=nav.querySelector('[data-lucide="chevron-left"]');
+          if(backEl&&!backEl.querySelector('svg')){
+            var backSpan=document.createElement('span');
+            backSpan.style.cssText='display:inline-flex;align-items:center;color:#0f172a;flex-shrink:0;';
+            backSpan.innerHTML='${backChevronSvg}';
+            backEl.replaceWith(backSpan);
           }
         }
-      }
-    });
+        if(nav&&isMini&&!nav.querySelector('.suria-wx-capsule')){
+          var existingCap=nav.querySelector('.mini-app-capsule,.wx-capsule,.capsule,[data-lucide="more-horizontal"]');
+          var cap=document.createElement('span');
+          cap.className='suria-wx-capsule';
+          cap.setAttribute('aria-hidden','true');
+          cap.innerHTML='${wxDotsSvg}<span class="suria-wx-capsule-div"></span>${wxTargetSvg}';
+          if(existingCap){
+            existingCap.replaceWith(cap);
+          }else{
+            var last=nav.lastElementChild;
+            if(last&&last.tagName!=='STRONG'&&last!==nav.firstElementChild&&!last.classList.contains('mini-app-title')){
+              last.replaceWith(cap);
+            }else{
+              nav.appendChild(cap);
+            }
+          }
+        }
+      });
+    }else if(!document.querySelector('.suria-ios-icons,.suria-ios-statusbar')){
+      var host=document.querySelector('.device>.screen,.device')
+        ||document.querySelector('body>.m-page,body>.ui-page')
+        ||document.body;
+      var injected=document.createElement('div');
+      injected.className='suria-ios-statusbar';
+      injected.setAttribute('aria-hidden','true');
+      injected.innerHTML=statusHtml;
+      host.insertBefore(injected,host.firstChild);
+    }
     if(!document.querySelector('.suria-ios-home-bar')){
       var bar=document.createElement('div');
       bar.className='suria-ios-home-bar';

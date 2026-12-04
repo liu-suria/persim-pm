@@ -348,6 +348,8 @@ export const PRODUCT_TOOLS = [
         attemptId: { type: 'string' },
         expectedUpdatedAt: { type: 'string', description: 'Required to replace nodes on an existing board. Read updatedAt from list_requirement_flows.' },
         endpointId: { type: ['string', 'null'] },
+        projectFlowId: { type: ['string', 'null'], description: 'Optional project main flow ID to bind (assigns projectFlowCode & version number).' },
+        projectFlowCode: { type: 'string', description: 'Optional project main flow code (e.g. F-M-01) to bind to an existing project flow.' },
         title: { type: 'string' },
         description: { type: 'string' },
         sortOrder: { type: 'number' },

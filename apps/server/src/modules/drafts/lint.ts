@@ -219,7 +219,7 @@ export function lintPageHtmlDraft(
 
   // 2. Nested phone shell wrappers inside content HTML
   const hasForbiddenPhoneShellClass =
-    /\bclass\s*=\s*(?:"[^"]*\b(?:screen-phone|recruit-phone)\b[^"]*"|'[^']*\b(?:screen-phone|recruit-phone)\b[^']*')/i.test(
+    /\bclass\s*=\s*(?:"[^"]*\b(?:screen-phone|recruit-phone|preview-stage|device-status)\b[^"]*"|'[^']*\b(?:screen-phone|recruit-phone|preview-stage|device-status)\b[^']*')/i.test(
       visibleHtml
     );
   const hasNestedPhone = hasNestedPhoneClass(visibleHtml, endpointFormFactor(options?.endpointKind) === 'phone');
@@ -228,9 +228,9 @@ export function lintPageHtmlDraft(
       severity: 'error',
       code: 'NESTED_PHONE_SHELL',
       message: hasForbiddenPhoneShellClass
-        ? '页面 HTML 内包含嵌套手机壳容器类名（screen-phone / recruit-phone）。'
+        ? '页面 HTML 内包含嵌套手机壳或伪状态栏容器类名（screen-phone / recruit-phone / preview-stage / device-status）。'
         : '页面 HTML 内检测到重复设备外壳 .phone。',
-      suggestion: '平台预览外壳已提供标准手机视口边框，请直接输出页面内容本身，移除多余的手机壳包装层。'
+      suggestion: '平台渲染层已为移动端/小程序/H5 统一注入 iPhone 灵动岛状态栏与底部指示条，请直接输出干净页面内容，移除多余的手机壳与状态栏包装层。'
     });
   }
 

@@ -180,6 +180,9 @@ export function registerReviewContentRoutes(
       : '';
     const isMobileViewport =
       request.query.viewport === 'mobile' || /^(?:mobile|miniprogram|h5)$/i.test(endpointKind);
+    const mobileMode: boolean | string = /^(?:mobile|miniprogram|h5)$/i.test(endpointKind)
+      ? endpointKind
+      : isMobileViewport;
 
     if (snapshot) {
       const pid = String(page.id);
@@ -196,7 +199,7 @@ export function registerReviewContentRoutes(
         String(page.title),
         effectiveEntry,
         snapshot.manifest.catalog?.themes[String(page.endpoint_id)],
-        isMobileViewport
+        mobileMode
       );
       return sendPrototypeHtml(reply, rendered, bootstrap);
     }
@@ -233,7 +236,7 @@ export function registerReviewContentRoutes(
           : undefined;
         return sendPrototypeHtml(
           reply,
-          buildRenderedPageHtml(withLibraryRuntime(fillPageIdentity(app.db, project.id, page.endpoint_id ? String(page.endpoint_id) : null, rawHtml), endpointRuntimeJs(app.db, page.endpoint_id ? String(page.endpoint_id) : null)), String(page.title), effectiveEntry, endpointCss, isMobileViewport),
+          buildRenderedPageHtml(withLibraryRuntime(fillPageIdentity(app.db, project.id, page.endpoint_id ? String(page.endpoint_id) : null, rawHtml), endpointRuntimeJs(app.db, page.endpoint_id ? String(page.endpoint_id) : null)), String(page.title), effectiveEntry, endpointCss, mobileMode),
           bootstrap
         );
       }
@@ -275,7 +278,7 @@ export function registerReviewContentRoutes(
       String(page.title),
       effectiveEntry,
       endpointThemeCss,
-      isMobileViewport
+      mobileMode
     );
     return sendPrototypeHtml(reply, html, bootstrap);
   });
