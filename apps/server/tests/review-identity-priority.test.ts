@@ -409,4 +409,7 @@ it('a ?guest=1 address on the workbench host shows the identity its actions use'
   // The viewer the page binds to is the one every write is checked and signed against.
   const data = await app.inject({ url: '/api/projects/' + project.id + '/review-data?lite=1', headers: { cookie: both } });
   assert.equal(page.json().viewer, data.headers['x-review-viewer']);
+  // Once a workbench or member session exists, ?guest=1 on the workbench host is the normal preview.
+  const plain = await app.inject({ url: '/api/site-context?mode=formal-review&projectId=' + project.id, headers: { cookie: both } });
+  assert.deepEqual(page.json(), plain.json());
 });

@@ -2,7 +2,7 @@ import { PROJECT_ROUTE_LABELS } from '../types/nav';
 import { reviewLoginPalette } from '../lib/brand';
 import { ReadError } from '../components/ui/ReadError';
 import { reviewScrollbarCss } from '@persim/shared';
-import { lazy, Suspense, useCallback, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { Lock, LogIn, MessageSquareText, RefreshCw } from 'lucide-react';
 import { WatermarkOverlay } from './WatermarkOverlay';
 import { ReviewStatusConfigProvider } from './statusConfig';
@@ -45,6 +45,17 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
 
   const solid = reviewLoginPalette(brandColor).ink;
   const [guestMemberLoginOpen, setGuestMemberLoginOpen] = useState(false);
+
+  // A legacy ?guest=1 address opened with a workbench or member session is the normal preview: drop the
+  // parameter so reloads and shared copies of this URL never carry a second identity rule.
+  useEffect(() => {
+    if (!authenticated || isGuest || typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('guest')) return;
+    url.searchParams.delete('guest');
+    const nextSearch = url.searchParams.toString();
+    window.history.replaceState(window.history.state, '', `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`);
+  }, [authenticated, isGuest]);
 
   const handleMemberLoginFromGuest = useCallback(async () => {
     if (typeof window !== 'undefined') {

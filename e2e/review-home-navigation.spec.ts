@@ -82,3 +82,14 @@ test('the customer home opens a published prototype when its PRD is still a draf
   await expect(page).toHaveURL(/view=pages/);
   await expect(page.frameLocator('iframe').first().getByRole('heading', { name: '现场凭证' })).toBeVisible();
 });
+
+test('a legacy ?guest=1 address opened by a signed-in member becomes the normal preview address', async ({ page, request }) => {
+  const project = await post(request, '/api/projects', { name: '旧访客地址' });
+  const base = '/api/projects/' + project.id;
+  await confirmAllAndPublish(request, project.id);
+  await customer(page, base);
+  await page.goto('/?mode=formal-review&guest=1&projectId=' + project.id + '&view=home');
+  await expect(page.getByRole('heading', { name: '暂无可浏览的评审内容' })).toBeVisible();
+  await expect(page).not.toHaveURL(/guest=/);
+  await expect(page).toHaveURL(new RegExp('projectId=' + project.id));
+});
