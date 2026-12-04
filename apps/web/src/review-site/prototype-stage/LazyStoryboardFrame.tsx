@@ -8,6 +8,8 @@ export function LazyStoryboardFrame({
   src,
   title,
   scale,
+  nativeWidth = NATIVE_W,
+  nativeHeight = NATIVE_H,
   eager = false,
   canLoad = true,
   onReady,
@@ -19,6 +21,8 @@ export function LazyStoryboardFrame({
   src: string;
   title: string;
   scale: number;
+  nativeWidth?: number;
+  nativeHeight?: number;
   eager?: boolean;
   /** Sequential wave gate: when false, waits for earlier screens to finish before starting network requests. */
   canLoad?: boolean;
@@ -188,8 +192,8 @@ export function LazyStoryboardFrame({
             loaded ? 'opacity-100' : 'opacity-0'
           }`}
           style={{
-            width: NATIVE_W,
-            height: NATIVE_H,
+            width: nativeWidth,
+            height: nativeHeight,
             transform: `scale(${scale})`,
             transformOrigin: 'top left',
           }}

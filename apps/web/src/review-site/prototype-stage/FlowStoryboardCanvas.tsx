@@ -9,6 +9,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { LazyStoryboardFrame } from './LazyStoryboardFrame';
+import { resolveStoryboardFrameMetrics } from './stage-viewport';
 import { FlowVersionCompareModal } from './FlowVersionCompareModal';
 import { FlowCanvas2D } from './FlowCanvas2D';
 import { EDGE_STYLE_META, getFlowNodeKind, getFlowNodeShortRef, isTerminalFlowNode } from './flow-dag-layout';
@@ -49,10 +50,10 @@ interface FlowStoryboardCanvasProps {
   onOpenAnnotations?: () => void;
   buildRenderUrl: (pageId: string, entryFile?: string) => string;
   onOpenSingle: (pageId: string) => void;
+  viewportWidth?: number;
+  viewportHeight?: number;
+  isTablet?: boolean;
 }
-
-const NATIVE_W = 390;
-const NATIVE_H = 844;
 
 function flowContainsPage(flow: RequirementFlowView, pageId?: string): boolean {
   if (!pageId) return false;
@@ -81,6 +82,9 @@ export function FlowStoryboardCanvas({
   onOpenAnnotations,
   buildRenderUrl,
   onOpenSingle,
+  viewportWidth,
+  viewportHeight,
+  isTablet = false,
 }: FlowStoryboardCanvasProps) {
   const defaultFlowId = useMemo(() => {
     if (preferredFlowId && flows.some(f => f.id === preferredFlowId)) return preferredFlowId;
@@ -136,11 +140,17 @@ export function FlowStoryboardCanvas({
     return () => registerScrollToStep(null);
   }, [registerScrollToStep, boardViewMode, pulseNodeHighlight]);
 
+  const frameMetrics = useMemo(
+    () => resolveStoryboardFrameMetrics({ viewportWidth, viewportHeight, isTablet }),
+    [viewportWidth, viewportHeight, isTablet]
+  );
   const { mainScale, branchScale } = STORYBOARD_ZOOM_PRESETS[zoom];
-  const cardW = Math.round(NATIVE_W * mainScale);
-  const cardH = Math.round(NATIVE_H * mainScale);
-  const branchW = Math.round(NATIVE_W * branchScale);
-  const branchH = Math.round(NATIVE_H * branchScale);
+  const mainCard = frameMetrics.scaleCard(mainScale);
+  const branchCard = frameMetrics.scaleCard(branchScale);
+  const cardW = mainCard.width;
+  const cardH = mainCard.height;
+  const branchW = branchCard.width;
+  const branchH = branchCard.height;
 
   useEffect(() => {
     if (preferredFlowId && flows.some(f => f.id === preferredFlowId)) {
@@ -442,6 +452,8 @@ export function FlowStoryboardCanvas({
               src={displaySrc}
               title={`${page.code} ${page.title}`}
               scale={frameScale}
+              nativeWidth={frameMetrics.nativeW}
+              nativeHeight={frameMetrics.nativeH}
               eager={eagerLoad}
               canLoad={canLoad}
               onReady={onReady}
@@ -558,6 +570,9 @@ export function FlowStoryboardCanvas({
           jumpsByNodeId={jumpsByNodeId}
           trailingNextFlows={trailingNextFlows}
           onJumpToFlow={handleJumpToFlow}
+          viewportWidth={viewportWidth}
+          viewportHeight={viewportHeight}
+          isTablet={isTablet}
         />
       ) : boardViewMode === 'gallery' ? (
         /* VIEW 2: Vertical Phone Gallery (zero horizontal overflow, responsive 2-3 cols) */
@@ -575,9 +590,11 @@ export function FlowStoryboardCanvas({
             {pageNodesOnly.map((node, idx) => {
               const outgoing = outgoingByNode.get(node.id) ?? [];
               const terminal = isTerminalFlowNode(node, localEdges, allNodes.length);
-              const galleryScale = annotationMode === 'side' ? 0.64 : 0.72;
-              const gw = Math.round(NATIVE_W * galleryScale);
-              const gh = Math.round(NATIVE_H * galleryScale);
+              const galleryPresetScale = annotationMode === 'side' ? 0.64 : 0.72;
+              const galleryCard = frameMetrics.scaleCard(galleryPresetScale);
+              const gw = galleryCard.width;
+              const gh = galleryCard.height;
+              const galleryScale = galleryCard.scale;
               const rules =
                 node.page?.specBullets && node.page.specBullets.length > 0
                   ? node.page.specBullets
@@ -727,7 +744,7 @@ export function FlowStoryboardCanvas({
                       node,
                       cardW,
                       cardH,
-                      mainScale,
+                      mainCard.scale,
                       `${idx + 1}.`,
                       false,
                       <StepInlineActionBadges
@@ -790,7 +807,7 @@ export function FlowStoryboardCanvas({
                             activeBranch,
                             branchW,
                             branchH,
-                            branchScale,
+                            branchCard.scale,
                             `${idx + 1}.${currentBranchIdx + 1}`,
                             true,
                             undefined,

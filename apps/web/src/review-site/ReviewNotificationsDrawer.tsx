@@ -128,7 +128,7 @@ export function ReviewNotificationsDrawer({
       // A background refresh never replaces what's on screen with an error.
       if (!opts.silent) setError(errorText(err, '加载消息通知失败，请稍后重试'));
     } finally {
-      if (!opts.silent) setLoading(false);
+      if (!opts.silent && seq === fetchSeqRef.current) setLoading(false);
     }
   }, [projectId]);
 
