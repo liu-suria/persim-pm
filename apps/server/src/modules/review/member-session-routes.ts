@@ -1,3 +1,5 @@
+import { isWorkbenchHost } from '../isolation/host-guard.js';
+import { requestHost } from '../../utils/request-origin.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
 import type { FastifyInstance } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
@@ -155,19 +157,22 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
 
   app.post<{ Params: { id: string } }>('/api/projects/:id/review-logout', async (request, reply) => {
     const project = resolveAnyProject(app.db, request.params.id);
-    if (project) {
+    // The workbench host signs no one in as a member or guest (owner decision 2026-12-04): sign-out there
+    // only clears leftovers, it does not read or revoke them.
+    const reviewCredentials = !(app.authRequired && !request.reviewSiteProjectId && isWorkbenchHost(app.db, requestHost(request)));
+    const sent = app.parseCookie(String(request.headers.cookie ?? ''));
+    // A page of a project whose domain now serves another project must not sign the browser out of
+    // that other project: there only this project's own credential is cleared.
+    const ownHost = !request.reviewSiteProjectId || request.reviewSiteProjectId === project?.id;
+    for (const [name, verify] of [[MEMBER_COOKIE_NAME, verifyMemberCookie], [GUEST_COOKIE_NAME, verifyGuestCookie]] as const) {
+      const raw = sent[name];
       // Read the cookies as sent: the session hooks drop ones that are no longer active (a project in
       // the trash, an archived review site), and those must still be revoked so a restore cannot
-      // bring back a session its owner signed out of. The signature check below still applies.
-      const sent = app.parseCookie(String(request.headers.cookie ?? ''));
-      for (const [name, verify] of [[MEMBER_COOKIE_NAME, verifyMemberCookie], [GUEST_COOKIE_NAME, verifyGuestCookie]] as const) {
-        const raw = sent[name];
-        const session = verify(raw, String(project.id));
-        if (raw && session) revokeReviewCookie(app.db, raw, session.exp);
-      }
+      // bring back a session its owner signed out of. The signature check still applies.
+      const session = raw && project && reviewCredentials ? verify(raw, String(project.id)) : null;
+      if (session) revokeReviewCookie(app.db, raw, session.exp);
+      if (ownHost || session) reply.clearCookie(name, { path: '/' });
     }
-    reply.clearCookie(MEMBER_COOKIE_NAME, { path: '/' });
-    reply.clearCookie(GUEST_COOKIE_NAME, { path: '/' });
     return { ok: true };
   });
 }

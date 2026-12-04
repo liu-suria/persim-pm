@@ -128,21 +128,26 @@ for (const [state, owner] of [['archived', 'member'], ['trashed', 'workbench']] 
   });
 }
 
-it('a page loaded before the upgrade revokes on an archived project what 1.2.30 revoked', async t => {
+it('a page loaded before the upgrade with a member cookie must refresh before revoking on an archived project', async t => {
   const { app, root, reviewHost, admin, both, issue } = await tokenFixture(t);
   const workbenchToken = await issue(admin);
   const memberToken = await issue(both, reviewHost);
   const archived = await app.inject({ method: 'PATCH', url: root, headers: { cookie: admin }, payload: { status: 'archived' } });
   assert.equal(archived.statusCode, 200, archived.body);
-  // No X-Expected-Viewer: the old page showed and counted the workbench account.
+  // No X-Expected-Viewer and a member cookie: the old page may have counted the member's tokens.
   const res = await app.inject({ method: 'POST', url: root + '/review-dev-token/revoke', headers: { cookie: both } });
-  assert.equal(res.statusCode, 200, res.body);
-  assert.equal(res.json().revoked, 1);
+  assert.equal(res.statusCode, 409, res.body);
+  assert.ok(resolveDevToken(app.db, workbenchToken));
+  assert.ok(resolveDevToken(app.db, memberToken));
+  // An old page of the workbench account alone revokes what 1.2.30 revoked.
+  const own = await app.inject({ method: 'POST', url: root + '/review-dev-token/revoke', headers: { cookie: admin } });
+  assert.equal(own.statusCode, 200, own.body);
+  assert.equal(own.json().revoked, 1);
   assert.equal(resolveDevToken(app.db, workbenchToken), null);
   assert.ok(resolveDevToken(app.db, memberToken));
 });
 
-it('a page loaded before the upgrade is refused on an archived project once the workbench signed out, as in 1.2.30', async t => {
+it('a page loaded before the upgrade is refused on an archived project once the workbench signed out', async t => {
   const { app, root, reviewHost, admin, both, issue } = await tokenFixture(t);
   const memberToken = await issue(both, reviewHost);
   const archived = await app.inject({ method: 'PATCH', url: root, headers: { cookie: admin }, payload: { status: 'archived' } });
@@ -150,7 +155,7 @@ it('a page loaded before the upgrade is refused on an archived project once the 
   const out = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie: admin } });
   assert.equal(out.statusCode, 200, out.body);
   const res = await app.inject({ method: 'POST', url: root + '/review-dev-token/revoke', headers: { cookie: both } });
-  assert.equal(res.statusCode, 403, res.body);
+  assert.equal(res.statusCode, 409, res.body);
   assert.ok(resolveDevToken(app.db, memberToken));
 });
 
@@ -248,7 +253,7 @@ it('workbench issuance and revocation leave a suspended member’s tokens untouc
   const oldMemberId = resolveDevToken(app.db, await issue(both, reviewHost))!.id;
   disablePmRole(app.db, req.projectId);
   const issued = await issue(both);
-  const result = await post('/review-dev-token/revoke', both, {});
+  const result = await post('/review-dev-token/revoke', admin, {});
   assert.equal(result.revoked, 1);
   assert.equal(result.activeTokenCount, 0);
   assert.deepEqual([
@@ -257,7 +262,7 @@ it('workbench issuance and revocation leave a suspended member’s tokens untouc
   ], [false, null]);
   const archived = await app.inject({ method: 'PATCH', url: root, headers: { cookie: admin }, payload: { status: 'archived' } });
   assert.equal(archived.statusCode, 200);
-  const fallback = await post('/review-dev-token/revoke', both, {});
+  const fallback = await post('/review-dev-token/revoke', admin, {});
   assert.equal(fallback.revoked, 0, 'the raw cookie for the suspended role is also ineligible in the archive');
   assert.equal(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id=?').get(oldMemberId)?.revoked_at, null);
 });
@@ -395,8 +400,9 @@ it('sessions, self-revocation and notification delivery share member availabilit
 });
 
 it('workbench personal push settings belong to the workbench account even with a member cookie', async t => {
-  const { app, project, root, both, memberId } = await browserCookies(t);
-  const res = await app.inject({ method: 'PUT', url: root + '/review-push-channel', headers: { cookie: both },
+  const { app, project, root, admin, both, memberId } = await browserCookies(t);
+  const viewer = (await app.inject({ url: root + '/review-data?lite=1', headers: { cookie: admin } })).headers['x-review-viewer'] as string;
+  const res = await app.inject({ method: 'PUT', url: root + '/review-push-channel', headers: { cookie: both, 'x-expected-viewer': viewer },
     payload: { channelType: 'webhook', enabled: true, endpoint: 'https://fixture.example.test/member' } });
   assert.equal(res.statusCode, 200, res.body);
   assert.equal(getPersonalPushConfig(app.db, project.id, 'member:' + memberId).enabled, false);
@@ -501,4 +507,80 @@ it('with sign-in disabled a member can still log in on localhost', async t => {
   const login = await app.inject({ method: 'POST', url: root + '/review-login', headers: { host: 'localhost' }, payload: credentials });
   assert.equal(login.statusCode, 200, login.body);
   assert.ok(login.cookies.find(c => c.name === 'suria_v2_member')?.value);
+});
+
+it('a page opened before 1.2.31 cannot apply a member’s personal writes to the workbench account', async t => {
+  const { app, root, admin, both } = await browserCookies(t);
+  const tokens = () => Number(app.db.prepare('SELECT COUNT(*) AS n FROM dev_tokens WHERE revoked_at IS NULL').get()!.n);
+  const before = tokens();
+  for (const [method, url, payload] of [
+    ['POST', root + '/review-dev-token/revoke', {}],
+    ['POST', root + '/review-agent-token/rotate', {}],
+    ['PUT', root + '/review-push-channel', { channelType: 'webhook', enabled: true, endpoint: 'https://fixture.example.test/member' }],
+  ] as const) {
+    const res = await app.inject({ method, url, headers: { cookie: both }, payload });
+    assert.equal(res.statusCode, 409, url + ' ' + res.body);
+    assert.equal(res.json().code, 'VIEWER_CHANGED');
+  }
+  assert.equal(tokens(), before);
+  const userId = String(app.db.prepare('SELECT id FROM users LIMIT 1').get()!.id);
+  assert.equal(getPersonalPushConfig(app.db, String(root.split('/').pop()), 'user:' + userId).enabled, false);
+  // Without a leftover member cookie, or from a 1.2.31 page that names its viewer, the account acts.
+  const viewer = (await app.inject({ url: root + '/review-data?lite=1', headers: { cookie: admin } })).headers['x-review-viewer'] as string;
+  const named = await app.inject({ method: 'POST', url: root + '/review-agent-token/rotate', headers: { cookie: both, 'x-expected-viewer': viewer }, payload: {} });
+  assert.equal(named.statusCode, 200, named.body);
+  // Workbench writes elsewhere are not affected by a leftover member cookie.
+  const created = await app.inject({ method: 'POST', url: root + '/requirements', headers: { cookie: both }, payload: { title: 'Still works' } });
+  assert.equal(created.statusCode, 201, created.body);
+});
+
+it('a signed-in member on the review host is never relabelled by a leftover guest link', async t => {
+  const { app, root, reviewHost: host, admin, member } = await browserCookies(t);
+  const link = await app.inject({ method: 'POST', url: root + '/guest-links', headers: { cookie: admin }, payload: { label: 'Old link', scopeType: 'project' } });
+  const issued = await app.inject({ url: link.json().sharePath, headers: { host } });
+  const guest = issued.cookies.find(c => c.name === 'suria_v2_guest')!;
+  const data = await app.inject({ url: root + '/review-data?lite=1', headers: { host, cookie: member + '; ' + guest.name + '=' + guest.value } });
+  assert.equal(data.statusCode, 200, data.body);
+  assert.equal(data.json().guestSession, null);
+  assert.equal(data.json().memberPermissions.normalizedRole, 'pm');
+});
+
+it('sign-out on the workbench host only clears leftovers and a moved domain keeps the other project signed in', async t => {
+  const { app, root, project, reviewHost: host, admin, member } = await browserCookies(t);
+  const revoked = () => Number(app.db.prepare('SELECT COUNT(*) AS n FROM revoked_review_sessions').get()!.n);
+  const out = await app.inject({ method: 'POST', url: root + '/review-logout', headers: { cookie: admin + '; ' + member } });
+  assert.equal(out.statusCode, 200, out.body);
+  assert.equal(revoked(), 0, 'a member credential is not read or revoked on the workbench host');
+  assert.equal((await app.inject({ url: root + '/review-data?lite=1', headers: { host, cookie: member } })).statusCode, 200);
+
+  // The domain moves to project B; a member of B signs in there. A's old tab signs out.
+  const other = await app.inject({ method: 'POST', url: '/api/projects', headers: { cookie: admin }, payload: { name: 'Other', slug: 'other' } });
+  const b = other.json().id as string;
+  app.db.prepare('UPDATE projects SET public_domain=NULL WHERE id=?').run(project.id);
+  app.db.prepare('UPDATE projects SET public_domain=? WHERE id=?').run(host, b);
+  await app.inject({ method: 'POST', url: '/api/projects/' + b + '/members', headers: { cookie: admin }, payload: { username: 'pmc', password: 'Fixture-Priority-2026', role: 'pm' } });
+  const login = await app.inject({ method: 'POST', url: '/api/projects/' + b + '/review-login', headers: { host }, payload: { username: 'pmc', password: 'Fixture-Priority-2026' } });
+  assert.equal(login.statusCode, 200, login.body);
+  const bMember = login.cookies.find(c => c.name === 'suria_v2_member')!;
+  const oldTab = await app.inject({ method: 'POST', url: root + '/review-logout', headers: { host, cookie: bMember.name + '=' + bMember.value } });
+  assert.equal(oldTab.statusCode, 200, oldTab.body);
+  assert.equal(oldTab.cookies.some(c => c.name === 'suria_v2_member'), false, 'B’s session is left alone');
+});
+
+it('a former review host never accepts the workbench account', async t => {
+  const { app, root, project, reviewHost: host, admin } = await browserCookies(t);
+  const viewer = (await app.inject({ url: root + '/review-data?lite=1', headers: { cookie: admin } })).headers['x-review-viewer'] as string;
+  app.db.prepare('UPDATE projects SET public_domain=NULL WHERE id=?').run(project.id);
+  const res = await app.inject({ method: 'POST', url: root + '/review-dev-token/revoke', headers: { host, cookie: admin, 'x-expected-viewer': viewer }, payload: {} });
+  assert.equal(res.statusCode, 403, res.body);
+});
+
+it('only the workbench host asks the page for a workbench sign-in', async t => {
+  const { app, project, reviewHost: host } = await browserCookies(t);
+  const workbench = await app.inject({ url: '/api/site-context?mode=formal-review&projectId=' + project.id });
+  assert.equal(workbench.statusCode, 401);
+  assert.equal(workbench.json().code, 'WORKBENCH_LOGIN_REQUIRED');
+  const review = await app.inject({ url: '/api/site-context', headers: { host } });
+  assert.equal(review.statusCode, 200, review.body);
+  assert.equal(review.json().authenticated, false);
 });

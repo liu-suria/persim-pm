@@ -148,6 +148,9 @@ function isAllowedOnReviewSite(
   return hit.ref === matched.id || hit.ref === matched.slug;
 }
 
+/** Review-page writes that act on the signed-in person's own tokens or push channel. */
+const PERSONAL_REVIEW_WRITE = /^\/api\/projects\/[^/]+\/(review-dev-token\/revoke|review-agent-token\/rotate|review-push-channel(\/test)?)$/;
+
 export function registerHostIsolationGuard(app: FastifyInstance): void {
   const pageProjectStmt = () => app.db.prepare('SELECT project_id FROM pages WHERE id = ?');
   app.addHook('onRequest', async (request, reply) => {
@@ -166,14 +169,24 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
       // session (or nothing) decides, so one request can never be part guest, part workbench.
       // (Without sign-in every visitor is already the local admin; there is no boundary to keep.)
       if (app.authRequired) delete request.cookies[GUEST_COOKIE_NAME];
-      // The workbench host is for workbench accounts only (owner decision 2026-12-04): project members,
-      // like guest links, sign in on their project's review host. A member cookie sent here is ignored,
-      // so no request on this host is ever partly member. A former review host (its project trashed or
-      // its domain moved) keeps the cookie: only sign-out and self-revocation reach a handler there.
-      if (app.authRequired && isWorkbenchHost(app.db, requestHost(request))) delete request.cookies[MEMBER_COOKIE_NAME];
-      // Local health checks (deploy scripts, systemd, monitoring) reach the service by IP, not by domain.
-      if (app.authRequired && !healthProbe && !signOut && !isWorkbenchHost(app.db, requestHost(request))) {
-        return reply.code(404).header('Cache-Control', 'no-store').send({ error: 'Not Found' });
+      const workbenchHost = isWorkbenchHost(app.db, requestHost(request));
+      if (app.authRequired && workbenchHost && request.cookies[MEMBER_COOKIE_NAME]) {
+        // The workbench host is for workbench accounts only (owner decision 2026-12-04): project members,
+        // like guest links, sign in on their project's review host. A member cookie sent here is ignored,
+        // so no request on this host is ever partly member.
+        delete request.cookies[MEMBER_COOKIE_NAME];
+        // A page opened before 1.2.31 may have shown that member's tokens or push settings. Its
+        // personal writes carry no viewer; refuse them instead of applying them to the workbench account.
+        if (PERSONAL_REVIEW_WRITE.test(routedPath(request)) && request.method !== 'GET' && !request.headers['x-expected-viewer']) {
+          return reply.code(409).header('Cache-Control', 'no-store').send({ error: '页面登录身份已变更，请刷新后重试', code: 'VIEWER_CHANGED' });
+        }
+      }
+      if (app.authRequired && !workbenchHost) {
+        // A former review host (its project trashed or its domain moved) only serves a member's sign-out
+        // and self-revocation, as in 1.2.30; a workbench session never counts there.
+        delete request.cookies.suria_v2_session;
+        // Local health checks (deploy scripts, systemd, monitoring) reach the service by IP, not by domain.
+        if (!healthProbe && !signOut) return reply.code(404).header('Cache-Control', 'no-store').send({ error: 'Not Found' });
       }
       return;
     }

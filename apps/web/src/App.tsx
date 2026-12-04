@@ -89,10 +89,11 @@ export function App() {
     } catch (err) {
       if (request !== contextGeneration.current) return;
       const errStatus = err && typeof err === 'object' && 'status' in err ? Number((err as { status?: unknown }).status) : 0;
-      // Only the workbench host answers 401 here (a project's review host shows its own member sign-in),
-      // and the workbench host is for workbench accounts. A guest link that no longer holds a session
-      // cannot be fixed by a workbench sign-in.
-      if (errStatus === 401 && !['1', 'true'].includes(parseSiteContextParams(window.location).guest ?? '')) {
+      // The workbench host is for workbench accounts: when it asks for a sign-in, that is the workbench
+      // login. A project's review host shows its own member sign-in, and a 401 from anywhere else (a
+      // proxy, an expired guest link) is shown as an error.
+      const errCode = err && typeof err === 'object' && 'data' in err ? (err as { data?: { code?: unknown } }).data?.code : undefined;
+      if (errStatus === 401 && errCode === 'WORKBENCH_LOGIN_REQUIRED') {
         setNeedsWorkbenchLogin(true);
         setContextError('');
         setSiteContext(null);

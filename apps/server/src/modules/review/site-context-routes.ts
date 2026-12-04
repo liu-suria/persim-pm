@@ -120,7 +120,9 @@ export function registerSiteContextRoutes(app: FastifyInstance): void {
 
       if (app.authRequired && !hostMatched) {
         if (!workbenchSession && !activeMember && !guest) {
-          return reply.code(401).send({ error: isGuestQuery ? '访客链接已失效，请重新打开分享链接' : '请先登录' });
+          return reply.code(401).send(isGuestQuery
+            ? { error: '访客链接已失效，请重新打开分享链接' }
+            : { error: '请先登录', code: 'WORKBENCH_LOGIN_REQUIRED' });
         }
         const scope = workbenchSession && getWorkbenchProjectScope(app.db, workbenchSession.user);
         if (scope && !scope.has(matchedProject.id)) return reply.code(403).send({ error: '未授权的项目' });

@@ -243,7 +243,7 @@ it('self-revocation keeps the workbench project scope and does not reveal which 
   assert.equal(missing.body, existing.body);
 });
 
-it('a pre-upgrade page of a workbench account outside the project scope revokes nothing, as in 1.2.30', async () => {
+it('a pre-upgrade page of a workbench account outside the project scope revokes nothing', async () => {
   app.db.prepare("INSERT INTO users(id,username,display_name,role,password_hash,created_at) VALUES('pm','pm','PM','pm',?,?)").run(hashPassword(password), ts);
   setUserProjectIds(app.db, 'pm', 'selected', ['b'], ts);
   app.db.prepare('INSERT INTO project_members(id,project_id,username,display_name,role,password_hash,scope_type,scope_ids_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
@@ -251,7 +251,8 @@ it('a pre-upgrade page of a workbench account outside the project scope revokes 
   const login = await call('POST', '/api/projects/a/review-login', '', { username: 'alice', password }, 'a.example.test');
   const both = 'suria_v2_session=' + createSessionCookieForUser(app.db, 'pm') + '; ' + login.cookies[0].name + '=' + login.cookies[0].value;
   app.db.exec(`INSERT INTO dev_tokens(id,project_id,label,track,token_hash,token_prefix,created_at,review_owner,review_token_kind) VALUES('mem','a','x','fullstack','h','p','${ts}','member:m','requirement')`);
-  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', both, {})).statusCode, 403);
+  // The workbench host ignores the member cookie; the old page is asked to refresh, nothing is revoked.
+  assert.equal((await call('POST', '/api/projects/a/review-dev-token/revoke', both, {})).statusCode, 409);
   assert.equal(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='mem'").get()?.revoked_at, null);
 });
 
