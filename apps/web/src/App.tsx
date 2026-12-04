@@ -89,8 +89,10 @@ export function App() {
     } catch (err) {
       if (request !== contextGeneration.current) return;
       const errStatus = err && typeof err === 'object' && 'status' in err ? Number((err as { status?: unknown }).status) : 0;
-      // A guest link that no longer holds a session cannot be fixed by a workbench sign-in.
-      if (isInternalPreviewPath() && errStatus === 401 && !['1', 'true'].includes(parseSiteContextParams(window.location).guest ?? '')) {
+      // Only the workbench host answers 401 here (a project's review host shows its own member sign-in),
+      // and the workbench host is for workbench accounts. A guest link that no longer holds a session
+      // cannot be fixed by a workbench sign-in.
+      if (errStatus === 401 && !['1', 'true'].includes(parseSiteContextParams(window.location).guest ?? '')) {
         setNeedsWorkbenchLogin(true);
         setContextError('');
         setSiteContext(null);

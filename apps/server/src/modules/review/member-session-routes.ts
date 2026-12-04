@@ -33,6 +33,11 @@ export function registerReviewMemberSessionRoutes(app: FastifyInstance): void {
     }
 
     if (!activeReviewProject(app.db, project.id)) return reply.code(404).send({ error: '项目已停用' });
+    // Members sign in on their project's review host; the workbench host is for workbench accounts and
+    // would ignore the cookie (owner decision 2026-12-04).
+    if (app.authRequired && !request.reviewSiteProjectId) {
+      return reply.code(409).send({ error: '项目成员请通过项目评审站登录', code: 'REVIEW_HOST_REQUIRED' });
+    }
     const attempt = loginThrottle(request, `member:${project.id}:${username}`);
     if (attempt.limited) {
       return reply.code(429).send({ error: '登录失败次数过多，请 15 分钟后再试' });

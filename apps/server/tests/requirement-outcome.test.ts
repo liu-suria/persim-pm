@@ -94,7 +94,7 @@ test('a project-scoped reader can see assigned outcomes and cannot modify them',
   } })).statusCode, 403);
 });
 
-test('combined workbench and review sessions cannot read or edit hidden outcomes or see mixed-version retrospectives', async t => {
+test('workbench access to exports, outcomes, retrospectives and follow-ups is independent of member grants', async t => {
   const app = await authenticatedApp({ dbPath: ':memory:', requireAuth: true, seedDemo: false });
   t.after(() => app.close());
   const password = 'Receipt-Test-2026';
@@ -105,7 +105,8 @@ test('combined workbench and review sessions cannot read or edit hidden outcomes
     assert.ok(res.statusCode < 300, res.body);
     return res.json();
   };
-  const project = (await post('/api/projects', { name: '签收项目', slug: 'dual-receipts' })).id;
+  const reviewHost = 'receipts.example.test';
+  const project = (await post('/api/projects', { name: '签收项目', slug: 'dual-receipts', publicDomain: reviewHost })).id;
   const base = '/api/projects/' + project;
   const visible = (await post(base + '/requirements', { title: '可见需求' })).id;
   const hidden = (await post(base + '/requirements', { title: '未授权需求' })).id;
@@ -118,7 +119,7 @@ test('combined workbench and review sessions cannot read or edit hidden outcomes
   }
   app.db.prepare("INSERT INTO project_version_requirements VALUES ('mixed',?)").run(hidden);
   await post(base + '/members', { username: 'partial', password, role: 'pm', scopeType: 'requirement', scopeIds: [visible] });
-  const login = await app.inject({ method: 'POST', url: base + '/review-login', payload: { username: 'partial', password } });
+  const login = await app.inject({ method: 'POST', url: base + '/review-login', headers: { host: reviewHost }, payload: { username: 'partial', password } });
   const pair = String(login.headers['set-cookie']).match(/suria_v2_member=[^;,]+/)?.[0];
   assert.ok(pair, login.body);
   await post(base + '/requirements/' + hidden + '/acceptance-items', { title:'受限验收条目' });
@@ -128,7 +129,8 @@ test('combined workbench and review sessions cannot read or edit hidden outcomes
   const headers = { cookie: cookie + '; ' + pair };
   const allPack = base + '/export/spec-pack';
   app.db.prepare("UPDATE project_members SET can_download_prd=0 WHERE project_id=? AND username='partial'").run(project);
-  assert.equal((await app.inject({ url:allPack, headers })).statusCode, 403);
+  assert.equal((await app.inject({ url:allPack, headers: { cookie: pair } })).statusCode, 401);
+  assert.equal((await app.inject({ url:allPack, headers })).statusCode, 200);
   app.db.prepare("UPDATE project_members SET can_view_prd=1,can_download_prd=1 WHERE project_id=? AND username='partial'").run(project);
   app.db.prepare(`INSERT INTO api_contracts(id,project_id,requirement_id,title,spec_text,created_at,updated_at)
     VALUES ('published-spec',?,?,'已发布契约','接口定义试点正文','now','now')`).run(project,visible);
@@ -136,36 +138,37 @@ test('combined workbench and review sessions cannot read or edit hidden outcomes
   const authorized = await app.inject({ url:allPack, headers });
   assert.equal(authorized.statusCode, 200, authorized.body);
   assert.match(authorized.body, /获准验收条目/);
-  assert.doesNotMatch(authorized.body, /受限验收条目|接口定义试点正文/);
+  assert.match(authorized.body, /受限验收条目/);
+  assert.match(authorized.body, /接口定义试点正文/);
   app.db.prepare("UPDATE project_members SET role='pm' WHERE project_id=? AND username='partial'").run(project);
   assert.match((await app.inject({ url:allPack, headers })).body, /接口定义试点正文/);
   const exportUrl = allPack + '?requirementId=' + hidden;
-  assert.equal((await app.inject({ url:exportUrl, headers })).statusCode, 403);
-  assert.equal((await app.inject({ url:exportUrl + '&archivedSnapshot=' + active.id, headers })).statusCode, 403);
+  assert.equal((await app.inject({ url:exportUrl, headers })).statusCode, 200);
+  assert.equal((await app.inject({ url:exportUrl + '&archivedSnapshot=' + active.id, headers })).statusCode, 200);
   const endpoint = (id: string) => base + '/requirements/' + id + '/outcome';
   const payload = { revision: 0, action: 'plan', observeOn: '2099-01-01', expectation: '检查签收' };
   for (const method of ['GET', 'PUT'] as const) {
     const body = method === 'PUT' ? { payload } : {};
-    const forbidden = await app.inject({ method, url: endpoint(hidden), headers, ...body });
-    assert.equal(forbidden.statusCode, 403, forbidden.body);
+    const forbidden = await app.inject({ method, url: endpoint(hidden), headers: { cookie: pair }, ...body });
+    assert.equal(forbidden.statusCode, 401, forbidden.body);
     const ok = await app.inject({ method, url: endpoint(visible), headers, ...body });
     assert.equal(ok.statusCode, 200, ok.body);
     assert.equal(ok.json().reviewPublication.id, active.id);
-    assert.equal(ok.json().reviewPublication.audience, null);
-    assert.deepEqual(ok.json().versions.map((v: {retrospective:string}) => v.retrospective), ['visible summary']);
+    assert.deepEqual(ok.json().reviewPublication.audience, { members: [{ name: 'partial', prd: true }], guestLinks: [] });
+    assert.deepEqual(ok.json().versions.map((v: {retrospective:string}) => v.retrospective).sort(), ['mixed summary', 'visible summary']);
   }
   assert.equal(app.db.prepare('SELECT 1 FROM requirement_outcomes WHERE requirement_id=?').get(hidden), undefined);
   const unrestricted = await app.inject({ url: endpoint(visible), headers: { cookie } });
   assert.equal(unrestricted.json().versions.length, 2);
   const orderPath = base + '/work-orders';
   const followUp = { requirementId: visible, outcomeRevision: 2, goal: '核对签收时间' };
-  const createFollowUp = (payload: typeof followUp) => app.inject({ method: 'POST', url: orderPath, headers, payload });
-  assert.equal((await createFollowUp({ ...followUp, requirementId: hidden })).statusCode, 403);
+  const createFollowUp = (payload: typeof followUp, auth = headers) => app.inject({ method: 'POST', url: orderPath, headers: auth, payload });
+  assert.equal((await createFollowUp({ ...followUp, requirementId: hidden }, { cookie: pair })).statusCode, 401);
   // Bring the previously created fixture plan to its observation date.
   app.db.prepare('UPDATE requirement_outcomes SET observe_on=? WHERE requirement_id=?').run(unrestricted.json().today, visible);
   await app.inject({ method:'PUT', url:endpoint(hidden), headers:{cookie}, payload:{ ...payload, observeOn:unrestricted.json().today } });
   const inbox = await app.inject({url:'/api/todos?projectId=' + project,headers});
-  assert.deepEqual(inbox.json().items.filter((i:{kind:string}) => i.kind === 'outcome_review').map((i:{requirementId:string}) => i.requirementId),[visible]);
+  assert.deepEqual(inbox.json().items.filter((i:{kind:string}) => i.kind === 'outcome_review').map((i:{requirementId:string}) => i.requirementId).sort(),[visible, hidden].sort());
   const reviewed = await app.inject({ method: 'PUT', url: endpoint(visible), headers, payload: {
     revision: 1, action: 'review', decision: 'adjust', actual: '存在缺签', evidenceUrl: 'https://example.org/check',
   } });
@@ -177,7 +180,7 @@ test('combined workbench and review sessions cannot read or edit hidden outcomes
   const expand = await app.inject({ method: 'PATCH', url: '/api/work-orders/' + orderId, headers: { cookie },
     payload: { linkedRequirementIds: [hidden] } });
   assert.equal(expand.statusCode, 200, expand.body);
-  assert.deepEqual((await app.inject({ url: endpoint(visible), headers })).json().followUps, []);
-  assert.equal((await createFollowUp(followUp)).statusCode, 403);
+  assert.equal((await app.inject({ url: endpoint(visible), headers })).json().followUps[0].workOrderId, orderId);
+  assert.equal((await createFollowUp(followUp, { cookie: pair })).statusCode, 401);
   assert.equal((await app.inject({ url: endpoint(visible), headers: { cookie } })).json().followUps[0].workOrderId, orderId);
 });

@@ -211,10 +211,10 @@ it('an unconfirmed release request from an old page is refused', async () => {
   assert.ok(app.db.prepare("SELECT deleted_at FROM projects WHERE id='a'").get()?.deleted_at);
 });
 
-it('self-revocation in the trash picks the member before the workbench account, as issuing does', async () => {
+it('workbench self-revocation in the trash revokes only the workbench account’s tokens', async () => {
   app.db.prepare('INSERT INTO project_members(id,project_id,username,display_name,role,password_hash,scope_type,scope_ids_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
     .run('m', 'a', 'alice', 'Alice', 'pm', hashPassword(password), 'project', '[]', ts, ts);
-  const login = await call('POST', '/api/projects/a/review-login', admin, { username: 'alice', password });
+  const login = await call('POST', '/api/projects/a/review-login', '', { username: 'alice', password }, 'a.example.test');
   assert.equal(login.statusCode, 200, login.body);
   const both = admin + '; ' + login.cookies[0].name + '=' + login.cookies[0].value;
   app.db.exec(`
@@ -226,8 +226,8 @@ it('self-revocation in the trash picks the member before the workbench account, 
   const res = await call('POST', '/api/projects/a/review-dev-token/revoke', both, {}, 'localhost', viewer);
   assert.equal(res.statusCode, 200, res.body);
   assert.equal(res.json().revoked, 1);
-  assert.ok(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='mem'").get()?.revoked_at, 'the member token is revoked');
-  assert.equal(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='wb'").get()?.revoked_at, null, 'the workbench token is untouched');
+  assert.ok(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='wb'").get()?.revoked_at);
+  assert.equal(app.db.prepare("SELECT revoked_at FROM dev_tokens WHERE id='mem'").get()?.revoked_at, null);
 });
 
 it('self-revocation keeps the workbench project scope and does not reveal which projects exist', async () => {

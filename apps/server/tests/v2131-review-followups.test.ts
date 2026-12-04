@@ -21,8 +21,8 @@ describe('v2.13 review follow-ups (authenticated, in-memory)', () => {
     domain = 'localhost', extra: Record<string, string> = {}) {
     return app.inject({ method, url, payload, headers: { cookie, host: domain, ...extra } });
   }
-  async function ok(method: HTTPMethods, url: string, payload?: Record<string, unknown>, cookie = admin) {
-    const res = await request(method, url, payload, cookie);
+  async function ok(method: HTTPMethods, url: string, payload?: Record<string, unknown>, cookie = admin, domain = 'localhost') {
+    const res = await request(method, url, payload, cookie, domain);
     assert.ok(res.statusCode < 300, `${method} ${url} ${res.statusCode} ${res.body}`);
     return res.json();
   }
@@ -79,12 +79,12 @@ describe('v2.13 review follow-ups (authenticated, in-memory)', () => {
     const owner = await member('pm'), colleague = await member('qa');
     const path = root + '/review-push-channel';
     const endpoint = 'fixture-private-token';
-    await ok('PUT', path, { enabled: false, channelType: 'pushplus', endpoint, secret: 'fixture-signing-secret' }, owner);
+    await ok('PUT', path, { enabled: false, channelType: 'pushplus', endpoint, secret: 'fixture-signing-secret' }, owner, host);
     const secretRow = app.db.prepare("SELECT id, key FROM project_standard_overrides WHERE kind='member_push_channel'").get()!;
-    assert.equal((await ok('GET', path, undefined, owner)).config.endpoint, '****');
-    assert.equal((await ok('GET', path, undefined, colleague)).config.endpoint, '');
-    await ok('PUT', path, { ownerKey: secretRow.key, endpoint: 'other-fixture' }, colleague);
-    assert.equal((await ok('GET', path, undefined, owner)).config.endpoint, '****');
+    assert.equal((await ok('GET', path, undefined, owner, host)).config.endpoint, '****');
+    assert.equal((await ok('GET', path, undefined, colleague, host)).config.endpoint, '');
+    await ok('PUT', path, { ownerKey: secretRow.key, endpoint: 'other-fixture' }, colleague, host);
+    assert.equal((await ok('GET', path, undefined, owner, host)).config.endpoint, '****');
 
     await ok('POST', root+'/specs', { kind: 'reference_material', label: 'Public reference', key: 'reference', value: 'public sample' });
     app.db.prepare(`INSERT INTO project_standard_overrides VALUES
@@ -114,7 +114,7 @@ describe('v2.13 review follow-ups (authenticated, in-memory)', () => {
     assert.equal((await request('POST', root+'/specs', { kind: 'member_push_channel', label: 'x', key: 'new' })).statusCode, 400);
     assert.equal((await request('PATCH', root+'/specs/'+secretRow.id, { value: {} })).statusCode, 404);
     assert.equal((await request('DELETE', root+'/specs/'+secretRow.id)).statusCode, 404);
-    assert.equal((await ok('GET', path, undefined, owner)).config.endpoint, '****');
+    assert.equal((await ok('GET', path, undefined, owner, host)).config.endpoint, '****');
   });
 
   it('#1 filters links by the full rule scope and redacts only hidden notification targets', async () => {
@@ -552,12 +552,11 @@ describe('v2.13 review follow-ups (authenticated, in-memory)', () => {
       assert.equal(new URL(url,'http://localhost').searchParams.get('source'), 'live');
       assert.equal((await request('GET', url, undefined, admin, host)).statusCode, 401);
       assert.equal((await request('GET', url, undefined, admin, 'unknown.fixture.test')).statusCode, 404);
-      for (const [cookie, domain] of [[pm, host], [pm, workbench]]) {
-        const res = await request('GET', url, undefined, cookie, domain);
-        assert.equal(res.statusCode, 200, res.body);
-        assert.ok(res.body.includes('published'));
-        assert.ok(!res.body.includes('only-live'));
-      }
+      const published = await request('GET', url, undefined, pm, host);
+      assert.equal(published.statusCode, 200, published.body);
+      assert.ok(published.body.includes('published'));
+      assert.ok(!published.body.includes('only-live'));
+      assert.equal((await request('GET', url, undefined, pm, workbench)).statusCode, 401);
       assert.equal((await request('GET', url, undefined, visitor, host)).statusCode, 401);
     }
     assert.equal(calls.length, 2);

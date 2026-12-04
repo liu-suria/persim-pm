@@ -3,7 +3,7 @@ import { createCredentialThrottle } from '../../utils/login-guard.js';
 import { randomBytes } from 'node:crypto';
 import type { GuestLinkCreateResponse, GuestLinkResponse, GuestLinksListResponse } from '@persim/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { resolveReviewPublicOrigin } from '../review-access/review-actor.js';
+import { resolveReviewActor, resolveReviewPublicOrigin } from '../review-access/review-actor.js';
 import { hashManagedPassword } from '../auth/managed-password.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
@@ -16,6 +16,13 @@ import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 const REVIEW_HOST_REQUIRED = '客户分享链接只能在项目的评审站域名上打开。请联系项目负责人先绑定评审站域名。';
 
 export function registerGuestRoutes(app: FastifyInstance): void {
+  // Someone already signed in (a member here, or the workbench account on the workbench host) keeps
+  // that identity: a guest link only makes a guest of a visitor who has none (owner decision 2026-12-04).
+  const signedIn = (request: FastifyRequest, projectId: string) => {
+    const actor = resolveReviewActor(app.db, request, projectId);
+    return Boolean(actor.memberSession || actor.workbenchSession);
+  };
+  const reviewUrl = (projectId: string) => `/?mode=formal-review&projectId=${encodeURIComponent(projectId)}`;
   const loginThrottle = createCredentialThrottle(app.db);
   // 1. List guest links
   app.get<{ Params: { id: string } }>('/api/projects/:id/guest-links', async (request, reply) => {
@@ -232,6 +239,7 @@ export function registerGuestRoutes(app: FastifyInstance): void {
     }
 
     if (app.authRequired && !request.reviewSiteProjectId) return sendToReviewHost(request, reply, link.project_id, baseMeta);
+    if (signedIn(request, link.project_id)) return reply.redirect(reviewUrl(link.project_id));
 
     if (link.passcode_hash) {
       const encodedToken = encodeURIComponent(request.params.token);
@@ -277,6 +285,7 @@ export function registerGuestRoutes(app: FastifyInstance): void {
     }
 
     if (app.authRequired && !request.reviewSiteProjectId) return reply.code(409).send({ error: REVIEW_HOST_REQUIRED });
+    if (signedIn(request, link.project_id)) return reply.redirect(reviewUrl(link.project_id));
 
     const passcode = String(request.body?.passcode ?? '');
     if (link.passcode_hash) {

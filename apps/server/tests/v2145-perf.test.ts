@@ -111,9 +111,10 @@ describe('v2.14.5 performance and merge regressions', () => {
     await ok('POST', base() + '/members', { username: 'scoped', password, role: 'pm', scopeType: 'requirement', scopeIds: [req] });
     const member = await login(base() + '/review-login', 'scoped', 'perf.example.test');
     const visible = await list(admin + '; ' + member);
-    assert.deepEqual(visible.map((p: { id: string }) => p.id), [page]);
-    assert.deepEqual(visible[0].entries, entries);
-    assert.ok(!('specMd' in visible[0]));
+    assert.deepEqual(visible, await list(admin));
+    const main = visible.find((p: { id: string }) => p.id === page);
+    assert.deepEqual(main.entries, entries);
+    assert.ok(!('specMd' in main));
     const other = (await ok('POST', '/api/projects', { name: 'Other project' })).id;
     await ok('POST', '/api/workbench-users', { username: 'other', password, role: 'pm', projectIds: [other] });
     const denied = await login('/api/auth/login', 'other');

@@ -161,8 +161,10 @@ describe('Suria PM v2.0.2 Feature Parity Backend', () => {
       const unauthProj = await authApp.inject({ method: 'GET', url: '/api/projects' });
       assert.equal(unauthProj.statusCode, 401);
 
-      // Seed a project member directly to test exempt review-login endpoint
+      // Bind the seeded project to the host used by its review members.
       const seededProj = authApp.db.prepare('SELECT id FROM projects LIMIT 1').get() as { id: string };
+      const reviewHost = 'parity.example.test';
+      authApp.db.prepare('UPDATE projects SET public_domain=? WHERE id=?').run(reviewHost, seededProj.id);
       // First setup admin to create member via API
       const setupRes = await authApp.inject({
         method: 'POST',
@@ -185,6 +187,7 @@ describe('Suria PM v2.0.2 Feature Parity Backend', () => {
       const exemptLogin = await authApp.inject({
         method: 'POST',
         url: `/api/projects/${seededProj.id}/review-login`,
+        headers: { host: reviewHost },
         payload: { username: 'reviewer1', password: 'ReviewPass!99' }
       });
       assert.equal(exemptLogin.statusCode, 200);
@@ -196,7 +199,7 @@ describe('Suria PM v2.0.2 Feature Parity Backend', () => {
       const revDataRes = await authApp.inject({
         method: 'GET',
         url: `/api/projects/${seededProj.id}/review-data`,
-        headers: { cookie: revCookie }
+        headers: { host: reviewHost, cookie: revCookie }
       });
       assert.equal(revDataRes.statusCode, 200);
     } finally {

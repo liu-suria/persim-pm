@@ -9,6 +9,7 @@ import { requestHost, requestOrigin } from '../../utils/request-origin.js';
 import { isGuardedPath, matchRoutePolicy, routedPath } from './route-policy.js';
 import { envSetting } from '../../config/env.js';
 import { GUEST_COOKIE_NAME } from '../review-access/guest-session.js';
+import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 
 export interface ReviewSiteProject {
   id: string;
@@ -165,6 +166,11 @@ export function registerHostIsolationGuard(app: FastifyInstance): void {
       // session (or nothing) decides, so one request can never be part guest, part workbench.
       // (Without sign-in every visitor is already the local admin; there is no boundary to keep.)
       if (app.authRequired) delete request.cookies[GUEST_COOKIE_NAME];
+      // The workbench host is for workbench accounts only (owner decision 2026-12-04): project members,
+      // like guest links, sign in on their project's review host. A member cookie sent here is ignored,
+      // so no request on this host is ever partly member. A former review host (its project trashed or
+      // its domain moved) keeps the cookie: only sign-out and self-revocation reach a handler there.
+      if (app.authRequired && isWorkbenchHost(app.db, requestHost(request))) delete request.cookies[MEMBER_COOKIE_NAME];
       // Local health checks (deploy scripts, systemd, monitoring) reach the service by IP, not by domain.
       if (app.authRequired && !healthProbe && !signOut && !isWorkbenchHost(app.db, requestHost(request))) {
         return reply.code(404).header('Cache-Control', 'no-store').send({ error: 'Not Found' });

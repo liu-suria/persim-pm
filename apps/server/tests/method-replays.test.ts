@@ -138,7 +138,7 @@ test('a workbench reader only sees samples inside current project grants', async
     const result = await app.inject({method:'PATCH',url:projectPath + '/members/' + member.id,headers:owner,payload});
     assert.equal(result.statusCode,200,result.body);
   };
-  const checkRestricted = async () => {
+  const checkWorkbenchOnly = async () => {
     const calls: Array<[HTTPMethods,string,Record<string,unknown>?]> = [
       ['GET',path(a) + '/receipts?workOrderId=' + workOrderId], ['POST',path(a),{workOrderId,receiptId:'any'}],
       ['GET',path(a)], ['GET',samplePath], ['POST',path(a),body], ['POST',samplePath + '/refresh-rules',{}],
@@ -147,14 +147,15 @@ test('a workbench reader only sees samples inside current project grants', async
       ['PUT',samplePath + '/runs/' + run.id + '/assessment',{items:[{verdict:'pass',reason:'观察到'}]}],
     ];
     for (const [method,url,payload] of calls) {
-      const response = await app.inject({method,url,headers:dual,payload});
-      assert.equal(response.statusCode,403,method + ' ' + url + ' ' + response.body);
+      const response = await app.inject({method,url,headers:{cookie},payload});
+      assert.equal(response.statusCode,401,method + ' ' + url + ' ' + response.body);
       assert.ok(!response.body.includes('私有记录'));
     }
+    assert.deepEqual((await app.inject({url:samplePath,headers:dual})).json(), (await app.inject({url:samplePath,headers:owner})).json());
   };
-  await checkRestricted();
+  await checkWorkbenchOnly();
   await modifyMember({scopeType:'requirement',scopeIds:[requirement],canViewPrd:true});
-  await checkRestricted();
+  await checkWorkbenchOnly();
   await modifyMember({scopeType:'project',canViewPrd:true});
   assert.equal((await app.inject({url:samplePath,headers:dual})).statusCode,200);
 });

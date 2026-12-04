@@ -1,3 +1,5 @@
+import { requestHost } from '../../utils/request-origin.js';
+import { isWorkbenchHost } from '../isolation/host-guard.js';
 import { snapshotRows } from '../review-access/snapshot-store.js';
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { mayIssueMemberToken } from '../project-config/permissions.js';
@@ -593,8 +595,9 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       if (!owner) return refuse();
     } else {
       // A session hook filters a signed member cookie on a read-only or trashed project. Revalidate
-      // that cookie for self-revocation only, with the same member-first order as issuance.
-      const member = actorInfo.memberSession ?? (project.deleted_at || project.status !== 'active'
+      // that cookie for self-revocation only, never on the workbench host, which ignores member cookies
+      // (owner decision 2026-12-04). A former review host still revokes, as in 1.2.30.
+      const member = actorInfo.memberSession ?? (!(app.authRequired && isWorkbenchHost(app.db, requestHost(request))) && (project.deleted_at || project.status !== 'active')
         ? memberForOwnRevocation(app.db, app.parseCookie(request.headers.cookie ?? '')[MEMBER_COOKIE_NAME], project.id)
         : null);
       owner = tokenOwner({ memberSession: member, workbenchSession: workbench });
