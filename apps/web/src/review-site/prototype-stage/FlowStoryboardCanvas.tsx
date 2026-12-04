@@ -867,6 +867,8 @@ export function FlowStoryboardCanvas({
           onChangeSliderPct={setSliderPct}
           onClose={() => setCompareNode(null)}
           buildRenderUrl={buildRenderUrl}
+          nativeWidth={frameMetrics.nativeW}
+          nativeHeight={frameMetrics.nativeH}
         />
       )}
     </div>

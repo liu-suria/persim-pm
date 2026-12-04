@@ -284,6 +284,35 @@ it('defaults omitted reviewSource to live for authenticated workbench users on l
   const scopedIds = (scopedList.json().annotations as Array<{ id: string }>).map(a => a.id);
   assert.equal(scopedIds.includes(preUpgradeAnn.id), false, 'restricted member must not see defaulted live-draft annotation');
 
+  // Authenticated workbench user posting from explicit ?mode=formal-review referer with omitted reviewSource
+  // records reviewSource='snapshot' (visible to restricted members).
+  const formalRefRes = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/annotations`,
+    headers: {
+      cookie: wbCookie,
+      referer: 'http://localhost:4300/?mode=formal-review&project=draft-ann-scope'
+    },
+    payload: {
+      targetType: 'page',
+      targetId: pageId,
+      pageId,
+      content: '正式评审模式未显式传 reviewSource 的批注'
+    }
+  });
+  assert.equal(formalRefRes.statusCode, 201, formalRefRes.body);
+  const formalRefAnn = formalRefRes.json().annotation;
+  assert.equal(formalRefAnn.reviewSource, 'snapshot');
+  assert.equal(formalRefAnn.snapshotId, activeSnapId);
+
+  const scopedAfterFormal = await app.inject({
+    url: `/api/projects/${projectId}/annotations`,
+    headers: { host: 'review.example.test', cookie: scopedCookie }
+  });
+  assert.equal(scopedAfterFormal.statusCode, 200, scopedAfterFormal.body);
+  const scopedIdsAfterFormal = (scopedAfterFormal.json().annotations as Array<{ id: string }>).map(a => a.id);
+  assert.equal(scopedIdsAfterFormal.includes(formalRefAnn.id), true, 'restricted member must see formal-review referer snapshot annotation');
+
   // Restricted member posting with an invalid snapshotId falls back to activeSnapshot.id.
   const restrictedFallback = await app.inject({
     method: 'POST',
@@ -404,4 +433,29 @@ it('defaults omitted reviewSource to live for /preview/ referer with requireAuth
   const scopedIds = (scopedList.json().annotations as Array<{ id: string }>).map(a => a.id);
   assert.equal(scopedIds.includes(beforeSnapAnn.id), false, 'restricted member must not see pre-snapshot /preview/ annotation');
   assert.equal(scopedIds.includes(afterSnapAnn.id), false, 'restricted member must not see post-snapshot /preview/ annotation');
+
+  // Referer whose query string contains /preview/ (pathname is '/') must NOT be misclassified as preview.
+  const queryPreviewRes = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/annotations`,
+    headers: { referer: 'http://localhost:4300/?mode=formal-review&next=/preview/draft-ann-scope' },
+    payload: {
+      targetType: 'page',
+      targetId: pageId,
+      pageId,
+      content: '查询参数含 /preview/ 的正式评审批注'
+    }
+  });
+  assert.equal(queryPreviewRes.statusCode, 201, queryPreviewRes.body);
+  const queryPreviewAnn = queryPreviewRes.json().annotation;
+  assert.equal(queryPreviewAnn.reviewSource, 'snapshot');
+  assert.equal(queryPreviewAnn.snapshotId, snapRes.json().snapshot.id);
+
+  const scopedAfterQuery = await app.inject({
+    url: `/api/projects/${projectId}/annotations`,
+    headers: { host: 'review.example.test', cookie: scopedCookie }
+  });
+  assert.equal(scopedAfterQuery.statusCode, 200, scopedAfterQuery.body);
+  const scopedIdsAfterQuery = (scopedAfterQuery.json().annotations as Array<{ id: string }>).map(a => a.id);
+  assert.equal(scopedIdsAfterQuery.includes(queryPreviewAnn.id), true, 'restricted member must see annotation when /preview/ only appears in query params');
 });

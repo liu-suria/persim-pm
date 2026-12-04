@@ -462,13 +462,27 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
       reviewSource = 'snapshot';
       snapshotId = requestedSnapshotId || activeSnapshot?.id || null;
     } else {
-      const fromPreviewPage = !request.reviewSiteProjectId && /(?:^|\/)preview(?:\/|\?|$)/.test(String(request.headers.referer ?? ''));
-      if (fromPreviewPage || (!request.reviewSiteProjectId && actorInfo.workbenchSession && activeSnapshot)) {
+      let isPreviewPath = false;
+      let isExplicitFormalReview = false;
+      const rawReferer = typeof request.headers.referer === 'string' ? request.headers.referer : '';
+      if (rawReferer) {
+        try {
+          const url = new URL(rawReferer);
+          isPreviewPath = url.pathname === '/preview' || url.pathname.startsWith('/preview/');
+          isExplicitFormalReview = url.searchParams.get('mode') === 'formal-review';
+        } catch {
+          // Ignore malformed Referer headers.
+        }
+      }
+      if (!request.reviewSiteProjectId && isPreviewPath) {
         reviewSource = 'live';
         snapshotId = null;
-      } else if (activeSnapshot) {
-        reviewSource = 'snapshot';
-        snapshotId = activeSnapshot.id;
+      } else if (!request.reviewSiteProjectId && !isExplicitFormalReview && actorInfo.workbenchSession && activeSnapshot) {
+        reviewSource = 'live';
+        snapshotId = null;
+      } else {
+        reviewSource = activeSnapshot ? 'snapshot' : '';
+        snapshotId = activeSnapshot?.id ?? null;
       }
     }
 

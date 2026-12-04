@@ -9,6 +9,7 @@ import { loadProjectDictionaries, saveProjectDictionaries } from '../src/modules
 import { loadProjectStatusConfigs, saveProjectStatusConfigs } from '../src/modules/project-config/status-config.js';
 import { resolveDevToken } from '../src/modules/review-access/token-access.js';
 import { createSessionCookieForUser } from '../src/modules/auth/workbench-session.js';
+import { setUserProjectIds } from '../src/modules/auth/project-scope.js';
 import { resolveReviewActor, tokenOwner } from '../src/modules/review-access/review-actor.js';
 import { reviewViewerKey } from '../src/modules/review/review-viewer.js';
 import { hashPassword } from '../src/utils/crypto.js';
@@ -1018,4 +1019,85 @@ it('archived project self-revoke rejects legacy dual-cookie viewer key when work
   assert.equal(memberRevoke.json().activeTokenCount, 0);
   assert.equal(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(wbTokenId)?.revoked_at, null);
   assert.ok(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(memberTokenId)?.revoked_at);
+});
+
+it('dual-cookie self-revoke returns 409 VIEWER_CHANGED and preserves member tokens when workbench user loses project scope', async t => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false, logger: false });
+  t.after(() => app.close());
+
+  const reviewHost = 'scope-loss-revoke.example.test';
+  const created = await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: { name: 'Scope Loss Revoke', slug: 'scope-loss-revoke', publicDomain: reviewHost }
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  const projectId = created.json().id as string;
+  const root = '/api/projects/' + projectId;
+
+  const req = (await app.inject({
+    method: 'POST',
+    url: root + '/requirements',
+    payload: { title: 'Scoped Requirement' }
+  })).json() as { id: string };
+
+  const password = 'Fixture-Scope-Loss-2026';
+  app.db.prepare(
+    `INSERT INTO users (id, username, display_name, role, project_scope_mode, password_hash, created_at)
+     VALUES ('wb-scoped', 'staff_scoped', 'Staff Scoped', 'pm', 'selected', ?, '2026-01-01T00:00:00.000Z')`
+  ).run(hashPassword(password));
+  setUserProjectIds(app.db, 'wb-scoped', 'selected', [projectId], '2026-01-01T00:00:00.000Z');
+  const wbCookie = `suria_v2_session=${createSessionCookieForUser(app.db, 'wb-scoped')}`;
+
+  const addMember = await app.inject({
+    method: 'POST',
+    url: root + '/members',
+    payload: { username: 'pm_scoped', displayName: 'PM Scoped', password, role: 'pm' }
+  });
+  assert.equal(addMember.statusCode, 201, addMember.body);
+
+  const memberLogin = await app.inject({
+    method: 'POST',
+    url: root + '/review-login',
+    headers: { host: reviewHost },
+    payload: { username: 'pm_scoped', password }
+  });
+  assert.equal(memberLogin.statusCode, 200, memberLogin.body);
+  const memberCookie = ([] as string[]).concat(memberLogin.headers['set-cookie'] ?? []).find(c => c.startsWith('suria_v2_member='))!.split(';')[0];
+  const both = `${wbCookie}; ${memberCookie}`;
+
+  // Capture old workbench viewer key while workbench user still has project scope.
+  const oldWbViewer = String((await app.inject({
+    url: root + '/review-data?lite=1',
+    headers: { host: 'localhost', cookie: both }
+  })).headers['x-review-viewer'] ?? '');
+  const memberViewer = String((await app.inject({
+    url: root + '/review-data?lite=1',
+    headers: { host: reviewHost, cookie: memberCookie }
+  })).headers['x-review-viewer'] ?? '');
+  assert.ok(oldWbViewer && memberViewer && oldWbViewer !== memberViewer);
+
+  // Issue a dev token for the member.
+  const memberPrompt = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-prompt',
+    headers: { host: reviewHost, cookie: memberCookie, 'x-expected-viewer': memberViewer },
+    payload: { requirementId: req.id, track: 'fullstack' }
+  });
+  assert.equal(memberPrompt.statusCode, 200, memberPrompt.body);
+  const memberTokenId = resolveDevToken(app.db, memberPrompt.json().rawToken)!.id;
+
+  // Revoke project scope from the workbench user.
+  setUserProjectIds(app.db, 'wb-scoped', 'selected', [], '2026-01-02T00:00:00.000Z');
+
+  // Dual-cookie self-revoke carrying the old workbench viewer key must fail with 409 VIEWER_CHANGED
+  // and must NOT revoke the member's token.
+  const staleRevoke = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-token/revoke',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': oldWbViewer }
+  });
+  assert.equal(staleRevoke.statusCode, 409, staleRevoke.body);
+  assert.equal(staleRevoke.json().code, 'VIEWER_CHANGED');
+  assert.equal(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(memberTokenId)?.revoked_at, null);
 });

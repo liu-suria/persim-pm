@@ -97,6 +97,7 @@ export function ReviewNotificationsDrawer({
 
   // Every load and every local "mark read" bumps this; a response only lands if nothing happened since.
   const fetchSeqRef = useRef(0);
+  const fgSeqRef = useRef(0);
   const authStoppedRef = useRef(false);
   const lastFetchAtRef = useRef(0);
   const fetchNotifications = useCallback(async (opts: { silent?: boolean; force?: boolean } = {}) => {
@@ -107,6 +108,7 @@ export function ReviewNotificationsDrawer({
     if (!opts.force && now - lastFetchAtRef.current < 3000) return;
     lastFetchAtRef.current = now;
     const seq = ++fetchSeqRef.current;
+    const fgSeq = opts.silent ? 0 : ++fgSeqRef.current;
     if (!opts.silent) {
       setLoading(true);
       setError(null);
@@ -128,7 +130,7 @@ export function ReviewNotificationsDrawer({
       // A background refresh never replaces what's on screen with an error.
       if (!opts.silent) setError(errorText(err, '加载消息通知失败，请稍后重试'));
     } finally {
-      if (!opts.silent && seq === fetchSeqRef.current) setLoading(false);
+      if (!opts.silent && fgSeq === fgSeqRef.current) setLoading(false);
     }
   }, [projectId]);
 

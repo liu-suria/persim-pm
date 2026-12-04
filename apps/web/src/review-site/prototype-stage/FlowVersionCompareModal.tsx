@@ -3,8 +3,8 @@ import { ArrowRight, Columns2, SlidersHorizontal, X } from 'lucide-react';
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
 import { Overlay } from '../../components/ui/Overlay';
 
-const NATIVE_W = 390;
-const NATIVE_H = 844;
+const DEFAULT_NATIVE_W = 390;
+const DEFAULT_NATIVE_H = 844;
 
 interface CompareSide {
   pageId: string;
@@ -28,6 +28,8 @@ export function FlowVersionCompareModal({
   onChangeSliderPct,
   onClose,
   buildRenderUrl,
+  nativeWidth = DEFAULT_NATIVE_W,
+  nativeHeight = DEFAULT_NATIVE_H,
 }: {
   compareNode: FlowNodeView;
   compareTarget: FlowVersionRef;
@@ -40,8 +42,16 @@ export function FlowVersionCompareModal({
   onChangeSliderPct: (pct: number) => void;
   onClose: () => void;
   buildRenderUrl: (pageId: string, entryFile?: string) => string;
+  nativeWidth?: number;
+  nativeHeight?: number;
 }) {
   if (!compareNode.page || !compareNode.pageId) return null;
+  const sideScale = nativeWidth > 500 ? Math.min(0.75, 380 / nativeWidth) : 0.75;
+  const sideW = Math.floor(nativeWidth * sideScale);
+  const sideH = Math.round(nativeHeight * sideScale);
+  const sliderScale = nativeWidth > 500 ? Math.min(0.8, 680 / nativeWidth) : 0.8;
+  const sliderW = Math.round(nativeWidth * sliderScale);
+  const sliderH = Math.round(nativeHeight * sliderScale);
   const currentSide: CompareSide = {
     pageId: compareNode.pageId,
     code: compareNode.page.code,
@@ -181,7 +191,7 @@ export function FlowVersionCompareModal({
                 </div>
                 <div className="rounded-[30px] border border-slate-200/90 bg-white p-[6px] shadow-[0_10px_28px_rgba(15,23,42,0.06)]">
                   <div
-                    style={{ width: 292, height: 633 }}
+                    style={{ width: sideW, height: sideH }}
                     className="relative overflow-hidden rounded-[24px] ring-1 ring-slate-900/[0.06]"
                   >
                     <IsolatedPrototypeFrame
@@ -189,9 +199,9 @@ export function FlowVersionCompareModal({
                       title="before-version"
                       className="border-0 bg-white"
                       style={{
-                        width: NATIVE_W,
-                        height: NATIVE_H,
-                        transform: 'scale(0.75)',
+                        width: nativeWidth,
+                        height: nativeHeight,
+                        transform: `scale(${sideScale})`,
                         transformOrigin: 'top left',
                       }}
                     />
@@ -215,7 +225,7 @@ export function FlowVersionCompareModal({
                 </div>
                 <div className="rounded-[30px] border border-slate-900/15 bg-white p-[6px] shadow-[0_16px_40px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/[0.04]">
                   <div
-                    style={{ width: 292, height: 633 }}
+                    style={{ width: sideW, height: sideH }}
                     className="relative overflow-hidden rounded-[24px] ring-1 ring-slate-900/[0.06]"
                   >
                     <IsolatedPrototypeFrame
@@ -223,9 +233,9 @@ export function FlowVersionCompareModal({
                       title="after-version"
                       className="border-0 bg-white"
                       style={{
-                        width: NATIVE_W,
-                        height: NATIVE_H,
-                        transform: 'scale(0.75)',
+                        width: nativeWidth,
+                        height: nativeHeight,
+                        transform: `scale(${sideScale})`,
                         transformOrigin: 'top left',
                       }}
                     />
@@ -235,7 +245,7 @@ export function FlowVersionCompareModal({
             </div>
           ) : (
             <div className="flex flex-col items-center">
-              <div className="mb-3.5 flex w-[324px] items-center gap-3 text-[11px]">
+              <div className="mb-3.5 flex items-center gap-3 text-[11px]" style={{ width: Math.max(324, sliderW) }}>
                 <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-500">
                   <span className="rounded bg-slate-200 px-1.5 py-0.5 font-sans text-[10px] text-slate-600">旧版</span>
                   {before.code}
@@ -255,7 +265,7 @@ export function FlowVersionCompareModal({
               </div>
               <div className="rounded-[32px] border border-slate-900/15 bg-white p-[6px] shadow-[0_18px_44px_rgba(15,23,42,0.14)]">
                 <div
-                  style={{ width: 312, height: 675 }}
+                  style={{ width: sliderW, height: sliderH }}
                   className="relative overflow-hidden rounded-[26px] ring-1 ring-slate-900/[0.06]"
                 >
                   {/* Right (underlying): Newer version */}
@@ -264,9 +274,9 @@ export function FlowVersionCompareModal({
                     title="slider-after"
                     className="pointer-events-none absolute inset-0 border-0 bg-white"
                     style={{
-                      width: NATIVE_W,
-                      height: NATIVE_H,
-                      transform: 'scale(0.8)',
+                      width: nativeWidth,
+                      height: nativeHeight,
+                      transform: `scale(${sliderScale})`,
                       transformOrigin: 'top left',
                     }}
                   />
@@ -280,9 +290,9 @@ export function FlowVersionCompareModal({
                       title="slider-before"
                       className="pointer-events-none border-0 bg-white"
                       style={{
-                        width: NATIVE_W,
-                        height: NATIVE_H,
-                        transform: 'scale(0.8)',
+                        width: nativeWidth,
+                        height: nativeHeight,
+                        transform: `scale(${sliderScale})`,
                         transformOrigin: 'top left',
                       }}
                     />
