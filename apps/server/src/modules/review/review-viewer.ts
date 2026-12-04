@@ -46,7 +46,7 @@ export function reviewViewerKeyFor(db: DatabaseSync, request: FastifyRequest, pr
   });
 }
 
-const REVIEW_SESSION_PATH = /^\/api\/projects\/([^/]+)\/(?:review-data|annotations(?:\/[^/]+(?:\/comments)?)?)$/;
+const REVIEW_SESSION_PATH = /^\/api\/projects\/([^/]+)\/(?:review-data|review-notifications|annotations(?:\/[^/]+(?:\/comments)?)?)$/;
 const VIEWER_CHANGED = 'VIEWER_CHANGED';
 
 export function acceptsReviewViewer(request: FastifyRequest, reply: FastifyReply, viewer: string | null, alternateViewer?: string): boolean {

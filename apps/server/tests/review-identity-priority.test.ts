@@ -369,6 +369,12 @@ it('preview inbox read and read-all belong to the displayed workbench user', asy
   assert.deepEqual(readBy.map(r => r.reader_key), ids.map(() => 'user:' + displayed.id));
   const inbox = await app.inject({ url: root + '/review-notifications', headers: { host: reviewHost, cookie: both } });
   assert.equal(inbox.json().unreadCount, 2);
+  // Each inbox answer names whom it was read for, so a page bound to someone else discards it.
+  const own = await app.inject({ url: root + '/review-notifications', headers: { cookie: both } });
+  assert.equal(own.headers['x-review-viewer'], preview.json().viewer);
+  const site = await app.inject({ url: '/api/site-context', headers: { host: reviewHost, cookie: both } });
+  assert.equal(inbox.headers['x-review-viewer'], site.json().viewer);
+  assert.notEqual(inbox.headers['x-review-viewer'], own.headers['x-review-viewer']);
 });
 
 it('the review member’s inbox applies requirement scope to listing, reading one and reading all', async t => {

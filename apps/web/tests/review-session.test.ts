@@ -7,6 +7,7 @@ import {
   createReviewAnnotation,
   deleteReviewAnnotation,
   listReviewAnnotations,
+  listReviewNotifications,
   postReviewReply,
   updateReviewAnnotation,
 } from '../src/review-site/review-api';
@@ -54,8 +55,23 @@ it('every review comment write carries the bound viewer, and a viewer conflict i
   assert.equal(conflicts, 2, 'and the session is re-read');
   answer = list('viewer-a');
   assert.equal((await listReviewAnnotations('p1')).length, 1);
+
+  // So is the bell's inbox: after a sign-in in another tab the poll must not show their messages.
+  const inbox = (viewer: string) => () => new Response(JSON.stringify({ items: [{ id: 'n1', title: 'theirs' }], unreadCount: 1 }), {
+    status: 200, headers: { 'X-Review-Viewer': viewer },
+  });
+  answer = inbox('viewer-b');
+  await assert.rejects(listReviewNotifications('p1', 60), (err: { status?: number }) => err.status === 409);
+  assert.equal(conflicts, 3, 'and the session is re-read');
+  answer = inbox('viewer-a');
+  assert.equal((await listReviewNotifications('p1', 60)).unreadCount, 1);
   stop();
   unmount();
+  // Once the re-read session remounts the page for B, the bell shows B's inbox again.
+  const remounted = mountReviewViewer('p1', 'viewer-b');
+  answer = inbox('viewer-b');
+  assert.equal((await listReviewNotifications('p1', 60)).unreadCount, 1);
+  remounted();
 });
 
 // The guard above only holds while review-api is the one place that reads and writes comments.
