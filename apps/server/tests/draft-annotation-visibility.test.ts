@@ -301,3 +301,107 @@ it('defaults omitted reviewSource to live for authenticated workbench users on l
   assert.equal(restrictedFallback.json().annotation.reviewSource, 'snapshot');
   assert.equal(restrictedFallback.json().annotation.snapshotId, activeSnapId);
 });
+
+it('defaults omitted reviewSource to live for /preview/ referer with requireAuth: false both before and after an active snapshot exists', async t => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false });
+  t.after(() => app.close());
+
+  const project = (await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: { name: '免鉴权预览页草稿隔离', slug: 'draft-ann-scope', publicDomain: 'review.example.test' }
+  })).json();
+  const projectId = project.id as string;
+
+  const ep = (await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/endpoints`,
+    payload: { name: '管理后台', code: 'admin', kind: 'desktop' }
+  })).json();
+  const epId = (ep.endpoint ?? ep).id as string;
+
+  const req = (await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/requirements`,
+    payload: { title: '订单列表', code: 'REQ-01', endpointId: epId }
+  })).json();
+  const reqId = (req.requirement ?? req).id as string;
+
+  const page = (await app.inject({
+    method: 'POST',
+    url: `/api/requirements/${reqId}/pages`,
+    payload: { title: '订单页', code: 'P-01', endpointId: epId, initialHtml: '<main>订单页</main>' }
+  })).json();
+  const pageId = (page.page ?? page).id as string;
+
+  const memberRes = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/members`,
+    payload: { username: 'scoped_reviewer', displayName: '受限评审', password: 'pw12', role: 'pm', scopeType: 'requirement', scopeIds: [reqId] }
+  });
+  assert.equal(memberRes.statusCode, 201, memberRes.body);
+
+  const loginRes = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/review-login`,
+    headers: { host: 'review.example.test' },
+    payload: { username: 'scoped_reviewer', password: 'pw12' }
+  });
+  assert.equal(loginRes.statusCode, 200, loginRes.body);
+  const scopedCookie = loginRes.headers['set-cookie'] as string;
+
+  const previewReferer = 'http://localhost:4300/preview/draft-ann-scope';
+
+  // 1. Before any active snapshot exists, posting from /preview/ without reviewSource records live + null snapshotId.
+  const beforeSnapRes = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/annotations`,
+    headers: { referer: previewReferer },
+    payload: {
+      targetType: 'page',
+      targetId: pageId,
+      pageId,
+      content: '首次快照前的预览页草稿批注'
+    }
+  });
+  assert.equal(beforeSnapRes.statusCode, 201, beforeSnapRes.body);
+  const beforeSnapAnn = beforeSnapRes.json().annotation;
+  assert.equal(beforeSnapAnn.reviewSource, 'live');
+  assert.equal(beforeSnapAnn.snapshotId, null);
+
+  // Publish and activate a review snapshot.
+  confirmReleaseFixture(app, projectId);
+  const snapRes = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/snapshots`,
+    payload: { activate: true }
+  });
+  assert.equal(snapRes.statusCode, 201, snapRes.body);
+
+  // 2. After an active snapshot exists, posting from /preview/ without reviewSource still records live + null snapshotId.
+  const afterSnapRes = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/annotations`,
+    headers: { referer: previewReferer },
+    payload: {
+      targetType: 'page',
+      targetId: pageId,
+      pageId,
+      content: '快照后的预览页草稿批注'
+    }
+  });
+  assert.equal(afterSnapRes.statusCode, 201, afterSnapRes.body);
+  const afterSnapAnn = afterSnapRes.json().annotation;
+  assert.equal(afterSnapAnn.reviewSource, 'live');
+  assert.equal(afterSnapAnn.snapshotId, null);
+
+  // Restricted member must see neither live-draft annotation.
+  const scopedList = await app.inject({
+    url: `/api/projects/${projectId}/annotations`,
+    headers: { host: 'review.example.test', cookie: scopedCookie }
+  });
+  assert.equal(scopedList.statusCode, 200, scopedList.body);
+  const scopedIds = (scopedList.json().annotations as Array<{ id: string }>).map(a => a.id);
+  assert.equal(scopedIds.includes(beforeSnapAnn.id), false, 'restricted member must not see pre-snapshot /preview/ annotation');
+  assert.equal(scopedIds.includes(afterSnapAnn.id), false, 'restricted member must not see post-snapshot /preview/ annotation');
+});

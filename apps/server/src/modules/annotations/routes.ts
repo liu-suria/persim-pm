@@ -461,12 +461,15 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     } else if (rawSource === 'snapshot') {
       reviewSource = 'snapshot';
       snapshotId = requestedSnapshotId || activeSnapshot?.id || null;
-    } else if (!request.reviewSiteProjectId && actorInfo.workbenchSession && activeSnapshot) {
-      reviewSource = 'live';
-      snapshotId = null;
-    } else if (activeSnapshot) {
-      reviewSource = 'snapshot';
-      snapshotId = activeSnapshot.id;
+    } else {
+      const fromPreviewPage = !request.reviewSiteProjectId && /(?:^|\/)preview(?:\/|\?|$)/.test(String(request.headers.referer ?? ''));
+      if (fromPreviewPage || (!request.reviewSiteProjectId && actorInfo.workbenchSession && activeSnapshot)) {
+        reviewSource = 'live';
+        snapshotId = null;
+      } else if (activeSnapshot) {
+        reviewSource = 'snapshot';
+        snapshotId = activeSnapshot.id;
+      }
     }
 
     app.db

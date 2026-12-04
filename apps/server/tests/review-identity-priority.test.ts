@@ -917,3 +917,105 @@ it('with auth disabled, dual cookies on the workbench host unify on the workbenc
     .get(memberVerdict.json().verdict.id) as { reviewer_id: string; author_name: string; author_role: string };
   assert.deepEqual({ ...memberVerdictRow }, { reviewer_id: 'member:' + memberId, author_name: 'Customer Scoped', author_role: 'customer' });
 });
+
+it('archived project self-revoke rejects legacy dual-cookie viewer key when workbench session is active with requireAuth: false while pure member still revokes on review host', async t => {
+  const app = await createApp({ dbPath: ':memory:', requireAuth: false, seedDemo: false, logger: false });
+  t.after(() => app.close());
+
+  const reviewHost = 'archive-dual-noauth.example.test';
+  const created = await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: { name: 'Archive Dual NoAuth', slug: 'archive-dual-noauth', publicDomain: reviewHost }
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  const projectId = created.json().id as string;
+  const root = '/api/projects/' + projectId;
+
+  const req = (await app.inject({
+    method: 'POST',
+    url: root + '/requirements',
+    payload: { title: 'Archived Requirement' }
+  })).json() as { id: string };
+
+  const password = 'Fixture-Archive-NoAuth-2026';
+  app.db.prepare(
+    `INSERT INTO users (id, username, display_name, role, password_hash, created_at)
+     VALUES ('wb-archive', 'staff_archive', 'Staff Archive', 'admin', ?, '2026-01-01T00:00:00.000Z')`
+  ).run(hashPassword(password));
+  const wbCookie = `suria_v2_session=${createSessionCookieForUser(app.db, 'wb-archive')}`;
+
+  const addMember = await app.inject({
+    method: 'POST',
+    url: root + '/members',
+    payload: { username: 'pm_archive', displayName: 'PM Archive', password, role: 'pm' }
+  });
+  assert.equal(addMember.statusCode, 201, addMember.body);
+  const memberId = String(addMember.json().member.id);
+
+  const memberLogin = await app.inject({
+    method: 'POST',
+    url: root + '/review-login',
+    headers: { host: reviewHost },
+    payload: { username: 'pm_archive', password }
+  });
+  assert.equal(memberLogin.statusCode, 200, memberLogin.body);
+  const memberCookie = ([] as string[]).concat(memberLogin.headers['set-cookie'] ?? []).find(c => c.startsWith('suria_v2_member='))!.split(';')[0];
+  const both = `${wbCookie}; ${memberCookie}`;
+
+  // Issue one dev token for the workbench user and one for the member.
+  const wbViewer = String((await app.inject({ url: root + '/review-data?lite=1', headers: { host: 'localhost', cookie: both } })).headers['x-review-viewer'] ?? '');
+  const memberViewer = String((await app.inject({ url: root + '/review-data?lite=1', headers: { host: reviewHost, cookie: memberCookie } })).headers['x-review-viewer'] ?? '');
+  assert.ok(wbViewer && memberViewer && wbViewer !== memberViewer);
+
+  const wbPrompt = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-prompt',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': wbViewer },
+    payload: { requirementId: req.id, track: 'fullstack' }
+  });
+  assert.equal(wbPrompt.statusCode, 200, wbPrompt.body);
+  const wbTokenId = resolveDevToken(app.db, wbPrompt.json().rawToken)!.id;
+
+  const memberPrompt = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-prompt',
+    headers: { host: reviewHost, cookie: memberCookie, 'x-expected-viewer': memberViewer },
+    payload: { requirementId: req.id, track: 'fullstack' }
+  });
+  assert.equal(memberPrompt.statusCode, 200, memberPrompt.body);
+  const memberTokenId = resolveDevToken(app.db, memberPrompt.json().rawToken)!.id;
+
+  // Archive the project.
+  const archived = await app.inject({
+    method: 'PATCH',
+    url: root,
+    payload: { status: 'archived' }
+  });
+  assert.equal(archived.statusCode, 200, archived.body);
+
+  // Dual-cookie self-revoke carrying pre-upgrade combined viewer key must be rejected with 409 VIEWER_CHANGED
+  // and must NOT revoke the workbench user's token.
+  const legacyDualViewer = reviewViewerKey({ projectId, memberId, workbenchUserId: 'wb-archive' });
+  const staleRevoke = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-token/revoke',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': legacyDualViewer }
+  });
+  assert.equal(staleRevoke.statusCode, 409, staleRevoke.body);
+  assert.equal(staleRevoke.json().code, 'VIEWER_CHANGED');
+  assert.equal(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(wbTokenId)?.revoked_at, null);
+  assert.equal(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(memberTokenId)?.revoked_at, null);
+
+  // Pure member on the review host can still self-revoke their own token using their pre-archival viewer key.
+  const memberRevoke = await app.inject({
+    method: 'POST',
+    url: root + '/review-dev-token/revoke',
+    headers: { host: reviewHost, cookie: memberCookie, 'x-expected-viewer': memberViewer }
+  });
+  assert.equal(memberRevoke.statusCode, 200, memberRevoke.body);
+  assert.equal(memberRevoke.json().revoked, 1);
+  assert.equal(memberRevoke.json().activeTokenCount, 0);
+  assert.equal(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(wbTokenId)?.revoked_at, null);
+  assert.ok(app.db.prepare('SELECT revoked_at FROM dev_tokens WHERE id = ?').get(memberTokenId)?.revoked_at);
+});
