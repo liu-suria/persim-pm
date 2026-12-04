@@ -36,7 +36,7 @@ export function reviewViewerKey(params: {
  */
 export function reviewViewerKeyFor(db: DatabaseSync, request: FastifyRequest, projectId: string,
   actor = resolveReviewActor(db, request, projectId)): string {
-  const member = actor.memberSession;
+  const member = actor.workbenchSession ? null : actor.memberSession;
   const guest = (member || actor.workbenchSession) ? null : verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], projectId);
   return reviewViewerKey({
     projectId,

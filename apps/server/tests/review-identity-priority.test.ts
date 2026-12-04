@@ -10,6 +10,7 @@ import { loadProjectStatusConfigs, saveProjectStatusConfigs } from '../src/modul
 import { resolveDevToken } from '../src/modules/review-access/token-access.js';
 import { createSessionCookieForUser } from '../src/modules/auth/workbench-session.js';
 import { resolveReviewActor, tokenOwner } from '../src/modules/review-access/review-actor.js';
+import { reviewViewerKey } from '../src/modules/review/review-viewer.js';
 import { hashPassword } from '../src/utils/crypto.js';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { isPersonalReviewWrite } from '../src/modules/isolation/host-guard.js';
@@ -865,4 +866,54 @@ it('with auth disabled, dual cookies on the workbench host unify on the workbenc
   });
   assert.equal(memberPush.statusCode, 200, memberPush.body);
   assert.equal(getPersonalPushConfig(app.db, projectId, 'member:' + memberId).enabled, true);
+
+  // 6. Dual-cookie formal review verdicts & viewer key prioritize the workbench account on workbench host.
+  const workbenchOnlyViewer = reviewViewerKey({ projectId, memberId: null, workbenchUserId: 'wb-local', guestLinkId: null });
+  const preUpgradeDualViewer = reviewViewerKey({ projectId, memberId, workbenchUserId: 'wb-local', guestLinkId: null });
+  assert.equal(ctx.json().viewer, workbenchOnlyViewer);
+  assert.notEqual(ctx.json().viewer, preUpgradeDualViewer);
+
+  const staleVerdict = await app.inject({
+    method: 'POST',
+    url: root + '/verdicts',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': preUpgradeDualViewer },
+    payload: { verdict: 'approved', note: 'stale tab', targetType: 'project', targetId: projectId, snapshotId: 'none' }
+  });
+  assert.equal(staleVerdict.statusCode, 409, staleVerdict.body);
+  assert.equal(staleVerdict.json().code, 'VIEWER_CHANGED');
+
+  const wbVerdict = await app.inject({
+    method: 'POST',
+    url: root + '/verdicts',
+    headers: { host: 'localhost', cookie: both, 'x-expected-viewer': ctx.json().viewer },
+    payload: { verdict: 'approved', note: 'workbench approval', targetType: 'project', targetId: projectId, snapshotId: 'none' }
+  });
+  assert.equal(wbVerdict.statusCode, 201, wbVerdict.body);
+  assert.equal(wbVerdict.json().verdict.authorName, 'Staff Local');
+  assert.equal(wbVerdict.json().verdict.authorRole, 'admin');
+  const wbVerdictRow = app.db.prepare('SELECT reviewer_id, author_name, author_role FROM review_verdicts WHERE id = ?')
+    .get(wbVerdict.json().verdict.id) as { reviewer_id: string; author_name: string; author_role: string };
+  assert.deepEqual({ ...wbVerdictRow }, { reviewer_id: 'user:wb-local', author_name: 'Staff Local', author_role: 'admin' });
+
+  const myWbVerdicts = await app.inject({
+    url: root + '/verdicts?mine=1',
+    headers: { host: 'localhost', cookie: both }
+  });
+  assert.equal(myWbVerdicts.statusCode, 200, myWbVerdicts.body);
+  assert.deepEqual(
+    (myWbVerdicts.json().verdicts as Array<{ id: string }>).map(v => v.id),
+    [wbVerdict.json().verdict.id]
+  );
+
+  // On the review host, the workbench session is dropped so verdicts attribute to the member.
+  const memberVerdict = await app.inject({
+    method: 'POST',
+    url: root + '/verdicts',
+    headers: { host: reviewHost, cookie: both, 'x-expected-viewer': reviewCtx.json().viewer },
+    payload: { verdict: 'changes_requested', note: 'member feedback', targetType: 'requirement', targetId: reqA, snapshotId: 'none' }
+  });
+  assert.equal(memberVerdict.statusCode, 201, memberVerdict.body);
+  const memberVerdictRow = app.db.prepare('SELECT reviewer_id, author_name, author_role FROM review_verdicts WHERE id = ?')
+    .get(memberVerdict.json().verdict.id) as { reviewer_id: string; author_name: string; author_role: string };
+  assert.deepEqual({ ...memberVerdictRow }, { reviewer_id: 'member:' + memberId, author_name: 'Customer Scoped', author_role: 'customer' });
 });
