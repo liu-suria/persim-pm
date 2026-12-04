@@ -65,6 +65,12 @@ it('every review comment write carries the bound viewer, and a viewer conflict i
   assert.equal(conflicts, 3, 'and the session is re-read');
   answer = inbox('viewer-a');
   assert.equal((await listReviewNotifications('p1', 60)).unreadCount, 1);
+  // An answer that names no viewer (an older server, a proxy dropping the header) cannot be checked:
+  // it is refused, but it is not a viewer change, so the session is not re-read in a loop.
+  answer = () => new Response(JSON.stringify({ items: [{ id: 'n1', title: 'unknown' }], unreadCount: 1 }), { status: 200 });
+  await assert.rejects(listReviewNotifications('p1', 60), (err: { data?: { code?: string } }) => err.data?.code === 'VIEWER_UNKNOWN');
+  await assert.rejects(listReviewAnnotations('p1'));
+  assert.equal(conflicts, 3);
   stop();
   unmount();
   // Once the re-read session remounts the page for B, the bell shows B's inbox again.

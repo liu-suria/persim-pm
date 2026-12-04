@@ -58,13 +58,20 @@ function reportViewerConflict(): void {
 /**
  * Reads an answer only if it was made for the bound viewer. An answer for someone else (the cookies
  * changed since the page was bound) is never shown: it may hold what only the new viewer may see.
- * The session is re-read instead, and the caller gets the same refusal as a write.
+ * The session is re-read instead, and the caller gets the same refusal as a write. An answer that
+ * names no viewer is refused too, without a re-read.
  */
 export async function readAsReviewViewer<T>(res: Response): Promise<T> {
   const viewer = res.headers.get('x-review-viewer');
   if (owner && viewer && viewer !== owner) {
     reportViewerConflict();
     throw new ApiError('登录身份已变化，请刷新页面后重试。', 409, { code: 'VIEWER_CHANGED' });
+  }
+  // Every review read names its viewer (review-viewer.ts on the server). An answer without the name
+  // cannot be checked against the bound page, so it is not shown either; this is not a viewer change,
+  // so the session is not re-read (that would loop against a server or proxy that drops the header).
+  if (owner && !viewer) {
+    throw new ApiError('无法确认这次返回属于当前登录身份，请刷新页面后重试。', res.status, { code: 'VIEWER_UNKNOWN' });
   }
   try {
     return (await res.json()) as T;
