@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { sha256 } from '../../utils/ids.js';
+import { nowIso, sha256 } from '../../utils/ids.js';
 import { verifyMemberCookie } from '../project-config/config-shared.js';
 import { availableProjectMembers } from '../project-config/available-members.js';
 import { resolveProjectRolePermissions } from '../project-config/permissions.js';
@@ -48,7 +48,7 @@ export function activeGuestSession(db: DatabaseSync, raw: string | undefined, pr
   if (!raw || !guest || cookieRevoked(db, sha256(raw)) || !activeReviewProject(db, guest.projectId)) return null;
   return db.prepare(`SELECT 1 FROM guest_links WHERE id=? AND project_id=? AND revoked_at IS NULL
     AND scope_type IN ('project','requirement','version') AND (expires_at IS NULL OR expires_at>?)`)
-    .get(guest.linkId, guest.projectId, new Date().toISOString()) ? guest : null;
+    .get(guest.linkId, guest.projectId, nowIso()) ? guest : null;
 }
 
 export function revokeReviewCookie(db: DatabaseSync, raw: string, expires: number) {

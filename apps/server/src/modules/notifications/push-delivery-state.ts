@@ -1,3 +1,4 @@
+import { nowIso } from '../../utils/ids.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { compareAndSetSystemSetting, getRawSystemSetting } from '../../utils/system-settings.js';
@@ -20,7 +21,7 @@ export function readPushReceipt(value: unknown): StoredPushReceipt | undefined {
 // Keep the receipt inside its existing owner-scoped configuration. Replacements, disablement,
 // and deletion invalidate pending callbacks without keeping a second copy of any credentials.
 export function startPushAttempt(db: DatabaseSync, project: string | null, owner: string, raw: string) {
-  const receipt: StoredPushReceipt = { attemptId: randomUUID(), attemptedAt: new Date().toISOString(), status: 'pending' };
+  const receipt: StoredPushReceipt = { attemptId: randomUUID(), attemptedAt: nowIso(), status: 'pending' };
   const pending = JSON.stringify({ ...JSON.parse(raw), businessReceipt: receipt });
   const systemKey = 'push_channel:' + owner;
   const reserved = project

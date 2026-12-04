@@ -20,7 +20,7 @@ const ANONYMOUS_ISSUER_ROLE = 'anonymous-local';
  * Accounts created in that period stay, flagged (created_auth_off) for an admin to review.
  */
 export function retireAuthOffCredentials(db: import('node:sqlite').DatabaseSync): { devTokens: number; devices: number } {
-  const ts = new Date().toISOString();
+  const ts = nowIso();
   const devTokens = db
     .prepare('UPDATE dev_tokens SET revoked_at = ? WHERE (issued_auth_off = 1 OR issued_by_role = ?) AND revoked_at IS NULL')
     .run(ts, ANONYMOUS_ISSUER_ROLE);

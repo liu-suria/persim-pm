@@ -170,3 +170,21 @@ it('parseJsonObject keeps only plain objects', async () => {
     assert.deepEqual(parseJsonObject(raw), {}, String(raw));
   }
 });
+
+// "Now" as an ISO string is nowIso (utils/ids.ts), so tests and clocks have one place to hook.
+// proto-sync-script.ts is the source text of a script that runs on the developer's machine.
+it('server code takes the current ISO time from nowIso', () => {
+  const root = join(import.meta.dirname, '../src');
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { walk(path); continue; }
+      const rel = path.slice(root.length + 1);
+      if (!name.endsWith('.ts') || rel === 'utils/ids.ts' || rel === 'modules/review/proto-sync-script.ts') continue;
+      if (/new Date\(\)\.toISOString\(\)/.test(readFileSync(path, 'utf8'))) offenders.push(rel);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
