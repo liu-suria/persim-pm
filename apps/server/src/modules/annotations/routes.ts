@@ -167,7 +167,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     const xPct = typeof body.xPct === 'number' && Number.isFinite(body.xPct) ? body.xPct : 0;
     const yPct = typeof body.yPct === 'number' && Number.isFinite(body.yPct) ? body.yPct : 0;
 
-    const reviewSource = body.reviewSource === 'snapshot' ? 'snapshot' : 'live';
+    const reviewSource = body.reviewSource === 'live' || body.reviewSource === 'snapshot' ? body.reviewSource : '';
     const snapshotId = reviewSource === 'snapshot' && typeof body.snapshotId === 'string' && body.snapshotId.trim()
       ? body.snapshotId.trim()
       : null;

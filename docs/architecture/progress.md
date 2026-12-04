@@ -485,7 +485,7 @@ Flow Canvas 2.0 主流程画布（二维流程图、实机画面联动、入口�
   - 含明文的旧恢复点继续禁止外传；明文检查结果按 `(解析路径, 文件大小, mtimeMs)` 存入 `BoundedCache`，避免每次维护重复打开未变更的恢复点；只“整理 WAL”的维护不创建也不轮换快照。
   - 区分“旧版已送达回执”与“最新干净快照已送达”（`cleanVerified`）：明文检查先于 `delivered` 跳过；旧版留下 `verified` 回执但最新本地恢复点仍含明文时，整理 WAL 仅将其降级为 `pending` 而不自建快照，允许自动备份的定时流程会尽快创建并外传干净快照。
 - **P1 受限成员不接收未发布草稿批注通知**：
-  - `annotations` 新增 `review_source`（`'live' | 'snapshot' | ''`）与 `snapshot_id` 列（升级步骤 `202612_v1_2_33_annotation_review_source`）。评审站三个发表入口按当前模式传入 `live` / `snapshot` 与快照 ID，工作台 `/api/annotations` 默认记为 `live`。`isAnnotationWithinActorScope` 对受限成员与访客过滤 `review_source = 'live'`，批注列表、回复/修改与通知铃铛/外部推送统一生效。
+  - `annotations` 新增 `review_source`（`'live' | 'snapshot' | ''`）与 `snapshot_id` 列（升级步骤 `202612_v1_2_33_annotation_review_source`）。评审站三个发表入口按当前模式传入 `live` / `snapshot` 与快照 ID（未显式指定来源时默认为空字符串）。`isAnnotationWithinActorScope` 对受限成员与访客过滤 `review_source = 'live'`，批注列表、回复/修改与通知铃铛/外部推送统一生效。
   - **存量默认值**：升级前已有批注没有来源记录（`review_source = ''`），默认按正式版可见处理（仍受目标页面/需求范围与已发布快照约束），不隐藏历史正式评审讨论。
 - **P1 四种产品端形态统一**：
   - `car_hmi`（车机）、`pos`（POS 收银屏）、`iot_screen`（智能硬件屏）归为 `tablet`，`dashboard`（大屏看板）归为 `desktop`；`tokenFamilyForKind` 与 `endpointFormFactor` 合并为同一条规则。
