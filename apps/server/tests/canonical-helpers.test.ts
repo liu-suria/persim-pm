@@ -59,7 +59,7 @@ const UNCHECKED_PARSE_EXCEPTIONS = new Set([
   'modules/system/webhooks-and-updates.ts',
   'modules/ops/routes.ts',
 ]);
-it('server code never reads properties of an unchecked JSON.parse result typed as an object', () => {
+it('server code does not assign an unchecked JSON.parse result to an object-typed variable', () => {
   const root = join(import.meta.dirname, '../src');
   const offenders: string[] = [];
   const unchecked = /(?:let|const) (\w+): (?:Record<string, unknown>|\{[^=]{0,160}\}) = \{\};\s*try \{\s*\1 = JSON\.parse\(/;
