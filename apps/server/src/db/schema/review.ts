@@ -51,7 +51,6 @@ export const REVIEW_DDL = `
       milestone_id TEXT REFERENCES milestones(id) ON DELETE SET NULL,
       label TEXT NOT NULL DEFAULT '外部评审链接',
       token_hash TEXT NOT NULL UNIQUE,
-      share_token TEXT,
       scope_type TEXT NOT NULL DEFAULT 'project',
       scope_ids_json TEXT NOT NULL DEFAULT '[]',
       watermark TEXT NOT NULL DEFAULT '',

@@ -169,7 +169,7 @@ it('scrubs credential rows, secret settings and stale bytes from a manual backup
   db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','p','p','now','now')");
   db.exec("UPDATE users SET totp_secret='totp-backup-marker'");
   db.exec("INSERT INTO project_members(id,project_id,username,display_name,password_hash,created_at,updated_at) VALUES('m','p','m','m','member-password-marker','now','now')");
-  db.exec("INSERT INTO guest_links(id,project_id,share_token,token_hash,passcode_hash,created_at) VALUES('g','p','share-backup-marker','guest-hash-marker','passcode-marker','now')");
+  db.exec("INSERT INTO guest_links(id,project_id,token_hash,passcode_hash,created_at) VALUES('g','p','guest-hash-marker','passcode-marker','now')");
   db.exec("INSERT INTO integrations(id,name,provider,config_json,updated_at) VALUES('i','i','test','{\"apiKey\":\"integration-marker\"}','now')");
   db.exec("INSERT INTO dev_tokens(id,project_id,label,token_hash,token_prefix,created_at) VALUES('d','p','test','dev-hash-marker','dev-prefix-marker','now')");
   for (const project of ['p', null]) savePersonalPushConfig(db, project, 'user:test', {
@@ -200,7 +200,7 @@ it('scrubs credential rows, secret settings and stale bytes from a manual backup
     assert.equal(copy.prepare('SELECT COUNT(*) AS n FROM projects').get()!.n, 1);
     assert.deepEqual(copy.prepare('PRAGMA foreign_key_check').all(), []);
     for (const marker of [g.user_code.replace('-', ''), proof, sha256(token), sha256(review.reviewToken), 'sid-admin',
-      'oauth-code-marker', 'oauth-challenge-marker', 'oauth-access-marker', 'oauth-refresh-marker', 'share-backup-marker', 'guest-hash-marker',
+      'oauth-code-marker', 'oauth-challenge-marker', 'oauth-access-marker', 'oauth-refresh-marker', 'guest-hash-marker',
       'passcode-marker', 'dev-hash-marker', 'dev-prefix-marker', 'member-password-marker', 'test-password-hash-admin',
       'totp-backup-marker', 'integration-marker', 'push-marker', 'push-secret-marker']) {
       assert.equal(res.rawPayload.includes(marker), false, 'Export retained a fixture secret');

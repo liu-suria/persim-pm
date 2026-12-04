@@ -336,4 +336,21 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
       `);
     }
   },
+  {
+    // Owner decision 2026-12-04: guest links keep only the token hash. The full link is shown once
+    // when it is made; links already sent keep working (they are checked by hash). Values are
+    // blanked with secure_delete on first so the dropped text does not linger in free pages.
+    version: '202612_v1_2_32_guest_link_hash_only',
+    apply(db) {
+      if (!getTableSql(db, 'guest_links') || !hasColumn(db, 'guest_links', 'share_token')) return;
+      const previous = (db.prepare('PRAGMA secure_delete').get() as { secure_delete: number }).secure_delete;
+      db.exec('PRAGMA secure_delete = ON');
+      try {
+        db.exec('UPDATE guest_links SET share_token = NULL WHERE share_token IS NOT NULL');
+        db.exec('ALTER TABLE guest_links DROP COLUMN share_token');
+      } finally {
+        db.exec(`PRAGMA secure_delete = ${previous ? 'ON' : 'OFF'}`);
+      }
+    }
+  },
 ];

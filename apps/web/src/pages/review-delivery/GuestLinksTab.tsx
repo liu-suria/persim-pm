@@ -8,7 +8,7 @@ import {
   type FormEvent,
   type SetStateAction,
 } from 'react';
-import { Check, Copy, ExternalLink, Globe, Info, Link2, Loader2, Lock, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
+import { Check, Copy, Globe, Info, Link2, Loader2, Lock, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
 import type { ProjectSummary, RequirementItem } from '@persim/shared';
 import { api, type GuestLinkItem, type ProjectVersionItem } from '../../lib/api';
 import { isGuestLinkExpired, formatExpiry, type NotifyFn, type ShareDraft } from './types';
@@ -93,23 +93,11 @@ export function GuestLinksTab({
   }, [shareDraft, onConsumeShareDraft]);
 
   const buildShareUrl = useCallback(
-    (link: Pick<GuestLinkItem, 'token' | 'sharePath'>): string | null => {
-      const rawPath = (link.sharePath || '').trim();
-      const rawToken = (link.token || '').trim();
-      const hasValidToken = Boolean(rawToken) && rawToken !== 'undefined' && rawToken !== 'null';
-      const hasValidPath =
-        Boolean(rawPath) && !rawPath.includes('undefined') && !rawPath.includes('null');
-
-      if (!hasValidToken && !hasValidPath) {
-        return null;
-      }
-
-      const pathPart = hasValidPath
-        ? rawPath.replace(/^https?:\/\/[^/]+/i, '')
-        : `/guest/${rawToken}`;
+    (sharePath: string): string | null => {
+      const pathPart = sharePath.trim().replace(/^https?:\/\/[^/]+/i, '');
+      if (!pathPart) return null;
       const normalizedPath = pathPart.startsWith('/') ? pathPart : `/${pathPart}`;
-      const baseOrigin = publicOrigin || window.location.origin;
-      return `${baseOrigin}${normalizedPath}`;
+      return `${publicOrigin || window.location.origin}${normalizedPath}`;
     },
     [publicOrigin]
   );
@@ -140,7 +128,7 @@ export function GuestLinksTab({
         scopeType === 'version'
           ? selectedVersionIds
           : selectedReqIds;
-      const created = await api.createGuestLink(project.id, {
+      const { link: created, sharePath } = await api.createGuestLink(project.id, {
         label: label.trim() || `${project.name} 分享链接`,
         scopeType,
         scopeId: targetIds?.[0] ?? null,
@@ -152,7 +140,7 @@ export function GuestLinksTab({
         allowPrdDownload: false,
       });
       setGuestLinks((prev) => [created, ...prev]);
-      const fullUrl = buildShareUrl(created);
+      const fullUrl = buildShareUrl(sharePath);
       if (fullUrl) {
         setNewlyCreatedLink({
           id: created.id,
@@ -241,7 +229,7 @@ export function GuestLinksTab({
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold text-[#9A3412]">
               <Sparkles className="w-4 h-4 text-brand" />
-              <span>访客链接已生成，可随时在下方列表中复制或让它失效：{newlyCreatedLink.label}</span>
+              <span>访客链接已生成：{newlyCreatedLink.label}。完整链接只显示这一次，请现在复制；关闭后无法再查看。</span>
             </div>
             <Button
               variant="ghost"
@@ -501,10 +489,8 @@ export function GuestLinksTab({
           ) : (
             <div className="divide-y divide-slate-100">
               {guestLinks.map((link) => {
-                const fullUrl = buildShareUrl(link);
                 const isRevoked = Boolean(link.revokedAt);
                 const isExpired = isGuestLinkExpired(link, now);
-                const disabled = isRevoked || isExpired;
 
                 return (
                   <div key={link.id} className="p-4 space-y-2.5">
@@ -563,54 +549,11 @@ export function GuestLinksTab({
                       )}
                     </div>
 
-                    {/* Always-visible copyable share URL */}
-                    {fullUrl ? (
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          readOnly
-                          value={fullUrl}
-                          onFocus={(e) => e.currentTarget.select()}
-                          className={`flex-1 rounded-xl border border-stone-200 bg-canvas px-3 py-1.5 text-[11px] font-mono ${
-                            disabled ? 'text-stone-400 line-through' : 'text-stone-700'
-                          }`}
-                        />
-                        <Button
-                          className="shrink-0"
-                          disabled={disabled}
-                          onClick={() => void handleCopyUrl(link.id, fullUrl)}
-                        >
-                          {copiedId === link.id ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                              <span className="text-emerald-700">已复制</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>复制</span>
-                            </>
-                          )}
-                        </Button>
-                        {!disabled && (
-                          <a
-                            href={fullUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="在新标签页打开该客户分享链接"
-                            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-600 hover:bg-canvas hover:text-stone-900 transition"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                            <span>打开</span>
-                          </a>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-[11px] text-stone-500">
-                        <Lock className="w-3 h-3 text-stone-400 shrink-0" />
-                        <span>这是旧版链接，未保存原文；如需转发请新建一条链接</span>
-                      </div>
-                    )}
+                    {/* Only the hash is stored: the full link was shown once, when it was made. */}
+                    <div className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-[11px] text-stone-500">
+                      <Lock className="w-3 h-3 text-stone-400 shrink-0" />
+                      <span>完整链接只在生成时显示一次，系统不保存原文；需要再发给别人时，请新建一条链接</span>
+                    </div>
                   </div>
                 );
               })}
