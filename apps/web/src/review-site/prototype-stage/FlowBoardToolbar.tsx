@@ -1,6 +1,6 @@
 import type { FlowNodeView } from '@persim/shared';
 import { useState } from 'react';
-import { Diamond, LayoutGrid, Link2, LogIn, Maximize2, Minus, Network, Plus, RotateCcw, Smartphone, StickyNote, X } from 'lucide-react';
+import { Diamond, LayoutGrid, Link2, LogIn, Maximize2, Minus, Network, Plus, RotateCcw, Smartphone, X } from 'lucide-react';
 import { getFlowNodeShortRef } from './flow-dag-layout';
 
 export type BoardViewMode = 'roam' | 'panorama' | 'flowchart' | 'gallery' | 'classic';
@@ -87,18 +87,6 @@ export function FlowBoardToolbar({
         >
           <LayoutGrid className="h-3 w-3" />
           <span>全景地图</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onViewMode('gallery')}
-          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
-            viewMode === 'gallery'
-              ? 'bg-slate-800 text-white shadow-2xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <StickyNote className="h-3 w-3" />
-          <span>屏旁批注</span>
         </button>
       </div>
 

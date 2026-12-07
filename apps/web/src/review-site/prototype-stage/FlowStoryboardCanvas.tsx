@@ -603,6 +603,7 @@ export function FlowStoryboardCanvas({
           onOpenSingle={onOpenSingle}
           jumpsByNodeId={jumpsByNodeId}
           trailingNextFlows={trailingNextFlows}
+          allFlows={allProjectFlows ?? flows}
           onJumpToFlow={handleJumpToFlow}
           viewportWidth={viewportWidth}
           viewportHeight={viewportHeight}

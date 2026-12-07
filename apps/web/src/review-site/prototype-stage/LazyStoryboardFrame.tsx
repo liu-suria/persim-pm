@@ -17,6 +17,7 @@ export function LazyStoryboardFrame({
   onEntryRect,
   portalTargets,
   onPortalAnchorYs,
+  interactive = false,
 }: {
   src: string;
   title: string;
@@ -34,6 +35,8 @@ export function LazyStoryboardFrame({
   /** Optional cross-flow portal targets to measure each button's exact vertical center ratio (0..1). */
   portalTargets?: Array<{ key: string; keywords: string[] }>;
   onPortalAnchorYs?: (anchors: Record<string, number>) => void;
+  /** When true, allow clicks inside the iframe so in-prototype buttons can trigger anchor navigation. */
+  interactive?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -188,7 +191,7 @@ export function LazyStoryboardFrame({
             setLoaded(true);
             notifyReady();
           }}
-          className={`pointer-events-none border-0 bg-white transition-opacity duration-150 ${
+          className={`${interactive ? 'pointer-events-auto' : 'pointer-events-none'} border-0 bg-white transition-opacity duration-150 ${
             loaded ? 'opacity-100' : 'opacity-0'
           }`}
           style={{

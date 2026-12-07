@@ -57,6 +57,7 @@ interface FlowCanvas2DProps {
   onOpenSingle: (pageId: string) => void;
   jumpsByNodeId?: Map<string, ResolvedFlowJump[]>;
   trailingNextFlows?: ResolvedFlowJump[];
+  allFlows?: RequirementFlowView[];
   onJumpToFlow?: (targetFlow: RequirementFlowView, targetPageId?: string) => void;
   viewportWidth?: number;
   viewportHeight?: number;
@@ -132,6 +133,7 @@ export function FlowCanvas2D({
   onOpenSingle,
   jumpsByNodeId,
   trailingNextFlows,
+  allFlows,
   onJumpToFlow,
   viewportWidth,
   viewportHeight,
@@ -289,6 +291,48 @@ export function FlowCanvas2D({
     onSelectNodeId(targetId);
     scrollToNode(targetId);
   };
+
+  // Bind in-prototype button clicks (data-page-code) as live anchors on the 2D flowchart:
+  // scroll & highlight target node if in this flow, or jump across flows if on another flow.
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      if (pinMode) return;
+      const msg = ev.data;
+      if (!msg || typeof msg !== 'object' || msg.type !== 'suria:navigate-page') return;
+      const code = typeof msg.pageCode === 'string' ? msg.pageCode.trim().toUpperCase() : '';
+      if (!code) return;
+      const localMatch = layout.nodes.find(
+        item =>
+          item.kind === 'page' &&
+          item.node.page &&
+          (item.node.page.code.trim().toUpperCase() === code ||
+            (item.node.page.baseCode ?? '').trim().toUpperCase() === code)
+      );
+      if (localMatch) {
+        onSelectNodeId(localMatch.node.id);
+        scrollToNode(localMatch.node.id);
+        return;
+      }
+      if (onJumpToFlow && allFlows && allFlows.length > 0) {
+        const candidates = allFlows
+          .filter(f => f.id !== flow.id && f.projectFlowStatus !== 'archived' && (!flow.endpointId || f.endpointId === flow.endpointId))
+          .sort((a, b) => (b.flowVersionNum ?? 0) - (a.flowVersionNum ?? 0));
+        for (const fl of candidates) {
+          const stack = [...fl.nodes];
+          while (stack.length) {
+            const n = stack.shift()!;
+            if (n.page && n.pageId && (n.page.code.trim().toUpperCase() === code || (n.page.baseCode ?? '').trim().toUpperCase() === code)) {
+              onJumpToFlow(fl, n.pageId);
+              return;
+            }
+            if (n.branches?.length) stack.push(...n.branches);
+          }
+        }
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [pinMode, layout.nodes, allFlows, flow.id, flow.endpointId, onJumpToFlow, onSelectNodeId, scrollToNode]);
 
   return (
     <div className="relative m-2 flex min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200/90 bg-[#f8fafc] shadow-xs">
@@ -687,6 +731,7 @@ export function FlowCanvas2D({
                               nativeWidth={frameMetrics.nativeW}
                               nativeHeight={frameMetrics.nativeH}
                               canLoad
+                              interactive={!pinMode && !dragging}
                               entryKeywords={entryHighlight?.keywords}
                               onEntryRect={
                                 entryHighlight
