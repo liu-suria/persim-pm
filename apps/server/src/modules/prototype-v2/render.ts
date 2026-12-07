@@ -181,7 +181,7 @@ function rewriteUrlsInHtml(
         const cleanRest = rest.split(/[?#]/)[0];
         const pkgFile = readPackageFile(db, packageId, `assets/${cleanRest}`);
         if (pkgFile) {
-          const mime = pkgFile.mime_type || 'application/octet-stream';
+          const mime = pkgFile.mime || 'application/octet-stream';
           return `${prefix}data:${mime};base64,${Buffer.from(pkgFile.bytes).toString('base64')}`;
         }
       }
