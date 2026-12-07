@@ -52,7 +52,7 @@ interface FlowStoryboardCanvasProps {
   onTogglePinMode?: () => void;
   onCapturePin?: (pin: PendingPin) => void;
   onOpenAnnotations?: () => void;
-  onBoardViewModeChange?: (mode: BoardViewMode) => void;
+  onImmersiveChange?: (immersive: boolean) => void;
   flowBadgeCode?: string;
   flowHeaderTitle?: string;
   buildRenderUrl: (pageId: string, entryFile?: string) => string;
@@ -89,7 +89,7 @@ export function FlowStoryboardCanvas({
   onTogglePinMode,
   onCapturePin,
   onOpenAnnotations,
-  onBoardViewModeChange,
+  onImmersiveChange,
   flowBadgeCode,
   flowHeaderTitle,
   buildRenderUrl,
@@ -106,6 +106,7 @@ export function FlowStoryboardCanvas({
 
   const [selectedFlowId, setSelectedFlowId] = useState<string>(defaultFlowId);
   const [boardViewMode, setBoardViewMode] = useState<BoardViewMode>('flowchart');
+  const [immersiveMode, setImmersiveMode] = useState<boolean>(false);
   const [roamStartPageId, setRoamStartPageId] = useState<string | null>(null);
   const annotationMode = 'side' as const;
   const [canvasZoomPct, setCanvasZoomPct] = useState<number>(100);
@@ -142,22 +143,28 @@ export function FlowStoryboardCanvas({
     };
   }, []);
 
-  // Broadcast immersive board state (交互演示 / 产品全景) to ReviewSiteApp & PrototypeStage
+  const handleViewModeChange = useCallback((next: BoardViewMode) => {
+    setBoardViewMode(next);
+    if (next === 'roam' || next === 'panorama') {
+      setImmersiveMode(true);
+    }
+  }, []);
+
+  // Broadcast decoupled immersive state to ReviewSiteApp & PrototypeStage
   useEffect(() => {
-    const isImmersive = boardViewMode === 'roam' || boardViewMode === 'panorama';
-    onBoardViewModeChange?.(boardViewMode);
-    window.dispatchEvent(new CustomEvent('persim:review-immersion', { detail: { active: isImmersive } }));
-  }, [boardViewMode, onBoardViewModeChange]);
+    onImmersiveChange?.(immersiveMode);
+    window.dispatchEvent(new CustomEvent('persim:review-immersion', { detail: { active: immersiveMode } }));
+  }, [immersiveMode, onImmersiveChange]);
 
   useEffect(() => {
-    const onExit = () => setBoardViewMode('flowchart');
+    const onExit = () => setImmersiveMode(false);
     window.addEventListener('persim:review-exit-immersion', onExit);
     return () => {
       window.removeEventListener('persim:review-exit-immersion', onExit);
-      onBoardViewModeChange?.('flowchart');
+      onImmersiveChange?.(false);
       window.dispatchEvent(new CustomEvent('persim:review-immersion', { detail: { active: false } }));
     };
-  }, [onBoardViewModeChange]);
+  }, [onImmersiveChange]);
 
   useEffect(() => {
     if (!registerScrollToStep || boardViewMode === 'flowchart') return;
@@ -545,12 +552,11 @@ export function FlowStoryboardCanvas({
   }, [compareNode, compareTargetPageId]);
 
   const effectiveCanEdit = canEditCanvas && Boolean(projectId);
-  const isImmersiveMode = boardViewMode === 'roam' || boardViewMode === 'panorama';
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f5f6f8]">
-      <FlowBoardToolbar key={`${propActiveFlow?.id ?? 'none'}:${propActiveFlow?.updatedAt ?? ''}`} viewMode={boardViewMode} onViewMode={setBoardViewMode}
-        immersive={isImmersiveMode}
+      <FlowBoardToolbar key={`${propActiveFlow?.id ?? 'none'}:${propActiveFlow?.updatedAt ?? ''}`} viewMode={boardViewMode} onViewMode={handleViewModeChange}
+        immersive={immersiveMode}
         flowBadgeCode={flowBadgeCode || activeFlow.projectFlowCode || ''}
         flowHeaderTitle={flowHeaderTitle || activeFlow.projectFlowTitle || activeFlow.title}
         canAnnotate={canAnnotate}
@@ -559,7 +565,8 @@ export function FlowStoryboardCanvas({
         onToggleSidebarDrawer={() =>
           window.dispatchEvent(new CustomEvent('persim:review-immersion', { detail: { toggleDrawer: true } }))
         }
-        onExitImmersive={() => setBoardViewMode('flowchart')}
+        onEnterImmersive={() => setImmersiveMode(true)}
+        onExitImmersive={() => setImmersiveMode(false)}
         canEdit={effectiveCanEdit} selectedNodeId={selectedNodeId}
         connectOpen={Boolean(connectEditorNodeId && connectEditorNodeId === selectedNodeId)}
         onToggleConnect={() => { if (selectedNodeId) setConnectEditorNodeId(prev => (prev === selectedNodeId ? null : selectedNodeId)); }}
@@ -580,6 +587,7 @@ export function FlowStoryboardCanvas({
       {boardViewMode === 'roam' ? (
         <AppLiveRoamView
           activeFlow={activeFlow}
+          edges={localEdges}
           allEndpointFlows={allProjectFlows ?? flows}
           initialPageId={roamStartPageId ?? activePageId ?? null}
           assetMapMode={assetMapMode}

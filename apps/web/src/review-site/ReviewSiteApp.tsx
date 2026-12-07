@@ -2,7 +2,7 @@ import { PROJECT_ROUTE_LABELS } from '../types/nav';
 import { reviewLoginPalette } from '../lib/brand';
 import { ReadError } from '../components/ui/ReadError';
 import { reviewScrollbarCss } from '@persim/shared';
-import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Lock, LogIn, MessageSquareText, RefreshCw } from 'lucide-react';
 import { WatermarkOverlay } from './WatermarkOverlay';
 import { ReviewStatusConfigProvider } from './statusConfig';
@@ -47,6 +47,16 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
   const [guestMemberLoginOpen, setGuestMemberLoginOpen] = useState(false);
   const [immersiveActive, setImmersiveActive] = useState(false);
   const [immersiveDrawerOpen, setImmersiveDrawerOpen] = useState(false);
+  const [escConfirmVisible, setEscConfirmVisible] = useState(false);
+  const escTimerRef = useRef<number | null>(null);
+
+  const clearEscConfirm = useCallback(() => {
+    setEscConfirmVisible(false);
+    if (escTimerRef.current) {
+      window.clearTimeout(escTimerRef.current);
+      escTimerRef.current = null;
+    }
+  }, []);
 
   // Listen for board-level immersion events (交互演示 / 产品全景) to auto-collapse topbar & sidebar
   useEffect(() => {
@@ -55,7 +65,10 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
       if (!detail) return;
       if (typeof detail.active === 'boolean') {
         setImmersiveActive(detail.active);
-        if (!detail.active) setImmersiveDrawerOpen(false);
+        if (!detail.active) {
+          setImmersiveDrawerOpen(false);
+          clearEscConfirm();
+        }
       }
       if (detail.toggleDrawer) {
         setImmersiveDrawerOpen((prev) => !prev);
@@ -63,14 +76,21 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
     };
     window.addEventListener('persim:review-immersion', onImmersion);
     return () => window.removeEventListener('persim:review-immersion', onImmersion);
-  }, []);
+  }, [clearEscConfirm]);
 
   useEffect(() => {
     if (m.effectiveViewMode === 'home') {
       setImmersiveActive(false);
       setImmersiveDrawerOpen(false);
+      clearEscConfirm();
     }
-  }, [m.effectiveViewMode]);
+  }, [m.effectiveViewMode, clearEscConfirm]);
+
+  useEffect(() => {
+    return () => {
+      if (escTimerRef.current) window.clearTimeout(escTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!immersiveActive) return;
@@ -84,11 +104,21 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
         setImmersiveDrawerOpen(false);
         return;
       }
+      if (!escConfirmVisible) {
+        setEscConfirmVisible(true);
+        if (escTimerRef.current) window.clearTimeout(escTimerRef.current);
+        escTimerRef.current = window.setTimeout(() => {
+          setEscConfirmVisible(false);
+          escTimerRef.current = null;
+        }, 2800);
+        return;
+      }
+      clearEscConfirm();
       window.dispatchEvent(new CustomEvent('persim:review-exit-immersion'));
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [immersiveActive, immersiveDrawerOpen]);
+  }, [immersiveActive, immersiveDrawerOpen, escConfirmVisible, clearEscConfirm]);
 
   // A legacy ?guest=1 address opened with a workbench or member session is the normal preview: drop the
   // parameter so reloads and shared copies of this URL never carry a second identity rule.
@@ -292,6 +322,26 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
         {/* Right Stage */}
         <ReviewStageContent m={m} />
       </main>
+
+      {/* Esc 2-step exit confirmation pill in immersive mode */}
+      {immersiveActive && escConfirmVisible && (
+        <div
+          role="status"
+          className="fixed left-1/2 top-14 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-slate-700/80 bg-slate-900/95 px-4 py-2 text-xs font-medium text-white shadow-xl backdrop-blur-sm"
+        >
+          <span>再按一次 <kbd className="mx-0.5 rounded bg-slate-700 px-1.5 py-0.5 font-mono text-[11px] font-bold">Esc</kbd> 退出沉浸模式</span>
+          <button
+            type="button"
+            onClick={() => {
+              clearEscConfirm();
+              window.dispatchEvent(new CustomEvent('persim:review-exit-immersion'));
+            }}
+            className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/25"
+          >
+            立即退出
+          </button>
+        </div>
+      )}
 
       {/* Right-click Floating Status Context Menu & Overlays (Member-only) */}
       <ReviewMemberOverlays m={m} />

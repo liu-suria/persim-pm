@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { ArrowLeft, ChevronRight, ExternalLink, Layers, MessageSquare, Smartphone, Sparkles } from 'lucide-react';
-import type { FlowNodeView, RequirementFlowView } from '@persim/shared';
+import { ArrowLeft, ArrowRight, ChevronRight, ExternalLink, Layers, MessageSquare, Smartphone, Sparkles } from 'lucide-react';
+import type { FlowNodeView, RequirementFlowEdge, RequirementFlowView } from '@persim/shared';
 import { CHANGE_ROLE_META } from '../../lib/flow-roles';
 import type { PendingPin, ReviewAnnotation } from '../types';
+import { EDGE_STYLE_META, getFlowNodeKind } from './flow-dag-layout';
 import { flattenFlowNodes } from './flow-links';
 import { resolveStoryboardFrameMetrics } from './stage-viewport';
 
 interface RoamPageItem {
   pageId: string;
+  nodeId?: string;
   code: string;
+  baseCode?: string;
   title: string;
   entryFile?: string;
   nodeRole?: FlowNodeView['nodeRole'];
@@ -19,8 +22,18 @@ interface RoamPageItem {
   flowCode: string;
 }
 
+interface RoamNextStep {
+  edgeId: string;
+  targetPageId: string;
+  targetTitle: string;
+  targetCode: string;
+  label: string;
+  edgeType: RequirementFlowEdge['edgeType'];
+}
+
 interface AppLiveRoamViewProps {
   activeFlow: RequirementFlowView;
+  edges?: RequirementFlowEdge[];
   allEndpointFlows: RequirementFlowView[];
   initialPageId?: string | null;
   assetMapMode?: boolean;
@@ -37,6 +50,7 @@ interface AppLiveRoamViewProps {
 
 export function AppLiveRoamView({
   activeFlow,
+  edges,
   allEndpointFlows,
   initialPageId,
   assetMapMode = false,
@@ -50,9 +64,11 @@ export function AppLiveRoamView({
   viewportHeight,
   isTablet,
 }: AppLiveRoamViewProps) {
-  const { byId, byCode, currentFlowPages } = useMemo(() => {
+  const { byId, byCode, byBaseCode, byEntryFile, currentFlowPages } = useMemo(() => {
     const idMap = new Map<string, RoamPageItem>();
     const codeMap = new Map<string, RoamPageItem>();
+    const baseCodeMap = new Map<string, RoamPageItem>();
+    const entryFileMap = new Map<string, RoamPageItem>();
     const activeFlowList: RoamPageItem[] = [];
 
     const collectFlow = (fl: RequirementFlowView, intoActiveList: boolean) => {
@@ -61,7 +77,9 @@ export function AppLiveRoamView({
         if (!n.pageId || !n.page) continue;
         const item: RoamPageItem = {
           pageId: n.pageId,
+          nodeId: intoActiveList ? n.id : undefined,
           code: n.page.code,
+          baseCode: n.page.baseCode,
           title: n.page.title,
           entryFile: n.page.entryFile,
           nodeRole: n.nodeRole,
@@ -82,6 +100,14 @@ export function AppLiveRoamView({
         if (key && (!codeMap.has(key) || intoActiveList)) {
           codeMap.set(key, item);
         }
+        const baseKey = (n.page.baseCode || '').trim().toUpperCase();
+        if (baseKey && (!baseCodeMap.has(baseKey) || intoActiveList)) {
+          baseCodeMap.set(baseKey, item);
+        }
+        const fileKey = (n.page.entryFile || '').trim().toLowerCase();
+        if (fileKey && (!entryFileMap.has(fileKey) || intoActiveList)) {
+          entryFileMap.set(fileKey, item);
+        }
       }
     };
 
@@ -92,8 +118,70 @@ export function AppLiveRoamView({
     }
     collectFlow(activeFlow, true);
 
-    return { byId: idMap, byCode: codeMap, currentFlowPages: activeFlowList };
+    return {
+      byId: idMap,
+      byCode: codeMap,
+      byBaseCode: baseCodeMap,
+      byEntryFile: entryFileMap,
+      currentFlowPages: activeFlowList,
+    };
   }, [activeFlow, allEndpointFlows]);
+
+  // Resolve outgoing flow transitions for each page in the active flow (traversing through decision diamonds)
+  const nextStepsByPageId = useMemo(() => {
+    const result = new Map<string, RoamNextStep[]>();
+    const flatNodes = flattenFlowNodes(activeFlow.nodes);
+    const nodeMap = new Map(flatNodes.map(n => [n.id, n]));
+    const flowEdges = edges ?? activeFlow.edges ?? [];
+    const outgoing = new Map<string, RequirementFlowEdge[]>();
+    for (const e of flowEdges) {
+      const list = outgoing.get(e.sourceNodeId) ?? [];
+      list.push(e);
+      outgoing.set(e.sourceNodeId, list);
+    }
+
+    for (const node of flatNodes) {
+      if (!node.pageId || getFlowNodeKind(node) !== 'page') continue;
+      const steps: RoamNextStep[] = [];
+      const seenTargets = new Set<string>();
+      const queue: Array<{ edge: RequirementFlowEdge; prefixLabel: string; depth: number }> = (
+        outgoing.get(node.id) ?? []
+      ).map(edge => ({ edge, prefixLabel: '', depth: 0 }));
+
+      while (queue.length > 0) {
+        const { edge, prefixLabel, depth } = queue.shift()!;
+        if (depth > 3) continue;
+        const target = nodeMap.get(edge.targetNodeId);
+        if (!target) continue;
+        const ownLabel = [edge.conditionLabel, edge.triggerLabel].filter(Boolean).join(' · ');
+        const combinedLabel = [prefixLabel, ownLabel].filter(Boolean).join(' → ');
+
+        if (target.pageId && target.page && getFlowNodeKind(target) === 'page') {
+          if (!seenTargets.has(target.pageId)) {
+            seenTargets.add(target.pageId);
+            steps.push({
+              edgeId: edge.id,
+              targetPageId: target.pageId,
+              targetTitle: target.page.title,
+              targetCode: target.page.code,
+              label: combinedLabel || '下一步',
+              edgeType: edge.edgeType,
+            });
+          }
+        } else {
+          // Decision or intermediate node: traverse its outgoing edges
+          for (const nextEdge of outgoing.get(target.id) ?? []) {
+            queue.push({ edge: nextEdge, prefixLabel: combinedLabel, depth: depth + 1 });
+          }
+        }
+      }
+
+      if (steps.length > 0) {
+        result.set(node.pageId, steps);
+      }
+    }
+    return result;
+  }, [activeFlow, edges]);
 
   const defaultPageId =
     (initialPageId && byId.has(initialPageId) ? initialPageId : null) ??
@@ -120,21 +208,38 @@ export function AppLiveRoamView({
     });
   };
 
-  // Intercept in-prototype data-page-code clicks so the user can roam the live APP seamlessly
+  // Intercept in-prototype data-page-code & href clicks so the user can roam the live APP seamlessly
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
       const data = ev.data;
       if (!data || typeof data !== 'object' || data.type !== 'suria:navigate-page') return;
       const rawCode = typeof data.pageCode === 'string' ? data.pageCode.trim().toUpperCase() : '';
-      if (!rawCode) return;
-      const target = byCode.get(rawCode);
+      const rawHref = typeof data.href === 'string' ? data.href.trim() : '';
+      const cleanHref = rawHref.split(/[?#]/)[0].replace(/^\.\//, '').toLowerCase();
+
+      let target: RoamPageItem | undefined;
+      if (rawCode) {
+        target = byCode.get(rawCode) ?? byBaseCode.get(rawCode);
+      }
+      if (!target && cleanHref) {
+        target =
+          currentFlowPages.find(p => (p.entryFile || '').trim().toLowerCase() === cleanHref) ??
+          byEntryFile.get(cleanHref);
+      }
+      if (!target && rawHref) {
+        const codeMatch = rawHref.match(/([A-Z]{1,4}-\d+(?:-v\d+)?)/i);
+        if (codeMatch) {
+          const upper = codeMatch[1].toUpperCase();
+          target = byCode.get(upper) ?? byBaseCode.get(upper);
+        }
+      }
       if (target) {
         navigateTo(target.pageId);
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [byCode]);
+  }, [byCode, byBaseCode, byEntryFile, currentFlowPages]);
 
   const frameMetrics = useMemo(
     () => resolveStoryboardFrameMetrics({ viewportWidth, viewportHeight, isTablet }),
@@ -368,6 +473,49 @@ export function AppLiveRoamView({
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
+          {/* Interactive Outgoing Flow Transitions (from Flow Edges) */}
+          {(nextStepsByPageId.get(currentPage.pageId)?.length ?? 0) > 0 && (
+            <section>
+              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                <ArrowRight className="h-3.5 w-3.5 text-sky-500" />
+                <span>本屏流转去向（点击直达）</span>
+              </div>
+              <div className="space-y-1.5">
+                {(nextStepsByPageId.get(currentPage.pageId) ?? []).map(step => {
+                  const style = EDGE_STYLE_META[step.edgeType] ?? EDGE_STYLE_META.main;
+                  return (
+                    <button
+                      key={`${step.edgeId}-${step.targetPageId}`}
+                      type="button"
+                      onClick={() => navigateTo(step.targetPageId)}
+                      className="group flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50/80 px-2.5 py-2 text-left transition hover:border-sky-300 hover:bg-sky-50/70"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-bold"
+                            style={{ backgroundColor: style.pillBg, color: style.pillText }}
+                          >
+                            {style.label}
+                          </span>
+                          <span className="truncate text-[11.5px] font-semibold text-slate-800 group-hover:text-sky-800">
+                            {step.targetTitle}
+                          </span>
+                        </div>
+                        {step.label && (
+                          <div className="mt-0.5 truncate text-[10.5px] text-slate-500">
+                            触发：{step.label}
+                          </div>
+                        )}
+                      </div>
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-sky-600" />
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {/* Quick step switcher */}
           <section>
             <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">

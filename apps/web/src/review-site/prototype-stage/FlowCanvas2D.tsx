@@ -300,13 +300,17 @@ export function FlowCanvas2D({
       const msg = ev.data;
       if (!msg || typeof msg !== 'object' || msg.type !== 'suria:navigate-page') return;
       const code = typeof msg.pageCode === 'string' ? msg.pageCode.trim().toUpperCase() : '';
-      if (!code) return;
+      const rawHref = typeof msg.href === 'string' ? msg.href.trim() : '';
+      const cleanHref = rawHref.split(/[?#]/)[0].replace(/^\.\//, '').toLowerCase();
+      if (!code && !cleanHref) return;
       const localMatch = layout.nodes.find(
         item =>
           item.kind === 'page' &&
           item.node.page &&
-          (item.node.page.code.trim().toUpperCase() === code ||
-            (item.node.page.baseCode ?? '').trim().toUpperCase() === code)
+          ((code &&
+            (item.node.page.code.trim().toUpperCase() === code ||
+              (item.node.page.baseCode ?? '').trim().toUpperCase() === code)) ||
+            (cleanHref && (item.node.page.entryFile ?? '').trim().toLowerCase() === cleanHref))
       );
       if (localMatch) {
         onSelectNodeId(localMatch.node.id);

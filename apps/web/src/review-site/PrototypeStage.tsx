@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { endpointFormFactor } from '@persim/shared';
 import { DesktopCanvas } from './prototype-stage/DesktopCanvas';
-import type { BoardViewMode } from './prototype-stage/FlowBoardToolbar';
 import { FlowStoryboardCanvas } from './prototype-stage/FlowStoryboardCanvas';
 import { MobileSingleStage } from './prototype-stage/MobileSingleStage';
 import { ToolbarIdentityRow } from './prototype-stage/ToolbarIdentityRow';
@@ -66,13 +65,13 @@ export function PrototypeStage(props: PrototypeStageProps) {
   } = m;
 
   const isTabletEndpoint = Boolean(endpoint && endpointFormFactor(endpoint.kind) === 'tablet');
-  const [boardViewMode, setBoardViewMode] = useState<BoardViewMode>('flowchart');
+  const [immersiveBoard, setImmersiveBoard] = useState(false);
   const hasStoryboardCanvas = isMobile && mobileDisplay === 'storyboard' && matchingRequirementFlows.length > 0;
-  const isImmersiveBoard = hasStoryboardCanvas && (boardViewMode === 'roam' || boardViewMode === 'panorama');
+  const isImmersiveBoard = hasStoryboardCanvas && immersiveBoard;
 
   useEffect(() => {
     if (!hasStoryboardCanvas) {
-      setBoardViewMode('flowchart');
+      setImmersiveBoard(false);
     }
   }, [hasStoryboardCanvas]);
 
@@ -144,7 +143,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
                 onTogglePinMode={m.onTogglePinMode ? () => m.onTogglePinMode!(!pinMode) : undefined}
                 onCapturePin={onCapturePin}
                 onOpenAnnotations={onOpenAnnotations}
-                onBoardViewModeChange={setBoardViewMode}
+                onImmersiveChange={setImmersiveBoard}
                 flowBadgeCode={m.activeRequirementFlow?.projectFlowCode || m.displayCode}
                 flowHeaderTitle={
                   m.activeRequirementFlow?.projectFlowTitle || m.activeRequirementFlow?.title || page.title
