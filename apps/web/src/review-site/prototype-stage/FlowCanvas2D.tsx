@@ -677,15 +677,22 @@ export function FlowCanvas2D({
                       });
                     };
 
-                    const roleBorderClass = assetMapMode
-                      ? 'border-[2.5px] border-slate-300/90'
+                    const roleShellHalo = assetMapMode
+                      ? 'shadow-[0_6px_20px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.13)]'
                       : isPreviewingNewer
-                        ? 'border-[3px] border-sky-500'
+                        ? 'shadow-[0_0_0_2.5px_rgba(14,165,233,0.42),0_10px_24px_rgba(14,165,233,0.14)]'
                         : role === 'new'
-                          ? 'border-[3px] border-emerald-500'
+                          ? 'shadow-[0_0_0_2.5px_rgba(16,185,129,0.42),0_10px_24px_rgba(16,185,129,0.14)]'
                           : role === 'modified'
-                            ? 'border-[3px] border-dashed border-amber-500'
-                            : 'border-[2.5px] border-slate-300';
+                            ? 'shadow-[0_0_0_2.5px_rgba(245,158,11,0.45),0_10px_24px_rgba(245,158,11,0.14)]'
+                            : 'shadow-[0_4px_14px_rgba(15,23,42,0.06)] opacity-[0.82] hover:opacity-100';
+
+                    const rolePillClass =
+                      role === 'new'
+                        ? 'bg-emerald-500 text-white shadow-2xs'
+                        : role === 'modified'
+                          ? 'bg-amber-500 text-white shadow-2xs'
+                          : 'bg-slate-200/80 text-slate-500';
 
                     const entryHighlight = resolveEntryHighlight(node.nodeLabel);
                     const lastPageLayout = [...layout.nodes]
@@ -736,9 +743,9 @@ export function FlowCanvas2D({
                             )}
                             {!assetMapMode && (
                               <span
-                                className={`rounded px-1 py-0.2 text-[8.5px] font-bold ${roleMeta.badgeClass}`}
+                                className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold leading-none ${rolePillClass}`}
                               >
-                                {roleMeta.shortLabel}
+                                {role === 'new' ? '+ 新增' : roleMeta.shortLabel}
                               </span>
                             )}
                             <button
@@ -755,18 +762,18 @@ export function FlowCanvas2D({
                           </div>
                         </div>
 
-                        {/* Phone-Only Bordered Bezel */}
+                        {/* Clean Single Titanium Phone Bezel (role highlighted via ambient halo + solid header pill, no double borders) */}
                         <div
-                          className={`relative flex flex-1 items-center justify-center rounded-[28px] bg-white p-[3px] transition ${roleBorderClass} ${
+                          className={`relative flex flex-1 items-center justify-center rounded-[26px] transition ${
                             isSelected
-                              ? 'shadow-[0_12px_30px_rgba(2,132,199,0.24)] ring-4 ring-[#0284c7]/25'
+                              ? 'shadow-[0_12px_30px_rgba(2,132,199,0.26)] ring-[3px] ring-[#0284c7]/45'
                               : isHighlighted
-                                ? 'shadow-lg ring-4 ring-violet-400/35'
-                                : 'shadow-[0_6px_20px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.13)]'
+                                ? 'shadow-lg ring-[3px] ring-violet-400/50'
+                                : roleShellHalo
                           }`}
                         >
                           <div
-                            className={`relative overflow-hidden rounded-[24px] border-[4px] border-[#20242c] bg-white ${
+                            className={`relative overflow-hidden rounded-[26px] border-[4px] border-[#20242c] bg-white ${
                               pinMode ? 'ring-2 ring-amber-400/80' : ''
                             }`}
                             style={{ width: frameMetrics.canvasFrameW, height: frameMetrics.canvasFrameH }}
