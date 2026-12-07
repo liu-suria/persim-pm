@@ -142,7 +142,12 @@ export function mergePageViews(
         const tag = ch.tagName?.toLowerCase();
         if (tag === 'link' && (getAttr(ch, 'rel') ?? '').toLowerCase() === 'stylesheet') {
           const href = getAttr(ch, 'href') ?? '';
+          if (isDiscardedCssRef(href, '')) continue;
           const disk = resolveAssetRefOnDisk(href, plan.relPath, census.pageDir, assetsRoot, projectId);
+          if (!disk && !/^https?:\/\//i.test(href)) {
+            issues.push({ code: 'UNRESOLVED_EXTERNAL_ASSET', severity: 'error', message: `Unresolved stylesheet href="${href}"`, viewKey: plan.key, file: plan.relPath });
+            continue;
+          }
           if (disk) {
             const buf = fs.readFileSync(disk);
             const rawCss = buf.toString('utf8');
@@ -186,6 +191,10 @@ export function mergePageViews(
           if (src) {
             if (isDiscardedJsRef(src)) continue;
             const disk = resolveAssetRefOnDisk(src, plan.relPath, census.pageDir, assetsRoot, projectId);
+            if (!disk && !/^https?:\/\//i.test(src)) {
+              issues.push({ code: 'UNRESOLVED_EXTERNAL_ASSET', severity: 'error', message: `Unresolved script src="${src}"`, viewKey: plan.key, file: plan.relPath });
+              continue;
+            }
             if (disk) {
               const buf = fs.readFileSync(disk);
               const rawSha = sha256Hex(buf);
@@ -286,14 +295,9 @@ export function mergePageViews(
   } else {
     bodyParts.push(`<div data-view-outlet data-active-view="${defaultView}"></div>`);
     for (const pv of processed) {
+      // Single active mount outlet guarantees only one view's DOM exists at a time, so
+      // cross-view IDs (like #app, #modal, #toast used by external scripts) do NOT collide.
       const idMap = new Map<string, string>();
-      const ids = new Set<string>();
-      collectNodeIds(pv.bodyNode, ids);
-      for (const id of ids) {
-        if ((idFreq.get(id) ?? 0) > 1) idMap.set(id, `${pv.plan.key}--${id}`);
-      }
-      rewriteIdsInTree(pv.bodyNode, idMap);
-
       let useIsolated = false;
       const viewWrapped: string[] = [];
       for (const code of pv.inlineScripts) {
@@ -309,12 +313,16 @@ export function mergePageViews(
 
       const inner = serialize(pv.bodyNode as never);
       const reviewAttr = pv.plan.reviewOnly ? ' data-review-only="true"' : '';
+      const viewDataAttrs = (pv.bodyNode.attrs ?? [])
+        .filter((a) => ['data-module', 'data-view', 'data-page'].includes(a.name.toLowerCase()))
+        .map((a) => ` data-body-${a.name.toLowerCase().slice(5)}="${escapeAttr(a.value)}"`)
+        .join('');
       if (useIsolated) {
         isolatedViewCount++;
-        bodyParts.push(`<template data-view="${pv.plan.key}" data-title="${escapeAttr(pv.plan.title)}"${reviewAttr} data-isolated>${inner}</template>`);
+        bodyParts.push(`<template data-view="${pv.plan.key}" data-title="${escapeAttr(pv.plan.title)}"${reviewAttr}${viewDataAttrs} data-isolated>${inner}</template>`);
         views.push({ key: pv.plan.key, title: pv.plan.title, mount: 'isolated', reviewOnly: pv.plan.reviewOnly, legacyFile: pv.plan.relPath });
       } else {
-        bodyParts.push(`<template data-view="${pv.plan.key}" data-title="${escapeAttr(pv.plan.title)}"${reviewAttr}>${inner}</template>`);
+        bodyParts.push(`<template data-view="${pv.plan.key}" data-title="${escapeAttr(pv.plan.title)}"${reviewAttr}${viewDataAttrs}>${inner}</template>`);
         wrappedViewScripts.push(...viewWrapped);
         views.push({ key: pv.plan.key, title: pv.plan.title, mount: 'template', reviewOnly: pv.plan.reviewOnly, legacyFile: pv.plan.relPath });
       }
@@ -338,7 +346,7 @@ export function mergePageViews(
   if (allScripts.length > 0) bodyParts.push(`<script>\n${allScripts.join('\n')}\n</script>`);
 
   const keptBodyAttrStr = (processed[0]?.bodyNode.attrs ?? [])
-    .filter((a) => ['class', 'data-ui-scene', 'data-theme'].includes(a.name.toLowerCase()))
+    .filter((a) => ['class', 'data-ui-scene', 'data-theme', 'data-module', 'data-view', 'data-page'].includes(a.name.toLowerCase()))
     .map((a) => ` ${a.name}="${escapeAttr(a.value)}"`)
     .join('');
 

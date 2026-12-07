@@ -170,6 +170,15 @@ function compileSinglePage(
   if (totalV2Bytes > ATOMIC_MAX_PACKAGE_BYTES) {
     issues.push({ code: 'P2_SIZE_PACKAGE', severity: 'warn', message: `Total v2 package size (${totalV2Bytes} bytes) exceeds 8 MB` });
   }
+  // Guard: never allow empty <template data-view="..."> or empty <body> when source had content
+  if (/<template\b[^>]*\bdata-view="[^"]+"[^>]*>\s*<\/template>/i.test(finalHtml)) {
+    issues.push({ code: 'EMPTY_VIEW_BODY', severity: 'error', message: 'Compiled index.html contains an empty <template data-view> element' });
+  }
+  const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(finalHtml);
+  const bodyInner = (bodyMatch?.[1] ?? '').replace(/<script\b[\s\S]*?<\/script>/gi, '').trim();
+  if (!bodyInner) {
+    issues.push({ code: 'EMPTY_VIEW_BODY', severity: 'error', message: 'Compiled index.html has empty <body>' });
+  }
 
   const fileSig = Array.from(packageFiles.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([p, f]) => `${p}:${f.sha256}`).join('\n');
   const packageHash = sha256Hex(

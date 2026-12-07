@@ -22,6 +22,7 @@ import {
   readPackage,
   readPackageFile,
 } from './package-store.js';
+import { resolveSharedAsset } from './shared-assets.js';
 import { buildL4RuntimeScript, type RuntimeViewSpec } from './runtime-script.js';
 
 export interface RenderAtomicDocumentOptions {
@@ -34,6 +35,8 @@ export interface RenderAtomicDocumentOptions {
   frameId?: string;
   assetBaseUrl?: string;
   sharedBaseUrl?: string;
+  /** When true (used inside sandboxed CSP iframe delivery), inline resolved `persim:shared/*` CSS & JS directly. */
+  inlineSharedAssets?: boolean;
 }
 
 export interface RenderedAtomicDocument {
@@ -232,6 +235,34 @@ export function renderAtomicDocument(
   rawHtml = fillPageIdentity(db, opts.projectId, endpointId, rawHtml);
 
   const sharedVersions = resolveSharedVersionMap(db, opts.projectId, opts.packageId, opts.mode, opts.pins);
+  const deferredSharedScripts: string[] = [];
+  if (opts.inlineSharedAssets) {
+    // Inline resolved `persim:shared/*.css` (wrapped in @layer project.shared) in <head>
+    rawHtml = rawHtml.replace(
+      /<link\b[^>]*\bhref=(["'])persim:shared\/([^"']+)\1[^>]*>/gi,
+      (full, _q: string, lp: string) => {
+        const ver = sharedVersions.get(lp);
+        if (!ver) return full;
+        const resolved = resolveSharedAsset(db, opts.projectId, lp, ver);
+        if (!resolved || resolved.asset.kind !== 'css') return full;
+        const css = new TextDecoder().decode(resolved.bytes).replace(/<\/style/gi, '<\\/style');
+        return `<style data-shared-asset="${escapeHtml(lp)}" data-version="${ver}">\n@layer project.shared {\n${css}\n}\n</style>`;
+      }
+    );
+    // Defer inlined `persim:shared/*.js` to end of <body> AFTER default <template> is mounted
+    rawHtml = rawHtml.replace(
+      /<script\b[^>]*\bsrc=(["'])persim:shared\/([^"']+)\1[^>]*>\s*<\/script>/gi,
+      (full, _q: string, lp: string) => {
+        const ver = sharedVersions.get(lp);
+        if (!ver) return full;
+        const resolved = resolveSharedAsset(db, opts.projectId, lp, ver);
+        if (!resolved || resolved.asset.kind !== 'js') return full;
+        const js = new TextDecoder().decode(resolved.bytes).replace(/<\/script/gi, '<\\/script');
+        deferredSharedScripts.push(`<script data-shared-asset="${escapeHtml(lp)}" data-version="${ver}">\n${js}\n</script>`);
+        return '';
+      }
+    );
+  }
   rawHtml = rewriteUrlsInHtml(rawHtml, opts.projectId, opts.pageId, opts.packageId, sharedVersions, {
     sharedBaseUrl: opts.sharedBaseUrl,
     assetBaseUrl: opts.assetBaseUrl,
@@ -249,6 +280,24 @@ export function renderAtomicDocument(
   const viewportMeta = '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">';
 
   let html = injectIntoHead(rawHtml, `${viewportMeta}\n${layerStyles}\n${runtimeTag}`);
+  if (deferredSharedScripts.length > 0) {
+    const preScripts = `<script data-persim-mount-dom>window.persim&&window.persim.__mountDomOnly&&window.persim.__mountDomOnly();</script>\n${deferredSharedScripts.join('\n')}`;
+    const bodyStart = /<body\b[^>]*>/i.exec(html);
+    const bodyScript = bodyStart
+      ? /<script\b/i.exec(html.slice(bodyStart.index + bodyStart[0].length))
+      : null;
+    if (bodyStart && bodyScript) {
+      const insertAt = bodyStart.index + bodyStart[0].length + bodyScript.index;
+      html = `${html.slice(0, insertAt)}\n${preScripts}\n${html.slice(insertAt)}`;
+    } else {
+      const bodyCloseIdx = html.toLowerCase().lastIndexOf('</body>');
+      if (bodyCloseIdx !== -1) {
+        html = `${html.slice(0, bodyCloseIdx)}\n${preScripts}\n${html.slice(bodyCloseIdx)}`;
+      } else {
+        html = `${html}\n${preScripts}`;
+      }
+    }
+  }
   const libJs = endpointRuntimeJs(db, endpointId);
   if (libJs) html = withLibraryRuntime(html, libJs);
 

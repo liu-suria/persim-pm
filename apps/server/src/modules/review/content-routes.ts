@@ -229,6 +229,7 @@ export function registerReviewContentRoutes(
         packageId: pkgId,
         viewKey: requestedEntry && !requestedEntry.endsWith('.html') ? requestedEntry : undefined,
         mode: draftsAllowed ? 'draft' : 'milestone',
+        inlineSharedAssets: true,
       });
       return sendPrototypeHtml(reply, renderedV2.html, bootstrap);
     }

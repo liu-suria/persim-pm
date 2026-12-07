@@ -259,15 +259,48 @@ window.addEventListener("message", function(e) {
   }
 });
 
-function onReady() {
+var domMounted = false;
+var handlersRan = false;
+function mountDomOnly() {
+  if (domMounted) return;
+  domMounted = true;
   var spec = viewMap[currentView];
   if (spec && (spec.mount === "template" || spec.mount === "isolated")) {
-    mountView(currentView, {});
-  } else {
-    var ev = new CustomEvent("persim:view-enter", { detail: { viewKey: currentView, params: {} } });
-    window.dispatchEvent(ev);
+    var outlet = document.querySelector("[data-view-outlet]");
+    var tpl = document.querySelector('template[data-view="' + currentView + '"]');
+    if (outlet && tpl && spec.mount === "template") {
+      outlet.innerHTML = "";
+      outlet.setAttribute("data-active-view", currentView);
+      outlet.appendChild(tpl.content.cloneNode(true));
+    }
   }
 }
+function onReady() {
+  if (handlersRan) return;
+  handlersRan = true;
+  var spec = viewMap[currentView];
+  if (spec && (spec.mount === "template" || spec.mount === "isolated")) {
+    if (domMounted && spec.mount === "template") {
+      var outlet = document.querySelector("[data-view-outlet]");
+      var fn = handlers[currentView];
+      if (outlet && typeof fn === "function") {
+        var ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+        activeAbort = ac;
+        try {
+          var disp = fn(outlet, { viewKey: currentView, params: {}, signal: ac ? ac.signal : null, nav: persimApi.nav });
+          if (typeof disp === "function") activeDispose = disp;
+        } catch (err) { console.error(err); }
+      }
+      window.dispatchEvent(new CustomEvent("persim:view-enter", { detail: { viewKey: currentView, params: {} } }));
+    } else {
+      mountView(currentView, {});
+    }
+  } else {
+    window.dispatchEvent(new CustomEvent("persim:view-enter", { detail: { viewKey: currentView, params: {} } }));
+  }
+}
+persimApi.__mountDomOnly = mountDomOnly;
+persimApi.__mountNow = onReady;
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", onReady, { once: true });
 else onReady();
 })();`;

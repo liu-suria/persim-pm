@@ -158,8 +158,18 @@ export function stripChromeFromHtml(
       }
     }
 
-    // Explicit platform review toolbar / toolbar-tabs
-    if (id === 'platform-review-toolbar' || getAttr(node, 'data-toolbar-tabs') !== undefined) {
+    // Never remove document root containers (html/head/body); only strip legacy toolbar attrs from body
+    if (tag === 'html' || tag === 'head' || tag === 'body') {
+      if (tag === 'body') {
+        for (const attr of ['data-toolbar-code', 'data-toolbar-area', 'data-toolbar-module', 'data-toolbar-page', 'data-toolbar-tabs', 'data-page-flow-nav']) {
+          removeAttr(node, attr);
+        }
+      }
+      return false;
+    }
+
+    // Explicit platform review toolbar
+    if (id === 'platform-review-toolbar') {
       return true;
     }
 
