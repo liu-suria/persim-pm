@@ -347,7 +347,8 @@ description: 柿柿 AI 产品工作台（Suria PM v${workbenchVersion}）Product
 基线任务：\`clarify\` → \`requirements\` → \`business\` → \`prototype\` → \`prd\` → \`verify\`
 
 1. **① 明确目标（拉取上下文与范围确认）**
-   - 调用 \`list_work_orders\` / \`get_work_order_relay\` 定位目标工单并读取阶段上下文、工作台通用规范（\`projectSpecs.workbenchStandards\`，全项目默认遵守，项目 \`specs\` 为其补充特例）、项目级 **Design System Tokens** 与 **Field Registry**（必要时调用 \`get_project_specs\` / \`get_prototype_template\` 补充端模板骨架）。
+   - 调用 \`list_work_orders\` / \`get_work_order_relay\` 定位目标工单并读取阶段上下文、工作台通用规范（\`projectSpecs.workbenchStandards\`，全项目默认遵守，项目 \`specs\` 为其补充特例）、端级锁定配色（\`projectSpecs.endpointStyleKits\`）、10 类标准原子控件契约（\`atomicControls\`）与 **Field Registry**；如本端已发布自定义控件库，再按需调用 \`get_ui_library\` 获取自定义片段（不再使用已淘汰的整页模板骨架）。
+   - 制作或改版原型时严格遵循「端级配色固化 + 端级原子控件库（\`data-ctrl\` + \`data-slot\`）」：严禁写死与端主色冲突的历史色值或覆盖 \`:root\` 端 Token，严禁写 \`!important\`、假手机外壳/状态栏/跨端胶囊或旧壳层类名；顶栏统一单行居中 \`16px/600\`、Tab 统一透明底下划线式、主按钮统一圆角留白、开关保留 \`::after\` 白色滑块，且改版存量页严禁丢失原有业务字段、状态徽章（如可购买/当前不支持/订单状态）与多视图。
    - 调用 \`advance_work_order_task(action="start_task")\` 认领当前任务；每轮业务澄清调用 \`record_work_order_conversation\` 留痕；负责人明确同意制作后，用 ownerConfirmation 转录答复并调用 \`confirm_work_order_scope\` 锁定交付清单并进入制作完善阶段。
 
 2. **② 制作完善（原型、页面旁注 \`specMd\` 与按需 PRD 交付）**

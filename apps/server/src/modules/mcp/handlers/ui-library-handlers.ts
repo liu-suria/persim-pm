@@ -1,4 +1,4 @@
-import { escapeHtml, UI_TOKEN_SPECS } from '@persim/shared';
+import { ATOMIC_CONTROLS, escapeHtml, UI_TOKEN_SPECS } from '@persim/shared';
 import { UI_LIBRARY_AGENT_RULES } from '../../ui-library/agent-guide.js';
 import { convertLibraryPackage, isSafePackageFileKey, listPackageEndpoints } from '../../ui-library/package.js';
 import {
@@ -51,8 +51,17 @@ export function handleGetUiLibrary(ctx: ProductToolContext, args: Record<string,
     return toolResult({
       endpoint: { id: ep.id, code: ep.code, name: ep.name, kind: ep.kind },
       hasLibrary: false,
-      message: '本端还没有已发布的界面库，按通用 .ui-* 组件规范生成。',
-      uiKitGuide: SHARED_UI_KIT_GUIDE
+      message: '本端还没有已发布的自定义界面库，请直接使用平台注入的端配色 Token（--ui-*/--p-*）与 10 类标准原子控件（atomicControls / data-ctrl）。',
+      uiKitGuide: SHARED_UI_KIT_GUIDE,
+      atomicControls: ATOMIC_CONTROLS.map(c => ({
+        id: c.id,
+        name: c.name,
+        category: c.category,
+        slots: c.slots,
+        variants: c.variants,
+        rules: c.rules,
+        htmlSnippet: c.htmlSnippet
+      }))
     });
   }
   const { doc, version } = snap;
@@ -61,6 +70,15 @@ export function handleGetUiLibrary(ctx: ProductToolContext, args: Record<string,
     hasLibrary: true,
     version,
     rules: UI_LIBRARY_AGENT_RULES,
+    atomicControls: ATOMIC_CONTROLS.map(c => ({
+      id: c.id,
+      name: c.name,
+      category: c.category,
+      slots: c.slots,
+      variants: c.variants,
+      rules: c.rules,
+      htmlSnippet: c.htmlSnippet
+    })),
     ...(doc.rules?.length ? { libraryRules: doc.rules } : {}),
     ...(doc.glossary && Object.keys(doc.glossary).length ? { glossary: doc.glossary } : {}),
     colorVariables: UI_TOKEN_SPECS.filter(s => s.cssVar).map(s => `${s.cssVar}（${s.label}）`),

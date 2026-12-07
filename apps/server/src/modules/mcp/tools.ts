@@ -429,7 +429,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'get_prototype_template',
-    description: 'Fetch an industry SOP prototype template by ID/slug, or list all.',
+    description: '[Deprecated] Legacy full-page template lookup kept for compatibility. Prefer get_project_specs / get_ui_library atomicControls and endpointStyleKits instead.',
     inputSchema: {
       type: 'object',
       properties: {

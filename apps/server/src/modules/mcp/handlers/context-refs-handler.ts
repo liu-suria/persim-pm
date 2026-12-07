@@ -7,6 +7,7 @@ import { workbenchStandardsForAgents } from '../../workbench-standards/standards
 import { logAudit } from '../../../utils/crypto.js';
 import { createId, nowIso } from '../../../utils/ids.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../../templates/design-system.js';
+import { ATOMIC_CONTROLS } from '@persim/shared';
 import { projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/agent-guide.js';
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import { getEndpointConsistencySummary } from '../../endpoints/consistency.js';
@@ -382,6 +383,15 @@ export function handleGetProjectSpecs(
   return toolResult({
     project: { id: project.id, slug: project.slug, name: project.name, company: project.company, summary: project.summary },
     uiKitGuide: SHARED_UI_KIT_GUIDE,
+    atomicControls: ATOMIC_CONTROLS.map(c => ({
+      id: c.id,
+      name: c.name,
+      category: c.category,
+      slots: c.slots,
+      variants: c.variants,
+      rules: c.rules,
+      htmlSnippet: c.htmlSnippet
+    })),
     // v2.15: endpoints with a published UI library build from it (get_ui_library); others use uiKitGuide.
     ...(uiLibraries.length ? { uiLibraryRules: UI_LIBRARY_AGENT_RULES, uiLibraries } : {}),
     ...(endpointConsistency
