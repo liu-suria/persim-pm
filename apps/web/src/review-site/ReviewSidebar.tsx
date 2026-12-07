@@ -115,7 +115,10 @@ export function ReviewSidebar({
       const targetReqId =
         selection.type === 'requirement'
           ? selection.id
-          : (pages.find(pg => pg.id === selection.id)?.requirementId ??
+          : ((selection.flowId
+              ? requirementFlows.find(f => f.id === selection.flowId)?.requirementId
+              : undefined) ??
+            pages.find(pg => pg.id === selection.id)?.requirementId ??
             requirementPageRefs.find(ref => ref.pageId === selection.id)?.requirementId ??
             null);
 
@@ -137,7 +140,7 @@ export function ReviewSidebar({
       activeEl?.scrollIntoView({ block: 'nearest', behavior: smoothScroll() });
     });
     return () => window.cancelAnimationFrame(rafId);
-  }, [deepLinkNonce, pages, requirementPageRefs, selection, versions, viewMode]);
+  }, [deepLinkNonce, pages, requirementFlows, requirementPageRefs, selection, versions, viewMode]);
 
   const toggleFolder = (folderKey: string) => {
     setCollapsedFolders(prev => ({ ...prev, [folderKey]: !prev[folderKey] }));
@@ -292,7 +295,9 @@ export function ReviewSidebar({
     const isBodyOpen = collapsible ? isExpanded : !folded;
     const containsSelection =
       selection.type === 'page' &&
-      (reqPages.some(pg => pg.id === selection.id) || reqRefs.some(x => x.page.id === selection.id));
+      (selection.flowId
+        ? requirementFlows.some(fl => fl.id === selection.flowId && fl.requirementId === r.id)
+        : (reqPages.some(pg => pg.id === selection.id) || reqRefs.some(x => x.page.id === selection.id)));
     const pageCount = reqPages.length + reqRefs.length;
     const reqFlows = requirementFlows.filter(f => f.requirementId === r.id);
     const flowCoveredPageIds = new Set(reqFlows.flatMap(fl => [...flowScreens(fl.nodes).pageIds]));

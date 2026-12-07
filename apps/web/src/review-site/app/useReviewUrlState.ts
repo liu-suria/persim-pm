@@ -74,7 +74,9 @@ export function useReviewUrlState({
       );
       const pg =
         candidates.find((p) => p.id.toLowerCase() === rawPage.toLowerCase()) ??
-        candidates.find((p) => p.code.toLowerCase() === rawPage.toLowerCase());
+        candidates.find((p) => p.code.toLowerCase() === rawPage.toLowerCase()) ??
+        scopedPages.find((p) => p.id.toLowerCase() === rawPage.toLowerCase()) ??
+        scopedPages.find((p) => p.code.toLowerCase() === rawPage.toLowerCase());
 
       if (pg) {
         const nextMode: ViewMode =
@@ -306,7 +308,12 @@ export function useReviewUrlState({
         }
         prevSyncedPageIdRef.current = selection.id;
         const pg = scopedPages.find(p => p.id === selection.id);
-        const req = pg ? scopedRequirements.find(r => r.id === pg.requirementId) : undefined;
+        const activeFlow = selection.flowId
+          ? (reviewData.requirementFlows ?? []).find(f => f.id === selection.flowId)
+          : undefined;
+        const req =
+          (activeFlow ? scopedRequirements.find(r => r.id === activeFlow.requirementId) : undefined) ??
+          (pg ? scopedRequirements.find(r => r.id === pg.requirementId) : undefined);
         if (req) {
           sp.set('req', req.code || req.id);
         }
