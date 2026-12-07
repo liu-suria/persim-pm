@@ -641,18 +641,21 @@ export function assembleWorkOrderBrief(
     }
     specLines.push(
         '',
-        '### 页面粒度、端差异与旁注交付铁律（v2.7.0 统一口径）',
-        '- **路由级页面粒度**：1 个独立路由 = 1 个唯一页面编号（`<端前缀>-<三位号>-vN`）；同页不同视觉状态（正常/空态/审核中/弹窗）作为页内多屏状态（`entries`），严禁把同一页面的不同状态拆成多个页面编号；纯 Toast / 校验提示 / 报错文案禁止单独建页，一律写入 `save_page_draft(specMd=...)` 的 `## 校验与文案`。',
+        '### 页面粒度、端差异与纯 v2 交付铁律（v3.0 统一口径）',
+        '- **路由级页面粒度**：1 个独立路由 = 1 个唯一页面编号（`<端前缀>-<三位号>-vN`）；同页不同视觉状态（正常/空态/审核中/弹窗）作为页内多 `<template data-view>` 视图（`entries`），严禁把同一页面的不同状态拆成多个页面编号；纯 Toast / 校验提示 / 报错文案禁止单独建页，一律写入 `save_page_draft(specMd=...)` 的 `## 校验与文案`。',
+        '- **纯 v2 唯一导航协议（严禁旧写法）**：页内切视图一律使用 `data-nav="view:<view_key>"`（或 `window.persim.nav(\'view:<view_key>\')`），跨页跳转一律使用 `data-nav="page:<page_key>"`，返回使用 `data-nav="back"`；**严禁生成 `?entry=...`、`*.html` 链接或 `location.href` 跳页**。',
+        '- **全端编号一致性**：所有样例数据必须严格遵守 `field_constraint` 统一格式（如 17 位 `ORD` 主单号、15 位 `PKG`/`SPU`、17 位 `SKU`、14 位 `DZ`/`JS`/`WD`），禁止使用历史 `GM2026`/`WX2026`/`SPU-xxxx` 旧号。',
         '- **双端差异化交付**：',
-        '  - **管理后台（Desktop Admin）**：按「一级菜单/二级菜单/页面（列表、详情、新增编辑、弹窗汇总）」组织，**无需维护来去流转关系**，重点把字段规则、校验与弹窗文案写清在 `specMd` 中；',
-        '  - **手机端（App / 小程序 / H5）**：按路由页 + 页内多态 + 跨页流转（`data-page-code`，自动绑定当前需求作用域）+ 存量公共页复用（`requirement_page_refs`，标明「存量复用 · 无需开发」）+ 页面旁注 `specMd` 交付。',
+        '  - **管理后台（Desktop Admin）**：引用 7 个解耦共享模块（`desktop/admin-tokens/layout/components.css` + `admin-core/picker/table/modal.js`），列表页无顶部 `<h1>` 大标题、独立筛选卡 + `10px` 间隔 + 独立列表卡、不透明固定操作列、统一弹窗引擎，重点把字段规则、校验与弹窗文案写清在 `specMd` 中；',
+        '  - **手机端（App / 小程序 / H5）**：按路由页 + 页内多视图 + 跨页流转（`data-nav="page:<base_code>"`）+ 存量公共页复用（`requirement_page_refs`，标明「存量复用 · 无需开发」）+ 页面旁注 `specMd` 交付。',
         '- **`specMd` 标准五件套**：① `## 校验与文案`（每条 `触发场景：「精确提示文案」`，支持研发一键复制）② `## 交互逻辑与字段规则`（显隐条件、字段长度/脱敏、弹窗/按钮行为）③ 计算公式与精度（含舍入规则）④ 具体业务举例（给具名样例）⑤ 未变更 / 存量复用声明。'
       );
     if (reusablePages.length > 0) {
       specLines.push('### Reusable Project Pages (禁止重复造轮子，直接跳转复用)');
       for (const rp of reusablePages) {
+        const baseKey = rp.code.replace(/-v\d+$/i, '').toLowerCase();
         specLines.push(
-          `- **${untrustedMaterial(rp.title)}** (\`${rp.code}\`, id: \`${rp.id}\`${rp.endpoint_name ? `, 端: ${rp.endpoint_name}` : ''}) — 复用页面，跨页跳转请直接使用 \`data-page-code="${rp.code}"\`，切勿重复新建。`
+          `- **${untrustedMaterial(rp.title)}** (\`${rp.code}\`, id: \`${rp.id}\`${rp.endpoint_name ? `, 端: ${rp.endpoint_name}` : ''}) — 复用页面，跨页跳转请直接使用 \`data-nav="page:${baseKey}"\`，切勿重复新建。`
         );
       }
     }

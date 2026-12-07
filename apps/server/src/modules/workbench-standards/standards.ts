@@ -51,7 +51,8 @@ export const DEFAULT_WORKBENCH_STANDARDS: Array<{
 
 ## PC 管理后台标准字段与函数命名
 - **标准业务字段**：主键与单号统一 \`id\` / \`orderNo\` / \`serviceOrderNo\` / \`settlementNo\` / \`flowNo\` / \`providerCode\` / \`categoryCode\` / \`itemCode\`；状态枚举统一 \`status\`（\`enabled/disabled/pending/processing/completed/cancelled/rejected\`）/ \`auditStatus\` / \`payStatus\` / \`settleStatus\`；金额与排序统一 \`amountFen\` / \`amount\` / \`serviceFee\` / \`platformFee\` / \`netAmount\` / \`refundAmount\` / \`sortOrder\`；人员与时间统一 \`contactName\` / \`contactPhone\` / \`operatorName\` / \`createdAt\` / \`updatedAt\`。
-- **统一运行时函数（\`window.PersimAdmin\`）**：所有 PC 管理后台共享 \`persim:shared/desktop/admin-ui-v2.js\` 暴露的标准 API（\`navigate\` / \`syncBodyView\` / \`filterTable\` / \`refreshSemantics\` / \`openModal\` / \`closeModal\` / \`formatCurrency\` / \`maskPhone\`），严禁各页重复手写或注入 \`data-persim-*\` 临时补丁脚本。`,
+- **全端统一业务编号规范（12 类）**：订单号 \`ORD + YYYYMMDD + 6位流水\`（17位）、履约工单 \`WO + YYYYMMDD + 5位\`（15位）、服务包 \`PKG + YYYYMMDD + 4位\`（15位）、券模板 \`CP + YYYYMMDD + 4位\`（14位）/ 核销码 \`CPN + 8位\`（11位）、商品 \`SPU\`（15位）/ \`SKU\`（17位）、对账单 \`DZ\`（14位）、结算单 \`JS\`（14位）、提现单 \`WD\`（14位）、师傅 \`TC\` / 推手 \`TP\` / 服务商 \`SP\`（8位）；**严禁使用已淘汰的 \`GM2026...\`、\`WX2026...\`、\`SPU-xxxx\`、\`SKU-xx\` 等历史旧格式**。
+- **统一运行时与 7 模块解耦资产（\`window.PersimAdmin\`）**：所有 PC 管理后台统一引用 \`persim:shared/desktop/admin-tokens.css\`、\`admin-layout.css\`、\`admin-components.css\` 与 \`admin-core.js\`、\`admin-picker.js\`、\`admin-table.js\`、\`admin-modal.js\`（已淘汰旧单体 \`admin-ui-v2.js\`），严禁各页重复手写或注入 \`data-persim-*\` 临时补丁脚本。`,
   },
   {
     dimension: 'interaction_rules',
@@ -85,6 +86,7 @@ export const DEFAULT_WORKBENCH_STANDARDS: Array<{
 - **按钮与开关规范**：主操作按钮统一圆角（\`10~12px\`）并保持左右 \`14~16px\` 留白，严禁直角贴边按钮及未样式化的浏览器原生灰按钮；开关控件（\`.switch\`）必须保留完整滑块伪元素（\`::after\` 白色圆形滑块与选中位移），样式清理严禁误删伪元素规则。
 - **样式解耦与禁令**：严禁使用 \`!important\` 强行覆盖样式；严禁出现空白 \`.cover\` / \`.thumb\` 占位框或裂图（必须使用真实素材或清晰矢量图标）。
 - **PC 管理后台多子视图编号与顺序规范**：多子视图页面在 \`entries.json\` 中**仅填写短后缀**（如 \`LIST\`、\`DETAIL\`、\`CREATE\`、\`EDIT\`、\`CONFIG\`、\`DIALOGS\`，禁止重复拼接页面编号或旧模块前缀），并严格按 **列表（\`LIST\`）→ 详情（\`DETAIL\`）→ 新增（\`CREATE\`）→ 编辑（\`EDIT\`）→ 配置/其他（\`CONFIG\`）→ 弹窗汇总（\`DIALOGS\`）** 排序，默认首开列表页。
+- **PC 管理后台列表页顶栏、双卡分离与不透明固定操作列红线（v3.0）**：列表页**严禁保留顶部 \`<h1>\` 大标题与冗余面包屑**（同行新增/编辑按钮统一放在表格工具栏与「共 X 条」同行左右对齐）；筛选区与列表区必须**拆分为两张独立圆角卡片（\`border-radius: 12px\`，中间统一 \`10px\` 间隔）**，严禁混排在同一张卡片内；宽表右侧固定「操作」列强制**不透明底色**（常态 \`#FFFFFF\` / 悬停 \`#FAF8F5\`、\`z-index: 5\`，表头 \`#FAFAF9\`、\`z-index: 6\`）杜绝悬停文案穿透；弹窗必须单一来源，**严禁在 \`dialogs\` 视图残留过时旧模板覆盖原生弹窗**。
 - **PC 管理后台布局、筛选控件库、弹窗结构、按钮分层与模块化红线**：列表页筛选区采用 ProTable 4 列等宽网格或原子控件库 \`filter-bar\` **9 类标准定宽筛选控件**（统一高度 \`36px\`，严禁整行竖排撑满：短枚举下拉 \`select-sm: 140px\`、单日期 \`date: 160px\`、常规下拉 \`select: 180px\`、单号/编码 \`input-code: 200px\`、金额/数值区间 \`number-range: 220px\`、关键词/级联/多选 \`input-keyword / cascader / select-multi: 240px\`、日期区间 \`date-range: 280px\`；超 4 项自动折叠至无边框「更多条件 ▾ / 收起条件 ▴」，操作组紧跟最后一个可见条件之后）；表格「操作」列内容统一左对齐（确保各行首操作纵向齐平）/宽表吸顶右固定，**强制紧凑定宽（\`width: 168px; min-width: 168px; white-space: nowrap\`），禁止吸收表格剩余空白造成各页宽窄不一**，所有 \`<a>\` 与 \`<button>\` 严格同字号同基线且按语义着色，**严禁在操作列内塞入长段解释文案，不可操作态统一采用置灰禁用按钮 + \`ⓘ\` 悬浮 Tooltip 提示原因**；金额与日期单元格 \`white-space: nowrap; font-variant-numeric: tabular-nums\` 严禁断字换行；「查询」（暖炭石 \`#44403C\`）与「+ 新增 / 保存 / 提交」（端主色如 \`#B45309\`）明确区分色彩权重；**所有 PC 管理后台弹窗必须采用三段式固定结构（顶部标题栏固定 + 中间表单区 \`overflow-y: auto\` 独立滚动 + 底部操作栏 \`取消 / 保存\` 始终吸底固定可见，常规宽 \`min(640px, 92vw)\`、确认宽 \`min(460px, 92vw)\`，严禁按钮随长表单滚出视口）**；涉及数百项规模的维修类目/维修项多选统一采用显式挂载双栏检索选择器（\`PersimAdmin.mountRepairPicker\`）；弹窗汇总（\`dialogs\`）采用全宽自适应 2 列展示（左 1:1 弹窗实体 + 右「交互与字段规范」卡）；共享样式与脚本按职责模块化拆分为 \`desktop/admin-tokens.css\` / \`admin-layout.css\` / \`admin-components.css\` 与 \`desktop/admin-core.js\` / \`admin-picker.js\` / \`admin-table.js\` / \`admin-modal.js\`，严禁残留任何 \`data-persim-*\` 单页临时补丁标签。
 - **安全区适配**：底部悬浮操作栏必须适配 iOS 底部安全区（\`safe-area-inset-bottom\`）。
 - **弹窗与抽屉**：信息选择类（地区、时间、优惠券、SKU）优先使用底部半屏抽屉；强确认类使用居中模态弹窗。
@@ -94,7 +96,8 @@ export const DEFAULT_WORKBENCH_STANDARDS: Array<{
     dimension: 'workflow_ai',
     title: '流程与 AI 守卫约束',
     summary: '页面跳转红线、版本改版标注要求及 AI 生成 PRD/原型的硬性守卫。',
-    markdown: `## 页面跳转红线
+    markdown: `## 页面跳转红线（纯 Atomic Prototype v2 唯一协议）
+- **唯一声明式导航协议**：全端（小程序 / APP / H5 / 管理后台）所有页内与跨页跳转**唯一允许使用 \`data-nav="view:<view_key>"\`、\`data-nav="page:<page_key>"\`、\`data-nav="back"\` 或 \`window.persim.nav(...)\`**；**严禁编写 \`?entry=...\`、\`*.html\` 外链、\`location.href\` 直接跳页或旧版 v1 \`postMessage\`**。
 - **严格同端跳转**：跳转关系（\`page_flow_rules\`）与页面图谱（\`page_links\`）**仅允许同端页面之间互联**，禁止跨端直接跳页（跨端数据流转请在接口契约或 PRD 说明）。
 - **复用页原路返回**：地址管理、选择城市、选择时间等被多入口复用的子页，选完后必须配置 \`return_to_source\` 原路返回并回传参数。
 

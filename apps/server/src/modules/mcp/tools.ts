@@ -243,7 +243,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'save_page_draft',
-    description: 'Save HTML, entries, assets, specMd. Returns lint. Release the confirmed package.',
+    description: 'Save pure-v2 HTML (use data-nav="view:<key>" / data-nav="page:<key>", never ?entry= or *.html; desktop pages use 7 modular shared assets), entries, assets, specMd. Returns lint.',
     inputSchema: {
       type: 'object',
       properties: {
