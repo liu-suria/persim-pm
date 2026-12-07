@@ -12,6 +12,8 @@ import { LazyStoryboardFrame } from './LazyStoryboardFrame';
 import { resolveStoryboardFrameMetrics } from './stage-viewport';
 import { FlowVersionCompareModal } from './FlowVersionCompareModal';
 import { FlowCanvas2D } from './FlowCanvas2D';
+import { AppLiveRoamView } from './AppLiveRoamView';
+import { AppPanoramaMapView } from './AppPanoramaMapView';
 import { EDGE_STYLE_META, getFlowNodeKind, getFlowNodeShortRef, isTerminalFlowNode } from './flow-dag-layout';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { RequirementFlowEdge, FlowNodeView, FlowVersionRef, RequirementFlowView, FlowNodeRole } from '@persim/shared';
@@ -94,6 +96,7 @@ export function FlowStoryboardCanvas({
 
   const [selectedFlowId, setSelectedFlowId] = useState<string>(defaultFlowId);
   const [boardViewMode, setBoardViewMode] = useState<BoardViewMode>('flowchart');
+  const [roamStartPageId, setRoamStartPageId] = useState<string | null>(null);
   const annotationMode = 'side' as const;
   const [canvasZoomPct, setCanvasZoomPct] = useState<number>(100);
   const [fitWidthCounter, setFitWidthCounter] = useState<number>(0);
@@ -536,7 +539,38 @@ export function FlowStoryboardCanvas({
       )}
 
       {/* VIEW 1 (DEFAULT): Top-to-Bottom Panoramic Flowchart + Linked Live Phone Preview */}
-      {boardViewMode === 'flowchart' ? (
+      {boardViewMode === 'roam' ? (
+        <AppLiveRoamView
+          activeFlow={activeFlow}
+          allEndpointFlows={allProjectFlows ?? flows}
+          initialPageId={roamStartPageId ?? activePageId ?? null}
+          assetMapMode={assetMapMode}
+          buildRenderUrl={buildRenderUrl}
+          onOpenSingle={onOpenSingle}
+          viewportWidth={viewportWidth}
+          viewportHeight={viewportHeight}
+          isTablet={isTablet}
+        />
+      ) : boardViewMode === 'panorama' ? (
+        <AppPanoramaMapView
+          activeFlow={activeFlow}
+          allEndpointFlows={allProjectFlows ?? flows}
+          assetMapMode={assetMapMode}
+          buildRenderUrl={buildRenderUrl}
+          onRoamPage={pageId => {
+            setRoamStartPageId(pageId);
+            setBoardViewMode('roam');
+          }}
+          onOpenSingle={onOpenSingle}
+          onSelectFlow={targetFlow => {
+            handleJumpToFlow(targetFlow);
+            setBoardViewMode('flowchart');
+          }}
+          viewportWidth={viewportWidth}
+          viewportHeight={viewportHeight}
+          isTablet={isTablet}
+        />
+      ) : boardViewMode === 'flowchart' ? (
         <FlowCanvas2D
           flow={activeFlow}
           edges={localEdges}

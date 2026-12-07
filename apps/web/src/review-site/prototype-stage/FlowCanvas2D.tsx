@@ -138,7 +138,7 @@ export function FlowCanvas2D({
   isTablet = false,
 }: FlowCanvas2DProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const [rightPaneOpen, setRightPaneOpen] = useState(true);
+  const [rightPaneOpen, setRightPaneOpen] = useState(false);
 
   // Track last selected page node so clicking an entry/decision node doesn't blank the phone preview
   const [lastPageNodeId, setLastPageNodeId] = useState<string | null>(null);
