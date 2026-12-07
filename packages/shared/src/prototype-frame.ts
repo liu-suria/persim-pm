@@ -206,33 +206,7 @@ const frameRuntime = String.raw`(function () {
     if(ev.defaultPrevented||ev.button!==0||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey) return;
     var a=ev.target&&ev.target.closest?ev.target.closest('a[href]'):null;
     if(!a||a.target==='_blank'||a.hasAttribute('download')) return;
-    var raw=(a.getAttribute('href')||'').trim();
-    if(!raw||/^(?:https?:|mailto:|tel:|javascript:)/i.test(raw)) return;
-    if(raw==='#'){ ev.preventDefault(); return; }
-    if(raw[0]==='#') return;
-    if(raw[0]==='?'||/^(?:\.\/)?[a-z0-9_.-]+\.html(?:[?#].*)?$/i.test(raw)){
-      ev.preventDefault();
-      var entryVal='';
-      if(raw[0]==='?'){
-        var next=new URLSearchParams(raw.slice(1).split('#')[0]);
-        entryVal=(next.get('entry')||'').trim();
-      }else{
-        entryVal=raw.split(/[?#]/)[0].replace(/^\.\//,'').trim();
-      }
-      if(parent!==window&&entryVal){
-        var viewKey=entryVal.replace(/\.html$/i,'').toLowerCase();
-        parent.postMessage({type:'suria:navigate-page',v:2,ref:{kind:'view',view:viewKey,params:{}}},'*');
-        return;
-      }
-      if(raw[0]==='?'){
-        var cur=new URL(location.href);
-        var next2=new URLSearchParams(raw.slice(1).split('#')[0]);
-        var out=new URL(location.pathname,location.origin);
-        if(cur.searchParams.has('source')&&!next2.has('source')) out.searchParams.set('source',cur.searchParams.get('source'));
-        next2.forEach(function(v,k){ out.searchParams.set(k,v); });
-        location.href=out.toString();
-      }
-    }
+    if((a.getAttribute('href')||'').trim()==='#') ev.preventDefault();
   },false);
   function notifyDomReady(){
     if(parent!==window) requestAnimationFrame(function(){
