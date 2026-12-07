@@ -18,7 +18,7 @@ export function ReviewSidebarFilterBar({
   canChangeStatus: boolean;
 }) {
   const activeEndpointId =
-    viewMode === 'pages' && filters.endpointId === 'all'
+    viewMode === 'pages' && (filters.endpointId === 'all' || !endpoints.some(ep => ep.id === filters.endpointId))
       ? (endpoints[0]?.id ?? 'all')
       : filters.endpointId;
   const hasActiveFilter =
@@ -103,7 +103,7 @@ export function ReviewSidebarFilterBar({
             </select>
           )}
 
-          {viewMode === 'pages' && (
+          {viewMode === 'pages' && endpoints.length > 1 && (
             <div className="flex w-full flex-wrap gap-1" role="tablist" aria-label="按产品端筛选">
               {endpoints.map(ep => {
                 const active = activeEndpointId === ep.id;

@@ -553,7 +553,7 @@ export function ReviewSidebar({
   return (
     <div className="flex h-full w-full flex-col bg-[#11171e] text-[#e2e8ee] select-none">
       <ReviewSidebarFilterBar viewMode={viewMode} filters={filters} onFiltersChange={onFiltersChange}
-        versions={versions} endpoints={endpoints} filterStatuses={filterStatuses} priorities={dictionaries?.priorities}
+        versions={versions} endpoints={endpoints.filter(ep => pages.some(p => p.endpointId === ep.id))} filterStatuses={filterStatuses} priorities={dictionaries?.priorities}
         isGuest={isGuest} hideStatus={hideStatus} canChangeStatus={canChangeStatus} />
 
       {/* Scrollable Tree Content */}

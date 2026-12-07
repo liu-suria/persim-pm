@@ -335,11 +335,13 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
   const pageDirectory = useMemo(
     () => {
       const eps = reviewData?.endpoints ?? [];
-      const effectiveFilters =
-        filters.endpointId === 'all' && eps.length > 0
-          ? { ...filters, endpointId: eps[0].id }
-          : filters;
-      return buildPageDirectory(scopedPages, scopedRequirements, eps, effectiveFilters);
+      const epIdsWithPages = new Set(scopedPages.map(p => p.endpointId).filter(Boolean));
+      const visibleEps = eps.filter(ep => epIdsWithPages.has(ep.id));
+      const targetEpId =
+        filters.endpointId !== 'all' && visibleEps.some(ep => ep.id === filters.endpointId)
+          ? filters.endpointId
+          : (visibleEps[0]?.id ?? 'all');
+      return buildPageDirectory(scopedPages, scopedRequirements, visibleEps, { ...filters, endpointId: targetEpId });
     },
     [scopedPages, scopedRequirements, reviewData?.endpoints, filters]
   );
