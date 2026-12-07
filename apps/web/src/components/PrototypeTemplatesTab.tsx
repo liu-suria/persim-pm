@@ -12,6 +12,7 @@ const ENDPOINT_KINDS = [
   ['miniprogram', '小程序（含胶囊避让）'],
   ['mobile', '移动端 APP'],
   ['h5', 'H5 活动页'],
+  ['desktop', 'PC 管理后台'],
 ] as const;
 
 export function PrototypeTemplatesTab({
@@ -20,12 +21,12 @@ export function PrototypeTemplatesTab({
   onNotify?: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }) {
   const [demoPalette, setDemoPalette] = useState<(typeof DEMO_PALETTES)[number]>(DEMO_PALETTES[0]);
-  const [demoEndpointKind, setDemoEndpointKind] = useState<'miniprogram' | 'mobile' | 'h5'>('miniprogram');
+  const [demoEndpointKind, setDemoEndpointKind] = useState<'miniprogram' | 'mobile' | 'h5' | 'desktop'>('miniprogram');
 
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-brand-border bg-brand-soft/60 px-4 py-3 text-xs text-[#9A3412] leading-relaxed">
-        <strong>端级原子控件库（10 类标准控件）：</strong>
+        <strong>端级原子控件库（移动端 + PC 管理后台共 14 类标准控件）：</strong>
         所有控件规则与样式已在端级固化（<code>data-ctrl</code>），配色由各端主题锁定注入，彻底取代死板的整页模板。在「项目配置 → 产品端与视觉 → 视觉风格套件」调整端主色即可实时联动全端。
       </div>
 

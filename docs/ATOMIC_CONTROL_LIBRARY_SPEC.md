@@ -56,6 +56,61 @@
 | `foot-bar` | 底部悬浮操作栏 | `summary` / `cta` | `single-cta` / `price-cta` | 适配 `safe-area-inset-bottom`，左右保留 `14~16px` 呼吸留白 |
 | `tabbar` | 底部导航栏 | `item`（使用 `<button type="button">` 保障键盘可达） | `3-tab` / `4-tab` | 同端固定菜单顺序与矢量图标风格；当前页精确高亮对应项；`data-nav` 必须指向同端真实页码 |
 
+### 3.1 桌面管理后台 8 类标准原子控件（`scope: desktop`）
+
+| 控件 ID | 名称 | 必需插槽 (`data-slot`) | 固化红线（来自 44 页 / 129 视图清洗实战） |
+|---|---|---|---|
+| `filter-bar` | 后台筛选栏（9 类定宽控件） | `row` / `more` / `field` / `actions` | 统一高 `36px`，严禁整行竖排撑满；内置 9 类 `data-filter-type` 定宽控件：`select-sm(140px)` / `date(160px)` / `select(180px)` / `input-code(200px)` / `number-range(220px)` / `input-keyword(240px)` / `cascader(240px)` / `select-multi(240px)` / `date-range(280px)`；超 4 项收起至 `more` |
+| `data-table` | 后台标准数据表 | `table` | 宽表外层 `overflow-x: auto`；右侧固定 `操作` 列实底白背景 + 左阴影防压字，**列内操作统一左对齐（各行首操作纵向齐平）+ 紧凑定宽（`width: 168px; min-width: 168px; white-space: nowrap`）不吸收多余表宽**；严禁操作列塞长段解释文案（不可操作态统一用置灰按钮 + `ⓘ` Tooltip）；金额与日期开启 `tabular-nums` + `nowrap` |
+| `kpi-grid` | 后台指标卡网格 | `item` / `label` / `value` / `meta` | 自适应等宽网格，5 卡场景使用 5 列防孤卡；统一 `12px` 标签 + `22px/700` 等宽数值 |
+| `pagination` | 后台分页栏 | `total` / `pages` | 左总数右页码，当前页码高亮严格跟随 `var(--ui-primary)` |
+| `page-header` | 后台页头与返回栏 | `back` / `title` / `status` / `actions` | 详情/新增/编辑页统一左上角 `← 返回列表`；严禁暴露 `ADM-*` 内部原型编号 |
+| `detail-kv-card` | 后台详情分组信息卡 | `title` / `grid` / `item` / `label` / `value` | 3~4 列对齐只读信息卡；日期与金额 `word-break: keep-all` 防折行 |
+| `form-section-footer` | 后台分组表单与吸底提交栏 | `section` / `footer` | 少字段居中 `max-width: 960px`；底部吸底栏纯白实底不透字，严格右对齐「取消在左、主提交在右」 |
+| `modal-specimen` | 后台标准业务弹窗容器 | `header` / `body` / `footer` | 弹窗汇总页采用 2 列 `align-items: start` 网格；高危确认统一红底白字 `#DC2626`；零原型元文案 |
+
+### 3.2 管理后台业务与交互硬规范（全链路闭环）
+1. **端级配色锁定**：运营平台 `admin` 与服务商后台 `partner` 统一锁定**方案 B 焦糖琥珀棕 `#B45309`**（悬浮 `#92400E`、柔底 `#FFFBEB`、浅框 `#FCD34D`）；所有页面唯一引用 `persim:shared/desktop/admin-ui-v2.css` 与 `persim:shared/desktop/admin-ui-v2.js`，严禁再挂历史哈希主题 CSS 或在 `<style data-page>` 覆盖主/危按钮颜色。
+2. **列表去冗余大标题 + 子页紧凑页头**：列表页（`list`）不重复绘制顶部大号 `<h1>`，直接进入「筛选区卡片 → 数据表卡片」，释放首屏高度；子页（`detail` / `create` / `edit`）固定左上角 `← 返回列表` + 子页标题 + 状态徽标。
+3. **按钮同色系权重矩阵（克制高级，查询与新增分离，严禁彩虹多色打架）**：
+   - **主创建/提交（`+ 新增 / 新建 / 保存 / 提交 / 派单 / 确认`）**：实心端主色 `#B45309` 白字（悬浮 `#92400E`），全页唯一视觉主锚点；
+   - **筛选查询（`查询 / 搜索 / 筛选`）**：暖炭石色 `#44403C` 白字（悬浮 `#292524`），与焦糖琥珀棕主创建按钮明确区隔主次；且「查询 / 重置」紧贴筛选区最后一个控件右侧，严禁远隔大片空白；
+   - **数据工具（`导出 / 统计 / 试算 / 下载 / 批量 / 更多条件`）**：浅琥珀柔底描边（`#FFFBEB` 底 + `#FCD34D` 框 + `#92400E` 字），同色系降权重；
+   - **常规次级（`重置 / 取消 / 关闭 / 编辑类目 / 保存草稿`）**：纯白底 + `#D6D3D1` 暖灰框 + `#44403C` 深灰字，绝不混入突兀的冷蓝色块或纯黑块；
+   - **正向/资金入账（`收款 / 启用 / 通过 / 上架`）**：页内次级绿字描边或柔和绿 `#15803D`；
+   - **高危/资金扣减（`删除 / 申请退款 / 驳回 / 停用`）**：页内次级用白底浅红框红字（`#FCA5A5` / `#DC2626`），弹窗最终确认用实心红 `#DC2626` 白字；
+   - **表格行内文字操作**：`详情 / 编辑 / 查看` 统一深琥珀 `#92400E`、`停用 / 下架` 中性灰 `#64748B`、`启用 / 上架 / 收款` 柔和绿 `#15803D`、`删除 / 申请退款 / 驳回` 警示红 `#DC2626`。
+4. **标准 5 类视图骨架、ProTable 收纳、双栏类目维修项选择器与「交互与字段规范」**：
+   - `list`（筛选卡片→表格卡片，`+ 新增` 按钮直接收纳进表格工具栏右侧或分栏左侧标题栏，严禁在筛选栏上方单独浮空占行；表格操作列所有 `<a>` / `<button>` 统一中轴像素对齐且宽表固定右侧）；
+   - `detail`（左上返回+状态横幅+像素对齐 `.rc-detail-meta`+KV 详情卡+子表）；
+   - `create` / `edit`（左上返回+分组表单卡+右下吸底「取消+主提交」；凡涉及数百项规模的「维修类目 / 维修项」多选，**严禁**平铺复选框撑爆页面，统一采用固定高双栏检索树选择器：顶部实时检索 + 左类目树计数 + 右固定高可滚动网格 + 底部已选标签条）；
+   - `dialogs`（业务弹窗汇总采用顶部对齐 2 列卡片：左 1:1 弹窗实体，右资深产品经理级「交互与字段规范」卡，全量覆盖所有表单项/复选框组/区域选择器/复合时段/只读详情字段与按钮规则，禁止任何「仅供查看 / 不保存数据 / 原型演示」说明文案，且严禁存在列表页无入口的孤立子视图）。
+5. **共享缓存资产 + 零补丁红线**：所有桌面后台统一复用可缓存的 `persim:shared/desktop/admin-ui-v2.css` 与 `persim:shared/desktop/admin-ui-v2.js`（零 `data-persim-*` 单页临时补丁标签、一处更新全站生效）；每个列表页的示例数据必须覆盖全部核心筛选条件与状态枚举，并保证输入、筛选、查询、重置、弹窗 100% 可实时交互。
+6. **跨视图路由契约**：页内跳转统一使用 `?entry=<view_key>&id=...`（禁止硬编码 `detail.html` / `list.html` 等相对路径）；多视图共享 JS 严禁使用 `location.pathname.endsWith(...)`，必须读取 `?entry=` 或监听 `persim:view-change`。
+
+### 3.3 桌面管理后台标准字段、函数与命名规范（Desktop Naming & API Contract）
+
+1. **统一标准运行时 API（`window.PersimAdmin`，由 `desktop/admin-ui-v2.js` 唯一提供）**：
+   - `PersimAdmin.version`：当前规范版本（`2.0.0`）
+   - `PersimAdmin.navigate(entry, params)`：统一同源跨视图跳转（自动基于当前页面路径生成 `?entry=<view_key>&...`，兼容 `<base>` 标签）
+   - `PersimAdmin.syncBodyView()`：读取 URL `?entry=` 并同步至 `document.body.dataset.view`（作为首个共享 JS 加载，先于业务脚本执行）
+   - `PersimAdmin.filterTable(formEl)`：统一列表筛选与重置执行器
+   - `PersimAdmin.refreshSemantics()`：触发按钮语义归一化与弹窗屏旁标注对齐
+   - `PersimAdmin.openModal(selector)` / `PersimAdmin.closeModal(selector)`：统一业务弹窗开关控制
+   - `PersimAdmin.formatCurrency(value)`：统一金额格式化（`¥1,234.56` / `-¥12.00`）
+   - `PersimAdmin.maskPhone(phone)`：统一手机号脱敏（`138 **** 8000`）
+2. **标准业务字段命名（与移动端 / 后端单一字典对齐）**：
+   - **主键与单号**：`id`、`orderNo`（订单号）、`serviceOrderNo`（服务单号）、`settlementNo`（结算单号）、`flowNo`（资金流水号）、`providerCode`（服务商编码）、`categoryCode`（类目编码）、`itemCode`（维修项编码）
+   - **状态枚举**：`status`（`enabled` / `disabled` / `pending` / `processing` / `completed` / `cancelled` / `rejected`）、`auditStatus`、`payStatus`、`settleStatus`
+   - **金额与排序**：`amountFen`（存储分）/ `amount`（展示元，保留 2 位小数）、`serviceFee`、`platformFee`、`netAmount`、`refundAmount`、`sortOrder`
+   - **人员与时间**：`contactName`、`contactPhone`、`operatorName`、`createdAt`、`updatedAt`、`scheduledAt`、`completedAt`
+3. **标准视图键（`view_key`）与命名顺序**：
+   - 统一采用小写语义短键：`list`（列表）→ `detail`（详情）→ `create`（新增）→ `edit`（编辑）→ `config`（配置/子模块）→ `dialogs`（弹窗汇总）；严禁在 `view_key` 中拼装页面编号或旧模块前缀。
+4. **标准语义 CSS 类名与零补丁约束**：
+   - 按钮语义类：`.btn-primary`（新增/保存/提交）、`.btn-query`（查询/搜索）、`.btn-secondary` / `.btn-default`（重置/取消）、`.btn-positive`（收款/启用）、`.btn-danger`（删除/驳回/退款）
+   - 结构容器类：`.filter-card`、`.table-card`、`.table-toolbar`、`.detail-kv-card`、`.modal-mask`、`.dialog-specimen-card`
+   - 业务脚本标记：页内业务脚本统一使用 `<script data-page-app>`，严禁出现任何 `data-persim-*` 临时补丁 `<style>` / `<script>` 标签。
+
 ---
 
 ## 4. 协作单与 MCP 端到端调用链路

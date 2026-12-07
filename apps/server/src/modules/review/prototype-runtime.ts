@@ -480,6 +480,27 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
       )
         return reply.code(404).send({ error: '原型资源已过期或不存在' });
       const path = request.params['*'];
+      // Permanently guard against <base href="/__prototype-assets/:grant/page/"> hijacking
+      // relative "?entry=..." navigations from <a href>, <button onclick="location.href='?entry=...'">, etc.
+      if (request.params.bucket === 'page' && !path) {
+        const q = (request.query ?? {}) as Record<string, string | string[] | undefined>;
+        const entryVal = typeof q.entry === 'string' ? q.entry.trim() : '';
+        if (entryVal) {
+          const params = new URLSearchParams();
+          if (g.draft && !q.source) params.set('source', 'live');
+          for (const [k, v] of Object.entries(q)) {
+            if (typeof v === 'string') params.set(k, v);
+          }
+          const target =
+            '/api/projects/' +
+            encodeURIComponent(g.slug) +
+            '/review-pages/' +
+            encodeURIComponent(g.pageId) +
+            '/render?' +
+            params.toString();
+          return reply.redirect(target);
+        }
+      }
       if (
         !path ||
         path.split('/').some((s) => !s || s === '.' || s === '..') ||

@@ -51,6 +51,7 @@ export function AtomicControlGallery({
   const [activeBottomTab, setActiveBottomTab] = useState<number>(0);
 
   const isMiniProgram = endpointKind === 'miniprogram';
+  const isDesktop = endpointKind === 'desktop' || endpointKind === 'dashboard' || endpointKind === 'tablet';
   const primary = palette.primary || '#c8161d';
   const primarySoft = palette.primarySoft || '#fff5f5';
   const onPrimary = palette.onPrimary || '#ffffff';
@@ -83,10 +84,13 @@ export function AtomicControlGallery({
     '--ui-radius': radius,
   } as CSSProperties;
 
+  const scoped = ATOMIC_CONTROLS.filter((c) =>
+    c.scope === 'all' || (isDesktop ? c.scope === 'desktop' : c.scope === 'mobile')
+  );
   const visible =
     category === 'all'
-      ? ATOMIC_CONTROLS
-      : ATOMIC_CONTROLS.filter((c) => c.category === category);
+      ? scoped
+      : scoped.filter((c) => c.category === category);
 
   const handleCopy = async (ctrl: AtomicControlSpec) => {
     const ok = await copyText(ctrl.htmlSnippet);
@@ -372,6 +376,98 @@ export function AtomicControlGallery({
             })}
           </div>
         );
+
+      case 'filter-bar':
+        return (
+          <div
+            className="flex flex-wrap items-center gap-2 p-2.5 rounded-lg border text-xs"
+            style={{ backgroundColor: cardBg, borderColor: border }}
+          >
+            <input
+              readOnly
+              value=""
+              placeholder="订单号 / 手机号"
+              className="h-8 px-2.5 rounded-md border text-xs w-32 outline-none"
+              style={{ backgroundColor: bg, borderColor: border, color: textPrimary }}
+            />
+            <span
+              className="h-8 px-2.5 rounded-md border inline-flex items-center text-xs"
+              style={{ backgroundColor: cardBg, borderColor: border, color: textSecondary }}
+            >
+              状态：全部 ▾
+            </span>
+            <button
+              type="button"
+              className="h-8 px-3 rounded-md text-xs font-semibold"
+              style={{ backgroundColor: primary, color: onPrimary }}
+            >
+              查询
+            </button>
+            <button
+              type="button"
+              className="h-8 px-2.5 rounded-md border text-xs"
+              style={{ backgroundColor: cardBg, borderColor: border, color: textPrimary }}
+            >
+              重置
+            </button>
+          </div>
+        );
+
+      case 'data-table':
+        return (
+          <div
+            className="rounded-lg border overflow-hidden text-[11px]"
+            style={{ backgroundColor: cardBg, borderColor: border }}
+          >
+            <div
+              className="grid grid-cols-4 gap-2 px-3 py-1.5 font-semibold border-b"
+              style={{ backgroundColor: bg, borderColor: border, color: textSecondary }}
+            >
+              <span>单号</span>
+              <span>服务项</span>
+              <span>金额</span>
+              <span>状态</span>
+            </div>
+            <div className="grid grid-cols-4 gap-2 px-3 py-2 items-center">
+              <span className="font-mono" style={{ color: primary }}>ORD-1201</span>
+              <span style={{ color: textPrimary }}>空调清洗</span>
+              <span className="tabular-nums font-semibold" style={{ color: textPrimary }}>¥189.00</span>
+              <span
+                className="px-2 py-0.5 rounded-full text-[10px] font-semibold w-fit"
+                style={{ backgroundColor: successSoft, color: success }}
+              >
+                已完成
+              </span>
+            </div>
+          </div>
+        );
+
+      case 'kpi-grid':
+        return (
+          <div className="grid grid-cols-2 gap-2">
+            <div className="p-2.5 rounded-lg border" style={{ backgroundColor: cardBg, borderColor: border }}>
+              <div className="text-[11px]" style={{ color: textSecondary }}>今日订单</div>
+              <div className="text-lg font-bold tabular-nums mt-0.5" style={{ color: textPrimary }}>128</div>
+            </div>
+            <div className="p-2.5 rounded-lg border" style={{ backgroundColor: cardBg, borderColor: border }}>
+              <div className="text-[11px]" style={{ color: textSecondary }}>待派单</div>
+              <div className="text-lg font-bold tabular-nums mt-0.5" style={{ color: primary }}>9</div>
+            </div>
+          </div>
+        );
+
+      case 'pagination':
+        return (
+          <div className="flex items-center justify-between text-[11px]" style={{ color: textSecondary }}>
+            <span>共 128 条</span>
+            <div className="flex items-center gap-1">
+              <span className="px-2 py-1 rounded border" style={{ backgroundColor: cardBg, borderColor: border }}>‹</span>
+              <span className="px-2 py-1 rounded font-semibold" style={{ backgroundColor: primary, color: onPrimary }}>1</span>
+              <span className="px-2 py-1 rounded border" style={{ backgroundColor: cardBg, borderColor: border, color: textPrimary }}>2</span>
+              <span className="px-2 py-1 rounded border" style={{ backgroundColor: cardBg, borderColor: border }}>›</span>
+            </div>
+          </div>
+        );
     }
   };
 
@@ -395,7 +491,7 @@ export function AtomicControlGallery({
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
-              {CATEGORY_LABELS[cat]}
+              {cat === 'all' ? `全部 (${scoped.length})` : CATEGORY_LABELS[cat]}
             </button>
           ))}
         </div>

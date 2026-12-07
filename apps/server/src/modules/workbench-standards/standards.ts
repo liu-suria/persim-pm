@@ -47,7 +47,11 @@ export const DEFAULT_WORKBENCH_STANDARDS: Array<{
 - **编号规则**：页面编号遵循 \`端前缀-三位序号-版本号\`（如 \`C-001-v2\`），主流程编号遵循 \`F-端前缀-两位序号-版本号\`（如 \`F-C-01-v2\`），需求编号遵循项目前缀（如 \`GM-023\`）。
 
 ## 通用空态与占位
-- 数值为空或暂无数据时，非金额字段展示 \`-\`，金额字段明确展示 \`¥0.00\` 或 \`暂无报价\`。`,
+- 数值为空或暂无数据时，非金额字段展示 \`-\`，金额字段明确展示 \`¥0.00\` 或 \`暂无报价\`。
+
+## PC 管理后台标准字段与函数命名
+- **标准业务字段**：主键与单号统一 \`id\` / \`orderNo\` / \`serviceOrderNo\` / \`settlementNo\` / \`flowNo\` / \`providerCode\` / \`categoryCode\` / \`itemCode\`；状态枚举统一 \`status\`（\`enabled/disabled/pending/processing/completed/cancelled/rejected\`）/ \`auditStatus\` / \`payStatus\` / \`settleStatus\`；金额与排序统一 \`amountFen\` / \`amount\` / \`serviceFee\` / \`platformFee\` / \`netAmount\` / \`refundAmount\` / \`sortOrder\`；人员与时间统一 \`contactName\` / \`contactPhone\` / \`operatorName\` / \`createdAt\` / \`updatedAt\`。
+- **统一运行时函数（\`window.PersimAdmin\`）**：所有 PC 管理后台共享 \`persim:shared/desktop/admin-ui-v2.js\` 暴露的标准 API（\`navigate\` / \`syncBodyView\` / \`filterTable\` / \`refreshSemantics\` / \`openModal\` / \`closeModal\` / \`formatCurrency\` / \`maskPhone\`），严禁各页重复手写或注入 \`data-persim-*\` 临时补丁脚本。`,
   },
   {
     dimension: 'interaction_rules',
@@ -81,6 +85,7 @@ export const DEFAULT_WORKBENCH_STANDARDS: Array<{
 - **按钮与开关规范**：主操作按钮统一圆角（\`10~12px\`）并保持左右 \`14~16px\` 留白，严禁直角贴边按钮及未样式化的浏览器原生灰按钮；开关控件（\`.switch\`）必须保留完整滑块伪元素（\`::after\` 白色圆形滑块与选中位移），样式清理严禁误删伪元素规则。
 - **样式解耦与禁令**：严禁使用 \`!important\` 强行覆盖样式；严禁出现空白 \`.cover\` / \`.thumb\` 占位框或裂图（必须使用真实素材或清晰矢量图标）。
 - **PC 管理后台多子视图编号与顺序规范**：多子视图页面在 \`entries.json\` 中**仅填写短后缀**（如 \`LIST\`、\`DETAIL\`、\`CREATE\`、\`EDIT\`、\`CONFIG\`、\`DIALOGS\`，禁止重复拼接页面编号或旧模块前缀），并严格按 **列表（\`LIST\`）→ 详情（\`DETAIL\`）→ 新增（\`CREATE\`）→ 编辑（\`EDIT\`）→ 配置/其他（\`CONFIG\`）→ 弹窗汇总（\`DIALOGS\`）** 排序，默认首开列表页。
+- **PC 管理后台布局、筛选控件库、弹窗结构、按钮分层与模块化红线**：列表页筛选区采用 ProTable 4 列等宽网格或原子控件库 \`filter-bar\` **9 类标准定宽筛选控件**（统一高度 \`36px\`，严禁整行竖排撑满：短枚举下拉 \`select-sm: 140px\`、单日期 \`date: 160px\`、常规下拉 \`select: 180px\`、单号/编码 \`input-code: 200px\`、金额/数值区间 \`number-range: 220px\`、关键词/级联/多选 \`input-keyword / cascader / select-multi: 240px\`、日期区间 \`date-range: 280px\`；超 4 项自动折叠至无边框「更多条件 ▾ / 收起条件 ▴」，操作组紧跟最后一个可见条件之后）；表格「操作」列内容统一左对齐（确保各行首操作纵向齐平）/宽表吸顶右固定，**强制紧凑定宽（\`width: 168px; min-width: 168px; white-space: nowrap\`），禁止吸收表格剩余空白造成各页宽窄不一**，所有 \`<a>\` 与 \`<button>\` 严格同字号同基线且按语义着色，**严禁在操作列内塞入长段解释文案，不可操作态统一采用置灰禁用按钮 + \`ⓘ\` 悬浮 Tooltip 提示原因**；金额与日期单元格 \`white-space: nowrap; font-variant-numeric: tabular-nums\` 严禁断字换行；「查询」（暖炭石 \`#44403C\`）与「+ 新增 / 保存 / 提交」（端主色如 \`#B45309\`）明确区分色彩权重；**所有 PC 管理后台弹窗必须采用三段式固定结构（顶部标题栏固定 + 中间表单区 \`overflow-y: auto\` 独立滚动 + 底部操作栏 \`取消 / 保存\` 始终吸底固定可见，常规宽 \`min(640px, 92vw)\`、确认宽 \`min(460px, 92vw)\`，严禁按钮随长表单滚出视口）**；涉及数百项规模的维修类目/维修项多选统一采用显式挂载双栏检索选择器（\`PersimAdmin.mountRepairPicker\`）；弹窗汇总（\`dialogs\`）采用全宽自适应 2 列展示（左 1:1 弹窗实体 + 右「交互与字段规范」卡）；共享样式与脚本按职责模块化拆分为 \`desktop/admin-tokens.css\` / \`admin-layout.css\` / \`admin-components.css\` 与 \`desktop/admin-core.js\` / \`admin-picker.js\` / \`admin-table.js\` / \`admin-modal.js\`，严禁残留任何 \`data-persim-*\` 单页临时补丁标签。
 - **安全区适配**：底部悬浮操作栏必须适配 iOS 底部安全区（\`safe-area-inset-bottom\`）。
 - **弹窗与抽屉**：信息选择类（地区、时间、优惠券、SKU）优先使用底部半屏抽屉；强确认类使用居中模态弹窗。
 - **字数与折行**：列表标题最多 2 行超出省略（\`line-clamp-2\`）。`,
@@ -136,13 +141,17 @@ export function initializeWorkbenchStandards(db: DatabaseSync): void {
  * outgoing hash here whenever a default's markdown changes.
  */
 const SHIPPED_STANDARD_HASHES: Record<string, readonly string[]> = {
-  language_fields: ['0cd6bacaeca47bf131d2b2f1db19cc3bd3c437d64b3c9424f65d2dc8c31021c6'],
+  language_fields: [
+    '0cd6bacaeca47bf131d2b2f1db19cc3bd3c437d64b3c9424f65d2dc8c31021c6',
+    '0888d75691f8732f5da23b3bc66e3e53eaebef820cfea0a9826c6eeff400242f'
+  ],
   interaction_rules: ['9d63432d4bdaf83643a0d5768a66215423613732ca606a63c3fa9d32ebace628'],
   visual_components: [
     'f1da8365040689427d34349f57380b6fac8e03aae10bb3b23d67289fea753a9f',
     '06bb676629284fd2b59d60a5df82844db1d1597d7affae4c002254e65c499f1a',
     '92e4c4f2f4a272c6cf8dd46ae8d35bb76a51faffce3e78d23ee169f52833a7a0',
-    '987308f378fc9a7c13864b2ec97a20e666e9ac4d3907646ec561b55caf911f49'
+    '987308f378fc9a7c13864b2ec97a20e666e9ac4d3907646ec561b55caf911f49',
+    'cc4250b0be9e2b4ca427beb6533466f4e256da12ce89116f17e8bd0b8d9c2f14'
   ],
   workflow_ai: [
     '583f072b0ae75b3ee415ff4e2a2392f0c9aedc19a0f157dea9c2e47f3a90361e',

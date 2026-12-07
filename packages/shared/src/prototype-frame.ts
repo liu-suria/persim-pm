@@ -202,6 +202,24 @@ const frameRuntime = String.raw`(function () {
       port.postMessage({ok:false,error:String(err&&err.message||err),resolved:resolved});
     }
   });
+  document.addEventListener('click',function(ev){
+    if(ev.defaultPrevented||ev.button!==0||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey) return;
+    var a=ev.target&&ev.target.closest?ev.target.closest('a[href]'):null;
+    if(!a||a.target==='_blank'||a.hasAttribute('download')) return;
+    var raw=(a.getAttribute('href')||'').trim();
+    if(!raw||/^(?:https?:|mailto:|tel:|javascript:)/i.test(raw)) return;
+    if(raw==='#'){ ev.preventDefault(); return; }
+    if(raw[0]==='#') return;
+    if(raw[0]==='?'){
+      ev.preventDefault();
+      var cur=new URL(location.href);
+      var next=new URLSearchParams(raw.slice(1));
+      var out=new URL(location.pathname,location.origin);
+      if(cur.searchParams.has('source')&&!next.has('source')) out.searchParams.set('source',cur.searchParams.get('source'));
+      next.forEach(function(v,k){ out.searchParams.set(k,v); });
+      location.href=out.toString();
+    }
+  },false);
   function notifyDomReady(){
     if(parent!==window) requestAnimationFrame(function(){
       parent.postMessage({type:'suria:frame-dom-ready'},'*');
