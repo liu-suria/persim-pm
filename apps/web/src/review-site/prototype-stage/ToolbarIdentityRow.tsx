@@ -84,17 +84,17 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
 
   const estimatedSingleRowWidth = (() => {
     if (!isFlowStoryboardActive || !activeRequirementFlow) return 0;
-    let w = 360; // code + title + counts
-    if (!hideStatus && !isPagesView) w += 170; // status badge + change-role badge
-    if (showPrd) w += 130;
-    if (showSubViews) w += 180;
-    if (flowGraphLinks.upstreamLinks.length > 0) w += 104 * flowGraphLinks.upstreamLinks.length;
-    if (flowStepNavItems.length >= 4) w += 48 + 28 * flowStepNavItems.length;
+    let w = 300; // code + title + counts
+    if (!hideStatus && !isPagesView) w += 150; // status badge + change-role badge
+    if (showPrd) w += 115;
+    if (showSubViews) w += 160;
+    if (flowGraphLinks.upstreamLinks.length > 0) w += 96 * flowGraphLinks.upstreamLinks.length;
+    if (flowStepNavItems.length >= 4) w += 42 + 24 * flowStepNavItems.length;
     if (!isPagesView) {
-      w += 260;
-      if (activeFlowCounts.updatable > 0) w += 165;
+      w += 220;
+      if (activeFlowCounts.updatable > 0) w += 150;
     }
-    w += 420; // zoom + pin + single-screen toggle + history button + padding
+    w += 280; // controls + padding
     return w;
   })();
 

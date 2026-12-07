@@ -44,49 +44,49 @@ export function FlowBoardToolbar({
     }
   };
   return (
-    <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-4 py-1.5 text-[11px]">
+    <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/95 px-3.5 py-1 text-[11px]">
     <div className="flex flex-wrap items-center gap-2">
-      {/* View Switcher: 真机流程图 | 真机漫游 | 全景地图 | 屏旁批注 */}
+      {/* View Switcher: 流程画板 | 交互演示 | 产品全景 */}
       <div
-        className="inline-flex items-center rounded-lg bg-slate-100 p-0.5"
+        className="inline-flex items-center rounded-lg border border-slate-200/80 bg-white p-0.5 shadow-2xs"
         role="group"
-        aria-label="流程视图模式"
+        aria-label="视图模式"
       >
         <button
           type="button"
           onClick={() => onViewMode('flowchart')}
-          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
+          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-semibold transition ${
             viewMode === 'flowchart'
-              ? 'bg-slate-800 text-white shadow-2xs'
+              ? 'bg-slate-900 text-white shadow-2xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <Network className="h-3 w-3" />
-          <span>真机流程图</span>
+          <span>流程画板</span>
         </button>
         <button
           type="button"
           onClick={() => onViewMode('roam')}
-          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
+          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-semibold transition ${
             viewMode === 'roam'
-              ? 'bg-slate-800 text-white shadow-2xs'
+              ? 'bg-slate-900 text-white shadow-2xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <Smartphone className="h-3 w-3" />
-          <span>真机漫游</span>
+          <span>交互演示</span>
         </button>
         <button
           type="button"
           onClick={() => onViewMode('panorama')}
-          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
+          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-semibold transition ${
             viewMode === 'panorama'
-              ? 'bg-slate-800 text-white shadow-2xs'
+              ? 'bg-slate-900 text-white shadow-2xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <LayoutGrid className="h-3 w-3" />
-          <span>全景地图</span>
+          <span>产品全景</span>
         </button>
       </div>
 
