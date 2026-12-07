@@ -93,7 +93,6 @@ export function TriSiteBrandPage({
       <PageHeader
         icon={Settings2}
         title="系统与站点设置"
-        description="管理工作台的地址、备份、AI 与通知、账号和审计记录。单个项目的品牌色、Logo 和域名，请到该项目的「项目配置 → 项目与域名」修改。"
       />
 
       {/* Plan A: Compact System Health Summary Strip */}

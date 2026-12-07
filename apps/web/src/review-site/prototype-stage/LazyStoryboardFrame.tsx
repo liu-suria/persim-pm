@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { defaultShellProfile, type EndpointKind } from '@persim/shared';
 import { IsolatedPrototypeFrame } from '../../components/IsolatedPrototypeFrame';
 
 const NATIVE_W = 390;
@@ -18,6 +19,7 @@ export function LazyStoryboardFrame({
   portalTargets,
   onPortalAnchorYs,
   interactive = false,
+  endpointKind,
 }: {
   src: string;
   title: string;
@@ -37,6 +39,8 @@ export function LazyStoryboardFrame({
   onPortalAnchorYs?: (anchors: Record<string, number>) => void;
   /** When true, allow clicks inside the iframe so in-prototype buttons can trigger anchor navigation. */
   interactive?: boolean;
+  /** Endpoint kind for realistic device status bar / capsule / home indicator chrome. */
+  endpointKind?: EndpointKind;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -170,6 +174,14 @@ export function LazyStoryboardFrame({
     return () => io.disconnect();
   }, [inView]);
 
+  const resolvedKind: EndpointKind =
+    endpointKind ?? (nativeWidth <= 500 ? 'mobile' : nativeWidth < 1000 ? 'tablet' : 'desktop');
+  const shell = defaultShellProfile(resolvedKind);
+  const showStatusBar = shell.safeTop > 0 && resolvedKind !== 'desktop';
+  const showDynamicIsland = showStatusBar && nativeWidth <= 500 && shell.safeTop >= 44;
+  const showCapsule = resolvedKind === 'miniprogram' && shell.capsule === true;
+  const showHomeIndicator = shell.homeIndicator && shell.safeBottom > 0 && resolvedKind !== 'desktop';
+
   return (
     <div ref={hostRef} className="relative h-full w-full bg-white">
       {!loaded && (
@@ -181,26 +193,94 @@ export function LazyStoryboardFrame({
         </div>
       )}
       {mounted && (
-        <IsolatedPrototypeFrame
-          ref={frameRef}
-          key={src}
-          src={src}
-          title={title}
-          tabIndex={-1}
-          onLoad={() => {
-            setLoaded(true);
-            notifyReady();
-          }}
-          className={`${interactive ? 'pointer-events-auto' : 'pointer-events-none'} border-0 bg-white transition-opacity duration-150 ${
-            loaded ? 'opacity-100' : 'opacity-0'
-          }`}
+        <div
+          className="relative flex flex-col overflow-hidden bg-white"
           style={{
             width: nativeWidth,
             height: nativeHeight,
             transform: `scale(${scale})`,
             transformOrigin: 'top left',
           }}
-        />
+        >
+          {showStatusBar && (
+            <div
+              aria-hidden="true"
+              className="relative flex w-full shrink-0 select-none items-center justify-between bg-white px-6 text-[#111318]"
+              style={{ height: shell.safeTop }}
+            >
+              <span className="text-[15px] font-semibold leading-none tracking-[-0.02em] tabular-nums">
+                9:41
+              </span>
+              {showDynamicIsland && (
+                <div className="pointer-events-none absolute left-1/2 top-1/2 h-[28px] w-[104px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#111318] ring-1 ring-white/10" />
+              )}
+              <div className="flex items-center gap-1.5">
+                <svg width="17" height="12" viewBox="0 0 17 12" fill="none">
+                  <rect x="0.5" y="8" width="2.8" height="3.5" rx="0.8" fill="currentColor" />
+                  <rect x="4.7" y="5.8" width="2.8" height="5.7" rx="0.8" fill="currentColor" />
+                  <rect x="8.9" y="3.4" width="2.8" height="8.1" rx="0.8" fill="currentColor" />
+                  <rect x="13.1" y="1" width="2.8" height="10.5" rx="0.8" fill="currentColor" />
+                </svg>
+                <svg width="16" height="12" viewBox="0 0 16 12" fill="none">
+                  <path d="M8 9.2a1.35 1.35 0 1 0 0 2.7 1.35 1.35 0 0 0 0-2.7Z" fill="currentColor" />
+                  <path d="M4.9 7.3a4.4 4.4 0 0 1 6.2 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  <path d="M2.2 4.6a8.2 8.2 0 0 1 11.6 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+                <svg width="25" height="12" viewBox="0 0 25 12" fill="none">
+                  <rect x="0.75" y="1" width="21" height="10" rx="2.6" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
+                  <rect x="2.4" y="2.6" width="17.7" height="6.8" rx="1.4" fill="currentColor" />
+                  <path d="M23.1 4.2c.65.25 1.1.95 1.1 1.8s-.45 1.55-1.1 1.8V4.2Z" fill="currentColor" fillOpacity="0.45" />
+                </svg>
+              </div>
+            </div>
+          )}
+
+          <div className="relative min-h-0 flex-1 overflow-hidden bg-white">
+            <IsolatedPrototypeFrame
+              ref={frameRef}
+              key={src}
+              src={src}
+              title={title}
+              tabIndex={-1}
+              onLoad={() => {
+                setLoaded(true);
+                notifyReady();
+              }}
+              className={`${interactive ? 'pointer-events-auto' : 'pointer-events-none'} h-full w-full border-0 bg-white transition-opacity duration-150 ${
+                loaded ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          </div>
+
+          {showCapsule && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2 z-20 flex select-none items-center justify-evenly rounded-full border border-black/12 bg-white/75 text-[#111318] backdrop-blur-sm"
+              style={{ top: shell.safeTop + 6, width: shell.capsuleInset || 87, height: shell.capsuleHeight || 32 }}
+            >
+              <svg width="18" height="10" viewBox="0 0 18 10" fill="none">
+                <circle cx="3.5" cy="5" r="1.4" fill="currentColor" />
+                <circle cx="9" cy="5" r="2" fill="currentColor" />
+                <circle cx="14.5" cy="5" r="1.4" fill="currentColor" />
+              </svg>
+              <span className="h-4 w-px bg-black/15" />
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.5" />
+                <circle cx="8" cy="8" r="2.3" fill="currentColor" />
+              </svg>
+            </div>
+          )}
+
+          {showHomeIndicator && (
+            <div
+              aria-hidden="true"
+              className="flex w-full shrink-0 select-none items-end justify-center bg-white pb-2"
+              style={{ height: shell.safeBottom }}
+            >
+              <div className="h-[5px] w-[134px] rounded-full bg-[#111318]/85" />
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

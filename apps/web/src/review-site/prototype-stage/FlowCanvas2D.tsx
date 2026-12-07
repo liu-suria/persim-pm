@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ArrowUpRight, Maximize2, PanelRightOpen } from 'lucide-react';
-import type { FlowEdgeType, RequirementFlowEdge, RequirementFlowView, FlowNodeRole } from '@persim/shared';
+import type { EndpointKind, FlowEdgeType, RequirementFlowEdge, RequirementFlowView, FlowNodeRole } from '@persim/shared';
 import type { PendingPin, ReviewAnnotation } from '../types';
 import { CHANGE_ROLE_META } from '../../lib/flow-roles';
 import { LazyStoryboardFrame } from './LazyStoryboardFrame';
@@ -62,6 +62,7 @@ interface FlowCanvas2DProps {
   viewportWidth?: number;
   viewportHeight?: number;
   isTablet?: boolean;
+  endpointKind?: EndpointKind;
 }
 
 
@@ -138,6 +139,7 @@ export function FlowCanvas2D({
   viewportWidth,
   viewportHeight,
   isTablet = false,
+  endpointKind,
 }: FlowCanvas2DProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [rightPaneOpen, setRightPaneOpen] = useState(false);
@@ -224,19 +226,28 @@ export function FlowCanvas2D({
 
 
 
-  // Fit-to-width when requested from toolbar
+  // Auto fit-to-width on flow entry and when requested from toolbar
+  const fittedFlowRef = useRef<string | null>(null);
   useEffect(() => {
-    if (fitWidthCounter === 0) return;
+    const isManual = fitWidthCounter > 0;
+    const isNewFlow = fittedFlowRef.current !== flow.id;
+    if (!isManual && !isNewFlow) return;
     const el = viewportRef.current;
     if (!el || layout.nodes.length === 0) return;
-    const pad = 48;
-    const fitScaleX = (el.clientWidth - pad) / Math.max(1, layout.canvasWidth);
-    const nextPct = Math.min(110, Math.max(55, Math.round((fitScaleX * 100) / 5) * 5));
-    onZoomPctChange(nextPct);
-    requestAnimationFrame(() => {
-      el.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
-    });
-  }, [fitWidthCounter]);
+    const runFit = () => {
+      if (el.clientWidth <= 0) return;
+      const pad = 48;
+      const fitScaleX = (el.clientWidth - pad) / Math.max(1, layout.canvasWidth);
+      const nextPct = Math.min(110, Math.max(45, Math.round((fitScaleX * 100) / 5) * 5));
+      fittedFlowRef.current = flow.id;
+      onZoomPctChange(nextPct);
+      requestAnimationFrame(() => {
+        el.scrollTo({ left: 0, top: 0, behavior: isManual ? 'smooth' : 'auto' });
+      });
+    };
+    const raf = requestAnimationFrame(runFit);
+    return () => cancelAnimationFrame(raf);
+  }, [fitWidthCounter, flow.id, layout.canvasWidth, layout.nodes.length]);
 
   const scrollToNode = (nodeId: string) => {
     const item = layout.nodeMap.get(nodeId);
@@ -292,25 +303,33 @@ export function FlowCanvas2D({
     scrollToNode(targetId);
   };
 
-  // Bind in-prototype button clicks (data-page-code) as live anchors on the 2D flowchart:
+  // Bind in-prototype button clicks (v2 data-nav & legacy data-page-code) as live anchors on the 2D flowchart:
   // scroll & highlight target node if in this flow, or jump across flows if on another flow.
   useEffect(() => {
+    const normalizeKey = (raw: string) => raw.trim().toUpperCase().replace(/-V\d+$/i, '');
+    const matchPage = (pg: { code: string; baseCode?: string | null; entryFile?: string | null }, key: string, rawCode: string, cleanHref: string) => {
+      const pgCode = pg.code.trim().toUpperCase();
+      const pgBase = (pg.baseCode ?? '').trim().toUpperCase();
+      if (rawCode && (pgCode === rawCode || pgBase === rawCode)) return true;
+      if (key && (normalizeKey(pgCode) === key || (pgBase && normalizeKey(pgBase) === key))) return true;
+      if (cleanHref && (pg.entryFile ?? '').trim().toLowerCase() === cleanHref) return true;
+      return false;
+    };
     const onMessage = (ev: MessageEvent) => {
       if (pinMode) return;
       const msg = ev.data;
       if (!msg || typeof msg !== 'object' || msg.type !== 'suria:navigate-page') return;
-      const code = typeof msg.pageCode === 'string' ? msg.pageCode.trim().toUpperCase() : '';
+      const refPageKey =
+        msg.ref && typeof msg.ref === 'object' && msg.ref.kind === 'page' && typeof msg.ref.pageKey === 'string'
+          ? msg.ref.pageKey.trim().toUpperCase()
+          : '';
+      const rawCode = (refPageKey || (typeof msg.pageCode === 'string' ? msg.pageCode : '')).trim().toUpperCase();
+      const key = rawCode ? normalizeKey(rawCode) : '';
       const rawHref = typeof msg.href === 'string' ? msg.href.trim() : '';
       const cleanHref = rawHref.split(/[?#]/)[0].replace(/^\.\//, '').toLowerCase();
-      if (!code && !cleanHref) return;
+      if (!rawCode && !cleanHref) return;
       const localMatch = layout.nodes.find(
-        item =>
-          item.kind === 'page' &&
-          item.node.page &&
-          ((code &&
-            (item.node.page.code.trim().toUpperCase() === code ||
-              (item.node.page.baseCode ?? '').trim().toUpperCase() === code)) ||
-            (cleanHref && (item.node.page.entryFile ?? '').trim().toLowerCase() === cleanHref))
+        item => item.kind === 'page' && item.node.page && matchPage(item.node.page, key, rawCode, cleanHref)
       );
       if (localMatch) {
         onSelectNodeId(localMatch.node.id);
@@ -325,7 +344,7 @@ export function FlowCanvas2D({
           const stack = [...fl.nodes];
           while (stack.length) {
             const n = stack.shift()!;
-            if (n.page && n.pageId && (n.page.code.trim().toUpperCase() === code || (n.page.baseCode ?? '').trim().toUpperCase() === code)) {
+            if (n.page && n.pageId && matchPage(n.page, key, rawCode, cleanHref)) {
               onJumpToFlow(fl, n.pageId);
               return;
             }
@@ -736,6 +755,7 @@ export function FlowCanvas2D({
                               nativeHeight={frameMetrics.nativeH}
                               canLoad
                               interactive={!pinMode && !dragging}
+                              endpointKind={endpointKind}
                               entryKeywords={entryHighlight?.keywords}
                               onEntryRect={
                                 entryHighlight

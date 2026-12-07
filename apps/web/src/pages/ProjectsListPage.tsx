@@ -219,7 +219,7 @@ export function ProjectsListPage({
         icon={FolderOpen}
         title="全部项目"
         badge={<CountBadge>{projects.length}</CountBadge>}
-        description={`每个项目都是独立的产品工作区${trashedProjects.length > 0 ? ` · 回收站 ${trashedProjects.length} 个` : ''}`}
+        description={trashedProjects.length > 0 ? `回收站 ${trashedProjects.length} 个` : undefined}
         actions={onOpenNewProject &&
           <Button variant="primary" icon={FolderPlus} onClick={onOpenNewProject}>
             <span>新建项目</span>

@@ -244,7 +244,6 @@ export function WorkbenchStandardsPage({
             全项目默认继承生效
           </span>
         }
-        description="全工作台所有项目默认继承的 4 大通用规范母版；单个项目只需在「项目配置 → 项目规范」中补充差异特例。"
       />
 
       {!config && <p className="text-xs text-stone-500">仅管理员或产品经理可修改通用规范。</p>}

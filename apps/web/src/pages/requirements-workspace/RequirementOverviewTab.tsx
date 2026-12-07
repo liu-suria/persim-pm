@@ -251,11 +251,18 @@ export function RequirementOverviewTab({
           </div>
         </>
       )}
-      <ResearchSources key={'research-sources-' + requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
-      <ObjectAudit projectId={requirement.projectId} entityType="requirement" entityId={requirement.id}/>
-      <IntakeSources projectId={requirement.projectId} kind="requirement" target={requirement.id}/>
-      <MaterialReferences key={'material-references-' + requirement.id} projectId={requirement.projectId} type="requirement" id={requirement.id}/>
-      <RequirementOutcomePanel key={requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
+      <details className="rounded-xl border border-line bg-white px-4 py-2.5 text-xs">
+        <summary className="cursor-pointer font-semibold text-stone-700 select-none">引用资料、来源与审计</summary>
+        <div className="mt-3 space-y-3">
+          <ResearchSources key={'research-sources-' + requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
+          <IntakeSources projectId={requirement.projectId} kind="requirement" target={requirement.id}/>
+          <MaterialReferences key={'material-references-' + requirement.id} projectId={requirement.projectId} type="requirement" id={requirement.id}/>
+          <RequirementOutcomePanel key={requirement.id} projectId={requirement.projectId} requirementId={requirement.id} />
+          <div className="flex justify-end">
+            <ObjectAudit projectId={requirement.projectId} entityType="requirement" entityId={requirement.id}/>
+          </div>
+        </div>
+      </details>
     </div>
   );
 }

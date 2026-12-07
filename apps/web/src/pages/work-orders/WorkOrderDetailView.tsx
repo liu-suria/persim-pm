@@ -143,7 +143,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
   const canChangeOrder = canManageProposals && !readonly;
   const [proposalsFor,setProposalsFor]=useState<string|null>(null);
   const [scopeEditorFor, setScopeEditorFor] = useState<string | null>(null);
-  const [lowerTab, setLowerTab] = useState<'annotations' | 'comments' | 'prd'>('comments');
+  const [lowerTab, setLowerTab] = useState<'annotations' | 'comments' | 'prd' | 'process'>('comments');
   const [reportFields,setReportFields]=useState<Array<{id:string;label:string}>>([]);
   const lastOrderIdRef = useRef<string | null>(null);
   const moreRef = useRef<HTMLDivElement>(null);
@@ -259,7 +259,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                 disabled={briefBusy}
                 onClick={() => void handleCopyAiBrief()}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-brand-ink hover:bg-brand-soft-hover disabled:opacity-60 transition"
-                title="动态组装项目规范、参考上下文、当前 PRD 与画布评论并复制到剪贴板"
+                title="复制轻量 MCP 接力指令"
               >
                 {briefBusy ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -275,8 +275,8 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                 disabled={briefBusy}
                 onClick={() => void handleOpenBriefPreview()}
                 className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-[#9A3412] border-l border-brand-border hover:bg-brand-soft-hover disabled:opacity-60 transition"
-                title="预览完整 AI 接力指令"
-                aria-label="预览完整 AI 接力指令"
+                title="预览接力指令"
+                aria-label="预览接力指令"
               >
                 <FileText className="w-3.5 h-3.5" />
               </button>
@@ -371,6 +371,19 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                     <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                     沉淀经验到方法库
                   </button>}
+                  {canManageProposals && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        setProposalsFor(selectedOrder.id);
+                      }}
+                      className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs text-stone-700 hover:bg-stone-50"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+                      需求确认竞稿记录
+                    </button>
+                  )}
                   {canChangeOrder && !isFinal && (
                     <label className="flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-stone-700">
                       <span>手动改状态</span>
@@ -425,33 +438,6 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
         />
       </div>
 
-      <OwnerDecisionPanel key={selectedOrder.id + ':' + decisionTick} orderId={selectedOrder.id}
-        onPending={setPendingQuestions} onChange={()=>void loadData()}/>
-      <MaterialReferences key={'material-references-' + selectedOrder.id} projectId={project.id} type="work_order" id={selectedOrder.id}/>
-      <ObjectAudit projectId={project.id} entityType="work_order" entityId={selectedOrder.id}/>
-      <IntakeSources projectId={project.id} kind="work_order" target={selectedOrder.id}/>
-      <CollaborationTimingsPanel key={'timing-'+selectedOrder.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt}/>
-      <StepExecutionPanel key={selectedOrder.id} order={selectedOrder} projectSlug={project.slug} refresh={()=>void loadData()}/>
-      {/* Multi-Model Collaboration Governance Strip */}
-      {!standalone && <WorkOrderGovernanceStrip
-        projectId={project.id}
-        workOrderId={selectedOrder.id}
-        orderStatus={selectedOrder.status}
-        reworkCount={selectedOrder.reworkCount}
-        requirementId={selectedOrder.requirementId}
-        selectedPageId={selectedPageId}
-        orderTitle={selectedOrder.title}
-        orderGoal={selectedOrder.goal}
-        onRefreshWorkOrder={() => void loadData()}
-        onRefreshPageDraft={() => {
-          if (selectedPageId) void loadData();
-        }}
-        onNotify={onNotify}
-      />}
-
-      {selectedOrder.status === 'accepted' && deliveryKind === 'research' && pipeline.deliveryReport?.decision === 'continue' &&
-        <ResearchDecision key={selectedOrder.id + selectedOrder.updatedAt} projectId={project.id} orderId={selectedOrder.id} title={selectedOrder.title} />}
-      {canManageProposals && <div className="px-4"><Button size="xs" onClick={()=>setProposalsFor(selectedOrder.id)}>需求确认竞稿记录</Button></div>}
       {canChangeOrder && lessonFor === selectedOrder.id && <CaptureLessonModal key={'lesson-' + selectedOrder.id} projectId={project.id}
         orderId={selectedOrder.id} orderTitle={selectedOrder.title} onClose={() => setLessonFor(null)} />}
       {canManageProposals && proposalsFor===selectedOrder.id && <ProposalWorkspaceDialog key={'proposals-' + selectedOrder.id} orderId={selectedOrder.id}
@@ -468,6 +454,41 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
         onConfirm={changes => handleRunStageAction('confirm_scope', undefined, { scope: changes })} />}
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-[1360px] mx-auto p-4 sm:p-5 space-y-4">
+          {!standalone && (
+            <div className="-mx-5 -mt-2">
+              <WorkOrderGovernanceStrip
+                projectId={project.id}
+                workOrderId={selectedOrder.id}
+                orderStatus={selectedOrder.status}
+                reworkCount={selectedOrder.reworkCount}
+                requirementId={selectedOrder.requirementId}
+                selectedPageId={selectedPageId}
+                orderTitle={selectedOrder.title}
+                orderGoal={selectedOrder.goal}
+                onRefreshWorkOrder={() => void loadData()}
+                onRefreshPageDraft={() => {
+                  if (selectedPageId) void loadData();
+                }}
+                onNotify={onNotify}
+              />
+            </div>
+          )}
+
+          {pendingQuestions.length > 0 && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50/80 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-900">
+              <span className="font-semibold">有 {pendingQuestions.length} 项待你拍板确认</span>
+              <button
+                type="button"
+                onClick={() => setLowerTab('process')}
+                className="font-semibold text-brand-ink hover:underline"
+              >
+                去拍板 →
+              </button>
+            </div>
+          )}
+
+          {selectedOrder.status === 'accepted' && deliveryKind === 'research' && pipeline.deliveryReport?.decision === 'continue' &&
+            <ResearchDecision key={selectedOrder.id + selectedOrder.updatedAt} projectId={project.id} orderId={selectedOrder.id} title={selectedOrder.title} />}
           {/* First-Fold Bento: Left 65% Deliverables Stage + Right 35% Scope Reference */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             {standalone ? <WorkOrderReport key={selectedOrder.id + deliveryKind + (pipeline.deliveryReport?.content ?? '')}
@@ -511,10 +532,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
               {selectedOrderReqPages.length === 0 && flowOutputs.length ? null : selectedOrderReqPages.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-stone-200 bg-canvas/60 py-10 px-4 text-center space-y-2">
                   <Layers className="w-7 h-7 text-stone-300 mx-auto" />
-                  <div className="text-xs font-semibold text-stone-700">当前尚未生成原型页面</div>
-                  <p className="text-[11px] text-stone-500 max-w-md mx-auto leading-relaxed">
-                    先核对右侧目标与需求范围；确认后复制顶部「接力指令」发给 AI Agent，生成的页面产物与 PRD 将自动归档到此处。
-                  </p>
+                  <div className="text-xs font-semibold text-stone-700">暂无原型页面</div>
                   <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
                     {pipeline.phase === 'discovery' && !pipeline.scopeConfirmed && (
                       <Button
@@ -630,7 +648,6 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
               />
               <CriterionReviewPanel key={'criteria-'+selectedOrder.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt}
                 reportFields={standalone ? reportFields : []} status={selectedOrder.status} version={ws.declaredVersion} evidence={ws.criterionEvidence} setEvidence={ws.setCriterionEvidence} refresh={ws.loadData} />
-              <WorkOrderReplayReceipts key={selectedOrder.id} projectId={project.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt} />
               <WorkOrderAttachmentsCard
                 projectId={project.id}
                 workOrderId={selectedOrder.id}
@@ -699,7 +716,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                   }`}
                 >
                   <FileText className="w-3.5 h-3.5" />
-                  <span>完整 PRD 文档</span>
+                  <span>PRD 文档</span>
                   {prdContent.trim() && (
                     <span
                       className={`text-[10px] px-1.5 py-0.2 rounded-full ${
@@ -712,6 +729,30 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                     </span>
                   )}
                 </button>}
+
+                <button
+                  type="button"
+                  onClick={() => setLowerTab('process')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition ${
+                    lowerTab === 'process'
+                      ? 'bg-stone-900 text-white'
+                      : 'text-stone-600 hover:bg-stone-200/60 hover:text-stone-900'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>步骤与过程</span>
+                  {pendingQuestions.length > 0 && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                        lowerTab === 'process'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {pendingQuestions.length} 待拍板
+                    </span>
+                  )}
+                </button>
               </div>
 
               {!standalone && selectedOrder.status !== 'accepted' && (
@@ -837,6 +878,18 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
                 </div>
               </div>
             )}
+            <div className={lowerTab === 'process' ? 'p-4 sm:p-5 space-y-3' : 'hidden'}>
+              <OwnerDecisionPanel key={selectedOrder.id + ':' + decisionTick} orderId={selectedOrder.id}
+                onPending={setPendingQuestions} onChange={()=>void loadData()}/>
+              <StepExecutionPanel key={selectedOrder.id} order={selectedOrder} projectSlug={project.slug} refresh={()=>void loadData()}/>
+              <CollaborationTimingsPanel key={'timing-'+selectedOrder.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt}/>
+              <MaterialReferences key={'material-references-' + selectedOrder.id} projectId={project.id} type="work_order" id={selectedOrder.id}/>
+              <IntakeSources projectId={project.id} kind="work_order" target={selectedOrder.id}/>
+              <WorkOrderReplayReceipts key={selectedOrder.id} projectId={project.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt} />
+              <div className="pt-1 flex items-center justify-end">
+                <ObjectAudit projectId={project.id} entityType="work_order" entityId={selectedOrder.id}/>
+              </div>
+            </div>
           </div>
         </div>
       </div>

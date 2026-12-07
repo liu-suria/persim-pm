@@ -178,7 +178,6 @@ export function ProjectSettingsPage({
           </span>
         }
         title="项目设置"
-        description={`${project.name} · 项目档案与域名、跨端项目规范、成员权限、通知规则与研发接入。`}
       />
 
       {onOpenEndpointsHub && (

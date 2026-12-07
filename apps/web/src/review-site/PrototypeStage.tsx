@@ -153,6 +153,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
                 viewportWidth={storyboardViewportW}
                 viewportHeight={storyboardViewportH}
                 isTablet={isTabletEndpoint}
+                endpointKind={endpoint?.kind}
               />
             ) : (
               <Suspense fallback={null}>

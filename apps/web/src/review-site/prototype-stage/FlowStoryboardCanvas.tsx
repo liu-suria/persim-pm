@@ -16,7 +16,7 @@ import { AppLiveRoamView } from './AppLiveRoamView';
 import { AppPanoramaMapView } from './AppPanoramaMapView';
 import { EDGE_STYLE_META, getFlowNodeKind, getFlowNodeShortRef, isTerminalFlowNode } from './flow-dag-layout';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import type { RequirementFlowEdge, FlowNodeView, FlowVersionRef, RequirementFlowView, FlowNodeRole } from '@persim/shared';
+import type { EndpointKind, RequirementFlowEdge, FlowNodeView, FlowVersionRef, RequirementFlowView, FlowNodeRole } from '@persim/shared';
 import { useFlowCanvasEditor } from './useFlowCanvasEditor';
 import { useBackgroundPan } from './useCanvasPointer';
 import { FlowBoardToolbar, type BoardViewMode } from './FlowBoardToolbar';
@@ -60,6 +60,7 @@ interface FlowStoryboardCanvasProps {
   viewportWidth?: number;
   viewportHeight?: number;
   isTablet?: boolean;
+  endpointKind?: EndpointKind;
 }
 
 function flowContainsPage(flow: RequirementFlowView, pageId?: string): boolean {
@@ -97,6 +98,7 @@ export function FlowStoryboardCanvas({
   viewportWidth,
   viewportHeight,
   isTablet = false,
+  endpointKind,
 }: FlowStoryboardCanvasProps) {
   const defaultFlowId = useMemo(() => {
     if (preferredFlowId && flows.some(f => f.id === preferredFlowId)) return preferredFlowId;
@@ -494,6 +496,7 @@ export function FlowStoryboardCanvas({
               eager={eagerLoad}
               canLoad={canLoad}
               onReady={onReady}
+              endpointKind={endpointKind}
             />
 
             {!pinMode && (
@@ -600,6 +603,7 @@ export function FlowStoryboardCanvas({
           viewportWidth={viewportWidth}
           viewportHeight={viewportHeight}
           isTablet={isTablet}
+          endpointKind={endpointKind}
         />
       ) : boardViewMode === 'panorama' ? (
         <AppPanoramaMapView
@@ -619,6 +623,7 @@ export function FlowStoryboardCanvas({
           viewportWidth={viewportWidth}
           viewportHeight={viewportHeight}
           isTablet={isTablet}
+          endpointKind={endpointKind}
         />
       ) : boardViewMode === 'flowchart' ? (
         <FlowCanvas2D
@@ -658,6 +663,7 @@ export function FlowStoryboardCanvas({
           viewportWidth={viewportWidth}
           viewportHeight={viewportHeight}
           isTablet={isTablet}
+          endpointKind={endpointKind}
         />
       ) : boardViewMode === 'gallery' ? (
         /* VIEW 2: Vertical Phone Gallery (zero horizontal overflow, responsive 2-3 cols) */

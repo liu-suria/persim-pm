@@ -219,12 +219,12 @@ export function StepExecutionPanel({
       setBusy(false);
     }
   }
-  async function copyHandoff(mode: 'full' | 'relay') {
+  async function copyHandoff() {
     if (!task) return;
     try {
       const continuing = latest && ['active', 'handed_off', 'delivered'].includes(latest.state);
       const brief = await api.getWorkOrderBrief(order.id, version || (continuing ? latest.version?.id : undefined), task.id);
-      if (!(await copyText(mode === 'full' ? brief.fullBrief : brief.relayPrompt))) throw new Error('复制失败');
+      if (!(await copyText(brief.relayPrompt))) throw new Error('复制失败');
     } catch (e) {
       setError((e as Error).message);
     }
@@ -266,8 +266,7 @@ export function StepExecutionPanel({
                     <option key={a}>{a}</option>
                   ))}
                 </datalist>
-                <Button onClick={() => void copyHandoff('full')}>复制此步接手材料</Button>
-                <Button onClick={() => void copyHandoff('relay')}>复制此步轻量接力</Button>
+                <Button onClick={() => void copyHandoff()}>复制此步接力指令</Button>
               </div>
               {!task.retired && !final && !['active', 'delivered'].includes(latest?.state ?? '') && (
                 <div className="flex flex-wrap gap-2 items-center">

@@ -1,3 +1,5 @@
+import { defaultShellProfile, type EndpointKind } from '@persim/shared';
+import { DeviceShell } from '../../components/DeviceShell';
 import { FrameContent } from './FrameContent';
 import { MobilePageSpecPanel } from '../MobilePageSpecPanel';
 import type { PrototypeStageModel } from './usePrototypeStageModel';
@@ -40,12 +42,11 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
           const outerW = Math.round(rawOuterW * z);
           const outerH = Math.round(rawOuterH * z);
           const isMultiPhoneFlow = skipOuterPhoneBezel && innerPhoneShellCount > 1;
-          const radiusClass =
-            frameMode === 'none'
-              ? 'rounded-2xl border border-[#dfe5e9]'
-              : frameMode === 'tablet'
-                ? 'rounded-[24px] border-[6px] border-[#242832]'
-                : 'rounded-[40px] border-[8px] border-[#242832]';
+          const shellKind: EndpointKind =
+            (m.endpoint?.kind as EndpointKind | undefined) ??
+            (frameMode === 'tablet' ? 'tablet' : 'mobile');
+          const resolvedShell = defaultShellProfile(shellKind);
+          const useRealisticShell = !skipOuterPhoneBezel && frameMode !== 'none';
           return (
             <div
               className={`flex flex-col items-center gap-3 max-w-full ${
@@ -62,13 +63,17 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
                 >
                   <FrameContent m={m} />
                 </div>
+              ) : useRealisticShell ? (
+                <DeviceShell shell={resolvedShell} mode="device" scale={z}>
+                  <FrameContent m={m} />
+                </DeviceShell>
               ) : (
                 <div
                   className="relative shrink-0 overflow-hidden"
                   style={{ width: outerW, height: outerH }}
                 >
                   <div
-                    className={`box-border overflow-hidden bg-white shadow-[0_12px_28px_rgba(32,36,44,0.1)] ${radiusClass}`}
+                    className="box-border overflow-hidden rounded-2xl border border-[#dfe5e9] bg-white shadow-[0_12px_28px_rgba(32,36,44,0.1)]"
                     style={{
                       width: rawOuterW,
                       height: rawOuterH,

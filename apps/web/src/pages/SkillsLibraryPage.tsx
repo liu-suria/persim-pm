@@ -292,7 +292,6 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
       <PageHeader
         icon={BookOpen}
         title="产品方法库"
-        description={`工单按目标与进度匹配流程规则。可为所有项目新增规则，也可在指定项目覆盖内置规则。`}
         actions={<>
           {activeView === 'prompts' ? (
             <Button onClick={handleOpenCreatePrompt}>

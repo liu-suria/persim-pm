@@ -82,8 +82,13 @@ export function freezeBrief(db: DatabaseSync, orderId: string, origin?: string, 
   const number = (latest?.number ?? 0) + 1;
   const id = createId('brief');
   const header = '工单简报 v' + number + ' · ' + id + '\n提交时请在 briefVersionId 填写 ' + id + '。\n\n';
-  const relayPrompt = header + 'MCP · ' + resolveWorkbenchOrigin(db, origin) + '/mcp\n请调用 get_work_order_brief(' + JSON.stringify({ workOrderId: orderId, briefVersionId: id, mode: 'full' }) +
-    ') 取得此版本的目标、规则、参考资料及验收条件。当前进度另见工单状态。';
+  const relayPrompt = [
+    `请通过 Persim MCP（${resolveWorkbenchOrigin(db, origin)}/mcp）接手以下工单：`,
+    `- workOrderId: ${orderId}`,
+    `- briefVersionId: ${id}（v${number}）`,
+    '',
+    `请先调用 get_work_order_relay(workOrderId="${orderId}") 获取实时进度、上下文、规则与批注，按需通过 MCP 拉取资料并回写结果。`,
+  ].join('\n');
   const variants: Record<string, AssembledWorkOrderBrief & { replayLayout?: BriefLayout }> = {};
   for (const restricted of [true, false]) {
     for (const prd of [true, false]) {
@@ -130,7 +135,7 @@ export function readBrief(db: DatabaseSync, orderId: string, options: { access: 
   const addendum=late.length ? '\n\n## 签发后补充的来源原话（实时附录）\n请负责人核对后重新确认范围，以签入下一版简报。\n'
     +late.map(r=>r.id+' · '+untrustedMaterial(r.source)+' · '+untrustedMaterial(r.quote)).join('\n') : '';
   return { ...publicBrief, fullBrief:[publicBrief.fullBrief + citations,answers].filter(Boolean).join('\n\n') + addendum,
-    relayPrompt:[publicBrief.relayPrompt,answers].filter(Boolean).join('\n\n') + addendum, brief:[publicBrief.brief + citations,answers].filter(Boolean).join('\n\n') + addendum,
+    relayPrompt: publicBrief.relayPrompt, brief: publicBrief.relayPrompt,
     sourceAddendum:addendum, version: { id: row.id, number: row.number }, versions: versions(db, orderId) };
 }
 export function briefCriteria(db: DatabaseSync, orderId: string, versionId: string, access: AgentContentScope): string[] {

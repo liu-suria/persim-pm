@@ -198,7 +198,6 @@ export function EndpointsHubPage({
       <PageHeader
         icon={Layers}
         title="产品端与视觉"
-        description={`${project.name} · 统一管理各产品端形态、视觉 Design Tokens、界面模板库与原型页面资产。`}
       >
         <PageTabs tabs={tabs} active={activeTab} onChange={(t) => void handleTabChange(t)} />
       </PageHeader>

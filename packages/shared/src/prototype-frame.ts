@@ -206,7 +206,20 @@ const frameRuntime = String.raw`(function () {
     if(ev.defaultPrevented||ev.button!==0||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey) return;
     var a=ev.target&&ev.target.closest?ev.target.closest('a[href]'):null;
     if(!a||a.target==='_blank'||a.hasAttribute('download')) return;
-    if((a.getAttribute('href')||'').trim()==='#') ev.preventDefault();
+    var raw=(a.getAttribute('href')||'').trim();
+    if(!raw||raw==='#'||raw.charAt(0)==='?'||raw.indexOf('javascript:')===0){
+      ev.preventDefault();
+      return;
+    }
+    if(raw.charAt(0)==='#'){
+      ev.preventDefault();
+      var anchor=document.getElementById(raw.slice(1));
+      if(anchor&&anchor.scrollIntoView) anchor.scrollIntoView({behavior:'smooth'});
+      return;
+    }
+    if(!/^(?:https?:|mailto:|tel:|data:|blob:)/i.test(raw)){
+      ev.preventDefault();
+    }
   },false);
   function notifyDomReady(){
     if(parent!==window) requestAnimationFrame(function(){

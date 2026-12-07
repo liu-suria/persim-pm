@@ -320,7 +320,6 @@ export function DevCollabPage({
       <PageHeader
         icon={GitBranch}
         title="研发协同"
-        description={`${project.name} · OpenAPI 接口契约版本管理与产品 / 前端 / 后端联调问题闭环`}
         actions={
           endpoints.length > 0 ? (
             <Button icon={Layers} onClick={() => setTechStackOpen(true)}>

@@ -189,7 +189,6 @@ export function WorkOrderListView({
             icon={MessageSquareCode}
             title="协作工单"
             badge={<CountBadge>{workOrders.length}</CountBadge>}
-            description="按目标派发工单，跟踪交付物、返工和验收。"
             actions={canManage &&
             <Button
               variant="primary"

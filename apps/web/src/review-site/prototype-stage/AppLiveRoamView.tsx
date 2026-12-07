@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ArrowLeft, ArrowRight, ChevronRight, ExternalLink, Layers, MessageSquare, Smartphone, Sparkles } from 'lucide-react';
-import { familyKey, type FlowNodeView, type NavContext, type RequirementFlowEdge, type RequirementFlowView } from '@persim/shared';
+import { defaultShellProfile, familyKey, type EndpointKind, type FlowNodeView, type NavContext, type RequirementFlowEdge, type RequirementFlowView } from '@persim/shared';
+import { DeviceShell } from '../../components/DeviceShell';
 import { PrototypeViewport } from '../../components/PrototypeViewport';
 import { CHANGE_ROLE_META } from '../../lib/flow-roles';
 import type { PendingPin, ReviewAnnotation } from '../types';
@@ -48,6 +49,7 @@ interface AppLiveRoamViewProps {
   viewportWidth?: number;
   viewportHeight?: number;
   isTablet?: boolean;
+  endpointKind?: EndpointKind;
 }
 
 export function AppLiveRoamView({
@@ -65,6 +67,7 @@ export function AppLiveRoamView({
   viewportWidth,
   viewportHeight,
   isTablet,
+  endpointKind,
 }: AppLiveRoamViewProps) {
   const { byId, byCode, byBaseCode, byEntryFile, currentFlowPages } = useMemo(() => {
     const idMap = new Map<string, RoamPageItem>();
@@ -398,28 +401,18 @@ export function AppLiveRoamView({
           </span>
         </div>
 
-        {/* Live Phone Frame (scaled to fit viewport height cleanly) */}
+        {/* Live Phone Frame (authentic DeviceShell with status bar + Dynamic Island + home indicator) */}
         <div className="flex min-h-0 flex-1 items-center justify-center">
-          <div
-            className="relative shrink-0"
-            style={{
-              width: Math.round(outerW * fitScale),
-              height: Math.round(outerH * fitScale),
-            }}
+          <DeviceShell
+            shell={defaultShellProfile(endpointKind ?? (isTablet ? 'tablet' : 'mobile'))}
+            mode="device"
+            scale={fitScale}
+            className={pinMode ? 'rounded-[44px] ring-2 ring-amber-400/80' : ''}
           >
-            <div
-              className={`relative origin-top-left overflow-hidden rounded-[40px] border-[6px] bg-white shadow-[0_20px_50px_rgba(15,23,42,0.16)] ${
-                pinMode ? 'border-amber-500 ring-2 ring-amber-300/70' : 'border-slate-900'
-              }`}
-              style={{
-                width: outerW,
-                height: outerH,
-                transform: `scale(${fitScale})`,
-              }}
-            >
+            <div className="relative h-full w-full">
               <PrototypeViewport
                 key={currentPage.pageId}
-                page={{ id: currentPage.pageId, endpointKind: isTablet ? 'tablet' : 'mobile', format: 'v1' }}
+                page={{ id: currentPage.pageId, endpointKind: endpointKind ?? (isTablet ? 'tablet' : 'mobile'), format: 'v1' }}
                 mode="bare"
                 src={buildRenderUrl(currentPage.pageId, currentPage.entryFile)}
                 title={`${currentPage.code} ${currentPage.title}`}
@@ -458,7 +451,7 @@ export function AppLiveRoamView({
                 />
               )}
             </div>
-          </div>
+          </DeviceShell>
         </div>
       </div>
 

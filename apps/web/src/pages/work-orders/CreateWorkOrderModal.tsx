@@ -148,7 +148,7 @@ function WorkOrderDraft({
     setLoadingBrief(true);
     setError(null);
     void api.getWorkOrderBrief(createdOrder.id).then(result => {
-      if (current) setRelayPrompt(result.fullBrief || result.relayPrompt || result.brief);
+      if (current) setRelayPrompt(result.relayPrompt || result.brief);
     }).catch(() => {
       if (current) setError('工单已创建，简报暂时无法读取。可重试或进入工单详情。');
     }).finally(() => {
@@ -406,7 +406,7 @@ function WorkOrderDraft({
     setError('');
     try {
       const fresh = await api.getWorkOrderBrief(createdOrder.id);
-      const text = fresh.fullBrief || fresh.relayPrompt || fresh.brief;
+      const text = fresh.relayPrompt || fresh.brief;
       if (!mounted.current) return;
       setRelayPrompt(text);
       try {
@@ -834,23 +834,16 @@ function WorkOrderDraft({
         ) : (
           <div className="ui-fade flex-1 flex flex-col min-h-0">
             <div className="flex-1 p-5 space-y-4 overflow-y-auto">
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 flex items-start gap-3">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                <div className="space-y-1 text-xs text-emerald-900">
-                  <div className="font-bold">
-                    协作工单「{createdOrder?.title}」已创建成功！
-                  </div>
-                  <p className="text-emerald-800 leading-relaxed">
-                    复制工单简报即可交给任意模型。已接入工作台的 Agent 可读取最新进度并在授权范围内保存交付物。
-                  </p>
-                </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 flex items-center gap-2.5 text-xs text-emerald-900">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="font-semibold">协作工单「{createdOrder?.title}」已创建</span>
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700">
                     <Terminal className="w-3.5 h-3.5 text-brand" />
-                    <span>工单简报（可直接复制）</span>
+                    <span>MCP 接力指令</span>
                   </span>
                   <button
                     type="button"

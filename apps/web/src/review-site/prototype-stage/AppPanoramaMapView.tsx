@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Filter, GitBranch, Search, Smartphone } from 'lucide-react';
-import type { FlowNodeView, RequirementFlowView } from '@persim/shared';
+import type { EndpointKind, FlowNodeView, RequirementFlowView } from '@persim/shared';
 import { CHANGE_ROLE_META } from '../../lib/flow-roles';
 import { flattenFlowNodes } from './flow-links';
 import { LazyStoryboardFrame } from './LazyStoryboardFrame';
@@ -17,6 +17,7 @@ interface AppPanoramaMapViewProps {
   viewportWidth?: number;
   viewportHeight?: number;
   isTablet?: boolean;
+  endpointKind?: EndpointKind;
 }
 
 export function AppPanoramaMapView({
@@ -30,9 +31,16 @@ export function AppPanoramaMapView({
   viewportWidth,
   viewportHeight,
   isTablet,
+  endpointKind,
 }: AppPanoramaMapViewProps) {
   const [query, setQuery] = useState('');
   const [diffLensOnly, setDiffLensOnly] = useState(!assetMapMode);
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+  const scrolledFlowKeyRef = useRef<string | null>(null);
+
+  const isFlowActive = (fl: RequirementFlowView) =>
+    fl.id === activeFlow.id ||
+    (Boolean(activeFlow.projectFlowId) && fl.projectFlowId === activeFlow.projectFlowId);
 
   // Deduplicate active (non-archived) flows on this endpoint to their latest version
   const sections = useMemo(() => {
@@ -84,6 +92,20 @@ export function AppPanoramaMapView({
   const thumb = frameMetrics.scaleCard(0.46);
   const currentReqId = activeFlow.requirementId;
 
+  useEffect(() => {
+    if (query.trim()) return;
+    const match = sections.find(s => isFlowActive(s.flow));
+    if (!match) return;
+    const key = `${activeFlow.id}:${match.flow.id}`;
+    if (scrolledFlowKeyRef.current === key) return;
+    const el = sectionRefs.current[match.flow.id];
+    if (!el) return;
+    scrolledFlowKeyRef.current = key;
+    requestAnimationFrame(() => {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, [activeFlow.id, activeFlow.projectFlowId, sections, query]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f8fafc]">
       {/* Top Panorama Control Bar */}
@@ -134,13 +156,16 @@ export function AppPanoramaMapView({
           </div>
         ) : (
           sections.map(({ flow, nodes }) => {
-            const isCurrentFlow = flow.id === activeFlow.id;
+            const isCurrentFlow = isFlowActive(flow);
             return (
               <section
                 key={flow.id}
-                className={`rounded-2xl border p-4 shadow-2xs transition ${
+                ref={el => {
+                  sectionRefs.current[flow.id] = el;
+                }}
+                className={`scroll-mt-4 rounded-2xl border p-4 shadow-2xs transition ${
                   isCurrentFlow
-                    ? 'border-slate-300 bg-white'
+                    ? 'border-brand/60 bg-white ring-2 ring-brand/15'
                     : 'border-slate-200/80 bg-white/85'
                 }`}
               >
@@ -155,6 +180,11 @@ export function AppPanoramaMapView({
                     <h3 className="text-[13.5px] font-bold text-slate-900">
                       {flow.projectFlowTitle || flow.title}
                     </h3>
+                    {isCurrentFlow && (
+                      <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand-ink border border-brand-border">
+                        当前流程
+                      </span>
+                    )}
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-500">
                       {nodes.length} 屏 · {flow.requirementCode}
                     </span>
@@ -215,6 +245,7 @@ export function AppPanoramaMapView({
                             nativeWidth={frameMetrics.nativeW}
                             nativeHeight={frameMetrics.nativeH}
                             scale={thumb.scale}
+                            endpointKind={endpointKind}
                           />
                           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900/0 opacity-0 transition group-hover:bg-slate-900/45 group-hover:opacity-100">
                             <button

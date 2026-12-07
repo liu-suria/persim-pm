@@ -14,12 +14,9 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
-  Code2,
   ExternalLink,
   FileText,
-  GitFork,
   Globe,
-  Layers,
   Plus,
   Share2,
   Sparkles,
@@ -269,9 +266,11 @@ export function ProjectOverviewPage({
                   </a>
                 )}
               </div>
-              <p className="text-xs text-stone-600 mt-1 max-w-2xl leading-relaxed">
-                {project.summary || '在需求与原型工作区管理本项目的所有 PRD、原型与已确认里程碑。'}
-              </p>
+              {project.summary && (
+                <p className="text-xs text-stone-500 mt-1 max-w-2xl line-clamp-2 leading-relaxed">
+                  {project.summary}
+                </p>
+              )}
             </div>
           </div>
 
@@ -359,79 +358,19 @@ export function ProjectOverviewPage({
         </div>
       </section>
 
-      {!loading && completeness && (
-        <ProjectHealthCard key={project.id} completeness={completeness} fixes={healthFixes} />
-      )}
-
-      {/* Empty Project 3-Step Onboarding Strip */}
       {loadFailed && !loading && (
-        <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800">
-          <span>部分项目数据没有加载成功，下面的数字可能不完整。</span>
+        <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-amber-800">
+          <span>部分项目数据加载失败</span>
           <button type="button" onClick={() => setReloadKey(k => k + 1)} className="font-semibold underline underline-offset-2 hover:text-amber-900">
-            重新加载
+            重试
           </button>
         </div>
       )}
 
-      {!loading && !loadFailed && requirements.length === 0 && (
-        <div className="rounded-2xl border border-brand-border bg-gradient-to-br from-brand-soft/75 to-white p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-bold text-brand-deep">新项目 3 步快速启动指南</div>
-              <p className="text-[11px] text-stone-600 mt-0.5">
-                按标准 SOP 配好端模板，再用一句话交给 Agent 精准追问，最快 10 分钟产出首个可评审原型。
-              </p>
-            </div>
-            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-brand-border text-brand-ink tabular-nums">
-              已配置 {endpoints.length} 端
-            </span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <button
-              type="button"
-              onClick={openEndpointsSettings}
-              className="text-left rounded-xl border border-line bg-white hover:border-brand p-3.5 transition space-y-1 cursor-pointer"
-            >
-              <div className="text-xs font-bold text-stone-900">① 配置多端与行业 SOP 模板</div>
-              <div className="text-[11px] text-stone-500 leading-relaxed">
-                为小程序/后台设置主题色、Logo 并绑定行业原型模板（已配置 {endpoints.length} 端）
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenIdeaWizard}
-              className="text-left rounded-xl border border-brand bg-white hover:bg-canvas p-3.5 transition space-y-1 shadow-2xs cursor-pointer"
-            >
-              <div className="text-xs font-bold text-brand-ink">② 一句话启动协作工单</div>
-              <div className="text-[11px] text-stone-500 leading-relaxed">
-                输入模糊想法 → 生成接力指令交给 Agent 精准追问并输出 PRD 与多屏原型
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                requestSettingsSection('members');
-                onOpenSettings();
-              }}
-              className="text-left rounded-xl border border-line bg-white hover:border-brand p-3.5 transition space-y-1 cursor-pointer"
-            >
-              <div className="text-xs font-bold text-stone-900">③ 开通成员与评审站</div>
-              <div className="text-[11px] text-stone-500 leading-relaxed">
-                {project.publicDomain
-                  ? `已绑定 ${project.publicDomain}，可为研发/测试/客户开通按需范围账号`
-                  : '绑定独立评审站域名，按角色与需求/版本范围开通对外成员账号'}
-              </div>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 1A Main 8:4 Asymmetric Cockpit */}
+      {/* 1A Main 8:4 Priority-First Cockpit */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        {/* Left 8 Cols: Decision Inbox + Recent Active Requirements */}
+        {/* Left 8 Cols: Todos First -> Active Requirements -> Charter & Intake */}
         <div className="xl:col-span-8 space-y-4 min-w-0">
-          <ProjectIntake key={project.id} projectId={project.id}/>
-          <ProjectCharterCard projectId={project.id} onNotify={onNotify} />
           <TodosInboxCard key={`todos-${project.id}`}
             projectId={project.id}
             compact
@@ -575,9 +514,20 @@ export function ProjectOverviewPage({
               )}
             </div>
           </section>
+
+          <ProjectCharterCard projectId={project.id} onNotify={onNotify} />
+
+          <details className="rounded-2xl border border-line bg-white px-5 py-3">
+            <summary className="cursor-pointer text-xs font-semibold text-stone-700 select-none">
+              原话速记与需求收集
+            </summary>
+            <div className="mt-3">
+              <ProjectIntake key={project.id} projectId={project.id}/>
+            </div>
+          </details>
         </div>
 
-        {/* Right 4 Cols: Endpoints Architecture + Delivery & Quick Links */}
+        {/* Right 4 Cols: Endpoints Architecture + Health + Delivery */}
         <div className="xl:col-span-4 space-y-4 min-w-0">
           {/* Endpoints Card */}
           <section className="rounded-2xl border border-line bg-white p-4 space-y-3">
@@ -674,10 +624,14 @@ export function ProjectOverviewPage({
             </div>
           </section>
 
-          {/* Delivery & Quick Links Card */}
+          {!loading && completeness && (
+            <ProjectHealthCard key={project.id} completeness={completeness} fixes={healthFixes} />
+          )}
+
+          {/* Delivery Card */}
           <section className="rounded-2xl border border-line bg-white p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-stone-900">交付与快捷入口</h2>
+              <h2 className="text-sm font-semibold text-stone-900">交付版本</h2>
               {onOpenVersions && (
                 <button
                   type="button"
@@ -693,21 +647,17 @@ export function ProjectOverviewPage({
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-stone-800">
                   <Tag className="w-3.5 h-3.5 text-brand" />
-                  <span>{latestVersion ? '最新交付版本' : '尚未发布版本'}</span>
+                  <span>{latestVersion ? latestVersion.title || '正式版本' : '尚未发布'}</span>
                 </span>
                 {latestVersion && (
                   <span className="font-mono font-bold text-emerald-700">{latestVersion.code}</span>
                 )}
               </div>
-              <div className="text-[11px] text-stone-500 leading-relaxed">
-                {latestVersion
-                  ? `${latestVersion.title || '正式版本'}${
-                      formatDate(latestVersion.launchedDate || latestVersion.updatedAt)
-                        ? ` · ${formatDate(latestVersion.launchedDate || latestVersion.updatedAt)}`
-                        : ''
-                    }`
-                  : '定稿首个需求后，即可在「发布、分享与交付」中发布并生成对外评审快照。'}
-              </div>
+              {latestVersion && formatDate(latestVersion.launchedDate || latestVersion.updatedAt) && (
+                <div className="text-[11px] text-stone-500">
+                  更新于 {formatDate(latestVersion.launchedDate || latestVersion.updatedAt)}
+                </div>
+              )}
               <div className="flex items-center gap-2 pt-0.5">
                 {project.publicDomain ? (
                   <a
@@ -726,7 +676,7 @@ export function ProjectOverviewPage({
                     className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-line bg-white hover:bg-subtle px-2.5 py-1.5 text-[11px] font-semibold text-stone-700 transition cursor-pointer"
                   >
                     <Globe className="w-3 h-3 text-stone-400" />
-                    <span>绑定评审站域名</span>
+                    <span>绑定评审站</span>
                   </button>
                 )}
                 {onOpenSnapshots && (
@@ -740,50 +690,6 @@ export function ProjectOverviewPage({
                   </button>
                 )}
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {onOpenPageGraph && (
-                <button
-                  type="button"
-                  onClick={onOpenPageGraph}
-                  className="rounded-xl border border-line bg-white hover:bg-canvas hover:border-brand/50 p-2.5 text-left transition cursor-pointer"
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900">
-                    <GitFork className="w-3.5 h-3.5 text-brand" />
-                    <span>页面关系网</span>
-                  </div>
-                  <div className="text-[11px] text-stone-500 mt-0.5">查看流转拓扑</div>
-                </button>
-              )}
-              {onOpenEngineering && (
-                <button
-                  type="button"
-                  onClick={onOpenEngineering}
-                  className="rounded-xl border border-line bg-white hover:bg-canvas hover:border-brand/50 p-2.5 text-left transition cursor-pointer"
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900">
-                    <Code2 className="w-3.5 h-3.5 text-violet-600" />
-                    <span>研发协同</span>
-                  </div>
-                  <div className="text-[11px] text-stone-500 mt-0.5">契约与问答</div>
-                </button>
-              )}
-              {onOpenWorkOrders && (
-                <button
-                  type="button"
-                  onClick={onOpenWorkOrders}
-                  className="rounded-xl border border-line bg-white hover:bg-canvas hover:border-brand/50 p-2.5 text-left transition cursor-pointer col-span-2 flex items-center justify-between"
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900">
-                    <Layers className="w-3.5 h-3.5 text-brand" />
-                    <span>协作工单</span>
-                  </div>
-                  <span className="text-[11px] text-stone-500 tabular-nums">
-                    {loading ? '—' : `${activeWorkOrdersCount} 单进行中 →`}
-                  </span>
-                </button>
-              )}
             </div>
           </section>
         </div>

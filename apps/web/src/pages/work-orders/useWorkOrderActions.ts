@@ -418,7 +418,6 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
           const feedback = '\n\n## 上轮验收回执 '+review.receiptId+'（简报 '+review.versionId+'）\n' +
             review.items.map(item=>(item.verdict==='pass'?'已通过':'需补充')+' · '+item.criterion+' · '+item.reason).join('\n');
           result.fullBrief += feedback;
-          result.relayPrompt += feedback;
         }
       }
       if (generation !== briefGeneration.current || result.workOrderId !== workOrderId) return null;
@@ -441,24 +440,21 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     if (!selectedOrder) return;
     const result = await fetchWorkOrderBrief(selectedOrder.id);
     if (!result) return;
-    const relayText = result.fullBrief || result.relayPrompt || result.brief;
+    const relayText = result.relayPrompt || result.brief;
     try {
       if (!(await copyText(relayText))) throw new Error('复制失败');
       markBriefCopied();
-      onNotify(
-        '已复制工单简报，可直接交给任意模型',
-        'success'
-      );
+      onNotify('已复制接力指令', 'success');
     } catch {
-      setBriefPreviewMode('full');
+      setBriefPreviewMode('relay');
       setBriefPreviewOpen(true);
-      onNotify('剪贴板受限，已为你打开预览窗口请手动复制', 'info');
+      onNotify('剪贴板受限，请手动复制', 'info');
     }
   };
 
   const handleOpenBriefPreview = async () => {
     if (!selectedOrder) return;
-    setBriefPreviewMode('full');
+    setBriefPreviewMode('relay');
     setBriefPreviewOpen(true);
     await fetchWorkOrderBrief(selectedOrder.id);
   };

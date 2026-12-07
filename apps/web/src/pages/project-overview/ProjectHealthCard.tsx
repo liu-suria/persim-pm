@@ -70,7 +70,7 @@ export function ProjectHealthCard({ completeness, fixes }: { completeness: Proje
   }, [completeness]);
   const completedChecksCount = completenessChecks.filter((c) => c.done).length;
   const completenessPercent = Math.round((completedChecksCount / completenessChecks.length) * 100);
-  const isHealthExpanded = expanded ?? completenessPercent < 100;
+  const isHealthExpanded = expanded ?? false;
 
   return (
       <section className="rounded-2xl border border-line bg-white overflow-hidden">

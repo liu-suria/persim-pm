@@ -199,7 +199,6 @@ export function PageGraphPage({
             )}
           </>
         }
-        description="按产品端查看页面和跳转关系。点选页面可查看上下游，或用筛选定位孤岛页、死胡同和断链。"
         actions={<>
             <Button onClick={() => void refresh()} disabled={loading}>
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />

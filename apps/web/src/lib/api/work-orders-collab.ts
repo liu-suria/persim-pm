@@ -432,14 +432,16 @@ export const workOrdersCollabApi = {
     const data = await requestJson<WorkOrderBriefResponse>(
       `/api/work-orders/${encodeURIComponent(workOrderId)}/brief${query.size ? '?' + query : ''}`
     );
+    const taskNote = taskId ? `- taskId: ${taskId}\n` : '';
     const live = data.executionInstruction
       ? ['当前可执行步骤（以本次接手状态为准）', taskId && '本次接手的步骤编号 · ' + taskId,
           formatStepInstruction(data.executionInstruction, versionId)].filter(Boolean).join('\n') + '\n\n'
       : '';
+    const cleanRelay = taskNote ? taskNote + data.relayPrompt : data.relayPrompt;
     return {
       version: data.version, versions: data.versions,
-      brief: live + data.relayPrompt,
-      relayPrompt: live + data.relayPrompt,
+      brief: cleanRelay,
+      relayPrompt: cleanRelay,
       fullBrief: live + data.fullBrief,
       workOrderId: data.workOrderId,
       promptCount: data.metadata.matchedPromptSlugs.length,
