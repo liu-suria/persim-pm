@@ -100,19 +100,40 @@ export function ReviewSidebarFilterBar({
           )}
 
           {viewMode === 'pages' && (
-            <select
-              aria-label="按产品端筛选"
-              value={filters.endpointId}
-              onChange={e => onFiltersChange({ endpointId: e.target.value })}
-              className="flex-1 rounded border border-[#657480] bg-[#34424e] px-2 py-1 text-[11px] text-[#e2e8ee] outline-none focus:border-[#f5aa5c]"
-            >
-              <option value="all">全部产品端</option>
-              {endpoints.map(ep => (
-                <option key={ep.id} value={ep.id}>
-                  {ep.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex w-full flex-wrap gap-1" role="tablist" aria-label="按产品端筛选">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filters.endpointId === 'all'}
+                onClick={() => onFiltersChange({ endpointId: 'all' })}
+                className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                  filters.endpointId === 'all'
+                    ? 'bg-[#f5aa5c] text-[#141b22] font-semibold'
+                    : 'bg-[#24303d] text-[#cbd5e1] hover:bg-[#314050] hover:text-white'
+                }`}
+              >
+                全部
+              </button>
+              {endpoints.map(ep => {
+                const active = filters.endpointId === ep.id;
+                return (
+                  <button
+                    key={ep.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => onFiltersChange({ endpointId: ep.id })}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                      active
+                        ? 'bg-[#f5aa5c] text-[#141b22] font-semibold'
+                        : 'bg-[#24303d] text-[#cbd5e1] hover:bg-[#314050] hover:text-white'
+                    }`}
+                  >
+                    {ep.name}
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           {hasActiveFilter && (

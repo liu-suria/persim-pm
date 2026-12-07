@@ -228,18 +228,21 @@ export function FlowCanvas2D({
 
   // Auto fit-to-width on flow entry and when requested from toolbar
   const fittedFlowRef = useRef<string | null>(null);
+  const lastFitCounterRef = useRef<number>(fitWidthCounter);
   useEffect(() => {
-    const isManual = fitWidthCounter > 0;
+    const isManual = fitWidthCounter !== lastFitCounterRef.current;
     const isNewFlow = fittedFlowRef.current !== flow.id;
     if (!isManual && !isNewFlow) return;
     const el = viewportRef.current;
     if (!el || layout.nodes.length === 0) return;
     const runFit = () => {
-      if (el.clientWidth <= 0) return;
+      if (el.clientWidth < 320) return;
       const pad = 48;
-      const fitScaleX = (el.clientWidth - pad) / Math.max(1, layout.canvasWidth);
-      const nextPct = Math.min(110, Math.max(45, Math.round((fitScaleX * 100) / 5) * 5));
+      const contentW = Math.max(1, portalLayout.canvasWidth || layout.canvasWidth);
+      const fitScaleX = (el.clientWidth - pad) / contentW;
+      const nextPct = Math.min(100, Math.max(55, Math.round((fitScaleX * 100) / 5) * 5));
       fittedFlowRef.current = flow.id;
+      lastFitCounterRef.current = fitWidthCounter;
       onZoomPctChange(nextPct);
       requestAnimationFrame(() => {
         el.scrollTo({ left: 0, top: 0, behavior: isManual ? 'smooth' : 'auto' });
@@ -247,7 +250,7 @@ export function FlowCanvas2D({
     };
     const raf = requestAnimationFrame(runFit);
     return () => cancelAnimationFrame(raf);
-  }, [fitWidthCounter, flow.id, layout.canvasWidth, layout.nodes.length]);
+  }, [fitWidthCounter, flow.id, layout.nodes.length]);
 
   const scrollToNode = (nodeId: string) => {
     const item = layout.nodeMap.get(nodeId);
