@@ -1,6 +1,7 @@
 import { indexById } from '../../lib/collections';
 import { setFavicon } from '../../lib/favicon';
 import { toast as globalToast } from '../../components/ui/feedback';
+import { resolveViewTarget, type NavRef } from '@persim/shared';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReviewAnnotations } from './useReviewAnnotations';
@@ -415,21 +416,25 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     const onMessage = (ev: MessageEvent) => {
       const msg = ev.data as {
         type?: string;
+        v?: number;
+        ref?: NavRef;
         pageCode?: string;
         href?: string;
+        entry?: string;
         orderNo?: string;
       } | null;
       if (!msg || msg.type !== 'suria:navigate-page' || !activePage || !isCurrentPrototypeMessage(ev,activePage.id)) return;
+      // Intra-page view switches are owned exclusively by PrototypeStage (never cross-page navigation)
+      if (msg.ref?.kind === 'view') return;
       const code = (msg.pageCode ?? '').trim().toLowerCase();
       const href = (msg.href ?? '').trim().toLowerCase();
       const orderNo = (msg.orderNo ?? '').trim();
 
-
       if (
-        activePage?.entries?.some(
-          (e) =>
-            e.file.toLowerCase() === href.split(/[?#]/)[0].replace(/^\.\//, '') ||
-            e.code.toLowerCase() === code
+        resolveViewTarget(
+          (activePage.entries ?? []).map(e => ({ key: e.file.replace(/\.html$/i, ''), legacyFile: e.file, code: e.code })),
+          msg.entry ?? href,
+          code
         )
       )
         return;
