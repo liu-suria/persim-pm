@@ -3,6 +3,7 @@ import {
   assertShellProfile,
   defaultShellProfile,
   escapeHtml,
+  resolveViewTarget,
   shellContentSize,
   shellCssVars,
   type EndpointKind,
@@ -246,18 +247,11 @@ export function renderAtomicDocument(
     scenario: v.scenario_json ? (JSON.parse(v.scenario_json) as Record<string, unknown>) : undefined,
   }));
 
-  const requestedRaw = (opts.viewKey ?? '').trim();
-  const requestedLower = requestedRaw.toLowerCase();
-  const requestedBase = requestedLower.split('/').pop() ?? requestedLower;
-  const requestedStem = requestedBase.endsWith('.html') ? requestedBase.slice(0, -5) : requestedBase;
-  const matchedViewRow = requestedLower
-    ? viewRows.find((v) => v.view_key.toLowerCase() === requestedLower) ??
-      viewRows.find((v) => (v.legacy_file ?? '').trim().toLowerCase() === requestedLower) ??
-      viewRows.find((v) => (v.legacy_file ?? '').trim().toLowerCase() === requestedBase) ??
-      viewRows.find((v) => v.view_key.toLowerCase() === requestedStem) ??
-      viewRows.find((v) => v.view_key.toLowerCase().endsWith('-' + requestedStem))
-    : undefined;
-  const activeView = matchedViewRow ? matchedViewRow.view_key : pkg.default_view;
+  const matchedViewRow = resolveViewTarget(
+    viewRows.map(v => ({ key: v.view_key, legacyFile: v.legacy_file, row: v })),
+    opts.viewKey
+  );
+  const activeView = matchedViewRow ? matchedViewRow.key : pkg.default_view;
 
   let rawHtml = new TextDecoder().decode(indexFile.bytes);
   rawHtml = fillPageIdentity(db, opts.projectId, endpointId, rawHtml);

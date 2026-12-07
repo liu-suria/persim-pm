@@ -220,7 +220,8 @@ const frameRuntime = String.raw`(function () {
         entryVal=raw.split(/[?#]/)[0].replace(/^\.\//,'').trim();
       }
       if(parent!==window&&entryVal){
-        parent.postMessage({type:'suria:navigate-page',href:entryVal,entry:entryVal},'*');
+        var viewKey=entryVal.replace(/\.html$/i,'').toLowerCase();
+        parent.postMessage({type:'suria:navigate-page',v:2,ref:{kind:'view',view:viewKey,params:{}},href:entryVal,entry:entryVal},'*');
         return;
       }
       if(raw[0]==='?'){

@@ -3,7 +3,7 @@ import { prototypePinScope } from '../annotation-utils';
 import { reviewStatusMenuOpener } from '../status-menu-event';
 import { reviewRenderHref } from '../../lib/review-links';
 import type { SavedPageSpec } from '../../components/PageSpecEditorDrawer';
-import { resolvePageEntryCodes, type PageFlowRule, type PageNotificationRule } from '@persim/shared';
+import { resolvePageEntryCodes, resolveViewTarget, type NavRef, type PageFlowRule, type PageNotificationRule } from '@persim/shared';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
 import {
   useCallback,
@@ -472,25 +472,15 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   useEffect(() => {
     if (pageEntries.length <= 1) return;
     const onMessage = (ev: MessageEvent) => {
-      const msg = ev.data as { type?: string; href?: string; entry?: string; pageCode?: string } | null;
+      const msg = ev.data as { type?: string; v?: number; ref?: NavRef; href?: string; entry?: string; pageCode?: string } | null;
       if (!msg || msg.type !== 'suria:navigate-page') return;
       if (!isCurrentPrototypeMessage(ev, page.id)) return;
-      const rawTarget = (msg.entry ?? msg.href ?? '').trim();
-      const hrefClean = rawTarget
-        .split('?')[0]
-        .split('#')[0]
-        .replace(/^\.\//, '')
-        .toLowerCase();
-      const hrefStem = hrefClean.endsWith('.html') ? hrefClean.slice(0, -5) : hrefClean;
-      const codeClean = (msg.pageCode ?? '').trim().toLowerCase();
-      const matched = pageEntries.find(e => {
-        const f = e.file.toLowerCase();
-        const fStem = f.endsWith('.html') ? f.slice(0, -5) : f;
-        return (
-          (hrefClean && (f === hrefClean || f === `${hrefStem}.html` || fStem === hrefStem || fStem.endsWith(`-${hrefStem}`))) ||
-          (codeClean && e.code.toLowerCase() === codeClean)
-        );
-      });
+      const v2View = msg.ref && msg.ref.kind === 'view' ? msg.ref.view : undefined;
+      const matched = resolveViewTarget(
+        pageEntries.map(e => ({ key: e.file.replace(/\.html$/i, ''), legacyFile: e.file, code: e.code, entry: e })),
+        v2View ?? msg.entry ?? msg.href,
+        msg.pageCode
+      )?.entry;
       if (matched) {
         syncEntryParamInUrl(matched.file);
         setActiveEntryFile(matched.file);
