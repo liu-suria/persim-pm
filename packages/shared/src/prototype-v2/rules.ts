@@ -23,6 +23,7 @@ export const ATOMIC_RULE_IDS = [
   'P2_NAV_RESOLVABLE',
   'P2_ASSET_CLOSURE',
   'P2_NO_PARENT_ACCESS',
+  'P2_NO_LEGACY_WRAPPER',
 ] as const;
 
 export type AtomicRuleId = (typeof ATOMIC_RULE_IDS)[number];
@@ -191,6 +192,14 @@ export const ATOMIC_RULES: readonly AtomicRuleSpec[] = [
     stages: ['save', 'confirm', 'publish'],
     message: 'Direct access to window.parent or window.top is discouraged; use the persim runtime bridge instead.',
     fixHint: 'Replace parent/top access with persim.nav(), persim.toast(), or persim.state.',
+  },
+  {
+    id: 'P2_NO_LEGACY_WRAPPER',
+    severity: 'error',
+    stages: ['save', 'confirm', 'publish'],
+    appliesToSharedAssets: true,
+    message: 'Legacy review wrapper classes/attributes/vars (data-review-mobile, suria-viewport-root, page-toolbar-host, --mobile-preview-width) are forbidden in atomic v2 pages.',
+    fixHint: 'Remove legacy review wrapper hooks and render business content directly inside the clean atomic v2 root.',
   },
 ];
 

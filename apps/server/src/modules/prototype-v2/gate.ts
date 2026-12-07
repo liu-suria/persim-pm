@@ -79,6 +79,7 @@ export interface GateArtifact {
 }
 
 const CAPSULE_CLASS_RE = /\b(?:wx-capsule|mp-capsule|miniprogram-capsule|wechat-capsule|persim-capsule)\b/i;
+const LEGACY_WRAPPER_RE = /(?:data-review-mobile|suria-viewport-root|page-toolbar-host|--mobile-preview-width)/i;
 const HEADER_CLASS_RE = /\b(?:nav-bar|navbar|top-bar|topbar|page-header|app-header|header-bar|mp-header)\b/i;
 const VERSIONED_SUFFIX_RE = /-v\d+$/i;
 const HTML_FILE_HREF_RE = /(?:^|\/)[^/\s?#]+\.html?(?:[?#].*)?$/i;
@@ -171,6 +172,15 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
       emit('P2_NO_DEVICE_CHROME', `Simulated device chrome detected (${loc})`, loc);
     }
 
+    // P2_NO_LEGACY_WRAPPER (HTML attributes/classes)
+    if (
+      hasAttr(node, 'data-review-mobile') ||
+      LEGACY_WRAPPER_RE.test(getAttr(node, 'class') ?? '') ||
+      LEGACY_WRAPPER_RE.test(getAttr(node, 'id') ?? '')
+    ) {
+      emit('P2_NO_LEGACY_WRAPPER', `Legacy review wrapper hook detected on element (${loc})`, loc);
+    }
+
     // P2_NO_CAPSULE_OUTSIDE_MINIPROGRAM
     if (artifact.endpointKind !== 'miniprogram') {
       const cls = getAttr(node, 'class') ?? '';
@@ -253,6 +263,9 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
     // <style> block checks
     if (tag === 'style') {
       const cssText = textContent(node);
+      if (LEGACY_WRAPPER_RE.test(cssText)) {
+        emit('P2_NO_LEGACY_WRAPPER', 'Legacy review wrapper selector or variable detected in <style>', loc);
+      }
       if (hasAttr(node, 'data-page')) {
         pageStyleCount += 1;
         if (pageStyleCount > 1) {
