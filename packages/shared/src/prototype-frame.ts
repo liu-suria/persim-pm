@@ -210,14 +210,27 @@ const frameRuntime = String.raw`(function () {
     if(!raw||/^(?:https?:|mailto:|tel:|javascript:)/i.test(raw)) return;
     if(raw==='#'){ ev.preventDefault(); return; }
     if(raw[0]==='#') return;
-    if(raw[0]==='?'){
+    if(raw[0]==='?'||/^(?:\.\/)?[a-z0-9_.-]+\.html(?:[?#].*)?$/i.test(raw)){
       ev.preventDefault();
-      var cur=new URL(location.href);
-      var next=new URLSearchParams(raw.slice(1));
-      var out=new URL(location.pathname,location.origin);
-      if(cur.searchParams.has('source')&&!next.has('source')) out.searchParams.set('source',cur.searchParams.get('source'));
-      next.forEach(function(v,k){ out.searchParams.set(k,v); });
-      location.href=out.toString();
+      var entryVal='';
+      if(raw[0]==='?'){
+        var next=new URLSearchParams(raw.slice(1).split('#')[0]);
+        entryVal=(next.get('entry')||'').trim();
+      }else{
+        entryVal=raw.split(/[?#]/)[0].replace(/^\.\//,'').trim();
+      }
+      if(parent!==window&&entryVal){
+        parent.postMessage({type:'suria:navigate-page',href:entryVal,entry:entryVal},'*');
+        return;
+      }
+      if(raw[0]==='?'){
+        var cur=new URL(location.href);
+        var next2=new URLSearchParams(raw.slice(1).split('#')[0]);
+        var out=new URL(location.pathname,location.origin);
+        if(cur.searchParams.has('source')&&!next2.has('source')) out.searchParams.set('source',cur.searchParams.get('source'));
+        next2.forEach(function(v,k){ out.searchParams.set(k,v); });
+        location.href=out.toString();
+      }
     }
   },false);
   function notifyDomReady(){

@@ -498,7 +498,15 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
             encodeURIComponent(g.pageId) +
             '/render?' +
             params.toString();
-          return reply.redirect(target);
+          const entryJson = JSON.stringify(entryVal).replace(/</g, '\\u003c');
+          const targetJson = JSON.stringify(target).replace(/</g, '\\u003c');
+          return reply
+            .code(200)
+            .type('text/html; charset=utf-8')
+            .header('Cache-Control', 'no-store')
+            .send(
+              `<!doctype html><meta charset="utf-8"><script>(function(){var e=${entryJson};if(parent!==window){parent.postMessage({type:'suria:navigate-page',href:e,entry:e},'*');}else{location.replace(${targetJson});}})();</script>`
+            );
         }
       }
       if (

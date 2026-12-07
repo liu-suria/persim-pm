@@ -472,20 +472,25 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   useEffect(() => {
     if (pageEntries.length <= 1) return;
     const onMessage = (ev: MessageEvent) => {
-      const msg = ev.data as { type?: string; href?: string; pageCode?: string } | null;
+      const msg = ev.data as { type?: string; href?: string; entry?: string; pageCode?: string } | null;
       if (!msg || msg.type !== 'suria:navigate-page') return;
       if (!isCurrentPrototypeMessage(ev, page.id)) return;
-      const hrefClean = (msg.href ?? '')
+      const rawTarget = (msg.entry ?? msg.href ?? '').trim();
+      const hrefClean = rawTarget
         .split('?')[0]
         .split('#')[0]
         .replace(/^\.\//, '')
         .toLowerCase();
+      const hrefStem = hrefClean.endsWith('.html') ? hrefClean.slice(0, -5) : hrefClean;
       const codeClean = (msg.pageCode ?? '').trim().toLowerCase();
-      const matched = pageEntries.find(
-        e =>
-          (hrefClean && e.file.toLowerCase() === hrefClean) ||
+      const matched = pageEntries.find(e => {
+        const f = e.file.toLowerCase();
+        const fStem = f.endsWith('.html') ? f.slice(0, -5) : f;
+        return (
+          (hrefClean && (f === hrefClean || f === `${hrefStem}.html` || fStem === hrefStem || fStem.endsWith(`-${hrefStem}`))) ||
           (codeClean && e.code.toLowerCase() === codeClean)
-      );
+        );
+      });
       if (matched) {
         syncEntryParamInUrl(matched.file);
         setActiveEntryFile(matched.file);
