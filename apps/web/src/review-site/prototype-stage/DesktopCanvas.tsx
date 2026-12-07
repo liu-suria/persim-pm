@@ -20,7 +20,6 @@ export function DesktopCanvas({ m }: { m: PrototypeStageModel }) {
     onSelectPage,
     desktopSpecDrawerOpen,
     setDesktopSpecDrawerOpen,
-    desktopZoom,
   } = m;
 
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -39,10 +38,7 @@ export function DesktopCanvas({ m }: { m: PrototypeStageModel }) {
     return () => ro.disconnect();
   }, []);
 
-  const effectiveScale =
-    desktopZoom === 'fit'
-      ? Math.min(1, Math.max(0.65, hostWidth / DESKTOP_FIT_BASE_WIDTH))
-      : desktopZoom / 100;
+  const effectiveScale = Math.min(1, Math.max(0.65, hostWidth / DESKTOP_FIT_BASE_WIDTH));
   const isScaled = effectiveScale < 0.999;
 
   return (

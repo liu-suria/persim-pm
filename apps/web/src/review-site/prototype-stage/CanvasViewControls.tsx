@@ -1,5 +1,5 @@
-import { BookOpen, History, Layers, Palette, ZoomIn } from 'lucide-react';
-import type { DesktopZoomPreset, PrototypeStageModel } from './usePrototypeStageModel';
+import { BookOpen, History, Layers, Palette } from 'lucide-react';
+import type { PrototypeStageModel } from './usePrototypeStageModel';
 
 export function CanvasViewControls({ m }: { m: PrototypeStageModel }) {
   const {
@@ -13,38 +13,12 @@ export function CanvasViewControls({ m }: { m: PrototypeStageModel }) {
     storyboardItems,
     desktopSpecDrawerOpen,
     setDesktopSpecDrawerOpen,
-    desktopZoom,
-    setDesktopZoom,
     specCopyCount,
     heroVariants,
     setHeroCompareOpen,
   } = m;
   return (
     <>
-      {!isMobile && (
-        <label
-          title="调整桌面原型预览缩放比例"
-          className="inline-flex h-[28px] items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-white px-2 text-xs font-medium text-[#576476] transition hover:border-review-400 hover:text-review-700"
-        >
-          <ZoomIn className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
-          <select
-            aria-label="桌面预览缩放比例"
-            value={String(desktopZoom)}
-            onChange={e => {
-              const v = e.target.value;
-              setDesktopZoom((v === 'fit' ? 'fit' : Number(v)) as DesktopZoomPreset);
-            }}
-            className="cursor-pointer bg-transparent text-xs font-semibold text-slate-700 outline-none"
-          >
-            <option value="fit">适应宽度</option>
-            <option value="75">75%</option>
-            <option value="85">85%</option>
-            <option value="90">90%</option>
-            <option value="100">100%</option>
-          </select>
-        </label>
-      )}
-
       {isMobile && storyboardItems.length > 0 && (
         <button
           type="button"
