@@ -226,23 +226,44 @@ export function FlowCanvas2D({
 
 
 
-  // Auto fit-to-width on flow entry and when requested from toolbar
-  const fittedFlowRef = useRef<string | null>(null);
+  // Auto fit-to-width on flow entry and when requested from toolbar (100% identical formula)
   const lastFitCounterRef = useRef<number>(fitWidthCounter);
+  const autoFitFlowRef = useRef<string | null>(null);
+  const lastAutoAppliedPctRef = useRef<number | null>(null);
+  const userManuallyZoomedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (autoFitFlowRef.current !== flow.id) {
+      autoFitFlowRef.current = flow.id;
+      userManuallyZoomedRef.current = false;
+      lastAutoAppliedPctRef.current = null;
+    }
+  }, [flow.id]);
+
+  useEffect(() => {
+    if (lastAutoAppliedPctRef.current !== null && zoomPct !== lastAutoAppliedPctRef.current) {
+      userManuallyZoomedRef.current = true;
+    }
+  }, [zoomPct]);
+
   useEffect(() => {
     const isManual = fitWidthCounter !== lastFitCounterRef.current;
-    const isNewFlow = fittedFlowRef.current !== flow.id;
-    if (!isManual && !isNewFlow) return;
+    if (isManual) {
+      lastFitCounterRef.current = fitWidthCounter;
+      userManuallyZoomedRef.current = false;
+    }
+    if (!isManual && userManuallyZoomedRef.current) return;
     const el = viewportRef.current;
     if (!el || layout.nodes.length === 0) return;
     const runFit = () => {
-      if (el.clientWidth < 320) return;
+      // Use border-box width (invariant to vertical scrollbar presence) so entry == manual fit-width
+      const boxWidth = el.getBoundingClientRect().width;
+      if (boxWidth < 320) return;
       const pad = 48;
       const contentW = Math.max(1, portalLayout.canvasWidth || layout.canvasWidth);
-      const fitScaleX = (el.clientWidth - pad) / contentW;
+      const fitScaleX = (boxWidth - pad) / contentW;
       const nextPct = Math.min(100, Math.max(55, Math.round((fitScaleX * 100) / 5) * 5));
-      fittedFlowRef.current = flow.id;
-      lastFitCounterRef.current = fitWidthCounter;
+      lastAutoAppliedPctRef.current = nextPct;
       onZoomPctChange(nextPct);
       requestAnimationFrame(() => {
         el.scrollTo({ left: 0, top: 0, behavior: isManual ? 'smooth' : 'auto' });
@@ -250,7 +271,7 @@ export function FlowCanvas2D({
     };
     const raf = requestAnimationFrame(runFit);
     return () => cancelAnimationFrame(raf);
-  }, [fitWidthCounter, flow.id, layout.nodes.length]);
+  }, [fitWidthCounter, flow.id, portalLayout.canvasWidth, layout.canvasWidth, layout.nodes.length]);
 
   const scrollToNode = (nodeId: string) => {
     const item = layout.nodeMap.get(nodeId);
