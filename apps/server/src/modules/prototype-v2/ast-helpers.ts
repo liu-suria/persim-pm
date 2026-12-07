@@ -103,7 +103,7 @@ export interface CssInspection {
   parseError?: string;
 }
 
-const ROOT_TOKEN_PROP_RE = /^--(ui-|brand(?:-|$)|primary(?:-|$))/i;
+const ROOT_TOKEN_PROP_RE = /^--(ui-|p-|brand(?:-|$)|primary(?:-|$))/i;
 const URL_FUNC_RE = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^)'"\s]+))\s*\)/gi;
 const IMAGE_SET_STR_RE = /image-set\(([^)]+)\)/gi;
 const QUOTED_STR_RE = /"([^"]+)"|'([^']+)'/g;

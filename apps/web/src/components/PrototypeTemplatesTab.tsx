@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { Button } from './ui/Button';
 import { errorText } from '@persim/shared';
 import { Overlay } from './ui/Overlay';
+import { AtomicControlGallery } from './AtomicControlGallery';
 
 const INDUSTRY_LABELS: Record<string, string> = {
   o2o: '到家服务 / O2O',
@@ -34,6 +35,9 @@ export function PrototypeTemplatesTab({
   const [selectedId, setSelectedId] = useState<string>('');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [showSourceCode, setShowSourceCode] = useState(false);
+  const [libraryMode, setLibraryMode] = useState<'controls' | 'legacy_templates'>('controls');
+  const [demoPrimary, setDemoPrimary] = useState<string>('#c8161d');
+  const [demoEndpointKind, setDemoEndpointKind] = useState<'miniprogram' | 'mobile' | 'h5'>('miniprogram');
 
   // Editor state
   const [name, setName] = useState('');
@@ -168,13 +172,103 @@ export function PrototypeTemplatesTab({
     <div className="space-y-4">
       <div className="rounded-2xl border border-brand-border bg-brand-soft/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-[#9A3412] leading-relaxed">
-          <strong>标准 SOP 原型样式模板库：</strong>
-          在「项目配置 → 产品端配置」绑定行业模板。原型协作可引用该端的布局骨架、配色与交互说明。
+          <strong>端级原子控件库（推荐）与历史模板：</strong>
+          控件样式与规则已在端级固化（<code>data-ctrl</code>），配色由各端主题锁定注入；历史整页模板保留兼容。
         </div>
-        <Button icon={Plus} className="shrink-0" onClick={startCreate}>
-          <span>新建行业模板</span>
-        </Button>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 rounded-lg bg-white/80 border border-brand-border/60 p-0.5">
+            <button
+              type="button"
+              onClick={() => setLibraryMode('controls')}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                libraryMode === 'controls'
+                  ? 'bg-brand-ink text-white'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              原子控件库 (10 类)
+            </button>
+            <button
+              type="button"
+              onClick={() => setLibraryMode('legacy_templates')}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                libraryMode === 'legacy_templates'
+                  ? 'bg-brand-ink text-white'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              历史整页模板 ({templates.length})
+            </button>
+          </div>
+          {libraryMode === 'legacy_templates' && (
+            <Button icon={Plus} className="shrink-0" onClick={startCreate}>
+              <span>新建行业模板</span>
+            </Button>
+          )}
+        </div>
       </div>
+
+      {libraryMode === 'controls' ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-line bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-semibold text-stone-700">预览端型：</span>
+              {(
+                [
+                  ['miniprogram', '小程序（含胶囊避让）'],
+                  ['mobile', '移动端 APP'],
+                  ['h5', 'H5 活动页'],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setDemoEndpointKind(k)}
+                  className={`px-2.5 py-1 rounded-full border text-xs font-medium transition ${
+                    demoEndpointKind === k
+                      ? 'bg-stone-900 text-white border-stone-900'
+                      : 'bg-white text-stone-600 border-line hover:bg-canvas'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-semibold text-stone-700">端配色试色：</span>
+              {[
+                { name: '国美红', hex: '#c8161d' },
+                { name: '暖橙', hex: '#f58212' },
+                { name: '科技蓝', hex: '#2563eb' },
+                { name: '履约绿', hex: '#059669' },
+              ].map((c) => (
+                <button
+                  key={c.hex}
+                  type="button"
+                  onClick={() => setDemoPrimary(c.hex)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium transition ${
+                    demoPrimary === c.hex
+                      ? 'border-stone-900 bg-stone-100 text-stone-900'
+                      : 'border-line bg-white text-stone-600 hover:bg-canvas'
+                  }`}
+                >
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: c.hex }} />
+                  <span>{c.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <AtomicControlGallery
+            palette={{
+              primary: demoPrimary,
+              primarySoft: demoPrimary === '#c8161d' ? '#fff5f5' : demoPrimary === '#f58212' ? '#fff7ed' : demoPrimary === '#2563eb' ? '#eff6ff' : '#ecfdf5',
+            }}
+            endpointKind={demoEndpointKind}
+            onNotify={onNotify}
+          />
+        </div>
+      ) : (
+      <>
 
       {/* Industry filter chips */}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -406,6 +500,8 @@ export function PrototypeTemplatesTab({
             />
           </div>
         </Overlay>
+      )}
+      </>
       )}
     </div>
   );

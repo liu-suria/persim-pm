@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { UI_DERIVED_KEYS, resolveUiTokens, type ProjectSummary } from '@persim/shared';
 import { TokenPalette } from './TokenPalette';
+import { AtomicControlGallery } from '../../components/AtomicControlGallery';
 import {
   api,
   type EndpointDesignTokens,
@@ -54,6 +55,7 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
   const [previewTab, setPreviewTab] = useState<'all' | 'pending' | 'done'>('all');
   const [previewRadio, setPreviewRadio] = useState<'a' | 'b'>('a');
   const [previewSwitch, setPreviewSwitch] = useState(true);
+  const [previewMode, setPreviewMode] = useState<'controls' | 'sandbox'>('controls');
 
   useEffect(() => {
     let live = true;
@@ -439,17 +441,65 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
           </div>
         </div>
 
-        {/* Right: Live Interactive Component Kit Sandbox (7 cols) */}
+        {/* Right: Live Interactive Atomic Control Library & Component Sandbox (7 cols) */}
         <div className="xl:col-span-7 rounded-2xl border border-stone-200 bg-white overflow-hidden">
-          <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3 bg-stone-50/70">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-4 py-3 bg-stone-50/70">
             <div className="text-xs font-bold text-stone-800">
-              实时标准组件库预览 · {activeItem.endpoint.name}
+              端级控件库与实时预览 · {activeItem.endpoint.name}
             </div>
-            <span className="text-[11px] text-stone-400">
-              所见即所得 · 按钮 / 筛选 / 单选多选 / 列表实时联动
-            </span>
+            <div className="flex items-center gap-1 rounded-lg bg-stone-200/70 p-0.5">
+              <button
+                type="button"
+                onClick={() => setPreviewMode('controls')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                  previewMode === 'controls'
+                    ? 'bg-white text-stone-900 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                原子控件库 (10 类)
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewMode('sandbox')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                  previewMode === 'sandbox'
+                    ? 'bg-white text-stone-900 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                表单/表格沙盒
+              </button>
+            </div>
           </div>
 
+          {previewMode === 'controls' ? (
+            <div className="p-4">
+              <AtomicControlGallery
+                palette={{
+                  primary: t.primary,
+                  primarySoft: t.primarySoft,
+                  onPrimary: String(t.onPrimary ?? '#ffffff'),
+                  bg: t.bg,
+                  cardBg: t.cardBg,
+                  headerBg: typeof t.headerBg === 'string' ? t.headerBg : undefined,
+                  border: t.border,
+                  textPrimary: t.textPrimary,
+                  textSecondary: t.textSecondary,
+                  success: t.success,
+                  successSoft: typeof t.successSoft === 'string' ? t.successSoft : undefined,
+                  warning: t.warning,
+                  warningSoft: typeof t.warningSoft === 'string' ? t.warningSoft : undefined,
+                  danger: t.danger,
+                  dangerSoft: typeof t.dangerSoft === 'string' ? t.dangerSoft : undefined,
+                  radius: t.radius,
+                }}
+                endpointKind={activeItem.endpoint.kind}
+                endpointName={activeItem.endpoint.name}
+                onNotify={onNotify}
+              />
+            </div>
+          ) : (
           <div
             className="design-token-preview p-5 space-y-4 transition-colors"
             style={{
@@ -806,6 +856,7 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
               </div>
             </div>
           </div>
+          )}
         </div>
       </div>
     </fieldset>

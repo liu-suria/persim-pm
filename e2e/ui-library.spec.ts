@@ -69,6 +69,7 @@ test.describe('UI template library', () => {
 test('previews an industry template and preserves HTML when its source drawer closes', async ({ page }) => {
   await page.goto('/?tab=skills');
   await page.getByRole('button', { name: '行业原型 SOP 模板', exact: true }).click();
+  await page.getByRole('button', { name: /历史整页模板/ }).click();
   await page.getByRole('button', { name: '新建行业模板' }).click();
   const source = page.getByRole('textbox', { name: '骨架源码 HTML/CSS' });
   await expect(source).toHaveCount(0);

@@ -1,6 +1,6 @@
 import type { KnownEndpointKind } from '../endpoint-kinds.js';
 
-export const ATOMIC_RULES_VERSION = '2.0.0';
+export const ATOMIC_RULES_VERSION = '2.1.0';
 
 export type RuleSeverity = 'error' | 'warn';
 export type GateStage = 'save' | 'confirm' | 'publish';
@@ -24,6 +24,8 @@ export const ATOMIC_RULE_IDS = [
   'P2_ASSET_CLOSURE',
   'P2_NO_PARENT_ACCESS',
   'P2_NO_LEGACY_WRAPPER',
+  'P2_CTRL_CONTRACT',
+  'P2_NO_EMPTY_MEDIA',
 ] as const;
 
 export type AtomicRuleId = (typeof ATOMIC_RULE_IDS)[number];
@@ -200,6 +202,20 @@ export const ATOMIC_RULES: readonly AtomicRuleSpec[] = [
     appliesToSharedAssets: true,
     message: 'Legacy review wrapper classes/attributes/vars (data-review-mobile, suria-viewport-root, page-toolbar-host, --mobile-preview-width) are forbidden in atomic v2 pages.',
     fixHint: 'Remove legacy review wrapper hooks and render business content directly inside the clean atomic v2 root.',
+  },
+  {
+    id: 'P2_CTRL_CONTRACT',
+    severity: 'warn',
+    stages: ['save', 'confirm', 'publish'],
+    message: 'Unknown data-ctrl control name; use a canonical atomic control ID from the endpoint control library.',
+    fixHint: 'Use one of: navbar, tabs, search-bar, button, switch, badge, card, chips, foot-bar, tabbar.',
+  },
+  {
+    id: 'P2_NO_EMPTY_MEDIA',
+    severity: 'warn',
+    stages: ['save', 'confirm', 'publish'],
+    message: 'Empty .cover/.thumb media container detected without <img>, <svg>, text, or inline background-image.',
+    fixHint: 'Insert a real image, crisp SVG icon, or background-image so no blank placeholder box renders.',
   },
 ];
 

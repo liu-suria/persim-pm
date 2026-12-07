@@ -1,6 +1,8 @@
 import {
+  ATOMIC_CONTROLS,
   UI_DERIVED_KEYS,
   UI_TOKEN_SPECS,
+  compileAtomicControlsCss,
   normalizeHex,
   resolveUiTokens,
   uiTokenCssVars,
@@ -260,6 +262,14 @@ ${uiTokenCssVars(toResolvedSet(tokens)).map(l => `  ${l}`).join('\n')}
   --ui-shadow: ${shadow};
   --primary: var(--ui-primary);
   --brand: var(--ui-primary);
+  --p-brand: var(--ui-primary);
+  --p-brand-soft: var(--ui-primary-soft);
+  --p-brand-ink: var(--ui-on-primary);
+  --p-canvas: var(--ui-bg);
+  --p-surface: var(--ui-card-bg);
+  --p-ink: var(--ui-text);
+  --p-sub: var(--ui-text-secondary);
+  --p-line: var(--ui-border);
 }
 
 .ui-page { background: var(--ui-bg); color: var(--ui-text); font-family: var(--ui-font); font-size: var(--ui-fs-sm); line-height: 1.5; }
@@ -330,6 +340,8 @@ ${uiTokenCssVars(toResolvedSet(tokens)).map(l => `  ${l}`).join('\n')}
 .ui-kpi-label { font-size: 12px; color: var(--ui-text-secondary); }
 .ui-kpi-value { font-size: 20px; font-weight: 700; color: var(--ui-text); margin-top: 4px; font-variant-numeric: tabular-nums; }
 .ui-pagination { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; font-size: 12px; color: var(--ui-text-secondary); }
+
+${compileAtomicControlsCss()}
 ${customCss.trim() ? `\n/* Project Endpoint Custom CSS */\n${customCss.trim()}\n` : ''}`;
 }
 
@@ -346,7 +358,12 @@ export const SHARED_UI_KIT_GUIDE = [
   '- **筛选栏（原地展开 SOP）**：`.ui-filter-bar` > `.ui-filter-row` + 可折叠 `.ui-filter-more` + `.ui-filter-field`',
   '- **标签与数据表**：`.ui-tabs` / `.ui-tab.active` / `.ui-table-wrap` > `.ui-table` / `.ui-num`（表格对齐数字）/ `.ui-code`（编号，等宽字体）/ `.ui-badge`（`.ui-badge-primary|success|warning|danger|neutral`）',
   '- **指标卡与分页**：`.ui-kpi-grid` > `.ui-kpi-item`（`.ui-kpi-label` / `.ui-kpi-value`）/ `.ui-pagination`',
-  '- **强制复用约束**：所有原型页面必须优先复用上述 `.ui-*` Class 与 `--ui-*` 变量，禁止重复发明冲突的按钮、表单、筛选栏或表格样式。'
+  '- **端级原子控件库（`data-ctrl`，同端统一样式，自动跟随端配色）**：\n' +
+    ATOMIC_CONTROLS.map(
+      c =>
+        `  - \`data-ctrl="${c.id}"\`（${c.name}，插槽：${c.slots.map(s => `\`data-slot="${s}"\``).join(' / ')}，变体：${c.variants.join(' | ')}）：\`${c.htmlSnippet.replace(/\s*\n\s*/g, '')}\``
+    ).join('\n'),
+  '- **强制复用约束**：所有原型页面必须优先复用上述 `data-ctrl` 原子控件（含必需的 `data-slot` 子节点）、`.ui-*` Class 与 `--ui-*` 变量，禁止硬编码主品牌色或重复发明冲突的顶栏、Tab、按钮、开关、筛选栏样式。'
 ].join('\n');
 
 export interface EndpointStyleSummaryInput {
@@ -387,6 +404,7 @@ export function buildDesignSystemMcpGuide(
     `  - 筛选栏（原地展开 SOP）：\`.ui-filter-bar\` > \`.ui-filter-row\` + 可折叠 \`.ui-filter-more\``,
     `  - 列表与标签：\`.ui-tabs\` / \`.ui-tab.active\` / \`.ui-table-wrap\` > \`.ui-table\` / \`.ui-num\` / \`.ui-badge-primary|success|warning|danger|neutral\``,
     `  - 卡片与指标：\`.ui-card\` / \`.ui-kpi-grid\` > \`.ui-kpi-item\``,
+    `  - 端级原子控件（\`data-ctrl\`）：${ATOMIC_CONTROLS.map(c => `\`${c.id}\``).join(' / ')}`,
     componentNotes.trim() ? `- **本端专属组件补充约定**：${componentNotes.trim()}` : ''
   ]
     .filter(Boolean)

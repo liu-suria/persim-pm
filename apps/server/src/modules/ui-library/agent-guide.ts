@@ -10,14 +10,13 @@ import { parseJsonArray } from '../../utils/primitives.js';
  */
 
 export const UI_LIBRARY_AGENT_RULES = [
-  '#### 项目界面模板库（本端已发布时优先于通用 .ui-* 组件）',
-  '1. 先调 `get_ui_library`（projectId + endpoint）看本端目录，给每个页面选一个场景页，再带上 `codes`（场景页和控件编号）调一次取它们的 HTML。',
-  '2. 页面结构照抄场景页标杆：`<body data-ui-scene="场景编号">`，场景要求的每个 `data-ui-block` 区块都要有。',
-  '3. 控件照抄片段，保留最外层 `data-ui="控件编号"`；只改 `data-ui-slot` 标出的位置、文案和数据，不改结构和类名。',
-  '4. 不自己写新类名、不写 `<style>` 改控件；颜色、圆角、阴影只能用 `var(--ui-*)`，不写死颜色、不写渐变。样式由平台按端配色自动注入。',
-  '5. Logo、端名、项目名写 `data-slot="endpoint.logo|endpoint.name|project.name"` 的占位，平台会自动填。',
-  '6. 库里没有合适的控件时，不要自己发明：放一个 `<div data-ui="missing" data-ui-purpose="这个控件要做什么"></div>` 占位，并调用 `report_missing_ui_component` 上报（写清用途和建议做法）。',
-  '7. 保存页面后看返回的检查结果，`UI_LIB_*` 开头的提示按说明改掉再提交。'
+  '#### 端级控件库与配色固化（优先复用原子控件，不再死套整页模板）',
+  '1. **端级配色锁定**：页面严禁写死主品牌色或覆盖 `:root` Token；所有主色、浅底、文字与圆角统一使用平台按端自动注入的 `var(--ui-*)` / `var(--p-*)` 变量。',
+  '2. **优先使用标准原子控件（`data-ctrl`）**：顶栏 `navbar`、下划线标签 `tabs`、独立搜索栏 `search-bar`、按钮 `button`、开关 `switch`、状态徽章 `badge`、卡片 `card`、选项标签 `chips`、底部操作栏 `foot-bar`、底栏 `tabbar` 均已由端样式库固化样式，严禁同端混用实心 Tab、直角主按钮或丢失开关滑块。',
+  '3. **项目自定义控件库（`get_ui_library`）**：本端已发布自定义控件库时，先调 `get_ui_library`（projectId + endpoint）查本端目录，按需传入 `codes` 取 HTML 片段；自定义控件保留 `data-ui="控件编号"` 并仅修改 `data-ui-slot` 内容；若本端已发布 `scenes`，仍需按校验要求声明 `<body data-ui-scene="场景编号">` 并在对应 `data-ui-block` 中组合 `data-ctrl` / `data-ui` 控件。',
+  '4. 不写 `!important`、不手写假手机壳/假状态栏/跨端胶囊；Logo、端名、项目名使用 `data-slot="endpoint.logo|endpoint.name|project.name"`。',
+  '5. 业务重构/改版严禁丢失原有业务字段、状态徽章（如可购买/当前不支持/订单状态）与多视图；缺少通用控件时调用 `report_missing_ui_component` 上报。',
+  '6. 保存页面后查看 Gate 检查结果，`P2_*` / `UI_LIB_*` 提示按说明修完再提交。'
 ].join('\n');
 
 export interface EndpointLibrarySummary {

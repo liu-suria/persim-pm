@@ -6,6 +6,7 @@ import {
   ATOMIC_RULE_BY_ID,
   VIEW_KEY_RE,
   isAllowedAssetPath,
+  isAtomicControlId,
   isNavParseError,
   parseNavAttr,
   resolveNav,
@@ -147,6 +148,8 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
   let hasHeaderEl = false;
   let usesCapsuleInset = false;
   let pageStyleCount = 0;
+  const pageStyleBlocks: string[] = [];
+  const emptyMediaCandidates: Array<{ classes: string[]; loc: string }> = [];
   const localAssetRefs: Array<{ ref: string; loc: string }> = [];
 
   walkHtml(doc, (node, parent) => {
@@ -179,6 +182,29 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
       LEGACY_WRAPPER_RE.test(getAttr(node, 'id') ?? '')
     ) {
       emit('P2_NO_LEGACY_WRAPPER', `Legacy review wrapper hook detected on element (${loc})`, loc);
+    }
+
+    // P2_CTRL_CONTRACT (validate exact attribute value consumed by CSS)
+    if (hasAttr(node, 'data-ctrl')) {
+      const rawCtrl = getAttr(node, 'data-ctrl') ?? '';
+      if (!isAtomicControlId(rawCtrl)) {
+        emit('P2_CTRL_CONTRACT', `Unknown data-ctrl="${rawCtrl}" is not in the canonical atomic control library`, loc);
+      } else if (rawCtrl === 'navbar') {
+        // Canonical data-ctrl="navbar" reserves --persim-capsule-inset via the injected endpoint stylesheet
+        hasHeaderEl = true;
+        usesCapsuleInset = true;
+      }
+    }
+
+    // Collect empty .cover / .thumb candidates (checked against <style> backgrounds after AST walk)
+    const elClasses = (getAttr(node, 'class') ?? '').split(/\s+/).filter(Boolean);
+    if (tag === 'div' && (elClasses.includes('cover') || elClasses.includes('thumb'))) {
+      const styleVal = getAttr(node, 'style') ?? '';
+      const hasInlineBg = /background(?:-image)?\s*:\s*[^;]*(?:url\(|gradient\()/i.test(styleVal);
+      const hasContent = (node.childNodes ?? []).some((ch) => isElement(ch)) || textContent(node).trim().length > 0;
+      if (!hasInlineBg && !hasContent) {
+        emptyMediaCandidates.push({ classes: elClasses, loc });
+      }
     }
 
     // P2_NO_CAPSULE_OUTSIDE_MINIPROGRAM
@@ -263,6 +289,7 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
     // <style> block checks
     if (tag === 'style') {
       const cssText = textContent(node);
+      pageStyleBlocks.push(cssText);
       if (LEGACY_WRAPPER_RE.test(cssText)) {
         emit('P2_NO_LEGACY_WRAPPER', 'Legacy review wrapper selector or variable detected in <style>', loc);
       }
@@ -329,6 +356,20 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
       }
     }
   });
+
+  // 3. P2_NO_EMPTY_MEDIA (skip elements backed by CSS background/gradient in <style>)
+  if (emptyMediaCandidates.length > 0) {
+    const combinedCss = pageStyleBlocks.join('\n');
+    for (const cand of emptyMediaCandidates) {
+      const hasCssBg = cand.classes.some((cls) => {
+        const esc = cls.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`\\.${esc}(?![a-zA-Z0-9_-])[^{]*\\{[^}]*background(?:-image)?\\s*:[^;]*(?:url\\(|gradient\\()`, 'i').test(combinedCss);
+      });
+      if (!hasCssBg) {
+        emit('P2_NO_EMPTY_MEDIA', `Empty media placeholder (.cover/.thumb) detected (${cand.loc})`, cand.loc);
+      }
+    }
+  }
 
   // 3. P2_SHARED_REF_EXISTS
   for (const ref of artifact.sharedRefs) {
