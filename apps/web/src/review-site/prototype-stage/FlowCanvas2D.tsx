@@ -757,7 +757,7 @@ export function FlowCanvas2D({
 
                         {/* Phone-Only Bordered Bezel */}
                         <div
-                          className={`relative flex flex-1 items-center justify-center rounded-[18px] bg-white p-1.5 transition ${roleBorderClass} ${
+                          className={`relative flex flex-1 items-center justify-center rounded-[28px] bg-white p-[3px] transition ${roleBorderClass} ${
                             isSelected
                               ? 'shadow-[0_12px_30px_rgba(2,132,199,0.24)] ring-4 ring-[#0284c7]/25'
                               : isHighlighted
@@ -766,7 +766,7 @@ export function FlowCanvas2D({
                           }`}
                         >
                           <div
-                            className={`relative overflow-hidden rounded-[12px] border border-slate-200/80 bg-white ${
+                            className={`relative overflow-hidden rounded-[24px] border-[4px] border-[#20242c] bg-white ${
                               pinMode ? 'ring-2 ring-amber-400/80' : ''
                             }`}
                             style={{ width: frameMetrics.canvasFrameW, height: frameMetrics.canvasFrameH }}

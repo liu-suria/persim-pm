@@ -67,30 +67,30 @@ function StatusBar({
       className={`relative flex w-full shrink-0 select-none items-center justify-between px-6 ${bgClass} ${fgClass}`}
       style={{ height: shell.safeTop }}
     >
-      <span className="text-[15px] font-semibold leading-none tracking-[-0.02em] tabular-nums">
+      <span className="text-[14px] font-semibold leading-none tracking-[-0.02em] tabular-nums">
         9:41
       </span>
 
       {showDynamicIsland && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-1/2 h-[28px] w-[104px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#111318] ring-1 ring-white/10"
+          className="pointer-events-none absolute left-1/2 top-[10px] h-[23px] w-[92px] -translate-x-1/2 rounded-full bg-[#111318] ring-1 ring-white/10"
         />
       )}
 
       <div className="flex items-center gap-1.5" aria-hidden="true">
-        <svg width="17" height="12" viewBox="0 0 17 12" fill="none">
+        <svg width="16" height="11" viewBox="0 0 17 12" fill="none">
           <rect x="0.5" y="8" width="2.8" height="3.5" rx="0.8" fill="currentColor" />
           <rect x="4.7" y="5.8" width="2.8" height="5.7" rx="0.8" fill="currentColor" />
           <rect x="8.9" y="3.4" width="2.8" height="8.1" rx="0.8" fill="currentColor" />
           <rect x="13.1" y="1" width="2.8" height="10.5" rx="0.8" fill="currentColor" />
         </svg>
-        <svg width="16" height="12" viewBox="0 0 16 12" fill="none">
+        <svg width="15" height="11" viewBox="0 0 16 12" fill="none">
           <path d="M8 9.2a1.35 1.35 0 1 0 0 2.7 1.35 1.35 0 0 0 0-2.7Z" fill="currentColor" />
           <path d="M4.9 7.3a4.4 4.4 0 0 1 6.2 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           <path d="M2.2 4.6a8.2 8.2 0 0 1 11.6 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
-        <svg width="25" height="12" viewBox="0 0 25 12" fill="none">
+        <svg width="23" height="11" viewBox="0 0 25 12" fill="none">
           <rect x="0.75" y="1" width="21" height="10" rx="2.6" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
           <rect x="2.4" y="2.6" width="17.7" height="6.8" rx="1.4" fill="currentColor" />
           <path d="M23.1 4.2c.65.25 1.1.95 1.1 1.8s-.45 1.55-1.1 1.8V4.2Z" fill="currentColor" fillOpacity="0.45" />
@@ -103,18 +103,19 @@ function StatusBar({
 function WeChatCapsule({ shell }: { shell: ShellProfile }) {
   const isLight = shell.statusbar === 'light';
   const width = shell.capsuleInset > 0 ? shell.capsuleInset : 87;
-  const height = shell.capsuleHeight > 0 ? shell.capsuleHeight : 32;
+  const height = shell.capsuleHeight > 0 ? shell.capsuleHeight : 30;
+  const navBarCenterOffset = Math.max(4, Math.round((44 - height) / 2));
 
   return (
     <div
       data-persim-capsule="miniprogram"
       aria-hidden="true"
-      className={`pointer-events-none absolute right-2 z-20 flex select-none items-center justify-evenly rounded-full border backdrop-blur-sm ${
+      className={`pointer-events-none absolute right-[10px] z-20 flex select-none items-center justify-evenly rounded-full border backdrop-blur-sm ${
         isLight
           ? 'border-white/25 bg-black/30 text-white'
-          : 'border-black/12 bg-white/75 text-[#111318]'
+          : 'border-black/10 bg-white/80 text-[#111318]'
       }`}
-      style={{ top: shell.safeTop + 6, width, height }}
+      style={{ top: shell.safeTop + navBarCenterOffset, width, height }}
     >
       {/* 3-dot more menu icon */}
       <svg width="18" height="10" viewBox="0 0 18 10" fill="none">
@@ -140,14 +141,14 @@ function HomeIndicator({ shell }: { shell: ShellProfile }) {
     <div
       data-persim-home-indicator="true"
       aria-hidden="true"
-      className={`flex w-full shrink-0 select-none items-end justify-center pb-2 ${
+      className={`flex w-full shrink-0 select-none items-end justify-center pb-[7px] ${
         isLight ? 'bg-[#111318]' : 'bg-white'
       }`}
       style={{ height: shell.safeBottom }}
     >
       <div
-        className={`h-[5px] w-[134px] rounded-full ${
-          isLight ? 'bg-white/85' : 'bg-[#111318]/85'
+        className={`h-[4.5px] w-[128px] rounded-full ${
+          isLight ? 'bg-white/85' : 'bg-[#111318]/80'
         }`}
       />
     </div>

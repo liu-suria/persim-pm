@@ -236,7 +236,7 @@ export function AppPanoramaMapView({
                         </div>
 
                         <div
-                          className="relative overflow-hidden rounded-[18px] border border-slate-200 bg-white shadow-xs"
+                          className="relative overflow-hidden rounded-[20px] border-[3px] border-[#20242c] bg-white shadow-xs"
                           style={{ width: thumb.width, height: thumb.height }}
                         >
                           <LazyStoryboardFrame
