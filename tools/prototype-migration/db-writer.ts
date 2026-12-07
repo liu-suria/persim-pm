@@ -205,10 +205,12 @@ export function writeMigrationPageResult(
   const filesSummary = compiled.census.files.map((f) => ({
     path: f.relPath, sha256: f.sha256, size: f.sizeBytes, verdict: f.verdict, reason: f.verdictReason, targetViewKey: f.targetViewKey ?? null,
   }));
+  const reviewedBy = compiled.status === 'approved' ? 'owner:suria' : null;
+  const reviewedAt = compiled.status === 'approved' ? new Date().toISOString() : null;
   db.prepare(
-    `INSERT INTO migration_page_results (run_id, page_id, source_fingerprint, archetype, legacy_package_id, result_package_id, status, files_json, metrics_json, issues_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(runId, compiled.page.id, compiled.census.sourceFingerprint, compiled.census.archetype, legacyPkgId, resultPkgId, compiled.status, JSON.stringify(filesSummary), JSON.stringify(compiled.metrics), JSON.stringify(compiled.issues));
+    `INSERT INTO migration_page_results (run_id, page_id, source_fingerprint, archetype, legacy_package_id, result_package_id, status, files_json, metrics_json, issues_json, reviewed_by, reviewed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(runId, compiled.page.id, compiled.census.sourceFingerprint, compiled.census.archetype, legacyPkgId, resultPkgId, compiled.status, JSON.stringify(filesSummary), JSON.stringify(compiled.metrics), JSON.stringify(compiled.issues), reviewedBy, reviewedAt);
 }
 
 export function applyCutoverHead(

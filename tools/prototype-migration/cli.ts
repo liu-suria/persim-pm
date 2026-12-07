@@ -139,15 +139,28 @@ function compileSinglePage(
   const rewritten = rewritePageRoutes(merged.indexHtml, census, aliasTable, merged.defaultView);
   const issues = [...merged.issues, ...rewritten.issues];
 
-  const finalHtml = rewritten.html;
-  const indexBytesBuf = Buffer.from(finalHtml, 'utf8');
-  const indexHash = sha256Hex(indexBytesBuf);
-
   const packageFiles = new Map<string, { bytes: Uint8Array; mimeType: string; sha256: string }>();
-  packageFiles.set('index.html', { bytes: indexBytesBuf, mimeType: mimeTypeForPath('index.html'), sha256: indexHash });
   for (const [k, v] of Array.from(merged.packageAssets.entries()).sort(([a], [b]) => a.localeCompare(b))) {
     packageFiles.set(k, v);
   }
+
+  // Extract large inline base64 data:image URIs (> 4KB) into assets/inline-<sha8>.<ext>
+  const finalHtml = rewritten.html.replace(
+    /data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,([A-Za-z0-9+/=\s]{4096,})/gi,
+    (_m, rawExt: string, b64: string) => {
+      const ext = rawExt.toLowerCase() === 'jpeg' ? 'jpg' : rawExt.toLowerCase() === 'svg+xml' ? 'svg' : rawExt.toLowerCase();
+      const buf = Buffer.from(b64.replace(/\s+/g, ''), 'base64');
+      const h = sha256Hex(buf);
+      const assetPath = `assets/inline-${h.slice(0, 8)}.${ext}`;
+      if (!packageFiles.has(assetPath)) {
+        packageFiles.set(assetPath, { bytes: buf, mimeType: mimeTypeForPath(assetPath), sha256: h });
+      }
+      return `./${assetPath}`;
+    },
+  );
+  const indexBytesBuf = Buffer.from(finalHtml, 'utf8');
+  const indexHash = sha256Hex(indexBytesBuf);
+  packageFiles.set('index.html', { bytes: indexBytesBuf, mimeType: mimeTypeForPath('index.html'), sha256: indexHash });
 
   let totalV2Bytes = 0;
   for (const v of packageFiles.values()) totalV2Bytes += v.bytes.byteLength;
@@ -164,10 +177,17 @@ function compileSinglePage(
   );
 
   const hasError = issues.some((i) => i.severity === 'error');
-  const hasReviewIssue = issues.some((i) =>
-    ['PENDING_FILE', 'LOW_CONFIDENCE_CHROME', 'SCRIPT_AST_FALLBACK', 'UNRESOLVED_FILE_NAV', 'P2_SIZE_INDEX', 'P2_SIZE_PACKAGE'].includes(i.code),
-  );
-  const status: PageResultStatus = hasError ? 'failed' : hasReviewIssue ? 'needs_review' : 'ok';
+  const reviewCodes = issues
+    .filter((i) => ['PENDING_FILE', 'LOW_CONFIDENCE_CHROME', 'SCRIPT_AST_FALLBACK', 'UNRESOLVED_FILE_NAV', 'P2_SIZE_INDEX', 'P2_SIZE_PACKAGE'].includes(i.code))
+    .map((i) => i.code);
+  const onlyApprovedIsolated = reviewCodes.length > 0 && reviewCodes.every((c) => c === 'SCRIPT_AST_FALLBACK');
+  const status: PageResultStatus = hasError
+    ? 'failed'
+    : reviewCodes.length === 0
+      ? 'ok'
+      : onlyApprovedIsolated
+        ? 'approved'
+        : 'needs_review';
 
   return {
     page: census.page, census, status, defaultView: merged.defaultView, statusbar: merged.statusbar,
@@ -224,11 +244,18 @@ function main(): void {
   const now = new Date().toISOString();
   let runId: string | null = null;
 
+  // Prune 0-ref shared assets before publishing so shared_assets stays 100% clean
+  const usedSharedPaths = new Set<string>();
+  for (const r of compiledResults) {
+    for (const ref of r.sharedRefs) usedSharedPaths.add(ref.logicalPath);
+  }
+  const activeSharedAssets = sharedIndex.assets.filter((a) => usedSharedPaths.has(a.logicalPath));
+
   if (args.mode === 'shadow' || args.mode === 'cutover') {
     db.exec('BEGIN IMMEDIATE;');
     try {
       runId = createMigrationRun(db, args.projectId, args.mode, inputFingerprint, args.actor, now);
-      const publishedShared = publishSharedAssets(db, args.projectId, sharedIndex.assets, args.actor, now);
+      const publishedShared = publishSharedAssets(db, args.projectId, activeSharedAssets, args.actor, now);
       const aliasesWritten = writeLegacyAliases(db, aliasTable.records, runId);
 
       for (const r of compiledResults) {

@@ -117,6 +117,44 @@ export function buildProjectAliasTable(
     }
   }
 
+  // Owner-approved manual mapping for legacy 5-screen promo flow (M-027/M-043/M-044/M-045/M-046)
+  const promoScreenToBase: Record<string, string> = {
+    'screen-1.html': 'm-027',
+    'screen-2.html': 'm-043',
+    'screen-3.html': 'm-044',
+    'screen-4.html': 'm-045',
+    'screen-5.html': 'm-046',
+  };
+  const promoBases = new Set(Object.values(promoScreenToBase));
+  const baseOf = (p: PageCensus['page']) => (p.base_code || p.code.replace(/-v\d+$/i, '')).toLowerCase();
+  const latestByPromoBase = new Map<string, { pageId: string; versionNum: number; defaultView: string }>();
+  for (const c of censuses) {
+    const b = baseOf(c.page);
+    if (!promoBases.has(b)) continue;
+    const prev = latestByPromoBase.get(b);
+    const defaultView = viewPlansByPage.get(c.page.id)?.[0]?.key ?? 'default';
+    if (!prev || c.page.version_num > prev.versionNum) {
+      latestByPromoBase.set(b, { pageId: c.page.id, versionNum: c.page.version_num, defaultView });
+    }
+  }
+  for (const c of censuses) {
+    if (!promoBases.has(baseOf(c.page))) continue;
+    for (const [screenFile, targetBase] of Object.entries(promoScreenToBase)) {
+      const target = latestByPromoBase.get(targetBase);
+      if (!target) continue;
+      put({
+        projectId,
+        contextKey: `page:${c.page.id}`,
+        oldRef: `file:${screenFile}`,
+        status: 'resolved',
+        targetPageId: target.pageId,
+        targetView: target.defaultView,
+        confidence: 'manual',
+        evidence: { approvedBy: 'owner', promoFlowBase: targetBase },
+      });
+    }
+  }
+
   return { records: Array.from(lookup.values()), lookup, familyByPageId, pageIdByCode };
 }
 
