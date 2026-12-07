@@ -225,13 +225,22 @@ function BlueprintCard({
     endpointId: flow.endpointId,
   });
   const available = requirements.filter((req) => !flow.bindings.some((b) => b.requirementId === req.id));
-  async function act(action: 'save' | 'delete' | 'bind') {
+  async function act(action: 'save' | 'delete' | 'bind' | 'toggleArchive') {
     if (busy || !editable) return;
     if (
       action === 'delete' &&
       !(await confirmMessage('删除项目主流程「' + flow.title + '」？已绑定的需求画板和页面会保留。', {
         confirmLabel: '删除主流程',
         danger: true,
+      }))
+    )
+      return;
+    const nextStatus = flow.status === 'archived' ? 'active' : 'archived';
+    if (
+      action === 'toggleArchive' &&
+      nextStatus === 'archived' &&
+      !(await confirmMessage('归档主流程「' + flow.title + '」？归档后将从「按页面」最新基线隐藏，历史需求中的流程画板仍完整保留。', {
+        confirmLabel: '归档主流程',
       }))
     )
       return;
@@ -248,6 +257,13 @@ function BlueprintCard({
         draft.reset();
         setEditing(false);
         notify('主流程已更新', 'success');
+      } else if (action === 'toggleArchive') {
+        const { projectFlow } = await requestJson<{ projectFlow: ProjectFlowView }>(url, {
+          method: 'PUT',
+          body: JSON.stringify({ status: nextStatus, expectedUpdatedAt: flow.updatedAt }),
+        });
+        onUpdated(projectFlow);
+        notify(nextStatus === 'archived' ? '主流程已归档（已从最新基线隐藏）' : '主流程已恢复为现行状态', 'success');
       } else if (action === 'delete') {
         await requestJson(url, { method: 'DELETE', body: JSON.stringify({ expectedUpdatedAt: flow.updatedAt }) });
         await load();
@@ -271,7 +287,7 @@ function BlueprintCard({
   return (
     <section
       aria-label={'项目主流程 ' + flow.title}
-      className="space-y-3 rounded-xl border border-line bg-white p-4"
+      className={`space-y-3 rounded-xl border border-line p-4 ${flow.status === 'archived' ? 'bg-stone-50 opacity-75' : 'bg-white'}`}
     >
       {editable && editing ? (
         <>
@@ -341,11 +357,19 @@ function BlueprintCard({
           <h2 className="font-semibold">
             {flow.code} · {flow.title}
           </h2>
+          {flow.status === 'archived' && (
+            <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-600">
+              已归档（最新基线隐藏）
+            </span>
+          )}
           <small>{flow.endpointName || '不限产品端'}</small>
           {editable && (
             <>
               <Button size="xs" icon={Pencil} disabled={busy} onClick={() => setEditing(true)}>
                 编辑主流程
+              </Button>
+              <Button size="xs" disabled={busy} onClick={() => void act('toggleArchive')}>
+                {flow.status === 'archived' ? '恢复现行' : '归档'}
               </Button>
               <Button size="xs" icon={Trash2} disabled={busy} onClick={() => void act('delete')}>
                 删除主流程

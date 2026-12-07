@@ -86,6 +86,7 @@ export function listProjectFlows(
               r.code AS req_code, r.title AS req_title,
               COALESCE(pf.code, '') AS project_flow_code,
               COALESCE(pf.title, '') AS project_flow_title,
+              COALESCE(pf.status, 'active') AS project_flow_status,
               COALESCE(e.name, '') AS endpoint_name
        FROM requirement_flows f
        JOIN requirements r ON r.id = f.requirement_id AND r.project_id = f.project_id
@@ -102,6 +103,7 @@ export function listProjectFlows(
     endpoint_id: string | null;
     title: string;
     description: string;
+    status: string;
     review_status: string;
     layout_direction: string;
     sort_order: number;
@@ -111,6 +113,7 @@ export function listProjectFlows(
     req_title: string;
     project_flow_code: string;
     project_flow_title: string;
+    project_flow_status: string;
     endpoint_name: string;
   }>;
 
@@ -450,6 +453,7 @@ export function listProjectFlows(
       projectFlowId: f.project_flow_id ?? null,
       projectFlowCode: f.project_flow_code ?? '',
       projectFlowTitle: f.project_flow_title || f.title,
+      projectFlowStatus: f.project_flow_status === 'archived' ? 'archived' : 'active',
       flowVersionNum: vMeta?.num ?? 1,
       flowVersionCode: vMeta?.code ?? (f.project_flow_code ? `${f.project_flow_code}-v1` : ''),
       flowVersionCount: f.project_flow_id ? visibleCountByProjectFlow.get(f.project_flow_id) ?? 1 : 1,
@@ -485,6 +489,7 @@ export function listProjectFlowBlueprints(
   const rows = db
     .prepare(
       `SELECT pf.id, pf.project_id, pf.endpoint_id, pf.code, pf.title, pf.description,
+              COALESCE(pf.status, 'active') AS status,
               pf.sort_order, pf.created_at, pf.updated_at,
               COALESCE(e.name, '') AS endpoint_name
        FROM project_flows pf
@@ -499,6 +504,7 @@ export function listProjectFlowBlueprints(
     code: string;
     title: string;
     description: string;
+    status: string;
     review_status: string;
     sort_order: number;
     created_at: string;
@@ -556,6 +562,7 @@ export function listProjectFlowBlueprints(
     code: r.code,
     title: r.title,
     description: r.description,
+    status: r.status === 'archived' ? 'archived' : 'active',
     sortOrder: Number(r.sort_order || 0),
     createdAt: r.created_at,
     updatedAt: r.updated_at,

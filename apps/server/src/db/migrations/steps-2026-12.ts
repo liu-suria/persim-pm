@@ -398,4 +398,12 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
       }
     }
   },
+  {
+    version: '202612_v1_2_37_project_flow_status',
+    apply(db) {
+      if (getTableSql(db, 'project_flows') && !hasColumn(db, 'project_flows', 'status')) {
+        db.exec("ALTER TABLE project_flows ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+      }
+    }
+  },
 ];

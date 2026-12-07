@@ -5,7 +5,7 @@ import { reviewStatusMenuOpener } from './status-menu-event';
 import { smoothScroll } from '../motion';
 import { Collapse } from '../components/ui/motion';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { ChevronRight, ChevronsDownUp, GitBranch, Layers } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, GitBranch, Layers } from 'lucide-react';
 import { ReviewStatusBadge } from './badges';
 import { useReviewStatusConfig } from './statusConfig';
 import type { MainSelection, ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementPageRef, ReviewVersion, StatusContextMenuState, ViewMode } from './types';
@@ -746,7 +746,9 @@ export function ReviewSidebar({
               <div className="p-6 text-center text-xs text-[#94a3b8]">暂无匹配的页面</div>
             ) : (
               pageDirectory.map(group => {
-                const epFlows = requirementFlows.filter(f => f.endpointId === group.endpointId);
+                const epFlows = requirementFlows.filter(
+                  f => f.endpointId === group.endpointId && f.projectFlowStatus !== 'archived'
+                );
                 // Deduplicate by projectFlowId: always pick the highest flowVersionNum (falling back to updatedAt)
                 const latestByKey = new Map<string, RequirementFlowView>();
                 for (const fl of epFlows) {
@@ -787,6 +789,17 @@ export function ReviewSidebar({
                       (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
                   );
 
+                const flowCoveredPageIds = new Set<string>();
+                for (const fl of uniqueFlows) {
+                  for (const pid of flowScreens(fl.nodes).pageIds) flowCoveredPageIds.add(pid);
+                }
+                const standaloneItems =
+                  uniqueFlows.length > 0
+                    ? group.items.filter(item => !item.allInstances.some(p => flowCoveredPageIds.has(p.id)))
+                    : [];
+                const standaloneKey = `standalone:${group.endpointId}`;
+                const standaloneExpanded = Boolean(q) || collapsedFolders[standaloneKey] === false;
+
                 return (
                   <div key={group.endpointId} className="border-b border-white/10 pb-1.5">
                     <div className="flex items-center justify-between bg-[#1c282e] px-3 py-2 text-[11.5px] font-semibold text-[#cbd5e1]">
@@ -795,12 +808,15 @@ export function ReviewSidebar({
                         {group.label}
                       </span>
                       <span className="font-mono text-[10px] text-[#8fa3b4]">
-                        {uniqueFlows.length > 0 ? `${uniqueFlows.length} 条主流程` : `${group.items.length} 页`}
+                        {uniqueFlows.length > 0
+                          ? `${uniqueFlows.length} 条主流程${standaloneItems.length > 0 ? ` · ${standaloneItems.length} 独立页` : ''}`
+                          : `${group.items.length} 页`}
                       </span>
                     </div>
                     <div className="pt-0.5">
-                      {uniqueFlows.length > 0
-                        ? uniqueFlows.map((fl, fIdx) => {
+                      {uniqueFlows.length > 0 ? (
+                        <>
+                          {uniqueFlows.map((fl) => {
                             const screens = flowScreens(fl.nodes);
                             const firstPageId = screens.first?.pageId;
                             const totalScreens = screens.count;
@@ -848,8 +864,58 @@ export function ReviewSidebar({
                                 </div>
                               </button>
                             );
-                          })
-                        : group.tree.map(node => renderMenuTreeNode(node, 0))}
+                          })}
+                          {standaloneItems.length > 0 && (
+                            <div className="mt-1 border-t border-white/10 pt-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCollapsedFolders(prev => ({
+                                    ...prev,
+                                    [standaloneKey]: prev[standaloneKey] === false ? true : false
+                                  }))
+                                }
+                                className="flex w-full items-center justify-between px-3 py-1.5 text-left text-[11px] font-medium text-[#9fb2c3] hover:bg-white/[0.04] hover:text-white"
+                              >
+                                <span className="flex items-center gap-1.5">
+                                  {standaloneExpanded ? (
+                                    <ChevronDown className="h-3 w-3 shrink-0" />
+                                  ) : (
+                                    <ChevronRight className="h-3 w-3 shrink-0" />
+                                  )}
+                                  其他独立页面
+                                </span>
+                                <span className="font-mono text-[10px] text-[#7f95a8]">{standaloneItems.length}</span>
+                              </button>
+                              {standaloneExpanded && (
+                                <div className="pb-1">
+                                  {standaloneItems.map(item => {
+                                    const active = selection.type === 'page' && !selection.flowId && selection.id === item.latest.id;
+                                    return (
+                                      <button
+                                        key={item.latest.id}
+                                        type="button"
+                                        data-review-active={active ? 'true' : undefined}
+                                        onClick={() => handleSelect({ type: 'page', id: item.latest.id })}
+                                        className={`flex w-full items-center justify-between gap-2 py-1.5 pl-7 pr-3 text-left text-[11.5px] transition-colors ${
+                                          active
+                                            ? 'bg-[#2f3f4e] text-white shadow-[inset_2px_0_0_#f5aa5c]'
+                                            : 'text-[#b8c8d8] hover:bg-white/[0.04] hover:text-white'
+                                        }`}
+                                      >
+                                        <span className="truncate">{item.latest.title}</span>
+                                        <span className="shrink-0 font-mono text-[10px] text-[#7f95a8]">{item.latest.code}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        group.tree.map(node => renderMenuTreeNode(node, 0))
+                      )}
                     </div>
                   </div>
                 );

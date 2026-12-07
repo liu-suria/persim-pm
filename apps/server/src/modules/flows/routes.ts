@@ -70,6 +70,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
       title?: string;
       code?: string;
       description?: string;
+      status?: 'active' | 'archived';
       endpointId?: string | null;
       expectedUpdatedAt?: string;
       sortOrder?: number;
@@ -135,6 +136,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
       title?: string;
       code?: string;
       description?: string;
+      status?: 'active' | 'archived';
       endpointId?: string | null;
       expectedUpdatedAt?: string;
       sortOrder?: number;
@@ -143,9 +145,9 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     const existing = app.db
-      .prepare('SELECT id, code, title, description, endpoint_id, sort_order, updated_at FROM project_flows WHERE id = ? AND project_id = ?')
+      .prepare("SELECT id, code, title, description, COALESCE(status, 'active') AS status, endpoint_id, sort_order, updated_at FROM project_flows WHERE id = ? AND project_id = ?")
       .get(request.params.pfId, project.id) as
-      | { id: string; code: string; title: string; description: string; endpoint_id: string | null; sort_order: number; updated_at: string }
+      | { id: string; code: string; title: string; description: string; status: string; endpoint_id: string | null; sort_order: number; updated_at: string }
       | undefined;
     if (!existing) return reply.code(404).send({ error: '主流程不存在' });
 
@@ -154,6 +156,14 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     if (!title) return reply.code(400).send({ error: '主流程标题不能为空' });
     const code = blueprintCode(body.code, existing.code);
     const description = body.description !== undefined ? String(body.description).trim() : existing.description;
+    const status: 'active' | 'archived' =
+      body.status !== undefined
+        ? body.status === 'archived'
+          ? 'archived'
+          : 'active'
+        : existing.status === 'archived'
+          ? 'archived'
+          : 'active';
     const endpointId = body.endpointId !== undefined ? body.endpointId : existing.endpoint_id;
     checkBoardEndpoint(app.db, project.id, endpointId);
     const sortOrder = boardSortOrder(body.sortOrder, existing.sort_order);
@@ -167,10 +177,10 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
       const write = app.db
         .prepare(
           `UPDATE project_flows
-           SET code = ?, title = ?, description = ?, endpoint_id = ?, sort_order = ?, updated_at = ?
+           SET code = ?, title = ?, description = ?, status = ?, endpoint_id = ?, sort_order = ?, updated_at = ?
            WHERE id = ? AND updated_at = ?`
         )
-        .run(code, title, description, endpointId, sortOrder, ts, existing.id, existing.updated_at);
+        .run(code, title, description, status, endpointId, sortOrder, ts, existing.id, existing.updated_at);
       if (!write.changes) throw new CommandError('蓝图已更新，请重新读取', 409);
 
       // Keep all bound requirement flows' title/description in sync with the project flow blueprint
@@ -367,6 +377,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Body: {
       title?: string;
       description?: string;
+      status?: 'active' | 'archived';
       endpointId?: string | null;
       expectedUpdatedAt?: string;
       sortOrder?: number;
@@ -441,6 +452,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     Body: {
       title?: string;
       description?: string;
+      status?: 'active' | 'archived';
       endpointId?: string | null;
       expectedUpdatedAt?: string;
       sortOrder?: number;

@@ -1,6 +1,6 @@
 {
   "name": "@persim/server",
-  "version": "1.2.36",
+  "version": "1.2.37",
   "type": "module",
   "scripts": {
     "dev": "tsx watch --disable-warning=ExperimentalWarning src/index.ts",

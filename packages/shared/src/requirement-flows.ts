@@ -72,6 +72,8 @@ export interface ProjectFlowBindingSummary {
   updatedAt: string;
 }
 
+export type ProjectFlowStatus = 'active' | 'archived';
+
 export interface ProjectFlowView {
   id: string;
   projectId: string;
@@ -80,6 +82,7 @@ export interface ProjectFlowView {
   code: string;
   title: string;
   description: string;
+  status?: ProjectFlowStatus;
   reviewStatus?: string;
   sortOrder: number;
   createdAt: string;
@@ -96,6 +99,7 @@ export interface RequirementFlowView {
   projectFlowId: string | null;
   projectFlowCode: string;
   projectFlowTitle?: string;
+  projectFlowStatus?: ProjectFlowStatus;
   flowVersionNum?: number;
   flowVersionCode?: string;
   flowVersionCount?: number;
