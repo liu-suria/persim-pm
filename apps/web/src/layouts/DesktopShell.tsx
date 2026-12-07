@@ -474,25 +474,32 @@ export function DesktopShell({
             </button>
 
             {location.scope === 'project' && activeProject && (
-              <a
-                href={
-                  activeProject.publicDomain ? (reviewSiteOrigin(activeProject.publicDomain) ?? undefined) : livePreviewHref(activeProject.slug)
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100/80 text-emerald-700 px-2.5 py-1.5 text-xs font-semibold transition"
-                title={
-                  activeProject.publicDomain
-                    ? `打开评审站（${activeProject.publicDomain}）`
-                    : '打开实时预览'
-                }
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span className="hidden md:inline">
-                  {activeProject.publicDomain ? '评审站' : '实时预览'}
-                </span>
-                <ExternalLink className="w-3 h-3 shrink-0" />
-              </a>
+              <>
+                <a
+                  href={livePreviewHref(activeProject.slug)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50/80 hover:bg-sky-100/80 text-sky-700 px-2.5 py-1.5 text-xs font-semibold transition"
+                  title="打开内部实时预览（查看当前草稿最新改动）"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                  <span className="hidden md:inline">内部预览</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                {activeProject.publicDomain && (
+                  <a
+                    href={reviewSiteOrigin(activeProject.publicDomain) ?? undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100/80 text-emerald-700 px-2.5 py-1.5 text-xs font-semibold transition"
+                    title={`打开评审站（${activeProject.publicDomain}）`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className="hidden md:inline">评审站</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                )}
+              </>
             )}
 
             {onOpenConnectAgent && (
