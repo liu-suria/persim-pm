@@ -50,7 +50,7 @@ function bezelMetrics(shell: ShellProfile): {
   };
 }
 
-function StatusBar({
+export function DeviceStatusBar({
   shell,
   showDynamicIsland,
 }: {
@@ -100,7 +100,7 @@ function StatusBar({
   );
 }
 
-function WeChatCapsule({ shell }: { shell: ShellProfile }) {
+export function WeChatCapsule({ shell }: { shell: ShellProfile }) {
   const isLight = shell.statusbar === 'light';
   const width = shell.capsuleInset > 0 ? shell.capsuleInset : 87;
   const height = shell.capsuleHeight > 0 ? shell.capsuleHeight : 30;
@@ -135,7 +135,7 @@ function WeChatCapsule({ shell }: { shell: ShellProfile }) {
   );
 }
 
-function HomeIndicator({ shell }: { shell: ShellProfile }) {
+export function HomeIndicator({ shell }: { shell: ShellProfile }) {
   const isLight = shell.statusbar === 'light';
   return (
     <div
@@ -216,7 +216,7 @@ export function DeviceShell({
           style={{ width: shell.width, height: shell.height }}
         >
           {shell.safeTop > 0 && (
-            <StatusBar shell={shell} showDynamicIsland={isPhone && shell.safeTop >= 44} />
+            <DeviceStatusBar shell={shell} showDynamicIsland={isPhone && shell.safeTop >= 44} />
           )}
 
           <div
