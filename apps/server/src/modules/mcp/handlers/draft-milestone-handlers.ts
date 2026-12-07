@@ -82,6 +82,9 @@ export function handleCreateOrUpdateRequirement(
   const options: ProductCommandOptions = { source: 'mcp', timestamp: nowIso(), actor: auth.actor, assetsRootDir, workOrder: wo };
   let createdNew = false;
 
+  // Agents must never mutate requirement status; status is strictly human-managed in workbench & review site.
+  const { status: _blockedStatus, ...safeArgs } = args;
+
   if (requirementId) {
     const existingReq = db
       .prepare('SELECT * FROM requirements WHERE id = ? AND deleted_at IS NULL')
@@ -89,24 +92,26 @@ export function handleCreateOrUpdateRequirement(
     if (!existingReq) {
       return toolResult({ error: `需求不存在：${requirementId}` }, true);
     }
-    updateRequirement(db, existingReq, args, options);
+    updateRequirement(db, existingReq, safeArgs, options);
   } else {
     if (!projectId) {
       return toolResult({ error: 'projectId or workOrderId is required to create a requirement' }, true);
     }
-    requirementId = createRequirement(db, projectId, args, options);
+    requirementId = createRequirement(db, projectId, safeArgs, options);
     createdNew = true;
   }
 
-  const output = saveRequirementToolOutput(db, requirementId, args, options);
+  const output = saveRequirementToolOutput(db, requirementId, safeArgs, options);
   return toolResult({ ok: true, createdNew, ...output });
 
 }
 
 export function handleCreateOrUpdatePage(
   ctx: ProductToolContext,
-  args: Record<string, unknown>
+  rawArgs: Record<string, unknown>
 ): ProductToolResult {
+  // Agents must never mutate page review_status; status is strictly human-managed in workbench & review site.
+  const { status: _blockedPageStatus, reviewStatus: _blockedReviewStatus, review_status: _blockedReviewStatusSnake, ...args } = rawArgs;
   const { db, auth, assetsRootDir, stageFiles } = ctx;
   const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
   let pageId = typeof args.pageId === 'string' ? args.pageId.trim() : '';

@@ -88,7 +88,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'create_or_update_requirement',
-    description: 'Create/update requirement metadata & PRD draft, linked to workOrder. Returns Auto-Lint `lint`.',
+    description: 'Create/update requirement metadata & PRD draft, linked to workOrder. Never modifies requirement status (human-managed in workbench/review site). Returns Auto-Lint `lint`.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -101,7 +101,6 @@ export const PRODUCT_TOOLS = [
         code: { type: 'string' },
         endpointId: { type: 'string' },
         endpointIds: { type: 'array', items: { type: 'string' } },
-        status: { type: 'string', description: 'idea|draft|in_review|confirmed|in_dev|shipped' },
         priority: { type: 'string', description: 'p0|p1|p2' },
         docMode: { type: 'string', enum: ['prd', 'quick_spec'] },
         summary: { type: 'string' },
@@ -112,7 +111,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'create_or_update_page',
-    description: 'Create/update prototype page (metadata, specMd, HTML, entries, assets). Returns Auto-Lint `lint`.',
+    description: 'Create/update prototype page (metadata, specMd, HTML, entries, assets). Never modifies page review_status (human-managed). Returns Auto-Lint `lint`.',
     inputSchema: {
       type: 'object',
       properties: {
