@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight, ExternalLink, Layers, Smartphone, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { ArrowLeft, ChevronRight, ExternalLink, Layers, MessageSquare, Smartphone, Sparkles } from 'lucide-react';
 import type { FlowNodeView, RequirementFlowView } from '@persim/shared';
 import { CHANGE_ROLE_META } from '../../lib/flow-roles';
+import type { PendingPin, ReviewAnnotation } from '../types';
 import { flattenFlowNodes } from './flow-links';
 import { resolveStoryboardFrameMetrics } from './stage-viewport';
 
@@ -23,6 +24,10 @@ interface AppLiveRoamViewProps {
   allEndpointFlows: RequirementFlowView[];
   initialPageId?: string | null;
   assetMapMode?: boolean;
+  pinMode?: boolean;
+  annotations?: ReviewAnnotation[];
+  onCapturePin?: (pin: PendingPin) => void;
+  onOpenAnnotations?: () => void;
   buildRenderUrl: (pageId: string, entryFile?: string) => string;
   onOpenSingle: (pageId: string) => void;
   viewportWidth?: number;
@@ -35,6 +40,10 @@ export function AppLiveRoamView({
   allEndpointFlows,
   initialPageId,
   assetMapMode = false,
+  pinMode = false,
+  annotations = [],
+  onCapturePin,
+  onOpenAnnotations,
   buildRenderUrl,
   onOpenSingle,
   viewportWidth,
@@ -132,7 +141,33 @@ export function AppLiveRoamView({
     [viewportWidth, viewportHeight, isTablet]
   );
   const phoneW = Math.min(390, frameMetrics.nativeW);
-  const phoneH = Math.min(780, Math.max(660, frameMetrics.nativeH - 40));
+  const phoneH = Math.min(844, Math.max(760, frameMetrics.nativeH));
+  const bezelPx = 6;
+  const outerW = phoneW + bezelPx * 2;
+  const outerH = phoneH + bezelPx * 2;
+
+  // Auto fit-height scaling so the full phone (Dynamic Island -> Home Indicator) never clips
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [fitScale, setFitScale] = useState(1);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const recalc = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      const availH = h - 76; // breadcrumb bar + vertical padding
+      const availW = w - 32; // horizontal padding
+      const next = Math.min(1, Math.max(0.55, Math.min(availH / outerH, availW / outerW)));
+      setFitScale(Number(next.toFixed(3)));
+    };
+    recalc();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(recalc);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [outerW, outerH]);
 
   if (!currentPage) {
     return (
@@ -141,6 +176,31 @@ export function AppLiveRoamView({
       </div>
     );
   }
+
+  const pagePins = annotations.filter(
+    a =>
+      a.pageId === currentPage.pageId &&
+      a.status !== 'dismissed' &&
+      a.xPct != null &&
+      a.yPct != null &&
+      (a.xPct > 0 || a.yPct > 0)
+  );
+
+  const handlePhonePinClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (!pinMode || !onCapturePin) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const xPct = Math.min(98, Math.max(2, ((e.clientX - rect.left) / rect.width) * 100));
+    const yPct = Math.min(98, Math.max(2, ((e.clientY - rect.top) / rect.height) * 100));
+    onCapturePin({
+      xPct,
+      yPct,
+      pageId: currentPage.pageId,
+      entryFile: currentPage.entryFile,
+    });
+  };
 
   const roleMeta = !assetMapMode && currentPage.nodeRole ? CHANGE_ROLE_META[currentPage.nodeRole] : null;
   const rules =
@@ -152,16 +212,17 @@ export function AppLiveRoamView({
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden bg-[#f8fafc]">
-      {/* CENTER STAGE: Breadcrumb + Live Interactive Phone */}
+      {/* CENTER STAGE: Breadcrumb + Auto Fit-Height Live Interactive Phone */}
       <div
-        className="flex min-w-0 flex-1 flex-col items-center overflow-y-auto px-6 py-4"
+        ref={stageRef}
+        className="flex min-w-0 flex-1 flex-col items-center justify-start overflow-hidden px-4 py-3"
         style={{
           backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)',
           backgroundSize: '20px 20px',
         }}
       >
         {/* Breadcrumb navigation bar */}
-        <div className="mb-3 flex w-full max-w-[640px] items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2 shadow-2xs">
+        <div className="mb-2.5 flex w-full max-w-[640px] shrink-0 items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-1.5 shadow-2xs">
           <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto text-[11.5px]">
             <button
               type="button"
@@ -202,18 +263,64 @@ export function AppLiveRoamView({
           </span>
         </div>
 
-        {/* Live Phone Frame */}
-        <div
-          className="relative shrink-0 overflow-hidden rounded-[36px] border-[6px] border-slate-900 bg-white shadow-[0_20px_50px_rgba(15,23,42,0.16)]"
-          style={{ width: phoneW, height: phoneH }}
-        >
-          <iframe
-            key={currentPage.pageId}
-            src={buildRenderUrl(currentPage.pageId, currentPage.entryFile)}
-            title={`${currentPage.code} ${currentPage.title}`}
-            className="h-full w-full border-0 bg-white"
-            sandbox="allow-scripts allow-forms allow-same-origin allow-popups"
-          />
+        {/* Live Phone Frame (scaled to fit viewport height cleanly) */}
+        <div className="flex min-h-0 flex-1 items-center justify-center">
+          <div
+            className="relative shrink-0"
+            style={{
+              width: Math.round(outerW * fitScale),
+              height: Math.round(outerH * fitScale),
+            }}
+          >
+            <div
+              className={`relative origin-top-left overflow-hidden rounded-[40px] border-[6px] bg-white shadow-[0_20px_50px_rgba(15,23,42,0.16)] ${
+                pinMode ? 'border-amber-500 ring-2 ring-amber-300/70' : 'border-slate-900'
+              }`}
+              style={{
+                width: outerW,
+                height: outerH,
+                transform: `scale(${fitScale})`,
+              }}
+            >
+              <iframe
+                key={currentPage.pageId}
+                src={buildRenderUrl(currentPage.pageId, currentPage.entryFile)}
+                title={`${currentPage.code} ${currentPage.title}`}
+                className="h-full w-full border-0 bg-white"
+                sandbox="allow-scripts allow-forms allow-same-origin allow-popups"
+              />
+
+              {/* Existing Pin Markers */}
+              {pagePins.map((pin, pIdx) => (
+                <button
+                  key={pin.id}
+                  type="button"
+                  onClick={e => {
+                    e.stopPropagation();
+                    onOpenAnnotations?.();
+                  }}
+                  title={`${pin.authorName}: ${pin.content}`}
+                  style={{ left: `${pin.xPct}%`, top: `${pin.yPct}%` }}
+                  className={`absolute z-20 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white shadow-md transition hover:scale-110 ${
+                    pin.status === 'resolved' ? 'bg-emerald-500' : 'bg-rose-500'
+                  }`}
+                >
+                  {pIdx + 1}
+                </button>
+              ))}
+
+              {/* Pin Capture Overlay */}
+              {pinMode && onCapturePin && (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={handlePhonePinClick}
+                  title={`点击在 ${currentPage.code} ${currentPage.title} 上打点评论`}
+                  className="absolute inset-0 z-30 cursor-crosshair bg-amber-400/[0.06] transition hover:bg-amber-400/[0.14]"
+                />
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -224,11 +331,24 @@ export function AppLiveRoamView({
             <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
               {currentPage.code}
             </span>
-            {roleMeta && (
-              <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${roleMeta.badgeClass}`}>
-                {roleMeta.label}
-              </span>
-            )}
+            <div className="flex items-center gap-1.5">
+              {pagePins.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAnnotations?.()}
+                  className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-600 ring-1 ring-rose-200 hover:bg-rose-100"
+                  title={`当前页有 ${pagePins.length} 条打点评论，点击查看`}
+                >
+                  <MessageSquare className="h-3 w-3" />
+                  <span>{pagePins.length}</span>
+                </button>
+              )}
+              {roleMeta && (
+                <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${roleMeta.badgeClass}`}>
+                  {roleMeta.label}
+                </span>
+              )}
+            </div>
           </div>
           <h3 className="mt-1.5 text-[14px] font-bold text-slate-900">{currentPage.title}</h3>
           <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">

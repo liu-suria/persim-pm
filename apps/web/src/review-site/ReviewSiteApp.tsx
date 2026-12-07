@@ -45,6 +45,50 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
 
   const solid = reviewLoginPalette(brandColor).ink;
   const [guestMemberLoginOpen, setGuestMemberLoginOpen] = useState(false);
+  const [immersiveActive, setImmersiveActive] = useState(false);
+  const [immersiveDrawerOpen, setImmersiveDrawerOpen] = useState(false);
+
+  // Listen for board-level immersion events (交互演示 / 产品全景) to auto-collapse topbar & sidebar
+  useEffect(() => {
+    const onImmersion = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ active?: boolean; toggleDrawer?: boolean }>).detail;
+      if (!detail) return;
+      if (typeof detail.active === 'boolean') {
+        setImmersiveActive(detail.active);
+        if (!detail.active) setImmersiveDrawerOpen(false);
+      }
+      if (detail.toggleDrawer) {
+        setImmersiveDrawerOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('persim:review-immersion', onImmersion);
+    return () => window.removeEventListener('persim:review-immersion', onImmersion);
+  }, []);
+
+  useEffect(() => {
+    if (m.effectiveViewMode === 'home') {
+      setImmersiveActive(false);
+      setImmersiveDrawerOpen(false);
+    }
+  }, [m.effectiveViewMode]);
+
+  useEffect(() => {
+    if (!immersiveActive) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      const target = ev.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+      if (immersiveDrawerOpen) {
+        setImmersiveDrawerOpen(false);
+        return;
+      }
+      window.dispatchEvent(new CustomEvent('persim:review-exit-immersion'));
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [immersiveActive, immersiveDrawerOpen]);
 
   // A legacy ?guest=1 address opened with a workbench or member session is the normal preview: drop the
   // parameter so reloads and shared copies of this URL never carry a second identity rule.
@@ -202,8 +246,8 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
       {/* Watermark overlay for guests */}
       {watermarkText && <WatermarkOverlay text={watermarkText} />}
 
-      {/* Crisp 56px Minimalist White Topbar (completely omitted in Guest Mode!) */}
-      <ReviewTopbar m={m} />
+      {/* Crisp 56px Minimalist White Topbar (omitted in Guest Mode and Immersive Board Mode) */}
+      {!immersiveActive && <ReviewTopbar m={m} />}
 
       {/* Guest-link floating Comments + Member Login bar at top-right */}
       {isGuest && (
@@ -235,9 +279,15 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
         </div>
       )}
 
-      {/* Main Body: 250px Dark Sidebar (except Home) + Flexible Stage */}
+      {/* Main Body: 250px Dark Sidebar (except Home / Immersive) + Flexible Stage */}
       <main className="relative flex min-h-0 flex-1 overflow-hidden">
-        <ReviewNavPanels m={m} onMemberLogin={() => setGuestMemberLoginOpen(true)} />
+        <ReviewNavPanels
+          m={m}
+          onMemberLogin={() => setGuestMemberLoginOpen(true)}
+          immersiveHidden={immersiveActive}
+          immersiveDrawerOpen={immersiveDrawerOpen}
+          onCloseImmersiveDrawer={() => setImmersiveDrawerOpen(false)}
+        />
 
         {/* Right Stage */}
         <ReviewStageContent m={m} />

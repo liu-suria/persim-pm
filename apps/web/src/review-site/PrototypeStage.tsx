@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { endpointFormFactor } from '@persim/shared';
 import { DesktopCanvas } from './prototype-stage/DesktopCanvas';
+import type { BoardViewMode } from './prototype-stage/FlowBoardToolbar';
 import { FlowStoryboardCanvas } from './prototype-stage/FlowStoryboardCanvas';
 import { MobileSingleStage } from './prototype-stage/MobileSingleStage';
 import { ToolbarIdentityRow } from './prototype-stage/ToolbarIdentityRow';
@@ -65,6 +66,16 @@ export function PrototypeStage(props: PrototypeStageProps) {
   } = m;
 
   const isTabletEndpoint = Boolean(endpoint && endpointFormFactor(endpoint.kind) === 'tablet');
+  const [boardViewMode, setBoardViewMode] = useState<BoardViewMode>('flowchart');
+  const hasStoryboardCanvas = isMobile && mobileDisplay === 'storyboard' && matchingRequirementFlows.length > 0;
+  const isImmersiveBoard = hasStoryboardCanvas && (boardViewMode === 'roam' || boardViewMode === 'panorama');
+
+  useEffect(() => {
+    if (!hasStoryboardCanvas) {
+      setBoardViewMode('flowchart');
+    }
+  }, [hasStoryboardCanvas]);
+
   const storyboardViewportW = isTabletEndpoint
     ? rawInnerW
     : endpoint?.viewportWidth && endpoint.viewportWidth > 0
@@ -78,13 +89,15 @@ export function PrototypeStage(props: PrototypeStageProps) {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f3f5f7]">
-      {/* Single-Row PrototypeToolbar: 编号 | PRD | 子视图 | 目录 | 标点 | 交互说明 */}
-      <header
-        aria-label="原型工具栏"
-        className="z-20 flex shrink-0 flex-col border-b border-[#dfe5e9] bg-white text-xs font-semibold text-[#7b8790]"
-      >
-        <ToolbarIdentityRow m={m} />
-      </header>
+      {/* Single-Row PrototypeToolbar: hidden in immersive board mode (merged into 44px FlowBoardToolbar) */}
+      {!isImmersiveBoard && (
+        <header
+          aria-label="原型工具栏"
+          className="z-20 flex shrink-0 flex-col border-b border-[#dfe5e9] bg-white text-xs font-semibold text-[#7b8790]"
+        >
+          <ToolbarIdentityRow m={m} />
+        </header>
+      )}
 
       {/* Full-Height Canvas */}
       <div
@@ -127,8 +140,15 @@ export function PrototypeStage(props: PrototypeStageProps) {
                 assetMapMode={m.viewMode === 'pages'}
                 annotations={allAnnotations}
                 pinMode={pinMode}
+                canAnnotate={m.canAnnotate}
+                onTogglePinMode={m.onTogglePinMode ? () => m.onTogglePinMode!(!pinMode) : undefined}
                 onCapturePin={onCapturePin}
                 onOpenAnnotations={onOpenAnnotations}
+                onBoardViewModeChange={setBoardViewMode}
+                flowBadgeCode={m.activeRequirementFlow?.projectFlowCode || m.displayCode}
+                flowHeaderTitle={
+                  m.activeRequirementFlow?.projectFlowTitle || m.activeRequirementFlow?.title || page.title
+                }
                 buildRenderUrl={buildPreviewUrl}
                 onOpenSingle={m.openSingleScreen}
                 viewportWidth={storyboardViewportW}

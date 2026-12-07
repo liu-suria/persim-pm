@@ -1,6 +1,6 @@
 import type { FlowNodeView } from '@persim/shared';
 import { useState } from 'react';
-import { Diamond, LayoutGrid, Link2, LogIn, Maximize2, Minus, Network, Plus, RotateCcw, Smartphone, X } from 'lucide-react';
+import { Crosshair, Diamond, LayoutGrid, Link2, LogIn, Maximize2, Menu, Minimize2, Minus, Network, Plus, RotateCcw, Smartphone, X } from 'lucide-react';
 import { getFlowNodeShortRef } from './flow-dag-layout';
 
 export type BoardViewMode = 'roam' | 'panorama' | 'flowchart' | 'gallery' | 'classic';
@@ -14,6 +14,8 @@ export type BoardViewMode = 'roam' | 'panorama' | 'flowchart' | 'gallery' | 'cla
 export function FlowBoardToolbar({
   viewMode, onViewMode, canEdit, selectedNodeId, connectOpen, onToggleConnect, nodes, defaultTargetId,
   onCreateNode, saving, error, zoomPct, onZoomPct, onFitWidth, onResetLayout,
+  immersive = false, flowBadgeCode, flowHeaderTitle, canAnnotate = false, pinMode = false,
+  onTogglePinMode, onToggleSidebarDrawer, onExitImmersive,
 }: {
   viewMode: BoardViewMode;
   onViewMode: (mode: BoardViewMode) => void;
@@ -31,6 +33,14 @@ export function FlowBoardToolbar({
   onZoomPct: (pct: number) => void;
   onFitWidth: () => void;
   onResetLayout: () => void;
+  immersive?: boolean;
+  flowBadgeCode?: string;
+  flowHeaderTitle?: string;
+  canAnnotate?: boolean;
+  pinMode?: boolean;
+  onTogglePinMode?: () => void;
+  onToggleSidebarDrawer?: () => void;
+  onExitImmersive?: () => void;
 }) {
   const [addNodePopover, setAddNodePopover] = useState<'entry' | 'decision' | null>(null);
   const [addNodeLabel, setAddNodeLabel] = useState('');
@@ -43,52 +53,118 @@ export function FlowBoardToolbar({
       setAddNodeTargetId('');
     }
   };
+  const viewSwitcher = (
+    <div
+      className="inline-flex items-center rounded-lg border border-slate-200/80 bg-white p-0.5 shadow-2xs"
+      role="group"
+      aria-label="视图模式"
+    >
+      <button
+        type="button"
+        onClick={() => onViewMode('flowchart')}
+        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-semibold transition ${
+          viewMode === 'flowchart'
+            ? 'bg-slate-900 text-white shadow-2xs'
+            : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        <Network className="h-3 w-3" />
+        <span>流程画板</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onViewMode('roam')}
+        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-semibold transition ${
+          viewMode === 'roam'
+            ? 'bg-slate-900 text-white shadow-2xs'
+            : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        <Smartphone className="h-3 w-3" />
+        <span>交互演示</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onViewMode('panorama')}
+        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-semibold transition ${
+          viewMode === 'panorama'
+            ? 'bg-slate-900 text-white shadow-2xs'
+            : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        <LayoutGrid className="h-3 w-3" />
+        <span>产品全景</span>
+      </button>
+    </div>
+  );
+
+  if (immersive) {
+    return (
+      <div className="relative z-20 flex h-11 shrink-0 items-center justify-between gap-3 border-b border-slate-200/90 bg-white/95 px-3.5 text-[11.5px] backdrop-blur-xs">
+        {/* Left: Drawer Toggle + Flow Identity */}
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {onToggleSidebarDrawer && (
+            <button
+              type="button"
+              onClick={onToggleSidebarDrawer}
+              title="展开流程与页面目录"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <Menu className="h-3.5 w-3.5" />
+              <span>目录</span>
+            </button>
+          )}
+          {flowBadgeCode && (
+            <span className="shrink-0 rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+              {flowBadgeCode}
+            </span>
+          )}
+          {flowHeaderTitle && (
+            <span className="truncate font-bold text-slate-800">{flowHeaderTitle}</span>
+          )}
+        </div>
+
+        {/* Center: View Switcher */}
+        <div className="shrink-0">{viewSwitcher}</div>
+
+        {/* Right: Pin Comments + Exit Immersion */}
+        <div className="flex flex-1 items-center justify-end gap-2">
+          {canAnnotate && onTogglePinMode && (
+            <button
+              type="button"
+              onClick={onTogglePinMode}
+              title={pinMode ? '退出打点评论模式' : '点击原型页面任意位置添加打点评论'}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 font-semibold transition ${
+                pinMode
+                  ? 'border-amber-400 bg-amber-50 text-amber-800 ring-1 ring-amber-300'
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <Crosshair className={`h-3.5 w-3.5 ${pinMode ? 'text-amber-600' : 'text-slate-500'}`} />
+              <span>{pinMode ? '退出打点' : '打点评论'}</span>
+            </button>
+          )}
+          {onExitImmersive && (
+            <button
+              type="button"
+              onClick={onExitImmersive}
+              title="退出沉浸视图 (Esc)"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <Minimize2 className="h-3.5 w-3.5" />
+              <span>退出沉浸</span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/95 px-3.5 py-1 text-[11px]">
     <div className="flex flex-wrap items-center gap-2">
       {/* View Switcher: 流程画板 | 交互演示 | 产品全景 */}
-      <div
-        className="inline-flex items-center rounded-lg border border-slate-200/80 bg-white p-0.5 shadow-2xs"
-        role="group"
-        aria-label="视图模式"
-      >
-        <button
-          type="button"
-          onClick={() => onViewMode('flowchart')}
-          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-semibold transition ${
-            viewMode === 'flowchart'
-              ? 'bg-slate-900 text-white shadow-2xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Network className="h-3 w-3" />
-          <span>流程画板</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onViewMode('roam')}
-          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-semibold transition ${
-            viewMode === 'roam'
-              ? 'bg-slate-900 text-white shadow-2xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Smartphone className="h-3 w-3" />
-          <span>交互演示</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onViewMode('panorama')}
-          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-semibold transition ${
-            viewMode === 'panorama'
-              ? 'bg-slate-900 text-white shadow-2xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <LayoutGrid className="h-3 w-3" />
-          <span>产品全景</span>
-        </button>
-      </div>
+      {viewSwitcher}
 
       {/* Flowchart Quick Edit Actions: + 入口 | + 判断 ◇ | 连线 */}
       {viewMode === 'flowchart' && canEdit && (
