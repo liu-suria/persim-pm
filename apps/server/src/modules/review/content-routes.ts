@@ -227,7 +227,7 @@ export function registerReviewContentRoutes(
         projectId: project.id,
         pageId: String(page.id),
         packageId: pkgId,
-        viewKey: requestedEntry && !requestedEntry.endsWith('.html') ? requestedEntry : undefined,
+        viewKey: requestedEntry || undefined,
         mode: draftsAllowed ? 'draft' : 'milestone',
         inlineSharedAssets: true,
       });

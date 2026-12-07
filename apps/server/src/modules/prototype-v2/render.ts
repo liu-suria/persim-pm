@@ -246,9 +246,18 @@ export function renderAtomicDocument(
     scenario: v.scenario_json ? (JSON.parse(v.scenario_json) as Record<string, unknown>) : undefined,
   }));
 
-  const requestedView = opts.viewKey?.trim().toLowerCase();
-  const activeView =
-    requestedView && views.some((v) => v.key === requestedView) ? requestedView : pkg.default_view;
+  const requestedRaw = (opts.viewKey ?? '').trim();
+  const requestedLower = requestedRaw.toLowerCase();
+  const requestedBase = requestedLower.split('/').pop() ?? requestedLower;
+  const requestedStem = requestedBase.endsWith('.html') ? requestedBase.slice(0, -5) : requestedBase;
+  const matchedViewRow = requestedLower
+    ? viewRows.find((v) => v.view_key.toLowerCase() === requestedLower) ??
+      viewRows.find((v) => (v.legacy_file ?? '').trim().toLowerCase() === requestedLower) ??
+      viewRows.find((v) => (v.legacy_file ?? '').trim().toLowerCase() === requestedBase) ??
+      viewRows.find((v) => v.view_key.toLowerCase() === requestedStem) ??
+      viewRows.find((v) => v.view_key.toLowerCase().endsWith('-' + requestedStem))
+    : undefined;
+  const activeView = matchedViewRow ? matchedViewRow.view_key : pkg.default_view;
 
   let rawHtml = new TextDecoder().decode(indexFile.bytes);
   rawHtml = fillPageIdentity(db, opts.projectId, endpointId, rawHtml);
@@ -265,6 +274,10 @@ export function renderAtomicDocument(
         const resolved = resolveSharedAsset(db, opts.projectId, lp, ver);
         if (!resolved || resolved.asset.kind !== 'css') return full;
         const css = new TextDecoder().decode(resolved.bytes).replace(/<\/style/gi, '<\\/style');
+        const isAdminShellCss = /^desktop\/admin-(?:tokens|layout|components)\.css$/i.test(lp);
+        if (isAdminShellCss) {
+          return `<style data-shared-asset="${escapeHtml(lp)}" data-version="${ver}">\n${css}\n</style>`;
+        }
         return `<style data-shared-asset="${escapeHtml(lp)}" data-version="${ver}">\n@layer project.shared {\n${css}\n}\n</style>`;
       }
     );
