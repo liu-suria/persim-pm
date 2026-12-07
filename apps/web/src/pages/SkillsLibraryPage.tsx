@@ -281,7 +281,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
     {
       label: '团队沉淀',
       items: [
-        { id: 'templates', label: '行业原型 SOP 模板', icon: LayoutTemplate },
+        { id: 'templates', label: '端级原子控件库', icon: LayoutTemplate },
         { id: 'lessons', label: '复盘与采纳', icon: Lightbulb },
       ],
     },

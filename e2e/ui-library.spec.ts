@@ -66,22 +66,14 @@ test.describe('UI template library', () => {
   });
 });
 
-test('previews an industry template and preserves HTML when its source drawer closes', async ({ page }) => {
+test('renders the endpoint atomic control library with live palette and endpoint switching', async ({ page }) => {
   await page.goto('/?tab=skills');
-  await page.getByRole('button', { name: '行业原型 SOP 模板', exact: true }).click();
-  await page.getByRole('button', { name: /历史整页模板/ }).click();
-  await page.getByRole('button', { name: '新建行业模板' }).click();
-  const source = page.getByRole('textbox', { name: '骨架源码 HTML/CSS' });
-  await expect(source).toHaveCount(0);
-  await page.getByRole('button', { name: '展开骨架源码 HTML/CSS' }).click();
-  await source.fill('<main><h1>{{PAGE_TITLE}}</h1><p>行业样式校验</p></main>');
-  await page.getByPlaceholder('例如：医疗问诊小程序标准模板').fill('门诊预约');
-  const preview = page.frameLocator('iframe[title="行业模板预览"]');
-  await expect(preview.getByRole('heading', { name: '门诊预约' })).toBeVisible();
-  await page.getByRole('button', { name: '收起骨架源码 HTML/CSS' }).click();
-  await expect(preview.getByText('行业样式校验')).toBeVisible();
-  await page.getByRole('button', { name: '展开骨架源码 HTML/CSS' }).click();
-  await expect(source).toHaveValue(/行业样式校验/);
+  await page.getByRole('button', { name: '端级原子控件库', exact: true }).click();
+  await expect(page.getByText('端级原子控件库（10 类标准控件）')).toBeVisible();
+  await expect(page.getByText('顶部导航栏')).toBeVisible();
+  await expect(page.getByText('下划线标签栏')).toBeVisible();
+  await page.getByRole('button', { name: '移动端 APP' }).click();
+  await expect(page.getByText('无胶囊')).toBeVisible();
 });
 
 test('a deep-linked library tab stays in view when the header narrows without scrolling the page', async ({ page }) => {
