@@ -152,12 +152,13 @@ function resolveSharedVersionMap(
 }
 
 function rewriteUrlsInHtml(
+  db: DatabaseSync,
   html: string,
   projectId: string,
   pageId: string,
   packageId: string,
   sharedVersions: Map<string, number>,
-  opts: { sharedBaseUrl?: string; assetBaseUrl?: string }
+  opts: { sharedBaseUrl?: string; assetBaseUrl?: string; inlinePackageAssets?: boolean }
 ): string {
   const sharedBase = (opts.sharedBaseUrl ?? `/api/projects/${encodeURIComponent(projectId)}/shared`).replace(/\/$/, '');
   const assetBase = (
@@ -175,8 +176,17 @@ function rewriteUrlsInHtml(
   // Rewrite ./assets/<file> in HTML attributes & CSS url()
   out = out.replace(
     /((?:href|src|poster)\s*=\s*["']|url\(\s*["']?)\.\/assets\/([^"'\s)]+)/gi,
-    (_match, prefix: string, rest: string) =>
-      `${prefix}${assetBase}/${rest}?pkg=${encodeURIComponent(packageId)}`
+    (_match, prefix: string, rest: string) => {
+      if (opts.inlinePackageAssets) {
+        const cleanRest = rest.split(/[?#]/)[0];
+        const pkgFile = readPackageFile(db, packageId, `assets/${cleanRest}`);
+        if (pkgFile) {
+          const mime = pkgFile.mime_type || 'application/octet-stream';
+          return `${prefix}data:${mime};base64,${Buffer.from(pkgFile.bytes).toString('base64')}`;
+        }
+      }
+      return `${prefix}${assetBase}/${rest}?pkg=${encodeURIComponent(packageId)}`;
+    }
   );
 
   return out;
@@ -272,9 +282,10 @@ export function renderAtomicDocument(
       }
     );
   }
-  rawHtml = rewriteUrlsInHtml(rawHtml, opts.projectId, opts.pageId, opts.packageId, sharedVersions, {
+  rawHtml = rewriteUrlsInHtml(db, rawHtml, opts.projectId, opts.pageId, opts.packageId, sharedVersions, {
     sharedBaseUrl: opts.sharedBaseUrl,
     assetBaseUrl: opts.assetBaseUrl,
+    inlinePackageAssets: Boolean(opts.inlineSharedAssets),
   });
 
   const layerStyles = buildLayerStyleBlock(db, opts.projectId, endpointId, shellProfile);
