@@ -80,6 +80,22 @@ export interface PrototypeStageProps {
   reviewerRole?: string;
 }
 
+export type DesktopZoomPreset = 'fit' | 75 | 85 | 90 | 100;
+const DESKTOP_ZOOM_STORAGE_KEY = 'persim:review:desktop-zoom';
+
+function readStoredDesktopZoom(): DesktopZoomPreset {
+  if (typeof window === 'undefined') return 85;
+  try {
+    const raw = window.localStorage.getItem(DESKTOP_ZOOM_STORAGE_KEY);
+    if (raw === 'fit') return 'fit';
+    const n = Number(raw);
+    if (n === 75 || n === 85 || n === 90 || n === 100) return n;
+  } catch {
+    /* ignore storage errors */
+  }
+  return 85;
+}
+
 export function usePrototypeStageModel(props: PrototypeStageProps) {
   const {
   projectId,
@@ -150,6 +166,15 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   const [innerPhoneShellCount, setInnerPhoneShellCount] = useState(0);
 
   const [versionModalOpen, setVersionModalOpen] = useState(false);
+  const [desktopZoom, setDesktopZoomState] = useState<DesktopZoomPreset>(readStoredDesktopZoom);
+  const setDesktopZoom = useCallback((next: DesktopZoomPreset) => {
+    setDesktopZoomState(next);
+    try {
+      window.localStorage.setItem(DESKTOP_ZOOM_STORAGE_KEY, String(next));
+    } catch {
+      /* ignore storage errors */
+    }
+  }, []);
 
   // v2.7.13: draft hero visuals (style-a/b/c sub-screens) can be compared side by side.
   // ?compare=hero opens the comparison directly, so it can be shared as a link.
@@ -810,6 +835,8 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     mobileRailsVisible,
     desktopSpecDrawerOpen,
     setDesktopSpecDrawerOpen,
+    desktopZoom,
+    setDesktopZoom,
     specCopyCount,
     syncEntryParamInUrl,
     navStripRef,
