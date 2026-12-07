@@ -17,11 +17,15 @@ export function ReviewSidebarFilterBar({
   hideStatus: boolean;
   canChangeStatus: boolean;
 }) {
+  const activeEndpointId =
+    viewMode === 'pages' && filters.endpointId === 'all'
+      ? (endpoints[0]?.id ?? 'all')
+      : filters.endpointId;
   const hasActiveFilter =
     filters.version !== 'all' ||
     filters.status !== 'all' ||
     filters.priority !== 'all' ||
-    filters.endpointId !== 'all' ||
+    (viewMode !== 'pages' && filters.endpointId !== 'all') ||
     filters.search.trim() !== '';
   return (
     <div className="shrink-0 space-y-2 border-b border-white/[0.08] bg-[#161e27] p-2.5">
@@ -101,21 +105,8 @@ export function ReviewSidebarFilterBar({
 
           {viewMode === 'pages' && (
             <div className="flex w-full flex-wrap gap-1" role="tablist" aria-label="按产品端筛选">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filters.endpointId === 'all'}
-                onClick={() => onFiltersChange({ endpointId: 'all' })}
-                className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
-                  filters.endpointId === 'all'
-                    ? 'bg-[#f5aa5c] text-[#141b22] font-semibold'
-                    : 'bg-[#24303d] text-[#cbd5e1] hover:bg-[#314050] hover:text-white'
-                }`}
-              >
-                全部
-              </button>
               {endpoints.map(ep => {
-                const active = filters.endpointId === ep.id;
+                const active = activeEndpointId === ep.id;
                 return (
                   <button
                     key={ep.id}

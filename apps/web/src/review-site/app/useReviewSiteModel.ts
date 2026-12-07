@@ -333,7 +333,14 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
 
   const endpoints = reviewData?.endpoints ?? [];
   const pageDirectory = useMemo(
-    () => buildPageDirectory(scopedPages, scopedRequirements, reviewData?.endpoints ?? [], filters),
+    () => {
+      const eps = reviewData?.endpoints ?? [];
+      const effectiveFilters =
+        filters.endpointId === 'all' && eps.length > 0
+          ? { ...filters, endpointId: eps[0].id }
+          : filters;
+      return buildPageDirectory(scopedPages, scopedRequirements, eps, effectiveFilters);
+    },
     [scopedPages, scopedRequirements, reviewData?.endpoints, filters]
   );
   const firstDirectoryPage = pageDirectory[0]?.items[0]?.latest;

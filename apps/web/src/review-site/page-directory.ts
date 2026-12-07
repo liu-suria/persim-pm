@@ -317,12 +317,16 @@ export function buildPageDirectory(
     }
   }
 
-  return Array.from(byEp.values()).map(group => ({
-    endpointId: group.endpointId,
-    label: group.label,
-    items: group.items,
-    tree: buildMenuTreeForEndpoint(group.endpointId, group.items),
-  }));
+  const endpointOrder = new Map(endpoints.map((ep, idx) => [ep.id, idx]));
+
+  return Array.from(byEp.values())
+    .sort((a, b) => (endpointOrder.get(a.endpointId) ?? 9999) - (endpointOrder.get(b.endpointId) ?? 9999))
+    .map(group => ({
+      endpointId: group.endpointId,
+      label: group.label,
+      items: group.items,
+      tree: buildMenuTreeForEndpoint(group.endpointId, group.items),
+    }));
 }
 
 export function groupPagesByRequirement(pages: ReviewPage[]) {
