@@ -340,46 +340,117 @@ const ADMIN_SCENES: UiLibrarySceneDoc[] = [
     code: 'admin.list',
     name: '列表页',
     category: '列表',
-    purpose: '页头 + 筛选栏 + 状态标签 + 数据表格 + 分页，管理后台最常见页面',
+    purpose: '标准 PC 管理后台列表页（独立 ProTable 筛选卡 + 列表卡 + 工具栏 + 圆点状态 + 固定操作列 + 分页 + 弹窗汇总双视图）',
     html: `<!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>订单管理</title>
-<style>* { box-sizing: border-box; } body { margin: 0; } .ui-filter-more[hidden] { display: none; }</style></head>
-<body class="ui-page" data-ui-scene="admin.list">
-  <header class="ui-topbar" data-ui="admin.page-header" data-ui-block="header">
-    <strong>订单管理</strong>
-    <div style="display:flex;gap:var(--ui-sp-2);"><button class="ui-btn" type="button">导出</button><button class="ui-btn ui-btn-primary" type="button">+ 新建订单</button></div>
-  </header>
-  <main style="max-width:1440px;margin:0 auto;padding:var(--ui-sp-4) var(--ui-sp-6);display:grid;gap:var(--ui-sp-3);">
-    <form class="ui-filter-bar" data-ui="admin.filter-bar" data-ui-block="filter" onsubmit="return false;">
-      <div class="ui-filter-row">
-        <input class="ui-input" placeholder="单号 / 手机号" />
-        <select class="ui-select"><option>全部状态</option></select>
-        <button class="ui-btn ui-btn-primary" type="button">查询</button>
-        <button class="ui-btn" type="reset">重置</button>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>列表管理</title>
+<meta name="persim:statusbar" content="dark" />
+<link rel="stylesheet" href="persim:shared/desktop/admin-tokens.css" />
+<link rel="stylesheet" href="persim:shared/desktop/admin-layout.css" />
+<link rel="stylesheet" href="persim:shared/desktop/admin-components.css" />
+<script src="persim:shared/desktop/admin-core.js" defer></script>
+<script src="persim:shared/desktop/admin-picker.js" defer></script>
+<script src="persim:shared/desktop/admin-table.js" defer></script>
+<script src="persim:shared/desktop/admin-modal.js" defer></script>
+</head>
+<body data-ui-scene="admin.list">
+<div data-view-outlet="" data-active-view="list"></div>
+<template data-view="list" data-title="列表">
+  <main id="app" aria-label="列表管理">
+    <section class="panel" data-ui-block="filter">
+      <form class="filter persim-protable-filter" id="filter" data-ctrl="filter-bar" onsubmit="return false;">
+        <label class="field keyword persim-filter-field" data-filter-type="input-keyword">
+          <span>名称或编号</span>
+          <input type="text" name="query" placeholder="输入名称或编号" />
+        </label>
+        <label class="field persim-filter-field" data-filter-type="select">
+          <span>类型</span>
+          <select name="type"><option value="">全部类型</option><option value="a">类型 A</option></select>
+        </label>
+        <label class="field persim-filter-field" data-filter-type="select-sm">
+          <span>状态</span>
+          <select name="state"><option value="">全部状态</option><option value="active">已生效</option><option value="disabled">已停用</option></select>
+        </label>
+        <div class="persim-filter-actions">
+          <button type="submit" class="primary sem-btn-query">查询</button>
+          <button type="button" class="secondary sem-btn-neutral" data-action="reset">重置</button>
+        </div>
+      </form>
+      <div class="list-toolbar" data-ui-block="table">
+        <span class="list-count">共 2 条记录</span>
+        <div class="list-actions">
+          <button class="secondary sem-btn-tool" type="button">辅助配置</button>
+          <button class="primary sem-btn-create" type="button">新增记录</button>
+        </div>
       </div>
-    </form>
-    <section class="ui-card" style="padding:0;overflow:hidden;" data-ui-block="table">
-      <div class="ui-tabs" data-ui="admin.tabs" style="padding:0 var(--ui-sp-4);"><button class="ui-tab active" type="button">全部 (159)</button><button class="ui-tab" type="button">待处理 (18)</button></div>
-      <div class="ui-table-wrap" data-ui="admin.data-table" style="border:0;border-radius:0;">
-        <table class="ui-table">
-          <thead><tr><th>编号</th><th>服务项目</th><th>状态</th><th style="text-align:right;">金额</th><th>操作</th></tr></thead>
-          <tbody><tr><td class="ui-num">ORD-0001</td><td>空调清洗</td><td><span class="ui-badge ui-badge-warning" data-ui="admin.status-badge">待处理</span></td><td class="ui-num" style="text-align:right;">¥298.00</td><td><button class="ui-btn ui-btn-sm ui-btn-ghost" type="button">查看</button></td></tr></tbody>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">名称</th>
+              <th scope="col">编号</th>
+              <th scope="col">状态</th>
+              <th scope="col" class="actions-col">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>示例记录一</strong></td>
+              <td>REC202612080001</td>
+              <td><span class="status active">已生效</span></td>
+              <td class="actions-col"><div class="row-actions"><button class="link sem-link-primary" type="button">详情</button><button class="link sem-link-primary" type="button">编辑</button><button class="link danger-link sem-link-danger" type="button">停用</button></div></td>
+            </tr>
+          </tbody>
         </table>
       </div>
-      <div class="ui-pagination" data-ui="admin.pagination" style="padding:var(--ui-sp-3) var(--ui-sp-4);"><span>共 <span class="ui-num">159</span> 条</span><div style="display:flex;gap:var(--ui-sp-1);"><button class="ui-btn ui-btn-sm" type="button">上一页</button><button class="ui-btn ui-btn-sm" type="button">下一页</button></div></div>
+      <div class="pagination">
+        <span>每页 10 条</span>
+        <button class="secondary sem-btn-neutral" type="button" disabled>上一页</button>
+        <span>第 1 / 1 页</span>
+        <button class="secondary sem-btn-neutral" type="button" disabled>下一页</button>
+      </div>
     </section>
   </main>
+</template>
+<template data-view="dialogs" data-title="弹窗汇总" data-review-only="true">
+  <main id="app" class="persim-dialog-spec-stack">
+    <div class="persim-dialog-spec-card">
+      <div class="persim-dialog-spec-hd"><span>1. 新增记录弹窗</span><span>点击「新增记录」触发</span></div>
+      <div class="persim-dialog-spec-row">
+        <div class="persim-dialog-spec-left">
+          <section class="modal dialog-card">
+            <header><h2>新增记录</h2></header>
+            <div class="dialog-content">
+              <label class="field"><span>名称 *</span><input type="text" placeholder="请输入名称" /></label>
+            </div>
+            <footer class="footer-actions">
+              <button class="secondary sem-btn-neutral" type="button">取消</button>
+              <button class="primary sem-btn-create" type="button">保存</button>
+            </footer>
+          </section>
+        </div>
+        <aside class="persim-dialog-spec-aside">
+          <h4>交互与字段规范</h4>
+          <ul>
+            <li>名称必填，1–30 字，保存后刷新列表。</li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </main>
+</template>
 </body>
 </html>`,
     css: '',
     requiredBlocks: [
-      { block: 'header', name: '页头' },
-      { block: 'filter', name: '筛选区' },
-      { block: 'table', name: '列表区' }
+      { block: 'filter', name: '独立筛选区' },
+      { block: 'table', name: '工具栏 + 表格 + 分页' }
     ],
     allowedComponents: [],
-    devNotes: '对应列表页布局；筛选条件、分页同步到 URL'
+    devNotes: '严格使用 persim-protable-filter / list-toolbar / table-scroll / status / actions-col / pagination 与 list+dialogs 双视图；禁止在 list 视图内重复放置隐藏弹窗 DOM'
   },
   {
     code: 'admin.form',
