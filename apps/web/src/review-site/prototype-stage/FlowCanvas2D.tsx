@@ -678,14 +678,14 @@ export function FlowCanvas2D({
                     };
 
                     const roleShellHalo = assetMapMode
-                      ? 'shadow-[0_6px_20px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.13)]'
+                      ? 'shadow-[0_6px_20px_rgba(15,23,42,0.10)] hover:shadow-[0_10px_26px_rgba(15,23,42,0.15)]'
                       : isPreviewingNewer
-                        ? 'shadow-[0_0_0_2.5px_rgba(14,165,233,0.42),0_10px_24px_rgba(14,165,233,0.14)]'
+                        ? 'shadow-[0_0_0_2px_rgba(14,165,233,0.55),0_10px_28px_rgba(14,165,233,0.28)]'
                         : role === 'new'
-                          ? 'shadow-[0_0_0_2.5px_rgba(16,185,129,0.42),0_10px_24px_rgba(16,185,129,0.14)]'
+                          ? 'shadow-[0_0_0_2px_rgba(16,185,129,0.55),0_10px_28px_rgba(16,185,129,0.28)]'
                           : role === 'modified'
-                            ? 'shadow-[0_0_0_2.5px_rgba(245,158,11,0.45),0_10px_24px_rgba(245,158,11,0.14)]'
-                            : 'shadow-[0_4px_14px_rgba(15,23,42,0.06)] opacity-[0.82] hover:opacity-100';
+                            ? 'shadow-[0_0_0_2px_rgba(245,158,11,0.58),0_10px_28px_rgba(245,158,11,0.28)]'
+                            : 'shadow-[0_4px_14px_rgba(15,23,42,0.08)] opacity-[0.82] hover:opacity-100';
 
                     const rolePillClass =
                       role === 'new'
@@ -762,20 +762,16 @@ export function FlowCanvas2D({
                           </div>
                         </div>
 
-                        {/* Clean Single Titanium Phone Bezel (role highlighted via ambient halo + solid header pill, no double borders) */}
-                        <div
-                          className={`relative flex flex-1 items-center justify-center rounded-[26px] transition ${
-                            isSelected
-                              ? 'shadow-[0_12px_30px_rgba(2,132,199,0.26)] ring-[3px] ring-[#0284c7]/45'
-                              : isHighlighted
-                                ? 'shadow-lg ring-[3px] ring-violet-400/50'
-                                : roleShellHalo
-                          }`}
-                        >
+                        {/* Tight Black Titanium Phone Bezel with Direct Ambient Halo (zero outer white gap) */}
+                        <div className="relative flex flex-1 items-center justify-center">
                           <div
-                            className={`relative overflow-hidden rounded-[26px] border-[4px] border-[#20242c] bg-white ${
-                              pinMode ? 'ring-2 ring-amber-400/80' : ''
-                            }`}
+                            className={`relative overflow-hidden rounded-[26px] border-[4px] border-[#20242c] bg-white transition ${
+                              isSelected
+                                ? 'shadow-[0_0_0_3px_rgba(2,132,199,0.55),0_12px_30px_rgba(2,132,199,0.28)]'
+                                : isHighlighted
+                                  ? 'shadow-[0_0_0_3px_rgba(139,92,246,0.55),0_12px_28px_rgba(139,92,246,0.25)]'
+                                  : roleShellHalo
+                            } ${pinMode ? 'ring-2 ring-amber-400/80' : ''}`}
                             style={{ width: frameMetrics.canvasFrameW, height: frameMetrics.canvasFrameH }}
                           >
                             <LazyStoryboardFrame
