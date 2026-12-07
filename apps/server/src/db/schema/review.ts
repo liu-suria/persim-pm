@@ -24,6 +24,9 @@ export const REVIEW_DDL = `
       author_role TEXT NOT NULL DEFAULT 'pm',
       review_source TEXT NOT NULL DEFAULT '',
       snapshot_id TEXT,
+      view_key TEXT NOT NULL DEFAULT '',
+      anchor_v2 TEXT NOT NULL DEFAULT '',
+      remap_status TEXT NOT NULL DEFAULT '' CHECK (remap_status IN ('','mapped','page_level','unmapped')),
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );

@@ -13,6 +13,8 @@ import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-con
 import { previewBootstrap, sendPrototypeHtml } from './prototype-runtime.js';
 import { endpointRenderCss, endpointRuntimeJs, fillPageIdentity, frozenPageIdentity, withLibraryRuntime } from '../ui-library/render.js';
 import { buildRenderedPageHtml, PAGE_ASSET_MIME } from './helpers.js';
+import { readHead } from '../prototype-v2/heads.js';
+import { renderAtomicDocument } from '../prototype-v2/render.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export function registerReviewContentRoutes(
@@ -202,6 +204,33 @@ export function registerReviewContentRoutes(
         mobileMode
       );
       return sendPrototypeHtml(reply, rendered, bootstrap);
+    }
+
+    // Dual-track v2 dispatch: pages with a `page_heads` row render via Atomic Prototype v2 pipeline
+    const v2Head = readHead(app.db, String(page.id));
+    if (v2Head) {
+      let pkgId = v2Head.draft_package_id;
+      if (!draftsAllowed) {
+        const msPkg = app.db
+          .prepare(
+            `SELECT package_id FROM milestones
+             WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND package_id IS NOT NULL
+             ORDER BY version DESC LIMIT 1`
+          )
+          .get(project.id, String(page.id)) as { package_id?: string | null } | undefined;
+        if (!msPkg?.package_id) {
+          return reply.code(404).header('Cache-Control', 'no-store').send({ error: '页面尚未定稿' });
+        }
+        pkgId = msPkg.package_id;
+      }
+      const renderedV2 = renderAtomicDocument(app.db, {
+        projectId: project.id,
+        pageId: String(page.id),
+        packageId: pkgId,
+        viewKey: requestedEntry && !requestedEntry.endsWith('.html') ? requestedEntry : undefined,
+        mode: draftsAllowed ? 'draft' : 'milestone',
+      });
+      return sendPrototypeHtml(reply, renderedV2.html, bootstrap);
     }
 
     // Workbench-only draft preview: read working_drafts FIRST before falling back to disk/milestones

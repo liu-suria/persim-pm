@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { ensurePageSpecRevisionsAndFts } from '../page-storage-index.js';
 import { ensureFlowVersionNumbers } from '../flow-version-numbers.js';
+import { ATOMIC_PROTOTYPE_DDL } from '../schema/atomic-prototype.js';
 import { hasColumn, getTableSql, type SchemaMigrationStep } from './helpers.js';
 
 const SECURE_DELETE = ['OFF', 'ON', 'FAST'] as const;
@@ -404,6 +405,26 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
       if (getTableSql(db, 'project_flows') && !hasColumn(db, 'project_flows', 'status')) {
         db.exec("ALTER TABLE project_flows ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
       }
+    }
+  },
+  {
+    version: '202612_v1_3_0_atomic_prototype_v2',
+    apply(db) {
+      const addColumnIfMissing = (table: string, column: string, definition: string) => {
+        if (getTableSql(db, table) && !hasColumn(db, table, column)) {
+          db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+        }
+      };
+      addColumnIfMissing('projects', 'prototype_mode', "TEXT NOT NULL DEFAULT 'legacy' CHECK (prototype_mode IN ('legacy','shadow','atomic'))");
+      addColumnIfMissing('projects', 'prototype_epoch', 'INTEGER NOT NULL DEFAULT 1');
+      addColumnIfMissing('endpoints', 'shell_profile_json', "TEXT NOT NULL DEFAULT '{}'");
+      addColumnIfMissing('milestones', 'package_id', 'TEXT REFERENCES page_packages(id)');
+      addColumnIfMissing('requirement_flow_nodes', 'view_key', "TEXT NOT NULL DEFAULT ''");
+      addColumnIfMissing('page_flow_rules', 'target_view_key', "TEXT NOT NULL DEFAULT ''");
+      addColumnIfMissing('annotations', 'view_key', "TEXT NOT NULL DEFAULT ''");
+      addColumnIfMissing('annotations', 'anchor_v2', "TEXT NOT NULL DEFAULT ''");
+      addColumnIfMissing('annotations', 'remap_status', "TEXT NOT NULL DEFAULT '' CHECK (remap_status IN ('','mapped','page_level','unmapped'))");
+      db.exec(ATOMIC_PROTOTYPE_DDL);
     }
   },
 ];

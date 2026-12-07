@@ -15,6 +15,10 @@ import { syncAutoPageLinksForPage } from '../../page-graph/link-scan.js';
 import { recordWorkOrderOutput, type WorkOrderRow, loadWorkOrder } from '../../work-order-model/work-order-pipeline.js';
 import { workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveActiveProject } from '../../../utils/primitives.js';
+import type { EndpointKind } from '@persim/shared';
+import { readHead } from '../../prototype-v2/heads.js';
+import { prepareAtomicPage } from '../../prototype-v2/prepare.js';
+import { commitAtomicPage } from '../../prototype-v2/commit.js';
 
 export function handleGetWorkingDraft(
   ctx: ProductToolContext,
@@ -326,14 +330,105 @@ export function handleSavePageDraft(
 
   const pageRow = db
     .prepare(
-      `SELECT pg.code, pg.title, pg.entry_file, e.kind AS endpoint_kind
+      `SELECT pg.code, pg.title, pg.entry_file, e.kind AS endpoint_kind, p.prototype_mode
        FROM pages pg
        LEFT JOIN endpoints e ON e.id = pg.endpoint_id
+       JOIN projects p ON p.id = pg.project_id
        WHERE pg.id = ?`
     )
     .get(pageId) as
-    | { code?: string; title?: string; entry_file?: string; endpoint_kind?: string | null }
+    | { code?: string; title?: string; entry_file?: string; endpoint_kind?: string | null; prototype_mode?: string }
     | undefined;
+
+  // Atomic Prototype v2 hard write gate: active for pages already on v2 or projects in 'atomic' mode
+  const existingV2Head = readHead(db, pageId);
+  if (existingV2Head || pageRow?.prototype_mode === 'atomic') {
+    if (args.entries !== undefined) {
+      return toolResult(
+        {
+          ok: false,
+          code: 'ATOMIC_ENTRY_REQUIRED',
+          error: 'v2 原子页面禁止提交 entries 多文件映射，请在单一 index.html 中使用 <template data-view> 多状态结构。',
+        },
+        true
+      );
+    }
+    const rawAssets: Record<string, Uint8Array> = {};
+    if (args.assets && typeof args.assets === 'object' && !Array.isArray(args.assets)) {
+      for (const [k, v] of Object.entries(args.assets as Record<string, unknown>)) {
+        if (typeof v === 'string') {
+          rawAssets[k] = Buffer.from(v, v.startsWith('data:') ? 'utf8' : 'base64');
+        }
+      }
+    }
+    const kind = (pageRow?.endpoint_kind || 'mobile') as EndpointKind;
+    const prepared = prepareAtomicPage(db, {
+      projectId,
+      pageId,
+      html: content,
+      assets: rawAssets,
+      endpointKind: kind,
+    });
+    if (!prepared.ok) {
+      return toolResult(
+        {
+          ok: false,
+          code: 'ATOMIC_GATE_REJECTED',
+          error: prepared.report.errors[0]?.message || '原子页面门禁校验未通过，写入已拒绝',
+          report: prepared.report,
+          sanitizationActions: prepared.sanitizationActions,
+        },
+        true
+      );
+    }
+    const expectedRev =
+      typeof args.expectedRevision === 'number'
+        ? args.expectedRevision
+        : existingV2Head?.revision;
+    const committed = commitAtomicPage(db, prepared, {
+      projectId,
+      pageId,
+      expectedRevision: expectedRev,
+      actor: auth.actor,
+      origin: 'mcp',
+      originRef: workOrderId || undefined,
+    });
+    if (typeof args.specMd === 'string') {
+      db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?').run(
+        args.specMd.trim(),
+        nowIso(),
+        pageId
+      );
+    }
+    if (workOrderId) {
+      recordWorkOrderOutput(db, workOrderId, {
+        type: 'page',
+        id: pageId,
+        code: pageRow?.code,
+        title: pageRow?.title,
+        updatedAt: nowIso(),
+      });
+    }
+    logAudit(db, {
+      projectId,
+      actor: auth.actor,
+      action: 'mcp.save_page_draft_v2',
+      entityType: 'page_html',
+      entityId: pageId,
+      payload: { note, packageId: committed.packageId, unchanged: committed.unchanged },
+    });
+    return toolResult({
+      ok: true,
+      format: 'v2',
+      pageId,
+      packageId: committed.packageId,
+      revision: committed.revision,
+      packageHash: committed.packageHash,
+      unchanged: committed.unchanged,
+      sanitizationActions: prepared.sanitizationActions,
+      warnings: prepared.report.warnings,
+    });
+  }
 
   const entryFile = pageRow?.entry_file || 'index.html';
   const entriesArr = Array.isArray(args.entries) ? args.entries : [];

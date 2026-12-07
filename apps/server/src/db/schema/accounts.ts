@@ -52,6 +52,8 @@ export const ACCOUNTS_DDL = `
       public_domain TEXT,
       requirement_code_prefix TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
+      prototype_mode TEXT NOT NULL DEFAULT 'legacy' CHECK (prototype_mode IN ('legacy','shadow','atomic')),
+      prototype_epoch INTEGER NOT NULL DEFAULT 1,
       deleted_at TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -86,6 +88,7 @@ export const ACCOUNTS_DDL = `
       supported_features TEXT NOT NULL DEFAULT '',
       navigation_notes TEXT NOT NULL DEFAULT '',
       menu_paths_json TEXT NOT NULL DEFAULT '[]',
+      shell_profile_json TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL,
       UNIQUE(project_id, code)
     );

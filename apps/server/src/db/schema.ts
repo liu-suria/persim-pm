@@ -9,6 +9,7 @@ import { REQUIREMENTS_DDL } from './schema/requirements.js';
 import { WORK_ORDERS_DDL } from './schema/work-orders.js';
 import { REVIEW_DDL } from './schema/review.js';
 import { KNOWLEDGE_DDL } from './schema/knowledge.js';
+import { ATOMIC_PROTOTYPE_TABLES_DDL, ATOMIC_PROTOTYPE_TRIGGERS_DDL } from './schema/atomic-prototype.js';
 import { backfillSnapshotSummaries } from './snapshot-summaries.js';
 import { ensureRevisionTriggers } from './revisions.js';
 import { ensurePageSpecRevisionsAndFts } from './page-storage-index.js';
@@ -61,6 +62,7 @@ export function initSchema(db: DatabaseSync): void {
   db.exec(WORK_ORDERS_DDL);
   db.exec(REVIEW_DDL);
   db.exec(KNOWLEDGE_DDL);
+  db.exec(ATOMIC_PROTOTYPE_TABLES_DDL);
 
   runSchemaMigrations(db);
   ensureProposalReviewTables(db);
@@ -77,6 +79,7 @@ export function initSchema(db: DatabaseSync): void {
   ensureRevisionTriggers(db);
   ensurePageSpecRevisionsAndFts(db);
   ensureDomainTriggers(db);
+  db.exec(ATOMIC_PROTOTYPE_TRIGGERS_DDL);
   initializeWorkbenchStandards(db);
   backfillSnapshotSummaries(db);
 }

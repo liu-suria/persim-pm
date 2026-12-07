@@ -57,6 +57,7 @@ import { registerAnnotationRoutes } from './annotations/routes.js';
 import { registerAnnotationClusterRoutes } from './annotations/cluster-routes.js';
 import { registerAnnotationConversionRoutes } from './work-orders/annotation-conversion.js';
 import { registerReviewRoutes } from './review/routes.js';
+import { registerPrototypeV2Routes } from './prototype-v2/routes.js';
 import { registerDevCollabRoutes } from './dev-collab/routes.js';
 import { registerDevGatewayRoutes } from './dev-collab/dev-gateway.js';
 import { registerAiGovernanceRoutes } from './ai-governance/routes.js';
@@ -150,6 +151,7 @@ export async function registerCoreDomainModules(
   await registerAnnotationClusterRoutes(app, requireAuth);
   registerAnnotationConversionRoutes(app, { requireAuth });
   await registerReviewRoutes(app, { dbPath, requireAuth });
+  registerPrototypeV2Routes(app);
 }
 
 /**

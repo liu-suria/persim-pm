@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ArrowLeft, ArrowRight, ChevronRight, ExternalLink, Layers, MessageSquare, Smartphone, Sparkles } from 'lucide-react';
-import type { FlowNodeView, RequirementFlowEdge, RequirementFlowView } from '@persim/shared';
+import { familyKey, type FlowNodeView, type NavContext, type RequirementFlowEdge, type RequirementFlowView } from '@persim/shared';
+import { PrototypeViewport } from '../../components/PrototypeViewport';
 import { CHANGE_ROLE_META } from '../../lib/flow-roles';
 import type { PendingPin, ReviewAnnotation } from '../types';
 import { EDGE_STYLE_META, getFlowNodeKind } from './flow-dag-layout';
 import { flattenFlowNodes } from './flow-links';
 import { resolveStoryboardFrameMetrics } from './stage-viewport';
+import { useNavigateBridge } from './useNavigateBridge';
 
 interface RoamPageItem {
   pageId: string;
@@ -208,15 +210,34 @@ export function AppLiveRoamView({
     });
   };
 
-  // Intercept in-prototype data-page-code & href clicks so the user can roam the live APP seamlessly
-  useEffect(() => {
-    const onMessage = (ev: MessageEvent) => {
-      const data = ev.data;
-      if (!data || typeof data !== 'object' || data.type !== 'suria:navigate-page') return;
-      const rawCode = typeof data.pageCode === 'string' ? data.pageCode.trim().toUpperCase() : '';
-      const rawHref = typeof data.href === 'string' ? data.href.trim() : '';
-      const cleanHref = rawHref.split(/[?#]/)[0].replace(/^\.\//, '').toLowerCase();
+  const roamIframeRef = useRef<HTMLIFrameElement | null>(null);
 
+  const navContext = useMemo<NavContext | null>(() => {
+    if (!currentPage) return null;
+    const pages = Array.from(byId.values()).map(p => ({
+      pageId: p.pageId,
+      code: p.code,
+      baseCode: p.baseCode,
+      requirementId: null,
+      versionNumber: 1,
+      confirmed: true,
+      familyKey: familyKey({ base_code: p.baseCode, code: p.code }),
+    }));
+    return {
+      mode: 'draft',
+      sourcePageId: currentPage.pageId,
+      requirementId: null,
+      catalog: { pages },
+    };
+  }, [currentPage, byId]);
+
+  useNavigateBridge({
+    context: navContext,
+    iframeRef: roamIframeRef,
+    resolveLegacy: msg => {
+      const rawCode = typeof msg.pageCode === 'string' ? msg.pageCode.trim().toUpperCase() : '';
+      const rawHref = typeof msg.href === 'string' ? msg.href.trim() : '';
+      const cleanHref = rawHref.split(/[?#]/)[0].replace(/^\.\//, '').toLowerCase();
       let target: RoamPageItem | undefined;
       if (rawCode) {
         target = byCode.get(rawCode) ?? byBaseCode.get(rawCode);
@@ -233,13 +254,22 @@ export function AppLiveRoamView({
           target = byCode.get(upper) ?? byBaseCode.get(upper);
         }
       }
-      if (target) {
-        navigateTo(target.pageId);
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [byCode, byBaseCode, byEntryFile, currentFlowPages]);
+      if (!target) return null;
+      const params: Record<string, string> = {};
+      if (msg.orderNo) params.orderNo = msg.orderNo;
+      return {
+        kind: 'page',
+        pageKey: familyKey({ base_code: target.baseCode, code: target.code }),
+        params,
+      };
+    },
+    onResolved: res => {
+      if (res.ok) navigateTo(res.pageId);
+    },
+    onBack: () => {
+      setHistory(prev => (prev.length > 1 ? prev.slice(0, -1) : prev));
+    },
+  });
 
   const frameMetrics = useMemo(
     () => resolveStoryboardFrameMetrics({ viewportWidth, viewportHeight, isTablet }),
@@ -387,12 +417,15 @@ export function AppLiveRoamView({
                 transform: `scale(${fitScale})`,
               }}
             >
-              <iframe
+              <PrototypeViewport
                 key={currentPage.pageId}
+                page={{ id: currentPage.pageId, endpointKind: isTablet ? 'tablet' : 'mobile', format: 'v1' }}
+                mode="bare"
                 src={buildRenderUrl(currentPage.pageId, currentPage.entryFile)}
                 title={`${currentPage.code} ${currentPage.title}`}
-                className="h-full w-full border-0 bg-white"
-                sandbox="allow-scripts allow-forms allow-same-origin allow-popups"
+                iframeRef={roamIframeRef}
+                className="h-full w-full"
+                iframeClassName="h-full w-full border-0 bg-white"
               />
 
               {/* Existing Pin Markers */}
