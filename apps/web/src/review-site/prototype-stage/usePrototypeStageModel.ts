@@ -468,28 +468,52 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   // Close "全部 ▾" menu on an outside press or Esc
   useDismiss(navRootRef, () => setAllMenuOpen(false), allMenuOpen);
 
-  // Listen for intra-page sub-view links from iframe
+  // Single canonical v2 navigation listener for the active prototype iframe (view / page / back).
   useEffect(() => {
-    if (pageEntries.length <= 1) return;
     const onMessage = (ev: MessageEvent) => {
-      const msg = ev.data as { type?: string; v?: number; ref?: NavRef; href?: string; entry?: string; pageCode?: string } | null;
-      if (!msg || msg.type !== 'suria:navigate-page') return;
+      const msg = ev.data as { type?: string; v?: number; ref?: NavRef } | null;
+      if (!msg || msg.type !== 'suria:navigate-page' || !msg.ref) return;
       if (!isCurrentPrototypeMessage(ev, page.id)) return;
-      const v2View = msg.ref && msg.ref.kind === 'view' ? msg.ref.view : undefined;
-      const matched = resolveViewTarget(
-        pageEntries.map(e => ({ key: e.file.replace(/\.html$/i, ''), legacyFile: e.file, code: e.code, entry: e })),
-        v2View ?? msg.entry ?? msg.href,
-        msg.pageCode
-      )?.entry;
-      if (matched) {
-        syncEntryParamInUrl(matched.file);
-        setActiveEntryFile(matched.file);
-        setMobileDisplay('single');
+
+      if (msg.ref.kind === 'back') {
+        const fallback = pageEntries[0];
+        if (fallback) {
+          syncEntryParamInUrl(fallback.file);
+          setActiveEntryFile(fallback.file);
+          setMobileDisplay('single');
+        }
+        return;
+      }
+
+      if (msg.ref.kind === 'view') {
+        const matched = resolveViewTarget(
+          pageEntries.map(e => ({ key: e.file.replace(/\.html$/i, ''), legacyFile: e.file, code: e.code, entry: e })),
+          msg.ref.view
+        )?.entry;
+        if (matched) {
+          syncEntryParamInUrl(matched.file);
+          setActiveEntryFile(matched.file);
+          setMobileDisplay('single');
+        }
+        return;
+      }
+
+      if (msg.ref.kind === 'page') {
+        const targetKey = msg.ref.pageKey.trim().toLowerCase();
+        const matchPage = (list: ReviewPage[]) =>
+          list.find(pg => {
+            const c = (pg.code ?? '').trim().toLowerCase();
+            return c === targetKey || c.replace(/-v\d+$/i, '') === targetKey;
+          });
+        const target = matchPage(siblingPages) ?? matchPage(allPages);
+        if (target) {
+          onSelectPage(target.id);
+        }
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [page.id, pageEntries, syncEntryParamInUrl]);
+  }, [page.id, pageEntries, siblingPages, allPages, onSelectPage, syncEntryParamInUrl]);
 
   useEscapeKey(() => onTogglePinMode(false), pinMode);
 

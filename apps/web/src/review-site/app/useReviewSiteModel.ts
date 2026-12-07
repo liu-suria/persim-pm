@@ -1,8 +1,6 @@
 import { indexById } from '../../lib/collections';
 import { setFavicon } from '../../lib/favicon';
 import { toast as globalToast } from '../../components/ui/feedback';
-import { resolveViewTarget, type NavRef } from '@persim/shared';
-import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReviewAnnotations } from './useReviewAnnotations';
 import type { ReviewLogsTab } from '../ReviewLogsModal';
@@ -411,72 +409,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     return null;
   }, [activePage, scopedRequirements, selection]);
 
-  // Cross-page entity linkage bridge: listen to postMessage from prototype iframes
-  useEffect(() => {
-    const onMessage = (ev: MessageEvent) => {
-      const msg = ev.data as {
-        type?: string;
-        v?: number;
-        ref?: NavRef;
-        pageCode?: string;
-        href?: string;
-        entry?: string;
-        orderNo?: string;
-      } | null;
-      if (!msg || msg.type !== 'suria:navigate-page' || !activePage || !isCurrentPrototypeMessage(ev,activePage.id)) return;
-      // Intra-page view switches are owned exclusively by PrototypeStage (never cross-page navigation)
-      if (msg.ref?.kind === 'view') return;
-      const code = (msg.pageCode ?? '').trim().toLowerCase();
-      const href = (msg.href ?? '').trim().toLowerCase();
-      const orderNo = (msg.orderNo ?? '').trim();
-
-      if (
-        resolveViewTarget(
-          (activePage.entries ?? []).map(e => ({ key: e.file.replace(/\.html$/i, ''), legacyFile: e.file, code: e.code })),
-          msg.entry ?? href,
-          code
-        )
-      )
-        return;
-      const siblings = scopedPages.filter((pg) => pg.requirementId === activePage?.requirementId);
-      let target: ReviewPage | undefined;
-      if (code) {
-        target = siblings.find((pg) => (pg.code ?? '').trim().toLowerCase() === code);
-      }
-      if (!target && href) {
-        target = siblings.find(
-          (pg) =>
-            (pg.entryFile && href.includes(pg.entryFile.toLowerCase())) ||
-            (pg.code && href.includes(pg.code.toLowerCase()))
-        );
-      }
-      if (!target && orderNo) {
-        target =
-          siblings.find((pg) => /订单详情|标准订单|订单列表/.test(pg.title)) ??
-          siblings.find((pg) => /订单/.test(pg.title));
-      }
-      // v2.14.1: links may point to a page of another requirement — look across everything this reader
-      // can see before giving up, and say so when the target is outside the shared scope.
-      if (!target && code) {
-        target = scopedPages.find((pg) => (pg.code ?? '').trim().toLowerCase() === code);
-      }
-      if (!target && href) {
-        const file = href.split(/[?#]/)[0].replace(/^\.\//, '');
-        target = scopedPages.find(
-          (pg) => (pg.entryFile && file && pg.entryFile.toLowerCase() === file) || (pg.code && href.includes(pg.code.toLowerCase()))
-        );
-      }
-      if (target) {
-        setPageQueryParams(orderNo ? `?orderNo=${encodeURIComponent(orderNo)}` : '');
-        setSelection({ type: 'page', id: target.id });
-        showToast(orderNo ? `已关联跳转至 ${target.title}（单号 ${orderNo}）` : `已跳转至 ${target.title}`);
-      } else if (code || (href && !/^(https?:|mailto:|tel:)/.test(href))) {
-        showToast('目标页面不在当前可查看的范围内', 'err');
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [scopedPages, activePage, showToast]);
+  // Prototype iframe navigation (intra-page view & cross-page) is owned solely by PrototypeStage (v2 NavRef protocol).
 
   // Lazy-load single requirement PRD markdown on demand
   const [prdFailure, setPrdFailure] = useState('');

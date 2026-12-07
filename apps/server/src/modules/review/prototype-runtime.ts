@@ -498,14 +498,14 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
             encodeURIComponent(g.pageId) +
             '/render?' +
             params.toString();
-          const entryJson = JSON.stringify(entryVal).replace(/</g, '\\u003c');
+          const viewKeyJson = JSON.stringify(entryVal.replace(/\.html$/i, '').toLowerCase()).replace(/</g, '\\u003c');
           const targetJson = JSON.stringify(target).replace(/</g, '\\u003c');
           return reply
             .code(200)
             .type('text/html; charset=utf-8')
             .header('Cache-Control', 'no-store')
             .send(
-              `<!doctype html><meta charset="utf-8"><script>(function(){var e=${entryJson};if(parent!==window){parent.postMessage({type:'suria:navigate-page',href:e,entry:e},'*');}else{location.replace(${targetJson});}})();</script>`
+              `<!doctype html><meta charset="utf-8"><script>(function(){var v=${viewKeyJson};if(parent!==window){parent.postMessage({type:'suria:navigate-page',v:2,ref:{kind:'view',view:v,params:{}}},'*');}else{location.replace(${targetJson});}})();</script>`
             );
         }
       }

@@ -221,7 +221,7 @@ const frameRuntime = String.raw`(function () {
       }
       if(parent!==window&&entryVal){
         var viewKey=entryVal.replace(/\.html$/i,'').toLowerCase();
-        parent.postMessage({type:'suria:navigate-page',v:2,ref:{kind:'view',view:viewKey,params:{}},href:entryVal,entry:entryVal},'*');
+        parent.postMessage({type:'suria:navigate-page',v:2,ref:{kind:'view',view:viewKey,params:{}}},'*');
         return;
       }
       if(raw[0]==='?'){
