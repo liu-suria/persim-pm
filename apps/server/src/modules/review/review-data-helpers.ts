@@ -53,36 +53,27 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
 
   const catalog = snapshot?.manifest.catalog;
   const { memberPermissions, canChangeStatus, allowedRequirementIds } = actorInfo;
-  const rawCatalogVersions = catalog?.versions;
-  const allVersions = rawCatalogVersions
-    ? (() => {
-        const liveVersionRows = app.db
-          .prepare(
-            `SELECT id, status, planned_date, launched_date, updated_at
-             FROM project_versions
-             WHERE project_id = ?`
-          )
-          .all(projectId) as Array<{
-          id: string;
-          status: string;
-          planned_date: string | null;
-          launched_date: string | null;
-          updated_at: string;
-        }>;
-        const liveVersionById = new Map(liveVersionRows.map(v => [String(v.id), v]));
-        return rawCatalogVersions.map(v => {
-          const live = liveVersionById.get(String(v.id));
-          if (!live) return v;
-          return {
-            ...v,
-            status: live.status,
-            plannedDate: live.planned_date,
-            launchedDate: live.launched_date,
-            updatedAt: live.updated_at
-          };
-        });
-      })()
-    : listProjectVersionsWithBindings(app.db, projectId);
+  const allReqs = snapshot
+    ? snapshotRows(snapshot, 'requirements')
+    : (app.db
+        .prepare('SELECT * FROM requirements WHERE project_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC')
+        .all(projectId) as Array<Record<string, unknown>>);
+
+  // Versions are live project-management metadata (real-time codes, titles, dates, statuses & bindings)
+  // rather than frozen with delivery snapshots. When serving a frozen snapshot, keep only requirementIds
+  // that exist in the snapshot so unpublished drafts never leak.
+  const snapshotReqIds = snapshot ? new Set(allReqs.map(r => String(r.id))) : null;
+  const liveVersions = listProjectVersionsWithBindings(app.db, projectId);
+  const allVersions = snapshotReqIds
+    ? liveVersions
+        .map(v => {
+          const hadBindings = v.requirementIds.length > 0;
+          const visibleReqIds = v.requirementIds.filter(rid => snapshotReqIds.has(rid));
+          if (hadBindings && visibleReqIds.length === 0) return null;
+          return { ...v, requirementIds: visibleReqIds };
+        })
+        .filter((v): v is NonNullable<typeof v> => v !== null)
+    : liveVersions;
 
   const visibility = memberPermissions ?? guestSession;
   const versionKeys = visibility?.scopeType === 'version' ? new Set(visibility.scopeIds) : null;
@@ -107,12 +98,6 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
     (app.db
       .prepare('SELECT * FROM endpoints WHERE project_id = ? ORDER BY created_at ASC, id ASC')
       .all(projectId) as Array<Record<string, unknown>>);
-
-  const allReqs = snapshot
-    ? snapshotRows(snapshot, 'requirements')
-    : (app.db
-        .prepare('SELECT * FROM requirements WHERE project_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC')
-        .all(projectId) as Array<Record<string, unknown>>);
   const rawReqs = scopedRequirementIds
     ? allReqs.filter(r => scopedRequirementIds.has(String(r.id)))
     : allReqs;
