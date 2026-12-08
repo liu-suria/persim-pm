@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { FlowEdgeType, FlowLayoutDirection, FlowNodeRole } from '@persim/shared';
+import { VIEW_KEY_RE, type FlowEdgeType, type FlowLayoutDirection, type FlowNodeRole } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
 import { VALID_EDGE_TYPES, normalizeNodeRole } from './flow-normalize.js';
 import { CommandError } from '../../utils/command.js';
@@ -47,6 +47,8 @@ export interface FlowNodeInput {
   nodeRole?: FlowNodeRole;
   triggerLabel?: string;
   targetFlowId?: string | null;
+  /** v2 view the node opens; omitted keeps the stored value of the node with the same id. */
+  viewKey?: string | null;
   sortOrder?: number;
   branches?: Array<{
     id?: string;
@@ -54,6 +56,7 @@ export interface FlowNodeInput {
     nodeRole?: FlowNodeRole;
     triggerLabel?: string;
     targetFlowId?: string | null;
+    viewKey?: string | null;
     sortOrder?: number;
   }>;
 }
@@ -85,6 +88,8 @@ export function validateBoardNodes(value: unknown): asserts value is FlowNodeInp
     if (item.nodeRole !== undefined && !['new','modified','reused'].includes(item.nodeRole)) invalidBoardInput('节点角色 nodeRole 无效');
     if (item.triggerLabel !== undefined && typeof item.triggerLabel !== 'string') invalidBoardInput('triggerLabel 必须是文本');
     if (item.targetFlowId !== undefined && item.targetFlowId !== null && typeof item.targetFlowId !== 'string') invalidBoardInput('targetFlowId 必须是文本');
+    if (item.viewKey !== undefined && item.viewKey !== null && (typeof item.viewKey !== 'string' || (item.viewKey !== '' && !VIEW_KEY_RE.test(item.viewKey))))
+      invalidBoardInput('viewKey 无效：应为小写字母开头、仅含小写字母数字和连字符的视图标识');
     boardSortOrder(item.sortOrder, 0);
     if (item.branches !== undefined && !Array.isArray(item.branches)) invalidBoardInput('branches 必须是数组');
     return item;
@@ -153,9 +158,20 @@ export function replaceFlowNodes(
   };
   const insertStmt = db.prepare(
     `INSERT INTO requirement_flow_nodes
-       (id, flow_id, page_id, parent_node_id, node_role, trigger_label, target_flow_id, sort_order, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, flow_id, page_id, parent_node_id, node_role, trigger_label, target_flow_id, view_key, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
+
+  // Most board callers do not send view keys (set by migration, import or MCP); keep them for nodes that survive.
+  const storedViewKeys = new Map(
+    (
+      db
+        .prepare("SELECT id, view_key FROM requirement_flow_nodes WHERE flow_id = ? AND view_key <> ''")
+        .all(flowId) as Array<{ id: string; view_key: string }>
+    ).map((r) => [r.id, r.view_key])
+  );
+  const viewKeyFor = (id: string, input: string | null | undefined) =>
+    input === undefined ? (storedViewKeys.get(id) ?? '') : (input ?? '');
 
   db.prepare('DELETE FROM requirement_flow_nodes WHERE flow_id = ?').run(flowId);
 
@@ -173,6 +189,7 @@ export function replaceFlowNodes(
       normalizeNodeRole(node.nodeRole),
       String(node.triggerLabel ?? '').trim(),
       resolveTargetFlowId(node.targetFlowId),
+      viewKeyFor(mainId, node.viewKey),
       Number.isFinite(node.sortOrder) ? Number(node.sortOrder) : idx,
       ts,
       ts
@@ -193,6 +210,7 @@ export function replaceFlowNodes(
         normalizeNodeRole(branch.nodeRole),
         String(branch.triggerLabel ?? '').trim(),
         resolveTargetFlowId(branch.targetFlowId),
+        viewKeyFor(branchId, branch.viewKey),
         Number.isFinite(branch.sortOrder) ? Number(branch.sortOrder) : bIdx,
         ts,
         ts
