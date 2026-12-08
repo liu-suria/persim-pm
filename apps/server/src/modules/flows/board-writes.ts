@@ -228,13 +228,18 @@ export function replaceFlowNodes(
     });
   });
 
-  // Page nodes the caller left out are removed (their edges go with them); entry and decision nodes are
-  // canvas-only and never part of this list, so they stay.
+  // Page nodes the caller left out are removed (their edges and descendants go with them). The input holds
+  // two levels (steps and their branches), so deeper descendants of a kept node, and canvas-only entry and
+  // decision nodes, are never in it and stay.
   const dropStmt = db.prepare('DELETE FROM requirement_flow_nodes WHERE id = ?');
   const pageNodes = db
-    .prepare("SELECT id FROM requirement_flow_nodes WHERE flow_id = ? AND node_kind = 'page'")
-    .all(flowId) as Array<{ id: string }>;
-  for (const { id } of pageNodes) if (!keptIds.has(id)) dropStmt.run(id);
+    .prepare(
+      `SELECT n.id, p.parent_node_id AS grandparent FROM requirement_flow_nodes n
+       LEFT JOIN requirement_flow_nodes p ON p.id = n.parent_node_id
+       WHERE n.flow_id = ? AND n.node_kind = 'page'`
+    )
+    .all(flowId) as Array<{ id: string; grandparent: string | null }>;
+  for (const { id, grandparent } of pageNodes) if (!keptIds.has(id) && !grandparent) dropStmt.run(id);
 }
 
 /**
@@ -254,6 +259,9 @@ export function updateFlowCanvas(
   if (!existing) {
     throw new CommandError('流程不存在', 404);
   }
+  // A stale canvas hears "re-read the board" before any check against nodes another editor already changed.
+  const structural = input.edges !== undefined || (Array.isArray(input.deleteNodeIds) && input.deleteNodeIds.length > 0);
+  nextBoardRevision(existing.updated_at, input.expectedUpdatedAt, structural);
 
   if (
     input.layoutDirection !== undefined &&

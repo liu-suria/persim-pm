@@ -1,5 +1,5 @@
 import type { RequirementFlowView } from '@persim/shared';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorText, type FlowEdgeType, type FlowLayoutDirection, type RequirementFlowEdge } from '@persim/shared';
 import { requestJson } from '../../lib/api/client';
 import { flattenFlowNodes } from './flow-links';
@@ -62,6 +62,10 @@ export function useFlowCanvasEditor({ projectId, canEdit, serverFlow }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // A save answered after the person switched flows must not touch the new flow's edges or overrides.
+  const shownFlowId = useRef(serverFlow?.id);
+  shownFlowId.current = serverFlow?.id;
+
   const activeFlow = useMemo(() => {
     if (savedFlow && serverFlow && savedFlow.id === serverFlow.id && savedFlow.updatedAt >= serverFlow.updatedAt) return savedFlow;
     return serverFlow;
@@ -87,6 +91,7 @@ export function useFlowCanvasEditor({ projectId, canEdit, serverFlow }: {
           `/api/projects/${encodeURIComponent(projectId)}/requirement-flows/${encodeURIComponent(activeFlow.id)}/canvas`,
           { method: 'PUT', body: JSON.stringify(versioned(payload, activeFlow.updatedAt)) },
         );
+        if (shownFlowId.current !== activeFlow.id) return res.flow ?? null;
         if (res.flow) {
           setSavedFlow(res.flow);
           if (res.flow.edges) setEdges(res.flow.edges);
@@ -94,7 +99,7 @@ export function useFlowCanvasEditor({ projectId, canEdit, serverFlow }: {
         }
         return res.flow ?? null;
       } catch (err) {
-        setError(errorText(err, '画布保存失败'));
+        if (shownFlowId.current === activeFlow.id) setError(errorText(err, '画布保存失败'));
         return null;
       } finally {
         setSaving(false);

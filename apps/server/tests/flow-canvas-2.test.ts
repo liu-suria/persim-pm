@@ -362,6 +362,7 @@ describe('Flow Canvas 2.0: migration, multi-level legacy edge projection & canva
         method: 'PUT',
         url: `/api/projects/${projectId}/requirement-flows/${flowId}/canvas`,
         payload: {
+          expectedUpdatedAt: boardRev(),
           edges: [{ sourceNodeId: 'node-m007', targetNodeId: 'node-m007', edgeType: 'loop_back' }]
         }
       });

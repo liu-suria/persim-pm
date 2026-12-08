@@ -119,6 +119,20 @@ test('saving the flow form keeps canvas-only nodes, edges and positions, and dro
   };
   assert.deepEqual([kept.pos_x, kept.pos_y, kept.trigger_label], [10, 20, '去登录']);
 
+  // A third-level branch (A → B → C) is not part of the two-level form; saving the form keeps it.
+  app.db.prepare('UPDATE requirement_flow_nodes SET parent_node_id = ? WHERE id = ?').run(a, b);
+  app.db
+    .prepare(
+      `INSERT INTO requirement_flow_nodes (id, flow_id, page_id, parent_node_id, node_role, trigger_label, sort_order, created_at, updated_at)
+       VALUES ('fln_deep', ?, ?, ?, 'new', '', 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`
+    )
+    .run(flow.id, pageC, b);
+  await call('PUT', base + '/requirements/' + req + '/flows/' + flow.id, {
+    expectedUpdatedAt: updatedAt(),
+    nodes: [{ id: a, pageId: pageA, triggerLabel: '改文案', branches: [{ id: b, pageId: pageB }] }]
+  });
+  assert.ok(app.db.prepare("SELECT 1 FROM requirement_flow_nodes WHERE id='fln_deep'").get(), 'deep branch kept');
+
   // A form save cannot turn a canvas-only node into a page node.
   const hijack = await app.inject({
     method: 'PUT',
