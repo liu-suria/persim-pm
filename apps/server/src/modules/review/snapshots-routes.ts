@@ -763,14 +763,36 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
         return reply.code(400).send({ error: '不能删除当前生效的快照' });
       }
 
-      runTransaction(app.db, () => {
-        app.db
-          .prepare('DELETE FROM review_snapshots WHERE id = ? AND project_id = ?')
-          .run(existing.id, project.id);
-        app.db.exec(
-          'DELETE FROM review_content_blobs WHERE NOT EXISTS (SELECT 1 FROM review_snapshot_files f WHERE f.hash=review_content_blobs.hash)'
-        );
-      });
+      try {
+        runTransaction(app.db, () => {
+          // Acceptance verdicts and annotations cite the frozen content of this snapshot; deleting it
+          // would leave them pointing at nothing and let blob GC drop the evidence.
+          const evidence = app.db
+            .prepare(
+              `SELECT EXISTS (SELECT 1 FROM review_verdicts WHERE snapshot_id = ?)
+                   OR EXISTS (SELECT 1 FROM annotations WHERE snapshot_id = ?) AS used`
+            )
+            .get(existing.id, existing.id) as { used: number };
+          if (Number(evidence.used)) {
+            throw new CommandError(
+              '该快照已有验收结论或批注引用，删除会丢失验收证据，只能隐藏，不能删除',
+              409,
+              'SNAPSHOT_HAS_EVIDENCE'
+            );
+          }
+          app.db
+            .prepare('DELETE FROM review_snapshots WHERE id = ? AND project_id = ?')
+            .run(existing.id, project.id);
+          app.db.exec(
+            'DELETE FROM review_content_blobs WHERE NOT EXISTS (SELECT 1 FROM review_snapshot_files f WHERE f.hash=review_content_blobs.hash)'
+          );
+        });
+      } catch (error) {
+        if (error instanceof CommandError) {
+          return reply.code(error.statusCode).send({ error: error.message, code: error.code });
+        }
+        throw error;
+      }
 
       const actorInfo = resolveReviewActor(app.db, request, project.id);
       logAudit(app.db, {
