@@ -315,7 +315,16 @@ const MAX_INLINED_CSS_BYTES = 180 * 1024;
 const MAX_INLINED_JS_PER_FILE = 25 * 1024;
 const MAX_INLINED_JS_TOTAL = 80 * 1024;
 
-function inlineSmallSharedScripts(html: string, assetsDir: string | undefined, bootstrap: PrototypeBootstrap): string {
+/** Shared files an inlined render read, by path relative to the project root, with the hash it saw ('' = absent). */
+type InlinedInputs = Map<string, string>;
+
+function readInlineInput(projectRoot: string, rel: string, inputs: InlinedInputs) {
+  const loaded = readLocalCached(projectRoot, rel);
+  inputs.set(rel, loaded?.hash ?? '');
+  return loaded;
+}
+
+function inlineSmallSharedScripts(html: string, assetsDir: string | undefined, bootstrap: PrototypeBootstrap, inputs: InlinedInputs): string {
   if (!assetsDir || bootstrap.snapshotId || !bootstrap.sharedAssetRoot) return html;
   const prefix = bootstrap.sharedAssetRoot + 'shared/';
   const projectRoot = resolve(assetsDir, bootstrap.projectSlug.replace(/[^a-zA-Z0-9_-]/g, ''));
@@ -331,7 +340,7 @@ function inlineSmallSharedScripts(html: string, assetsDir: string | undefined, b
     if (!src.startsWith(prefix)) return full;
     const rel = src.slice(prefix.length).split(/[?#]/)[0]?.replace(/^\/+/, '') ?? '';
     if (!rel || !isReviewAssetPath(rel) || isPageFolderPath(rel) || !rel.toLowerCase().endsWith('.js')) return full;
-    const loaded = readLocalCached(projectRoot, rel);
+    const loaded = readInlineInput(projectRoot, rel, inputs);
     if (!loaded || loaded.bytes.length > MAX_INLINED_JS_PER_FILE || totalBytes + loaded.bytes.length > MAX_INLINED_JS_TOTAL) {
       return full;
     }
@@ -345,7 +354,7 @@ function inlineSmallSharedScripts(html: string, assetsDir: string | undefined, b
   });
 }
 
-function inlineSharedStylesheets(html: string, assetsDir: string | undefined, bootstrap: PrototypeBootstrap): string {
+function inlineSharedStylesheets(html: string, assetsDir: string | undefined, bootstrap: PrototypeBootstrap, inputs: InlinedInputs): string {
   if (!assetsDir || bootstrap.snapshotId || !bootstrap.sharedAssetRoot) return html;
   const prefix = bootstrap.sharedAssetRoot + 'shared/';
   const projectRoot = resolve(assetsDir, bootstrap.projectSlug.replace(/[^a-zA-Z0-9_-]/g, ''));
@@ -357,7 +366,7 @@ function inlineSharedStylesheets(html: string, assetsDir: string | undefined, bo
     if (!rel || seen.has(rel) || !isReviewAssetPath(rel) || isPageFolderPath(rel) || !rel.toLowerCase().endsWith('.css')) {
       return undefined;
     }
-    const loaded = readLocalCached(projectRoot, rel);
+    const loaded = readInlineInput(projectRoot, rel, inputs);
     if (!loaded || totalBytes + loaded.bytes.length > MAX_INLINED_CSS_BYTES) return undefined;
     seen.add(rel);
     totalBytes += loaded.bytes.length;
@@ -390,16 +399,34 @@ function inlineSharedStylesheets(html: string, assetsDir: string | undefined, bo
   });
 }
 
-const renderedHtmlCache = new BoundedCache<string, { isolated: string; etag: string }>({
+interface RenderedPrototype {
+  isolated: string;
+  etag: string;
+  projectRoot: string;
+  /** Inlined shared CSS/JS: a changed or newly added file makes the cached render stale. */
+  inputs: InlinedInputs;
+}
+
+const renderedHtmlCache = new BoundedCache<string, RenderedPrototype>({
   maxEntries: 256,
   maxWeight: 24 * 1024 * 1024,
   maxItemWeight: 512 * 1024,
   weigh: entry => Buffer.byteLength(entry.isolated, 'utf8')
 });
 
-export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: PrototypeBootstrap) {
-  protect(reply, bootstrap.assetRoot, html, false, bootstrap.sharedAssetRoot);
-  const assetsDir = registries.get(reply.server)?.assets;
+function renderInputsUnchanged(entry: RenderedPrototype): boolean {
+  for (const [rel, hash] of entry.inputs) {
+    if ((readLocalCached(entry.projectRoot, rel)?.hash ?? '') !== hash) return false;
+  }
+  return true;
+}
+
+/**
+ * The isolated prototype document, reused while nothing it was built from changed: the page HTML,
+ * the grant roots, the snapshot, the project, and every shared CSS/JS file inlined into it.
+ */
+export function renderPrototypeHtml(html: string, bootstrap: PrototypeBootstrap, assetsDir: string | undefined): { isolated: string; etag: string } {
+  const projectRoot = assetsDir ? resolve(assetsDir, bootstrap.projectSlug.replace(/[^a-zA-Z0-9_-]/g, '')) : '';
   const cacheKey = createHash('sha256')
     .update(html)
     .update('\0')
@@ -408,20 +435,31 @@ export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: 
     .update(bootstrap.sharedAssetRoot ?? '')
     .update('\0')
     .update(bootstrap.snapshotId ?? '')
+    .update('\0')
+    .update(bootstrap.projectSlug)
+    .update('\0')
+    .update(projectRoot)
     .digest('hex');
-
-  const { isolated, etag } = renderedHtmlCache.getOrLoad(cacheKey, undefined, () => {
-    const isolated = inlineSmallSharedScripts(
-      inlineSharedStylesheets(
-        isolatePrototypeDocument(html, bootstrap),
-        assetsDir,
-        bootstrap
-      ),
+  const hit = renderedHtmlCache.get(cacheKey);
+  if (hit && renderInputsUnchanged(hit)) return hit;
+  const inputs: InlinedInputs = new Map();
+  const isolated = inlineSmallSharedScripts(
+    inlineSharedStylesheets(
+      isolatePrototypeDocument(html, bootstrap),
       assetsDir,
-      bootstrap
-    );
-    return { isolated, etag: '"r2-' + sha256(isolated).slice(0, 22) + '"' };
-  });
+      bootstrap,
+      inputs
+    ),
+    assetsDir,
+    bootstrap,
+    inputs
+  );
+  return renderedHtmlCache.set(cacheKey, { isolated, etag: '"r2-' + sha256(isolated).slice(0, 22) + '"', projectRoot, inputs });
+}
+
+export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: PrototypeBootstrap) {
+  protect(reply, bootstrap.assetRoot, html, false, bootstrap.sharedAssetRoot);
+  const { isolated, etag } = renderPrototypeHtml(html, bootstrap, registries.get(reply.server)?.assets);
   // HTML embeds an in-memory grant token that resets on server restart; use ETag revalidation
   // so unchanged live sessions get instant 304 while restarts never serve stale grant URLs.
   reply
