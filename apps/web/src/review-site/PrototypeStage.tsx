@@ -96,7 +96,11 @@ export function PrototypeStage(props: PrototypeStageProps) {
           aria-label="原型工具栏"
           className="z-20 flex shrink-0 flex-col border-b border-[#e7e5e0] bg-[#faf9f6] text-xs font-semibold text-[#78716c]"
         >
-          <ToolbarIdentityRow m={m} boardViewMode={boardViewMode} />
+          <ToolbarIdentityRow
+            m={m}
+            boardViewMode={boardViewMode}
+            onSelectBoardViewMode={setBoardViewMode}
+          />
         </header>
       )}
 
@@ -146,6 +150,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
                 onCapturePin={onCapturePin}
                 onOpenAnnotations={onOpenAnnotations}
                 onImmersiveChange={setImmersiveBoard}
+                boardViewMode={boardViewMode}
                 onBoardViewModeChange={setBoardViewMode}
                 flowBadgeCode={m.activeRequirementFlow?.projectFlowCode || m.displayCode}
                 flowHeaderTitle={

@@ -23,14 +23,24 @@ export function useNodePulse() {
  * Board view mode and immersive state. Roam and panorama open immersive; the state is broadcast to
  * ReviewSiteApp and PrototypeStage, and Esc there exits through `persim:review-exit-immersion`.
  */
-export function useImmersiveBoardMode(onImmersiveChange?: (active: boolean) => void) {
-  const [boardViewMode, setBoardViewMode] = useState<BoardViewMode>('flowchart');
+export function useImmersiveBoardMode(
+  onImmersiveChange?: (active: boolean) => void,
+  externalMode?: BoardViewMode,
+  onModeChange?: (mode: BoardViewMode) => void,
+) {
+  const [internalMode, setInternalMode] = useState<BoardViewMode>('flowchart');
   const [immersiveMode, setImmersiveMode] = useState<boolean>(false);
+  const boardViewMode = externalMode ?? internalMode;
+
+  const setBoardViewMode = useCallback((next: BoardViewMode) => {
+    setInternalMode(next);
+    onModeChange?.(next);
+  }, [onModeChange]);
 
   const handleViewModeChange = useCallback((next: BoardViewMode) => {
-    setBoardViewMode(next);
-    if (next === 'roam' || next === 'panorama') setImmersiveMode(true);
-  }, []);
+    setInternalMode(next);
+    onModeChange?.(next);
+  }, [onModeChange]);
 
   useEffect(() => {
     onImmersiveChange?.(immersiveMode);

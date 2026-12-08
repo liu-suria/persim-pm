@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, FileText, GitBranch } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, FileText, GitBranch } from 'lucide-react';
 import { CanvasViewControls } from './CanvasViewControls';
 import type { BoardViewMode } from './FlowBoardToolbar';
 import { FlowUpstreamChips } from './FlowPortalCards';
@@ -14,9 +14,11 @@ import type { PrototypeStageModel } from './usePrototypeStageModel';
 export function ToolbarIdentityRow({
   m,
   boardViewMode = 'flowchart',
+  onSelectBoardViewMode,
 }: {
   m: PrototypeStageModel;
   boardViewMode?: BoardViewMode;
+  onSelectBoardViewMode?: (mode: BoardViewMode) => void;
 }) {
   const {
     page,
@@ -38,7 +40,6 @@ export function ToolbarIdentityRow({
     navItems,
     isMobile,
     mobileDisplay,
-    setMobileDisplay,
     activeRequirementFlow,
     activeFlowCounts,
     flowLinearScreens,
@@ -210,47 +211,32 @@ export function ToolbarIdentityRow({
           </h2>
         )}
 
-        {isMobile && mobileDisplay === 'single' && activeRequirementFlow && (
+        {isMobile && mobileDisplay === 'single' && activeRequirementFlow && flowLinearScreens.length > 1 && activeFlowScreenIdx >= 0 && (
           <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setMobileDisplay('storyboard')}
-              title="返回流程画板（快捷键 Esc）"
-              className="inline-flex h-[28px] shrink-0 items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2.5 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
-            >
-              <ArrowLeft className="h-3 w-3 text-[#78716c]" />
-              <span>返回流程画板 ({activeRequirementFlow.projectFlowCode || activeRequirementFlow.title})</span>
-            </button>
-            {flowLinearScreens.length > 1 && activeFlowScreenIdx >= 0 && (
-              <div className="flex shrink-0 items-center gap-1.5">
-                {prevFlowScreen && (
-                  <button
-                    type="button"
-                    onClick={() => openSingleScreen(prevFlowScreen.pageId)}
-                    title={`前一屏：${prevFlowScreen.code} ${prevFlowScreen.title}（快捷键 ←）`}
-                    className="inline-flex h-[28px] max-w-[200px] items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2 text-[11px] font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5 shrink-0 text-[#a8a29e]" />
-                    <span className="shrink-0 text-[#a8a29e]">前一屏：</span>
-                    <span className="truncate font-semibold text-[#1c1917]">{prevFlowScreen.title}</span>
-                  </button>
-                )}
-                <span className="shrink-0 rounded-full bg-[#efede8] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#57534e]">
-                  {activeFlowScreenIdx + 1} / {flowLinearScreens.length}
-                </span>
-                {nextFlowScreen && (
-                  <button
-                    type="button"
-                    onClick={() => openSingleScreen(nextFlowScreen.pageId)}
-                    title={`后一屏：${nextFlowScreen.code} ${nextFlowScreen.title}（快捷键 →）`}
-                    className="inline-flex h-[28px] max-w-[200px] items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2 text-[11px] font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
-                  >
-                    <span className="shrink-0 text-[#a8a29e]">后一屏：</span>
-                    <span className="truncate font-semibold text-[#1c1917]">{nextFlowScreen.title}</span>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#a8a29e]" />
-                  </button>
-                )}
-              </div>
+            {prevFlowScreen && (
+              <button
+                type="button"
+                onClick={() => openSingleScreen(prevFlowScreen.pageId)}
+                title={`前一屏：${prevFlowScreen.code} ${prevFlowScreen.title}（快捷键 ←）`}
+                className="inline-flex h-[28px] max-w-[180px] items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2 text-[11px] font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
+              >
+                <ChevronLeft className="h-3.5 w-3.5 shrink-0 text-[#a8a29e]" />
+                <span className="truncate font-semibold text-[#1c1917]">{prevFlowScreen.title}</span>
+              </button>
+            )}
+            <span className="shrink-0 rounded-full bg-[#efede8] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#57534e]">
+              {activeFlowScreenIdx + 1} / {flowLinearScreens.length}
+            </span>
+            {nextFlowScreen && (
+              <button
+                type="button"
+                onClick={() => openSingleScreen(nextFlowScreen.pageId)}
+                title={`后一屏：${nextFlowScreen.code} ${nextFlowScreen.title}（快捷键 →）`}
+                className="inline-flex h-[28px] max-w-[180px] items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2 text-[11px] font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
+              >
+                <span className="truncate font-semibold text-[#1c1917]">{nextFlowScreen.title}</span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#a8a29e]" />
+              </button>
             )}
           </div>
         )}
@@ -381,8 +367,12 @@ export function ToolbarIdentityRow({
           </>
         )}
 
-        {/* 交互说明 (+ 流程泳道 / 历史版本 / 主视觉对比) */}
-        <CanvasViewControls m={m} />
+        {/* 交互说明 (+ 统一视图切换 / 历史版本 / 主视觉对比) */}
+        <CanvasViewControls
+          m={m}
+          boardViewMode={boardViewMode}
+          onSelectBoardViewMode={onSelectBoardViewMode}
+        />
       </div>
       </div>
 

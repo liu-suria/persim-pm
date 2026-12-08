@@ -54,6 +54,7 @@ interface FlowStoryboardCanvasProps {
   onCapturePin?: (pin: PendingPin) => void;
   onOpenAnnotations?: () => void;
   onImmersiveChange?: (immersive: boolean) => void;
+  boardViewMode?: BoardViewMode;
   onBoardViewModeChange?: (mode: BoardViewMode) => void;
   flowBadgeCode?: string;
   flowHeaderTitle?: string;
@@ -86,6 +87,7 @@ export function FlowStoryboardCanvas({
   onCapturePin,
   onOpenAnnotations,
   onImmersiveChange,
+  boardViewMode: boardViewModeProp,
   onBoardViewModeChange,
   flowBadgeCode,
   flowHeaderTitle,
@@ -103,10 +105,11 @@ export function FlowStoryboardCanvas({
   }, [flows, activePageId, preferredFlowId]);
 
   const [selectedFlowId, setSelectedFlowId] = useState<string>(defaultFlowId);
-  const { boardViewMode, setBoardViewMode, immersiveMode, setImmersiveMode, handleViewModeChange } = useImmersiveBoardMode(onImmersiveChange);
-  useEffect(() => {
-    onBoardViewModeChange?.(boardViewMode);
-  }, [boardViewMode, onBoardViewModeChange]);
+  const { boardViewMode, setBoardViewMode, immersiveMode, setImmersiveMode, handleViewModeChange } = useImmersiveBoardMode(
+    onImmersiveChange,
+    boardViewModeProp,
+    onBoardViewModeChange,
+  );
   const [roamStartPageId, setRoamStartPageId] = useState<string | null>(null);
   const annotationMode = 'side' as const;
   const [canvasZoomPct, setCanvasZoomPct] = useState<number>(100);
