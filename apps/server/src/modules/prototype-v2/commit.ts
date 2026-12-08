@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { ATOMIC_RULES_VERSION, type GateReport, type PackageOrigin } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { CommandError } from '../../utils/command.js';
+import { recordPageLibraryUsage } from '../ai-governance/ui-library-lint.js';
 import { nowIso } from '../../utils/ids.js';
 import { HeadConflictError, readHead, type PageHeadRow } from './heads.js';
 import { createPackage, listPackageViews, readPackage, sealPackage, type NewPackageViewInput } from './package-store.js';
@@ -181,6 +182,14 @@ export function commitAtomicPage(
       const latest = readHead(db, opts.pageId);
       throw new HeadConflictError(opts.pageId, head.revision, latest?.revision ?? -1);
     }
+  }
+
+  // Which library version / components the page is built with (read by the UI-library runtime and
+  // agent guide). Bookkeeping only: it never fails a commit.
+  try {
+    recordPageLibraryUsage(db, opts.pageId, prepared.sanitizedHtml);
+  } catch {
+    // best-effort
   }
 
   const updatedHead = readHead(db, opts.pageId)!;

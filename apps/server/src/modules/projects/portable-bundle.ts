@@ -10,6 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
+import { commitNewPageContent } from '../prototype-v2/new-page-content.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { loadProjectStatusConfigs } from '../project-config/status-config.js';
@@ -452,6 +453,17 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
             entityType.startsWith('page') ? pageMap.get(oldEntityId) : reqMap.get(oldEntityId);
           if (!mappedEntityId) continue;
           const content = String(d.content ?? '');
+          if (entityType.startsWith('page')) {
+            // Page content is atomic v2 only: a bundle's current page draft becomes the imported page's first
+            // head (gate refusal fails the import with 422); its previous slot is history and is not imported.
+            if (String(d.slot ?? 'current') !== 'current' || !content.trim()) continue;
+            commitNewPageContent(app.db, {
+              projectId: newProjectId, pageId: mappedEntityId, html: content, actor, origin: 'import',
+              rejectedPrefix: '迁移包中的页面原型未通过原子原型 v2 门禁，导入已取消：'
+            });
+            draftsCount++;
+            continue;
+          }
           app.db
             .prepare(
               `INSERT INTO working_drafts (id, project_id, entity_type, entity_id, slot, content, content_hash, updated_at)

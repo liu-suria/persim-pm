@@ -1,7 +1,6 @@
 import { crossEndpoint } from './page-endpoint.js';
-/** Extract page links from prototype HTML and keep `page_links` (auto_scan) in sync. */
+/** Extract page links from prototype HTML. */
 import type { DatabaseSync } from 'node:sqlite';
-import { createId, nowIso } from '../../utils/ids.js';
 import type { PageLinkKind } from '@persim/shared';
 import {
   type PageDbRow,
@@ -249,99 +248,6 @@ export function resolveTargetPage(
   });
 
   return candidates[0] ?? null;
-}
-
-export function syncAutoPageLinksForPage(
-  db: DatabaseSync,
-  projectId: string,
-  pageId: string,
-  html: string
-): void {
-  db.exec('SAVEPOINT sync_auto_page_links');
-  try {
-    const sourcePage = db
-      .prepare(
-        `SELECT id, project_id, requirement_id, endpoint_id, code, title, entry_file,
-                sort_order, menu_path, canonical_key, source_page_id, confirmed_version,
-                review_status, created_at, updated_at
-         FROM pages
-         WHERE id = ? AND project_id = ? AND deleted_at IS NULL`
-      )
-      .get(pageId, projectId) as unknown as PageDbRow | undefined;
-
-    if (!sourcePage) {
-      db.exec('RELEASE SAVEPOINT sync_auto_page_links');
-      return;
-    }
-
-    const projectPages = db
-      .prepare(
-        `SELECT id, project_id, requirement_id, endpoint_id, code, title, entry_file,
-                sort_order, menu_path, canonical_key, source_page_id, confirmed_version,
-                review_status, created_at, updated_at
-         FROM pages
-         WHERE project_id = ? AND deleted_at IS NULL`
-      )
-      .all(projectId) as unknown as PageDbRow[];
-
-    const extracted = extractHtmlPageLinks(html);
-    const ts = nowIso();
-    db.prepare(
-      `DELETE FROM page_links
-       WHERE project_id = ? AND source_page_id = ? AND origin = 'auto_scan'`
-    ).run(projectId, pageId);
-
-    const insertStmt = db.prepare(
-      `INSERT INTO page_links (
-         id, project_id, requirement_id, source_page_id, target_page_id, target_canonical_key,
-         target_code, trigger_label, link_type, origin, params_note, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'auto_scan', ?, ?, ?)`
-    );
-
-    for (const item of extracted) {
-      if (item.targetCode.toLowerCase() === sourcePage.code.trim().toLowerCase()) {
-        continue;
-      }
-      const target = resolveTargetPage(item.targetCode, sourcePage, projectPages);
-      if (target && target.id === sourcePage.id) {
-        continue;
-      }
-      if (!target && SAME_PAGE_SUBVIEW_SLUGS.has(item.targetCode.trim().toLowerCase())) {
-        continue;
-      }
-      const targetPageId = target?.id ?? null;
-      const targetCanonicalKey = target
-        ? target.canonical_key || normalizeCanonicalKey(target.code, target.title, target.endpoint_id)
-        : normalizeCanonicalKey(item.targetCode, '', sourcePage.endpoint_id);
-      if (item.linkTypeHint === 'cross_end' || crossEndpoint(sourcePage, target ?? { code: item.targetCode, endpoint_id: null })) continue;
-      const linkType = item.linkTypeHint ?? 'same_end';
-
-      insertStmt.run(
-        createId('plk'),
-        projectId,
-        sourcePage.requirement_id || null,
-        sourcePage.id,
-        targetPageId,
-        targetCanonicalKey,
-        target?.code ?? item.targetCode,
-        item.triggerLabel,
-        linkType,
-        item.paramsNote,
-        ts,
-        ts
-      );
-    }
-
-    db.exec('RELEASE SAVEPOINT sync_auto_page_links');
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK TO SAVEPOINT sync_auto_page_links');
-      db.exec('RELEASE SAVEPOINT sync_auto_page_links');
-    } catch {
-      // ignore
-    }
-    throw err;
-  }
 }
 
 export function loadUnsyncedHtmlEdges(

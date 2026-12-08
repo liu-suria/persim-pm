@@ -18,7 +18,6 @@ import { workbenchVersion } from '../../version.js';
 import { activeReviewProject } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveSessionUser, SESSION_COOKIE_NAME } from '../auth/workbench-session.js';
-import { withPageFileTransaction, type StagePageFiles } from '../drafts/page-files.js';
 import { ensureWorkOrderPipeline, loadWorkOrder } from '../work-order-model/work-order-pipeline.js';
 
 import { resolveReviewActor } from '../review-access/review-actor.js';
@@ -163,14 +162,13 @@ export function executeProductTool(
   args: Record<string, unknown>,
   auth: ProductMcpActor,
   assetsRootDir: string,
-  stageFiles?: StagePageFiles,
   origin?: string
 ): ProductToolResult {
   const ctx: ProductToolContext = {
     db,
     auth,
     assetsRootDir: assetsRootDir ?? '/var/lib/persim-pm/assets',
-    stageFiles, origin
+    origin
   };
 
   if (typeof args.workOrderId === 'string') args = { ...args, workOrderId: args.workOrderId.trim() };
@@ -416,7 +414,7 @@ export async function registerProductMcpServer(
         });
       }
 
-      const call = (stage?: StagePageFiles) => {
+      const call = () => {
         // A writer can wait on another connection. Re-read the actual issuer after acquiring its lock.
         const current = app.db.isTransaction ? authenticateProductMcp(app.db, request) : auth;
         if (!current) throw new CommandError('签发人已失去访问权限', 403);
@@ -435,7 +433,7 @@ export async function registerProductMcpServer(
           current.allowedRequirementIds=reader.allowedRequirementIds;
           current.canViewPrd=reader.memberPermissions?.canViewPrd;
         }
-        const execute = () => executeProductTool(app.db, toolName, toolArgs, current, assetsRootDir, stage, requestOrigin(request));
+        const execute = () => executeProductTool(app.db, toolName, toolArgs, current, assetsRootDir, requestOrigin(request));
         if (!UI_CONFIG_WRITE_TOOLS.has(toolName)) return execute();
         if (current.tokenId) return withAuditCredential(current.tokenId, execute);
         const bearer = extractMcpBearerToken(request);
@@ -445,9 +443,9 @@ export async function registerProductMcpServer(
       };
       let result: ProductToolResult;
       try {
-        if (toolName === 'create_or_update_page' || toolName === 'save_page_draft') {
-          result = withPageFileTransaction(app.db, assetsRootDir, call);
-        } else if (
+        if (
+          // Page tools write atomic v2 heads only (never a legacy page folder), in one transaction.
+          toolName === 'create_or_update_page' || toolName === 'save_page_draft' ||
           toolName === 'accept_work_order' || toolName === 'submit_work_order' ||
           toolName === 'resolve_work_order_annotation' ||
           toolName === 'get_proposal_invitation' || toolName === 'submit_proposal' ||

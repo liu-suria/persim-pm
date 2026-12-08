@@ -2,13 +2,11 @@ import { safeDecryptSecretValue } from '../../utils/secret-box.js';
 import { outbound } from '../../utils/outbound.js';
 import { runTransaction } from '../../db/connection.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
-import { withPageFileTransaction, type StagePageFiles } from './page-files.js';
 import type { FinalizationItem, ConfirmAllResponse, DraftResponse, DraftRestoreResponse, DraftSaveResponse, MilestoneResponse, MilestonesListResponse } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
-import { syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
-import { lintPageHtmlDraft, lintPrdMarkdownDraft } from './lint.js';
+import { lintPrdMarkdownDraft } from './lint.js';
 
 import { batchConfirmRequirementMilestones, requirementChecklist, ChecklistConflict, type BatchConfirmRequirementResult } from './requirement-finalization.js';
 import { confirmMilestone } from './milestones.js';
@@ -123,21 +121,15 @@ export async function registerDraftRoutes(
   const assetsRootDir =
     resolveAssetsRootDir(options.dbPath);
 
+  // A page_html save or restore is refused (409 LEGACY_WRITE_ON_V2_PAGE) inside the service: page content is
+  // atomic v2 only. PRD drafts save and restore as before.
   function saveOrRestore(
     action: 'save' | 'restore',
     input: Parameters<typeof restorePreviousDraft>[1] & { content?: string; note?: string }
   ) {
-    const write = (stage?: StagePageFiles) => {
-      const result = action === 'restore'
-        ? restorePreviousDraft(app.db, input)
-        : saveWorkingDraft(app.db, { ...input, content: input.content! });
-      if (stage && result.draft.current) {
-        syncAutoPageLinksForPage(app.db, input.projectId, input.entityId, result.draft.current.content);
-        stage({ projectId: input.projectId, pageId: input.entityId, html: result.draft.current.content, restorePrevious: action === 'restore' });
-      }
-      return result;
-    };
-    return input.entityType === 'page_html' ? withPageFileTransaction(app.db, assetsRootDir, write) : write();
+    return action === 'restore'
+      ? restorePreviousDraft(app.db, input)
+      : saveWorkingDraft(app.db, { ...input, content: input.content! });
   }
 
   function draftProjectId(entityType: Parameters<typeof resolveEntityProjectId>[1], entityId: string, supplied: string | undefined, scope?: Set<string>) {
@@ -215,29 +207,12 @@ export async function registerDraftRoutes(
         note: body.note,
         updatedBy: workbenchActor(request, body.updatedBy)
       });
-      let lint;
-      if (entityType === 'page_html') {
-        const epRow = app.db
-          .prepare(
-            `SELECT e.kind
-             FROM pages pg
-             LEFT JOIN endpoints e ON e.id = pg.endpoint_id
-             WHERE pg.id = ?`
-          )
-          .get(entityId) as { kind?: string | null } | undefined;
-        lint = lintPageHtmlDraft(body.content, {
-          endpointKind: epRow?.kind ?? undefined,
-          db: app.db,
-          projectId,
-          entityId
-        });
-      } else {
-        lint = lintPrdMarkdownDraft(body.content, {
-          db: app.db,
-          projectId,
-          entityId
-        });
-      }
+      // Only a PRD save reaches here: a page_html save was refused above.
+      const lint = lintPrdMarkdownDraft(body.content, {
+        db: app.db,
+        projectId,
+        entityId
+      });
       return {
         ...result.draft,
         grade: result.grade,

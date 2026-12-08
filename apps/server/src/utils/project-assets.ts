@@ -14,7 +14,7 @@ const staticExtensions = new Set([
   '.ico', '.woff', '.woff2', '.ttf', '.otf',
 ]);
 
-export function isPageStaticAsset(path: string): boolean {
+function isPageStaticAsset(path: string): boolean {
   return staticExtensions.has(extname(path).toLowerCase());
 }
 

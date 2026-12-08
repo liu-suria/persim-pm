@@ -2,28 +2,25 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterTransaction } from '../../db/connection.js';
 import { CommandError } from '../../utils/command.js';
 import { logAudit } from '../../utils/crypto.js';
-import { readHead } from './heads.js';
 
 const LEGACY_WRITE_ON_V2_PAGE = 'LEGACY_WRITE_ON_V2_PAGE';
 
 /**
- * A page with a v2 head is read only from its atomic package; a legacy draft row or page folder
- * written for it would be silently ignored. Refuse instead, and keep the refusal audit even when
- * the command that tried the write rolls back.
+ * Prototypes are atomic v2 only: page content lives in page_heads + sealed page_packages. A legacy
+ * page_html draft row or page folder is never written again, for any page, with or without a head
+ * (old rows stay readable as migration input). Refuse, and keep the refusal audit even when the
+ * command that tried the write rolls back.
  */
-function rejectLegacyPageWrite(db: DatabaseSync, projectId: string, pageId: string, actor?: string): never {
-  afterTransaction(db, () =>
-    logAudit(db, { projectId, actor, action: 'legacy.write.rejected', entityType: 'page_html', entityId: pageId })
-  );
+export function rejectLegacyPageWrite(db: DatabaseSync, pageId: string, actor?: string): never {
+  const page = db.prepare('SELECT project_id FROM pages WHERE id = ?').get(pageId) as { project_id: string } | undefined;
+  if (page) {
+    afterTransaction(db, () =>
+      logAudit(db, { projectId: page.project_id, actor, action: 'legacy.write.rejected', entityType: 'page_html', entityId: pageId })
+    );
+  }
   throw new CommandError(
-    '该页面已切换到原子原型 v2，旧版草稿保存/恢复/文件写入不会生效，已拒绝；请通过原子原型（save_page_draft 提交单一 index.html）修改。',
+    '原型只支持原子原型 v2，旧版草稿保存/恢复/页面文件写入已停用，已拒绝；请通过原子原型（save_page_draft 提交单一 index.html）修改页面。',
     409,
     LEGACY_WRITE_ON_V2_PAGE
   );
-}
-
-/** Check the destination under the same writer lock as the draft or file mutation. */
-export function assertLegacyPageWritable(db: DatabaseSync, pageId: string, actor?: string): void {
-  const head = readHead(db, pageId);
-  if (head) rejectLegacyPageWrite(db, head.project_id, pageId, actor);
 }

@@ -4,9 +4,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nextSequentialCode, nowIso } from '../../utils/ids.js';
 import { recordPageSpecRevision } from '../../db/page-storage-index.js';
-import { saveWorkingDraft } from '../drafts/service.js';
+import { commitNewPageContent } from '../prototype-v2/new-page-content.js';
 import { pageEndpointChangeError } from '../page-graph/page-endpoint.js';
-import { normalizeCanonicalKey, syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
+import { normalizeCanonicalKey } from '../page-graph/link-scan.js';
 import { isValidPageChangeRole } from '../project-config/dictionaries.js';
 import { getDefaultProjectStatus, isValidProjectStatus } from '../project-config/status-config.js';
 import { allocateNextBaseCode, formatVersionedCode, parseBaseCodeAndVersion } from '../../utils/page-code.js';
@@ -138,12 +138,13 @@ export function createPage(db: DatabaseSync, req: PageParent, body: PageInput, o
     ensureRequirementEndpoint(db, req.id, endpointId, ts);
   }
 
+  // Initial content becomes the page's first atomic v2 head (never a legacy draft). HTML that fails the
+  // gate refuses the whole creation (422 ATOMIC_GATE_REJECTED), so no page is left half made.
   if (!mcp && typeof body.initialHtml === 'string' && body.initialHtml.trim()) {
-    saveWorkingDraft(db, {
-      projectId: req.project_id, entityType: 'page_html', entityId: id, content: body.initialHtml,
-      note: '初始原型页面', updatedBy: options.actor
+    commitNewPageContent(db, {
+      projectId: req.project_id, pageId: id, html: body.initialHtml, actor: options.actor,
+      origin: 'editor', rejectedPrefix: '初始原型未通过原子原型 v2 门禁，页面未创建：'
     });
-    syncAutoPageLinksForPage(db, req.project_id, id, body.initialHtml);
   }
   return id;
 }

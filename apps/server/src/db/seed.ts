@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { createId } from '../utils/ids.js';
 import { confirmMilestone } from '../modules/drafts/milestones.js';
 import { saveWorkingDraft } from '../modules/drafts/service.js';
+import { commitNewPageContent } from '../modules/prototype-v2/new-page-content.js';
 
 const DEMO_PRD_1_V1 = `# 家电清洗预约下单（极速版）
 
@@ -252,8 +253,9 @@ export function seedDemoIfEmpty(db: DatabaseSync): boolean {
   const projectId = createId('prj');
 
   db.prepare(
-    `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'active', ?, ?)`
+    // Like every new project, the demo is pure atomic v2.
+    `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, status, prototype_mode, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'active', 'atomic', ?, ?)`
   ).run(
     projectId,
     'persim-demo',
@@ -388,13 +390,10 @@ export function seedDemoIfEmpty(db: DatabaseSync): boolean {
   insertPage.run(page1Id, projectId, req1Id, epCustomerId, 'PG-001', '清洗极速预约页', 'booking-fast.html', tick(), tick());
   insertPage.run(page2Id, projectId, req2Id, epTechId, 'PG-002', '师傅端接单大厅', 'tech-dispatch.html', tick(), tick());
 
-  saveWorkingDraft(db, {
-    projectId,
-    entityType: 'page_html',
-    entityId: page1Id,
-    content: DEMO_PAGE_HTML_1,
-    note: '首版可交互原型页面',
-    updatedBy: 'demo-pm'
+  // Demo pages are atomic v2 heads like every other page (never legacy drafts).
+  commitNewPageContent(db, {
+    projectId, pageId: page1Id, html: DEMO_PAGE_HTML_1, actor: 'demo-pm', origin: 'template',
+    rejectedPrefix: '示例页面未通过原子原型 v2 门禁：'
   });
   confirmMilestone(db, {
     projectId,
@@ -405,13 +404,9 @@ export function seedDemoIfEmpty(db: DatabaseSync): boolean {
     confirmedBy: 'demo-pm'
   });
 
-  saveWorkingDraft(db, {
-    projectId,
-    entityType: 'page_html',
-    entityId: page2Id,
-    content: DEMO_PAGE_HTML_2,
-    note: '师傅端派单卡片原型',
-    updatedBy: 'demo-pm'
+  commitNewPageContent(db, {
+    projectId, pageId: page2Id, html: DEMO_PAGE_HTML_2, actor: 'demo-pm', origin: 'template',
+    rejectedPrefix: '示例页面未通过原子原型 v2 门禁：'
   });
 
   // v2.7.11: the draft saves above stamp every requirement / page with the same wall-clock

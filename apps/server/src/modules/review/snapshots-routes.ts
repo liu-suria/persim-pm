@@ -6,6 +6,7 @@ import { initializeMilestonePackages } from '../drafts/milestone-packages.js';
 import { confirmMilestoneInTx, upsertProjectReleaseLog } from '../drafts/milestones.js';
 import type { SharedPackageFiles } from '../drafts/package-fingerprint.js';
 import { readCurrentDraft, saveWorkingDraft } from '../drafts/service.js';
+import { commitNewPageContent } from '../prototype-v2/new-page-content.js';
 import { createNotification } from '../notifications/delivery.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { selectConfirmedRelease } from './confirmed-release.js';
@@ -251,6 +252,31 @@ function commitPreparedSnapshot(
   }
 }
 
+
+/**
+ * Before re-freezing an item that has no current draft, its latest milestone content becomes the draft again.
+ * A PRD gets its working draft back; a page gets an atomic v2 head (origin 'restore'), never a legacy draft:
+ * HTML that fails the gate is refused (422) and nothing is written.
+ */
+function restoreMissingDraft(
+  db: DatabaseSync,
+  projectId: string,
+  entityType: 'page_html' | 'requirement_prd',
+  entityId: string,
+  content: string,
+  note: string,
+  actor: string
+): void {
+  if (entityType === 'requirement_prd') {
+    saveWorkingDraft(db, { projectId, entityType, entityId, content, note, updatedBy: actor });
+    return;
+  }
+  commitNewPageContent(db, {
+    projectId, pageId: entityId, html: content, actor, origin: 'restore',
+    rejectedPrefix: '页面没有当前草稿，最新定稿转换为原子原型 v2 时未通过门禁，未重新定稿：'
+  });
+}
+
 export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir: string): void {
   initializeMilestonePackages(app.db, assetsRootDir);
 
@@ -304,13 +330,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
               )
               .get(project.id, entityType, item.id) as { content: string } | undefined;
             if (latestMs) {
-              saveWorkingDraft(app.db, {
-                projectId: project.id,
-                entityType,
-                entityId: item.id,
-                content: String(latestMs.content),
-                note: '同步最新页面资源并重新定稿冻结',
-              });
+              restoreMissingDraft(app.db, project.id, entityType, item.id, String(latestMs.content), '同步最新页面资源并重新定稿冻结', actor);
             }
           }
           confirmMilestoneInTx(
@@ -414,13 +434,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
                 if (latestMs) fallbackContent = String(latestMs.content);
               }
               if (fallbackContent !== null) {
-                saveWorkingDraft(app.db, {
-                  projectId: project.id,
-                  entityType,
-                  entityId: item.id,
-                  content: fallbackContent,
-                  note: confirmNote,
-                });
+                restoreMissingDraft(app.db, project.id, entityType, item.id, fallbackContent, confirmNote, actor);
               }
             }
             confirmMilestoneInTx(

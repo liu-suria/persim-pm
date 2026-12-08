@@ -3,11 +3,10 @@ import { gradePrdMarkdown, type DraftEntityType, type DraftPair, type PrdGradeRe
 import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { readPageFile } from '../../utils/safe-file.js';
-import { recordPageLibraryUsage } from '../ai-governance/ui-library-lint.js';
 import { readHead } from '../prototype-v2/heads.js';
 import { readPackageFile } from '../prototype-v2/package-store.js';
 import { CommandError } from '../../utils/command.js';
-import { assertLegacyPageWritable } from '../prototype-v2/legacy-write-guard.js';
+import { rejectLegacyPageWrite } from '../prototype-v2/legacy-write-guard.js';
 
 interface WorkingDraftRow {
   id: string;
@@ -183,15 +182,6 @@ export interface SaveWorkingDraftResult {
   grade: PrdGradeResult | null;
 }
 
-/** Library bookkeeping must never fail a draft write. */
-function recordPageLibraryUsageSafely(db: DatabaseSync, pageId: string, html: string): void {
-  try {
-    recordPageLibraryUsage(db, pageId, html);
-  } catch {
-    // best-effort
-  }
-}
-
 export function saveWorkingDraft(
   db: DatabaseSync,
   input: SaveWorkingDraftInput
@@ -210,7 +200,8 @@ export function saveWorkingDraft(
   let grade: PrdGradeResult | null = null;
 
   const writeDraft = () => {
-    if (entityType === 'page_html') assertLegacyPageWritable(db, entityId, updatedBy);
+    // Page content is atomic v2 only; a legacy page_html draft is never written (refused and audited).
+    if (entityType === 'page_html') rejectLegacyPageWrite(db, entityId, updatedBy);
     const assetDraft = assertDraftRevision(db, entityType, entityId, input);
     const existingCurrent = db
       .prepare(
@@ -301,9 +292,6 @@ export function saveWorkingDraft(
       db.prepare(
         `UPDATE requirements SET prd_score = ?, updated_at = ? WHERE id = ?`
       ).run(grade.score, ts, entityId);
-    } else if (entityType === 'page_html') {
-      db.prepare(`UPDATE pages SET updated_at = ? WHERE id = ?`).run(ts, entityId);
-      recordPageLibraryUsageSafely(db, entityId, content);
     }
 
     db.prepare(`UPDATE projects SET updated_at = ? WHERE id = ?`).run(ts, projectId);
@@ -333,7 +321,8 @@ export function restorePreviousDraft(
   let grade: PrdGradeResult | null = null;
 
   const restore = () => {
-    if (entityType === 'page_html') assertLegacyPageWritable(db, entityId, updatedBy);
+    // Page content is atomic v2 only; a legacy page_html draft is never written (refused and audited).
+    if (entityType === 'page_html') rejectLegacyPageWrite(db, entityId, updatedBy);
     assertDraftRevision(db, entityType, entityId, input);
     const rows = db
       .prepare(
@@ -404,9 +393,6 @@ export function restorePreviousDraft(
       db.prepare(
         `UPDATE requirements SET prd_score = ?, updated_at = ? WHERE id = ?`
       ).run(grade.score, ts, entityId);
-    } else if (entityType === 'page_html') {
-      db.prepare(`UPDATE pages SET updated_at = ? WHERE id = ?`).run(ts, entityId);
-      recordPageLibraryUsageSafely(db, entityId, previousRow.content);
     }
 
     db.prepare(`UPDATE projects SET updated_at = ? WHERE id = ?`).run(ts, projectId);
@@ -440,4 +426,17 @@ export function readCurrentDraft(db: DatabaseSync, type: DraftEntityType, id: st
   if (type !== 'page_html' || !assetsRoot) return undefined;
   const file = readAssetDraft(db, id, assetsRoot);
   return file && { revision: 'file:' + file.contentHash, content: file.content, content_hash: file.contentHash, note: file.note };
+}
+
+/**
+ * Old legacy HTML of a page without a v2 head: its current draft row, its page folder, else its latest
+ * milestone. Migration input only (a copy or upgrade converts it into a v2 head); never written back.
+ */
+export function readLegacyPageHtml(db: DatabaseSync, pageId: string, assetsRoot: string): string | undefined {
+  const current = readCurrentDraft(db, 'page_html', pageId, assetsRoot);
+  if (current) return current.content;
+  const latest = db
+    .prepare("SELECT content FROM milestones WHERE entity_type = 'page_html' AND entity_id = ? ORDER BY version DESC LIMIT 1")
+    .get(pageId) as { content: string } | undefined;
+  return latest ? String(latest.content) : undefined;
 }

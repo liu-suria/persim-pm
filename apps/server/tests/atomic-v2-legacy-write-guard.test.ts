@@ -99,15 +99,79 @@ test('copy replacement is refused on a v2 page before touching the spec or the d
   assert.equal(existsSync(f.folder(f.v2PageId)), false);
 });
 
-test('pages without a v2 head still save and restore legacy drafts', async (t) => {
+test('pages without a v2 head refuse legacy draft saves, restores and copy edits too, and write nothing', async (t) => {
   const f = await fixture(t);
-  const legacy = await f.newPage('C-002-v1');
-  const first = await f.call('PUT', '/api/drafts/page_html/' + legacy, { content: '<h1>第一稿</h1>' });
-  const second = await f.call('PUT', '/api/drafts/page_html/' + legacy, { content: '<h1>第二稿</h1>', expectedRevision: first.revision });
-  const restored = await f.call('POST', '/api/drafts/page_html/' + legacy + '/restore-previous', { expectedRevision: second.revision });
-  assert.match(restored.current.content, /第一稿/);
-  assert.equal(existsSync(f.folder(legacy)), true);
-  assert.equal(f.rejections(legacy), 0);
+  const headless = await f.newPage('C-002-v1');
+  // An old legacy draft row (migration input) stays readable and is never mutated by a refused write.
+  f.app.db
+    .prepare(
+      `INSERT INTO working_drafts (id, project_id, entity_type, entity_id, slot, content, content_hash, note, updated_by, updated_at)
+       VALUES ('wd_old', ?, 'page_html', ?, 'current', '<h1>旧稿</h1>', 'h1', '', 'test', '2026-01-01T00:00:00Z'),
+              ('wd_older', ?, 'page_html', ?, 'previous', '<h1>更旧</h1>', 'h0', '', 'test', '2026-01-01T00:00:00Z')`
+    )
+    .run(f.project, headless, f.project, headless);
+  const before = f.app.db.prepare("SELECT * FROM working_drafts WHERE entity_id=? ORDER BY slot").all(headless);
+
+  const save = await f.app.inject({ method: 'PUT', url: '/api/drafts/page_html/' + headless, payload: { content: '<h1>新稿</h1>' } });
+  assert.equal(save.statusCode, 409, save.body);
+  assert.equal(save.json().code, 'LEGACY_WRITE_ON_V2_PAGE');
+  assert.match(save.json().error, /原子原型 v2/);
+  const restore = await f.app.inject({ method: 'POST', url: '/api/drafts/page_html/' + headless + '/restore-previous', payload: {} });
+  assert.equal(restore.statusCode, 409, restore.body);
+  assert.equal(restore.json().code, 'LEGACY_WRITE_ON_V2_PAGE');
+  const copy = await f.app.inject({
+    method: 'POST',
+    url: '/api/ai-governance/pages/' + headless + '/apply-copy',
+    payload: { specMd: '改过的旁注', replacements: [{ from: '旧稿', to: '新文案' }] }
+  });
+  assert.equal(copy.statusCode, 409, copy.body);
+  assert.equal(copy.json().code, 'LEGACY_WRITE_ON_V2_PAGE');
+
+  assert.deepEqual(f.app.db.prepare("SELECT * FROM working_drafts WHERE entity_id=? ORDER BY slot").all(headless), before);
+  assert.notEqual((f.app.db.prepare('SELECT spec_md FROM pages WHERE id=?').get(headless) as { spec_md: string }).spec_md, '改过的旁注');
+  assert.equal(readHead(f.app.db, headless), null);
+  assert.equal(existsSync(f.folder(headless)), false);
+  assert.equal(f.rejections(headless), 3);
+  // Reading the old content still works.
+  const read = await f.app.inject({ method: 'GET', url: '/api/drafts/page_html/' + headless });
+  assert.match(read.json().current.content, /旧稿/);
+
+  // A brand-new page without any draft is refused the same way: no first legacy draft.
+  const fresh = await f.newPage('C-003-v1');
+  const first = await f.app.inject({ method: 'PUT', url: '/api/drafts/page_html/' + fresh, payload: { content: '<h1>第一稿</h1>' } });
+  assert.equal(first.statusCode, 409, first.body);
+  assert.equal(f.legacyRows(fresh), 0);
+  assert.equal(existsSync(f.folder(fresh)), false);
+
+  // PRD drafts are unaffected.
+  const prd = await f.app.inject({ method: 'PUT', url: '/api/drafts/requirement_prd/' + f.req, payload: { content: '# PRD' } });
+  assert.equal(prd.statusCode, 200, prd.body);
+});
+
+test('a page created with initial HTML gets an atomic v2 head; HTML failing the gate creates nothing', async (t) => {
+  const f = await fixture(t);
+  const created = await f.call('POST', '/api/requirements/' + f.req + '/pages', {
+    title: '带初稿', code: 'C-010-v1', initialHtml: page('<h1>初始原型</h1>')
+  });
+  const head = readHead(f.app.db, created.id);
+  assert.ok(head, 'initial HTML is committed as the first v2 head');
+  assert.equal(head.revision, 1);
+  const pkg = f.app.db.prepare('SELECT origin FROM page_packages WHERE id=?').get(head.draft_package_id) as { origin: string };
+  assert.equal(pkg.origin, 'editor');
+  assert.equal(f.legacyRows(created.id), 0);
+  assert.equal(existsSync(f.folder(created.id)), false);
+
+  const pagesBefore = Number((f.app.db.prepare('SELECT COUNT(*) AS n FROM pages').get() as { n: number }).n);
+  for (const url of ['/api/requirements/' + f.req + '/pages', '/api/projects/' + f.project + '/requirements/' + f.req + '/pages']) {
+    const refused = await f.app.inject({
+      method: 'POST', url, payload: { title: '坏初稿', code: 'C-011-v1', initialHtml: page('<a href="other.html">旧版跳转</a>') }
+    });
+    assert.equal(refused.statusCode, 422, refused.body);
+    assert.equal(refused.json().code, 'ATOMIC_GATE_REJECTED');
+    assert.match(refused.json().error, /初始原型未通过原子原型 v2 门禁/);
+  }
+  assert.equal(Number((f.app.db.prepare('SELECT COUNT(*) AS n FROM pages').get() as { n: number }).n), pagesBefore);
+  assert.equal(Number((f.app.db.prepare("SELECT COUNT(*) AS n FROM working_drafts WHERE entity_type='page_html'").get() as { n: number }).n), 0);
 });
 
 test('the editable draft of a v2 page is its head package, never a stale legacy draft', async (t) => {

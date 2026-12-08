@@ -5,20 +5,37 @@ import { commitAtomicPage, GateRejectedError } from './commit.js';
 import { readHead } from './heads.js';
 import { listPackageViews, readPackageFile } from './package-store.js';
 import { prepareAtomicPage } from './prepare.js';
+import { commitNewPageContent } from './new-page-content.js';
 
 /**
- * A revised copy of a v2 page starts from the source's current package (index.html + every
- * package asset), committed as the new page's first atomic head through the write kernel.
- * The legacy draft or disk folder a v2 source may have left behind is stale and never copied.
- * Returns false when the source has no v2 head; the caller keeps its legacy behaviour.
+ * A revised copy of a page always starts as an atomic v2 head of its own, committed through the
+ * write kernel. A v2 source is copied from its current package (index.html + every package asset);
+ * the legacy draft or disk folder it may have left behind is stale and never copied.
+ * A source without a head is old legacy content: the caller reads its HTML (migration input) and
+ * passes it as `legacySourceHtml`; it is converted through the gate into the new page's first head,
+ * or the copy is refused (422) when it does not pass. The source itself is never touched.
+ * Returns false only when a headless source has no content at all (the copy starts empty).
  * Must run inside the caller's transaction so the new page row and its head land together.
  */
 export function cloneAtomicPage(
   db: DatabaseSync,
-  input: { projectId: string; sourcePageId: string; newPageId: string; actor: string }
+  input: { projectId: string; sourcePageId: string; newPageId: string; actor: string; legacySourceHtml?: () => string | undefined }
 ): boolean {
   const head = readHead(db, input.sourcePageId);
-  if (!head) return false;
+  if (!head) {
+    const html = input.legacySourceHtml?.();
+    if (!html?.trim()) return false;
+    commitNewPageContent(db, {
+      projectId: input.projectId,
+      pageId: input.newPageId,
+      html,
+      actor: input.actor,
+      origin: 'clone',
+      originRef: input.sourcePageId,
+      rejectedPrefix: '来源页面是旧版原型，转换为原子原型 v2 时未通过门禁，无法基于它创建改版：',
+    });
+    return true;
+  }
   const index = readPackageFile(db, head.draft_package_id, 'index.html');
   if (!index) {
     throw new CommandError('来源页面的原子包缺少 index.html，请修复后再创建改版', 409, 'ATOMIC_SOURCE_INCOMPLETE');

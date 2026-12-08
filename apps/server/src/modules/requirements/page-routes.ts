@@ -5,17 +5,15 @@ import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.
 import { createPage, updatePage, type PagePatchTarget } from './page-commands.js';
 import { commandReply } from './command-reply.js';
 import { commandTransaction } from '../../utils/command.js';
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import type { PageItem, ProjectPagesResponse, PageCloneResponse, PageResponse, PagesListResponse } from '@persim/shared';
-import { dirname, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { isValidPageChangeRole } from '../project-config/dictionaries.js';
 import type { PageChangeRole } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nextSequentialCode, nowIso } from '../../utils/ids.js';
-import { saveWorkingDraft } from '../drafts/service.js';
+import { readLegacyPageHtml } from '../drafts/service.js';
 import { cloneAtomicPage } from '../prototype-v2/clone-page.js';
-import { normalizeCanonicalKey, syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
+import { normalizeCanonicalKey } from '../page-graph/link-scan.js';
 import { getDefaultProjectStatus } from '../project-config/status-config.js';
 import {
   allocateNextVersionNum,
@@ -179,9 +177,7 @@ export function registerPageRoutes(
       changeNote?: string;
     };
   }>('/api/requirements/:reqId/pages/clone', async (request, reply) => {
-    let copiedDir: string | undefined;
-    try {
-      return runTransaction(app.db, () => {
+    return runTransaction(app.db, () => {
         const req = app.db
           .prepare('SELECT id, project_id, endpoint_id FROM requirements WHERE id = ? AND deleted_at IS NULL')
           .get(request.params.reqId) as
@@ -328,61 +324,16 @@ export function registerPageRoutes(
             ts
           );
 
-        // A v2 source is copied from its current package (index.html + assets) into the new page's own head;
-        // its leftover legacy draft and folder are stale and are not carried over.
-        const atomic = cloneAtomicPage(app.db, {
+        // The copy is always an atomic v2 head of its own: a v2 source's current package is copied, a legacy
+        // source's HTML (draft, folder or latest milestone) is converted through the gate, or the copy is refused
+        // with 422. No legacy draft or page folder is written; the source is never touched.
+        cloneAtomicPage(app.db, {
           projectId: req.project_id,
           sourcePageId: sourcePage.id,
           newPageId,
-          actor: workbenchActor(request)
+          actor: workbenchActor(request),
+          legacySourceHtml: () => readLegacyPageHtml(app.db, sourcePage.id, assetsRootDir)
         });
-
-        // Copy working_drafts (page_html current slot)
-        const sourceDraft = atomic
-          ? undefined
-          : (app.db
-              .prepare(
-                `SELECT content, note FROM working_drafts
-                 WHERE entity_type = 'page_html' AND entity_id = ? AND slot = 'current'`
-              )
-              .get(sourcePage.id) as { content: string; note: string } | undefined);
-
-        if (sourceDraft?.content) {
-          saveWorkingDraft(app.db, {
-            projectId: req.project_id,
-            entityType: 'page_html',
-            entityId: newPageId,
-            content: sourceDraft.content,
-            note: `基于 ${sourcePage.code} 创建的改版页`,
-            updatedBy: workbenchActor(request)
-          });
-        }
-
-        // Copy disk asset directory assets/<slug>/pages/<sourcePageId>/ -> assets/<slug>/pages/<newPageId>/
-        const proj = app.db
-          .prepare('SELECT slug FROM projects WHERE id = ?')
-          .get(req.project_id) as { slug?: string } | undefined;
-        const slug = String(proj?.slug || req.project_id).replace(/[^a-zA-Z0-9_-]/g, '');
-        const srcDir = resolve(
-          assetsRootDir,
-          slug,
-          'pages',
-          sourcePage.id.replace(/[^a-zA-Z0-9_-]/g, '')
-        );
-        const dstDir = resolve(
-          assetsRootDir,
-          slug,
-          'pages',
-          newPageId.replace(/[^a-zA-Z0-9_-]/g, '')
-        );
-        if (!atomic && existsSync(srcDir)) {
-          mkdirSync(dirname(dstDir), { recursive: true });
-          mkdirSync(dstDir);
-          copiedDir = dstDir;
-          cpSync(srcDir, dstDir, { recursive: true });
-        }
-
-        if (sourceDraft?.content) syncAutoPageLinksForPage(app.db, req.project_id, newPageId, sourceDraft.content);
 
         app.db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, req.project_id);
         logAudit(app.db, {
@@ -408,10 +359,6 @@ export function registerPageRoutes(
           clonedFrom: sourcePage.id
         } satisfies PageCloneResponse;
       });
-    } catch (error) {
-      if (copiedDir) rmSync(copiedDir, { recursive: true, force: true });
-      throw error;
-    }
   });
 
   app.patch<{

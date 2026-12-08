@@ -1,6 +1,5 @@
 import { isFinalWorkOrderStatus, isConfigAdmin } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
-import type { StagePageFiles } from '../../drafts/page-files.js';
 
 import type { AgentContentScope } from '../../auth/content-scope.js';
 
@@ -60,7 +59,6 @@ export interface ProductToolContext {
   db: DatabaseSync;
   auth: ProductMcpActor;
   assetsRootDir: string;
-  stageFiles?: StagePageFiles;
   origin?: string;
 }
 

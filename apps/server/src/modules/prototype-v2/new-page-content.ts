@@ -1,0 +1,65 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { pageEndpointKind, type PackageOrigin } from '@persim/shared';
+import { runTransaction } from '../../db/connection.js';
+import { commitAtomicPage, GateRejectedError, type CommitAtomicPageResult } from './commit.js';
+import { ensureDesktopAdminKitForPage } from './desktop-admin-kit.js';
+import { prepareAtomicPage } from './prepare.js';
+
+export interface NewPageContentInput {
+  projectId: string;
+  pageId: string;
+  /** One whole index.html: new content, or legacy HTML being converted (migration input). */
+  html: string;
+  assets?: Record<string, Uint8Array>;
+  actor: string;
+  origin: PackageOrigin;
+  originRef?: string;
+  /** Says, in Chinese, what was being done when the gate refused the HTML. */
+  rejectedPrefix: string;
+}
+
+/**
+ * The only way content enters a page that has no v2 head yet: the HTML goes through the atomic gate and
+ * is committed as the page's first head. A refusal throws 422 ATOMIC_GATE_REJECTED with the caller's
+ * Chinese prefix and leaves nothing behind (no head, no kit, never a legacy draft as a fallback).
+ * Runs inside the caller's transaction when there is one, so the caller's own writes roll back too.
+ */
+export function commitNewPageContent(db: DatabaseSync, input: NewPageContentInput): CommitAtomicPageResult {
+  if (!db.isTransaction) return runTransaction(db, () => commitNewPageContent(db, input));
+  const page = db
+    .prepare('SELECT e.kind FROM pages p LEFT JOIN endpoints e ON e.id = p.endpoint_id WHERE p.id = ? AND p.project_id = ?')
+    .get(input.pageId, input.projectId) as { kind?: string | null } | undefined;
+  if (!page) throw new Error(`Page "${input.pageId}" not found in project "${input.projectId}"`);
+  const kind = pageEndpointKind(page.kind);
+  db.exec('SAVEPOINT new_page_content');
+  try {
+    // A PC admin page may reference the shared admin kit; publish it first so the gate can see it.
+    ensureDesktopAdminKitForPage(db, input.projectId, kind, input.actor);
+    const prepared = prepareAtomicPage(db, {
+      projectId: input.projectId,
+      pageId: input.pageId,
+      html: input.html,
+      assets: input.assets,
+      endpointKind: kind,
+    });
+    if (!prepared.ok) {
+      const error = new GateRejectedError(prepared.report);
+      error.message = input.rejectedPrefix + error.message;
+      throw error;
+    }
+    const result = commitAtomicPage(db, prepared, {
+      projectId: input.projectId,
+      pageId: input.pageId,
+      expectedRevision: 0,
+      actor: input.actor,
+      origin: input.origin,
+      originRef: input.originRef,
+    });
+    db.exec('RELEASE SAVEPOINT new_page_content');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK TO SAVEPOINT new_page_content');
+    db.exec('RELEASE SAVEPOINT new_page_content');
+    throw error;
+  }
+}
