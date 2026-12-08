@@ -10,7 +10,8 @@ import type { FastifyInstance } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
-import { commitNewPageContent } from '../prototype-v2/new-page-content.js';
+import { ensureDesktopAdminKitForEndpoint } from '../prototype-v2/desktop-admin-kit.js';
+import { countDroppedPageHistory, exportPageContents, importPageContents, importSharedAssets, type PortablePageContent, type PortableSharedAsset } from './portable-pages.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { loadProjectStatusConfigs } from '../project-config/status-config.js';
@@ -21,10 +22,17 @@ import { sanitizeDefinedRiskFlags } from '../ai-governance/risk-flags.js';
 import { parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
 
-const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v1';
+/**
+ * v2 carries each page's current v2 head (`pageContents`) and the shared assets those heads reference
+ * (`sharedAssets`); page history is not carried (see portable-pages.ts). v1 bundles (legacy page drafts only)
+ * still import: a page's current legacy draft is converted into its first v2 head. The id was bumped rather
+ * than extended so an older server refuses a v2 bundle instead of importing its pages without content.
+ */
+const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v2';
+const IMPORTABLE_BUNDLE_FORMATS: readonly string[] = ['persim-project-bundle/v1', PORTABLE_BUNDLE_FORMAT];
 
 interface PortableProjectBundle extends PortableFlows {
-  format: typeof PORTABLE_BUNDLE_FORMAT;
+  format: string;
   bundleMode?: 'full' | 'template';
   exportedAt: string;
   project: Record<string, unknown>;
@@ -32,7 +40,10 @@ interface PortableProjectBundle extends PortableFlows {
   requirements: Array<Record<string, unknown>>;
   outcomes?: Array<Record<string, unknown> & RoundMetadata>;
   pages: Array<Record<string, unknown>>;
+  /** Requirement drafts, plus the current legacy draft of a page that has no v2 head. */
   workingDrafts: Array<Record<string, unknown>>;
+  pageContents?: PortablePageContent[];
+  sharedAssets?: PortableSharedAsset[];
   versions: Array<Record<string, unknown>>;
   versionRequirements: Array<{ version_id: string; requirement_id: string }>;
   charter: Record<string, unknown> | null;
@@ -87,14 +98,18 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
     const livePageIds = new Set(pages.filter((p) => liveReqIds.has(String(p.requirement_id))).map((p) => String(p.id)));
     const livePages = pages.filter((p) => livePageIds.has(String(p.id)));
 
-    // Only export drafts belonging to live (non-deleted) requirements and pages
+    // A page's content is its v2 head. Legacy page HTML travels only for a page without a head (its current
+    // draft is still its content); on a v2 page it is stale pre-migration data. History slots are not exported.
+    const { pageContents, sharedAssets, headPageIds } = exportPageContents(app.db, projectId, livePageIds);
     const allDrafts = app.db
       .prepare('SELECT id, entity_type, entity_id, slot, content, content_hash FROM working_drafts WHERE project_id = ?')
       .all(projectId) as Array<Record<string, unknown>>;
     const workingDrafts = allDrafts.filter((d) => {
       const et = String(d.entity_type ?? '');
       const eid = String(d.entity_id ?? '');
-      return et.startsWith('page') ? livePageIds.has(eid) : liveReqIds.has(eid);
+      return et.startsWith('page')
+        ? livePageIds.has(eid) && !headPageIds.has(eid) && String(d.slot ?? 'current') === 'current'
+        : liveReqIds.has(eid);
     });
 
     const versions = app.db
@@ -146,6 +161,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
         WHERE r.project_id=? AND r.deleted_at IS NULL`).all(projectId).map(row => ({ ...row, ...exportRounds(app.db, projectId, String(row.requirementId)) })),
       pages: isTemplateMode ? [] : livePages,
       workingDrafts: isTemplateMode ? [] : workingDrafts,
+      pageContents: isTemplateMode ? [] : pageContents,
+      sharedAssets: isTemplateMode ? [] : sharedAssets,
       versions: isTemplateMode ? [] : versions,
       versionRequirements: isTemplateMode ? [] : versionRequirements.filter(link => liveReqIds.has(link.requirement_id)),
       charter,
@@ -160,7 +177,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
     // Count the serialized collection, not every database row matching a broad resource type.
     const included = [
       ['项目档案', 1], ['产品端', endpoints.length], ['需求', bundle.requirements.length], ['原型页面元数据', bundle.pages.length],
-      ['工作正文草稿', bundle.workingDrafts.length], ['上线版本', bundle.versions.length], ['版本与需求关联', bundle.versionRequirements.length],
+      ['工作正文草稿', bundle.workingDrafts.length],
+      ['页面原型正文（v2）', bundle.pageContents!.length], ['页面引用的共享资源', bundle.sharedAssets!.length], ['上线版本', bundle.versions.length], ['版本与需求关联', bundle.versionRequirements.length],
       ['项目流程蓝图', bundle.projectFlows!.length], ['需求画板', bundle.requirementFlows!.length], ['流程节点（含分支）', bundle.flowNodes!.length],
       ['其中分支节点', isTemplateMode ? 0 : branchCount], ['画板与蓝图绑定', isTemplateMode ? 0 : bindingCount],
       ['需求回看', bundle.outcomes?.length ?? 0],
@@ -176,7 +194,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
         {label:'需求', count:requirements.length}, {label:'页面', count:livePages.length},
         {label:'项目流程蓝图',count:flows.projectFlows.length}, {label:'需求画板',count:flows.requirementFlows.length}, {label:'流程节点（含分支）',count:flows.flowNodes.length},
         {label:'其中分支节点',count:branchCount}, {label:'画板与蓝图绑定',count:bindingCount},
-        {label:'工作草稿', count:workingDrafts.length}, {label:'上线版本', count:versions.length},
+        {label:'工作草稿', count:workingDrafts.length}, {label:'页面原型正文（v2）', count:pageContents.length}, {label:'上线版本', count:versions.length},
         {label:'项目指标', count:kpis.length}, {label:'竞品记录', count:competitors.length},
         {label:'需求回看',count:Number(app.db.prepare('SELECT count(*) n FROM requirement_outcomes o JOIN requirements r ON r.id=o.requirement_id WHERE r.project_id=? AND r.deleted_at IS NULL').get(projectId)!.n)},
       ] : []),
@@ -184,6 +202,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       {label:'正式评审快照', count:Number(app.db.prepare('SELECT COUNT(*) AS n FROM review_snapshots WHERE project_id=?').get(projectId)!.n)},
       {label:'共享资料来源（含会议资料）',count:countSharedMaterialSources(app.db,projectId)},
       {label:'工单附件', count:Number(app.db.prepare('SELECT COUNT(*) AS n FROM work_order_attachments WHERE project_id=? AND work_order_id IS NOT NULL').get(projectId)!.n)},
+      {label:'页面原型历史版本（导入后从第 1 版开始）', count:isTemplateMode ? 0 : countDroppedPageHistory(app.db, headPageIds)},
       ...['原型资源文件和规格包','私人资料、反馈原话及未绑定附件','成员账号、访问凭据','操作审计、评审批注和执行历史'].map(label => ({label,count:null})),
     ];
     return {...bundle, manifest:{included,excluded}};
@@ -197,8 +216,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
         return reply.code(403).send({ error: '项目受限账号无权导入新项目' });
       }
       const bundle = request.body?.bundle;
-      if (!bundle || bundle.format !== PORTABLE_BUNDLE_FORMAT || !bundle.project || typeof bundle.project !== 'object') {
-        return reply.code(400).send({ error: '无效的 Persim 项目迁移包格式（需要 persim-project-bundle/v1）' });
+      if (!bundle || !IMPORTABLE_BUNDLE_FORMATS.includes(bundle.format) || !bundle.project || typeof bundle.project !== 'object') {
+        return reply.code(400).send({ error: '无效的 Persim 项目迁移包格式（需要 persim-project-bundle/v1 或 v2）' });
       }
 
       const now = nowIso();
@@ -264,8 +283,9 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
         const newProjectId = createId('proj');
         app.db
           .prepare(
-            `INSERT INTO projects (id, slug, name, company, summary, brand_color, time_zone, status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`
+            // Same prototype mode as a newly created project: pure v2, so new pages can receive first content.
+            `INSERT INTO projects (id, slug, name, company, summary, brand_color, time_zone, status, prototype_mode, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'atomic', ?, ?)`
           )
           .run(
             newProjectId,
@@ -300,6 +320,9 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
           writeProjectDictionaries(app.db, newProjectId, bundle.dictionaries);
         }
 
+        // Shared assets the bundle's page heads reference, published before any endpoint seeds a kit or page commits.
+        const sharedAssetsCount = importSharedAssets(app.db, newProjectId, bundle.sharedAssets, actor);
+
         const epMap = new Map<string, string>();
         for (const ep of Array.isArray(bundle.endpoints) ? bundle.endpoints : []) {
           const newEpId = createId('ep');
@@ -332,6 +355,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
               String(ep.navigation_notes ?? ''),
               now
             );
+          ensureDesktopAdminKitForEndpoint(app.db, newProjectId, importedEndpointKind(ep.kind), actor);
         }
 
         const reqMap = new Map<string, string>();
@@ -445,25 +469,20 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
 
         const flowCounts = importFlows(app.db, bundle, newProjectId, epMap, reqMap, pageMap);
 
-        let draftsCount = 0;
-        for (const d of Array.isArray(bundle.workingDrafts) ? bundle.workingDrafts : []) {
+        const drafts = Array.isArray(bundle.workingDrafts) ? bundle.workingDrafts : [];
+        // Page content is atomic v2 only (never a legacy write): the bundle's page heads, or for an older bundle
+        // a page's current legacy draft, become each page's first head. History slots are dropped.
+        const pageContentsCount = importPageContents(app.db, {
+          projectId: newProjectId, pageMap, actor, pageContents: bundle.pageContents,
+          legacyPageDrafts: drafts.filter((d) => String(d.entity_type ?? '').startsWith('page')),
+        });
+        let draftsCount = pageContentsCount;
+        for (const d of drafts) {
           const entityType = String(d.entity_type ?? '');
-          const oldEntityId = String(d.entity_id ?? '');
-          const mappedEntityId =
-            entityType.startsWith('page') ? pageMap.get(oldEntityId) : reqMap.get(oldEntityId);
+          if (entityType.startsWith('page')) continue;
+          const mappedEntityId = reqMap.get(String(d.entity_id ?? ''));
           if (!mappedEntityId) continue;
           const content = String(d.content ?? '');
-          if (entityType.startsWith('page')) {
-            // Page content is atomic v2 only: a bundle's current page draft becomes the imported page's first
-            // head (gate refusal fails the import with 422); its previous slot is history and is not imported.
-            if (String(d.slot ?? 'current') !== 'current' || !content.trim()) continue;
-            commitNewPageContent(app.db, {
-              projectId: newProjectId, pageId: mappedEntityId, html: content, actor, origin: 'import',
-              rejectedPrefix: '迁移包中的页面原型未通过原子原型 v2 门禁，导入已取消：'
-            });
-            draftsCount++;
-            continue;
-          }
           app.db
             .prepare(
               `INSERT INTO working_drafts (id, project_id, entity_type, entity_id, slot, content, content_hash, updated_at)
@@ -587,6 +606,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
             requirements: reqMap.size,
             pages: pageMap.size,
             drafts: draftsCount,
+            pageContents: pageContentsCount,
+            sharedAssets: sharedAssetsCount,
             kpis: kpisCount,
             competitors: competitorsCount,
           },
@@ -602,6 +623,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
             requirements: reqMap.size,
             pages: pageMap.size,
             drafts: draftsCount,
+            pageContents: pageContentsCount,
+            sharedAssets: sharedAssetsCount,
             versions: verMap.size,
             kpis: kpisCount,
             competitors: competitorsCount,

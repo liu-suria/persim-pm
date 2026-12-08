@@ -18,6 +18,8 @@ export interface NewPageContentInput {
   originRef?: string;
   /** Says, in Chinese, what was being done when the gate refused the HTML. */
   rejectedPrefix: string;
+  /** Old *.html entry names mapped to view keys (package metadata a copied/imported head carries over). */
+  legacyViewFiles?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -48,6 +50,10 @@ export function commitNewPageContent(db: DatabaseSync, input: NewPageContentInpu
       const error = new GateRejectedError(prepared.report);
       error.message = input.rejectedPrefix + error.message;
       throw error;
+    }
+    const legacyFiles = input.legacyViewFiles;
+    if (legacyFiles?.size) {
+      prepared.views = prepared.views.map((v) => (legacyFiles.has(v.viewKey) ? { ...v, legacyFile: legacyFiles.get(v.viewKey) } : v));
     }
     const result = commitAtomicPage(db, prepared, {
       projectId: input.projectId,

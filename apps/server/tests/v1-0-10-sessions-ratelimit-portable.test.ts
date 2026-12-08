@@ -75,7 +75,7 @@ test('v1.0.10: Portable project bundle export & atomic ID-remapped import roundt
     const expRes = await app.inject({ method: 'GET', url: `/api/projects/${pid}/export/portable` });
     assert.equal(expRes.statusCode, 200);
     const bundle = expRes.json();
-    assert.equal(bundle.format, 'persim-project-bundle/v1');
+    assert.equal(bundle.format, 'persim-project-bundle/v2');
     assert.equal(bundle.pages.length, 1);
 
     assert.equal(bundle.manifest.included.find((row: {label:string}) => row.label==='需求').count, 1);
