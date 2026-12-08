@@ -2,7 +2,7 @@ import { confirmMessage, toast } from '../../components/ui/feedback';
 import { type FormEvent } from 'react';
 import { api, ApiError } from '../../lib/api';
 import type { FinalizationItem } from '@persim/shared';
-import { type PageWithOrder, DEFAULT_PAGE_HTML } from './types';
+import { type PageWithOrder } from './types';
 import type { WorkspaceState } from './useWorkspaceState';
 import { errorText } from '@persim/shared';
 
@@ -13,9 +13,9 @@ export function useWorkspaceActions(ws: WorkspaceState) {
     setSelectedReqId, setMobileDetailOpen, setCreatingReq, newReqTitle, setNewReqTitle, prdDraft,
     setPrdDraft, prdContent, setPrdContent, prdNote, setPrdNote, prdMilestones, setPrdMilestones,
     setSavingPrd, setConfirmingPrd, pages, setPages, selectedPageId, setSelectedPageId,
-    pageDraft, setPageDraft, pageHtml, setPageHtml, pageMilestones, setPageMilestones,
-    setReorderingPageId, setSavingPage, setConfirmingPage, setDeletingReq, setDeletingPage,
-    setPrdLintFeedback, setPageLintFeedback, setConsistencyModalOpen, setConsistencyLoading,
+    pageDraft, pageMilestones, setPageMilestones,
+    setReorderingPageId, setConfirmingPage, setDeletingReq, setDeletingPage,
+    setPrdLintFeedback, setConsistencyModalOpen, setConsistencyLoading,
     setConsistencyResult, setConsistencyError, setBatchConfirmModalOpen, batchConfirmNote,
     setBatchConfirmNote, setBatchConfirming, setBatchPublishBanner, isMobile, loadList, selectedReq,
     currentSelection, loadedEditor, loadRequirementWorkspace, loadPageWorkspace, prdGrade, selectedPage,
@@ -140,86 +140,17 @@ export function useWorkspaceActions(ws: WorkspaceState) {
     }
   };
 
-  const handleSavePageDraft = async () => {
-    if (!selectedPage || loadedEditor.current.page !== selectedPage.id) return;
-    // A v2 page is changed only through its atomic package (save_page_draft); the server refuses legacy saves.
-    if (pageDraft?.revision?.startsWith('v2:')) return;
-    setSavingPage(true);
-    try {
-      const updated = await api.saveDraft('page_html', selectedPage.id, {
-        expectedRevision: pageDraft?.revision ?? null,
-        content: pageHtml,
-        note: '更新原型 HTML',
-      });
-      acknowledgeSave('page',selectedPage.id,pageHtml,updated);
-      if (currentSelection.current.page !== selectedPage.id) return;
-      setPageDraft(updated);
-      setPageLintFeedback(
-        updated.lint && updated.lint.issues.length > 0 ? updated.lint : null
-      );
-      setPages((prev) =>
-        prev.map((p) =>
-          p.id === selectedPage.id
-            ? {
-                ...p,
-                hasCurrentDraft: Boolean(updated.current),
-                hasPreviousDraft: Boolean(updated.previous),
-              }
-            : p
-        )
-      );
-      onNotify('原型修改已保存', 'success');
-    } catch (err) {
-      await reportWriteError(err,'page',selectedPage.id,'保存原型失败');
-    } finally {
-      setSavingPage(false);
-    }
-  };
-
-  const handleRestorePagePrevious = async () => {
-    if (!selectedPage || loadedEditor.current.page !== selectedPage.id) return;
-    if (!(await confirmMessage('回退到上一版草稿？\n编辑器里的当前页面会被替换，未保存的修改会丢失。', { confirmLabel: '确认回退', danger: true }))) return;
-    setSavingPage(true);
-    try {
-      const updated = await api.restorePreviousDraft('page_html', selectedPage.id, pageDraft?.revision ?? null);
-      acknowledgeSave('page',selectedPage.id,pageHtml,updated);
-      if (currentSelection.current.page !== selectedPage.id) return;
-      setPageDraft(updated);
-      setPageHtml(updated.current?.content ?? '');
-      onNotify('已回退到上一版原型', 'info');
-    } catch (err) {
-      await reportWriteError(err,'page',selectedPage.id,'回退原型失败');
-    } finally {
-      setSavingPage(false);
-    }
-  };
-
+  // Page content is atomic v2 only: it changes through save_page_draft (MCP / agent), never through a
+  // legacy draft save or restore here. The workspace confirms what the page holds.
   const handleConfirmPageMilestone = async () => {
     if (!selectedPage || loadedEditor.current.page !== selectedPage.id) return;
     setConfirmingPage(true);
     try {
-      // v2.14.1: only write the editor back when the person actually changed it. A page with no editor
-      // draft (e.g. written to disk by MCP) shows the placeholder template here; saving that first would
-      // replace the real page with the placeholder.
-      const editorChanged = pageHtml !== (pageDraft?.current?.content ?? DEFAULT_PAGE_HTML);
-      // A page that only exists on disk (revision "file:<hash>") carries its real HTML here; it is
-      // stored as a draft first so it can be confirmed (this is the real page, not the placeholder).
-      const diskOnly = Boolean(pageDraft?.current && pageDraft.revision?.startsWith('file:'));
-      if (!editorChanged && !pageDraft?.current) {
-        onNotify('这个页面还没有任何内容，先编辑或生成原型后再定稿', 'error');
+      if (!pageDraft?.current) {
+        onNotify('这个页面还没有任何内容，先通过原子原型生成页面后再定稿', 'error');
         return;
       }
-      let revision = pageDraft?.revision ?? null;
-      if (editorChanged || diskOnly) {
-        const saved=await api.saveDraft('page_html', selectedPage.id, {
-          expectedRevision: pageDraft?.revision ?? null,
-          content: pageHtml,
-          note: '定稿前同步原型',
-        });
-        acknowledgeSave('page',selectedPage.id,pageHtml,saved);
-        if (currentSelection.current.page===selectedPage.id) setPageDraft(saved);
-        revision = saved.revision;
-      }
+      const revision = pageDraft.revision ?? null;
       const ms = await api.confirmMilestone({
         expectedRevision: revision,
         projectId: project.id,
@@ -286,7 +217,6 @@ export function useWorkspaceActions(ws: WorkspaceState) {
     const reqId = selectedReq.id;
     const shown = batchChecklist;
     setBatchConfirming(true);
-    let writing: 'req' | 'page' = 'req';
     // entityId -> the draft revision our own save produced (and its draft type).
     const savedIds = new Map<string, { type: 'requirement_prd' | 'page_html'; revision: string | null }>();
     try {
@@ -300,17 +230,6 @@ export function useWorkspaceActions(ws: WorkspaceState) {
         savedIds.set(reqId, { type: 'requirement_prd', revision: saved.revision });
         acknowledgeSave('req', reqId, prdContent, saved);
         if (currentSelection.current.req === reqId) setPrdDraft(saved);
-      }
-      if (selectedPage && loadedEditor.current.page === selectedPage.id && isPageDirty) {
-        writing = 'page';
-        const saved = await api.saveDraft('page_html', selectedPage.id, {
-          expectedRevision: pageDraft?.revision ?? null,
-          content: pageHtml,
-          note: '定稿全套前同步原型'
-        });
-        savedIds.set(selectedPage.id, { type: 'page_html', revision: saved.revision });
-        acknowledgeSave('page', selectedPage.id, pageHtml, saved);
-        if (currentSelection.current.page === selectedPage.id) setPageDraft(saved);
       }
       let checklist = shown;
       if (savedIds.size > 0) {
@@ -374,12 +293,8 @@ export function useWorkspaceActions(ws: WorkspaceState) {
         return;
       }
       setBatchConfirmModalOpen(false);
-      await reportWriteError(
-        err,
-        writing,
-        writing === 'page' && selectedPage ? selectedPage.id : reqId,
-        '定稿全套失败'
-      );
+      // Only the PRD is saved here (page content is atomic v2), so a write error is the PRD's.
+      await reportWriteError(err, 'req', reqId, '定稿全套失败');
     } finally {
       setBatchConfirming(false);
     }
@@ -478,7 +393,8 @@ export function useWorkspaceActions(ws: WorkspaceState) {
   const canComparePrd = Boolean(prdDraft?.previous) || prdMilestones.length > 0;
   const canComparePage = Boolean(pageDraft?.previous) || pageMilestones.length > 0;
   const isPrdDirty = Boolean(selectedReq) && prdContent !== (prdDraft?.current?.content ?? '');
-  const isPageDirty = Boolean(selectedPage) && pageHtml !== (pageDraft?.current?.content ?? DEFAULT_PAGE_HTML);
+  // The workspace never edits page HTML (atomic v2 pages change through save_page_draft).
+  const isPageDirty = false;
 
   const handleMovePage = async (page: PageWithOrder, direction: -1 | 1) => {
     const idx = pages.findIndex((p) => p.id === page.id);
@@ -514,7 +430,7 @@ export function useWorkspaceActions(ws: WorkspaceState) {
 
   return {
     handleQuickCreateRequirement, handleSavePrdDraft, handleRestorePrdPrevious,
-    handleConfirmPrdMilestone, handleSavePageDraft, handleRestorePagePrevious,
+    handleConfirmPrdMilestone,
     handleConfirmPageMilestone, handleRunConsistencyCheck, handleBatchConfirmAll, loadBatchChecklist,
     handleDeleteRequirement, handleDeletePage, canComparePrd, canComparePage, isPrdDirty, isPageDirty,
     handleMovePage,

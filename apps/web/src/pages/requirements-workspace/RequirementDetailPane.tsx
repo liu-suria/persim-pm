@@ -16,7 +16,6 @@ import {
   PanelLeftOpen,
   Pencil,
   Rocket,
-  RotateCcw,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -47,12 +46,12 @@ export function RequirementDetailPane({
   const {
     project, endpoints, filteredRequirements, setSelectedReqId, onCreateWorkOrderForRequirement, onOpenPublish, selectedReqId,
     setMobileDetailOpen, activeTab, selectTab, loadingWorkspace, prdContent, prdMilestones,
-    confirmingPrd, pages, pageDraft, savingPage, confirmingPage,
+    confirmingPrd, pages, confirmingPage,
     setEditReqModalOpen, deletingReq, setDiffModalKind, setBatchConfirmModalOpen,
     setCopyHumanizerOpen, setBatchConfirmNote, batchPublishBanner, setBatchPublishBanner, loadError,
     isMobile, resolveReqStatus, selectedReq, loadRequirementWorkspace, selectedPage,
     handleConfirmPrdMilestone,
-    handleRestorePagePrevious, handleConfirmPageMilestone, handleRunConsistencyCheck,
+    handleConfirmPageMilestone, handleRunConsistencyCheck,
     handleDeleteRequirement, canComparePrd, canComparePage, reqReady, pageReady, prdGrade,
   } = ws;
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
@@ -476,18 +475,6 @@ export function RequirementDetailPane({
               onClick={() => setDiffModalKind(activeTab === 'prd' ? 'prd' : 'page')}
               title="版本对比"
             />
-          )}
-          {/* v2.13: the PRD is read-only on phones, so roll back only appears for prototype pages. */}
-          {activeTab !== 'prd' && (
-            <>
-              <Button
-                icon={RotateCcw}
-                iconOnly
-                disabled={savingPage || !pageDraft?.previous}
-                onClick={handleRestorePagePrevious}
-                title="回退上一版修改"
-              />
-            </>
           )}
           <Button
             variant="success"

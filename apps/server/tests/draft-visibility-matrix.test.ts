@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 
 /**
  * Who sees which draft, read over HTTP and MCP:
@@ -92,7 +93,8 @@ describe('draft visibility matrix: viewer type x draft kind, over HTTP and MCP',
     // Published page: confirmed, then edited again.
     publishedPage = (await ok('POST', `/api/requirements/${visible}/pages`, { title: 'Published', code: 'P2', initialHtml: `<main>${PAGE_CONFIRMED}</main>` })).id;
     await ok('POST', '/api/milestones', { entityType: 'page_html', entityId: publishedPage });
-    await saveDraft('page_html', publishedPage, `<main>${PAGE_LATER}</main>`);
+    // Page content is atomic v2 only: the later edit is a new head revision.
+    saveAtomicPage(app.db, publishedPage, `<main>${PAGE_LATER}</main>`);
     // PRD: confirmed, then edited again.
     await saveDraft('requirement_prd', visible, PRD_CONFIRMED);
     await ok('POST', '/api/milestones', { entityType: 'requirement_prd', entityId: visible });

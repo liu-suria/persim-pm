@@ -19,7 +19,6 @@ import {
   Monitor,
   Pencil,
   Plus,
-  RotateCcw,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -58,7 +57,6 @@ export function PrototypeTab({ ws }: { ws: RequirementsWorkspace }) {
     pageDraft,
     pageMilestones,
     reorderingPageId,
-    savingPage,
     confirmingPage,
     setEditPageModalOpen,
     deletingPage,
@@ -68,7 +66,6 @@ export function PrototypeTab({ ws }: { ws: RequirementsWorkspace }) {
     loadError,
     pageLoading,
     loadPageWorkspace,
-    handleRestorePagePrevious,
     handleConfirmPageMilestone,
     handleDeletePage,
     canComparePage,
@@ -427,15 +424,6 @@ export function PrototypeTab({ ws }: { ws: RequirementsWorkspace }) {
                                 <span>版本对比</span>
                               </Button>
                             )}
-                            <Button
-                              size="xs"
-                              icon={RotateCcw}
-                              disabled={savingPage || !pageDraft?.previous}
-                              onClick={handleRestorePagePrevious}
-                              title="回退到改前上一版"
-                            >
-                              <span>回退上一版</span>
-                            </Button>
                             <Button
                               variant="success"
                               size="xs"

@@ -8,19 +8,15 @@ export function useRequirementsWorkspace(props: RequirementsWorkspacePageProps) 
   const state = useWorkspaceState(props);
   const actions = useWorkspaceActions(state);
   const {
-    selectedReqId, activeTab, savingPrd, savingPage,
+    selectedReqId, activeTab, savingPrd,
     loadError, selectedReq, loadedEditor, selectedPage, handleSavePrdDraft,
-    handleSavePageDraft,
   } = { ...state, ...actions };
 
   // Keep latest save handlers in ref for Cmd/Ctrl+S shortcut
   const shortcutSaveRef = useRef<() => void>(() => {});
   shortcutSaveRef.current = () => {
-    if (activeTab === 'prd' && selectedReq && !savingPrd) {
-      void handleSavePrdDraft();
-    } else if (activeTab === 'pages' && selectedPage && !savingPage) {
-      void handleSavePageDraft();
-    }
+    // Only the PRD is edited here; page content is atomic v2 and changes through save_page_draft.
+    if (activeTab === 'prd' && selectedReq && !savingPrd) void handleSavePrdDraft();
   };
 
   useEffect(() => {
