@@ -6,6 +6,16 @@ export const VIEW_KEY_RE = /^[a-z][a-z0-9-]{0,39}$/;
 /** Valid shared asset logical path (mirrors SQLite CHECK constraint on shared_assets.logical_path). */
 export const SHARED_LOGICAL_PATH_RE = /^[a-z][a-z0-9-]*\/[a-z0-9._/-]+$/;
 
+const PERSIM_SHARED_SCHEME = 'persim:shared/';
+
+/** Logical path of a `persim:shared/<endpoint>/<name>` reference, or null when the value is not a valid one. */
+export function persimSharedLogicalPath(ref: string): string | null {
+  const value = ref.trim();
+  if (!value.toLowerCase().startsWith(PERSIM_SHARED_SCHEME)) return null;
+  const logical = value.slice(PERSIM_SHARED_SCHEME.length).toLowerCase();
+  return SHARED_LOGICAL_PATH_RE.test(logical) && !logical.split('/').includes('..') ? logical : null;
+}
+
 /** Package size budgets (§4.1). */
 export const ATOMIC_MAX_INDEX_HTML_BYTES = 512 * 1024;
 export const ATOMIC_MAX_ASSET_BYTES = 2 * 1024 * 1024;
@@ -23,8 +33,6 @@ export const ATOMIC_ALLOWED_ASSET_EXTS = [
   'json',
   'mp4',
 ] as const;
-
-export type AtomicAllowedAssetExt = (typeof ATOMIC_ALLOWED_ASSET_EXTS)[number];
 
 /** View mount modes (§2.2). */
 export const MOUNT_MODES = ['static', 'template', 'scenario', 'isolated'] as const;
@@ -73,13 +81,6 @@ export interface ShellProfile {
   capsuleHeight: number;
   statusbar: StatusbarTone;
   homeIndicator: boolean;
-}
-
-/** Pinned reference to a published shared asset version (§2.5, §4.3). */
-export interface SharedPin {
-  logicalPath: string;
-  version: number;
-  hash: string;
 }
 
 /** Manifest stored in page_packages.manifest_json for format_version=2 (§6.1). */

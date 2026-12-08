@@ -10,14 +10,14 @@ import {
 } from '@persim/shared';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
 
-export interface LegacyNavigateMessage {
+interface LegacyNavigateMessage {
   type: 'suria:navigate-page';
   pageCode?: string;
   href?: string;
   orderNo?: string;
 }
 
-export interface NavigateBridgeMeta {
+interface NavigateBridgeMeta {
   version: 1 | 2;
   ref: NavRef;
   frameId?: string;
@@ -26,7 +26,7 @@ export interface NavigateBridgeMeta {
   raw: unknown;
 }
 
-export interface UseNavigateBridgeOptions {
+interface UseNavigateBridgeOptions {
   context: NavContext | ((ref: NavRef, meta: NavigateBridgeMeta) => NavContext | null) | null;
   onResolved: (resolution: NavResolution, meta: NavigateBridgeMeta) => void;
   onBack?: (meta: NavigateBridgeMeta) => void;

@@ -15,7 +15,7 @@ import { syncAutoPageLinksForPage } from '../../page-graph/link-scan.js';
 import { recordWorkOrderOutput, type WorkOrderRow, loadWorkOrder } from '../../work-order-model/work-order-pipeline.js';
 import { workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveActiveProject } from '../../../utils/primitives.js';
-import type { EndpointKind } from '@persim/shared';
+import type { EndpointKind, PrototypeMode } from '@persim/shared';
 import { readHead } from '../../prototype-v2/heads.js';
 import { prepareAtomicPage } from '../../prototype-v2/prepare.js';
 import { commitAtomicPage } from '../../prototype-v2/commit.js';
@@ -342,7 +342,7 @@ export function handleSavePageDraft(
        WHERE pg.id = ?`
     )
     .get(pageId) as
-    | { code?: string; title?: string; entry_file?: string; endpoint_kind?: string | null; prototype_mode?: string }
+    | { code?: string; title?: string; entry_file?: string; endpoint_kind?: string | null; prototype_mode?: PrototypeMode }
     | undefined;
 
   // Atomic Prototype v2 hard write gate: active for pages already on v2 or projects in 'atomic' mode

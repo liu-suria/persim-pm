@@ -2,17 +2,17 @@ import type { FlowNodeView, ProjectFlowView, RequirementFlowView } from '@persim
 
 type ReviewBlueprint = Pick<ProjectFlowView, 'id' | 'code' | 'title' | 'endpointId' | 'endpointName' | 'bindings'>;
 
-export interface FlowCatalog {
+export interface ReviewFlowCatalog {
   requirementFlows: RequirementFlowView[];
   projectFlows: ReviewBlueprint[];
 }
 
 /** Project a captured board without consulting live page titles, lineage or bindings. */
 export function projectReviewFlows(
-  catalog: FlowCatalog,
+  catalog: ReviewFlowCatalog,
   requirements: ReadonlySet<string> | null,
   pages?: ReadonlySet<string>
-): FlowCatalog {
+): ReviewFlowCatalog {
   const allowed = (requirement: string, page?: string) =>
     (!requirements || requirements.has(requirement)) && (!page || !pages || pages.has(page));
   function visibleNodes(nodes: FlowNodeView[]): FlowNodeView[] {

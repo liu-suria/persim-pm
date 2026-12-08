@@ -331,6 +331,7 @@ test('architecture ratchet: server code logs through the app logger', () => {
     'apps/server/src/index.ts',
     'apps/server/src/modules/mcp/connector-template.ts',
     'apps/server/src/modules/review/proto-sync-script.ts',
+    'apps/server/src/modules/prototype-v2/runtime-script.ts', // L4 runtime shipped into prototype iframes
   ]);
   const violations: string[] = [];
   for (const file of walkTsFiles(join(REPO_ROOT, 'apps/server/src'))) {

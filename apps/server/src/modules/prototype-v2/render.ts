@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   assertShellProfile,
   defaultShellProfile,
+  endpointFormFactor,
   escapeHtml,
   resolveViewTarget,
   shellContentSize,
@@ -90,10 +91,7 @@ function buildLayerStyleBlock(
     .map(([k, v]) => `  ${k}: ${v};`)
     .join('\n');
 
-  const isTouchShell =
-    shellProfile.kind === 'mobile' ||
-    shellProfile.kind === 'miniprogram' ||
-    shellProfile.kind === 'h5';
+  const isTouchShell = endpointFormFactor(shellProfile.kind) === 'phone';
   const scrollbarCss = isTouchShell
     ? 'html, body, * { scrollbar-width: none !important; -ms-overflow-style: none !important; }\nhtml::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }'
     : 'html, body, * { scrollbar-width: thin; scrollbar-color: rgba(100,116,139,.28) transparent; }\n*::-webkit-scrollbar { width: 6px; height: 6px; }\n*::-webkit-scrollbar-track { background: transparent; }\n*::-webkit-scrollbar-thumb { background: rgba(100,116,139,.28); border-radius: 999px; }\n*::-webkit-scrollbar-thumb:hover { background: rgba(100,116,139,.48); }';

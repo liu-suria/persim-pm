@@ -2,8 +2,9 @@ import { useState, type CSSProperties } from 'react';
 import { Check, Copy, Layers, ShieldCheck } from 'lucide-react';
 import { ATOMIC_CONTROLS, type AtomicControlCategory, type AtomicControlSpec } from '@persim/shared';
 import { copyText } from '../lib/clipboard';
+import { useFlash } from '../hooks/useFlash';
 
-export interface AtomicControlPalette {
+interface AtomicControlPalette {
   primary: string;
   primarySoft?: string;
   onPrimary?: string;
@@ -44,7 +45,7 @@ export function AtomicControlGallery({
   onNotify,
 }: AtomicControlGalleryProps) {
   const [category, setCategory] = useState<'all' | AtomicControlCategory>('all');
-  const [copiedId, setCopiedId] = useState<string>('');
+  const [copiedId, flashCopied] = useFlash('');
   const [activeTab, setActiveTab] = useState<number>(0);
   const [switchOn, setSwitchOn] = useState<boolean>(true);
   const [activeChip, setActiveChip] = useState<number>(0);
@@ -95,8 +96,7 @@ export function AtomicControlGallery({
   const handleCopy = async (ctrl: AtomicControlSpec) => {
     const ok = await copyText(ctrl.htmlSnippet);
     if (ok) {
-      setCopiedId(ctrl.id);
-      setTimeout(() => setCopiedId((cur) => (cur === ctrl.id ? '' : cur)), 1600);
+      flashCopied(ctrl.id);
       onNotify?.(`已复制「${ctrl.name}」标准 HTML 片段`, 'success');
     } else {
       onNotify?.('复制失败，请手动复制代码片段', 'error');

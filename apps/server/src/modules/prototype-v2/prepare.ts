@@ -14,7 +14,7 @@ import {
   type ViewDescriptor,
 } from '@persim/shared';
 import { sha256 } from '../../utils/ids.js';
-import { parseJsonOr } from '../../utils/json.js';
+import { parseJsonObject, parseJsonOr } from '../../utils/json.js';
 import {
   attrsRecord,
   elementLocation,
@@ -118,27 +118,25 @@ function extractViews(doc: HtmlDocument): GateViewInfo[] {
   if (scenarioScriptEl !== null) {
     const raw = textContent(scenarioScriptEl).trim();
     const views: GateViewInfo[] = [];
-    try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const entries = Object.entries(parsed);
-        entries.forEach(([rawKey, val], idx) => {
-          const key = rawKey.trim().toLowerCase();
-          const obj = val && typeof val === 'object' ? (val as Record<string, unknown>) : {};
-          const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : key;
-          const reviewOnly = obj.reviewOnly === true;
-          const isDefault = obj.default === true || (idx === 0 && !entries.some(([, v]) => (v as Record<string, unknown>)?.default === true));
-          views.push({
-            key,
-            title,
-            mount: 'scenario',
-            isDefault,
-            reviewOnly,
-            scenarioJson: JSON.stringify(val ?? {}),
-          });
+    const invalid = Symbol('invalid');
+    if (parseJsonOr<unknown>(raw, invalid) !== invalid) {
+      const entries = Object.entries(parseJsonObject(raw));
+      entries.forEach(([rawKey, val], idx) => {
+        const key = rawKey.trim().toLowerCase();
+        const obj = val && typeof val === 'object' ? (val as Record<string, unknown>) : {};
+        const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : key;
+        const reviewOnly = obj.reviewOnly === true;
+        const isDefault = obj.default === true || (idx === 0 && !entries.some(([, v]) => (v as Record<string, unknown>)?.default === true));
+        views.push({
+          key,
+          title,
+          mount: 'scenario',
+          isDefault,
+          reviewOnly,
+          scenarioJson: JSON.stringify(val ?? {}),
         });
-      }
-    } catch {
+      });
+    } else {
       // Invalid scenario JSON: create a placeholder so P2_VIEW_CONTRACT reports it cleanly
       views.push({
         key: 'default',

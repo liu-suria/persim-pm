@@ -25,7 +25,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'record_work_order_conversation',
-    description: 'Record progress, ask decisionQuestion for taskId, or transcribe exact ownerReply with questionId and stable externalMessageId. Mark scopeQuestion on a question or reply changing acceptance for owner confirmation.',
+    description: 'Record progress, ask decisionQuestion for taskId, or transcribe exact ownerReply with questionId and stable externalMessageId. Mark scopeQuestion when acceptance changes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -88,7 +88,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'create_or_update_requirement',
-    description: 'Create/update requirement metadata & PRD draft, linked to workOrder. Never modifies requirement status (human-managed in workbench/review site). Returns Auto-Lint `lint`.',
+    description: 'Create/update requirement metadata & PRD draft for a workOrder. Status is human-only and ignored. Returns `lint`.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -111,7 +111,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'create_or_update_page',
-    description: 'Create/update prototype page (metadata, specMd, HTML, entries, assets). Never modifies page review_status (human-managed). Returns Auto-Lint `lint`.',
+    description: 'Create/update prototype page (metadata, specMd, HTML, assets). review_status is human-only and ignored. Returns `lint`.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -242,7 +242,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'save_page_draft',
-    description: 'Save pure-v2 HTML (use data-nav="view:<key>" / data-nav="page:<key>", never ?entry= or *.html; desktop pages use 7 modular shared assets), entries, assets, specMd. Returns lint.',
+    description: 'Save pure-v2 HTML (data-nav="view:<key>"|"page:<key>"|"back"; never ?entry= or *.html; desktop uses persim:shared/desktop/admin-*), assets, specMd. Returns lint.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -274,14 +274,14 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'submit_work_order',
-    description: 'Verify the requirement page list, then submit for review. Check receipt for historical page warnings.',
+    description: 'Verify the requirement page list, then submit for review. Check receipt warnings.',
     inputSchema: {
       type: 'object',
       properties: {
         workOrderId: { type: 'string' },
         briefVersionId: { type: 'string', description: 'Issued brief ID.' },
-        criterionEvidence: { type:'array', description:'Per original criterion (zero-based); rework uses relay.criterionReview.',items:{
-          type:'object',properties:{index:{type:'integer',minimum:0},location:{type:'string'},artifactVersion:{type:'string'},explanation:{type:'string'},source:{type:'string',description:'Order output ID, report field or external. Omit for whole delivery.'}},
+        criterionEvidence: { type:'array', description:'Per criterion (0-based); rework: relay.criterionReview.',items:{
+          type:'object',properties:{index:{type:'integer',minimum:0},location:{type:'string'},artifactVersion:{type:'string'},explanation:{type:'string'},source:{type:'string',description:'Output ID, report field or external; omit for whole delivery.'}},
           required:['index','location','artifactVersion','explanation'] } },
         summary: { type: 'string' },
         deliveryReport: { type: 'object', properties: {
@@ -368,7 +368,7 @@ export const PRODUCT_TOOLS = [
         pageId: { type: 'string' },
         mode: { type: 'string', enum: ['replace', 'append'], default: 'append' },
         preview: { type: 'boolean', description: 'Preview the rules removed by replace.' },
-        expectedRuleRevision: { type: 'string', description: 'Replacement preview revision, covering current rules and submitted batch.' },
+        expectedRuleRevision: { type: 'string', description: 'Revision from a replace preview.' },
         rules: {
           type: 'array',
           items: {
@@ -428,7 +428,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'get_prototype_template',
-    description: '[Deprecated] Legacy full-page template lookup kept for compatibility. Prefer get_project_specs / get_ui_library atomicControls and endpointStyleKits instead.',
+    description: '[Deprecated] Legacy page template lookup. Use get_project_specs / get_ui_library.',
     inputSchema: {
       type: 'object',
       properties: {

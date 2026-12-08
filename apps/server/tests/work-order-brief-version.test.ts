@@ -46,7 +46,7 @@ test('confirmed handoffs are immutable across REST, MCP, re-confirmation and del
   assert.equal(tool('get_work_order_brief', { briefVersionId: first.version.id }), first.fullBrief);
   const historicalRelay = tool('get_work_order_brief', { briefVersionId: first.version.id, mode: 'relay' });
   assert.ok(historicalRelay.includes(first.version.id));
-  assert.ok(!historicalRelay.includes('get_work_order_relay'));
+  assert.ok(historicalRelay.includes('get_work_order_relay')); // live relay still serves this frozen version as confirmedBrief
   app.db.prepare("UPDATE working_drafts SET content='夜班证据更正版' WHERE id='evidence'").run();
   assert.ok((await get()).fullBrief.includes('夜班证据原文'));
   assert.ok(!readBrief(app.db, id, { access: { allowedRequirementIds: new Set([req]), canViewPrd: false } }, first.version.id)?.fullBrief.includes('夜班证据原文'));

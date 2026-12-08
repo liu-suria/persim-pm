@@ -18,6 +18,8 @@ import { FlowNodeEditor } from './FlowNodeEditor';
 import { computePortalLayout } from './flow-portal-layout';
 import { useBackgroundPan, useNodeDrag, useViewportFocus } from './useCanvasPointer';
 import type { FlowNodeOverride } from './useFlowCanvasEditor';
+import { useAutoFitZoom, useFlowNavigateAnchors } from './useFlowCanvasViewport';
+import { resolveEntryHighlight } from './flow-entry-highlight';
 
 interface FlowCanvas2DProps {
   flow: RequirementFlowView;
@@ -72,35 +74,6 @@ const ROLE_ACCENT_COLOR: Record<FlowNodeRole, string> = {
   modified: '#f59e0b',
   reused: '#94a3b8',
 };
-
-/** Resolve entry spotlight caption, DOM-lookup keywords, and fallback coordinates (`nodeLabel` starts with `入口：`). */
-function resolveEntryHighlight(nodeLabel?: string | null): {
-  caption: string;
-  keywords: string[];
-  style: { top: string; left: string; width: string; height: string };
-} | null {
-  const raw = (nodeLabel ?? '').trim();
-  if (!raw.startsWith('入口：') && !raw.startsWith('入口:')) return null;
-  const caption = raw.replace(/^入口[:：]\s*/, '') || '流程入口';
-  const parts = caption.split(/[·・\-\s/]+/).map(s => s.trim()).filter(Boolean);
-  const tail = parts[parts.length - 1] || caption;
-  if (/家庭维修/.test(caption)) {
-    return { caption, keywords: ['家庭维修', tail], style: { top: '50.5%', left: '3%', width: '19.5%', height: '10.5%' } };
-  }
-  if (/服务包/.test(caption) && /首页/.test(caption)) {
-    return { caption, keywords: ['服务包', tail], style: { top: '31%', left: '4%', width: '92%', height: '17%' } };
-  }
-  if (/服务包/.test(caption)) {
-    return { caption, keywords: ['我的服务包', '服务包', '优惠券与服务包', tail], style: { top: '46%', left: '3%', width: '94%', height: '15.5%' } };
-  }
-  if (/订单/.test(caption)) {
-    return { caption, keywords: ['全部订单', '我的订单', tail], style: { top: '27.5%', left: '3%', width: '94%', height: '16.5%' } };
-  }
-  if (/创建维修报价|报价/.test(caption)) {
-    return { caption, keywords: ['创建维修报价', tail], style: { top: '87.5%', left: '42%', width: '54%', height: '9.5%' } };
-  }
-  return { caption, keywords: [tail, caption], style: { top: '16%', left: '6%', width: '88%', height: '14%' } };
-}
 
 export function FlowCanvas2D({
   flow,
@@ -226,52 +199,10 @@ export function FlowCanvas2D({
 
 
 
-  // Auto fit-to-width on flow entry and when requested from toolbar (100% identical formula)
-  const lastFitCounterRef = useRef<number>(fitWidthCounter);
-  const autoFitFlowRef = useRef<string | null>(null);
-  const lastAutoAppliedPctRef = useRef<number | null>(null);
-  const userManuallyZoomedRef = useRef<boolean>(false);
-
-  useEffect(() => {
-    if (autoFitFlowRef.current !== flow.id) {
-      autoFitFlowRef.current = flow.id;
-      userManuallyZoomedRef.current = false;
-      lastAutoAppliedPctRef.current = null;
-    }
-  }, [flow.id]);
-
-  useEffect(() => {
-    if (lastAutoAppliedPctRef.current !== null && zoomPct !== lastAutoAppliedPctRef.current) {
-      userManuallyZoomedRef.current = true;
-    }
-  }, [zoomPct]);
-
-  useEffect(() => {
-    const isManual = fitWidthCounter !== lastFitCounterRef.current;
-    if (isManual) {
-      lastFitCounterRef.current = fitWidthCounter;
-      userManuallyZoomedRef.current = false;
-    }
-    if (!isManual && userManuallyZoomedRef.current) return;
-    const el = viewportRef.current;
-    if (!el || layout.nodes.length === 0) return;
-    const runFit = () => {
-      // Use border-box width (invariant to vertical scrollbar presence) so entry == manual fit-width
-      const boxWidth = el.getBoundingClientRect().width;
-      if (boxWidth < 320) return;
-      const pad = 48;
-      const contentW = Math.max(1, portalLayout.canvasWidth || layout.canvasWidth);
-      const fitScaleX = (boxWidth - pad) / contentW;
-      const nextPct = Math.min(100, Math.max(55, Math.round((fitScaleX * 100) / 5) * 5));
-      lastAutoAppliedPctRef.current = nextPct;
-      onZoomPctChange(nextPct);
-      requestAnimationFrame(() => {
-        el.scrollTo({ left: 0, top: 0, behavior: isManual ? 'smooth' : 'auto' });
-      });
-    };
-    const raf = requestAnimationFrame(runFit);
-    return () => cancelAnimationFrame(raf);
-  }, [fitWidthCounter, flow.id, portalLayout.canvasWidth, layout.canvasWidth, layout.nodes.length]);
+  useAutoFitZoom({
+    viewportRef, flowId: flow.id, zoomPct, fitWidthCounter, onZoomPctChange,
+    contentWidth: portalLayout.canvasWidth || layout.canvasWidth, nodeCount: layout.nodes.length,
+  });
 
   const scrollToNode = (nodeId: string) => {
     const item = layout.nodeMap.get(nodeId);
@@ -327,59 +258,10 @@ export function FlowCanvas2D({
     scrollToNode(targetId);
   };
 
-  // Bind in-prototype button clicks (v2 data-nav & legacy data-page-code) as live anchors on the 2D flowchart:
-  // scroll & highlight target node if in this flow, or jump across flows if on another flow.
-  useEffect(() => {
-    const normalizeKey = (raw: string) => raw.trim().toUpperCase().replace(/-V\d+$/i, '');
-    const matchPage = (pg: { code: string; baseCode?: string | null; entryFile?: string | null }, key: string, rawCode: string, cleanHref: string) => {
-      const pgCode = pg.code.trim().toUpperCase();
-      const pgBase = (pg.baseCode ?? '').trim().toUpperCase();
-      if (rawCode && (pgCode === rawCode || pgBase === rawCode)) return true;
-      if (key && (normalizeKey(pgCode) === key || (pgBase && normalizeKey(pgBase) === key))) return true;
-      if (cleanHref && (pg.entryFile ?? '').trim().toLowerCase() === cleanHref) return true;
-      return false;
-    };
-    const onMessage = (ev: MessageEvent) => {
-      if (pinMode) return;
-      const msg = ev.data;
-      if (!msg || typeof msg !== 'object' || msg.type !== 'suria:navigate-page') return;
-      const refPageKey =
-        msg.ref && typeof msg.ref === 'object' && msg.ref.kind === 'page' && typeof msg.ref.pageKey === 'string'
-          ? msg.ref.pageKey.trim().toUpperCase()
-          : '';
-      const rawCode = (refPageKey || (typeof msg.pageCode === 'string' ? msg.pageCode : '')).trim().toUpperCase();
-      const key = rawCode ? normalizeKey(rawCode) : '';
-      const rawHref = typeof msg.href === 'string' ? msg.href.trim() : '';
-      const cleanHref = rawHref.split(/[?#]/)[0].replace(/^\.\//, '').toLowerCase();
-      if (!rawCode && !cleanHref) return;
-      const localMatch = layout.nodes.find(
-        item => item.kind === 'page' && item.node.page && matchPage(item.node.page, key, rawCode, cleanHref)
-      );
-      if (localMatch) {
-        onSelectNodeId(localMatch.node.id);
-        scrollToNode(localMatch.node.id);
-        return;
-      }
-      if (onJumpToFlow && allFlows && allFlows.length > 0) {
-        const candidates = allFlows
-          .filter(f => f.id !== flow.id && f.projectFlowStatus !== 'archived' && (!flow.endpointId || f.endpointId === flow.endpointId))
-          .sort((a, b) => (b.flowVersionNum ?? 0) - (a.flowVersionNum ?? 0));
-        for (const fl of candidates) {
-          const stack = [...fl.nodes];
-          while (stack.length) {
-            const n = stack.shift()!;
-            if (n.page && n.pageId && matchPage(n.page, key, rawCode, cleanHref)) {
-              onJumpToFlow(fl, n.pageId);
-              return;
-            }
-            if (n.branches?.length) stack.push(...n.branches);
-          }
-        }
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [pinMode, layout.nodes, allFlows, flow.id, flow.endpointId, onJumpToFlow, onSelectNodeId, scrollToNode]);
+  useFlowNavigateAnchors({
+    pinMode, nodes: layout.nodes, flow, allFlows, onJumpToFlow,
+    onLocalMatch: nodeId => { onSelectNodeId(nodeId); scrollToNode(nodeId); },
+  });
 
   return (
     <div className="relative m-2 flex min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200/90 bg-[#f8fafc] shadow-xs">

@@ -42,7 +42,7 @@ test('the brief, workbench and MCP issue the same executable next step before an
       assert.ok(brief.fullBrief.includes(guidance));
       if (brief.version) {
         assert.ok(brief.relayPrompt.includes(brief.version.id));
-        assert.match(brief.relayPrompt, /get_work_order_brief/);
+        assert.match(brief.relayPrompt, /get_work_order_relay/);
       } else {
         assert.ok(brief.relayPrompt.includes(guidance));
       }

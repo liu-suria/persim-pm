@@ -1,4 +1,4 @@
-import type { FlowCatalog } from '../flows/review-projection.js';
+import type { ReviewFlowCatalog } from '../flows/review-projection.js';
 import type { FlowRuleRow } from '../page-graph/flow-rules.js';
 import type { scanPageMarkupEdges } from '../page-graph/link-scan.js';
 import type { PageLinkDbRow } from '../page-graph/page-graph-types.js';
@@ -83,7 +83,7 @@ export interface RequirementPageRefRow {
 }
 
 export type FrozenCatalog = {
-  storyboard?: FlowCatalog;
+  storyboard?: ReviewFlowCatalog;
   requirementPageRefs?: RequirementPageRefRow[];
   flowRules?: FlowRuleRow[];
   pageNotifications?: Row[];

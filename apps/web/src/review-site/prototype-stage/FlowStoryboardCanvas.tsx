@@ -15,14 +15,15 @@ import { FlowCanvas2D } from './FlowCanvas2D';
 import { AppLiveRoamView } from './AppLiveRoamView';
 import { AppPanoramaMapView } from './AppPanoramaMapView';
 import { EDGE_STYLE_META, getFlowNodeKind, getFlowNodeShortRef, isTerminalFlowNode } from './flow-dag-layout';
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import type { EndpointKind, RequirementFlowEdge, FlowNodeView, FlowVersionRef, RequirementFlowView, FlowNodeRole } from '@persim/shared';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import type { EndpointKind, RequirementFlowEdge, FlowNodeView, RequirementFlowView, FlowNodeRole } from '@persim/shared';
 import { useFlowCanvasEditor } from './useFlowCanvasEditor';
 import { useBackgroundPan } from './useCanvasPointer';
-import { FlowBoardToolbar, type BoardViewMode } from './FlowBoardToolbar';
+import { FlowBoardToolbar } from './FlowBoardToolbar';
+import { useImmersiveBoardMode, useNodePulse, useVersionCompare } from './useStoryboardState';
 import type { PendingPin, ReviewAnnotation } from '../types';
 import { CHANGE_ROLE_META } from '../../lib/flow-roles';
-import { flattenFlowNodes, partitionPageBranches, resolveFlowGraphLinks, isNewestFlowVersion } from './flow-links';
+import { flattenFlowNodes, flowContainsPage, partitionPageBranches, resolveFlowGraphLinks, isNewestFlowVersion } from './flow-links';
 import {
   STORYBOARD_ZOOM_PRESETS,
   StepInlineActionBadges,
@@ -63,13 +64,6 @@ interface FlowStoryboardCanvasProps {
   endpointKind?: EndpointKind;
 }
 
-function flowContainsPage(flow: RequirementFlowView, pageId?: string): boolean {
-  if (!pageId) return false;
-  return flow.nodes.some(
-    n => n.pageId === pageId || n.branches.some(b => b.pageId === pageId)
-  );
-}
-
 export function FlowStoryboardCanvas({
   projectId,
   canEditCanvas = false,
@@ -107,8 +101,7 @@ export function FlowStoryboardCanvas({
   }, [flows, activePageId, preferredFlowId]);
 
   const [selectedFlowId, setSelectedFlowId] = useState<string>(defaultFlowId);
-  const [boardViewMode, setBoardViewMode] = useState<BoardViewMode>('flowchart');
-  const [immersiveMode, setImmersiveMode] = useState<boolean>(false);
+  const { boardViewMode, setBoardViewMode, immersiveMode, setImmersiveMode, handleViewModeChange } = useImmersiveBoardMode(onImmersiveChange);
   const [roamStartPageId, setRoamStartPageId] = useState<string | null>(null);
   const annotationMode = 'side' as const;
   const [canvasZoomPct, setCanvasZoomPct] = useState<number>(100);
@@ -117,56 +110,18 @@ export function FlowStoryboardCanvas({
   const [connectEditorNodeId, setConnectEditorNodeId] = useState<string | null>(null);
 
   const zoom: StoryboardZoom = zoomProp ?? 'lg';
-  const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
-  const highlightTimerRef = useRef<number | null>(null);
+  const { highlightedNodeId, pulseNodeHighlight } = useNodePulse();
   const canvasScrollRef = useRef<HTMLDivElement | null>(null);
   const { isPanning, startPan } = useBackgroundPan(canvasScrollRef, 'button, a, input, select, textarea, iframe, [role="button"]');
   const [activeBranchIdx, setActiveBranchIdx] = useState<Record<string, number>>({});
   const [loadedSeqCount, setLoadedSeqCount] = useState(1);
-  const [compareNode, setCompareNode] = useState<FlowNodeView | null>(null);
-  const [compareTargetPageId, setCompareTargetPageId] = useState<string>('');
-  const [compareMode, setCompareMode] = useState<'side-by-side' | 'slider'>('side-by-side');
-  const [sliderPct, setSliderPct] = useState<number>(50);
+  const {
+    compareNode, setCompareNode, compareTarget, setCompareTargetPageId,
+    compareMode, setCompareMode, sliderPct, setSliderPct, openCompareModal,
+  } = useVersionCompare();
   const stepRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const branchRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-
-  const pulseNodeHighlight = useCallback((nodeId: string) => {
-    setHighlightedNodeId(nodeId);
-    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
-    highlightTimerRef.current = window.setTimeout(() => {
-      setHighlightedNodeId(prev => (prev === nodeId ? null : prev));
-    }, 1800);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
-    };
-  }, []);
-
-  const handleViewModeChange = useCallback((next: BoardViewMode) => {
-    setBoardViewMode(next);
-    if (next === 'roam' || next === 'panorama') {
-      setImmersiveMode(true);
-    }
-  }, []);
-
-  // Broadcast decoupled immersive state to ReviewSiteApp & PrototypeStage
-  useEffect(() => {
-    onImmersiveChange?.(immersiveMode);
-    window.dispatchEvent(new CustomEvent('persim:review-immersion', { detail: { active: immersiveMode } }));
-  }, [immersiveMode, onImmersiveChange]);
-
-  useEffect(() => {
-    const onExit = () => setImmersiveMode(false);
-    window.addEventListener('persim:review-exit-immersion', onExit);
-    return () => {
-      window.removeEventListener('persim:review-exit-immersion', onExit);
-      onImmersiveChange?.(false);
-      window.dispatchEvent(new CustomEvent('persim:review-immersion', { detail: { active: false } }));
-    };
-  }, [onImmersiveChange]);
 
   useEffect(() => {
     if (!registerScrollToStep || boardViewMode === 'flowchart') return;
@@ -312,21 +267,6 @@ export function FlowStoryboardCanvas({
   }, [localEdges]);
 
   if (!activeFlow) return null;
-
-  const openCompareModal = (node: FlowNodeView, preferredTarget?: FlowVersionRef | null) => {
-    if (!node.page || !node.pageId) return;
-    const defaultTarget =
-      preferredTarget ??
-      node.latestVersion ??
-      node.previousVersion ??
-      node.versionChain.find(v => v.pageId !== node.pageId) ??
-      null;
-    if (!defaultTarget) return;
-    setCompareNode(node);
-    setCompareTargetPageId(defaultTarget.pageId);
-    setCompareMode('side-by-side');
-    setSliderPct(50);
-  };
 
   const renderPhoneFrame = (
     node: FlowNodeView,
@@ -543,16 +483,6 @@ export function FlowStoryboardCanvas({
       </div>
     );
   };
-
-  const compareTarget = useMemo(() => {
-    if (!compareNode) return null;
-    return (
-      compareNode.versionChain.find(v => v.pageId === compareTargetPageId) ??
-      compareNode.latestVersion ??
-      compareNode.previousVersion ??
-      null
-    );
-  }, [compareNode, compareTargetPageId]);
 
   const effectiveCanEdit = canEditCanvas && Boolean(projectId);
 

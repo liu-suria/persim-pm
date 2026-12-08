@@ -278,9 +278,9 @@ test('defaultShellProfile and assertShellProfile enforce miniprogram-only capsul
   }
 
   const mp = defaultShellProfile('miniprogram');
-  assert.deepEqual(shellContentSize(mp), { width: 390, height: 844 - 54 - 34 });
+  assert.deepEqual(shellContentSize(mp), { width: 390, height: 844 - 46 - 22 });
   assert.equal(shellCssVars(mp)['--persim-capsule-inset'], '87px');
-  assert.equal(shellCssVars(mp)['--persim-capsule-height'], '32px');
+  assert.equal(shellCssVars(mp)['--persim-capsule-height'], '30px');
 
   for (const nonMp of ['mobile', 'h5', 'desktop', 'tablet', 'dashboard'] as const) {
     const bad = { ...defaultShellProfile(nonMp), capsule: true };
@@ -297,10 +297,10 @@ test('defaultShellProfile and assertShellProfile enforce miniprogram-only capsul
   );
 });
 
-test('ATOMIC_RULES defines all 17 rules with expected stage severities and metadata', () => {
-  assert.equal(ATOMIC_RULES.length, 17);
-  assert.equal(ATOMIC_RULE_IDS.length, 17);
-  assert.equal(ATOMIC_RULE_BY_ID.size, 17);
+test('ATOMIC_RULES defines all 20 rules with expected stage severities and metadata', () => {
+  assert.equal(ATOMIC_RULES.length, 20);
+  assert.equal(ATOMIC_RULE_IDS.length, 20);
+  assert.equal(ATOMIC_RULE_BY_ID.size, 20);
 
   for (const id of ATOMIC_RULE_IDS) {
     const rule = ATOMIC_RULE_BY_ID.get(id);
@@ -327,7 +327,7 @@ test('ATOMIC_RULES defines all 17 rules with expected stage severities and metad
   const noImportant = ATOMIC_RULE_BY_ID.get('P2_NO_IMPORTANT')!;
   assert.equal(noImportant.appliesToSharedAssets, true);
 
-  assert.equal(rulesForStage('save').length, 16);
-  assert.equal(rulesForStage('confirm').length, 17);
-  assert.equal(rulesForStage('publish').length, 17);
+  assert.equal(rulesForStage('save').length, 19);
+  assert.equal(rulesForStage('confirm').length, 20);
+  assert.equal(rulesForStage('publish').length, 20);
 });

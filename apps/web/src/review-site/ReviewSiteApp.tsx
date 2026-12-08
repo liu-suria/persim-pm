@@ -1,6 +1,7 @@
 import { PROJECT_ROUTE_LABELS } from '../types/nav';
 import { reviewLoginPalette } from '../lib/brand';
 import { ReadError } from '../components/ui/ReadError';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { reviewScrollbarCss } from '@persim/shared';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Lock, LogIn, MessageSquareText, RefreshCw } from 'lucide-react';
@@ -92,33 +93,28 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!immersiveActive) return;
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key !== 'Escape') return;
-      const target = ev.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
-        return;
-      }
-      if (immersiveDrawerOpen) {
-        setImmersiveDrawerOpen(false);
-        return;
-      }
-      if (!escConfirmVisible) {
-        setEscConfirmVisible(true);
-        if (escTimerRef.current) window.clearTimeout(escTimerRef.current);
-        escTimerRef.current = window.setTimeout(() => {
-          setEscConfirmVisible(false);
-          escTimerRef.current = null;
-        }, 2800);
-        return;
-      }
-      clearEscConfirm();
-      window.dispatchEvent(new CustomEvent('persim:review-exit-immersion'));
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [immersiveActive, immersiveDrawerOpen, escConfirmVisible, clearEscConfirm]);
+  // Immersive review: Esc first closes the drawer, then asks once, then exits. Typing keeps Esc.
+  useEscapeKey(() => {
+    const target = document.activeElement as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+      return;
+    }
+    if (immersiveDrawerOpen) {
+      setImmersiveDrawerOpen(false);
+      return;
+    }
+    if (!escConfirmVisible) {
+      setEscConfirmVisible(true);
+      if (escTimerRef.current) window.clearTimeout(escTimerRef.current);
+      escTimerRef.current = window.setTimeout(() => {
+        setEscConfirmVisible(false);
+        escTimerRef.current = null;
+      }, 2800);
+      return;
+    }
+    clearEscConfirm();
+    window.dispatchEvent(new CustomEvent('persim:review-exit-immersion'));
+  }, immersiveActive);
 
   // A legacy ?guest=1 address opened with a workbench or member session is the normal preview: drop the
   // parameter so reloads and shared copies of this URL never carry a second identity rule.

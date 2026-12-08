@@ -238,3 +238,11 @@ export function isNewestFlowVersion(flow: RequirementFlowView | null | undefined
   if (!flow?.projectFlowId) return true;
   return flowVersionChain(flow, pool).at(-1)?.id === flow.id;
 }
+
+/** Whether a flow shows this page on its main line or one of its branches. */
+export function flowContainsPage(flow: RequirementFlowView, pageId?: string): boolean {
+  if (!pageId) return false;
+  return flow.nodes.some(
+    n => n.pageId === pageId || n.branches.some(b => b.pageId === pageId)
+  );
+}

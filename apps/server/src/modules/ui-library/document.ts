@@ -1,6 +1,7 @@
 import { checkCssSafety, TEMPLATE_CSS_BYTES } from '../templates/template-validation.js';
 import { Script } from 'node:vm';
 import {
+  persimSharedLogicalPath,
   UI_LIBRARY_CODE_RE,
   UI_LIBRARY_FORMAT,
   UI_LIBRARY_FORMAT_VERSION,
@@ -88,7 +89,10 @@ function checkHtmlSafety(html: string, path: string, errors: UiLibraryIssue[]): 
   if (/<iframe\b|<object\b|<embed\b|<frame\b/i.test(html)) {
     errors.push({ path, message: '不允许嵌入 iframe / object / embed' });
   }
-  if (/<script\b[^>]*\bsrc\s*=/i.test(html) || /<link\b[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?\/\//i.test(html)) {
+  // Platform shared assets (`persim:shared/<endpoint>/<name>`) are the one sanctioned script source.
+  const foreignScript = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)]
+    .some(m => persimSharedLogicalPath(m[1] ?? m[2] ?? m[3] ?? '') === null);
+  if (foreignScript || /<link\b[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?\/\//i.test(html)) {
     errors.push({ path, message: '不允许引用外部脚本或外链样式表' });
   }
   // `javascript:void(0)` / `javascript:;` are inert prototype placeholders; anything else is not.

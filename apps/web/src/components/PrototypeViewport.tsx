@@ -10,13 +10,13 @@ import {
 import { DeviceShell } from './DeviceShell';
 import { IsolatedPrototypeFrame } from './IsolatedPrototypeFrame';
 
-export interface PrototypeViewportPage {
+interface PrototypeViewportPage {
   id: string;
   endpointKind: EndpointKind;
   format: PrototypeFormat;
 }
 
-export interface PrototypeViewportProps {
+interface PrototypeViewportProps {
   page: PrototypeViewportPage;
   shell?: ShellProfile;
   mode?: ViewportRenderMode;

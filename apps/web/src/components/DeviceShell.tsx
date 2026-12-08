@@ -6,7 +6,7 @@ import {
   type ViewportRenderMode,
 } from '@persim/shared';
 
-export interface DeviceShellProps {
+interface DeviceShellProps {
   shell: ShellProfile;
   mode?: ViewportRenderMode;
   scale?: number;
