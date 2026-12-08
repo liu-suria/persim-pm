@@ -11,7 +11,8 @@ import { runTransaction } from '../../db/connection.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { ensureDesktopAdminKitForEndpoint } from '../prototype-v2/desktop-admin-kit.js';
-import { countDroppedPageHistory, exportPageContents, importPageContents, importSharedAssets, type PortablePageContent, type PortableSharedAsset } from './portable-pages.js';
+import { countDroppedPageHistory, exportLegacyOnlyPageContents, exportPageContents, importPageContents, importSharedAssets, type PortablePageContent, type PortableSharedAsset } from './portable-pages.js';
+import { formatMiB, PORTABLE_BUNDLE_MAX_BYTES, PORTABLE_IMPORT_BODY_LIMIT } from './portable-limits.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { loadProjectStatusConfigs } from '../project-config/status-config.js';
@@ -65,7 +66,7 @@ function sanitizeSlug(raw: string): string {
   );
 }
 
-export async function registerPortableProjectRoutes(app: FastifyInstance): Promise<void> {
+export async function registerPortableProjectRoutes(app: FastifyInstance, options: { assetsRootDir: string }): Promise<void> {
   app.get<{ Params: { id: string }; Querystring: { mode?: string } }>('/api/projects/:id/export/portable', async (request, reply) => {
     const projectId = request.params.id;
     const actor = resolveReviewActor(app.db, request, projectId);
@@ -100,7 +101,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
 
     // A page's content is its v2 head. Legacy page HTML travels only for a page without a head (its current
     // draft is still its content); on a v2 page it is stale pre-migration data. History slots are not exported.
-    const { pageContents, sharedAssets, headPageIds } = exportPageContents(app.db, projectId, livePageIds);
+    const { pageContents: headContents, sharedAssets, headPageIds } = exportPageContents(app.db, projectId, livePageIds);
     const allDrafts = app.db
       .prepare('SELECT id, entity_type, entity_id, slot, content, content_hash FROM working_drafts WHERE project_id = ?')
       .all(projectId) as Array<Record<string, unknown>>;
@@ -111,6 +112,26 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
         ? livePageIds.has(eid) && !headPageIds.has(eid) && String(d.slot ?? 'current') === 'current'
         : liveReqIds.has(eid);
     });
+    // A headless page with no current draft may still hold content in its page folder or latest milestone.
+    const draftedPageIds = new Set(
+      workingDrafts.filter((d) => String(d.entity_type ?? '').startsWith('page') && String(d.content ?? '').trim()).map((d) => String(d.entity_id))
+    );
+    let legacyContents: PortablePageContent[] = [];
+    if (!isTemplateMode) {
+      try {
+        legacyContents = exportLegacyOnlyPageContents(
+          app.db,
+          options.assetsRootDir,
+          livePages
+            .filter((p) => !headPageIds.has(String(p.id)) && !draftedPageIds.has(String(p.id)))
+            .map((p) => ({ id: String(p.id), code: String(p.code ?? ''), title: String(p.title ?? '') }))
+        );
+      } catch (error) {
+        if (error instanceof CommandError) return reply.code(error.statusCode).send({ error: error.message, code: error.code });
+        throw error;
+      }
+    }
+    const pageContents = [...headContents, ...legacyContents];
 
     const versions = app.db
       .prepare('SELECT id, code, title, status, notes, sort_order FROM project_versions WHERE project_id = ?')
@@ -173,7 +194,6 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
     };
 
     const safeFile = `${sanitizeSlug(String(project.slug || 'project'))}${isTemplateMode ? '-template' : ''}.persim.json`;
-    reply.header('Content-Disposition', `attachment; filename="${safeFile}"`);
     // Count the serialized collection, not every database row matching a broad resource type.
     const included = [
       ['项目档案', 1], ['产品端', endpoints.length], ['需求', bundle.requirements.length], ['原型页面元数据', bundle.pages.length],
@@ -205,12 +225,26 @@ export async function registerPortableProjectRoutes(app: FastifyInstance): Promi
       {label:'页面原型历史版本（导入后从第 1 版开始）', count:isTemplateMode ? 0 : countDroppedPageHistory(app.db, headPageIds)},
       ...['原型资源文件和规格包','私人资料、反馈原话及未绑定附件','成员账号、访问凭据','操作审计、评审批注和执行历史'].map(label => ({label,count:null})),
     ];
-    return {...bundle, manifest:{included,excluded}};
+    // Never hand out a file the import route would refuse: both sides share one limit.
+    const body = JSON.stringify({ ...bundle, manifest: { included, excluded } });
+    const size = Buffer.byteLength(body, 'utf8');
+    if (size > PORTABLE_BUNDLE_MAX_BYTES) {
+      return reply.code(413).send({
+        error:
+          `项目便携包约 ${formatMiB(size)}，超过导入上限 ${formatMiB(PORTABLE_BUNDLE_MAX_BYTES)}（导入请求上限 ${formatMiB(PORTABLE_IMPORT_BODY_LIMIT)}），` +
+          '导出后将无法导入，导出已取消。请先压缩或删除较大的页面图片等资源后再导出。',
+        code: 'PORTABLE_BUNDLE_TOO_LARGE',
+        sizeBytes: size,
+        limitBytes: PORTABLE_BUNDLE_MAX_BYTES,
+      });
+    }
+    reply.header('Content-Disposition', `attachment; filename="${safeFile}"`);
+    return reply.type('application/json; charset=utf-8').send(body);
   });
 
   app.post<{ Body: { bundle?: PortableProjectBundle; newSlug?: string; newName?: string } }>(
     '/api/projects/import-portable',
-    { bodyLimit: 32 * 1024 * 1024 },
+    { bodyLimit: PORTABLE_IMPORT_BODY_LIMIT },
     async (request, reply) => {
       if (request.workbenchProjectScope) {
         return reply.code(403).send({ error: '项目受限账号无权导入新项目' });

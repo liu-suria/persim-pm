@@ -1,8 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { SHARED_ASSET_KINDS, type SharedAssetKind } from '@persim/shared';
 import { CommandError } from '../../utils/command.js';
+import { readLegacyPageSource } from '../drafts/legacy-page-source.js';
 import { readHead } from '../prototype-v2/heads.js';
 import { commitNewPageContent } from '../prototype-v2/new-page-content.js';
+import type { ViewAttributes } from '../prototype-v2/prepare.js';
 import { listPackageSharedRefs, listPackageViews, readPackageFile } from '../prototype-v2/package-store.js';
 import { createSharedAsset, publishSharedAsset, resolveSharedAsset, type SharedAssetDep } from '../prototype-v2/shared-assets.js';
 
@@ -16,14 +18,31 @@ import { createSharedAsset, publishSharedAsset, resolveSharedAsset, type SharedA
  * History is not carried: neither a head's previous package nor a legacy draft's `previous` slot is exported
  * or imported, so every imported page starts at revision 1 with no "restore previous". Legacy `working_drafts`
  * page HTML is exported only for a page that has no head (an unmigrated legacy page, whose current draft is
- * still its content); on a page with a head it is stale pre-migration data and stays behind.
+ * still its content); on a page with a head it is stale pre-migration data and stays behind. A headless page
+ * with no current draft whose content survives only in its page folder or latest milestone is read whole
+ * (HTML plus the files it loads) and exported as page content, so import gives it a v2 head.
+ *
+ * Views carry every attribute the HTML may not spell out (a migrated package records titles and review-only
+ * views in its view rows); import hands them to the gate with the HTML. Mount mode, order and scenario JSON
+ * are derived from the HTML itself.
  */
 export interface PortablePageContent {
   pageId: string;
   /** Package files with base64 bytes; exactly one is index.html. */
   files: Array<{ path: string; base64: string }>;
-  views: Array<{ viewKey: string; legacyFile: string }>;
+  views: PortablePageView[];
 }
+
+/** title / reviewOnly / isDefault are absent in bundles written before they were carried. */
+export interface PortablePageView {
+  viewKey: string;
+  legacyFile: string;
+  title?: string;
+  reviewOnly?: boolean;
+  isDefault?: boolean;
+}
+
+const MAX_VIEW_TITLE = 200;
 
 /** The published (latest) version of a shared asset a page head references, plus its CSS dependencies. */
 export interface PortableSharedAsset {
@@ -56,7 +75,13 @@ export function exportPageContents(
       if (!file) throw new CommandError(`页面原型包文件缺失：${path}，无法完整导出`, 409, 'ATOMIC_SOURCE_INCOMPLETE');
       return { path, base64: Buffer.from(file.bytes).toString('base64') };
     });
-    const views = listPackageViews(db, head.draft_package_id).map((v) => ({ viewKey: v.view_key, legacyFile: v.legacy_file }));
+    const views = listPackageViews(db, head.draft_package_id).map((v) => ({
+      viewKey: v.view_key,
+      legacyFile: v.legacy_file,
+      title: v.title,
+      reviewOnly: v.review_only === 1,
+      isDefault: v.is_default === 1,
+    }));
     pageContents.push({ pageId, files, views });
     for (const ref of listPackageSharedRefs(db, head.draft_package_id)) sharedPaths.push(ref.logical_path);
   }
@@ -86,6 +111,41 @@ export function exportPageContents(
     });
   }
   return { pageContents, sharedAssets, headPageIds };
+}
+
+/**
+ * Content of headless legacy pages that have no current draft to carry them: their page folder or latest
+ * milestone, read whole with the files the screen loads. Such content would otherwise not travel at all, so a
+ * source that cannot be read completely (multi-screen, a missing or unsupported file) fails the export with 409
+ * naming the page instead of silently leaving the page empty in the imported project.
+ */
+export function exportLegacyOnlyPageContents(
+  db: DatabaseSync,
+  assetsRoot: string,
+  pages: ReadonlyArray<{ id: string; code: string; title: string }>
+): PortablePageContent[] {
+  const contents: PortablePageContent[] = [];
+  for (const page of pages) {
+    let source: ReturnType<typeof readLegacyPageSource>;
+    try {
+      source = readLegacyPageSource(db, assetsRoot, page.id);
+    } catch (error) {
+      if (!(error instanceof CommandError)) throw error;
+      // The reader words its reasons for a revised copy; keep the reason, drop its copy-specific advice.
+      const reason = error.message.replace(/^来源页面/, '').replace(/[，,](?:请|需先)[^，,]*$/, '');
+      throw new CommandError(
+        `页面「${page.code} ${page.title}」的原型只保存在旧版页面目录或里程碑中，且无法完整导出（${reason}）。` +
+          '为避免导入后该页面原型丢失，导出已取消；请先把该页面迁移为原子原型 v2 后再导出。',
+        409,
+        'PORTABLE_LEGACY_SOURCE_INCOMPLETE'
+      );
+    }
+    if (!source) continue;
+    const files = [{ path: 'index.html', base64: Buffer.from(source.html, 'utf8').toString('base64') }];
+    for (const [path, bytes] of Object.entries(source.assets)) files.push({ path, base64: Buffer.from(bytes).toString('base64') });
+    contents.push({ pageId: page.id, files, views: [] });
+  }
+  return contents;
 }
 
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -183,12 +243,9 @@ export function importPageContents(
       else assets[file.path] = bytes;
     }
     if (html === null) throw new CommandError('迁移包中的页面原型缺少 index.html', 400);
-    const legacyViewFiles = new Map<string, string>();
-    for (const v of Array.isArray(c.views) ? (c.views as Array<Record<string, unknown>>) : []) {
-      if (typeof v?.viewKey === 'string' && typeof v.legacyFile === 'string' && v.legacyFile) legacyViewFiles.set(v.viewKey, v.legacyFile);
-    }
+    const { legacyViewFiles, viewAttributes } = readPortableViews(c.views);
     commitNewPageContent(db, {
-      projectId, pageId, html, assets, actor, origin: 'import', legacyViewFiles,
+      projectId, pageId, html, assets, actor, origin: 'import', legacyViewFiles, viewAttributes,
       rejectedPrefix: '迁移包中的页面原型未通过原子原型 v2 门禁，导入已取消：',
     });
     done.add(pageId);
@@ -204,6 +261,41 @@ export function importPageContents(
     done.add(pageId);
   }
   return done.size;
+}
+
+/** Validates a bundle page's view list; a malformed attribute refuses the import (400) before anything is written. */
+function readPortableViews(raw: unknown): { legacyViewFiles: Map<string, string>; viewAttributes: Map<string, ViewAttributes> } {
+  const legacyViewFiles = new Map<string, string>();
+  const viewAttributes = new Map<string, ViewAttributes>();
+  if (raw !== undefined && !Array.isArray(raw)) throw new CommandError('迁移包中的页面视图列表无效', 400);
+  let defaults = 0;
+  let carriesDefault = false;
+  for (const item of (raw ?? []) as unknown[]) {
+    const v = (item ?? {}) as Record<string, unknown>;
+    if (typeof v.viewKey !== 'string' || !v.viewKey || viewAttributes.has(v.viewKey)) {
+      throw new CommandError('迁移包中的页面视图标识缺失或重复', 400);
+    }
+    if (v.legacyFile !== undefined && typeof v.legacyFile !== 'string') throw new CommandError(`迁移包中视图「${v.viewKey}」的旧入口文件无效`, 400);
+    if (
+      v.title !== undefined &&
+      (typeof v.title !== 'string' || !v.title.trim() || v.title.length > MAX_VIEW_TITLE)
+    ) {
+      throw new CommandError(`迁移包中视图「${v.viewKey}」的标题无效（需为 1–${MAX_VIEW_TITLE} 个字符）`, 400);
+    }
+    for (const flag of ['reviewOnly', 'isDefault'] as const) {
+      if (v[flag] !== undefined && typeof v[flag] !== 'boolean') throw new CommandError(`迁移包中视图「${v.viewKey}」的 ${flag} 无效`, 400);
+    }
+    if (v.isDefault !== undefined) carriesDefault = true;
+    if (v.isDefault === true) defaults++;
+    if (typeof v.legacyFile === 'string' && v.legacyFile) legacyViewFiles.set(v.viewKey, v.legacyFile);
+    viewAttributes.set(v.viewKey, {
+      ...(typeof v.title === 'string' ? { title: v.title } : {}),
+      ...(typeof v.reviewOnly === 'boolean' ? { reviewOnly: v.reviewOnly } : {}),
+      ...(typeof v.isDefault === 'boolean' ? { isDefault: v.isDefault } : {}),
+    });
+  }
+  if (carriesDefault && defaults !== 1) throw new CommandError('迁移包中的页面视图必须恰好有一个默认视图', 400);
+  return { legacyViewFiles, viewAttributes };
 }
 
 /** Number of exported page heads that had history (a previous package) the bundle does not carry. */

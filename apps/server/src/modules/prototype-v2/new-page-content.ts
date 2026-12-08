@@ -5,7 +5,7 @@ import { commitAtomicPage, GateRejectedError, type CommitAtomicPageResult } from
 import { ensureDesktopAdminKitForPage } from './desktop-admin-kit.js';
 import { readHead } from './heads.js';
 import { readPackageFile } from './package-store.js';
-import { prepareAtomicPage } from './prepare.js';
+import { prepareAtomicPage, type ViewAttributes } from './prepare.js';
 
 export interface NewPageContentInput {
   projectId: string;
@@ -20,6 +20,8 @@ export interface NewPageContentInput {
   rejectedPrefix: string;
   /** Old *.html entry names mapped to view keys (package metadata a copied/imported head carries over). */
   legacyViewFiles?: ReadonlyMap<string, string>;
+  /** Per-view title / review-only / default carried over from a copied or imported head; the gate judges them. */
+  viewAttributes?: ReadonlyMap<string, ViewAttributes>;
 }
 
 /**
@@ -45,6 +47,7 @@ export function commitNewPageContent(db: DatabaseSync, input: NewPageContentInpu
       html: input.html,
       assets: input.assets,
       endpointKind: kind,
+      viewAttributes: input.viewAttributes,
     });
     if (!prepared.ok) {
       const error = new GateRejectedError(prepared.report);

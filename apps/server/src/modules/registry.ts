@@ -110,7 +110,7 @@ export async function registerCoreDomainModules(
   // 2. Project Core Domain (Projects, Portable Bundles, Config, Domains, Lifecycle)
   registerIntake(app);
   await registerProjectRoutes(app);
-  await registerPortableProjectRoutes(app);
+  await registerPortableProjectRoutes(app, { assetsRootDir });
   await registerDomainProvisioningRoutes(app, { provisionDeps: domainProvisioningDeps });
   await registerProjectConfigRoutes(app, { onStatusKeyRenamed: renameStatusNotificationRule });
   registerReviewMemberSessionRoutes(app);

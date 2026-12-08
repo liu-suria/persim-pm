@@ -57,6 +57,28 @@ export interface PrepareAtomicPageInput {
   navContext?: NavContext;
   /** Requirements the caller may see; the auto-loaded page catalog never reaches past them. */
   visibleRequirementIds?: ReadonlySet<string> | null;
+  /**
+   * View attributes a copied/imported head carries over where its HTML does not spell them out (a migrated
+   * package records titles and review-only views in its view rows). Applied before the gate, so the gate
+   * judges them (one default, the default not review-only, no navigation into a review-only view).
+   */
+  viewAttributes?: ReadonlyMap<string, ViewAttributes>;
+}
+
+export interface ViewAttributes {
+  title?: string;
+  reviewOnly?: boolean;
+  isDefault?: boolean;
+}
+
+function applyViewAttributes(views: GateViewInfo[], attributes: ReadonlyMap<string, ViewAttributes>): void {
+  const defaultKey = [...attributes].find(([key, a]) => a.isDefault === true && views.some((v) => v.key === key))?.[0];
+  for (const view of views) {
+    const a = attributes.get(view.key);
+    if (a?.title !== undefined) view.title = a.title;
+    if (a?.reviewOnly !== undefined) view.reviewOnly = a.reviewOnly;
+    if (defaultKey !== undefined) view.isDefault = view.key === defaultKey;
+  }
 }
 
 export interface PreparedAtomicPage {
@@ -315,6 +337,7 @@ export function prepareAtomicPage(
 
   const sanitized = sanitizeAtomicHtml(input.html, publishedCssByHash);
   const extractedViews = extractViews(sanitized.doc);
+  if (input.viewAttributes?.size) applyViewAttributes(extractedViews, input.viewAttributes);
   const { navRefs, navRefInputs, sharedRefs, statusbar } = extractNavAndShared(sanitized.doc);
   const assets = input.assets ?? {};
 
