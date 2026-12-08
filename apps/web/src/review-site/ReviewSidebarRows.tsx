@@ -45,31 +45,31 @@ export function SidebarPageRow({
         onContextMenu={onContextMenu}
         style={indentPx ? { paddingLeft: `${indentPx}px` } : undefined}
         title={pg.title}
-        className={`group relative flex w-full flex-col gap-0.5 px-2.5 py-1.5 text-left transition ${
+        className={`group relative flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition cursor-pointer ${
           active
-            ? 'bg-[#465969] text-white shadow-[inset_3px_0_0_#ffda45]'
-            : 'text-[#cbd5e1] hover:bg-[#2d3b47] hover:text-white'
+            ? 'bg-[#fef3c7] text-[#92400e] font-semibold shadow-[inset_2.5px_0_0_#b45309]'
+            : 'text-[#44403c] hover:bg-[#f5f5f4] hover:text-[#1c1917]'
         }`}
       >
-        <div className="flex w-full items-center justify-between gap-1.5">
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] font-normal">
-            <FileCode2 className="h-3 w-3 shrink-0 text-[#7f95a8] group-hover:text-[#cbd5e1]" />
-            <span className="truncate">{pg.title}</span>
+        <div className="flex w-full items-start justify-between gap-1.5">
+          <span className="flex min-w-0 flex-1 items-start gap-1.5 text-[12px] leading-snug">
+            <FileCode2 className={`mt-0.5 h-3 w-3 shrink-0 ${active ? 'text-[#b45309]' : 'text-[#a8a29e] group-hover:text-[#57534e]'}`} />
+            <span className="whitespace-normal break-words">{pg.title}</span>
           </span>
-          <div className="ml-auto flex shrink-0 items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-1 pt-0.5">
             {versionCount > 1 && (
               <span
                 title={`共 ${versionCount} 个需求迭代版本，默认打开最新版`}
-                className="rounded border border-[#f5aa5c]/30 bg-[#f5aa5c]/15 px-1 py-0.5 font-mono text-[9.5px] font-semibold leading-none text-[#f5aa5c]"
+                className="rounded border border-[#fed7aa] bg-[#fff7ed] px-1 py-0.5 font-mono text-[9.5px] font-semibold leading-none text-[#c2410c]"
               >
                 {versionCount}版
               </span>
             )}
-            {showStatusBadge && <ReviewStatusBadge status={pg.status} kind="page" theme="dark" compact />}
+            {showStatusBadge && <ReviewStatusBadge status={pg.status} kind="page" theme="light" compact />}
           </div>
         </div>
-        {menuPathTag && <div className="truncate pl-[18px] text-[10px] text-[#7f95a8]">{menuPathTag}</div>}
-        {subtitle && <div className="truncate pl-[18px] text-[10px] text-[#8aa0b3]">{subtitle}</div>}
+        {menuPathTag && <div className="whitespace-normal break-words pl-[18px] text-[10px] text-[#78716c]">{menuPathTag}</div>}
+        {subtitle && <div className="whitespace-normal break-words pl-[18px] text-[10px] text-[#78716c]">{subtitle}</div>}
       </button>
       {statusAction}
     </div>
@@ -102,7 +102,7 @@ export function SidebarFlowRow({
   return (
     <div>
       {showGroupHeader && (
-        <div className={`flex items-center gap-1.5 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[#6d879e] ${previousTitle !== null ? 'mt-2 pt-1.5 border-t border-white/[0.06]' : 'mt-0.5'}`}>
+        <div className={`flex items-center gap-1.5 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[#78716c] ${previousTitle !== null ? 'mt-2 pt-1.5 border-t border-[#f0eeea]' : 'mt-0.5'}`}>
           <span>{curGroup}</span>
         </div>
       )}
@@ -118,29 +118,31 @@ export function SidebarFlowRow({
         }}
         onContextMenu={onOpenStatus}
         title={canChangeStatus ? `${fl.description || fl.title}（右键修改流程状态）` : (fl.description || fl.title)}
-        className={`group/row flex w-full items-start gap-1.5 rounded-r-md px-2 py-1.5 text-left text-[12px] transition-colors ${
+        className={`group/row flex w-full items-start gap-1.5 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer ${
           isSelectedFlow
-            ? 'bg-[#2f3f4e] text-white shadow-[inset_2px_0_0_#f5aa5c]'
-            : 'text-[#cfdbe6] hover:bg-white/[0.04] hover:text-white'
+            ? 'bg-[#fef3c7] text-[#92400e] shadow-[inset_2.5px_0_0_#b45309]'
+            : 'text-[#44403c] hover:bg-[#f5f5f4] hover:text-[#1c1917]'
         }`}
       >
         <GitBranch
-          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isSelectedFlow ? 'text-[#f5aa5c]' : 'text-[#7c92a6] group-hover/row:text-[#cfdbe6]'}`}
+          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isSelectedFlow ? 'text-[#b45309]' : 'text-[#a8a29e] group-hover/row:text-[#57534e]'}`}
         />
         <div className="min-w-0 flex-1">
-          <div className="truncate font-medium leading-snug text-[12.5px]">{displayTitle}</div>
-          <div className="mt-1 flex items-center justify-between gap-1.5 text-[10px] text-[#7f95a8]">
+          <div className={`whitespace-normal break-words leading-snug text-[12px] ${isSelectedFlow ? 'font-semibold' : 'font-medium'}`}>
+            {displayTitle}
+          </div>
+          <div className="mt-0.5 flex items-center justify-between gap-1.5 text-[10px] text-[#78716c]">
             <div className="flex min-w-0 items-center gap-1.5">
               {fl.flowVersionCode && (
-                <span className="shrink-0 rounded bg-white/[0.06] px-1 font-mono text-[9.5px] font-semibold text-[#f5aa5c]">
+                <span className="shrink-0 rounded bg-[#f5f5f4] px-1 font-mono text-[9.5px] font-semibold text-[#92400e]">
                   {fl.flowVersionCode}
                 </span>
               )}
-              <span className="truncate">{screens.count} 屏</span>
+              <span>{screens.count} 屏</span>
             </div>
-            {!hideStatus && (
+            {!hideStatus && false && (
               <span className="shrink-0">
-                <ReviewStatusBadge status={fl.reviewStatus || 'ready'} kind="page" theme="dark" compact subtle
+                <ReviewStatusBadge status={fl.reviewStatus || 'ready'} kind="page" theme="light" compact subtle
                   interactive={canChangeStatus} onClick={onOpenStatus} />
               </span>
             )}
@@ -159,7 +161,7 @@ export function SidebarRefPages({ refs, selection, onSelect }: {
 }) {
   return (
     <div className="py-1 px-2">
-      <div className="flex items-center justify-between px-1 py-0.5 text-[10px] font-medium text-slate-400">
+      <div className="flex items-center justify-between px-1 py-0.5 text-[10px] font-medium text-[#78716c]">
         <span>仅串联 · 无需开发</span>
         <span className="font-mono text-[9.5px] opacity-75">{refs.length}</span>
       </div>
@@ -172,15 +174,15 @@ export function SidebarRefPages({ refs, selection, onSelect }: {
               type="button"
               onClick={() => onSelect(refPage.id)}
               title={ref.note ? `仅串联入口：${ref.note}` : '存量引用页面（无需开发，仅串联路径）'}
-              className={`flex w-full items-center gap-1.5 rounded border border-dashed px-2 py-1 text-left text-[11px] transition cursor-pointer ${
+              className={`flex w-full items-start gap-1.5 rounded border border-dashed px-2 py-1 text-left text-[11px] transition cursor-pointer ${
                 isSelected
-                  ? 'border-review-400 bg-review-500/20 text-white'
-                  : 'border-white/15 bg-white/[0.03] text-slate-300/80 hover:border-white/30 hover:bg-white/[0.07] hover:text-white'
+                  ? 'border-[#d97706] bg-[#fffbeb] text-[#92400e]'
+                  : 'border-[#d6d3cd] bg-[#faf9f6] text-[#57534e] hover:border-[#a8a29e] hover:bg-white hover:text-[#1c1917]'
               }`}
             >
-              <span className="shrink-0 font-mono text-[10px] text-slate-400">{refPage.code}</span>
-              <span className="min-w-0 flex-1 truncate">{refPage.title}</span>
-              <span className="shrink-0 rounded bg-white/10 px-1 py-0.5 text-[9px] text-slate-400">引用</span>
+              <span className="shrink-0 font-mono text-[10px] text-[#78716c] pt-0.5">{refPage.code}</span>
+              <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">{refPage.title}</span>
+              <span className="shrink-0 rounded bg-[#efede8] px-1 py-0.5 text-[9px] text-[#78716c]">引用</span>
             </button>
           );
         })}
@@ -212,17 +214,17 @@ export function SidebarMenuTree({ node, depth, collapsedFolders, onToggleFolder,
         type="button"
         onClick={() => onToggleFolder(node.key)}
         style={{ paddingLeft: `${folderIndent}px` }}
-        className="flex w-full items-center justify-between gap-1.5 pr-2.5 py-1.5 text-left text-[11px] font-medium text-[#a9bccd] transition hover:bg-[#2a3642] hover:text-white"
+        className="flex w-full items-center justify-between gap-1.5 pr-2.5 py-1.5 text-left text-[11.5px] font-semibold text-[#57534e] transition hover:bg-[#f5f5f4] hover:text-[#1c1917] cursor-pointer"
       >
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          <ChevronRight data-open={!isCollapsed} className="ui-chevron h-3 w-3 shrink-0 text-[#7f95a8]" />
-          {isCollapsed ? <Folder className="h-3 w-3 shrink-0 text-[#d4a359]" /> : <FolderOpen className="h-3 w-3 shrink-0 text-[#f5aa5c]" />}
-          <span className="truncate">{node.name}</span>
+          <ChevronRight data-open={!isCollapsed} className="ui-chevron h-3 w-3 shrink-0 text-[#a8a29e]" />
+          {isCollapsed ? <Folder className="h-3 w-3 shrink-0 text-[#b45309]/70" /> : <FolderOpen className="h-3 w-3 shrink-0 text-[#b45309]" />}
+          <span className="whitespace-normal break-words leading-snug">{node.name}</span>
         </span>
-        <span className="shrink-0 font-mono text-[9.5px] text-[#7f95a8]">{node.totalCount}</span>
+        <span className="shrink-0 font-mono text-[9.5px] text-[#78716c]">{node.totalCount}</span>
       </button>
       <Collapse open={!isCollapsed} lazy>
-        <div className="border-l border-white/[0.06] ml-3">
+        <div className="border-l border-[#e7e5e0] ml-3">
           {node.children.map(child => (
             <SidebarMenuTree key={child.key} node={child} depth={depth + 1} collapsedFolders={collapsedFolders}
               onToggleFolder={onToggleFolder} selection={selection} renderPageRow={renderPageRow} />
@@ -253,10 +255,10 @@ export function SidebarEndpointHeader({ kind, label, flowCount, pageCount }: {
   pageCount: number;
 }) {
   const EpIcon = endpointFormFactor(kind) === 'desktop' ? Monitor : Smartphone;
-  const iconCls = endpointFormFactor(kind) === 'desktop' ? 'text-sky-400' : kind === 'miniprogram' ? 'text-emerald-400' : 'text-amber-400';
+  const iconCls = endpointFormFactor(kind) === 'desktop' ? 'text-sky-600' : kind === 'miniprogram' ? 'text-emerald-600' : 'text-amber-600';
   return (
-    <div className="flex items-center justify-between gap-2 px-3 pb-1 pt-0.5">
-      <span className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-semibold tracking-wide text-[#cbd8e6]">
+    <div className="flex items-center justify-between gap-2 px-2.5 pb-1 pt-1">
+      <span className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-bold tracking-wide text-[#92400e]">
         <EpIcon className={`h-3.5 w-3.5 shrink-0 ${iconCls}`} />
         <span className="truncate">{label}</span>
       </span>

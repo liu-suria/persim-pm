@@ -5,7 +5,7 @@ import type { RequirementStatusGroup, useStatusGroupExpansion } from '../lib/req
 
 type StatusGroupExpansion<T> = ReturnType<typeof useStatusGroupExpansion<T>>;
 
-/** Compact summary & expand/collapse toolbar above a status-grouped sidebar list (requirements or versions). */
+/** A1 Warm Editorial toolbar above a status-grouped sidebar list (requirements or versions). */
 export function ReviewRequirementListToolbar<T>({
   total,
   query,
@@ -29,9 +29,9 @@ export function ReviewRequirementListToolbar<T>({
 }) {
   const foldText = collapseColdLabel ?? (isInternalPreview ? '折叠已完成' : '仅看活跃');
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[#11171e] px-3 py-1.5 text-[11px]">
+    <div className="flex items-center justify-between gap-2 border-b border-[#e7e5e0] bg-[#f5f4f0] px-3 py-1.5 text-[11px]">
       <span
-        className="min-w-0 truncate font-mono text-[10.5px] text-[#7f95a8]"
+        className="min-w-0 truncate font-mono text-[10.5px] text-[#78716c]"
         title={query ? '搜索时匹配的分组自动展开' : `共 ${total} ${unitLabel}（活跃 ${expansion.activeCount}）`}
       >
         {query ? `${total} 个匹配` : `共 ${total} ${unitLabel} · 活跃 ${expansion.activeCount}`}
@@ -41,7 +41,7 @@ export function ReviewRequirementListToolbar<T>({
           <button
             type="button"
             onClick={() => (expansion.allExpanded ? expansion.resetToActiveOnly() : expansion.expandAll())}
-            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium text-[#94a3b8] outline-none transition hover:bg-white/[0.08] hover:text-white focus-visible:ring-1 focus-visible:ring-[var(--review-brand)]"
+            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-semibold text-[#57534e] outline-none transition hover:bg-[#e7e5e4] hover:text-[#1c1917] cursor-pointer"
           >
             {expansion.allExpanded ? foldText : '全部展开'}
           </button>
@@ -50,7 +50,7 @@ export function ReviewRequirementListToolbar<T>({
           <button
             type="button"
             onClick={onCollapse}
-            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium text-[#f5aa5c] outline-none transition hover:bg-white/[0.08] hover:text-white focus-visible:ring-1 focus-visible:ring-[var(--review-brand)]"
+            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-semibold text-[#b45309] outline-none transition hover:bg-[#fef3c7] hover:text-[#92400e] cursor-pointer"
           >
             <ChevronsDownUp className="h-3 w-3" />
             收起
@@ -61,7 +61,7 @@ export function ReviewRequirementListToolbar<T>({
   );
 }
 
-/** One status group in the dark review sidebar: unified #141c25 sticky header + #11171e canvas body. */
+/** A1 Warm Editorial status group: open = tinted tray + 3.5px colored left stripe + solid badge; closed = crisp white bar. */
 export function ReviewStatusGroupSection<T>({
   group,
   expansion,
@@ -72,36 +72,73 @@ export function ReviewStatusGroupSection<T>({
   children: ReactNode;
 }) {
   const open = expansion.isExpanded(group);
-  const cold = group.tier !== 'active';
   return (
-    <section className="border-b border-white/[0.06] last:border-b-0">
+    <section
+      className={`mx-2.5 my-2 overflow-hidden rounded-[11px] transition-all ${
+        open
+          ? 'border border-[#dedad0] bg-[#eceae4] shadow-[inset_0_1px_2px_rgba(28,25,23,0.03)]'
+          : 'border border-[#e5e2dc] bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)] hover:border-[#d6d3cd] hover:bg-[#fcfbfa]'
+      }`}
+    >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => expansion.toggleGroup(group)}
-        className={`sticky top-0 z-10 flex w-full items-center justify-between gap-2 border-b border-white/[0.05] px-3 py-1.5 text-left backdrop-blur-sm transition ${
+        className={`relative flex w-full items-center justify-between gap-2 text-left transition cursor-pointer ${
           open
-            ? 'bg-[#141c25]/95 text-[#e6edf4] hover:bg-[#19232e]'
-            : 'bg-[#121922]/95 text-[#8fa3b4] hover:bg-[#18212c] hover:text-[#e6edf4]'
+            ? 'border-b border-[#e7e5e0] bg-white py-2 pl-3.5 pr-2.5'
+            : 'bg-transparent px-2.5 py-2'
         }`}
       >
-        <span className="flex min-w-0 items-center gap-1.5">
-          {open ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6e8499]" />
-          ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#6e8499]" />
+        {open && (
+          <span
+            aria-hidden="true"
+            className="absolute bottom-0 left-0 top-0 w-[3.5px]"
+            style={{ backgroundColor: group.dotColor }}
+          />
+        )}
+        <span className="flex min-w-0 items-center gap-2">
+          <span
+            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded ${
+              open ? 'font-bold' : 'bg-[#f5f5f4] text-[#78716c]'
+            }`}
+            style={
+              open
+                ? { backgroundColor: `${group.dotColor}1f`, color: group.dotColor }
+                : undefined
+            }
+          >
+            {open ? (
+              <ChevronDown className="h-3 w-3" />
+            ) : (
+              <ChevronRight className="h-3 w-3" />
+            )}
+          </span>
+          {!open && (
+            <span
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: group.dotColor }}
+            />
           )}
-          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: group.dotColor }} />
-          <span className={`truncate text-[11.5px] ${cold && !open ? 'font-medium' : 'font-semibold'}`}>
+          <span
+            className={`truncate text-[12px] ${
+              open ? 'font-bold text-[#1c1917]' : 'font-semibold text-[#57534e]'
+            }`}
+          >
             {group.label}
           </span>
         </span>
-        <span className="shrink-0 rounded-full bg-white/[0.07] px-1.5 py-[1px] font-mono text-[10px] leading-tight text-[#9db0c2]">
+        <span
+          className={`shrink-0 rounded-full px-2 py-[1.5px] font-mono text-[10.5px] font-bold leading-tight ${
+            open ? 'text-white' : 'bg-[#f0eeea] text-[#57534e]'
+          }`}
+          style={open ? { backgroundColor: group.dotColor } : undefined}
+        >
           {group.items.length}
         </span>
       </button>
       <Collapse open={open}>
-        <div className="bg-[#11171e]">{children}</div>
+        <div className="space-y-1.5 p-1.5">{children}</div>
       </Collapse>
     </section>
   );
