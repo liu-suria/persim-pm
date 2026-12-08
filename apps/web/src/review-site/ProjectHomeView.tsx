@@ -401,7 +401,7 @@ export function ProjectHomeView({
               <FileText className="h-4 w-4 shrink-0 text-[#a8a29e] transition group-hover:text-[#57534e]" />
             </div>
             <small className="text-[12px] text-[#78716c]">
-              需求总数 · 已完成 {globalReqStats.done} / 进行中 {globalReqStats.active}
+              {hideStatus ? '需求总数' : `需求总数 · 已完成 ${globalReqStats.done} / 进行中 ${globalReqStats.active}`}
             </small>
           </button>
 
@@ -702,8 +702,8 @@ export function ProjectHomeView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* Filter Tabs */}
-              <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#efede8] p-0.5">
+              {/* Filter Tabs: by status, so hidden for viewers who cannot see statuses */}
+              {!hideStatus && <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#efede8] p-0.5">
                 <button
                   type="button"
                   onClick={() => setTimelineFilter('all')}
@@ -737,7 +737,7 @@ export function ProjectHomeView({
                 >
                   已完成 ({globalReqStats.done})
                 </button>
-              </div>
+              </div>}
 
               {/* Search box */}
               <div className="relative">
