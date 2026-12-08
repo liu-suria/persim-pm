@@ -102,20 +102,23 @@ function decodeAssetValue(path: string, value: unknown): AssetValue {
 }
 
 /** Percent-encoded data: URL payload, byte for byte: %XX escapes are raw bytes (so binary like %89PNG
- * survives) and the text between them is utf-8 (whole runs, so emoji and other surrogate pairs stay intact). */
+ * survives) and the text between them is utf-8 (whole runs, so emoji and other surrogate pairs stay intact).
+ * Written into one buffer sized by the input, so a large asset costs its own size, not an object per byte. */
 function percentDecoded(path: string, payload: string): Uint8Array {
-  const parts: Uint8Array[] = [];
-  const encoder = new TextEncoder();
-  for (const piece of payload.split(/(%[\s\S]{0,2})/)) {
-    if (!piece) continue;
-    if (piece.startsWith('%')) {
-      if (!/^%[0-9a-fA-F]{2}$/.test(piece)) throw new CommandError(`资源 ${path} 的 data: URL 编码无效`, 400, 'INVALID_ASSET');
-      parts.push(Uint8Array.of(parseInt(piece.slice(1), 16)));
-    } else {
-      parts.push(encoder.encode(piece));
-    }
+  const out = Buffer.allocUnsafe(Buffer.byteLength(payload, 'utf8'));
+  let length = 0;
+  let from = 0;
+  while (from < payload.length) {
+    const escape = payload.indexOf('%', from);
+    const textEnd = escape === -1 ? payload.length : escape;
+    if (textEnd > from) length += out.write(payload.slice(from, textEnd), length, 'utf8');
+    if (escape === -1) break;
+    const hex = payload.slice(escape + 1, escape + 3);
+    if (!/^[0-9a-fA-F]{2}$/.test(hex)) throw new CommandError(`资源 ${path} 的 data: URL 编码无效`, 400, 'INVALID_ASSET');
+    out[length++] = parseInt(hex, 16);
+    from = escape + 3;
   }
-  return new Uint8Array(Buffer.concat(parts));
+  return new Uint8Array(out.buffer, out.byteOffset, length);
 }
 
 function strictBase64(path: string, data: string): Uint8Array {
@@ -594,9 +597,10 @@ function savePageDraft(
   // A first save has no head revision to stand on, so a spec someone else wrote meanwhile is protected by
   // its text: replacing a different, non-empty spec needs baseSpecMd naming the spec the agent started from.
   if (!existingV2Head && specMd !== undefined) {
-    const currentSpec = ((db.prepare('SELECT spec_md FROM pages WHERE id = ?').get(pageId) as { spec_md?: string | null } | undefined)?.spec_md ?? '').trim();
-    const baseSpec = typeof args.baseSpecMd === 'string' ? args.baseSpecMd.trim() : undefined;
-    if (currentSpec && currentSpec !== specMd && baseSpec !== currentSpec) {
+    // Compared as stored: leading indentation is Markdown (code blocks), so a trimmed resend is a change.
+    const currentSpec = (db.prepare('SELECT spec_md FROM pages WHERE id = ?').get(pageId) as { spec_md?: string | null } | undefined)?.spec_md ?? '';
+    const baseSpec = typeof args.baseSpecMd === 'string' ? args.baseSpecMd : undefined;
+    if (currentSpec.trim() && currentSpec !== specMd && baseSpec !== currentSpec) {
       return toolResult(
         {
           ok: false,

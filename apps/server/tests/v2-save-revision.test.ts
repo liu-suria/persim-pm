@@ -99,6 +99,12 @@ it('v2 working drafts round-trip the head package: content, assets and spec', as
   assert.equal(blindFirst.body.code, 'SPEC_CHANGED');
   assert.equal(blindFirst.body.currentSpecMd, 'B 产品经理改过');
   assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM page_heads WHERE page_id = ?').get(fresh0)?.n, 0);
+  // Compared as stored: an indented (code block) spec resent without its indentation is a change too.
+  const indented = (await call('create_or_update_page', { requirementId: reqId, title: 'I' })).body.page.id as string;
+  app.db.prepare("UPDATE pages SET spec_md = '    const total = 1' WHERE id = ?").run(indented);
+  const trimmed = await call('save_page_draft', { pageId: indented, content: html('i'), specMd: 'const total = 1' });
+  assert.equal(trimmed.body.code, 'SPEC_CHANGED');
+  assert.equal(trimmed.body.currentSpecMd, '    const total = 1');
   const merged = await call('save_page_draft', { pageId: fresh0, content: html('q'), specMd: 'B 产品经理改过 + A 补充', baseSpecMd: 'B 产品经理改过' });
   assert.equal(merged.isError, false, JSON.stringify(merged.body));
   const pageId = (await call('create_or_update_page', { requirementId: reqId, title: 'P' })).body.page.id as string;
@@ -161,6 +167,17 @@ it('v2 working drafts round-trip the head package: content, assets and spec', as
   } });
   assert.equal(edge.isError, false, JSON.stringify(edge.body));
   assert.equal(file('assets/label.json')?.toString('utf8'), '"🧾 票据"');
+  // A large asset sent fully percent-encoded decodes in one buffer (no per-byte objects).
+  const big = Buffer.alloc(1024 * 1024, 0xab);
+  const heapBefore = process.memoryUsage().heapUsed;
+  const bigSave = await call('save_page_draft', { pageId, content: (await read()).current.content, expectedRevision: (await read()).revision,
+    assets: { 'assets/big.json': 'data:application/json,' + '%AB'.repeat(big.length) } });
+  assert.equal(bigSave.isError, false, JSON.stringify(bigSave.body));
+  assert.deepEqual(file('assets/big.json'), big);
+  assert.ok(process.memoryUsage().heapUsed - heapBefore < 128 * 1024 * 1024, 'decoding stays near the asset size');
+  const dropBig = await call('save_page_draft', { pageId, content: (await read()).current.content, expectedRevision: (await read()).revision,
+    assets: { 'assets/big.json': null } });
+  assert.equal(dropBig.isError, false, JSON.stringify(dropBig.body));
   assert.deepEqual(file('assets/img/a.png'), png);
   base = (await read()).revision;
   const outside = await call('save_page_draft', { pageId, content: page, assets: { 'logo.svg': svg }, expectedRevision: base });
