@@ -60,6 +60,8 @@ it('the database refuses edits to a snapshot diff once frozen', async () => {
   const { id } = (await ok('POST', base + '/snapshots', {})).snapshot;
   assert.throws(() => app.db.prepare("UPDATE review_snapshots SET diff_summary_json = '{}' WHERE id = ?").run(id), /frozen/);
   assert.throws(() => app.db.prepare("UPDATE review_snapshots SET list_diff_json = '{\"x\":1}' WHERE id = ?").run(id), /frozen/);
+  // A frozen list diff cannot be cleared to NULL either (that would reopen the one-time backfill).
+  assert.throws(() => app.db.prepare('UPDATE review_snapshots SET list_diff_json = NULL WHERE id = ?').run(id), /frozen/);
   // Status changes and the one-time summary backfill (NULL -> value) stay allowed.
   app.db.prepare("UPDATE review_snapshots SET status = 'archived' WHERE id = ?").run(id);
 });

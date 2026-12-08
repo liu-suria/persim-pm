@@ -469,6 +469,20 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
         BEGIN SELECT RAISE(ABORT, 'review snapshot diff is frozen'); END`);
     }
   },
+  {
+    // v1_3_5 let a frozen list diff be set to NULL and then refilled with anything. Only a list diff
+    // that was never computed (NULL) may be filled, once; after that it is frozen like the summary.
+    version: '202612_v1_3_6_snapshot_list_diff_frozen',
+    apply(db) {
+      if (!getTableSql(db, 'review_snapshots')) return;
+      db.exec('DROP TRIGGER IF EXISTS review_snapshot_frozen_diff');
+      db.exec(`CREATE TRIGGER review_snapshot_frozen_diff
+        BEFORE UPDATE OF diff_summary_json, list_diff_json ON review_snapshots
+        WHEN NEW.diff_summary_json IS NOT OLD.diff_summary_json
+          OR (OLD.list_diff_json IS NOT NULL AND NEW.list_diff_json IS NOT OLD.list_diff_json)
+        BEGIN SELECT RAISE(ABORT, 'review snapshot diff is frozen'); END`);
+    }
+  },
 ];
 
 /** [table, column] pairs given a single-column index by 202612_v1_3_4_audit_indexes. */

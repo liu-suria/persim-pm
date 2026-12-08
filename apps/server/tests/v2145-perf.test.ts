@@ -135,7 +135,12 @@ describe('v2.14.5 performance and merge regressions', () => {
     const older = (await ok('POST', releases(), { activate: true, acknowledgeUnconfirmed:true })).snapshot.id;
     const newer = (await ok('POST', releases(), { activate: true, acknowledgeUnconfirmed:true })).snapshot.id;
     const db = app.db;
-    db.exec(`UPDATE review_snapshots SET requirement_count=NULL,page_count=NULL,list_diff_json=NULL;
+    // Fixture: make the rows look like pre-summary legacy rows. A computed list diff is frozen by
+    // review_snapshot_frozen_diff, so lift it only while faking that past state, then restore it.
+    const frozenTrigger = (db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='review_snapshot_frozen_diff'").get() as { sql: string }).sql;
+    db.exec(`DROP TRIGGER review_snapshot_frozen_diff;
+      UPDATE review_snapshots SET requirement_count=NULL,page_count=NULL,list_diff_json=NULL;
+      ${frozenTrigger};
       CREATE TRIGGER block_backfill BEFORE UPDATE OF list_diff_json ON review_snapshots
       WHEN NEW.id='${older}' BEGIN SELECT RAISE(ABORT,'fixture failure'); END`);
     backfillSnapshotSummaries(db);

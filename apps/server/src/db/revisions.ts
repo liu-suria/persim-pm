@@ -62,7 +62,8 @@ export function ensureRevisionTriggers(db: DatabaseSync): void {
 // counters let a frozen or draft-hidden view subtract only the writes it cannot see.
 function ensureReviewRevisions(db: DatabaseSync) {
   const components: Record<string, string> = {
-    working_drafts: 'review_drafts_rev', page_links: 'review_links_rev',
+    // A v2 page's draft is its head: moving it is a draft write, hidden from draft-blind views like working_drafts.
+    working_drafts: 'review_drafts_rev', page_heads: 'review_drafts_rev', page_links: 'review_links_rev',
     page_flow_rules: 'review_flows_rev', page_notifications: 'review_notices_rev'
   };
   const storyboardTables = ['project_flows', 'requirement_flows', 'requirement_flow_nodes', 'requirement_flow_edges'];
