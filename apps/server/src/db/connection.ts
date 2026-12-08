@@ -28,30 +28,55 @@ export function openDatabase(dbPath: string): DatabaseSync {
   return db;
 }
 
-const transactionEffects = new WeakMap<DatabaseSync, {
+interface TransactionFrame {
   committed: Array<() => void>;
   finished: Array<() => void>;
-}>();
+}
+
+/** Effect frames of the open transaction: [0] is the outermost, the last is the innermost savepoint. */
+const transactionEffects = new WeakMap<DatabaseSync, TransactionFrame[]>();
+let savepointSequence = 0;
+
+function innermostFrame(db: DatabaseSync): TransactionFrame | undefined {
+  const frames = transactionEffects.get(db);
+  return frames?.[frames.length - 1];
+}
 
 /** External delivery must see the state committed by the enclosing command or batch. */
 export function afterCommit(db: DatabaseSync, effect: () => void) {
-  const pending = transactionEffects.get(db)?.committed;
+  const pending = innermostFrame(db)?.committed;
   if (pending) pending.push(effect);
   else effect();
 }
 
 /** Runs once the enclosing transaction has ended, committed or rolled back (e.g. a refusal audit). */
 export function afterTransaction(db: DatabaseSync, effect: () => void) {
-  const pending = transactionEffects.get(db)?.finished;
+  const pending = innermostFrame(db)?.finished;
   if (pending) pending.push(effect);
   else effect();
 }
 
+function runFinished(finished: Array<() => void>) {
+  for (const effect of finished) {
+    try {
+      effect();
+    } catch (error) {
+      process.emitWarning('事务结束后的记录写入失败：' + String(error));
+    }
+  }
+}
+
+/**
+ * Runs fn atomically. Called inside an open transaction it becomes a savepoint: its writes and
+ * afterCommit effects are dropped if it throws, otherwise they join the enclosing transaction and
+ * the effects run only after the outermost COMMIT. afterTransaction effects always wait for the
+ * outermost transaction to end.
+ */
 export function runTransaction<T>(db: DatabaseSync, fn: () => T, beforeRollback?: () => void): T {
+  if (db.isTransaction) return runSavepoint(db, fn, beforeRollback);
   db.exec('BEGIN IMMEDIATE');
-  const committed: Array<() => void> = [];
-  const finished: Array<() => void> = [];
-  transactionEffects.set(db, { committed, finished });
+  const frame: TransactionFrame = { committed: [], finished: [] };
+  transactionEffects.set(db, [frame]);
   let result: T;
   try {
     result = fn();
@@ -69,15 +94,56 @@ export function runTransaction<T>(db: DatabaseSync, fn: () => T, beforeRollback?
     throw err;
   } finally {
     transactionEffects.delete(db);
-    for (const effect of finished) {
+    runFinished(frame.finished);
+  }
+  for (const effect of frame.committed) effect();
+  return result;
+}
+
+function runSavepoint<T>(db: DatabaseSync, fn: () => T, beforeRollback?: () => void): T {
+  const name = `persim_sp_${++savepointSequence}`;
+  db.exec(`SAVEPOINT ${name}`);
+  let frames = transactionEffects.get(db);
+  // A transaction opened outside runTransaction has no effect frames: this savepoint is the root.
+  const isRoot = !frames;
+  if (!frames) {
+    frames = [];
+    transactionEffects.set(db, frames);
+  }
+  const frame: TransactionFrame = { committed: [], finished: [] };
+  frames.push(frame);
+  let result: T;
+  let ok = false;
+  try {
+    result = fn();
+    db.exec(`RELEASE ${name}`);
+    ok = true;
+  } catch (err) {
+    try {
+      beforeRollback?.();
+    } finally {
       try {
-        effect();
-      } catch (error) {
-        process.emitWarning('事务结束后的记录写入失败：' + String(error));
+        if (db.isTransaction) {
+          db.exec(`ROLLBACK TO ${name}`);
+          db.exec(`RELEASE ${name}`);
+        }
+      } catch {
+        // the enclosing transaction may already have been rolled back by SQLite
       }
     }
+    throw err;
+  } finally {
+    frames.pop();
+    if (isRoot) {
+      transactionEffects.delete(db);
+      runFinished(frame.finished);
+    } else {
+      const parent = frames[frames.length - 1];
+      parent.finished.push(...frame.finished);
+      if (ok) parent.committed.push(...frame.committed);
+    }
   }
-  for (const effect of committed) effect();
+  if (isRoot) for (const effect of frame.committed) effect();
   return result;
 }
 
