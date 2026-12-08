@@ -111,19 +111,17 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'create_or_update_page',
-    description: 'Create/update prototype page (metadata, specMd, HTML, assets). review_status is human-only and ignored. Returns `lint`.',
+    description: 'Create/update prototype page metadata and specMd. HTML goes through save_page_draft. review_status is human-only and ignored.',
     inputSchema: {
       type: 'object',
       properties: {
         attemptId: { type: 'string', description: 'Step claim ID.' },
-        expectedRevision: { type: ['string', 'null'], description: 'get_working_draft; omit on create.' },
         workOrderId: { type: 'string' },
         requirementId: { type: 'string' },
         pageId: { type: 'string' },
         code: { type: 'string' },
         title: { type: 'string' },
         endpointId: { type: 'string' },
-        entryFile: { type: 'string' },
         menuPath: { type: 'string' },
         canonicalKey: { type: 'string' },
         sourcePageId: { type: 'string', description: 'Source lineage. Workbench copy inherits the bundle and allocates a version.' },
@@ -131,20 +129,6 @@ export const PRODUCT_TOOLS = [
         specMd: { type: 'string' },
         changeRole: { type: 'string', description: 'new|modified|context or project key' },
         changeNote: { type: 'string' },
-        htmlContent: { type: 'string' },
-        entries: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              code: { type: 'string' },
-              title: { type: 'string' },
-              file: { type: 'string' },
-              html: { type: 'string' }
-            }
-          }
-        },
-        assets: { type: 'object' },
         note: { type: 'string' }
       }
     }

@@ -3,7 +3,7 @@ import { createRequirement, updateRequirement, saveRequirementToolOutput, type R
 import { createPage, updatePage, savePageToolOutput, type PagePatchTarget } from '../../requirements/page-commands.js';
 import { logAudit } from '../../../utils/crypto.js';
 import { nowIso } from '../../../utils/ids.js';
-import { lintPageHtmlDraft, lintPrdMarkdownDraft } from '../../drafts/lint.js';
+import { lintPrdMarkdownDraft } from '../../drafts/lint.js';
 import {
   externalDraftPrecondition,
   isDraftEntityType,
@@ -11,7 +11,6 @@ import {
   resolveEntityProjectId,
   saveWorkingDraft
 } from '../../drafts/service.js';
-import { syncAutoPageLinksForPage } from '../../page-graph/link-scan.js';
 import { recordWorkOrderOutput, type WorkOrderRow, loadWorkOrder } from '../../work-order-model/work-order-pipeline.js';
 import { workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveActiveProject } from '../../../utils/primitives.js';
@@ -38,7 +37,25 @@ export function handleGetWorkingDraft(
   if (type === 'requirement_prd' ? (auth.canViewPrd === false || (allowed && !allowed.has(id))) : !pageInScope(db, auth, id)) {
     return toolResult({ error: '草稿超出令牌签发账号的授权范围' }, true);
   }
-  return toolResult(readEditableDraft(db, type, id, assetsRootDir));
+  const draft = readEditableDraft(db, type, id, assetsRootDir);
+  const head = type === 'page_html' ? readHead(db, id) : null;
+  // A v2 page is guarded by its page head; save_page_draft takes this revision back as expectedRevision.
+  return toolResult(head ? { ...draft, revision: atomicRevisionToken(head.revision), atomicRevision: head.revision } : draft);
+}
+
+const ATOMIC_REVISION_PREFIX = 'v2:';
+
+function atomicRevisionToken(revision: number): string {
+  return ATOMIC_REVISION_PREFIX + revision;
+}
+
+/** Accepts the get_working_draft token ("v2:<n>") or a bare integer; undefined when absent, null when malformed. */
+function parseAtomicRevision(value: unknown): number | undefined | null {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  if (typeof value !== 'string') return null;
+  const raw = value.trim().startsWith(ATOMIC_REVISION_PREFIX) ? value.trim().slice(ATOMIC_REVISION_PREFIX.length) : value.trim();
+  return /^\d+$/.test(raw) ? Number(raw) : null;
 }
 
 export function handleCreateOrUpdateRequirement(
@@ -82,8 +99,7 @@ export function handleCreateOrUpdateRequirement(
   const options: ProductCommandOptions = { source: 'mcp', timestamp: nowIso(), actor: auth.actor, assetsRootDir, workOrder: wo };
   let createdNew = false;
 
-  // Agents must never mutate requirement status; status is strictly human-managed in workbench & review site.
-  const { status: _blockedStatus, ...safeArgs } = args;
+  // Status is human-only; the requirement commands ignore status for source 'mcp'.
 
   if (requirementId) {
     const existingReq = db
@@ -92,27 +108,37 @@ export function handleCreateOrUpdateRequirement(
     if (!existingReq) {
       return toolResult({ error: `需求不存在：${requirementId}` }, true);
     }
-    updateRequirement(db, existingReq, safeArgs, options);
+    updateRequirement(db, existingReq, args, options);
   } else {
     if (!projectId) {
       return toolResult({ error: 'projectId or workOrderId is required to create a requirement' }, true);
     }
-    requirementId = createRequirement(db, projectId, safeArgs, options);
+    requirementId = createRequirement(db, projectId, args, options);
     createdNew = true;
   }
 
-  const output = saveRequirementToolOutput(db, requirementId, safeArgs, options);
+  const output = saveRequirementToolOutput(db, requirementId, args, options);
   return toolResult({ ok: true, createdNew, ...output });
 
 }
 
+const PAGE_HTML_KEYS = ['htmlContent', 'html', 'content', 'entries', 'assets', 'entryFile'] as const;
+
 export function handleCreateOrUpdatePage(
   ctx: ProductToolContext,
-  rawArgs: Record<string, unknown>
+  args: Record<string, unknown>
 ): ProductToolResult {
-  // Agents must never mutate page review_status; status is strictly human-managed in workbench & review site.
-  const { status: _blockedPageStatus, reviewStatus: _blockedReviewStatus, review_status: _blockedReviewStatusSnake, ...args } = rawArgs;
-  const { db, auth, assetsRootDir, stageFiles } = ctx;
+  // Status is human-only; the page commands ignore review status for source 'mcp'.
+  const { db, auth, assetsRootDir } = ctx;
+  // Pure v2: page HTML goes only through save_page_draft, which runs the atomic gate.
+  const htmlKey = PAGE_HTML_KEYS.find(key => args[key] !== undefined);
+  if (htmlKey) {
+    return toolResult({
+      ok: false,
+      code: 'USE_SAVE_PAGE_DRAFT',
+      error: `create_or_update_page 只管页面信息，不接收 ${htmlKey}；原型 HTML 请用 save_page_draft 提交单文件 index.html。`,
+    }, true);
+  }
   const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
   let pageId = typeof args.pageId === 'string' ? args.pageId.trim() : '';
   let requirementId = typeof args.requirementId === 'string' ? args.requirementId.trim() : '';
@@ -138,8 +164,6 @@ export function handleCreateOrUpdatePage(
 
   const options: ProductCommandOptions = { source: 'mcp', timestamp: nowIso(), actor: auth.actor, assetsRootDir, workOrder: wo };
   let createdNew = false;
-  let previousEntryFile: string | undefined;
-  let nextEntryFile: string | undefined;
 
   if (!pageId && requirementId && typeof args.code === 'string' && args.code.trim()) {
     const matched = db
@@ -160,8 +184,7 @@ export function handleCreateOrUpdatePage(
     if (requirementId && requirementId !== existingPage.requirement_id) {
       return toolResult({ error: '页面属于其他需求，请在目标需求下新建独立页面' }, true);
     }
-    previousEntryFile = existingPage.entry_file;
-    nextEntryFile = updatePage(db, existingPage, args, options);
+    updatePage(db, existingPage, args, options);
   } else {
     if (!requirementId) {
       return toolResult(
@@ -184,9 +207,7 @@ export function handleCreateOrUpdatePage(
     createdNew = true;
   }
 
-  const { pageRow, htmlSaved, revision, contentHash, lint } = savePageToolOutput(
-    db, pageId, args, { ...options, stageFiles, previousEntryFile, nextEntryFile }
-  );
+  const { pageRow } = savePageToolOutput(db, pageId, args, options);
   const sourcePageId = pageRow.source_page_id && pageInScope(db, auth, pageRow.source_page_id) ? pageRow.source_page_id : null;
   const resolvedSpecMd = pageRow.spec_md || '';
   const resolvedChangeRole: 'new' | 'modified' | 'context' =
@@ -212,12 +233,7 @@ export function handleCreateOrUpdatePage(
       changeRole: resolvedChangeRole,
       changeNote: resolvedChangeNote
     },
-    htmlSaved,
-    revision,
-    contentHash,
-    ...(lint ? { lint } : {})
   });
-
 }
 
 export function handleSavePrdDraft(
@@ -299,7 +315,7 @@ export function handleSavePageDraft(
   ctx: ProductToolContext,
   args: Record<string, unknown>
 ): ProductToolResult {
-  const { db, auth, assetsRootDir, stageFiles } = ctx;
+  const { db, auth } = ctx;
   const pageId = String(args.pageId ?? '').trim();
   const content =
     typeof args.content === 'string'
@@ -311,7 +327,7 @@ export function handleSavePageDraft(
   const note = typeof args.note === 'string' ? args.note : '';
   const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
   if (!pageId || (!content.trim() && !hasBundle)) {
-    return toolResult({ error: 'pageId and content (or entries/assets) are required' }, true);
+    return toolResult({ error: 'pageId and content (or assets) are required' }, true);
   }
   const projectId = resolveEntityProjectId(db, 'page_html', pageId);
   if (!projectId) {
@@ -345,143 +361,81 @@ export function handleSavePageDraft(
     | { code?: string; title?: string; entry_file?: string; endpoint_kind?: string | null; prototype_mode?: PrototypeMode }
     | undefined;
 
-  // Atomic Prototype v2 hard write gate: active for pages already on v2 or projects in 'atomic' mode
+  // Pure v2 (audit decision B): MCP writes only atomic pages as one index.html with <template data-view>.
+  if (args.entries !== undefined) {
+    return toolResult(
+      {
+        ok: false,
+        code: 'ATOMIC_ENTRY_REQUIRED',
+        error: 'v2 原子页面禁止提交 entries 多文件映射，请在单一 index.html 中使用 <template data-view> 多状态结构。',
+      },
+      true
+    );
+  }
   const existingV2Head = readHead(db, pageId);
-  if (existingV2Head || pageRow?.prototype_mode === 'atomic') {
-    if (args.entries !== undefined) {
-      return toolResult(
-        {
-          ok: false,
-          code: 'ATOMIC_ENTRY_REQUIRED',
-          error: 'v2 原子页面禁止提交 entries 多文件映射，请在单一 index.html 中使用 <template data-view> 多状态结构。',
-        },
-        true
-      );
-    }
-    const rawAssets: Record<string, Uint8Array> = {};
-    if (args.assets && typeof args.assets === 'object' && !Array.isArray(args.assets)) {
-      for (const [k, v] of Object.entries(args.assets as Record<string, unknown>)) {
-        if (typeof v === 'string') {
-          rawAssets[k] = Buffer.from(v, v.startsWith('data:') ? 'utf8' : 'base64');
-        }
+  if (!existingV2Head && pageRow?.prototype_mode !== 'atomic') {
+    return toolResult(
+      {
+        ok: false,
+        code: 'LEGACY_PAGE_READ_ONLY',
+        error: '旧版多文件原型页面只读：请先在工作台把项目切换为 v2 原子原型，再提交单文件 index.html。',
+      },
+      true
+    );
+  }
+  const rawAssets: Record<string, Uint8Array> = {};
+  if (args.assets && typeof args.assets === 'object' && !Array.isArray(args.assets)) {
+    for (const [k, v] of Object.entries(args.assets as Record<string, unknown>)) {
+      if (typeof v === 'string') {
+        rawAssets[k] = Buffer.from(v, v.startsWith('data:') ? 'utf8' : 'base64');
       }
     }
-    const kind = (pageRow?.endpoint_kind || 'mobile') as EndpointKind;
-    const prepared = prepareAtomicPage(db, {
-      projectId,
-      pageId,
-      html: content,
-      assets: rawAssets,
-      endpointKind: kind,
-    });
-    if (!prepared.ok) {
-      return toolResult(
-        {
-          ok: false,
-          code: 'ATOMIC_GATE_REJECTED',
-          error: prepared.report.errors[0]?.message || '原子页面门禁校验未通过，写入已拒绝',
-          report: prepared.report,
-          sanitizationActions: prepared.sanitizationActions,
-        },
-        true
-      );
-    }
-    const expectedRev =
-      typeof args.expectedRevision === 'number'
-        ? args.expectedRevision
-        : existingV2Head?.revision;
-    const committed = commitAtomicPage(db, prepared, {
-      projectId,
-      pageId,
-      expectedRevision: expectedRev,
-      actor: auth.actor,
-      origin: 'mcp',
-      originRef: workOrderId || undefined,
-    });
-    if (typeof args.specMd === 'string') {
-      db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?').run(
-        args.specMd.trim(),
-        nowIso(),
-        pageId
-      );
-    }
-    if (workOrderId) {
-      recordWorkOrderOutput(db, workOrderId, {
-        type: 'page',
-        id: pageId,
-        code: pageRow?.code,
-        title: pageRow?.title,
-        updatedAt: nowIso(),
-      });
-    }
-    logAudit(db, {
-      projectId,
-      actor: auth.actor,
-      action: 'mcp.save_page_draft_v2',
-      entityType: 'page_html',
-      entityId: pageId,
-      payload: { note, packageId: committed.packageId, unchanged: committed.unchanged },
-    });
-    return toolResult({
-      ok: true,
-      format: 'v2',
-      pageId,
-      packageId: committed.packageId,
-      revision: committed.revision,
-      packageHash: committed.packageHash,
-      unchanged: committed.unchanged,
-      sanitizationActions: prepared.sanitizationActions,
-      warnings: prepared.report.warnings,
-    });
   }
-
-  const entryFile = pageRow?.entry_file || 'index.html';
-  const entriesArr = Array.isArray(args.entries) ? args.entries : [];
-  const declaredDefault = entriesArr.some(
-    e =>
-      e &&
-      typeof e === 'object' &&
-      (e as { file?: unknown }).file === entryFile &&
-      typeof (e as { html?: unknown }).html === 'string'
-  );
-  const suppliedAsset =
-    args.assets !== null &&
-    typeof args.assets === 'object' &&
-    !Array.isArray(args.assets) &&
-    Object.hasOwn(args.assets, entryFile);
-  const firstEntryHtml = entriesArr.find(
-    (e): e is { html: string } =>
-      Boolean(e) &&
-      typeof e === 'object' &&
-      typeof (e as { html?: unknown }).html === 'string' &&
-      String((e as { html: string }).html).trim().length > 0
-  )?.html;
-  const html = content.trim()
-    ? content
-    : declaredDefault || suppliedAsset
-      ? undefined
-      : readEditableDraft(db, 'page_html', pageId, assetsRootDir).current?.content || firstEntryHtml;
-
-  const draftContent = stageFiles!({
+  const kind = (pageRow?.endpoint_kind || 'mobile') as EndpointKind;
+  const prepared = prepareAtomicPage(db, {
     projectId,
     pageId,
-    entryFile,
-    html,
-    entries: args.entries,
-    assets: args.assets,
-    mirrorIndex: true
+    html: content,
+    assets: rawAssets,
+    endpointKind: kind,
   });
-
-  const saved = saveWorkingDraft(db, {
-    ...externalDraftPrecondition(args.expectedRevision, assetsRootDir),
+  if (!prepared.ok) {
+    return toolResult(
+      {
+        ok: false,
+        code: 'ATOMIC_GATE_REJECTED',
+        error: prepared.report.errors[0]?.message || '原子页面门禁校验未通过，写入已拒绝',
+        report: prepared.report,
+        sanitizationActions: prepared.sanitizationActions,
+      },
+      true
+    );
+  }
+  // Optimistic lock: once the page has a v2 head, a save must name the revision it was based on,
+  // so an agent can never silently overwrite someone else's newer draft.
+  const expectedRev = parseAtomicRevision(args.expectedRevision);
+  if (expectedRev === null) {
+    return toolResult({ ok: false, code: 'INVALID_REVISION', error: 'expectedRevision 无效：请传 get_working_draft 返回的 revision' }, true);
+  }
+  if (existingV2Head && expectedRev === undefined) {
+    return toolResult(
+      {
+        ok: false,
+        code: 'EXPECTED_REVISION_REQUIRED',
+        error: '该页面已有草稿：请先调用 get_working_draft 读取最新稿，再把返回的 revision 作为 expectedRevision 传入。',
+        currentRevision: atomicRevisionToken(existingV2Head.revision),
+      },
+      true
+    );
+  }
+  const committed = commitAtomicPage(db, prepared, {
     projectId,
-    entityType: 'page_html',
-    entityId: pageId,
-    content: draftContent,
-    note,
-    updatedBy: auth.actor
+    pageId,
+    expectedRevision: expectedRev,
+    actor: auth.actor,
+    origin: 'mcp',
+    originRef: workOrderId || undefined,
   });
-
   if (typeof args.specMd === 'string') {
     db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?').run(
       args.specMd.trim(),
@@ -489,45 +443,33 @@ export function handleSavePageDraft(
       pageId
     );
   }
-
-  try {
-    syncAutoPageLinksForPage(db, projectId, pageId, draftContent);
-  } catch {
-    // non-fatal
-  }
-
   if (workOrderId) {
     recordWorkOrderOutput(db, workOrderId, {
       type: 'page',
       id: pageId,
       code: pageRow?.code,
       title: pageRow?.title,
-      updatedAt: nowIso()
+      updatedAt: nowIso(),
     });
   }
-
   logAudit(db, {
     projectId,
     actor: auth.actor,
-    action: 'mcp.save_page_draft',
+    action: 'mcp.save_page_draft_v2',
     entityType: 'page_html',
     entityId: pageId,
-    payload: { note }
+    payload: { note, packageId: committed.packageId, unchanged: committed.unchanged },
   });
-  const lint = lintPageHtmlDraft(draftContent, {
-    endpointKind: pageRow?.endpoint_kind ?? undefined,
-    db,
-    projectId,
-    entityId: pageId
-  });
-
   return toolResult({
     ok: true,
+    format: 'v2',
     pageId,
-    hasCurrent: Boolean(saved.draft.current),
-    hasPrevious: Boolean(saved.draft.previous),
-    revision: saved.draft.revision,
-    contentHash: saved.draft.current?.contentHash ?? null,
-    lint
+    packageId: committed.packageId,
+    revision: atomicRevisionToken(committed.revision),
+    atomicRevision: committed.revision,
+    packageHash: committed.packageHash,
+    unchanged: committed.unchanged,
+    sanitizationActions: prepared.sanitizationActions,
+    warnings: prepared.report.warnings,
   });
 }

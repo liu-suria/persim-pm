@@ -138,9 +138,16 @@ describe('v2.14 final server review', () => {
     const wb = await rotate(admin);
     for (const [url, target] of [['/api/dev/status', { kind: 'page', id: page }],
       ['/api/dev/progress', { entityType: 'requirement', entityId: req }]] as const) {
-      assert.equal((await bearer(token, url, { ...target, status: 'done' })).statusCode, 403);
+      const ownerConfirmation = '负责人：同意';
+      assert.equal((await bearer(token, url, { ...target, status: 'done', ownerConfirmation })).statusCode, 403);
+      // A status change needs the responsible person's explicit approval (audit 2026-12-08).
+      const unconfirmed = await bearer(token, url, { ...target, status: 'in_progress' });
+      assert.equal(unconfirmed.statusCode, 400, unconfirmed.body);
+      assert.match(unconfirmed.json().error, /ownerConfirmation/);
+      assert.equal((await bearer(token, url, { ...target, status: 'in_progress', ownerConfirmation })).statusCode, 200);
+      // Re-reporting the current status is a plain progress report and needs no confirmation.
       assert.equal((await bearer(token, url, { ...target, status: 'in_progress' })).statusCode, 200);
-      assert.equal((await bearer(wb, url, { ...target, status: 'done' })).statusCode, 200);
+      assert.equal((await bearer(wb, url, { ...target, status: 'done', ownerConfirmation })).statusCode, 200);
     }
   });
 

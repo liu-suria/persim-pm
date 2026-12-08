@@ -336,8 +336,11 @@ export function buildRoleAgentGuide(input: {
   const statuses = input.allowedStatuses;
   const statusTransitionTips = statuses === undefined ? spec.statusTransitionTips :
     statuses.length ? '允许流转：' + statuses.map(st => st.label + ' (' + st.key + ')').join(' / ') : '当前角色无可写状态';
+  // Every status change needs the responsible person's explicit approval, passed verbatim as ownerConfirmation.
+  const confirmRule = '改状态前先向负责人说明要改哪一项、从什么改成什么，得到明确同意后把原话放进 ownerConfirmation 再调用；未确认的调用会被拒绝。';
   const workflowSteps = spec.workflowSteps.filter(step => step.tool !== 'update_dev_status' || statuses?.length !== 0)
-    .map(step => step.tool === 'update_dev_status' ? { ...step, detail: statusTransitionTips } :
+    .map(step => step.tool === 'update_dev_status'
+      ? { ...step, detail: [statuses === undefined ? step.detail : statusTransitionTips, confirmRule].join(' ') } :
       step.tool === 'report_dev_issue' ? { ...step, detail: '按项目已启用的分类登记联调问题，关联目标需求或页面。' } : step);
   const recommendedTools = spec.recommendedTools.filter(tool => tool.name !== 'update_dev_status' || statuses?.length !== 0)
     .map(tool => tool.name === 'update_dev_status' ? { ...tool, whenToUse: statusTransitionTips } : tool);

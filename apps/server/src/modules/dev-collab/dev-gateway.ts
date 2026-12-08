@@ -22,7 +22,7 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
     }
   );
 
-  app.post<{ Body: { kind?: string; id?: string; status?: string } }>(
+  app.post<{ Body: { kind?: string; id?: string; status?: string; ownerConfirmation?: string } }>(
     '/api/dev/status',
     async (request, reply) => {
       const auth = authenticateDevToken(app.db, request);
@@ -46,6 +46,7 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
       note?: string;
       branch?: string;
       previewUrl?: string;
+      ownerConfirmation?: string;
     };
   }>('/api/dev/progress', async (request, reply) => {
     const auth = authenticateDevToken(app.db, request);
@@ -285,7 +286,8 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
           const updated = updateEntityDevStatus(app.db, auth.token, {
             kind: typeof toolArgs.kind === 'string' ? toolArgs.kind : undefined,
             id: typeof toolArgs.id === 'string' ? toolArgs.id : undefined,
-            status: typeof toolArgs.status === 'string' ? toolArgs.status : undefined
+            status: typeof toolArgs.status === 'string' ? toolArgs.status : undefined,
+            ownerConfirmation: typeof toolArgs.ownerConfirmation === 'string' ? toolArgs.ownerConfirmation : undefined
           });
           result = updated.ok
             ? mcpToolResult(updated)
@@ -300,7 +302,8 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
             status: typeof toolArgs.status === 'string' ? toolArgs.status : undefined,
             note: typeof toolArgs.note === 'string' ? toolArgs.note : undefined,
             branch: typeof toolArgs.branch === 'string' ? toolArgs.branch : undefined,
-            previewUrl: typeof toolArgs.previewUrl === 'string' ? toolArgs.previewUrl : undefined
+            previewUrl: typeof toolArgs.previewUrl === 'string' ? toolArgs.previewUrl : undefined,
+            ownerConfirmation: typeof toolArgs.ownerConfirmation === 'string' ? toolArgs.ownerConfirmation : undefined
           });
           result = reported.ok
             ? mcpToolResult(reported)

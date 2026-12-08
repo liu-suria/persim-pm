@@ -69,13 +69,14 @@ for (const source of ['rest-project', 'rest-flat', 'mcp'] as const) {
       assert.deepEqual(created, {
         ok: true, createdNew: true, docMode: 'prd', revision: null, prdSaved: false, prdScore: null,
         requirement: {
-          id: reqId, project_id: projectId, code: 'REQ-001', title: '需求', status: 'draft',
+          // Status is human-only: the agent's requested 'draft' is ignored.
+          id: reqId, project_id: projectId, code: 'REQ-001', title: '需求', status: 'ready',
           priority: 'p1', doc_mode: 'prd', summary: '初稿', docMode: 'prd'
         }
       });
     }
     const expectedReq = {
-      id: reqId, project_id: projectId, code: 'REQ-001', title: '需求', summary: '初稿', status: 'draft',
+      id: reqId, project_id: projectId, code: 'REQ-001', title: '需求', summary: '初稿', status: isMcp ? 'ready' : 'draft',
       review_status: isMcp ? 'ready' : 'organizing', priority: 'p1', doc_mode: 'prd',
       endpoint_id: endpointId, endpoint_ids_json: JSON.stringify([endpointId]), jtbd_json: isMcp ? null : '{}',
       confirmed_version: 0, confirmed_at: null, prd_score: null, pinned: 0, risk_flags_json: '[]', deleted_at: null, deletion_batch: null
@@ -87,7 +88,7 @@ for (const source of ['rest-project', 'rest-flat', 'mcp'] as const) {
     if (isMcp) await mcp(reqTool, { requirementId: reqId, ...reqPatch });
     else await rest('PATCH', reqPath, reqPatch);
     assert.deepEqual(row('requirements', reqId), {
-      ...expectedReq, title: '定稿', status: 'shipped', priority: 'p0', doc_mode: 'quick_spec',
+      ...expectedReq, title: '定稿', status: isMcp ? 'ready' : 'shipped', priority: 'p0', doc_mode: 'quick_spec',
       review_status: isMcp ? 'ready' : 'done', pinned: isMcp ? 0 : 1
     });
 

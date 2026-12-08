@@ -83,7 +83,7 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
         '1. **主流程冒烟用例（P0）**：覆盖核心业务闭环与跨端数据一致性（小程序/后台联动）。',
         '2. **9 态与异常边界矩阵**：逐项对照各页面 `specMd` 中的「字段约束与输入规则」「校验提示与文案」「状态与异常边界」，并覆盖 ' + QA_BOUNDARY_CHECKLIST + '。',
         '3. **Field Registry 与接口契约核验**：逐项核对请求/响应字段类型、必填项、脱敏规则（`masked`）、编号/金额格式（`monospace`/`right_tabular`）与状态枚举（`badge`）是否一致。',
-        '4. **缺陷与状态同步**：发现缺陷时直接调用 Dev MCP `report_dev_issue`（category 从 vocabulary.devIssueCategories 选取），测试流转时调用 `update_dev_status` 更新为 `testing`（测试中）/ `defect`（有缺陷）/ `regression`（回归中）/ `accepting`（待验收）。'
+        '4. **缺陷与状态同步**：发现缺陷时直接调用 Dev MCP `report_dev_issue`（category 从 vocabulary.devIssueCategories 选取），测试流转时调用 `update_dev_status` 更新为 `testing`（测试中）/ `defect`（有缺陷）/ `regression`（回归中）/ `accepting`（待验收）；改状态前先向负责人确认，并把负责人的原话放进 `ownerConfirmation`。'
       ].join('\n')
     },
     {

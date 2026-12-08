@@ -7,6 +7,7 @@ import test from 'node:test';
 import { runRestoreDrill, runSqliteMaintenance } from '../src/db/maintenance.js';
 import { createApp } from '../src/app.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
+import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
 
 test('page package writes reuse content across names, preserve nested URLs and isolate draft, release and recovery copies', async () => {
   const dir = mkdtempSync(join(tmpdir(),'persim-cas-flow-'));
@@ -21,15 +22,11 @@ test('page package writes reuse content across names, preserve nested URLs and i
   try {
     const project = (await post('/api/projects',{name:'CAS test',slug})).id;
     const base = '/api/projects/' + project;
+    // Multi-file bundles belong to older projects; they are written through the file kernel.
+    app.db.prepare("UPDATE projects SET prototype_mode='legacy' WHERE id=?").run(project);
     const req = (await post(base + '/requirements',{title:'功能范围'})).id;
-    const {token} = await post(base + '/dev-tokens',{track:'product',label:'test'});
-    const mcp = async (name: string,args:Record<string,unknown>) => {
-      const res = await app.inject({method:'POST',url:'/mcp',headers:{authorization:'Bearer '+token},
-        payload:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:{projectId:project,...args}}}});
-      const rpc = res.json();
-      assert.ok(rpc.result && !rpc.result.isError, res.body);
-      return JSON.parse(rpc.result.content[0].text);
-    };
+    const save = async (pageId: string, input: Parameters<typeof writeLegacyBundle>[3]) =>
+      writeLegacyBundle(app.db, join(dir,'assets'), {projectId:project,pageId}, input);
     const svg='<svg xmlns="http://www.w3.org/2000/svg"><g id="logo"/></svg>';
     const image=Buffer.from([137,80,78,71,13,10,26,10,0,255]);
     const hash=(s:string | Buffer)=>createHash('sha256').update(s).digest('hex');
@@ -37,8 +34,9 @@ test('page package writes reuse content across names, preserve nested URLs and i
       const css = '@import "./theme.css"; .logo{background:url("../media/'+filename+'?rev=2#logo")}';
       const content = '<html><head><link rel="stylesheet" href="styles/view.css?theme=app"></head><body>'+code+'</body></html>';
       const assets = {'media/banner.png':{encoding:'base64',data:image.toString('base64')},'styles/view.css':css,'styles/theme.css':'body { color: blue }',['media/'+filename]:svg};
-      const result = await mcp('create_or_update_page',{requirementId:req,code,title:code,content,assets});
-      return {id:String(result.page?.id ?? result.pageId),content,css,assets};
+      const id = String((await post('/api/requirements/'+req+'/pages',{code,title:code,entryFile:'index.html'})).id);
+      await save(id,{content,assets});
+      return {id,content,css,assets};
     }
     const a=await make('A','first.svg'), b=await make('B','second.svg');
     const pool=join(root,'blobs','.cas');
@@ -94,11 +92,11 @@ test('page package writes reuse content across names, preserve nested URLs and i
     assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM review_snapshot_files WHERE path LIKE '%/.cas/%'").get()?.n,0);
 
     const draft=async()=> (await app.inject({url:'/api/drafts/page_html/'+a.id})).json();
-    await assert.rejects(mcp('save_page_draft',{pageId:a.id,expectedRevision:(await draft()).revision,
+    await assert.rejects(save(a.id,{expectedRevision:(await draft()).revision,
       assets:{'media/banner.png':{encoding:'base64',data:'not valid!'}}}),/base64/);
     assert.deepEqual(readFileSync(local(a.id,'media/banner.png')),image);
     const replacement='<svg>new</svg>';
-    await mcp('save_page_draft',{pageId:a.id,expectedRevision:(await draft()).revision,
+    await save(a.id,{expectedRevision:(await draft()).revision,
       content:a.content.replace('>A<','>updated<'),assets:{'media/first.svg':replacement}});
     assert.equal((await app.inject({url:pinned+'media/first.svg'})).body,svg);
     assert.equal(readFileSync(local(b.id,'media/second.svg'),'utf8'),svg);

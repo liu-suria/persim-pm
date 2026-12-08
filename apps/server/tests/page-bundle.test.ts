@@ -16,6 +16,7 @@ import { afterEach, beforeEach, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from '../src/app.js';
 import { pageResourceValidator } from '../src/modules/drafts/page-resources.js';
+import { writeLegacyBundle, type LegacyBundleInput } from './fixtures/legacy-bundle.js';
 import { createHash, randomUUID } from 'node:crypto';
 
 let root: string,
@@ -39,10 +40,15 @@ async function mcp(name: string, args: Record<string, unknown>) {
   });
   return res.json();
 }
-async function obj(name: string, args: Record<string, unknown>) {
-  const r = await mcp(name, args);
-  assert.ok(r.result && !r.result.isError, JSON.stringify(r));
-  return JSON.parse(r.result.content[0].text);
+function legacySave(pageId: string, input: LegacyBundleInput) {
+  return writeLegacyBundle(app.db, join(root, 'assets'), { projectId: project, pageId }, input);
+}
+async function legacyPage(code: string, title: string, entryFile: string) {
+  const res = await app.inject({
+    method: 'POST', url: '/api/requirements/' + req + '/pages', payload: { code, title, entryFile }
+  });
+  assert.equal(res.statusCode, 201, res.body);
+  return res.json().id as string;
 }
 const packageContent = (key: string) => ({
   content: '<html><link rel="stylesheet" href="view.css"><body>' + key + '</body></html>',
@@ -72,6 +78,8 @@ beforeEach(async () => {
   project = (
     await app.inject({ method: 'POST', url: '/api/projects', payload: { name: '测试', slug: 'bundle' } })
   ).json().id;
+  // Bundles on disk belong to older projects that predate pure v2.
+  app.db.prepare("UPDATE projects SET prototype_mode='legacy' WHERE id=?").run(project);
   req = (
     await app.inject({
       method: 'POST',
@@ -86,15 +94,8 @@ beforeEach(async () => {
       payload: { track: 'product', label: 'fixture' }
     })
   ).json().token;
-  const first = await obj('create_or_update_page', {
-    requirementId: req,
-    code: 'A',
-    title: '测试页',
-    entryFile: 'main.html',
-    ...packageContent('A')
-  });
-  id = first.page?.id ?? first.pageId;
-  assert.ok(id);
+  id = await legacyPage('A', '测试页', 'main.html');
+  legacySave(id, packageContent('A'));
 });
 afterEach(async () => {
   await app.close();
@@ -116,21 +117,13 @@ it('rejects absent declared screens, missing nested CSS media and duplicate file
       ]
     }
   ]) {
-    const r = await mcp('create_or_update_page', {
-      pageId: id,
-      expectedRevision: revision,
-      title: '不应保留',
-      ...packageContent('B'),
-      ...changes
-    });
-    assert.equal(r.result?.isError, true, JSON.stringify(r));
+    assert.throws(() => legacySave(id, { expectedRevision: revision, ...packageContent('B'), ...changes }));
     assert.deepEqual(slots(), before);
-    assert.equal(app.db.prepare('SELECT title FROM pages WHERE id=?').get(id)?.title, '测试页');
     assert.equal(readFileSync(join(dir(), 'entries.json'), 'utf8'), manifest);
     assert.equal(readFileSync(join(dir(), 'state.js'), 'utf8'), 'window.demo="A"');
     assert.equal(existsSync(join(dir(), 'x.html')), false);
   }
-  await obj('save_page_draft', { pageId: id, expectedRevision: revision, ...packageContent('B') });
+  legacySave(id, { expectedRevision: revision, ...packageContent('B') });
   assert.equal(readFileSync(join(dir(), 'state.js'), 'utf8'), 'window.demo="B"');
 });
 
@@ -159,11 +152,7 @@ it('rolls back draft slots, metadata and all swapped files on a database failure
 });
 
 it('restores the exact previous screen, main file, manifest and JS as a unit; restoration is reversible', async () => {
-  await obj('save_page_draft', {
-    pageId: id,
-    ...packageContent('B'),
-    expectedRevision: (await current()).revision
-  });
+  legacySave(id, { ...packageContent('B'), expectedRevision: (await current()).revision });
   // This auxiliary file is identical across both saves. Even an in-place edit
   // outside the write route must not change the retained historical inode.
   writeFileSync(join(dir(), 'icon.svg'), '<svg>external edit</svg>');
@@ -239,13 +228,11 @@ it('rejects legacy multi-phone boards on writes and freeze without rejecting dia
   });
   assert.equal(first.statusCode, 201, first.body);
   const rev = (await current()).revision;
-  const r = await mcp('save_page_draft', {
-    pageId: id,
+  assert.throws(() => legacySave(id, {
     expectedRevision: rev,
     ...packageContent('B'),
     entries: [{ file: 'second.html', html: combined }]
-  });
-  assert.equal(r.result.isError, true);
+  }), /画板/);
   assert.equal((await current()).revision, rev);
   writeFileSync(join(dir(), 'second.html'), combined);
   const next = await app.inject({
@@ -299,55 +286,22 @@ it('validates hash-named project media against content before accepting a legacy
   );
 });
 
-it('a failed MCP page creation leaves no new record or live package and a corrected request can create it', async () => {
-  const arg = { requirementId: req, code: 'NEW', title: 'new', htmlContent: 'new index' };
+it('product tools refuse page HTML outside save_page_draft and leave no record or files', async () => {
   const pageIds = () => app.db.prepare('SELECT id FROM pages WHERE requirement_id=? ORDER BY id').all(req);
   const before = pageIds(),
     onDisk = readdirSync(join(root, 'assets/bundle/pages')).sort();
-  const fail = await mcp('create_or_update_page', { ...arg, entries: [{ file: 'unwritten.html' }] });
-  assert.equal(fail.result.isError, true);
+  for (const extra of [{ htmlContent: 'new index' }, { entries: [{ file: 'x.html', html: 'x' }] }, { entryFile: 'new.html' }]) {
+    const fail = await mcp('create_or_update_page', { requirementId: req, code: 'NEW', title: 'new', ...extra });
+    assert.equal(fail.result.isError, true, JSON.stringify(fail));
+    assert.match(fail.result.content[0].text, /USE_SAVE_PAGE_DRAFT/);
+  }
+  const legacy = await mcp('save_page_draft', { pageId: id, content: '<html>B</html>', expectedRevision: (await current()).revision });
+  assert.match(legacy.result.content[0].text, /LEGACY_PAGE_READ_ONLY/);
+  const entries = await mcp('save_page_draft', { pageId: id, ...packageContent('B') });
+  assert.match(entries.result.content[0].text, /ATOMIC_ENTRY_REQUIRED/);
   assert.deepEqual(pageIds(), before);
   assert.deepEqual(readdirSync(join(root, 'assets/bundle/pages')).sort(), onDisk);
-  await obj('create_or_update_page', {
-    ...arg,
-    entries: [{ file: 'unwritten.html', html: 'created second' }]
-  });
-  assert.equal(pageIds().length, before.length + 1);
-});
-
-it('changing the default entry honors the disk-only draft revision and restores its previous entry path', async () => {
-  const page = (
-    await app.inject({
-      method: 'POST',
-      url: '/api/requirements/' + req + '/pages',
-      payload: { code: 'LEGACY', title: 'legacy', entryFile: 'old.html' }
-    })
-  ).json();
-  const folder = join(root, 'assets/bundle/pages', page.id);
-  mkdirSync(folder);
-  writeFileSync(join(folder, 'old.html'), 'legacy A');
-  const draftUrl = '/api/drafts/page_html/' + page.id;
-  const base = (await app.inject({ url: draftUrl })).json().revision;
-  const res = await obj('create_or_update_page', {
-    pageId: page.id,
-    entryFile: 'new.html',
-    htmlContent: 'new B',
-    expectedRevision: base
-  });
-  assert.equal(res.page.entry_file, 'new.html');
-  assert.equal(readFileSync(join(folder, 'new.html'), 'utf8'), 'new B');
-  const restore = await app.inject({
-    method: 'POST',
-    url: draftUrl + '/restore',
-    payload: { expectedRevision: res.revision }
-  });
-  assert.equal(restore.statusCode, 200, restore.body);
-  assert.equal(restore.json().current.content, 'legacy A');
-  assert.equal(
-    app.db.prepare('select entry_file from pages where id=?').get(page.id)?.entry_file,
-    'old.html'
-  );
-  assert.equal(existsSync(join(folder, 'new.html')), false);
+  assert.equal(readFileSync(join(dir(), 'main.html'), 'utf8'), packageContent('A').content);
 });
 
 it('recovers a process terminated between the directory swap and SQLite commit', async () => {
@@ -382,7 +336,7 @@ it('recovers a process terminated between the directory swap and SQLite commit',
 
 it('preserves the previous package across an identical save', async () => {
   for (const key of ['B','B']) {
-    await obj('save_page_draft', {pageId:id,expectedRevision:(await current()).revision,...packageContent(key)});
+    legacySave(id, {expectedRevision:(await current()).revision,...packageContent(key)});
   }
   const r = await app.inject({method:'POST',url:'/api/drafts/page_html/'+id+'/restore',payload:{expectedRevision:(await current()).revision}});
   assert.equal(r.statusCode,200,r.body);
@@ -390,7 +344,7 @@ it('preserves the previous package across an identical save', async () => {
 });
 
 it('rotates the package when only an auxiliary file changes', async () => {
-  await obj('save_page_draft', {pageId:id,expectedRevision:(await current()).revision,
+  legacySave(id, {expectedRevision:(await current()).revision,
     ...packageContent('A'),assets:{'state.js':'window.changed=true'}});
   const r = await app.inject({method:'POST',url:'/api/drafts/page_html/'+id+'/restore',payload:{expectedRevision:(await current()).revision}});
   assert.equal(r.statusCode,200,r.body);
@@ -401,7 +355,7 @@ it('reads shared project data once per batch and detects edits at commit', async
   const {syncBuiltinESMExports}=await import('node:module');
   const fs=(await import('node:fs')).default;
   const {requirementChecklist,batchConfirmRequirementMilestones}=await import('../src/modules/drafts/requirement-finalization.js');
-  await obj('create_or_update_page',{requirementId:req,code:'B',title:'Another',...packageContent('B')});
+  legacySave(await legacyPage('B','Another','index.html'), packageContent('B'));
   const assetsRoot=join(root,'assets'), shared=join(assetsRoot,'bundle','data');
   mkdirSync(shared,{recursive:true});
   const path=join(shared,'common.json');
@@ -426,7 +380,7 @@ it('reads shared project data once per batch and detects edits at commit', async
 
 it('retains the imported disk package on its first auxiliary-only edit', async () => {
   app.db.prepare("DELETE FROM working_drafts WHERE entity_type='page_html' AND entity_id=?").run(id);
-  await obj('save_page_draft', {pageId:id,expectedRevision:(await current()).revision,
+  legacySave(id, {expectedRevision:(await current()).revision,
     ...packageContent('A'),assets:{'state.js':'window.imported=true'}});
   const r = await app.inject({method:'POST',url:'/api/drafts/page_html/'+id+'/restore',payload:{expectedRevision:(await current()).revision}});
   assert.equal(r.statusCode,200,r.body);

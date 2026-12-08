@@ -91,8 +91,9 @@ function createFields(db: DatabaseSync, projectId: string, body: RequirementInpu
     const id = createId('req');
     const code = (typeof body.code === 'string' && body.code.trim()) || allocateNextRequirementCode(db, projectId);
     const priority = checkPriority(db, projectId, requestedPriority.slice(0, 32) || (options.workOrder?.priority ?? 'p1'));
+    // Status is human-only: agents and scripts always start a requirement at the project default.
     const reviewStatus = getDefaultProjectStatus(db, projectId, 'requirement');
-    const status = checkStatus(db, projectId, (typeof body.status === 'string' && body.status.trim()) || reviewStatus);
+    const status = checkStatus(db, projectId, reviewStatus);
     const summary = String(body.summary ?? options.workOrder?.goal ?? '').trim();
     const endpointIds = resolveEndpointIds(db, projectId, body, typeof body.endpointId === 'string' ? body.endpointId.trim() : null);
     return { id, code, ts: options.timestamp, priority, status, reviewStatus, summary, endpointIds, endpointId: endpointIds[0] ?? null };
@@ -154,9 +155,10 @@ export function updateRequirement(db: DatabaseSync, existing: RequirementPatchTa
     fields.endpoint_ids_json = JSON.stringify(ids);
   }
   let nextReviewStatus: string | null = null;
-  if (mcp ? typeof body.status === 'string' && body.status.trim() : body.status !== undefined) {
+  // Status is human-only: an agent (MCP) update never touches status or review_status.
+  if (!mcp && body.status !== undefined) {
     fields.status = checkStatus(db, projectId, String(body.status).trim());
-    if (!mcp && !body.reviewStatus) nextReviewStatus = reviewStatusForLifecycle(db, projectId, fields.status);
+    if (!body.reviewStatus) nextReviewStatus = reviewStatusForLifecycle(db, projectId, fields.status);
   }
   if (!mcp && body.reviewStatus !== undefined) {
     nextReviewStatus = checkReviewStatus(db, projectId, body.reviewStatus);

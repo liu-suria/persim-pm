@@ -86,7 +86,7 @@
 |---|---|---|
 | `get_dev_handoff` | 全研发 / QA | 读取正式快照中的 PRD、页面入口、分屏和依赖（首次发布前取定稿里程碑）、接口契约、字段规则库（`fieldRegistry`）、分端样式库（`endpointStyleKits`）与开放联调问题；支持传 `requirementId` 按单需求过滤 |
 | `get_requirement_spec` | 全研发 / QA | 拉取单个需求（支持传编码如 `GM-008`）的完整研发规格 |
-| `update_dev_status` | 研发 / QA | 直接让 AI 更新需求或页面流转状态（如研发默认改为 `queued` 提测，QA 开测改为 `testing`，自动通知测试同学） |
+| `update_dev_status` | 研发 / QA | 让 AI 更新需求或页面流转状态（如研发改为 `queued` 提测，QA 开测改为 `testing`，自动通知测试同学）。每次改状态都要先得到负责人明确同意，AI 把负责人的原话填进 `ownerConfirmation`，否则不会改动 |
 | `publish_contract` | 后端 / 全栈 | 发布或更新 OpenAPI JSON/YAML 契约（自动检测字段规则对齐与版本 Diff） |
 | `ack_contract` | 前端 / QA | 使用 contractId、expectedVersion、specHash 对已查看的发布版本确认留痕 |
 | `list_dev_issues` | 全研发 / QA | 查看当前项目开放的研发联调问题 |

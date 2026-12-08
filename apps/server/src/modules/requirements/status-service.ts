@@ -56,7 +56,13 @@ export type StatusChangeInput = {
   syncMatchingPages?: boolean;
 } & (
   | { origin: 'review'; actor: NotificationActor }
-  | { origin: 'dev_gateway'; actor: string; actorLabel?: string }
+  | {
+      origin: 'dev_gateway';
+      actor: string;
+      actorLabel?: string;
+      /** The responsible person's verbatim reply approving this change; required when the status changes. */
+      ownerConfirmation: string;
+    }
 );
 
 export interface StatusChangeResult {
@@ -71,6 +77,10 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
   const prevStatus = (target.review_status || 'ready').trim();
   const changed = prevStatus.toLowerCase() !== status.trim().toLowerCase();
   const auditAction = origin === 'review' ? 'review.status_changed' : 'dev_gateway.status_updated';
+  const ownerConfirmation = input.origin === 'dev_gateway' ? input.ownerConfirmation.trim() : '';
+  if (input.origin === 'dev_gateway' && changed && !ownerConfirmation) {
+    throw new Error('dev gateway status change requires ownerConfirmation');
+  }
   const syncedPageIds: string[] = [];
 
   runTransaction(db, () => {
@@ -161,6 +171,7 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
           reviewStatus: status,
           origin,
           ...(note ? { note } : {}),
+          ...(ownerConfirmation ? { ownerConfirmation } : {}),
           ...(syncedPageIds.length > 0 ? { syncedPageCount: syncedPageIds.length } : {})
         }
       });

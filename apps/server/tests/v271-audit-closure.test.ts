@@ -159,8 +159,7 @@ describe('Suria PM v2.7.1 Full System Audit Closure (Snapshot Fidelity, Fast ETa
         requirementId: baseReqId,
         title: '手机号快捷登录',
         isReusable: true,
-        specMd: '## 校验与文案\n- **未勾选协议**：「请先阅读并勾选用户协议」',
-        htmlContent: '<!doctype html><html><body><div>登录</div></body></html>'
+        specMd: '## 校验与文案\n- **未勾选协议**：「请先阅读并勾选用户协议」'
       });
       assert.ok(loginPage.specMd.includes('请先阅读并勾选用户协议'));
       const loginPageId = loginPage.page?.id || loginPage.pageId;
@@ -179,8 +178,7 @@ describe('Suria PM v2.7.1 Full System Audit Closure (Snapshot Fidelity, Fast ETa
         title: '预约下单确认',
         changeRole: 'modified',
         changeNote: '优化地址为空提示',
-        specMd: '## 校验与文案\n- **未选服务地址**：「请先选择上门服务地址」',
-        htmlContent: '<!doctype html><html><body><div>预约下单</div></body></html>'
+        specMd: '## 校验与文案\n- **未选服务地址**：「请先选择上门服务地址」'
       });
       assert.equal(optPage.changeRole, 'modified');
       assert.equal(optPage.changeNote, '优化地址为空提示');

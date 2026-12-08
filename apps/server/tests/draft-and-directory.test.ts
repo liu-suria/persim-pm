@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, it } from 'node:test';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
@@ -102,7 +102,7 @@ it('prevents simultaneous edits, stale milestone confirmation, and a stale resto
   );
 });
 
-it('compares the base of a migrated file, and rejects an MCP stale update before it writes page metadata or assets', async () => {
+it('compares the base of a migrated file, and refuses MCP page HTML before it writes page metadata or assets', async () => {
   const dir = join(root, 'assets', 'draft-test', 'pages', page);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'index.html'), '迁移稿');
@@ -123,6 +123,7 @@ it('compares the base of a migrated file, and rejects an MCP stale update before
   const remote = await product('get_working_draft', { entityType: 'page_html', entityId: page });
   const human = await call('PUT', url, { content: '人工修改', expectedRevision: remote.revision });
   assert.equal(human.previous.content, '另一次迁移');
+  // Product tools no longer write page HTML outside the v2 gate; the refusal changes nothing.
   const ai = await product('create_or_update_page', {
     requirementId: req,
     pageId: page,
@@ -131,18 +132,10 @@ it('compares the base of a migrated file, and rejects an MCP stale update before
     assets: { 'page.css': 'obsolete' },
     expectedRevision: remote.revision
   });
-  assert.equal(ai.status, 409);
+  assert.equal(ai.code, 'USE_SAVE_PAGE_DRAFT');
   assert.equal(app.db.prepare('SELECT title FROM pages WHERE id=?').get(page)?.title, '页面 A');
   assert.equal(readFileSync(join(dir, 'index.html'), 'utf8'), '人工修改');
-  const saved = await product('create_or_update_page', {
-    requirementId: req,
-    pageId: page,
-    assets: { 'page.css': 'A' },
-    expectedRevision: human.revision
-  });
-  assert.notEqual(saved.revision, human.revision);
-  assert.equal((await call('GET', url)).current.content, '人工修改');
-  assert.equal(readFileSync(join(dir, 'page.css'), 'utf8'), 'A');
+  assert.equal(existsSync(join(dir, 'page.css')), false);
 });
 
 it('filters the current logical page while historical requirement searches resolve to its newest instance', () => {

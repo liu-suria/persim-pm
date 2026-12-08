@@ -9,7 +9,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification } from '../notifications/delivery.js';
-import { isValidProjectStatus } from '../project-config/status-config.js';
+import { getProjectStatusLabel, isValidProjectStatus } from '../project-config/status-config.js';
 import { evaluateContractAlignmentAndDiff, mapContractRow, mapDevIssueRow, parseOpenApiSpec, serializeContractSummaryPayload, savePublishedContractAck, VALID_CONTRACT_STATUSES, type ContractRow, type DevIssueRow, loadDevIssue } from './contract-service.js';
 import type { AuthenticatedDevToken } from '../review-access/dev-auth.js';
 
@@ -359,10 +359,36 @@ export function updateProjectDevIssue(
   return { ok: true, issue: mapDevIssueRow(row) };
 }
 
+/**
+ * Dev and QA agents may change a status only with the responsible person's explicit approval:
+ * they show the person the change first and pass the person's reply verbatim as ownerConfirmation.
+ * A report that keeps the current status needs no confirmation.
+ */
+function ownerConfirmationDenial(
+  db: DatabaseSync,
+  projectId: string,
+  kind: 'requirement' | 'page',
+  target: { code: string; review_status: string | null },
+  status: string,
+  ownerConfirmation: unknown
+): string | null {
+  const from = (target.review_status || 'ready').trim();
+  if (from.toLowerCase() === status.toLowerCase()) return null;
+  if (typeof ownerConfirmation === 'string' && ownerConfirmation.trim()) return null;
+  const fromLabel = getProjectStatusLabel(db, projectId, kind, from);
+  const toLabel = getProjectStatusLabel(db, projectId, kind, status);
+  return `改状态需要负责人明确确认：请先向负责人说明要把 ${target.code} 从「${fromLabel}」改为「${toLabel}」，` +
+    '得到明确同意后，把负责人的原话放进 ownerConfirmation 再提交。状态未改动。';
+}
+
+function confirmationText(ownerConfirmation: unknown): string {
+  return typeof ownerConfirmation === 'string' ? ownerConfirmation.trim().slice(0, 1000) : '';
+}
+
 export function updateEntityDevStatus(
   db: DatabaseSync,
   token: AuthenticatedDevToken,
-  body: { kind?: string; id?: string; status?: string }
+  body: { kind?: string; id?: string; status?: string; ownerConfirmation?: string }
 ): { ok: true; kind: string; id: string; code: string; reviewStatus: string } | { ok: false; statusCode: number; error: string } {
   const kind = body.kind === 'page' ? 'page' : body.kind === 'requirement' ? 'requirement' : '';
   const targetQuery = String(body.id ?? '').trim();
@@ -403,6 +429,8 @@ export function updateEntityDevStatus(
   if (token.allowedRequirementIds && (kind === 'page' ? !pageInScope(db, token, existing.id) : !token.allowedRequirementIds.has(existing.id))) {
     return { ok: false, statusCode: 403, error: '目标超出当前令牌的授权范围' };
   }
+  const unconfirmed = ownerConfirmationDenial(db, token.projectId, kind, existing, status, body.ownerConfirmation);
+  if (unconfirmed) return { ok: false, statusCode: 400, error: unconfirmed };
   applyReviewStatusChange(db, {
     projectId: token.projectId,
     kind,
@@ -410,7 +438,8 @@ export function updateEntityDevStatus(
     status,
     actor: `dev:${token.track}:${token.label}`,
     actorLabel: `研发协作 (${token.label})`,
-    origin: 'dev_gateway'
+    origin: 'dev_gateway',
+    ownerConfirmation: confirmationText(body.ownerConfirmation)
   });
 
   return {
@@ -430,6 +459,7 @@ export interface DevProgressReportBody {
   note?: string;
   branch?: string;
   previewUrl?: string;
+  ownerConfirmation?: string;
 }
 
 export type DevProgressReportResult =
@@ -517,6 +547,8 @@ export function reportEntityDevProgress(
   if (token.allowedRequirementIds && (entityType === 'page' ? !pageInScope(db, token, existing.id) : !token.allowedRequirementIds.has(existing.id))) {
     return { ok: false, statusCode: 403, error: '目标超出当前令牌的授权范围' };
   }
+  const unconfirmed = ownerConfirmationDenial(db, token.projectId, entityType, existing, status, body.ownerConfirmation);
+  if (unconfirmed) return { ok: false, statusCode: 400, error: unconfirmed };
   const rawNote = typeof body.note === 'string' ? body.note.trim() : '';
   const branch = typeof body.branch === 'string' ? body.branch.trim() : '';
   const previewUrl = typeof body.previewUrl === 'string' ? body.previewUrl.trim() : '';
@@ -538,7 +570,8 @@ export function reportEntityDevProgress(
     note: combinedNote || undefined,
     actor,
     actorLabel: `研发协作 (${tokenName})`,
-    origin: 'dev_gateway'
+    origin: 'dev_gateway',
+    ownerConfirmation: confirmationText(body.ownerConfirmation)
   });
 
   logAudit(db, {

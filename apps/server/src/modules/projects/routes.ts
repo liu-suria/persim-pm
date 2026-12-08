@@ -294,8 +294,9 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
 
         app.db
           .prepare(
-            `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, requirement_code_prefix, time_zone, status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`
+            // New projects are pure v2 (atomic prototypes); 'legacy' remains only for older and imported projects.
+            `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, requirement_code_prefix, time_zone, status, prototype_mode, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'atomic', ?, ?)`
           )
           .run(
             id,

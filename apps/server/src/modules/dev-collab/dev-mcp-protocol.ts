@@ -40,7 +40,7 @@ export const DEV_MCP_TOOLS = [
   {
     name: 'update_dev_status',
     description:
-      'Update the development/QA review status of a requirement or prototype page (e.g. ready, in_progress, queued, testing, defect, retest, regression, done).',
+      'Update the development/QA review status of a requirement or prototype page (e.g. in_progress, testing, done). A change needs the responsible person\'s explicit approval, passed verbatim as ownerConfirmation.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -57,6 +57,11 @@ export const DEV_MCP_TOOLS = [
           type: 'string',
           description:
             'New status key. Use a key from the handoff `vocabulary.pageStatuses` / `vocabulary.requirementStatuses` (project-configured; disabled or role-restricted keys are rejected).'
+        },
+        ownerConfirmation: {
+          type: 'string',
+          description:
+            'Required when the status changes: the responsible person\'s verbatim reply approving this exact change. Ask them first; without it the call is refused and nothing changes.'
         }
       },
       required: ['kind', 'id', 'status']
@@ -65,7 +70,7 @@ export const DEV_MCP_TOOLS = [
   {
     name: 'update_dev_progress',
     description:
-      'Report R&D development/testing progress by updating a requirement or page status (e.g. in_progress, done) with optional note, git branch, or previewUrl. Strictly updates status only; never modifies PRD or prototype content.',
+      'Report R&D development/testing progress with a note, git branch or previewUrl. Pass the current status to only report; a different status needs the responsible person\'s explicit approval as ownerConfirmation. Never modifies PRD or prototype content.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -97,6 +102,11 @@ export const DEV_MCP_TOOLS = [
         previewUrl: {
           type: 'string',
           description: 'Optional preview or staging URL'
+        },
+        ownerConfirmation: {
+          type: 'string',
+          description:
+            'Required when the status changes: the responsible person\'s verbatim reply approving this exact change. Ask them first; without it the call is refused and nothing changes.'
         }
       },
       required: ['entityType', 'status']

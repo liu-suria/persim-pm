@@ -1,12 +1,10 @@
 import { runTransaction } from '../../db/connection.js';
-import type { StagePageFiles } from '../drafts/page-files.js';
-import { lintPageHtmlDraft } from '../drafts/lint.js';
 import { recordWorkOrderOutput } from '../work-order-model/work-order-pipeline.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nextSequentialCode, nowIso } from '../../utils/ids.js';
 import { recordPageSpecRevision } from '../../db/page-storage-index.js';
-import { externalDraftPrecondition, readEditableDraft, saveWorkingDraft } from '../drafts/service.js';
+import { saveWorkingDraft } from '../drafts/service.js';
 import { pageEndpointChangeError } from '../page-graph/page-endpoint.js';
 import { normalizeCanonicalKey, syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
 import { isValidPageChangeRole } from '../project-config/dictionaries.js';
@@ -172,6 +170,7 @@ export function updatePage(db: DatabaseSync, existing: PagePatchTarget, body: Pa
     fields.code = code;
   }
   if (endpointId !== undefined) fields.endpoint_id = endpointId;
+  // Product tools never rename the entry file: a v2 page is always one index.html.
   const entryFile = trimmed(body.entryFile);
   if (!mcp && entryFile) fields.entry_file = entryFile;
   if (!mcp && typeof body.sortOrder === 'number' && Number.isFinite(body.sortOrder)) fields.sort_order = Math.round(body.sortOrder);
@@ -223,15 +222,14 @@ export function updatePage(db: DatabaseSync, existing: PagePatchTarget, body: Pa
       }
     }
   }
-  // Product-tool entry file changes take effect only after the new bundle and draft have been saved.
-  return mcp && entryFile && entryFile !== existing.entry_file ? entryFile : undefined;
 }
 
 export function savePageToolOutput(
   db: DatabaseSync, pageId: string, args: Record<string, unknown>,
-  options: ProductCommandOptions & { stageFiles?: StagePageFiles; previousEntryFile?: string; nextEntryFile?: string }
+  options: ProductCommandOptions
 ) {
-  const { actor, assetsRootDir, stageFiles, workOrder: wo, timestamp: ts, previousEntryFile, nextEntryFile } = options;
+  // Metadata only: page HTML is written through save_page_draft and the v2 atomic gate.
+  const { workOrder: wo, timestamp: ts } = options;
   const pageRow = db
     .prepare(
       `SELECT id, project_id, requirement_id, endpoint_id, code, title, entry_file, is_reusable,
@@ -255,94 +253,6 @@ export function savePageToolOutput(
     change_note: string;
   };
 
-  const htmlContent =
-    typeof args.htmlContent === 'string'
-      ? args.htmlContent
-      : typeof args.html === 'string'
-        ? args.html
-        : typeof args.content === 'string'
-          ? args.content
-          : '';
-  let revision: string | null = null;
-  let contentHash: string | null = null;
-  let lint = null;
-  let htmlSaved = false;
-  const hasBundle = args.entries !== undefined || args.assets !== undefined;
-  if (htmlContent.trim() || hasBundle || nextEntryFile) {
-    const entryFile = nextEntryFile ?? pageRow.entry_file;
-    const entriesArr = Array.isArray(args.entries) ? args.entries : [];
-    const declaredDefault = entriesArr.some(
-      e =>
-        e &&
-        typeof e === 'object' &&
-        (e as { file?: unknown }).file === entryFile &&
-        typeof (e as { html?: unknown }).html === 'string'
-    );
-    const suppliedAsset =
-      args.assets !== null &&
-      typeof args.assets === 'object' &&
-      !Array.isArray(args.assets) &&
-      Object.hasOwn(args.assets, entryFile);
-    const hasNewMain = declaredDefault || suppliedAsset || nextEntryFile;
-    const firstEntryHtml = entriesArr.find(
-      (e): e is { html: string } =>
-        Boolean(e) &&
-        typeof e === 'object' &&
-        typeof (e as { html?: unknown }).html === 'string' &&
-        String((e as { html: string }).html).trim().length > 0
-    )?.html;
-    const html = htmlContent.trim()
-      ? htmlContent
-      : hasNewMain
-        ? undefined
-        : readEditableDraft(db, 'page_html', pageId, assetsRootDir).current?.content || firstEntryHtml;
-    const draftContent = stageFiles!({
-      projectId: pageRow.project_id,
-      pageId,
-      entryFile,
-      html,
-      entries: args.entries,
-      assets: args.assets,
-      mirrorIndex: true,
-      previousEntryFile
-    });
-    const saved = saveWorkingDraft(db, {
-      ...externalDraftPrecondition(args.expectedRevision, assetsRootDir),
-      projectId: pageRow.project_id,
-      entityType: 'page_html',
-      entityId: pageRow.id,
-      content: draftContent,
-      note: typeof args.note === 'string' ? args.note : 'MCP 保存原型页草稿',
-      updatedBy: actor
-    });
-    if (nextEntryFile) {
-      db.prepare('UPDATE pages SET entry_file = ?, updated_at = ? WHERE id = ?').run(
-        nextEntryFile,
-        ts,
-        pageId
-      );
-      pageRow.entry_file = nextEntryFile;
-    }
-    htmlSaved = true;
-    revision = saved.draft.revision;
-    contentHash = saved.draft.current?.contentHash ?? null;
-    const epRow = pageRow.endpoint_id
-      ? (db.prepare('SELECT kind FROM endpoints WHERE id = ?').get(pageRow.endpoint_id) as
-          | { kind?: string }
-          | undefined)
-      : undefined;
-    lint = lintPageHtmlDraft(draftContent, {
-      endpointKind: epRow?.kind,
-      db,
-      projectId: pageRow.project_id,
-      entityId: pageRow.id
-    });
-    try {
-      syncAutoPageLinksForPage(db, pageRow.project_id, pageRow.id, draftContent);
-    } catch {
-      // non-fatal
-    }
-  }
   if (wo) {
     if (!wo.page_id) {
       db.prepare('UPDATE work_orders SET page_id = ?, updated_at = ? WHERE id = ?').run(
@@ -359,5 +269,5 @@ export function savePageToolOutput(
       updatedAt: ts
     });
   }
-  return { pageRow, htmlSaved, revision, contentHash, lint };
+  return { pageRow };
 }
