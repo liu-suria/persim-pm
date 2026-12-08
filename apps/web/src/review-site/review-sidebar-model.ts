@@ -120,3 +120,36 @@ export function endpointGroupFlows<F extends { requirementId: string; endpointId
 export function formatMenuPathTag(menuPath?: string | null): string | undefined {
   return menuPath?.trim() ? menuPath.split('/').map(s => s.trim()).filter(Boolean).join(' / ') : undefined;
 }
+
+export interface MenuDirectoryGroup {
+  key: string;
+  segments: string[];
+  pages: ReviewPage[];
+}
+
+/**
+ * Group standalone pages (e.g. admin desktop pages) by their normalized menu directory path.
+ * Drops a trailing segment that duplicates the page title itself (e.g. "推广运营 / 推广订单与分佣" → ["推广运营"]).
+ */
+export function groupPagesByMenuDirectory(pages: ReviewPage[]): MenuDirectoryGroup[] {
+  const groups = new Map<string, MenuDirectoryGroup>();
+  for (const pg of pages) {
+    const rawSegments = (pg.menuPath ?? '')
+      .split('/')
+      .map(s => s.trim())
+      .filter(Boolean);
+    const trimmedTitle = pg.title.trim();
+    const segments =
+      rawSegments.length > 1 && rawSegments[rawSegments.length - 1] === trimmedTitle
+        ? rawSegments.slice(0, -1)
+        : rawSegments;
+    const key = segments.join(' / ');
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, segments, pages: [] };
+      groups.set(key, group);
+    }
+    group.pages.push(pg);
+  }
+  return Array.from(groups.values());
+}

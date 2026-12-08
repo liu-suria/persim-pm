@@ -4,7 +4,7 @@ import { indexById } from '../lib/collections';
 import { reviewStatusMenuOpener } from './status-menu-event';
 import { Collapse } from '../components/ui/motion';
 import { useDeferredValue, useEffect, useMemo, useRef, type MouseEvent } from 'react';
-import { ChevronDown, ChevronRight, GitBranch, Layers } from 'lucide-react';
+import { ChevronDown, ChevronRight, FolderOpen, GitBranch, Layers } from 'lucide-react';
 import { ReviewStatusBadge } from './badges';
 import { useReviewStatusConfig } from './statusConfig';
 import type { MainSelection, ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementPageRef, ReviewVersion, StatusContextMenuState, ViewMode } from './types';
@@ -13,7 +13,7 @@ import { flattenFlowNodes, flowScreens } from './prototype-stage/flow-links';
 import { ReviewSidebarFilterBar } from './ReviewSidebarFilterBar';
 import { useSidebarExpansion } from './useSidebarExpansion';
 import { SidebarEndpointHeader, SidebarFlowRow, SidebarMenuTree, SidebarPageRow, SidebarRefPages } from './ReviewSidebarRows';
-import { buildVersionSections, endpointGroupFlows, filterSidebarRequirements, formatMenuPathTag, groupPagesByEndpoint } from './review-sidebar-model';
+import { buildVersionSections, endpointGroupFlows, filterSidebarRequirements, groupPagesByEndpoint, groupPagesByMenuDirectory } from './review-sidebar-model';
 import { groupRequirementsByStatus, groupVersionsByStatus, useStatusGroupExpansion } from '../lib/requirementStatusGroups';
 import { ReviewRequirementListToolbar, ReviewStatusGroupSection } from './ReviewStatusGroupList';
 
@@ -265,7 +265,40 @@ export function ReviewSidebar({
                   onSelect={(pageId) => handleSelect({ type: 'page', id: pageId, flowId: fl.id })}
                   onOpenStatus={e => openStatus(e, 'flow', fl)} />
               ))}
-              {ungroupedPages.map(pg => renderPageRow(pg, { menuPathTag: formatMenuPathTag(pg.menuPath) }))}
+              {groupPagesByMenuDirectory(ungroupedPages).map((dirGroup, dirIdx) => {
+                const hasPreviousContent = epFlows.length > 0 || dirIdx > 0;
+                if (dirGroup.segments.length === 0) {
+                  return (
+                    <div key="__root__" className={hasPreviousContent ? 'mt-1.5 pt-1 border-t border-[#f3f1ec]' : ''}>
+                      {dirGroup.pages.map(pg => renderPageRow(pg))}
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={dirGroup.key}
+                    className={hasPreviousContent ? 'mt-1.5 pt-1.5 border-t border-[#f3f1ec]' : 'mt-0.5'}
+                  >
+                    <div
+                      title={`后台菜单目录：${dirGroup.segments.join(' / ')}`}
+                      className="flex items-center gap-1.5 px-2 pb-1 text-[11px] font-medium text-[#78716c]"
+                    >
+                      <FolderOpen className="h-3 w-3 shrink-0 text-[#a8a29e]" />
+                      <span className="min-w-0 truncate">
+                        {dirGroup.segments.map((seg, sIdx) => (
+                          <span key={`${seg}-${sIdx}`}>
+                            {sIdx > 0 && <span className="mx-1 text-[#c7c2ba]">›</span>}
+                            <span>{seg}</span>
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                    <div className="ml-[13px] border-l border-[#ece9e2] pl-1.5">
+                      {dirGroup.pages.map(pg => renderPageRow(pg))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         );
