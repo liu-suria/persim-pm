@@ -112,10 +112,17 @@ it('dev and QA agents change status only with the owner\'s verbatim confirmation
   const report = await call('update_dev_progress', { entityType: 'requirement', entityId: reqId, status: 'in_progress', note: 'half done' });
   assert.equal(report.isError, undefined, report.content[0]!.text);
 
-  // A matching review status with a lifecycle column that would move is still a change.
-  app.db.prepare("UPDATE requirements SET status = 'draft' WHERE id = ?").run(reqId);
-  const lifecycle = await call('update_dev_status', { kind: 'requirement', id: reqId, status: 'in_progress' });
-  assert.equal(lifecycle.isError, true, lifecycle.content[0]!.text);
-  assert.match(lifecycle.content[0]!.text, /ownerConfirmation/);
-  assert.equal((app.db.prepare('SELECT status FROM requirements WHERE id = ?').get(reqId) as { status: string }).status, 'draft');
+  // Re-reporting the same review status writes nothing: a lifecycle set in the workbench (archived)
+  // is not rewritten, even with a confirmation, and no status-change notice or audit is produced.
+  app.db.prepare("UPDATE requirements SET status = 'archived' WHERE id = ?").run(reqId);
+  const audits = () => (app.db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'dev_gateway.status_updated'").get() as { n: number }).n;
+  const auditsBefore = audits();
+  const repeat = await call('update_dev_status', { kind: 'requirement', id: reqId, status: 'in_progress', ownerConfirmation: '张工：可以开工' });
+  assert.equal(repeat.isError, undefined, repeat.content[0]!.text);
+  assert.equal((app.db.prepare('SELECT status FROM requirements WHERE id = ?').get(reqId) as { status: string }).status, 'archived');
+  assert.equal(audits(), auditsBefore);
+  // A case-only difference is a different key, so it needs the owner's confirmation like any change.
+  const caseOnly = await call('update_dev_status', { kind: 'requirement', id: reqId, status: 'IN_PROGRESS' });
+  assert.equal(caseOnly.isError, true, caseOnly.content[0]!.text);
+  assert.equal(status(), 'in_progress');
 });

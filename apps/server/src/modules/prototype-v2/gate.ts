@@ -90,6 +90,10 @@ const QUERY_VIEW_RE = /(?:^|[?&])entry=/i;
 const LOCATION_NAV_RE = /\blocation\s*(?:\.\s*(?:href\s*=(?!=)|assign\s*\(|replace\s*\()|=(?!=))/;
 /** The v1 parent bridge: pages talk to the stage only through window.persim (which posts the v2 message). */
 const V1_NAV_MESSAGE_RE = /suria:navigate-page|__SURIA_NAVIGATE__/;
+/** Drops line and block comments, so a note that mentions the old bridge is not taken for a use of it. */
+function withoutJsComments(code: string): string {
+  return code.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+}
 const SCRIPT_QUERY_VIEW_RE = /[?&]entry=|\.\s*(?:get|set|has)\s*\(\s*["']entry["']/;
 const ABS_PATH_RE = /(?:^\/project-assets\/|[?&]v=[^&#\s]+|\.\.\/)/i;
 
@@ -244,10 +248,10 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
           emit('P2_NO_LOCAL_CSS_COPY', `Stylesheet link "${val}" must use persim:shared/*`, loc);
         }
       }
-      if (attrName === 'href' && tag === 'a' && HTML_FILE_HREF_RE.test(val)) {
+      if (attrName === 'href' && tag === 'a' && HTML_FILE_HREF_RE.test(val.split(/[?#]/)[0]!)) {
         emit('P2_NO_FILE_NAV', `File-based navigation href="${val}" is forbidden; use data-nav="page:<key>" or data-nav="view:<key>"`, loc);
       }
-      if (attrName === 'href' && QUERY_VIEW_RE.test(val.split('#')[0]!) && !/^https?:\/\//i.test(val)) {
+      if (attrName === 'href' && QUERY_VIEW_RE.test(val.split('#')[0]!.replace(/^[^?]*\?/, '?'))) {
         emit('P2_NO_FILE_NAV', `Query-string view navigation href="${val}" is forbidden; use data-nav="view:<key>"`, loc);
       }
       if (val.startsWith('./assets/') || val.startsWith('assets/')) {
@@ -259,6 +263,9 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
     for (const attr of node.attrs) {
       if (INLINE_EVENT_RE.test(attr.name) && /\.html?\b/i.test(attr.value)) {
         emit('P2_NO_FILE_NAV', `Inline handler ${attr.name} references .html file`, loc);
+      }
+      if (INLINE_EVENT_RE.test(attr.name) && V1_NAV_MESSAGE_RE.test(withoutJsComments(attr.value))) {
+        emit('P2_NO_FILE_NAV', `Inline handler ${attr.name} uses the v1 suria:navigate-page bridge; use window.persim.nav`, loc);
       }
       if (INLINE_EVENT_RE.test(attr.name) && (LOCATION_NAV_RE.test(attr.value) || SCRIPT_QUERY_VIEW_RE.test(attr.value))) {
         emit('P2_NO_FILE_NAV', `Inline handler ${attr.name} navigates via location or ?entry=; use window.persim.nav`, loc);
@@ -347,7 +354,7 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
           emit('P2_NO_FILE_NAV', `Script navigates to HTML file "${fn.value}"`, loc);
         }
         const scriptText = textContent(node);
-        if (V1_NAV_MESSAGE_RE.test(scriptText)) {
+        if (V1_NAV_MESSAGE_RE.test(withoutJsComments(scriptText))) {
           emit('P2_NO_FILE_NAV', 'Script uses the v1 suria:navigate-page bridge; use window.persim.nav(\'page:<key>\')', loc);
         }
         if (LOCATION_NAV_RE.test(scriptText) || SCRIPT_QUERY_VIEW_RE.test(scriptText)) {

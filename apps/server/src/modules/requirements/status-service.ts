@@ -83,17 +83,20 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
 
   runTransaction(db, () => {
     const ts = nowIso();
+    let writeStatus = true;
     if (input.origin === 'dev_gateway') {
-      // Decided inside the write transaction on the row as it is now: a concurrent change is a conflict,
-      // and a requirement whose lifecycle column would move counts as a change too.
+      // Decided inside the write transaction on the row as it is now. An agent's call either moves the
+      // review status (exact key, so a case-only difference is a change) with the owner's confirmation,
+      // or writes nothing: it never rewrites the lifecycle column on its own, so a lifecycle someone set
+      // in the workbench (e.g. archived) survives a repeated report of the same review status.
       const table = kind === 'requirement' ? 'requirements' : 'pages';
-      const fresh = db.prepare(
-        `SELECT review_status${kind === 'requirement' ? ', status' : ''} FROM ${table} WHERE id = ? AND project_id = ?`
-      ).get(target.id, projectId) as { review_status: string | null; status?: string } | undefined;
+      const fresh = db.prepare(`SELECT review_status FROM ${table} WHERE id = ? AND project_id = ?`)
+        .get(target.id, projectId) as { review_status: string | null } | undefined;
       if ((fresh?.review_status ?? null) !== (target.review_status ?? null)) {
         throw new CommandError('状态已被他人修改，请重新读取最新状态后再提交。', 409);
       }
-      if (kind === 'requirement' && String(fresh?.status ?? '') !== lifecycleForReviewStatus(status)) changed = true;
+      changed = prevStatus !== status.trim();
+      writeStatus = changed;
       if (changed && !ownerConfirmation) {
         const fromLabel = getProjectStatusLabel(db, projectId, kind, prevStatus);
         const toLabel = getProjectStatusLabel(db, projectId, kind, status);
@@ -104,7 +107,9 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
         );
       }
     }
-    if (kind === 'requirement') {
+    if (!writeStatus) {
+      // Nothing to write; the caller records any progress note on its own.
+    } else if (kind === 'requirement') {
       db.prepare(
         'UPDATE requirements SET review_status = ?, status = ?, updated_at = ? WHERE id = ? AND project_id = ?'
       ).run(status, lifecycleForReviewStatus(status), ts, target.id, projectId);

@@ -136,6 +136,15 @@ it('v2 working drafts round-trip the head package: content, assets and spec', as
   const base = (await read()).revision;
   const assetsOnly = await call('save_page_draft', { pageId, assets: { 'assets/logo.svg': svg }, expectedRevision: base });
   assert.equal(assetsOnly.body.code, 'CONTENT_REQUIRED');
+  // Plain strings for binary types stay base64 as clients have always sent them; invalid ones are refused.
+  const legacyClient = await call('save_page_draft', { pageId, content: (await read()).current.content, assets: { 'assets/img/a.png': png.toString('base64') }, expectedRevision: base });
+  assert.equal(legacyClient.isError, false, JSON.stringify(legacyClient.body));
+  assert.equal(legacyClient.body.unchanged, true);
+  assert.deepEqual(file('assets/img/a.png'), png);
+  const textAsPng = await call('save_page_draft', { pageId, content: page, assets: { 'assets/img/a.png': '<svg>not an image</svg>' }, expectedRevision: base });
+  assert.equal(textAsPng.body.code, 'INVALID_ASSET');
+  const percent = await call('save_page_draft', { pageId, content: page, assets: { 'assets/img/a.png': 'data:image/png,%89PNG%0D%0A%zz' }, expectedRevision: base });
+  assert.equal(percent.body.code, 'INVALID_ASSET');
   const outside = await call('save_page_draft', { pageId, content: page, assets: { 'logo.svg': svg }, expectedRevision: base });
   assert.equal(outside.body.code, 'INVALID_ASSET');
   const bad = await call('save_page_draft', { pageId, content: page, assets: { 'assets/img/a.png': { encoding: 'base64', data: 'not valid!' } }, expectedRevision: base });
@@ -151,4 +160,19 @@ it('v2 working drafts round-trip the head package: content, assets and spec', as
   assert.equal(specB.isError, true);
   assert.equal(specB.body.status, 409);
   assert.equal((await read()).specMd, 'A 的说明');
+
+  // A spec edited elsewhere (review site, workbench) also moves the revision: an agent saving on the
+  // revision it read before gets a conflict instead of writing its older spec back, and the overwritten
+  // spec is kept in the spec history.
+  const seen = (await read()).revision;
+  app.db.prepare("UPDATE pages SET spec_md = '产品经理在评审站改的说明' WHERE id = ?").run(pageId);
+  const stale = await call('save_page_draft', { pageId, content, specMd: 'A 的说明', expectedRevision: seen });
+  assert.equal(stale.body.status, 409);
+  assert.equal((await read()).specMd, '产品经理在评审站改的说明');
+  const fresh = await read();
+  const rewritten = await call('save_page_draft', { pageId, content, specMd: 'C 的说明', expectedRevision: fresh.revision });
+  assert.equal(rewritten.isError, false, JSON.stringify(rewritten.body));
+  assert.equal(rewritten.body.revision, (await read()).revision);
+  const history = app.db.prepare('SELECT spec_md FROM page_spec_revisions WHERE page_id = ?').all(pageId) as Array<{ spec_md: string }>;
+  assert.ok(history.some(row => row.spec_md === '产品经理在评审站改的说明'));
 });

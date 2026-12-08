@@ -358,6 +358,15 @@ CREATE TRIGGER IF NOT EXISTS trg_milestones_pkg_ins BEFORE INSERT ON milestones
 WHEN NEW.package_id IS NOT NULL AND NOT EXISTS (
   SELECT 1 FROM page_packages WHERE id = NEW.package_id AND sealed_at IS NOT NULL AND format_version = 2)
 BEGIN SELECT RAISE(ABORT, 'milestone must lock a sealed v2 package'); END;
+
+-- A page's spec belongs to its v2 draft: whoever changes it (review site, workbench, MCP) moves the
+-- head revision, so an agent saving on an older revision gets a conflict instead of overwriting it.
+CREATE TRIGGER IF NOT EXISTS trg_pages_spec_bumps_head AFTER UPDATE OF spec_md ON pages
+WHEN NEW.spec_md IS NOT OLD.spec_md
+BEGIN
+  UPDATE page_heads SET revision = revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE page_id = NEW.id;
+END;
 `;
 
 export const ATOMIC_PROTOTYPE_TRIGGER_NAMES = [
@@ -391,4 +400,5 @@ export const ATOMIC_PROTOTYPE_TRIGGER_NAMES = [
   'trg_endpoints_capsule_upd',
   'trg_milestones_pkg',
   'trg_milestones_pkg_ins',
+  'trg_pages_spec_bumps_head',
 ] as const;

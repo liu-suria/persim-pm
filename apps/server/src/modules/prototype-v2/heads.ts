@@ -120,18 +120,3 @@ export function restorePrevious(
   };
 }
 
-/**
- * Moves the head to a new revision without a new package (e.g. a spec-only save), under the same
- * CAS rule as a package commit, so two saves based on one revision cannot both succeed.
- */
-export function bumpHeadRevision(db: DatabaseSync, pageId: string, expectedRevision: number, actor: string): number {
-  const result = db
-    .prepare('UPDATE page_heads SET revision = revision + 1, updated_by = ?, updated_at = ? WHERE page_id = ? AND revision = ?')
-    .run(actor, nowIso(), pageId, expectedRevision);
-  if (Number(result.changes) !== 1) {
-    const head = readHead(db, pageId);
-    if (!head) throw new HeadNotFoundError(pageId);
-    throw new HeadConflictError(pageId, expectedRevision, head.revision);
-  }
-  return expectedRevision + 1;
-}

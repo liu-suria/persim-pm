@@ -92,11 +92,25 @@ it('a page saved under an endpoint switched to desktop gets the kit before the g
   // The endpoint becomes a PC admin after its creation, so no endpoint-creation hook seeded the kit.
   app.db.prepare("UPDATE endpoints SET kind = 'desktop' WHERE id = ?").run(endpoint.id ?? endpoint.endpoint?.id);
   assert.equal((app.db.prepare('SELECT COUNT(*) AS n FROM shared_assets WHERE project_id = ?').get(projectId) as { n: number }).n, 0);
+  const kitCount = () => (app.db.prepare('SELECT COUNT(*) AS n FROM shared_assets WHERE project_id = ?').get(projectId) as { n: number }).n;
   const list = starterItems('admin').scenes.find(scene => scene.code === 'admin.list')!;
-  const saved = await call('save_page_draft', { pageId, content: list.html });
+  // A refused save leaves nothing behind, not even the kit it seeded on the way to the gate.
+  const refused = await call('save_page_draft', { pageId, content: list.html.replace('<template', '<a href="detail.html">x</a><template') });
+  assert.equal(refused.isError, true);
+  assert.equal(kitCount(), 0);
+  // A project migrated page by page can hold v2 heads while still marked legacy; its saves get the kit too.
+  app.db.prepare("UPDATE projects SET prototype_mode = 'legacy' WHERE id = ?").run(projectId);
+  app.db.prepare("UPDATE endpoints SET kind = 'mobile' WHERE id = ?").run(endpoint.id ?? endpoint.endpoint?.id);
+  app.db.prepare("UPDATE projects SET prototype_mode = 'atomic' WHERE id = ?").run(projectId);
+  const mobilePage = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>m</title></head><body>
+<div data-view-outlet></div><template data-view="main" data-view-title="Main" data-default><main><h1>m</h1></main></template></body></html>`;
+  const first = await call('save_page_draft', { pageId, content: mobilePage });
+  assert.equal(first.isError, false, JSON.stringify(first.body));
+  app.db.prepare("UPDATE projects SET prototype_mode = 'legacy' WHERE id = ?").run(projectId);
+  app.db.prepare("UPDATE endpoints SET kind = 'desktop' WHERE id = ?").run(endpoint.id ?? endpoint.endpoint?.id);
+  const saved = await call('save_page_draft', { pageId, content: list.html, expectedRevision: first.body.revision });
   assert.equal(saved.isError, false, JSON.stringify(saved.body));
-  assert.equal((app.db.prepare('SELECT COUNT(*) AS n FROM shared_assets WHERE project_id = ?').get(projectId) as { n: number }).n,
-    DESKTOP_ADMIN_SHARED_ASSETS.length);
+  assert.equal(kitCount(), DESKTOP_ADMIN_SHARED_ASSETS.length);
 });
 
 it('the gate refuses query-string views and location jumps, and keeps data-nav', () => {
@@ -114,6 +128,11 @@ it('the gate refuses query-string views and location jumps, and keeps data-nav',
   assert.equal(fileNav('<a href="https://example.com/help.html">帮助</a>').length, 1);
   assert.equal(fileNav('<script>parent.postMessage({ type: "suria:navigate-page", pageCode: "C1" }, "*");</script>').length, 1);
   assert.equal(fileNav('<script>window.__SURIA_NAVIGATE__({ pageCode: "C1" });</script>').length, 1);
+  assert.equal(fileNav('<button type="button" onclick="parent.postMessage({type:\'suria:navigate-page\',pageCode:\'C1\'},\'*\')">去</button>').length, 1);
+  assert.equal(fileNav('<a href="https://persim.example/api/projects/p/review-pages/g/render?entry=detail">详情</a>').length, 1);
+  // Mentions in comments and .html inside a query value are not navigation.
+  assert.deepEqual(fileNav('<script>// 已移除 suria:navigate-page，改用 persim.nav\n/* __SURIA_NAVIGATE__ */ var x = 1;</script>'), []);
+  assert.deepEqual(fileNav('<a href="/search?q=/guide.html">搜索</a>'), []);
   assert.deepEqual(fileNav('<a data-nav="view:detail">详情</a><a href="https://example.com/docs">文档</a><script>if (location.href === "x") {}</script>'), []);
 });
 

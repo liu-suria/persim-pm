@@ -15,12 +15,13 @@ import { recordWorkOrderOutput, type WorkOrderRow, loadWorkOrder } from '../../w
 import { workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveActiveProject } from '../../../utils/primitives.js';
 import { ATOMIC_ALLOWED_ASSET_EXTS, isAllowedAssetPath, pageEndpointKind, type PrototypeMode } from '@persim/shared';
-import { bumpHeadRevision, readHead, type PageHeadRow } from '../../prototype-v2/heads.js';
+import { readHead, type PageHeadRow } from '../../prototype-v2/heads.js';
 import { prepareAtomicPage } from '../../prototype-v2/prepare.js';
 import { commitAtomicPage } from '../../prototype-v2/commit.js';
-import { ensureDesktopAdminKitForEndpoint } from '../../prototype-v2/desktop-admin-kit.js';
+import { ensureDesktopAdminKitForPage } from '../../prototype-v2/desktop-admin-kit.js';
 import { readPackage, readPackageFile } from '../../prototype-v2/package-store.js';
 import { runTransaction } from '../../../db/connection.js';
+import { recordPageSpecRevision } from '../../../db/page-storage-index.js';
 import { CommandError } from '../../../utils/command.js';
 
 export function handleGetWorkingDraft(
@@ -77,16 +78,20 @@ function atomicWorkingDraft(db: ProductToolContext['db'], pageId: string, head: 
 
 type AssetValue = Uint8Array | null;
 
+/** Asset types whose bytes cannot be text: a plain string for them is base64, as clients have always sent it. */
+const BINARY_ASSET_RE = /\.(?:png|jpe?g|webp|gif|woff2|mp4)$/i;
+
 /**
- * Asset values as the manual documents them: a plain string is text (utf-8), a data: URL is decoded,
- * `{ encoding: 'base64' | 'utf8', data }` is explicit, and null removes the file from the page.
+ * Asset values: a plain string is base64 for images, fonts and video and utf-8 text for svg/json;
+ * a data: URL is decoded; `{ encoding: 'base64' | 'utf8', data }` is explicit; null removes the file.
+ * Anything that does not decode cleanly is refused, never stored as-is.
  */
 function decodeAssetValue(path: string, value: unknown): AssetValue {
   if (value === null) return null;
   if (typeof value === 'string') {
     const dataUrl = /^data:[^,]*?(;base64)?,(.*)$/s.exec(value);
-    if (!dataUrl) return new TextEncoder().encode(value);
-    return dataUrl[1] ? strictBase64(path, dataUrl[2]!) : new TextEncoder().encode(decodeURIComponent(dataUrl[2]!));
+    if (dataUrl) return dataUrl[1] ? strictBase64(path, dataUrl[2]!) : percentDecoded(path, dataUrl[2]!);
+    return BINARY_ASSET_RE.test(path) ? strictBase64(path, value) : new TextEncoder().encode(value);
   }
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     const { encoding, data } = value as { encoding?: unknown; data?: unknown };
@@ -94,6 +99,22 @@ function decodeAssetValue(path: string, value: unknown): AssetValue {
     if (typeof data === 'string' && (encoding === 'utf8' || encoding === 'utf-8' || encoding === undefined)) return new TextEncoder().encode(data);
   }
   throw new CommandError(`资源 ${path} 格式无效：请传文本字符串、data: URL、{"encoding":"base64","data":"…"}，或 null 删除`, 400, 'INVALID_ASSET');
+}
+
+/** Percent-encoded data: URL payload, byte for byte (so binary like %89PNG survives). */
+function percentDecoded(path: string, payload: string): Uint8Array {
+  const bytes: number[] = [];
+  for (let i = 0; i < payload.length; i++) {
+    if (payload[i] === '%') {
+      const hex = payload.slice(i + 1, i + 3);
+      if (!/^[0-9a-fA-F]{2}$/.test(hex)) throw new CommandError(`资源 ${path} 的 data: URL 编码无效`, 400, 'INVALID_ASSET');
+      bytes.push(parseInt(hex, 16));
+      i += 2;
+    } else {
+      bytes.push(...new TextEncoder().encode(payload[i]!));
+    }
+  }
+  return new Uint8Array(bytes);
 }
 
 function strictBase64(path: string, data: string): Uint8Array {
@@ -403,7 +424,45 @@ export function handleSavePrdDraft(
   });
 }
 
-export function handleSavePageDraft(
+/**
+ * save_page_draft keeps its writes only when it succeeds: a refused save (gate, stale revision, bad
+ * asset) leaves nothing behind, including a kit it seeded on the way.
+ */
+export function handleSavePageDraft(ctx: ProductToolContext, args: Record<string, unknown>): ProductToolResult {
+  const { db } = ctx;
+  if (!db.isTransaction) {
+    try {
+      return runTransaction(db, () => {
+        const result = savePageDraft(ctx, args);
+        if (result.isError) throw new RefusedSave(result);
+        return result;
+      });
+    } catch (error) {
+      if (error instanceof RefusedSave) return error.result;
+      throw error;
+    }
+  }
+  db.exec('SAVEPOINT save_page_draft');
+  let result: ProductToolResult;
+  try {
+    result = savePageDraft(ctx, args);
+  } catch (error) {
+    db.exec('ROLLBACK TO SAVEPOINT save_page_draft');
+    db.exec('RELEASE SAVEPOINT save_page_draft');
+    throw error;
+  }
+  if (result.isError) db.exec('ROLLBACK TO SAVEPOINT save_page_draft');
+  db.exec('RELEASE SAVEPOINT save_page_draft');
+  return result;
+}
+
+class RefusedSave extends Error {
+  constructor(readonly result: ProductToolResult) {
+    super('save_page_draft refused');
+  }
+}
+
+function savePageDraft(
   ctx: ProductToolContext,
   args: Record<string, unknown>
 ): ProductToolResult {
@@ -492,7 +551,8 @@ export function handleSavePageDraft(
   }
   const kind = pageEndpointKind(pageRow?.endpoint_kind);
   // A PC admin page can only reference the kit once the project has it, whatever endpoint it came from.
-  ensureDesktopAdminKitForEndpoint(db, projectId, kind, auth.actor);
+  // Rolled back with the rest of the save if the save is refused (see handleSavePageDraft).
+  ensureDesktopAdminKitForPage(db, projectId, kind, auth.actor);
   const prepared = prepareAtomicPage(db, {
     projectId,
     pageId,
@@ -540,12 +600,15 @@ export function handleSavePageDraft(
       originRef: workOrderId || undefined,
     });
     if (specMd === undefined) return result;
-    const currentSpec = (db.prepare('SELECT spec_md FROM pages WHERE id = ?').get(pageId) as { spec_md?: string } | undefined)?.spec_md ?? '';
+    const current = db.prepare('SELECT spec_md, change_items_json FROM pages WHERE id = ?').get(pageId) as
+      { spec_md?: string | null; change_items_json?: string | null } | undefined;
+    const currentSpec = current?.spec_md ?? '';
     if (currentSpec === specMd) return result;
-    // An unchanged package keeps its revision, so the spec change moves the head itself: the next save on the old revision conflicts.
-    const revision = result.unchanged ? bumpHeadRevision(db, pageId, result.revision, auth.actor) : result.revision;
+    // The base revision was checked by the commit above; the spec write moves the head (trg_pages_spec_bumps_head),
+    // so the next save on the old revision conflicts even when the package itself was unchanged.
+    recordPageSpecRevision(db, { projectId, pageId, previousSpecMd: currentSpec, previousChangeItemsJson: current?.change_items_json ?? '[]', nextSpecMd: specMd, actor: auth.actor, note: 'save_page_draft' });
     db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?').run(specMd, nowIso(), pageId);
-    return { ...result, revision };
+    return { ...result, revision: readHead(db, pageId)?.revision ?? result.revision };
   };
   let committed: ReturnType<typeof commit>;
   try {

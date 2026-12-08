@@ -69,11 +69,8 @@ export function AppLiveRoamView({
   isTablet,
   endpointKind,
 }: AppLiveRoamViewProps) {
-  const { byId, byCode, byBaseCode, byEntryFile, currentFlowPages } = useMemo(() => {
+  const { byId, currentFlowPages } = useMemo(() => {
     const idMap = new Map<string, RoamPageItem>();
-    const codeMap = new Map<string, RoamPageItem>();
-    const baseCodeMap = new Map<string, RoamPageItem>();
-    const entryFileMap = new Map<string, RoamPageItem>();
     const activeFlowList: RoamPageItem[] = [];
 
     const collectFlow = (fl: RequirementFlowView, intoActiveList: boolean) => {
@@ -101,18 +98,6 @@ export function AppLiveRoamView({
         if (!idMap.has(n.pageId) || intoActiveList) {
           idMap.set(n.pageId, item);
         }
-        const key = n.page.code.trim().toUpperCase();
-        if (key && (!codeMap.has(key) || intoActiveList)) {
-          codeMap.set(key, item);
-        }
-        const baseKey = (n.page.baseCode || '').trim().toUpperCase();
-        if (baseKey && (!baseCodeMap.has(baseKey) || intoActiveList)) {
-          baseCodeMap.set(baseKey, item);
-        }
-        const fileKey = (n.page.entryFile || '').trim().toLowerCase();
-        if (fileKey && (!entryFileMap.has(fileKey) || intoActiveList)) {
-          entryFileMap.set(fileKey, item);
-        }
       }
     };
 
@@ -125,9 +110,6 @@ export function AppLiveRoamView({
 
     return {
       byId: idMap,
-      byCode: codeMap,
-      byBaseCode: baseCodeMap,
-      byEntryFile: entryFileMap,
       currentFlowPages: activeFlowList,
     };
   }, [activeFlow, allEndpointFlows]);
@@ -237,35 +219,6 @@ export function AppLiveRoamView({
   useNavigateBridge({
     context: navContext,
     iframeRef: roamIframeRef,
-    resolveLegacy: msg => {
-      const rawCode = typeof msg.pageCode === 'string' ? msg.pageCode.trim().toUpperCase() : '';
-      const rawHref = typeof msg.href === 'string' ? msg.href.trim() : '';
-      const cleanHref = rawHref.split(/[?#]/)[0].replace(/^\.\//, '').toLowerCase();
-      let target: RoamPageItem | undefined;
-      if (rawCode) {
-        target = byCode.get(rawCode) ?? byBaseCode.get(rawCode);
-      }
-      if (!target && cleanHref) {
-        target =
-          currentFlowPages.find(p => (p.entryFile || '').trim().toLowerCase() === cleanHref) ??
-          byEntryFile.get(cleanHref);
-      }
-      if (!target && rawHref) {
-        const codeMatch = rawHref.match(/([A-Z]{1,4}-\d+(?:-v\d+)?)/i);
-        if (codeMatch) {
-          const upper = codeMatch[1].toUpperCase();
-          target = byCode.get(upper) ?? byBaseCode.get(upper);
-        }
-      }
-      if (!target) return null;
-      const params: Record<string, string> = {};
-      if (msg.orderNo) params.orderNo = msg.orderNo;
-      return {
-        kind: 'page',
-        pageKey: familyKey({ base_code: target.baseCode, code: target.code }),
-        params,
-      };
-    },
     onResolved: res => {
       if (res.ok) navigateTo(res.pageId);
     },
