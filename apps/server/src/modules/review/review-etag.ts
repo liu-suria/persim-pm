@@ -82,19 +82,6 @@ export function computeReviewDataEtag(
   return `W/"${digest}"`;
 }
 
-export function matchesIfNoneMatch(
-  headerValue: string | string[] | undefined,
-  etag: string
-): boolean {
-  if (!headerValue) return false;
-  const raw = Array.isArray(headerValue) ? headerValue.join(',') : headerValue;
-  if (raw === etag) return true;
-  return raw
-    .split(',')
-    .map(part => part.trim())
-    .some(part => part === etag || part === '*');
-}
-
 export function buildReviewActorScopeKey(params: {
   actor: string;
   isWorkbench: boolean;

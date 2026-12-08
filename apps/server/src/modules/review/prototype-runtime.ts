@@ -31,6 +31,7 @@ import { snapshotFile } from '../review-access/snapshot-store.js';
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { isReviewAssetPath, resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { routedPath } from '../isolation/route-policy.js';
+import { ifNoneMatchHits } from '../../utils/etag.js';
 
 const ADMIN_PATH = /^(?:\/api(?:\/|$)|\/(?:mcp|dev-mcp)(?:\?|$))/;
 // External developer clients use explicit bearer tokens, never an administrator cookie.
@@ -427,7 +428,7 @@ export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: 
     .header('ETag', etag)
     .header('Cache-Control', 'private, no-cache')
     .header('Vary', 'Cookie');
-  if (reply.request.headers['if-none-match'] === etag) {
+  if (ifNoneMatchHits(reply.request.headers['if-none-match'], etag)) {
     return reply.code(304).send();
   }
   return reply.type('text/html; charset=utf-8').send(isolated);
@@ -557,7 +558,7 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
       if (ACTIVE_DOCUMENT.test(mime)) protect(reply, bootstrap.assetRoot, bytes.toString(), true, bootstrap.sharedAssetRoot);
       const etag = '"' + g.id + '-' + hash + '"';
       reply.header('ETag', etag);
-      if (request.headers['if-none-match'] === etag) return reply.code(304).send();
+      if (ifNoneMatchHits(request.headers['if-none-match'], etag)) return reply.code(304).send();
       if (/^text\/html/i.test(mime)) {
         const dir = relative.substring(0, relative.lastIndexOf('/') + 1);
         return reply.send(

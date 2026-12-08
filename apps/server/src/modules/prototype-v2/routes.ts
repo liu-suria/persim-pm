@@ -6,12 +6,7 @@ import { activeReviewSnapshot, snapshotRows } from '../review-access/snapshot-st
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
 import { canViewUnconfirmedDrafts, resolveReviewActor } from '../review-access/review-actor.js';
 import { resolveSharedAsset } from './shared-assets.js';
-
-function etagMatches(ifNoneMatch: string | undefined, etag: string): boolean {
-  if (!ifNoneMatch) return false;
-  const trimmed = ifNoneMatch.trim();
-  return trimmed === etag || trimmed === `W/${etag}` || trimmed === '*';
-}
+import { ifNoneMatchHits } from '../../utils/etag.js';
 
 /**
  * Registers Prototype v2 HTTP routes (§6.2):
@@ -48,7 +43,7 @@ export function registerPrototypeV2Routes(app: FastifyInstance, options: { requi
     }
 
     const etag = `"${resolved.blobHash}"`;
-    if (etagMatches(request.headers['if-none-match'], etag)) {
+    if (ifNoneMatchHits(request.headers['if-none-match'], etag)) {
       return reply.code(304).header('ETag', etag).send();
     }
 
@@ -138,7 +133,7 @@ export function registerPrototypeV2Routes(app: FastifyInstance, options: { requi
     }
 
     const etag = `"${file.blobHash}"`;
-    if (etagMatches(request.headers['if-none-match'], etag)) {
+    if (ifNoneMatchHits(request.headers['if-none-match'], etag)) {
       return reply.code(304).header('ETag', etag).send();
     }
 

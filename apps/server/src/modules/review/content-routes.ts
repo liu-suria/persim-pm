@@ -17,6 +17,7 @@ import { readHead } from '../prototype-v2/heads.js';
 import { readPackageFile } from '../prototype-v2/package-store.js';
 import { renderAtomicDocument } from '../prototype-v2/render.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { ifNoneMatchHits } from '../../utils/etag.js';
 
 export function registerReviewContentRoutes(
   app: FastifyInstance,
@@ -430,7 +431,7 @@ export function registerReviewContentRoutes(
       if (!bytes) return reply.code(404).header('Cache-Control','no-store').send({error:'页面资源不存在'});
       const ext = rel.slice(rel.lastIndexOf('.')).toLowerCase();
       const etag = `W/"${sha256(bytes).slice(0, 16)}"`;
-      if (request.headers['if-none-match'] === etag) {
+      if (ifNoneMatchHits(request.headers['if-none-match'], etag)) {
         return reply
           .code(304)
           .header('ETag', etag)

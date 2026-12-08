@@ -32,6 +32,7 @@ import { activeReviewSnapshot } from './modules/review-access/snapshot-store.js'
 import { isPageFolderPath, mayReadLivePageFile, resolveReviewActor } from './modules/review-access/review-actor.js';
 import { isReviewAssetPath, resolveAssetsRootDir } from './utils/assets-root.js';
 import { PROJECT_NOT_FOUND } from './utils/primitives.js';
+import { ifNoneMatchHits } from './utils/etag.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -276,7 +277,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
         // switched account or a replaced snapshot is checked again; unchanged files cost a 304.
         const cacheControl = 'private, no-cache';
         const etag = '"' + snap.id + ':' + hash.slice(0, 16) + '"';
-        if (request.headers['if-none-match'] === etag) {
+        if (ifNoneMatchHits(request.headers['if-none-match'], etag)) {
           return reply.code(304).header('ETag', etag).header('Cache-Control', cacheControl).send();
         }
         return reply
@@ -308,7 +309,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
       const cacheControl = projectAssetCacheControl(rel,hash);
       if (!cacheControl) return reply.code(404).send({error:'资源内容与地址不符'});
       const etag = '"' + hash + '"';
-      if (request.headers['if-none-match'] === etag) {
+      if (ifNoneMatchHits(request.headers['if-none-match'], etag)) {
         return reply
           .code(304)
           .header('ETag', etag)

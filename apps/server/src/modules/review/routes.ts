@@ -12,7 +12,7 @@ import {
 import { registerReviewDevCollabRoutes } from './dev-collab-routes.js';
 import { registerGuestRoutes } from './guest-routes.js';
 import { assembleReviewDataPayload } from './review-data-helpers.js';
-import { buildReviewActorScopeKey, computeReviewDataEtag, matchesIfNoneMatch } from './review-etag.js';
+import { buildReviewActorScopeKey, computeReviewDataEtag } from './review-etag.js';
 import { registerReviewSnapshotRoutes } from './snapshots-routes.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { registerPageSpecRoutes } from './page-spec-routes.js';
@@ -20,6 +20,7 @@ import { registerReviewContentRoutes } from './content-routes.js';
 import { registerReviewExportRoutes } from './export-routes.js';
 import { BoundedCache } from '../../utils/bounded-cache.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { ifNoneMatchHits } from '../../utils/etag.js';
 
 const reviewDataCache = new BoundedCache<string, string>({
   maxEntries: 32,
@@ -99,7 +100,7 @@ export async function registerReviewRoutes(
 
       reply.header('Cache-Control', 'private, no-cache');
       reply.header('ETag', fastEtag);
-      if (matchesIfNoneMatch(request.headers['if-none-match'], fastEtag)) {
+      if (ifNoneMatchHits(request.headers['if-none-match'], fastEtag)) {
         return reply.code(304).send();
       }
 
