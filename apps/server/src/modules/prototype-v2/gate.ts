@@ -511,7 +511,8 @@ function inspectGate(
 
   // 7. P2_ASSET_CLOSURE (confirm / publish)
   for (const ref of localAssetRefs) {
-    if (!(ref.ref in artifact.assets)) emit('P2_ASSET_CLOSURE', `Missing local asset "./${ref.ref}"`, ref.loc);
+    // A query or fragment (`icons.svg#approve`) addresses part of the file; the file is what must exist.
+    if (!(ref.ref.split(/[?#]/)[0]! in artifact.assets)) emit('P2_ASSET_CLOSURE', `Missing local asset "./${ref.ref}"`, ref.loc);
   }
 
   return { report: { ok: errors.length === 0, stage, rulesVersion: ATOMIC_RULES_VERSION, errors, warnings }, localAssetRefs };

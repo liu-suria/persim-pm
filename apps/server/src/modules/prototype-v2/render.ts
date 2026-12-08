@@ -163,15 +163,21 @@ function rewriteUrlsInHtml(
   out = out.replace(
     /((?:href|src|poster)\s*=\s*["']|url\(\s*["']?)\.\/assets\/([^"'\s)]+)/gi,
     (_match, prefix: string, rest: string) => {
+      // `icons.svg?v=2#approve`: the package query joins the reference's own query, and the fragment stays last.
+      const hashAt = rest.indexOf('#');
+      const fragment = hashAt < 0 ? '' : rest.slice(hashAt);
+      const beforeHash = hashAt < 0 ? rest : rest.slice(0, hashAt);
+      const queryAt = beforeHash.indexOf('?');
+      const file = queryAt < 0 ? beforeHash : beforeHash.slice(0, queryAt);
+      const query = queryAt < 0 ? '' : beforeHash.slice(queryAt + 1);
       if (opts.inlinePackageAssets) {
-        const cleanRest = rest.split(/[?#]/)[0];
-        const pkgFile = readPackageFile(db, packageId, `assets/${cleanRest}`);
+        const pkgFile = readPackageFile(db, packageId, `assets/${file}`);
         if (pkgFile) {
           const mime = pkgFile.mime || 'application/octet-stream';
-          return `${prefix}data:${mime};base64,${Buffer.from(pkgFile.bytes).toString('base64')}`;
+          return `${prefix}data:${mime};base64,${Buffer.from(pkgFile.bytes).toString('base64')}${fragment}`;
         }
       }
-      return `${prefix}${assetBase}/${rest}?pkg=${encodeURIComponent(packageId)}`;
+      return `${prefix}${assetBase}/${file}?${query ? query + '&' : ''}pkg=${encodeURIComponent(packageId)}${fragment}`;
     }
   );
 

@@ -64,14 +64,22 @@ function legacyPageFiles(db: DatabaseSync, assetsRoot: string, slug: string, pag
   return files;
 }
 
-/** The screens of a legacy page: its entry file, every other HTML file in it and every entries.json screen. */
-function legacyScreens(files: Map<string, Buffer>, entryFile: string): string[] {
+/**
+ * The screens of a legacy page: its entry file, every other HTML file in it and every entries.json screen.
+ * index.html is the mirror an old save wrote of the entry (not a screen) only when its bytes are the entry
+ * content actually used (`entryHtml`) or the entry file's own bytes; otherwise it may hold a screen of its own
+ * and cannot be proven a copy. Every screen entries.json lists, other than the entry, is a screen.
+ */
+function legacyScreens(files: Map<string, Buffer>, entryFile: string, entryHtml: string): string[] {
   const screens = new Set([entryFile]);
   const entry = files.get(entryFile);
+  const used = Buffer.from(entryHtml, 'utf8');
   for (const path of files.keys()) {
     if (!/\.html?$/i.test(path) || path === entryFile) continue;
-    // index.html is the mirror an old save wrote of the entry file, not a screen of its own.
-    if (path === 'index.html' && (!entry || entry.equals(files.get(path)!))) continue;
+    if (path === 'index.html') {
+      const index = files.get(path)!;
+      if (index.equals(used) || entry?.equals(index)) continue;
+    }
     screens.add(path);
   }
   const manifest = files.get('entries.json');
@@ -84,7 +92,7 @@ function legacyScreens(files: Map<string, Buffer>, entryFile: string): string[] 
     for (const item of items) {
       const file = (item as { file?: unknown; mirrorsMain?: unknown })?.file;
       if (typeof file !== 'string' || !file.trim() || (item as { mirrorsMain?: unknown }).mirrorsMain === true) continue;
-      if (file === entryFile || (file === 'index.html' && !screens.has('index.html'))) continue;
+      if (file === entryFile) continue;
       screens.add(file);
     }
   }
@@ -104,7 +112,12 @@ function carryRef(
   const self = ctx.selfPrefix.test(raw);
   if (!raw || (!self && /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(raw))) return undefined;
   if (raw.startsWith('/') && !self) return undefined;
-  const bare = raw.replace(ctx.selfPrefix, '').split(/[?#]/)[0]!;
+  const local = raw.replace(ctx.selfPrefix, '');
+  const cut = local.search(/[?#]/);
+  const bare = cut < 0 ? local : local.slice(0, cut);
+  // The query and fragment (`icons.svg#approve`) stay on the rewritten reference. Only the old `v=` cache
+  // buster is dropped: it never selected content, and the gate refuses it in v2 packages.
+  const suffix = cut < 0 ? '' : withoutCacheBuster(local.slice(cut));
   let rel: string;
   try {
     rel = posix.normalize(decodeURIComponent(bare).replace(/^\.\//, ''));
@@ -124,6 +137,9 @@ function carryRef(
       SOURCE_INCOMPLETE
     );
   }
+  if (/[\s"'()\\<>]/.test(suffix)) {
+    throw new CommandError('来源页面的引用 ' + raw + ' 带有无法原样保留的参数或锚点，请修复后再创建改版', 409, SOURCE_INCOMPLETE);
+  }
   const owner = ctx.claimed.get(target);
   if (owner !== undefined && owner !== rel) {
     throw new CommandError(
@@ -134,7 +150,16 @@ function carryRef(
   }
   ctx.claimed.set(target, rel);
   ctx.assets[target] = bytes;
-  return './' + target;
+  return './' + target + suffix;
+}
+
+/** `?v=2&theme=dark#approve` → `?theme=dark#approve`; `?v=2` → ``. */
+function withoutCacheBuster(suffix: string): string {
+  const hashAt = suffix.indexOf('#');
+  const fragment = hashAt < 0 ? '' : suffix.slice(hashAt);
+  const query = (hashAt < 0 ? suffix : suffix.slice(0, hashAt)).replace(/^\?/, '');
+  const kept = query.split('&').filter((part) => part && !/^v=/i.test(part));
+  return (kept.length ? '?' + kept.join('&') : '') + fragment;
 }
 
 /**
@@ -190,7 +215,8 @@ export function readLegacyPageSource(
   if (!page || ![page.slug, pageId].every((id) => /^[\w-]+$/.test(id))) {
     throw new CommandError('来源页面目录无效', 409, SOURCE_INCOMPLETE);
   }
-  const html = editedHtml ?? readLegacyPageHtml(db, pageId, assetsRoot);
+  const stored = readLegacyPageHtml(db, pageId, assetsRoot);
+  const html = editedHtml ?? stored;
   const files = legacyPageFiles(db, assetsRoot, page.slug, pageId);
   if (!html?.trim()) {
     const left = leftoverContent(files);
@@ -202,7 +228,7 @@ export function readLegacyPageSource(
       SOURCE_INCOMPLETE
     );
   }
-  const screens = legacyScreens(files, page.entry_file || 'index.html');
+  const screens = legacyScreens(files, page.entry_file || 'index.html', stored ?? html);
   if (screens.length > 1) {
     throw new CommandError(
       '来源页面是旧版多屏原型（' + screens.length + ' 个页面：' + screens.join('、') + '），需先迁移为原子原型 v2 后再创建改版',
