@@ -101,12 +101,14 @@ function addIssue(
   errors: GateIssue[],
   warnings: GateIssue[],
   stage: GateStage,
+  endpointKind: EndpointKind,
   ruleId: AtomicRuleId,
   message?: string,
   location?: string
 ): void {
   const spec = ATOMIC_RULE_BY_ID.get(ruleId);
   if (!spec || !spec.stages.includes(stage)) return;
+  if (spec.endpointKinds && !(spec.endpointKinds as readonly string[]).includes(endpointKind)) return;
   const severity = ruleSeverityAtStage(spec, stage);
   const issue: GateIssue = {
     ruleId,
@@ -125,7 +127,8 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
   const errors: GateIssue[] = [];
   const warnings: GateIssue[] = [];
   const doc = artifact.doc ?? parseHtmlDoc(artifact.html);
-  const emit = (ruleId: AtomicRuleId, msg?: string, loc?: string) => addIssue(errors, warnings, stage, ruleId, msg, loc);
+  const emit = (ruleId: AtomicRuleId, msg?: string, loc?: string) =>
+    addIssue(errors, warnings, stage, artifact.endpointKind, ruleId, msg, loc);
 
   // 1. P2_SINGLE_HTML & P2_NO_LOCAL_CSS_COPY & P2_SIZE on package files
   if (artifact.entries && Object.keys(artifact.entries).length > 0) {
@@ -431,6 +434,12 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
   }
   if (defaultCount !== 1) emit('P2_VIEW_CONTRACT', `Expected exactly 1 default view, found ${defaultCount}`);
   if (nonIsolatedModes.size > 1) emit('P2_VIEW_CONTRACT', `Mixed mount modes are forbidden (${[...nonIsolatedModes].join(', ')})`);
+  if (artifact.views.length > 1) {
+    emit(
+      'P2_MOBILE_SINGLE_VIEW',
+      `Mobile/H5/Miniprogram page defines ${artifact.views.length} views (${artifact.views.map((v) => v.key).join(', ')}); split reviewable screens into independent pages on the flow board`
+    );
+  }
   checkIdsInSubtree(doc, 'document', (msg) => emit('P2_VIEW_CONTRACT', msg));
   walkHtml(doc, (node) => {
     if (isElement(node) && node.tagName.toLowerCase() === 'template' && hasAttr(node, 'data-view')) {

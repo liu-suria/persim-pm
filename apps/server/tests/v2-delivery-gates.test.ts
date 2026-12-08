@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { initSchema } from '../src/db/schema.js';
+import { prepareAtomicPage } from '../src/modules/prototype-v2/prepare.js';
+import { createRequirement, ensureRequirementEndpoint } from '../src/modules/requirements/requirement-commands.js';
+import { createPage } from '../src/modules/requirements/page-commands.js';
+import { handleSaveRequirementFlow } from '../src/modules/mcp/handlers/requirement-flows-handlers.js';
+
+function setupDb() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON;');
+  initSchema(db);
+  const ts = '2026-12-08T14:00:00.000Z';
+  db.prepare(
+    `INSERT INTO projects (id, slug, name, prototype_mode, created_at, updated_at)
+     VALUES ('proj_gate', 'proj-gate', 'Gate Test Project', 'atomic', ?, ?)`
+  ).run(ts, ts);
+  db.prepare(
+    `INSERT INTO endpoints (id, project_id, code, code_prefix, name, kind, created_at)
+     VALUES
+       ('ep_app', 'proj_gate', 'app', 'M', 'App端', 'mobile', ?),
+       ('ep_admin', 'proj_gate', 'admin', 'OP', '运营后台', 'desktop', ?),
+       ('ep_h5', 'proj_gate', 'h5', 'H5', '纯H5', 'h5', ?)`
+  ).run(ts, ts, ts);
+  return { db, ts };
+}
+
+describe('Delivery quality gates: mobile single-view, auto dead-link check, and endpointIds sync', () => {
+  it('warns with P2_MOBILE_SINGLE_VIEW on mobile multi-view pages but not on desktop admin pages', () => {
+    const multiViewHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Multi</title></head><body>
+      <div data-view-outlet="" data-active-view="list"></div>
+      <template data-view="list" data-title="列表"><main>List</main></template>
+      <template data-view="dialogs" data-title="弹窗汇总" data-review-only="true"><main>Dialogs</main></template>
+    </body></html>`;
+
+    const mobileRes = prepareAtomicPage(null, {
+      projectId: 'proj_gate',
+      html: multiViewHtml,
+      endpointKind: 'mobile',
+    });
+    assert.equal(mobileRes.ok, true);
+    assert.ok(
+      mobileRes.report.warnings.some((w) => w.ruleId === 'P2_MOBILE_SINGLE_VIEW'),
+      'mobile multi-view should emit P2_MOBILE_SINGLE_VIEW warning'
+    );
+
+    const desktopRes = prepareAtomicPage(null, {
+      projectId: 'proj_gate',
+      html: multiViewHtml,
+      endpointKind: 'desktop',
+    });
+    assert.equal(desktopRes.ok, true);
+    assert.equal(
+      desktopRes.report.warnings.some((w) => w.ruleId === 'P2_MOBILE_SINGLE_VIEW'),
+      false,
+      'desktop multi-view must not trigger P2_MOBILE_SINGLE_VIEW'
+    );
+  });
+
+  it('auto-loads active page catalog in prepareAtomicPage and warns when data-nav points to a deleted or missing page', () => {
+    const { db, ts } = setupDb();
+    try {
+      const reqId = createRequirement(
+        db,
+        'proj_gate',
+        { title: '推广优化', code: 'GM-024', endpointIds: ['ep_app'] },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+      const sourcePageId = createPage(
+        db,
+        { id: reqId, project_id: 'proj_gate', endpoint_id: 'ep_app' },
+        { code: 'M-020-v1', title: '注册页', endpointId: 'ep_app' },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+      const deletedTargetId = createPage(
+        db,
+        { id: reqId, project_id: 'proj_gate', endpoint_id: 'ep_app' },
+        { code: 'M-053-v1', title: '已删认证页', endpointId: 'ep_app' },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+      const activeTargetId = createPage(
+        db,
+        { id: reqId, project_id: 'proj_gate', endpoint_id: 'ep_app' },
+        { code: 'M-063-v1', title: '注册审核中', endpointId: 'ep_app' },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+      assert.ok(activeTargetId);
+      db.prepare('UPDATE pages SET deleted_at = ? WHERE id = ?').run(ts, deletedTargetId);
+
+      const deadLinkHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Reg</title></head><body>
+        <main><button data-nav="page:m-053">已删页</button><button data-nav="page:m-063">活跃页</button></main>
+      </body></html>`;
+
+      const prepared = prepareAtomicPage(db, {
+        projectId: 'proj_gate',
+        pageId: sourcePageId,
+        html: deadLinkHtml,
+        endpointKind: 'mobile',
+      });
+      assert.equal(prepared.ok, true);
+      const navWarnings = prepared.report.warnings.filter((w) => w.ruleId === 'P2_NAV_RESOLVABLE');
+      assert.equal(navWarnings.length, 1);
+      assert.match(navWarnings[0]!.message, /page:m-053/);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('auto-syncs requirement endpoint_ids_json when pages or flows are created on additional endpoints', () => {
+    const { db, ts } = setupDb();
+    try {
+      const reqId = createRequirement(
+        db,
+        'proj_gate',
+        { title: '跨端需求', code: 'GM-025', endpointIds: ['ep_app'] },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+
+      // Creating a desktop admin page automatically adds ep_admin to requirement endpoint_ids_json
+      createPage(
+        db,
+        { id: reqId, project_id: 'proj_gate', endpoint_id: 'ep_app' },
+        { code: 'OP-032-v1', title: '推广码管理', endpointId: 'ep_admin' },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+
+      let row = db.prepare('SELECT endpoint_ids_json FROM requirements WHERE id = ?').get(reqId) as { endpoint_ids_json: string };
+      assert.deepEqual(JSON.parse(row.endpoint_ids_json), ['ep_app', 'ep_admin']);
+
+      // Saving a flow on ep_h5 automatically adds ep_h5 to requirement endpoint_ids_json
+      const h5PageId = createPage(
+        db,
+        { id: reqId, project_id: 'proj_gate', endpoint_id: 'ep_app' },
+        { code: 'H5-001-v1', title: '扫码落点', endpointId: 'ep_h5' },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+      // Reset to simulate a reused flow whose pages belong to another requirement
+      db.prepare('UPDATE requirements SET endpoint_ids_json = ? WHERE id = ?').run(JSON.stringify(['ep_app', 'ep_admin']), reqId);
+      const res = handleSaveRequirementFlow(
+        {
+          db,
+          auth: { actor: 'tester', role: 'admin', isAdmin: true, allowedProjectIds: null, allowedRequirementIds: null } as never,
+          assetsRootDir: '/tmp',
+        },
+        {
+          projectId: 'proj_gate',
+          requirementId: reqId,
+          endpointId: 'ep_h5',
+          title: 'H5 扫码分流',
+          nodes: [{ pageId: h5PageId, role: 'new' }],
+        }
+      );
+      assert.equal(res.isError, undefined);
+      row = db.prepare('SELECT endpoint_ids_json FROM requirements WHERE id = ?').get(reqId) as { endpoint_ids_json: string };
+      assert.deepEqual(JSON.parse(row.endpoint_ids_json), ['ep_app', 'ep_admin', 'ep_h5']);
+
+      // Idempotent repeat call does not duplicate
+      assert.equal(ensureRequirementEndpoint(db, reqId, 'ep_h5', ts), false);
+    } finally {
+      db.close();
+    }
+  });
+});

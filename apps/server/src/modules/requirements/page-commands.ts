@@ -10,7 +10,7 @@ import { normalizeCanonicalKey, syncAutoPageLinksForPage } from '../page-graph/l
 import { isValidPageChangeRole } from '../project-config/dictionaries.js';
 import { getDefaultProjectStatus, isValidProjectStatus } from '../project-config/status-config.js';
 import { allocateNextBaseCode, formatVersionedCode, parseBaseCodeAndVersion } from '../../utils/page-code.js';
-import { type ProductCommandOptions } from './requirement-commands.js';
+import { ensureRequirementEndpoint, type ProductCommandOptions } from './requirement-commands.js';
 import { CommandError } from '../../utils/command.js';
 
 interface PageParent {
@@ -130,6 +130,9 @@ export function createPage(db: DatabaseSync, req: PageParent, body: PageInput, o
   const columns = Object.keys(fields);
   db.prepare(`INSERT INTO pages (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`)
     .run(...Object.values(fields));
+  if (endpointId) {
+    ensureRequirementEndpoint(db, req.id, endpointId, ts);
+  }
 
   if (!mcp && typeof body.initialHtml === 'string' && body.initialHtml.trim()) {
     saveWorkingDraft(db, {
@@ -207,6 +210,9 @@ export function updatePage(db: DatabaseSync, existing: PagePatchTarget, body: Pa
     fields.updated_at = ts;
     const assignments = Object.keys(fields).map(column => `${column} = ?`).join(', ');
     db.prepare(`UPDATE pages SET ${assignments} WHERE id = ?`).run(...Object.values(fields), existing.id);
+    if (typeof fields.endpoint_id === 'string' && fields.endpoint_id) {
+      ensureRequirementEndpoint(db, existing.requirement_id, fields.endpoint_id, ts);
+    }
     if (!mcp) {
       db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, existing.project_id);
       if (fields.review_status) {

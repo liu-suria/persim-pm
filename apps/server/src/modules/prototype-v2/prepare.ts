@@ -247,9 +247,51 @@ function extractNavAndShared(doc: HtmlDocument): {
   return { navRefs, navRefInputs, sharedRefs, statusbar };
 }
 
+function loadActivePageCatalog(
+  db: DatabaseSync,
+  projectId: string,
+  sourcePageId: string
+): { requirementId: string | null; catalog: PageCatalog } | null {
+  try {
+    const rows = db
+      .prepare(
+        `SELECT id, code, base_code, version_num, requirement_id, confirmed_version
+         FROM pages
+         WHERE project_id = ? AND deleted_at IS NULL`
+      )
+      .all(projectId) as Array<{
+        id: string;
+        code: string;
+        base_code: string | null;
+        version_num: number | null;
+        requirement_id: string | null;
+        confirmed_version: number | null;
+      }>;
+    const sourceRow = rows.find((r) => r.id === sourcePageId);
+    if (!sourceRow) return null;
+    const pages = rows.map((r) => {
+      const rawBase = (r.base_code && r.base_code.trim()) || r.code;
+      const familyKey = rawBase.replace(/-v\d+$/i, '').trim().toLowerCase();
+      return {
+        pageId: r.id,
+        familyKey,
+        requirementId: r.requirement_id ?? null,
+        versionNumber: Number(r.version_num) || 1,
+        confirmed: Number(r.confirmed_version) > 0,
+      };
+    });
+    return {
+      requirementId: sourceRow.requirement_id ?? null,
+      catalog: { pages },
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Pure preparation pipeline for atomic v2 pages (§6.2):
- * parse5 -> deterministic sanitization -> extract views/navRefs/sharedRefs -> run save-stage 17-rule gate.
+ * parse5 -> deterministic sanitization -> extract views/navRefs/sharedRefs -> run save-stage atomic gate.
  */
 export function prepareAtomicPage(
   db: DatabaseSync | null,
@@ -269,6 +311,11 @@ export function prepareAtomicPage(
   const { navRefs, navRefInputs, sharedRefs, statusbar } = extractNavAndShared(sanitized.doc);
   const assets = input.assets ?? {};
 
+  const autoCatalog =
+    db && input.pageId && !input.pageCatalog && !input.navContext
+      ? loadActivePageCatalog(db, input.projectId, input.pageId)
+      : null;
+
   const report = runGate('save', {
     html: sanitized.html,
     doc: sanitized.doc,
@@ -281,8 +328,8 @@ export function prepareAtomicPage(
     publishedSharedPaths,
     publishedCssByHash,
     pageId: input.pageId,
-    requirementId: input.requirementId,
-    pageCatalog: input.pageCatalog,
+    requirementId: input.requirementId !== undefined ? input.requirementId : autoCatalog?.requirementId,
+    pageCatalog: input.pageCatalog ?? autoCatalog?.catalog,
     navContext: input.navContext,
   });
 

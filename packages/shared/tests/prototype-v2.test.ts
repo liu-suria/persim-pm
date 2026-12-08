@@ -297,10 +297,10 @@ test('defaultShellProfile and assertShellProfile enforce miniprogram-only capsul
   );
 });
 
-test('ATOMIC_RULES defines all 20 rules with expected stage severities and metadata', () => {
-  assert.equal(ATOMIC_RULES.length, 20);
-  assert.equal(ATOMIC_RULE_IDS.length, 20);
-  assert.equal(ATOMIC_RULE_BY_ID.size, 20);
+test('ATOMIC_RULES defines all 21 rules with expected stage severities and metadata', () => {
+  assert.equal(ATOMIC_RULES.length, 21);
+  assert.equal(ATOMIC_RULE_IDS.length, 21);
+  assert.equal(ATOMIC_RULE_BY_ID.size, 21);
 
   for (const id of ATOMIC_RULE_IDS) {
     const rule = ATOMIC_RULE_BY_ID.get(id);
@@ -327,7 +327,11 @@ test('ATOMIC_RULES defines all 20 rules with expected stage severities and metad
   const noImportant = ATOMIC_RULE_BY_ID.get('P2_NO_IMPORTANT')!;
   assert.equal(noImportant.appliesToSharedAssets, true);
 
-  assert.equal(rulesForStage('save').length, 19);
-  assert.equal(rulesForStage('confirm').length, 20);
-  assert.equal(rulesForStage('publish').length, 20);
+  const mobileSingleView = ATOMIC_RULE_BY_ID.get('P2_MOBILE_SINGLE_VIEW')!;
+  assert.equal(ruleSeverityAtStage(mobileSingleView, 'save'), 'warn');
+  assert.deepEqual(mobileSingleView.endpointKinds, ['mobile', 'miniprogram', 'h5']);
+
+  assert.equal(rulesForStage('save').length, 20);
+  assert.equal(rulesForStage('confirm').length, 21);
+  assert.equal(rulesForStage('publish').length, 21);
 });

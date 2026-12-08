@@ -18,6 +18,7 @@ import { logAudit } from '../../../utils/crypto.js';
 import { loadWorkOrder, recordWorkOrderOutput } from '../../work-order-model/work-order-pipeline.js';
 import { checkExecutionWrite, activeTargetRequiresAttempt, recordStepWrite } from '../../work-orders/step-executions.js';
 import { executionActor, workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
+import { ensureRequirementEndpoint } from '../../requirements/requirement-commands.js';
 
 function allocateProjectFlow(
   db: DatabaseSync,
@@ -281,7 +282,13 @@ export function handleSaveRequirementFlow(
       if (Array.isArray(args.nodes)) {
         replaceFlowNodes(ctx.db, project.id, targetFlowId, nodes);
       }
-      const boardTitle = String(ctx.db.prepare('SELECT title FROM requirement_flows WHERE id=?').get(targetFlowId)!.title);
+      const savedFlowRow = ctx.db
+        .prepare('SELECT title, endpoint_id FROM requirement_flows WHERE id = ?')
+        .get(targetFlowId) as { title: string; endpoint_id: string | null };
+      if (savedFlowRow.endpoint_id) {
+        ensureRequirementEndpoint(ctx.db, requirementId, savedFlowRow.endpoint_id, ts);
+      }
+      const boardTitle = String(savedFlowRow.title);
       if (workOrderId) {
         recordWorkOrderOutput(ctx.db, workOrderId, { type: 'requirement_flow', requirementId, id: targetFlowId, title: boardTitle, updatedAt: ts });
         if (typeof args.attemptId === 'string') {

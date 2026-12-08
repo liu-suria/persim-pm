@@ -113,6 +113,51 @@ function createFields(db: DatabaseSync, projectId: string, body: RequirementInpu
   return { id, code, ts, priority, status, reviewStatus, summary: String(body.summary ?? '').trim(), endpointIds, endpointId };
 }
 
+/**
+ * Idempotently appends an endpointId to a requirement's endpoint_ids_json (and sets endpoint_id when empty).
+ * Called when pages or flows under the requirement reference an endpoint so share links and filters never miss it.
+ */
+export function ensureRequirementEndpoint(
+  db: DatabaseSync,
+  requirementId: string | null | undefined,
+  endpointId: string | null | undefined,
+  ts: string
+): boolean {
+  const reqId = typeof requirementId === 'string' ? requirementId.trim() : '';
+  const epId = typeof endpointId === 'string' ? endpointId.trim() : '';
+  if (!reqId || !epId) return false;
+  const row = db
+    .prepare('SELECT project_id, endpoint_id, endpoint_ids_json FROM requirements WHERE id = ? AND deleted_at IS NULL')
+    .get(reqId) as { project_id: string; endpoint_id: string | null; endpoint_ids_json: string | null } | undefined;
+  if (!row) return false;
+  const exists = db.prepare('SELECT 1 FROM endpoints WHERE id = ? AND project_id = ?').get(epId, row.project_id);
+  if (!exists) return false;
+  let list: string[] = [];
+  if (row.endpoint_ids_json) {
+    try {
+      const parsed = JSON.parse(row.endpoint_ids_json);
+      if (Array.isArray(parsed)) {
+        list = parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0);
+      }
+    } catch {
+      list = [];
+    }
+  }
+  if (row.endpoint_id && !list.includes(row.endpoint_id)) {
+    list.unshift(row.endpoint_id);
+  }
+  if (list.includes(epId) && row.endpoint_id) return false;
+  const nextList = list.includes(epId) ? list : [...list, epId];
+  const nextPrimary = row.endpoint_id || nextList[0] || epId;
+  db.prepare('UPDATE requirements SET endpoint_id = ?, endpoint_ids_json = ?, updated_at = ? WHERE id = ?').run(
+    nextPrimary,
+    JSON.stringify(nextList),
+    ts,
+    reqId
+  );
+  return true;
+}
+
 export function createRequirement(db: DatabaseSync, projectId: string, body: RequirementInput, options: Options): string {
   if (!db.isTransaction) return runTransaction(db, () => createRequirement(db, projectId, body, options));
   const mcp = options.source === 'mcp';

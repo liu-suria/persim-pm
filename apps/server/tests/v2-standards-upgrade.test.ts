@@ -10,9 +10,9 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 // then update this snapshot.
 const CURRENT_DEFAULT_HASHES: Record<string, string> = {
   language_fields: 'b1f04c82583cd3e50db58548bd66cdbc634cf704a63d3dd4f91d425f61bb6fde',
-  interaction_rules: 'cfb5581b3f3c3ef9982ef991419844949547615a1d983da979fea8ff0095e316',
+  interaction_rules: '799418854fbf3ae00320e88d2e868077f754a5fda645d59bcfaa8e8efff00e5b',
   visual_components: 'd87d5b88650a90ba85246ce685a01b935ae3ec578da5236a0518af6c2d3981cc',
-  workflow_ai: '8828e9f1ec06e44cd0241bc6cbf9b4b3aae43a724be3e0b81ce72221e79fdfcc',
+  workflow_ai: 'aac5e6b824a080a4f3f3f2bf5be890c30cdf41f1c55b5c9f4788b889783b7e85',
 };
 
 it('every changed default keeps its previous text on the upgrade list', () => {

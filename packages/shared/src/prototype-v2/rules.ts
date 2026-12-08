@@ -26,6 +26,7 @@ export const ATOMIC_RULE_IDS = [
   'P2_NO_LEGACY_WRAPPER',
   'P2_CTRL_CONTRACT',
   'P2_NO_EMPTY_MEDIA',
+  'P2_MOBILE_SINGLE_VIEW',
 ] as const;
 
 export type AtomicRuleId = (typeof ATOMIC_RULE_IDS)[number];
@@ -216,6 +217,14 @@ export const ATOMIC_RULES: readonly AtomicRuleSpec[] = [
     stages: ['save', 'confirm', 'publish'],
     message: 'Empty .cover/.thumb media container detected without <img>, <svg>, text, or inline background-image.',
     fixHint: 'Insert a real image, crisp SVG icon, or background-image so no blank placeholder box renders.',
+  },
+  {
+    id: 'P2_MOBILE_SINGLE_VIEW',
+    severity: 'warn',
+    stages: ['save', 'confirm', 'publish'],
+    endpointKinds: ['mobile', 'miniprogram', 'h5'],
+    message: 'Mobile/Miniprogram/H5 pages should be single-view screens; multiple <template data-view> screens are hidden from the flow canvas.',
+    fixHint: 'Split each reviewable mobile screen into its own independent page and connect them on the requirement flow board.',
   },
 ];
 
