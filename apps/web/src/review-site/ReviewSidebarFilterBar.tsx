@@ -1,10 +1,11 @@
-import { Search, X } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import type { SidebarFilters } from './page-directory';
 import type { ReviewEndpoint, ReviewVersion, ViewMode } from './types';
 
-/** The review sidebar's search box and filters (version, status, priority, endpoint) for the current view. */
+/** The review sidebar's search box and filters (version, status pills + more, priority, endpoint) for the current view. */
 export function ReviewSidebarFilterBar({
-  viewMode, filters, onFiltersChange, versions, endpoints, filterStatuses, priorities, isGuest, hideStatus, canChangeStatus,
+  viewMode, filters, onFiltersChange, versions, endpoints, filterStatuses, priorities, isGuest, hideStatus, isInternalPreview = false,
 }: {
   viewMode: ViewMode;
   filters: SidebarFilters;
@@ -15,8 +16,11 @@ export function ReviewSidebarFilterBar({
   priorities?: Array<{ key: string; label: string; enabled?: boolean }>;
   isGuest: boolean;
   hideStatus: boolean;
-  canChangeStatus: boolean;
+  canChangeStatus?: boolean;
+  isInternalPreview?: boolean;
 }) {
+  const [moreOpen, setMoreOpen] = useState(false);
+
   const activeEndpointId =
     viewMode === 'pages' && (filters.endpointId === 'all' || !endpoints.some(ep => ep.id === filters.endpointId))
       ? (endpoints[0]?.id ?? 'all')
@@ -27,6 +31,37 @@ export function ReviewSidebarFilterBar({
     filters.priority !== 'all' ||
     (viewMode !== 'pages' && filters.endpointId !== 'all') ||
     filters.search.trim() !== '';
+
+  // Primary quick-access status pills for requirements mode: active delivery statuses (+ organizing in internal preview)
+  const primaryStatusKeys = isInternalPreview
+    ? ['in_progress', 'ready', 'organizing']
+    : ['in_progress', 'ready'];
+  const statusByKey = new Map(filterStatuses.map(s => [s.key, s]));
+  const primaryStatuses = primaryStatusKeys
+    .map(k => statusByKey.get(k))
+    .filter((s): s is { key: string; label: string } => Boolean(s));
+  const primarySet = new Set(primaryStatuses.map(s => s.key));
+  const extraStatuses = filterStatuses.filter(s => !primarySet.has(s.key));
+  const priorityOptions = (
+    priorities?.filter(p => p.enabled !== false) ?? [
+      { key: 'p0', label: 'P0' },
+      { key: 'p1', label: 'P1' },
+      { key: 'p2', label: 'P2' },
+    ]
+  );
+  const hasHiddenActiveFilter =
+    (filters.status !== 'all' && !primarySet.has(filters.status)) ||
+    filters.priority !== 'all';
+  const showMoreToggle =
+    viewMode === 'requirements' && ((!hideStatus && extraStatuses.length > 0) || !isGuest);
+
+  const pillCls = (active: boolean) =>
+    `rounded-md px-2 py-1 text-[11px] font-medium transition ${
+      active
+        ? 'bg-[#f5aa5c] text-[#141b22] font-semibold'
+        : 'bg-[#24303d] text-[#cbd5e1] hover:bg-[#314050] hover:text-white'
+    }`;
+
   return (
     <div className="shrink-0 space-y-2 border-b border-white/[0.08] bg-[#161e27] p-2.5">
       <div className="relative">
@@ -39,7 +74,9 @@ export function ReviewSidebarFilterBar({
           className="w-full rounded-lg border border-white/[0.12] bg-[#1e2834] py-1.5 pl-8 pr-7 text-[12px] text-white outline-none placeholder:text-[#7f95a8] focus:border-[#f5aa5c]"
         />
         {filters.search && (
-          <button aria-label="清空搜索" title="清空搜索"
+          <button
+            aria-label="清空搜索"
+            title="清空搜索"
             type="button"
             onClick={() => onFiltersChange({ search: '' })}
             className="absolute right-2 top-1/2 -translate-y-1/2 text-[#94a3b8] hover:text-white"
@@ -49,7 +86,138 @@ export function ReviewSidebarFilterBar({
         )}
       </div>
 
-      {(!isGuest || (viewMode === 'version' && versions.length > 1) || hasActiveFilter) && (
+      {/* Requirements Mode: Active-tier quick pills + expandable "More" drawer */}
+      {viewMode === 'requirements' && (!hideStatus || !isGuest || hasActiveFilter) && (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="按需求状态筛选">
+            {!hideStatus && (
+              <>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={filters.status === 'all'}
+                  onClick={() => onFiltersChange({ status: 'all' })}
+                  className={pillCls(filters.status === 'all')}
+                >
+                  全部
+                </button>
+                {primaryStatuses.map(st => (
+                  <button
+                    key={st.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={filters.status === st.key}
+                    onClick={() => onFiltersChange({ status: filters.status === st.key ? 'all' : st.key })}
+                    className={pillCls(filters.status === st.key)}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </>
+            )}
+            {showMoreToggle && (
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen(v => !v)}
+                className={`inline-flex items-center gap-0.5 rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                  moreOpen || hasHiddenActiveFilter
+                    ? 'bg-[#314050] text-[#f5aa5c] ring-1 ring-inset ring-[#f5aa5c]/40'
+                    : 'bg-[#1e2834] text-[#94a3b8] hover:bg-[#2a3746] hover:text-white'
+                }`}
+              >
+                <span>更多</span>
+                {hasHiddenActiveFilter && !moreOpen && (
+                  <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-[#f5aa5c]" />
+                )}
+                {moreOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+              </button>
+            )}
+            {hasActiveFilter && !moreOpen && (
+              <button
+                type="button"
+                onClick={() =>
+                  onFiltersChange({
+                    version: 'all',
+                    status: 'all',
+                    priority: 'all',
+                    endpointId: 'all',
+                    search: '',
+                  })
+                }
+                title="重置筛选"
+                className="rounded-md bg-[#1e2834] px-1.5 py-1 text-[11px] text-[#94a3b8] transition hover:bg-[#314050] hover:text-white"
+              >
+                重置
+              </button>
+            )}
+          </div>
+
+          {moreOpen && (
+            <div className="space-y-2 rounded-lg border border-white/[0.08] bg-[#1b242f] p-2">
+              {!hideStatus && extraStatuses.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {extraStatuses.map(st => (
+                    <button
+                      key={st.key}
+                      type="button"
+                      onClick={() => onFiltersChange({ status: filters.status === st.key ? 'all' : st.key })}
+                      className={pillCls(filters.status === st.key)}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {!isGuest && (
+                <div className="flex flex-wrap items-center gap-1 border-t border-white/[0.06] pt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onFiltersChange({ priority: 'all' })}
+                    className={pillCls(filters.priority === 'all')}
+                  >
+                    全部优先级
+                  </button>
+                  {priorityOptions.map(p => {
+                    const key = p.key.toLowerCase();
+                    return (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() => onFiltersChange({ priority: filters.priority === key ? 'all' : key })}
+                        className={pillCls(filters.priority === key)}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                  {hasActiveFilter && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onFiltersChange({
+                          version: 'all',
+                          status: 'all',
+                          priority: 'all',
+                          endpointId: 'all',
+                          search: '',
+                        })
+                      }
+                      className="ml-auto rounded-md bg-[#24303d] px-2 py-1 text-[11px] text-[#cbd5e1] transition hover:bg-[#364758] hover:text-white"
+                    >
+                      重置
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Version & Pages modes */}
+      {viewMode !== 'requirements' && (!isGuest || (viewMode === 'version' && versions.length > 1) || hasActiveFilter) && (
         <div className="flex flex-wrap gap-1.5">
           {viewMode === 'version' && (!isGuest || versions.length > 1) && (
             <select
@@ -67,42 +235,6 @@ export function ReviewSidebarFilterBar({
             </select>
           )}
 
-          {!hideStatus && viewMode === 'requirements' && (
-            <select
-              aria-label="按状态筛选"
-              value={filters.status}
-              onChange={e => onFiltersChange({ status: e.target.value })}
-              className="flex-1 rounded border border-[#657480] bg-[#34424e] px-2 py-1 text-[11px] text-[#e2e8ee] outline-none focus:border-[#f5aa5c]"
-            >
-              <option value="all">全部状态</option>
-              {filterStatuses.map(st => (
-                <option key={st.key} value={st.key}>
-                  {st.label}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {!isGuest && viewMode === 'requirements' && (
-            <select
-              aria-label="按优先级筛选"
-              value={filters.priority}
-              onChange={e => onFiltersChange({ priority: e.target.value })}
-              className="w-[82px] rounded border border-[#657480] bg-[#34424e] px-1.5 py-1 text-[11px] text-[#e2e8ee] outline-none focus:border-[#f5aa5c]"
-            >
-              <option value="all">优先级</option>
-              {(priorities?.filter(p => p.enabled !== false) ?? [
-                { key: 'p0', label: 'P0' },
-                { key: 'p1', label: 'P1' },
-                { key: 'p2', label: 'P2' },
-              ]).map(p => (
-                <option key={p.key} value={p.key.toLowerCase()}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          )}
-
           {viewMode === 'pages' && endpoints.length > 1 && (
             <div className="flex w-full flex-wrap gap-1" role="tablist" aria-label="按产品端筛选">
               {endpoints.map(ep => {
@@ -114,11 +246,7 @@ export function ReviewSidebarFilterBar({
                     role="tab"
                     aria-selected={active}
                     onClick={() => onFiltersChange({ endpointId: ep.id })}
-                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
-                      active
-                        ? 'bg-[#f5aa5c] text-[#141b22] font-semibold'
-                        : 'bg-[#24303d] text-[#cbd5e1] hover:bg-[#314050] hover:text-white'
-                    }`}
+                    className={pillCls(active)}
                   >
                     {ep.name}
                   </button>
@@ -146,10 +274,6 @@ export function ReviewSidebarFilterBar({
             </button>
           )}
         </div>
-      )}
-
-      {canChangeStatus && (
-        <div className="text-[10px] text-[#8fa3b4]"><span className="[@media(any-pointer:coarse)]:hidden">右键可修改版本、需求或页面状态</span><span className="hidden [@media(any-pointer:coarse)]:inline">点「改状态」选择新状态</span></div>
       )}
     </div>
   );

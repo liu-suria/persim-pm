@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { builtinReviewStatusLabel } from '@persim/shared';
 import { getPrdScoreMeta } from '../../lib/prd-score';
 import { groupRequirementsByStatus, useStatusGroupExpansion } from '../../lib/requirementStatusGroups';
@@ -6,7 +6,7 @@ import { groupRequirementsByStatus, useStatusGroupExpansion } from '../../lib/re
 import { useProjectReadonly } from '../../components/workbench-access';
 
 import type { EndpointItem, RequirementItem, RequirementStatus, StatusItemConfig } from '@persim/shared';
-import { ChevronDown, ChevronRight, FileInput, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, FileInput, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
@@ -70,6 +70,31 @@ export function RequirementListPane({
   onSelectRequirement,
 }: RequirementListPaneProps) {
   const readonly = useProjectReadonly();
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
+  const enabledStatusOptions = useMemo(() => {
+    if (customReqStatuses && customReqStatuses.filter((s) => s.enabled !== false).length > 0) {
+      return customReqStatuses
+        .filter((s) => s.enabled !== false)
+        .map((s) => ({ value: s.key as RequirementStatus, label: s.shortLabel || s.label }));
+    }
+    return ALL_STATUS_FILTERS.filter((s): s is { value: RequirementStatus; label: string } => s.value !== 'all');
+  }, [customReqStatuses]);
+  const primaryStatusValues = ['in_progress', 'ready', 'organizing'] as const;
+  const primaryStatusOptions = useMemo(
+    () =>
+      primaryStatusValues
+        .map((k) => enabledStatusOptions.find((s) => s.value === k))
+        .filter((s): s is { value: RequirementStatus; label: string } => Boolean(s)),
+    [enabledStatusOptions]
+  );
+  const extraStatusOptions = useMemo(() => {
+    const primarySet = new Set<string>(primaryStatusOptions.map((s) => s.value));
+    return enabledStatusOptions.filter((s) => !primarySet.has(s.value));
+  }, [enabledStatusOptions, primaryStatusOptions]);
+  const hasHiddenStatusFilter =
+    statusFilter !== 'all' && !primaryStatusOptions.some((s) => s.value === statusFilter);
+  const hasHiddenEndpointFilter = endpointFilter !== 'all';
+  const hasAnyExtraFilter = hasHiddenStatusFilter || hasHiddenEndpointFilter;
   const statusGroups = useMemo(
     () =>
       groupRequirementsByStatus(filteredRequirements, {
@@ -143,43 +168,124 @@ export function RequirementListPane({
         )}
       </div>
 
-      {/* Compact 2-Col Filter Dropdowns (zero horizontal clipping) */}
-      <div className={`grid gap-1.5 text-[11px] ${endpoints.length > 0 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-        {endpoints.length > 0 && (
-          <select
-            aria-label="按产品端筛选"
-            value={endpointFilter}
-            onChange={(e) => setEndpointFilter(e.target.value)}
-            className="w-full rounded-lg border border-stone-200 bg-white px-2 py-1 text-stone-700 focus:border-brand focus:outline-none"
+      {/* Compact Quick Status Pills + Expandable More Filters */}
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="按需求状态筛选">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === 'all'}
+            onClick={() => setStatusFilter('all')}
+            className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+              statusFilter === 'all'
+                ? 'bg-stone-900 text-white font-semibold'
+                : 'bg-stone-100 text-stone-600 hover:bg-stone-200/80 hover:text-stone-900'
+            }`}
           >
-            <option value="all">全部产品端</option>
-            {endpoints.map((ep) => (
-              <option key={ep.id} value={ep.id}>
-                {ep.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <select
-          aria-label="按状态筛选"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'all' | RequirementStatus)}
-          className="w-full rounded-lg border border-stone-200 bg-white px-2 py-1 text-stone-700 focus:border-brand focus:outline-none"
-        >
-          {(customReqStatuses && customReqStatuses.filter((s) => s.enabled !== false).length > 0
-            ? [
-                { value: 'all' as const, label: '全部状态' },
-                ...customReqStatuses
-                  .filter((s) => s.enabled !== false)
-                  .map((s) => ({ value: s.key as RequirementStatus, label: s.shortLabel || s.label })),
-              ]
-            : ALL_STATUS_FILTERS
-          ).map((st) => (
-            <option key={st.value} value={st.value}>
+            全部
+          </button>
+          {primaryStatusOptions.map((st) => (
+            <button
+              key={st.value}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === st.value}
+              onClick={() => setStatusFilter(statusFilter === st.value ? 'all' : st.value)}
+              className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                statusFilter === st.value
+                  ? 'bg-brand text-white font-semibold'
+                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200/80 hover:text-stone-900'
+              }`}
+            >
               {st.label}
-            </option>
+            </button>
           ))}
-        </select>
+          {(extraStatusOptions.length > 0 || endpoints.length > 0) && (
+            <button
+              type="button"
+              aria-expanded={moreFiltersOpen}
+              onClick={() => setMoreFiltersOpen((v) => !v)}
+              className={`inline-flex items-center gap-0.5 rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                moreFiltersOpen || hasAnyExtraFilter
+                  ? 'bg-brand-soft text-brand-ink ring-1 ring-inset ring-brand/30'
+                  : 'bg-stone-100/80 text-stone-500 hover:bg-stone-200/70 hover:text-stone-800'
+              }`}
+            >
+              <span>更多</span>
+              {hasAnyExtraFilter && !moreFiltersOpen && (
+                <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-brand" />
+              )}
+              {moreFiltersOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            </button>
+          )}
+        </div>
+
+        {moreFiltersOpen && (
+          <div className="space-y-2 rounded-lg border border-stone-200/80 bg-stone-50/80 p-2">
+            {extraStatusOptions.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {extraStatusOptions.map((st) => (
+                  <button
+                    key={st.value}
+                    type="button"
+                    onClick={() => setStatusFilter(statusFilter === st.value ? 'all' : st.value)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                      statusFilter === st.value
+                        ? 'bg-brand text-white font-semibold'
+                        : 'bg-white text-stone-600 border border-stone-200/80 hover:border-stone-300 hover:text-stone-900'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {endpoints.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1 border-t border-stone-200/70 pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => setEndpointFilter('all')}
+                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                    endpointFilter === 'all'
+                      ? 'bg-stone-900 text-white font-semibold'
+                      : 'bg-white text-stone-600 border border-stone-200/80 hover:border-stone-300'
+                  }`}
+                >
+                  全部端
+                </button>
+                {endpoints.map((ep) => (
+                  <button
+                    key={ep.id}
+                    type="button"
+                    onClick={() => setEndpointFilter(endpointFilter === ep.id ? 'all' : ep.id)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                      endpointFilter === ep.id
+                        ? 'bg-brand text-white font-semibold'
+                        : 'bg-white text-stone-600 border border-stone-200/80 hover:border-stone-300'
+                    }`}
+                  >
+                    {ep.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {(statusFilter !== 'all' || endpointFilter !== 'all' || searchQuery.trim() !== '') && (
+              <div className="flex justify-end pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setEndpointFilter('all');
+                    setStatusFilter('all');
+                  }}
+                  className="text-[11px] font-medium text-stone-500 hover:text-stone-900 underline underline-offset-2"
+                >
+                  重置筛选
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
 

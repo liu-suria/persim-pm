@@ -524,7 +524,7 @@ export function ReviewSidebar({
     <div className="flex h-full w-full flex-col bg-[#11171e] text-[#e2e8ee] select-none">
       <ReviewSidebarFilterBar viewMode={viewMode} filters={filters} onFiltersChange={onFiltersChange}
         versions={versions} endpoints={endpoints.filter(ep => pages.some(p => p.endpointId === ep.id))} filterStatuses={filterStatuses} priorities={dictionaries?.priorities}
-        isGuest={isGuest} hideStatus={hideStatus} canChangeStatus={canChangeStatus} />
+        isGuest={isGuest} hideStatus={hideStatus} canChangeStatus={canChangeStatus} isInternalPreview={isInternalPreview} />
 
       {/* Scrollable Tree Content */}
       <div ref={scrollContainerRef} data-review-scrollbars="dark" className="min-h-0 flex-1 overflow-y-auto">
