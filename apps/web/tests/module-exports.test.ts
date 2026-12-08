@@ -80,7 +80,7 @@ it('Esc handling goes through Overlay or useEscapeKey', () => {
     'pages/requirements-workspace/RequirementFormModal.tsx', // Esc goes through its own guarded close
     'review-site/PrdReader.tsx', // in-page column on desktop: blurs fields, leaves pin mode
     'review-site/StatusMenu.tsx', // positioned menu
-    'review-site/prototype-stage/usePrototypeStageModel.ts', // spec drawer and flow view are not overlays
+    'review-site/prototype-stage/useStageKeyboard.ts', // spec drawer and flow view are not overlays
   ]);
   const offenders = sources(root)
     .filter(([rel, text]) => !allowed.has(rel) && /addEventListener\('keydown'/.test(text) && /'Escape'/.test(text))
