@@ -51,12 +51,21 @@ export function SidebarPageRow({
             : 'text-[#44403c] hover:bg-[#f5f5f4] hover:text-[#1c1917]'
         }`}
       >
-        <div className="flex w-full items-start justify-between gap-1.5">
+        <div className="flex w-full items-start justify-between gap-2">
           <span className="flex min-w-0 flex-1 items-start gap-1.5 text-[12px] leading-snug">
             <FileCode2 className={`mt-0.5 h-3 w-3 shrink-0 ${active ? 'text-[#b45309]' : 'text-[#a8a29e] group-hover:text-[#57534e]'}`} />
             <span className="whitespace-normal break-words">{pg.title}</span>
           </span>
           <div className="ml-auto flex shrink-0 items-center gap-1 pt-0.5">
+            {pg.code && (
+              <span
+                className={`rounded px-1 py-[1px] font-mono text-[9.5px] leading-none ${
+                  active ? 'bg-[#fde68a]/80 font-semibold text-[#92400e]' : 'bg-[#f5f4f0] text-[#78716c]'
+                }`}
+              >
+                {pg.code}
+              </span>
+            )}
             {versionCount > 1 && (
               <span
                 title={`共 ${versionCount} 个需求迭代版本，默认打开最新版`}
@@ -102,7 +111,7 @@ export function SidebarFlowRow({
   return (
     <div>
       {showGroupHeader && (
-        <div className={`flex items-center gap-1.5 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[#78716c] ${previousTitle !== null ? 'mt-2 pt-1.5 border-t border-[#f0eeea]' : 'mt-0.5'}`}>
+        <div className={`flex items-center gap-1.5 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[#a8a29e] ${previousTitle !== null ? 'mt-1.5 pt-1 border-t border-[#f3f1ec]' : 'mt-0.5'}`}>
           <span>{curGroup}</span>
         </div>
       )}
@@ -128,25 +137,31 @@ export function SidebarFlowRow({
           className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isSelectedFlow ? 'text-[#b45309]' : 'text-[#a8a29e] group-hover/row:text-[#57534e]'}`}
         />
         <div className="min-w-0 flex-1">
-          <div className={`whitespace-normal break-words leading-snug text-[12px] ${isSelectedFlow ? 'font-semibold' : 'font-medium'}`}>
-            {displayTitle}
+          <div className="flex items-start justify-between gap-2">
+            <span className={`min-w-0 flex-1 whitespace-normal break-words leading-snug text-[12px] ${isSelectedFlow ? 'font-semibold' : 'font-medium'}`}>
+              {displayTitle}
+            </span>
+            <span
+              className={`mt-0.5 shrink-0 rounded-full px-1.5 py-[1px] font-mono text-[10px] leading-tight ${
+                isSelectedFlow
+                  ? 'bg-[#fde68a]/80 font-semibold text-[#92400e]'
+                  : 'bg-[#f5f4f0] text-[#78716c] group-hover/row:bg-[#e7e5e4]'
+              }`}
+            >
+              {screens.count} 屏
+            </span>
           </div>
-          <div className="mt-0.5 flex items-center justify-between gap-1.5 text-[10px] text-[#78716c]">
-            <div className="flex min-w-0 items-center gap-1.5">
-              {fl.flowVersionCode && (
-                <span className="shrink-0 rounded bg-[#f5f5f4] px-1 font-mono text-[9.5px] font-semibold text-[#92400e]">
-                  {fl.flowVersionCode}
-                </span>
-              )}
-              <span>{screens.count} 屏</span>
-            </div>
-            {!hideStatus && false && (
-              <span className="shrink-0">
-                <ReviewStatusBadge status={fl.reviewStatus || 'ready'} kind="page" theme="light" compact subtle
-                  interactive={canChangeStatus} onClick={onOpenStatus} />
+          {fl.flowVersionCode && (
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <span
+                className={`rounded px-1 font-mono text-[9.5px] font-semibold ${
+                  isSelectedFlow ? 'bg-white/70 text-[#92400e]' : 'bg-[#f5f4f0] text-[#92400e]/80'
+                }`}
+              >
+                {fl.flowVersionCode}
               </span>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </button>
     </div>
