@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
+import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
+import { resolveAssetsRootDir } from '../src/utils/assets-root.js';
 
 function extractCookiePair(setCookieHeader: string | string[] | undefined, cookieName: string): string | null {
   if (!setCookieHeader) return null;
@@ -260,7 +262,7 @@ describe('Suria PM v2.0.0 Milestone 2 Backend', () => {
     const reviewData = reviewRes.json();
     assert.equal(reviewData.guestSession.linkId, createdLink.link.id);
     assert.equal(reviewData.guestSession.watermark, '星河业务评审专用 · 严禁外传');
-    assert.ok(reviewData.pages.some((p: { previewHtml: string }) => p.previewHtml.includes('<!doctype html>')));
+    assert.ok(reviewData.pages.some((p: { previewHtml: string }) => /<!doctype html>/i.test(p.previewHtml)));
 
     // Revoke link -> subsequent access returns 410
     const revokeRes = await app.inject({
@@ -311,15 +313,15 @@ describe('Suria PM v2.0.0 Milestone 2 Backend', () => {
     assert.ok(specRes.body.includes('/api/v1/bookings'));
 
     // 2c. Dead-link detection and cross-endpoint jumps (now reported by the page graph)
-    // Update PG-001 HTML to link to PG-002 (cross-endpoint) AND broken #page=PG-999
-    await app.inject({
-      method: 'PUT',
-      url: `/api/drafts/page_html/${page1Id}`,
-      payload: {
-        content: `<div><a href="#page=PG-002">去师傅端</a><button data-page="PG-999">失效跳转</button></div>`,
-        expectedRevision: (await app.inject({url: `/api/drafts/page_html/${page1Id}`})).json().revision,
-        note: 'flow map test'
-      }
+    // Markup links are scanned from old legacy content (an older version's draft row; page content is v2 only now):
+    // a legacy page linking to PG-002 (cross-endpoint) AND to a broken PG-999.
+    const legacyLinks = (await app.inject({
+      method: 'POST',
+      url: `/api/requirements/${reqId}/pages`,
+      payload: { title: '旧版链接页', code: 'PG-LEGACY', endpointId: epCustomerId }
+    })).json().id as string;
+    writeLegacyBundle(app.db, resolveAssetsRootDir(app.db.location()), { projectId, pageId: legacyLinks }, {
+      content: `<div><a href="#page=PG-002">去师傅端</a><button data-page="PG-999">失效跳转</button></div>`
     });
     // Create an orphan page PG-ORPHAN
     await app.inject({
@@ -339,10 +341,10 @@ describe('Suria PM v2.0.0 Milestone 2 Backend', () => {
     const graphRes = await app.inject({ method: 'GET', url: `/api/projects/${projectId}/page-graph?source=live` });
     assert.equal(graphRes.statusCode, 200);
     const graph = graphRes.json();
-    const page1Code = graph.nodes.find((n: { id: string }) => n.id === page1Id).code;
+    const page1Code = graph.nodes.find((n: { id: string }) => n.id === legacyLinks).code;
     // Cross-endpoint jumps are not a supported link, so PG-002 (师傅端) is not an edge of PG-001.
     assert.ok(!graph.edges.some((e: { sourcePageId: string; targetCode: string; broken: boolean }) =>
-      e.sourcePageId === page1Id && e.targetCode === 'PG-002' && !e.broken));
+      e.sourcePageId === legacyLinks && e.targetCode === 'PG-002' && !e.broken));
     assert.ok(graph.health.brokenLinks.some((b: { sourceCode: string; targetCode: string }) =>
       b.sourceCode === page1Code && b.targetCode === 'PG-999'));
     assert.equal(graph.view, 'live');

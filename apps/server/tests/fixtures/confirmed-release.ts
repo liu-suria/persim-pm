@@ -3,6 +3,7 @@ import { runTransaction } from '../../src/db/connection.js';
 import { confirmMilestoneInTx } from '../../src/modules/drafts/milestones.js';
 import { readEditableDraft, saveWorkingDraft } from '../../src/modules/drafts/service.js';
 import { resolveAssetsRootDir } from '../../src/utils/assets-root.js';
+import { saveAtomicPage } from './atomic-page.js';
 
 /** Give catalog/permissions fixtures a real release baseline, including file-backed pages. */
 export function confirmReleaseFixture(app: FastifyInstance, projectId: string) {
@@ -13,7 +14,10 @@ export function confirmReleaseFixture(app: FastifyInstance, projectId: string) {
       const entityId = String(row.id);
       if (!readEditableDraft(db, entityType, entityId, assetsRootDir).current) {
         const existing = db.prepare('SELECT content FROM milestones WHERE entity_type=? AND entity_id=? ORDER BY version DESC LIMIT 1').get(entityType, entityId);
-        saveWorkingDraft(db, {projectId, entityType, entityId, content:String(existing?.content ?? row.title)});
+        const content = String(existing?.content ?? row.title);
+        // Page content is atomic v2 only.
+        if (entityType === 'page_html') saveAtomicPage(db, entityId, content);
+        else saveWorkingDraft(db, {projectId, entityType, entityId, content});
       }
       runTransaction(db, () => confirmMilestoneInTx(db, {projectId, entityType, entityId, assetsRootDir}, {skipAutoReleaseLog:true}));
     }

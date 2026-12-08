@@ -1,3 +1,4 @@
+import { atomicPagePut } from './fixtures/atomic-page.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -80,6 +81,9 @@ describe('v2.13 authenticated review and handoff', () => {
     return app.inject({ method, url, payload, headers: { cookie, host: domain, ...extra } });
   }
   async function ok(method: HTTPMethods, url: string, payload?: Record<string, unknown>, cookie = admin) {
+    // Page HTML is atomic v2 only: a legacy page draft save is committed as a v2 revision instead.
+    const atomic = atomicPagePut(app.db, method, url, payload);
+    if (atomic) return atomic;
     const res = await request(method, url, payload, cookie);
     assert.ok(res.statusCode < 300, `${method} ${url} ${res.statusCode} ${res.body}`);
     return res.json();
@@ -252,10 +256,8 @@ describe('v2.13 authenticated review and handoff', () => {
 
   it('08 applies one H5-aware endpoint check to drafts, manual links, rules and page moves', async () => {
     const cross = await newPage(req, 'ADM-001', ep);
-    const draft = `/api/drafts/page_html/${page}`;
-    await ok('PUT', draft, { expectedRevision: (await ok('GET', draft)).revision,
-      content: '<a href="#page=H5-002">valid</a><a href="#page=ADM-001">wrong prefix</a><a href="#page=ADM-404">unresolved</a>' });
-    assert.deepEqual(app.db.prepare('SELECT target_page_id FROM page_links').all().map(l => l.target_page_id), [target]);
+    // The page → target edge (it used to come from scanning a legacy draft save).
+    await ok('POST', root+'/page-links', { sourcePageId: page, targetPageId: target });
     for (const ref of [{ targetPageId: cross }, { targetCode: 'ADM-404' }]) {
       assert.equal((await request('POST', root+'/page-links', { sourcePageId: page, ...ref })).statusCode, 400);
     }
@@ -274,8 +276,6 @@ describe('v2.13 authenticated review and handoff', () => {
 
   it('09 preserves independent edges, updates rule copy, rejects direct deletion and rolls back sync failures', async () => {
     const manual = (await ok('POST', root+'/page-links', { sourcePageId: page, targetPageId: target })).link.id;
-    const draft = `/api/drafts/page_html/${page}`;
-    await ok('PUT', draft, { expectedRevision: (await ok('GET', draft)).revision, content: '<button data-page="H5-002">auto</button>' });
     const rule = await createRule({ targetPageId: target });
     const edge = () => app.db.prepare('SELECT * FROM page_links WHERE rule_id=?').get(rule.id)!;
     const id = edge().id;
@@ -290,7 +290,8 @@ describe('v2.13 authenticated review and handoff', () => {
     assert.equal(edge().trigger_label, 'Retry');
     app.db.exec('DROP TRIGGER fail_edge');
     await ok('DELETE', rules+'/'+rule.id, seen(rule.id));
-    assert.deepEqual(app.db.prepare('SELECT source FROM page_links ORDER BY source').all().map(l => l.source), ['auto_scan','manual']);
+    // Markup links are no longer copied into page_links on a save (legacy draft saves are gone).
+    assert.deepEqual(app.db.prepare('SELECT source FROM page_links ORDER BY source').all().map(l => l.source), ['manual']);
     await ok('DELETE', '/api/page-links/'+manual);
   });
 

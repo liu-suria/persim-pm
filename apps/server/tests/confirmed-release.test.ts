@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
+import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
 
 let app: FastifyInstance, root: string, cookie: string, project: string, base: string, req: string, page: string;
 const send = (method: HTTPMethods, url: string, payload?: Record<string, unknown>) =>
@@ -15,6 +16,9 @@ async function ok(method: HTTPMethods, url: string, payload?: Record<string, unk
   return res.headers['content-type']?.includes('application/json') ? res.json() : res.body;
 }
 const draft = async (type: string, id: string, content: string) => {
+  // These cases are about release behaviour of old legacy pages; nothing writes legacy page content any
+  // more, so a later "edit" of one is modelled as changed old data on disk and in its draft row.
+  if (type === 'page_html') return void writeLegacyBundle(app.db, join(root, 'assets'), {projectId: project, pageId: id}, {content});
   const url = '/api/drafts/' + type + '/' + id;
   await ok('PUT', url, {content, expectedRevision: (await ok('GET', url)).revision});
 };
@@ -27,7 +31,9 @@ beforeEach(async () => {
   project = (await ok('POST', '/api/projects', {name: 'Release', slug: 'release'})).id;
   base = '/api/projects/' + project;
   req = (await ok('POST', base + '/requirements', {title: 'Requirement'})).id;
-  page = (await ok('POST', '/api/requirements/' + req + '/pages', {title: 'Page', initialHtml: '<main>HTML-A</main>'})).id;
+  // A page an older version left as legacy content (a draft row, no v2 head).
+  page = (await ok('POST', '/api/requirements/' + req + '/pages', {title: 'Page'})).id;
+  writeLegacyBundle(app.db, join(root, 'assets'), {projectId: project, pageId: page}, {content: '<main>HTML-A</main>'});
 });
 afterEach(async () => { await app.close(); rmSync(root, {recursive: true, force: true}); });
 

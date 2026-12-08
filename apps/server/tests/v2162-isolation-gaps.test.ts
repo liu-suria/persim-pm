@@ -1,3 +1,5 @@
+import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
+import { atomicPagePut } from './fixtures/atomic-page.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,6 +29,12 @@ describe('v2.16.2 isolation gaps', () => {
   let admin: string;
 
   async function call(method: HTTPMethods, url: string, payload?: Record<string, unknown>, cookie = admin) {
+
+    // Page HTML is atomic v2 only: a legacy page draft save is committed as a v2 revision instead.
+
+    const atomic = atomicPagePut(app.db, method, url, payload);
+
+    if (atomic) return atomic;
     const res = await app.inject({ method, url, payload, headers: { cookie } });
     assert.ok(res.statusCode < 300, `${res.statusCode} ${method} ${url} ${res.body.slice(0, 200)}`);
     return res.json();
@@ -276,8 +284,8 @@ describe('v2.16.2 isolation gaps', () => {
     const reqId = (await call('POST', `/api/projects/${projectId}/requirements`, { title: '入口需求' })).id as string;
     const mkConfirmed = async (code: string, entryFile: string) => {
       const id = (await call('POST', `/api/requirements/${reqId}/pages`, { title: code, code, entryFile })).id as string;
-      const draft = await call('GET', `/api/drafts/page_html/${id}`);
-      await call('PUT', `/api/drafts/page_html/${id}`, { content: `<main>${code}-CONFIRMED-V1</main>`, expectedRevision: draft.revision });
+      // Entry-file variants are old legacy pages (an older version's draft row and folder).
+      writeLegacyBundle(app.db, join(root, 'assets'), { projectId, pageId: id }, { content: `<main>${code}-CONFIRMED-V1</main>` });
       await call('POST', `/api/drafts/page_html/${id}/confirm`, {});
       return id;
     };

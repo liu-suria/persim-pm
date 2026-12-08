@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from '../src/app.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 import { assembleWorkOrderBrief } from '../src/modules/work-orders/brief/work-order-brief.js';
 import { buildRoleAgentGuide } from '../src/modules/review/prompt-builder.js';
 import { recommendModelPersona, saveAskFirstPolicy, loadAskFirstPolicy } from '../src/modules/ai-governance/model-dialects.js';
@@ -49,7 +50,7 @@ describe('R1 agent guidance', () => {
   });
 
   it('a confirmed quick-spec page is deliverable without a PRD milestone', async () => {
-    await app.inject({ method: 'PUT', url: '/api/drafts/page_html/' + page, payload: { content: '<main>列表</main>' } });
+    saveAtomicPage(app.db, page, '<main>列表</main>');
     const result = await app.inject({ method: 'POST', url: '/api/drafts/page_html/' + page + '/confirm', payload: {} });
     assert.ok(result.statusCode < 300, result.body);
     const handoff = buildConfirmedDevHandoff(app.db, project)!;
@@ -60,13 +61,13 @@ describe('R1 agent guidance', () => {
   });
 
   it('handoff separates live page notes from milestone content', async () => {
-    await app.inject({ method: 'PUT', url: '/api/drafts/page_html/' + page, payload: { content: '<main>列表</main>' } });
+    saveAtomicPage(app.db, page, '<main>列表</main>');
     await app.inject({ method: 'POST', url: '/api/drafts/page_html/' + page + '/confirm', payload: {} });
     app.db.prepare('UPDATE pages SET spec_md=? WHERE id=?').run('当前编辑的旁注', page);
     const found = buildConfirmedDevHandoff(app.db, project)!.confirmedRequirements.find(r => r.id === req)!.pages[0];
     assert.equal(found.specMd, undefined);
     assert.equal((found.currentMetadata as { specMd: string }).specMd, '当前编辑的旁注');
-    assert.equal((found.milestone as { html: string }).html, '<main>列表</main>');
+    assert.match((found.milestone as { html: string }).html, /<main>列表<\/main>/);
   });
 
   it('current manuals distinguish formal review visibility and credential types', () => {

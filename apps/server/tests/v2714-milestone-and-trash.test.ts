@@ -1,7 +1,7 @@
+import { atomicPagePut } from './fixtures/atomic-page.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
@@ -21,6 +21,9 @@ async function raw(method: HTTPMethods, url: string, payload?: Record<string, un
   return app.inject({ method, url, payload });
 }
 async function call(method: HTTPMethods, url: string, payload?: Record<string, unknown>) {
+  // Page HTML is atomic v2 only: a legacy page draft save is committed as a v2 revision instead.
+  const atomic = atomicPagePut(app.db, method, url, payload);
+  if (atomic) return atomic;
   const r = await raw(method, url, payload);
   assert.ok(r.statusCode < 300, r.statusCode + ' ' + method + ' ' + url + ' ' + r.body.slice(0, 200));
   return r.headers['content-type']?.includes('application/json') ? r.json() : r.body;
@@ -121,29 +124,6 @@ describe('v2.7.14 P1-5 milestone de-duplication', () => {
     assert.equal((await confirm(a)).id, second.id);
     assert.equal(releaseLogs(), logs + 1);
     assert.deepEqual(slot(), secondSlot);
-  });
-
-  it('reads both legacy slots, keeps the true previous on an unchanged save and restores its verified package', async () => {
-    const url = '/api/drafts/page_html/' + a;
-    const digest = (html: string) => createHash('sha256').update(html).digest('hex');
-    const one = '<main>first</main>', two = '<main>second</main>';
-    await draft(a, one);
-    await draft(a, two);
-    app.db.prepare("UPDATE working_drafts SET content_hash='' WHERE entity_id=?").run(a);
-    app.db.prepare("UPDATE page_previous_packages SET content_hash='' WHERE page_id=?").run(a);
-    const before = await call('GET', url);
-    assert.equal(before.current.contentHash, digest(two));
-    assert.equal(before.previous.contentHash, digest(one));
-    await call('PUT', url, { content: two, expectedRevision: before.revision });
-    const saved = await call('GET', url);
-    assert.deepEqual(saved.previous, before.previous);
-    assert.equal((await raw('POST', url + '/restore-previous', {expectedRevision: before.revision})).statusCode, 409);
-    await call('POST', url + '/restore-previous', {expectedRevision: saved.revision});
-    const restored = await call('GET', url);
-    assert.equal(restored.current.contentHash, digest(one));
-    assert.equal(restored.previous.contentHash, digest(two));
-    assert.equal(restored.current.content, one);
-    assert.equal(restored.previous.content, two);
   });
 
   it('compares legacy draft and milestone bodies during release preflight', async () => {
