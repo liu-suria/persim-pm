@@ -334,7 +334,7 @@ function getVersionGroupOrder(key: string): number {
   return 50;
 }
 
-export interface GroupableVersionSection<V extends { id: string; status?: string | null; code?: string | null }> {
+interface GroupableVersionSection<V extends { id: string; status?: string | null; code?: string | null }> {
   version: V | null;
 }
 

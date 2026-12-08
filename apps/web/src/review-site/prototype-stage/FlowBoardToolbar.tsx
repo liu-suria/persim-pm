@@ -1,7 +1,7 @@
 import type { FlowNodeView } from '@persim/shared';
 import { Crosshair, LayoutGrid, Maximize2, Menu, Minimize2, Minus, Network, Plus, RotateCcw } from 'lucide-react';
 
-export type BoardViewMode = 'roam' | 'panorama' | 'flowchart' | 'gallery' | 'classic';
+export type BoardViewMode = 'panorama' | 'flowchart';
 
 /**
  * Flow Canvas controls:

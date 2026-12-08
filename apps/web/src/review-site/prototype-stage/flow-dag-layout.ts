@@ -193,7 +193,7 @@ export function resolveFlowEdges(
   return synthesized;
 }
 
-export function isTerminalFlowNode(
+function isTerminalFlowNode(
   node: FlowNodeView,
   edges: RequirementFlowEdge[],
   totalNodeCount: number

@@ -121,7 +121,7 @@ export function formatMenuPathTag(menuPath?: string | null): string | undefined 
   return menuPath?.trim() ? menuPath.split('/').map(s => s.trim()).filter(Boolean).join(' / ') : undefined;
 }
 
-export interface MenuDirectoryGroup {
+interface MenuDirectoryGroup {
   key: string;
   segments: string[];
   pages: ReviewPage[];

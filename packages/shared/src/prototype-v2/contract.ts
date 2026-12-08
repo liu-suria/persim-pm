@@ -39,7 +39,6 @@ export const MOUNT_MODES = ['static', 'template', 'scenario', 'isolated'] as con
 export type MountMode = (typeof MOUNT_MODES)[number];
 
 export type StatusbarTone = 'light' | 'dark';
-export type PrototypeFormat = 'v1' | 'v2';
 export type PrototypeMode = 'legacy' | 'shadow' | 'atomic';
 export type ViewportRenderMode = 'device' | 'bare' | 'thumbnail';
 

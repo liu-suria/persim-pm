@@ -1,35 +1,15 @@
-import { indexById } from '../../lib/collections';
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUpRight,
-  Crosshair,
-  GitBranch,
-  History,
-  MessageSquare,
-} from 'lucide-react';
-import { LazyStoryboardFrame } from './LazyStoryboardFrame';
-import { resolveStoryboardFrameMetrics } from './stage-viewport';
-import { FlowVersionCompareModal } from './FlowVersionCompareModal';
+import { Crosshair } from 'lucide-react';
 import { FlowCanvas2D } from './FlowCanvas2D';
-import { AppLiveRoamView } from './AppLiveRoamView';
 import { AppPanoramaMapView } from './AppPanoramaMapView';
-import { EDGE_STYLE_META, getFlowNodeKind, getFlowNodeShortRef, isTerminalFlowNode } from './flow-dag-layout';
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import type { EndpointKind, RequirementFlowEdge, FlowNodeView, RequirementFlowView, FlowNodeRole } from '@persim/shared';
+import { getFlowNodeKind } from './flow-dag-layout';
+import { useEffect, useMemo, useState } from 'react';
+import type { EndpointKind, RequirementFlowView, FlowNodeRole } from '@persim/shared';
 import { useFlowCanvasEditor } from './useFlowCanvasEditor';
-import { useBackgroundPan } from './useCanvasPointer';
 import { FlowBoardToolbar, type BoardViewMode } from './FlowBoardToolbar';
-import { useImmersiveBoardMode, useNodePulse, useVersionCompare } from './useStoryboardState';
+import { useImmersiveBoardMode, useNodePulse } from './useStoryboardState';
 import type { PendingPin, ReviewAnnotation } from '../types';
-import { CHANGE_ROLE_META } from '../../lib/flow-roles';
-import { flattenFlowNodes, flowContainsPage, partitionPageBranches, resolveFlowGraphLinks, isNewestFlowVersion } from './flow-links';
-import {
-  STORYBOARD_ZOOM_PRESETS,
-  StepInlineActionBadges,
-  TrailingFlowBranchPortals,
-  type StoryboardZoom,
-} from './FlowPortalCards';
+import { flattenFlowNodes, flowContainsPage, resolveFlowGraphLinks, isNewestFlowVersion } from './flow-links';
+import type { StoryboardZoom } from './FlowPortalCards';
 
 interface FlowStoryboardCanvasProps {
   projectId?: string;
@@ -110,54 +90,18 @@ export function FlowStoryboardCanvas({
     boardViewModeProp,
     onBoardViewModeChange,
   );
-  const roamStartPageId: string | null = null;
-  const annotationMode = 'side' as const;
   const [canvasZoomPct, setCanvasZoomPct] = useState<number>(100);
   const [fitWidthCounter, setFitWidthCounter] = useState<number>(0);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [connectEditorNodeId, setConnectEditorNodeId] = useState<string | null>(null);
 
-  const zoom: StoryboardZoom = zoomProp ?? 'lg';
   const { highlightedNodeId, pulseNodeHighlight } = useNodePulse();
-  const canvasScrollRef = useRef<HTMLDivElement | null>(null);
-  const { isPanning, startPan } = useBackgroundPan(canvasScrollRef, 'button, a, input, select, textarea, iframe, [role="button"]');
-  const [activeBranchIdx, setActiveBranchIdx] = useState<Record<string, number>>({});
-  const [loadedSeqCount, setLoadedSeqCount] = useState(1);
-  const {
-    compareNode, setCompareNode, compareTarget, setCompareTargetPageId,
-    compareMode, setCompareMode, sliderPct, setSliderPct, openCompareModal,
-  } = useVersionCompare();
-  const stepRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const branchRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
 
-  useEffect(() => {
-    if (!registerScrollToStep || boardViewMode === 'flowchart') return;
-    registerScrollToStep((nodeId: string) => {
-      const el = stepRefs.current[nodeId];
-      if (!el) return;
-      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'center' });
-      pulseNodeHighlight(nodeId);
-    });
-    return () => registerScrollToStep(null);
-  }, [registerScrollToStep, boardViewMode, pulseNodeHighlight]);
-
-  const frameMetrics = useMemo(
-    () => resolveStoryboardFrameMetrics({ viewportWidth, viewportHeight, isTablet }),
-    [viewportWidth, viewportHeight, isTablet]
-  );
-  const { mainScale, branchScale } = STORYBOARD_ZOOM_PRESETS[zoom];
-  const mainCard = frameMetrics.scaleCard(mainScale);
-  const branchCard = frameMetrics.scaleCard(branchScale);
-  const cardW = mainCard.width;
-  const cardH = mainCard.height;
-  const branchW = branchCard.width;
-  const branchH = branchCard.height;
 
   useEffect(() => {
     if (preferredFlowId && flows.some(f => f.id === preferredFlowId)) {
       setSelectedFlowId(preferredFlowId);
-      setActiveBranchIdx({});
     } else if (!flows.some(f => f.id === selectedFlowId)) {
       setSelectedFlowId(defaultFlowId);
     }
@@ -180,11 +124,6 @@ export function FlowStoryboardCanvas({
   const pageNodesOnly = useMemo(
     () => allNodes.filter(n => getFlowNodeKind(n) === 'page' && Boolean(n.page && n.pageId)),
     [allNodes]
-  );
-
-  const classicRootPageNodes = useMemo(
-    () => (activeFlow ? activeFlow.nodes.filter(n => getFlowNodeKind(n) === 'page' && Boolean(n.page && n.pageId)) : []),
-    [activeFlow]
   );
 
   // Sync Flow Canvas 2.0 state when switching active flow or when server updates arrive
@@ -225,35 +164,6 @@ export function FlowStoryboardCanvas({
     [viewLatestPreview, activeFlow, allProjectFlows, flows]
   );
 
-  useEffect(() => {
-    setLoadedSeqCount(1);
-  }, [activeFlow?.id]);
-
-  // Anchor scroll to target step in classic/gallery view
-  useEffect(() => {
-    if (!activeFlow || boardViewMode === 'flowchart') return;
-    if (!activePageId) {
-      canvasScrollRef.current?.scrollTo({ left: 0, top: 0 });
-      return;
-    }
-    const idx = classicRootPageNodes.findIndex(
-      n => n.pageId === activePageId || n.branches.some(b => !b.targetFlowId && b.pageId === activePageId)
-    );
-    if (idx > 0) {
-      const targetNode = classicRootPageNodes[idx];
-      const raf = requestAnimationFrame(() => {
-        stepRefs.current[targetNode.id]?.scrollIntoView({
-          behavior: 'smooth',
-          inline: 'center',
-          block: 'nearest',
-        });
-        pulseNodeHighlight(targetNode.id);
-      });
-      return () => cancelAnimationFrame(raf);
-    }
-    canvasScrollRef.current?.scrollTo({ left: 0, top: 0 });
-  }, [activeFlow?.id, activePageId, boardViewMode]);
-
   const handleJumpToFlow = (targetFlow: RequirementFlowView, targetPageId?: string) => {
     if (onJumpToFlow) {
       onJumpToFlow(targetFlow, targetPageId);
@@ -263,234 +173,7 @@ export function FlowStoryboardCanvas({
     onSelectFlowId?.(targetFlow.id);
   };
 
-  const nodeById = useMemo(() => indexById(allNodes), [allNodes]);
-  const outgoingByNode = useMemo(() => {
-    const map = new Map<string, RequirementFlowEdge[]>();
-    for (const e of localEdges) {
-      const list = map.get(e.sourceNodeId) ?? [];
-      list.push(e);
-      map.set(e.sourceNodeId, list);
-    }
-    return map;
-  }, [localEdges]);
-
   if (!activeFlow) return null;
-
-  const renderPhoneFrame = (
-    node: FlowNodeView,
-    frameW: number,
-    frameH: number,
-    frameScale: number,
-    indexLabel: string,
-    compactHeader?: boolean,
-    headerExtra?: ReactNode,
-    eagerLoad?: boolean,
-    canLoad = true,
-    onReady?: () => void
-  ) => {
-    if (!node.page || !node.pageId) return null;
-    const page = node.page;
-    const pageId = node.pageId;
-    const role = node.nodeRole;
-    const meta = CHANGE_ROLE_META[role];
-    const dimmed = roleFilter !== 'all' && role !== roleFilter;
-    const isPreviewingNewer = previewNewerScreens && Boolean(node.latestVersion);
-    const displayPageId = isPreviewingNewer && node.latestVersion ? node.latestVersion.pageId : pageId;
-    const displayCode = isPreviewingNewer && node.latestVersion ? node.latestVersion.code : page.code;
-    const displaySrc = buildRenderUrl(displayPageId, isPreviewingNewer ? undefined : page.entryFile);
-    const hasHistory = node.versionChain.length > 1;
-    const pagePins = annotations.filter(
-      a =>
-        a.pageId === displayPageId &&
-        a.status !== 'dismissed' &&
-        a.xPct != null &&
-        a.yPct != null &&
-        (a.xPct > 0 || a.yPct > 0)
-    );
-
-    const handlePhonePinClick = (e: MouseEvent<HTMLDivElement>) => {
-      if (!pinMode || !onCapturePin) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const rect = e.currentTarget.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const xPct = Math.min(98, Math.max(2, ((e.clientX - rect.left) / rect.width) * 100));
-      const yPct = Math.min(98, Math.max(2, ((e.clientY - rect.top) / rect.height) * 100));
-      onCapturePin({
-        xPct,
-        yPct,
-        pageId: displayPageId,
-        entryFile: isPreviewingNewer ? undefined : page.entryFile,
-      });
-    };
-
-    const bezelClass = assetMapMode
-      ? 'border-[3px] border-slate-300/90 shadow-[0_6px_18px_rgba(15,23,42,0.08)]'
-      : isPreviewingNewer
-        ? 'border-[4px] border-sky-500 shadow-[0_8px_22px_rgba(14,165,233,0.18)]'
-        : role === 'new'
-          ? 'border-[4px] border-emerald-500 shadow-[0_8px_20px_rgba(16,185,129,0.12)]'
-          : role === 'modified'
-            ? 'border-[4px] border-dashed border-amber-500 shadow-[0_8px_20px_rgba(245,158,11,0.12)]'
-            : 'border-[3px] border-slate-300 shadow-[0_4px_12px_rgba(15,23,42,0.06)]';
-
-    return (
-      <div
-        className={`flex shrink-0 flex-col transition-opacity ${dimmed ? 'opacity-25' : ''}`}
-        style={{ width: frameW + 8 }}
-      >
-        <div
-          onClick={() => onOpenSingle(pageId)}
-          title={`点击进入「${page.title}」单屏视图`}
-          className="group/hdr mb-1 flex cursor-pointer flex-col gap-0.5 rounded-lg px-1 py-0.5 transition hover:bg-slate-200/60"
-        >
-          <div
-            className={`truncate font-bold text-slate-800 transition group-hover/hdr:text-amber-700 ${
-              compactHeader ? 'text-[12px]' : 'text-[12.5px]'
-            }`}
-          >
-            {indexLabel} {page.title}
-          </div>
-          <div className="flex min-h-[20px] items-center justify-between gap-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-1">
-              <span className="shrink-0 font-mono text-[10px] font-semibold text-slate-500">
-                {displayCode}
-              </span>
-              {!assetMapMode && (
-                <span className={`shrink-0 rounded px-1 py-0.2 text-[9px] font-bold ${meta.badgeClass}`}>
-                  {meta.shortLabel}
-                </span>
-              )}
-              {node.latestVersion ? (
-                <button
-                  type="button"
-                  onClick={e => {
-                    e.stopPropagation();
-                    openCompareModal(node, node.latestVersion);
-                  }}
-                  className="inline-flex items-center gap-0.5 rounded bg-sky-50 px-1 py-0.5 text-[9.5px] font-bold text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
-                  title={`该页面在 ${node.latestVersion.requirementCode}（${node.latestVersion.requirementTitle}）已演进至 v${node.latestVersion.versionNum}，点击对比`}
-                >
-                  <ArrowUpRight className="h-2.5 w-2.5" />
-                  <span>
-                    {node.latestVersion.requirementCode} v{node.latestVersion.versionNum}
-                  </span>
-                </button>
-              ) : hasHistory ? (
-                <button
-                  type="button"
-                  onClick={e => {
-                    e.stopPropagation();
-                    openCompareModal(node, node.previousVersion);
-                  }}
-                  className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 py-0.5 text-[9.5px] font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200"
-                  title="查看并对比该页面的历史版本"
-                >
-                  <History className="h-2.5 w-2.5" />
-                  <span>版本链({node.versionChain.length})</span>
-                </button>
-              ) : null}
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1" onClick={e => e.stopPropagation()}>
-              {headerExtra}
-              {pagePins.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onOpenAnnotations?.()}
-                  className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200 hover:bg-rose-100"
-                  title={`该页有 ${pagePins.length} 条打点评论，点击查看`}
-                >
-                  <MessageSquare className="h-2.5 w-2.5" />
-                  <span>{pagePins.length}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onOpenSingle(pageId)}
-                className="shrink-0 rounded px-1 py-0.5 text-[10.5px] font-semibold text-amber-700 hover:bg-amber-100/70"
-              >
-                单屏
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Phone Frame */}
-        <div className={`relative overflow-hidden rounded-[22px] bg-white ${bezelClass}`}>
-          {isPreviewingNewer && node.latestVersion && (
-            <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between bg-sky-600/95 px-2.5 py-0.5 text-[9.5px] font-semibold text-white">
-              <span>演进预览：{node.latestVersion.requirementCode}</span>
-              <button
-                type="button"
-                onClick={() => openCompareModal(node, node.latestVersion)}
-                className="underline hover:text-sky-100"
-              >
-                对比
-              </button>
-            </div>
-          )}
-
-          <div
-            className={`relative overflow-hidden bg-white ${pinMode ? 'ring-2 ring-inset ring-amber-400/80' : ''}`}
-            style={{ width: frameW, height: frameH }}
-          >
-            <LazyStoryboardFrame
-              src={displaySrc}
-              title={`${page.code} ${page.title}`}
-              scale={frameScale}
-              nativeWidth={frameMetrics.nativeW}
-              nativeHeight={frameMetrics.nativeH}
-              eager={eagerLoad}
-              canLoad={canLoad}
-              onReady={onReady}
-              endpointKind={endpointKind}
-            />
-
-            {!pinMode && (
-              <div
-                onDoubleClick={() => onOpenSingle(pageId)}
-                title={`双击进入「${page.title}」单屏视图`}
-                className="group/phone absolute inset-0 z-10 flex items-end justify-center pb-3 transition hover:bg-slate-900/[0.02]"
-              >
-                <span className="pointer-events-none rounded-full bg-slate-900/75 px-2.5 py-1 text-[10.5px] font-semibold text-white opacity-0 shadow-sm backdrop-blur-xs transition-opacity group-hover/phone:opacity-100">
-                  双击进入单屏
-                </span>
-              </div>
-            )}
-
-            {pagePins.map((pin, pIdx) => (
-              <button
-                key={pin.id}
-                type="button"
-                onClick={e => {
-                  e.stopPropagation();
-                  onOpenAnnotations?.();
-                }}
-                title={`${pin.authorName}: ${pin.content}`}
-                style={{ left: `${pin.xPct}%`, top: `${pin.yPct}%` }}
-                className={`absolute z-20 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[9.5px] font-bold text-white shadow-md transition hover:scale-110 ${
-                  pin.status === 'resolved' ? 'bg-emerald-500' : 'bg-rose-500'
-                }`}
-              >
-                {pIdx + 1}
-              </button>
-            ))}
-
-            {pinMode && (
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={handlePhonePinClick}
-                title={`点击在 ${displayCode} ${page.title} 上打点`}
-                className="absolute inset-0 z-30 cursor-crosshair bg-amber-400/[0.06] transition hover:bg-amber-400/[0.14]"
-              />
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  };
 
   const effectiveCanEdit = canEditCanvas && Boolean(projectId);
 
@@ -524,26 +207,7 @@ export function FlowStoryboardCanvas({
         </div>
       )}
 
-      {/* VIEW 1 (DEFAULT): Top-to-Bottom Panoramic Flowchart + Linked Live Phone Preview */}
-      {boardViewMode === 'roam' ? (
-        <AppLiveRoamView
-          activeFlow={activeFlow}
-          edges={localEdges}
-          allEndpointFlows={allProjectFlows ?? flows}
-          initialPageId={roamStartPageId ?? activePageId ?? null}
-          assetMapMode={assetMapMode}
-          pinMode={pinMode}
-          annotations={annotations}
-          onCapturePin={onCapturePin}
-          onOpenAnnotations={onOpenAnnotations}
-          buildRenderUrl={buildRenderUrl}
-          onOpenSingle={onOpenSingle}
-          viewportWidth={viewportWidth}
-          viewportHeight={viewportHeight}
-          isTablet={isTablet}
-          endpointKind={endpointKind}
-        />
-      ) : boardViewMode === 'panorama' ? (
+      {boardViewMode === 'panorama' ? (
         <AppPanoramaMapView
           activeFlow={activeFlow}
           allEndpointFlows={allProjectFlows ?? flows}
@@ -566,7 +230,7 @@ export function FlowStoryboardCanvas({
           isTablet={isTablet}
           endpointKind={endpointKind}
         />
-      ) : boardViewMode === 'flowchart' ? (
+      ) : (
         <FlowCanvas2D
           flow={activeFlow}
           edges={localEdges}
@@ -606,303 +270,8 @@ export function FlowStoryboardCanvas({
           isTablet={isTablet}
           endpointKind={endpointKind}
         />
-      ) : boardViewMode === 'gallery' ? (
-        /* VIEW 2: Vertical Phone Gallery (zero horizontal overflow, responsive 2-3 cols) */
-        <div
-          ref={canvasScrollRef}
-          className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-5 py-5"
-        >
-          <div
-            className={`mx-auto grid max-w-[1440px] gap-6 pb-10 ${
-              annotationMode === 'side'
-                ? 'grid-cols-1 lg:grid-cols-2'
-                : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
-            }`}
-          >
-            {pageNodesOnly.map((node, idx) => {
-              const outgoing = outgoingByNode.get(node.id) ?? [];
-              const terminal = isTerminalFlowNode(node, localEdges, allNodes.length);
-              const galleryPresetScale = annotationMode === 'side' ? 0.64 : 0.72;
-              const galleryCard = frameMetrics.scaleCard(galleryPresetScale);
-              const gw = galleryCard.width;
-              const gh = galleryCard.height;
-              const galleryScale = galleryCard.scale;
-              const rules =
-                node.page?.specBullets && node.page.specBullets.length > 0
-                  ? node.page.specBullets
-                  : node.page?.changeNote
-                    ? [node.page.changeNote]
-                    : node.triggerLabel
-                      ? [`入口触发：${node.triggerLabel}`]
-                      : [];
-
-              return (
-                <div
-                  key={node.id}
-                  ref={el => {
-                    stepRefs.current[node.id] = el;
-                  }}
-                  className={`flex flex-col rounded-2xl border border-slate-200/80 bg-white/85 p-4 shadow-2xs transition ${
-                    highlightedNodeId === node.id ? 'ring-2 ring-violet-500' : ''
-                  }`}
-                >
-                  <div className="flex items-start justify-center gap-3.5">
-                    <div className="flex shrink-0 flex-col items-center">
-                      {renderPhoneFrame(
-                        node,
-                        gw,
-                        gh,
-                        galleryScale,
-                        `${idx + 1}.`,
-                        false,
-                        undefined,
-                        idx < 2,
-                        idx < Math.max(loadedSeqCount, 3),
-                        () => setLoadedSeqCount(prev => Math.max(prev, idx + 3))
-                      )}
-                    </div>
-
-                    {annotationMode === 'side' && (
-                      <div className="mt-10 min-w-0 flex-1 space-y-2.5 text-[11px] text-slate-700">
-                        <div>
-                          <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            流转与分支
-                          </div>
-                          {outgoing.length > 0 ? (
-                            <ul className="space-y-1">
-                              {outgoing.map(edge => {
-                                const target = nodeById.get(edge.targetNodeId);
-                                const style = EDGE_STYLE_META[edge.edgeType] ?? EDGE_STYLE_META.main;
-                                const desc = [edge.conditionLabel, edge.triggerLabel].filter(Boolean).join(' · ');
-                                return (
-                                  <li
-                                    key={edge.id}
-                                    className="rounded-lg border border-slate-100 bg-slate-50/80 px-2 py-1.5"
-                                  >
-                                    <div className="flex items-center gap-1">
-                                      <span
-                                        className="shrink-0 rounded px-1 py-0.2 text-[9px] font-bold"
-                                        style={{ backgroundColor: style.pillBg, color: style.pillText }}
-                                      >
-                                        {style.label}
-                                      </span>
-                                      <span className="truncate font-semibold text-slate-800">
-                                        {target ? getFlowNodeShortRef(target) : edge.targetNodeId}
-                                      </span>
-                                    </div>
-                                    {desc && <div className="mt-0.5 text-[10px] text-slate-500">{desc}</div>}
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          ) : (
-                            <div className="text-[10.5px] text-slate-400">无后续流转</div>
-                          )}
-                        </div>
-
-                        <div className="border-t border-slate-100 pt-2">
-                          <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            关键规则
-                          </div>
-                          {rules.length > 0 ? (
-                            <ul className="space-y-1 text-[10.5px] leading-relaxed text-slate-600">
-                              {rules.map((line, i) => (
-                                <li key={i} className="flex items-start gap-1.5">
-                                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-amber-500" />
-                                  <span>{line}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <div className="text-[10.5px] text-slate-400">暂无补充交互规则</div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {terminal && (
-                    <div className="mt-3 flex items-center justify-center gap-2 text-[10px] font-semibold text-slate-400 select-none">
-                      <span className="h-px flex-1 bg-slate-200" />
-                      <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[9.5px] text-slate-500">
-                        流程闭环终点
-                      </span>
-                      <span className="h-px flex-1 bg-slate-200" />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        /* VIEW 3: Classic Horizontal Storyboard */
-        <div
-          ref={canvasScrollRef}
-          onMouseDown={e => {
-            if (!pinMode) startPan(e);
-          }}
-          className={`min-h-0 flex-1 overflow-auto px-5 py-4 ${
-            isPanning ? 'cursor-grabbing select-none' : 'cursor-grab'
-          }`}
-        >
-          <div className="inline-flex items-start gap-0 pb-8">
-            {classicRootPageNodes.map((node, idx) => {
-              const branches = partitionPageBranches(node).filter(b => Boolean(b.page && b.pageId));
-              const hasBranches = branches.length > 0;
-              const stepJumps = jumpsByNodeId.get(node.id) ?? [];
-              const currentBranchIdx = Math.min(
-                activeBranchIdx[node.id] ?? 0,
-                Math.max(0, branches.length - 1)
-              );
-              const activeBranch = hasBranches ? branches[currentBranchIdx] : null;
-
-              return (
-                <div
-                  key={node.id}
-                  ref={el => {
-                    stepRefs.current[node.id] = el;
-                  }}
-                  className="flex shrink-0 items-start"
-                >
-                  <div
-                    className={`flex shrink-0 flex-col items-center transition-shadow ${
-                      highlightedNodeId === node.id
-                        ? 'rounded-[24px] ring-2 ring-violet-500 ring-offset-4 ring-offset-[#f5f6f8]'
-                        : ''
-                    }`}
-                  >
-                    {renderPhoneFrame(
-                      node,
-                      cardW,
-                      cardH,
-                      mainCard.scale,
-                      `${idx + 1}.`,
-                      false,
-                      <StepInlineActionBadges
-                        branches={branches}
-                        jumps={stepJumps}
-                        onScrollToBranches={() =>
-                          branchRefs.current[node.id]?.scrollIntoView({
-                            behavior: 'smooth',
-                            block: 'center',
-                            inline: 'center',
-                          })
-                        }
-                        onJumpToFlow={handleJumpToFlow}
-                      />,
-                      idx === 0,
-                      idx < loadedSeqCount,
-                      () => setLoadedSeqCount(prev => Math.max(prev, idx === 0 ? 4 : idx + 2))
-                    )}
-
-                    {/* Column-Anchored Branch Directly Underneath */}
-                    {hasBranches && activeBranch && (
-                      <div
-                        ref={el => {
-                          branchRefs.current[node.id] = el;
-                        }}
-                        className="mt-1.5 flex flex-col items-center"
-                      >
-                        <div className="flex flex-col items-center">
-                          <div className="h-4 w-[2px] bg-indigo-300" />
-                          <div className="flex max-w-[260px] flex-wrap items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/90 px-2 py-1 shadow-xs">
-                            <GitBranch className="h-3 w-3 shrink-0 text-indigo-600" />
-                            {branches.length === 1 ? (
-                              <span className="text-[10.5px] font-bold text-indigo-800">
-                                {activeBranch.triggerLabel || '分支'}
-                              </span>
-                            ) : (
-                              branches.map((b, bIdx) => (
-                                <button
-                                  key={b.id}
-                                  type="button"
-                                  onClick={() =>
-                                    setActiveBranchIdx(prev => ({ ...prev, [node.id]: bIdx }))
-                                  }
-                                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-all ${
-                                    bIdx === currentBranchIdx
-                                      ? 'bg-indigo-600 text-white shadow-xs'
-                                      : 'bg-white text-indigo-700 hover:bg-indigo-100'
-                                  }`}
-                                >
-                                  {b.triggerLabel || `分支 ${bIdx + 1}`}
-                                </button>
-                              ))
-                            )}
-                          </div>
-                          <ArrowDown className="my-0.5 h-3.5 w-3.5 text-indigo-400" />
-                        </div>
-
-                        <div className="rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/40 p-2">
-                          {renderPhoneFrame(
-                            activeBranch,
-                            branchW,
-                            branchH,
-                            branchCard.scale,
-                            `${idx + 1}.${currentBranchIdx + 1}`,
-                            true,
-                            undefined,
-                            false,
-                            loadedSeqCount > Math.min(idx + 2, classicRootPageNodes.length)
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Tight Horizontal Connector */}
-                  {idx < classicRootPageNodes.length - 1 && (
-                    <div
-                      className="flex shrink-0 flex-col items-center justify-center px-1"
-                      style={{ marginTop: Math.round(cardH * 0.45) + 28, width: 42 }}
-                    >
-                      <div className="flex items-center">
-                        <div className="h-[2px] w-4 bg-slate-300" />
-                        <ArrowRight className="-ml-1 h-3.5 w-3.5 text-slate-400" />
-                      </div>
-                      {classicRootPageNodes[idx + 1]?.triggerLabel && (
-                        <span
-                          className="mt-1 max-w-[40px] truncate text-center text-[9.5px] font-semibold text-slate-500"
-                          title={classicRootPageNodes[idx + 1].triggerLabel}
-                        >
-                          {classicRootPageNodes[idx + 1].triggerLabel}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-
-            {/* Trailing Right-Side Dashed Branch Portals */}
-            <TrailingFlowBranchPortals
-              jumps={trailingNextFlows}
-              cardHeight={cardH}
-              onJumpToFlow={handleJumpToFlow}
-            />
-          </div>
-        </div>
       )}
 
-      {/* Multi-Version Compare Modal */}
-      {compareNode && compareTarget && (
-        <FlowVersionCompareModal
-          compareNode={compareNode}
-          compareTarget={compareTarget}
-          activeRequirementCode={activeFlow.requirementCode}
-          activeRequirementTitle={activeFlow.requirementTitle}
-          compareMode={compareMode}
-          sliderPct={sliderPct}
-          onChangeTargetPageId={setCompareTargetPageId}
-          onChangeMode={setCompareMode}
-          onChangeSliderPct={setSliderPct}
-          onClose={() => setCompareNode(null)}
-          buildRenderUrl={buildRenderUrl}
-          nativeWidth={frameMetrics.nativeW}
-          nativeHeight={frameMetrics.nativeH}
-        />
-      )}
     </div>
   );
 }

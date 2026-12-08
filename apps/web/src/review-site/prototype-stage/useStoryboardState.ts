@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FlowNodeView, FlowVersionRef } from '@persim/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BoardViewMode } from './FlowBoardToolbar';
 
 /** Briefly highlights one storyboard node; a newer pulse replaces the previous one. */
@@ -60,40 +59,3 @@ export function useImmersiveBoardMode(
   return { boardViewMode, setBoardViewMode, immersiveMode, setImmersiveMode, handleViewModeChange };
 }
 
-/** The multi-version compare dialog: which node, which version it is compared with, and how. */
-export function useVersionCompare() {
-  const [compareNode, setCompareNode] = useState<FlowNodeView | null>(null);
-  const [compareTargetPageId, setCompareTargetPageId] = useState<string>('');
-  const [compareMode, setCompareMode] = useState<'side-by-side' | 'slider'>('side-by-side');
-  const [sliderPct, setSliderPct] = useState<number>(50);
-
-  const openCompareModal = (node: FlowNodeView, preferredTarget?: FlowVersionRef | null) => {
-    if (!node.page || !node.pageId) return;
-    const defaultTarget =
-      preferredTarget ??
-      node.latestVersion ??
-      node.previousVersion ??
-      node.versionChain.find(v => v.pageId !== node.pageId) ??
-      null;
-    if (!defaultTarget) return;
-    setCompareNode(node);
-    setCompareTargetPageId(defaultTarget.pageId);
-    setCompareMode('side-by-side');
-    setSliderPct(50);
-  };
-
-  const compareTarget = useMemo(() => {
-    if (!compareNode) return null;
-    return (
-      compareNode.versionChain.find(v => v.pageId === compareTargetPageId) ??
-      compareNode.latestVersion ??
-      compareNode.previousVersion ??
-      null
-    );
-  }, [compareNode, compareTargetPageId]);
-
-  return {
-    compareNode, setCompareNode, compareTarget, setCompareTargetPageId,
-    compareMode, setCompareMode, sliderPct, setSliderPct, openCompareModal,
-  };
-}
