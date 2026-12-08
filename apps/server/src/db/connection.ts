@@ -46,6 +46,7 @@ function innermostFrame(db: DatabaseSync): TransactionFrame | undefined {
 export function afterCommit(db: DatabaseSync, effect: () => void) {
   const pending = innermostFrame(db)?.committed;
   if (pending) pending.push(effect);
+  else if (db.isTransaction) throw new Error(UNTRACKED_TRANSACTION);
   else effect();
 }
 
@@ -53,8 +54,16 @@ export function afterCommit(db: DatabaseSync, effect: () => void) {
 export function afterTransaction(db: DatabaseSync, effect: () => void) {
   const pending = innermostFrame(db)?.finished;
   if (pending) pending.push(effect);
+  else if (db.isTransaction) throw new Error(UNTRACKED_TRANSACTION);
   else effect();
 }
+
+/**
+ * A transaction opened by hand (BEGIN outside runTransaction) can still roll back after any
+ * savepoint inside it is released, so effects cannot be timed against its end: registering one
+ * there is refused instead of running too early.
+ */
+const UNTRACKED_TRANSACTION = '事务由调用方手动开启，无法确定何时提交：请改用 runTransaction 包住整个事务';
 
 function runFinished(finished: Array<() => void>) {
   for (const effect of finished) {
@@ -103,15 +112,11 @@ export function runTransaction<T>(db: DatabaseSync, fn: () => T, beforeRollback?
 function runSavepoint<T>(db: DatabaseSync, fn: () => T, beforeRollback?: () => void): T {
   const name = `persim_sp_${++savepointSequence}`;
   db.exec(`SAVEPOINT ${name}`);
-  let frames = transactionEffects.get(db);
-  // A transaction opened outside runTransaction has no effect frames: this savepoint is the root.
-  const isRoot = !frames;
-  if (!frames) {
-    frames = [];
-    transactionEffects.set(db, frames);
-  }
+  // Inside a transaction opened by hand there are no effect frames; afterCommit/afterTransaction
+  // then refuse, because releasing this savepoint is not the commit.
+  const frames = transactionEffects.get(db);
   const frame: TransactionFrame = { committed: [], finished: [] };
-  frames.push(frame);
+  frames?.push(frame);
   let result: T;
   let ok = false;
   try {
@@ -133,17 +138,13 @@ function runSavepoint<T>(db: DatabaseSync, fn: () => T, beforeRollback?: () => v
     }
     throw err;
   } finally {
-    frames.pop();
-    if (isRoot) {
-      transactionEffects.delete(db);
-      runFinished(frame.finished);
-    } else {
+    if (frames) {
+      frames.pop();
       const parent = frames[frames.length - 1];
       parent.finished.push(...frame.finished);
       if (ok) parent.committed.push(...frame.committed);
     }
   }
-  if (isRoot) for (const effect of frame.committed) effect();
   return result;
 }
 

@@ -89,15 +89,23 @@ test('three levels: a middle savepoint rollback also drops its committed child',
   assert.deepEqual(log, ['top-commit']);
 });
 
-test('runTransaction inside a transaction opened by hand still works and runs effects on release', () => {
+test('runTransaction inside a transaction opened by hand keeps its writes atomic but refuses commit effects', () => {
   const db = memoryDb();
   const log: string[] = [];
   db.exec('BEGIN');
   runTransaction(db, () => {
     db.prepare('INSERT INTO t VALUES (?)').run('x');
-    afterCommit(db, () => log.push('commit'));
   });
-  assert.deepEqual(log, ['commit']);
-  db.exec('COMMIT');
-  assert.deepEqual(values(db), ['x']);
+  // Releasing the savepoint is not the commit: an effect registered here would fire before an
+  // outer ROLLBACK, so it is refused and the savepoint's writes are undone.
+  assert.throws(() =>
+    runTransaction(db, () => {
+      db.prepare('INSERT INTO t VALUES (?)').run('y');
+      afterCommit(db, () => log.push('commit'));
+    })
+  , /手动开启/);
+  assert.throws(() => afterTransaction(db, () => log.push('finished')), /手动开启/);
+  db.exec('ROLLBACK');
+  assert.deepEqual(log, []);
+  assert.deepEqual(values(db), []);
 });
