@@ -780,9 +780,11 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
               'SNAPSHOT_HAS_EVIDENCE'
             );
           }
-          app.db
-            .prepare('DELETE FROM review_snapshots WHERE id = ? AND project_id = ?')
+          // Re-checked under the writer lock: an activation committed since the read above must not be deleted.
+          const removed = app.db
+            .prepare("DELETE FROM review_snapshots WHERE id = ? AND project_id = ? AND status <> 'active'")
             .run(existing.id, project.id);
+          if (!removed.changes) throw new CommandError('不能删除当前生效的快照', 409, 'SNAPSHOT_ACTIVE');
           app.db.exec(
             'DELETE FROM review_content_blobs WHERE NOT EXISTS (SELECT 1 FROM review_snapshot_files f WHERE f.hash=review_content_blobs.hash)'
           );
