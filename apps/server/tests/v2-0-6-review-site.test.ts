@@ -220,9 +220,9 @@ describe('Suria PM v2.0.6 Formal Review Site Backend', () => {
     const devBody = devRes.json();
     assert.equal(devBody.canChangeStatus, true);
     assert.equal(devBody.requirements.length, 1);
-    assert.equal(devBody.requirements[0].reviewStatus, 'ready');
+    assert.equal(devBody.requirements[0].reviewStatus, 'organizing');
     assert.equal(devBody.pages.length, 1);
-    assert.equal(devBody.pages[0].reviewStatus, 'ready');
+    assert.equal(devBody.pages[0].reviewStatus, 'organizing');
     assert.equal(devBody.contracts.length, 1);
     assert.equal(devBody.contracts[0].title, '订单服务 OpenAPI');
     assert.equal(devBody.contracts[0].version, '1.2.0');

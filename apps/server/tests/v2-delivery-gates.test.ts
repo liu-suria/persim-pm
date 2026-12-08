@@ -3,6 +3,9 @@ import { describe, it } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { initSchema } from '../src/db/schema.js';
 import { prepareAtomicPage } from '../src/modules/prototype-v2/prepare.js';
+import { commitAtomicPage } from '../src/modules/prototype-v2/commit.js';
+import { renderAtomicDocument } from '../src/modules/prototype-v2/render.js';
+import { createSharedAsset, saveSharedDraft, publishSharedAsset } from '../src/modules/prototype-v2/shared-assets.js';
 import { createRequirement, ensureRequirementEndpoint } from '../src/modules/requirements/requirement-commands.js';
 import { createPage } from '../src/modules/requirements/page-commands.js';
 import { handleSaveRequirementFlow } from '../src/modules/mcp/handlers/requirement-flows-handlers.js';
@@ -157,6 +160,77 @@ describe('Delivery quality gates: mobile single-view, auto dead-link check, and 
 
       // Idempotent repeat call does not duplicate
       assert.equal(ensureRequirementEndpoint(db, reqId, 'ep_h5', ts), false);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('hoists desktop admin shared CSS into @layer project.shared BEFORE page <style> regardless of source tag order', () => {
+    const { db, ts } = setupDb();
+    try {
+      const reqId = createRequirement(
+        db,
+        'proj_gate',
+        { title: 'Cascade Layer Order', code: 'GT-003', endpointIds: ['ep_admin'] },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+      const pageId = createPage(
+        db,
+        { id: reqId, project_id: 'proj_gate', endpoint_id: 'ep_admin' },
+        { code: 'OP-011-v4', title: '类目管理', endpointId: 'ep_admin' },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+      const tokens = createSharedAsset(db, {
+        projectId: 'proj_gate',
+        logicalPath: 'desktop/admin-tokens.css',
+        endpointKind: 'desktop',
+        kind: 'css',
+        title: 'Admin Tokens',
+      });
+      saveSharedDraft(db, tokens.id, new TextEncoder().encode('button { justify-content: center; }'), 'tester');
+      publishSharedAsset(db, tokens.id, 'tester');
+
+      // Source HTML deliberately places <style data-page=""> BEFORE <link href="persim:shared/desktop/admin-tokens.css">
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>类目</title>
+<style data-page="">
+@layer project.shared {
+.op11-tree-item { justify-content: space-between; padding: 10px 12px; }
+}
+</style>
+<link rel="stylesheet" href="persim:shared/desktop/admin-tokens.css">
+</head><body><main id="persim-root"></main><template data-view="list"><div>ok</div></template></body></html>`;
+
+      const prepared = prepareAtomicPage(db, {
+        projectId: 'proj_gate',
+        pageId,
+        endpointKind: 'desktop',
+        html,
+      });
+      assert.equal(prepared.report.errors.length, 0);
+      const committed = commitAtomicPage(db, prepared, {
+        projectId: 'proj_gate',
+        pageId,
+        actor: 'tester',
+        origin: 'mcp',
+      });
+      const rendered = renderAtomicDocument(db, {
+        projectId: 'proj_gate',
+        pageId,
+        packageId: committed.packageId,
+        mode: 'draft',
+        inlineSharedAssets: true,
+      });
+
+      const sharedIdx = rendered.html.indexOf('data-shared-asset="desktop/admin-tokens.css"');
+      const pageStyleIdx = rendered.html.indexOf('<style data-page');
+      assert.ok(sharedIdx > 0, 'inlined admin-tokens.css must be present');
+      assert.ok(pageStyleIdx > 0, 'page <style data-page> must be present');
+      assert.ok(sharedIdx < pageStyleIdx, 'shared CSS must always be hoisted BEFORE page <style>');
+      assert.match(
+        rendered.html,
+        /<style data-shared-asset="desktop\/admin-tokens\.css"[^>]*>\s*@layer project\.shared \{/,
+        'desktop admin shell CSS must be wrapped in @layer project.shared, never unlayered'
+      );
     } finally {
       db.close();
     }

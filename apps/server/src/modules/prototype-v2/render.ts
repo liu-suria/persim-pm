@@ -240,9 +240,11 @@ export function renderAtomicDocument(
   rawHtml = fillPageIdentity(db, opts.projectId, endpointId, rawHtml);
 
   const sharedVersions = resolveSharedVersionMap(db, opts.projectId, opts.packageId, opts.mode, opts.pins);
+  const inlinedSharedStyles: string[] = [];
   const deferredSharedScripts: string[] = [];
   if (opts.inlineSharedAssets) {
-    // Inline resolved `persim:shared/*.css` (wrapped in @layer project.shared) in <head>
+    // Hoist all resolved `persim:shared/*.css` into `@layer project.shared` BEFORE page `<style>`
+    // so cascade order is deterministic regardless of `<link>` vs `<style>` order in source HTML.
     rawHtml = rawHtml.replace(
       /<link\b[^>]*\bhref=(["'])persim:shared\/([^"']+)\1[^>]*>/gi,
       (full, _q: string, lp: string) => {
@@ -251,11 +253,10 @@ export function renderAtomicDocument(
         const resolved = resolveSharedAsset(db, opts.projectId, lp, ver);
         if (!resolved || resolved.asset.kind !== 'css') return full;
         const css = new TextDecoder().decode(resolved.bytes).replace(/<\/style/gi, '<\\/style');
-        const isAdminShellCss = /^desktop\/admin-(?:tokens|layout|components)\.css$/i.test(lp);
-        if (isAdminShellCss) {
-          return `<style data-shared-asset="${escapeHtml(lp)}" data-version="${ver}">\n${css}\n</style>`;
-        }
-        return `<style data-shared-asset="${escapeHtml(lp)}" data-version="${ver}">\n@layer project.shared {\n${css}\n}\n</style>`;
+        inlinedSharedStyles.push(
+          `<style data-shared-asset="${escapeHtml(lp)}" data-version="${ver}">\n@layer project.shared {\n${css}\n}\n</style>`
+        );
+        return '';
       }
     );
     // Defer inlined `persim:shared/*.js` to end of <body> AFTER default <template> is mounted
@@ -289,7 +290,8 @@ export function renderAtomicDocument(
   const runtimeTag = `<script data-persim-runtime="l4">${runtimeJs.replace(/<\/script/gi, '<\\/script')}</script>`;
   const viewportMeta = '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">';
 
-  let html = injectIntoHead(rawHtml, `${viewportMeta}\n${layerStyles}\n${runtimeTag}`);
+  const sharedStylesBlock = inlinedSharedStyles.length > 0 ? `\n${inlinedSharedStyles.join('\n')}` : '';
+  let html = injectIntoHead(rawHtml, `${viewportMeta}\n${layerStyles}${sharedStylesBlock}\n${runtimeTag}`);
   if (deferredSharedScripts.length > 0) {
     const preScripts = `<script data-persim-mount-dom>window.persim&&window.persim.__mountDomOnly&&window.persim.__mountDomOnly();</script>\n${deferredSharedScripts.join('\n')}`;
     const bodyStart = /<body\b[^>]*>/i.exec(html);
