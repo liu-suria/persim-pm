@@ -201,7 +201,9 @@ export function registerReviewContentRoutes(
         String(page.title),
         effectiveEntry,
         snapshot.manifest.catalog?.themes[String(page.endpoint_id)],
-        mobileMode
+        mobileMode,
+        // Published snapshots predate v2 releases; their v1 buttons are marked so the stage still follows them.
+        { publishedSnapshot: true }
       );
       return sendPrototypeHtml(reply, rendered, bootstrap);
     }

@@ -21,7 +21,8 @@ export function buildRenderedPageHtml(
   pageTitle: string,
   effectiveEntry: string,
   endpointThemeCss?: string,
-  mobile: boolean | string = false
+  mobile: boolean | string = false,
+  options: { publishedSnapshot?: boolean } = {}
 ): string {
   if (!rawHtml.trim()) {
     return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHtml(pageTitle)}</title></head><body style="font-family:sans-serif;display:grid;place-items:center;min-height:100vh;color:#64748b;background:#f8fafc;"><div>该页面暂无可预览的 HTML 原型内容</div></body></html>`;
@@ -71,7 +72,7 @@ document.documentElement.setAttribute('data-review-scrollbars','light');
 try{var oR=history.replaceState.bind(history),oP=history.pushState.bind(history);
 history.replaceState=function(s,t,u){try{return oR(s,t,u)}catch(e){}};
 history.pushState=function(s,t,u){try{return oP(s,t,u)}catch(e){}};}catch(e){}
-window.__SURIA_NAVIGATE__=function(payload){try{window.parent&&window.parent.postMessage(Object.assign({type:'suria:navigate-page'},payload||{}),'*')}catch(e){}};
+window.__SURIA_NAVIGATE__=function(payload){try{window.parent&&window.parent.postMessage(Object.assign({type:'suria:navigate-page'},payload||{}${options.publishedSnapshot ? ",{release:'snapshot'}" : ''}),'*')}catch(e){}};
 function cleanLegacyDom(){
   try{
     document.querySelectorAll('.page-toolbar,#platform-review-toolbar').forEach(function(n){n.remove()});

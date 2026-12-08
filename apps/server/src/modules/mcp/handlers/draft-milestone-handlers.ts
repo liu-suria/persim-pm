@@ -89,7 +89,7 @@ const BINARY_ASSET_RE = /\.(?:png|jpe?g|webp|gif|woff2|mp4)$/i;
 function decodeAssetValue(path: string, value: unknown): AssetValue {
   if (value === null) return null;
   if (typeof value === 'string') {
-    const dataUrl = /^data:[^,]*?(;base64)?,(.*)$/s.exec(value);
+    const dataUrl = /^data:[^,]*?(;base64)?,(.*)$/is.exec(value);
     if (dataUrl) return dataUrl[1] ? strictBase64(path, dataUrl[2]!) : percentDecoded(path, dataUrl[2]!);
     return BINARY_ASSET_RE.test(path) ? strictBase64(path, value) : new TextEncoder().encode(value);
   }
@@ -101,20 +101,21 @@ function decodeAssetValue(path: string, value: unknown): AssetValue {
   throw new CommandError(`资源 ${path} 格式无效：请传文本字符串、data: URL、{"encoding":"base64","data":"…"}，或 null 删除`, 400, 'INVALID_ASSET');
 }
 
-/** Percent-encoded data: URL payload, byte for byte (so binary like %89PNG survives). */
+/** Percent-encoded data: URL payload, byte for byte: %XX escapes are raw bytes (so binary like %89PNG
+ * survives) and the text between them is utf-8 (whole runs, so emoji and other surrogate pairs stay intact). */
 function percentDecoded(path: string, payload: string): Uint8Array {
-  const bytes: number[] = [];
-  for (let i = 0; i < payload.length; i++) {
-    if (payload[i] === '%') {
-      const hex = payload.slice(i + 1, i + 3);
-      if (!/^[0-9a-fA-F]{2}$/.test(hex)) throw new CommandError(`资源 ${path} 的 data: URL 编码无效`, 400, 'INVALID_ASSET');
-      bytes.push(parseInt(hex, 16));
-      i += 2;
+  const parts: Uint8Array[] = [];
+  const encoder = new TextEncoder();
+  for (const piece of payload.split(/(%[\s\S]{0,2})/)) {
+    if (!piece) continue;
+    if (piece.startsWith('%')) {
+      if (!/^%[0-9a-fA-F]{2}$/.test(piece)) throw new CommandError(`资源 ${path} 的 data: URL 编码无效`, 400, 'INVALID_ASSET');
+      parts.push(Uint8Array.of(parseInt(piece.slice(1), 16)));
     } else {
-      bytes.push(...new TextEncoder().encode(payload[i]!));
+      parts.push(encoder.encode(piece));
     }
   }
-  return new Uint8Array(bytes);
+  return new Uint8Array(Buffer.concat(parts));
 }
 
 function strictBase64(path: string, data: string): Uint8Array {
@@ -590,6 +591,24 @@ function savePageDraft(
     );
   }
   const specMd = typeof args.specMd === 'string' ? args.specMd.trim() : undefined;
+  // A first save has no head revision to stand on, so a spec someone else wrote meanwhile is protected by
+  // its text: replacing a different, non-empty spec needs baseSpecMd naming the spec the agent started from.
+  if (!existingV2Head && specMd !== undefined) {
+    const currentSpec = ((db.prepare('SELECT spec_md FROM pages WHERE id = ?').get(pageId) as { spec_md?: string | null } | undefined)?.spec_md ?? '').trim();
+    const baseSpec = typeof args.baseSpecMd === 'string' ? args.baseSpecMd.trim() : undefined;
+    if (currentSpec && currentSpec !== specMd && baseSpec !== currentSpec) {
+      return toolResult(
+        {
+          ok: false,
+          status: 409,
+          code: 'SPEC_CHANGED',
+          error: '页面说明已被改动：请先合并下方 currentSpecMd，再把它作为 baseSpecMd 连同新的 specMd 一起提交。',
+          currentSpecMd: currentSpec,
+        },
+        true
+      );
+    }
+  }
   const commit = () => {
     const result = commitAtomicPage(db, prepared, {
       projectId,

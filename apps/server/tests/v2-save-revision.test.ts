@@ -92,6 +92,15 @@ it('v2 working drafts round-trip the head package: content, assets and spec', as
     const result = res.json().result as { isError?: boolean; content: Array<{ text: string }> };
     return { isError: result.isError === true, body: JSON.parse(result.content[0]!.text) };
   };
+  // First save: no head revision yet, so a spec written meanwhile by someone else is protected by its text.
+  const fresh0 = (await call('create_or_update_page', { requirementId: reqId, title: 'Q', specMd: 'A 原说明' })).body.page.id as string;
+  app.db.prepare("UPDATE pages SET spec_md = 'B 产品经理改过' WHERE id = ?").run(fresh0);
+  const blindFirst = await call('save_page_draft', { pageId: fresh0, content: html('q'), specMd: 'A 原说明' });
+  assert.equal(blindFirst.body.code, 'SPEC_CHANGED');
+  assert.equal(blindFirst.body.currentSpecMd, 'B 产品经理改过');
+  assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM page_heads WHERE page_id = ?').get(fresh0)?.n, 0);
+  const merged = await call('save_page_draft', { pageId: fresh0, content: html('q'), specMd: 'B 产品经理改过 + A 补充', baseSpecMd: 'B 产品经理改过' });
+  assert.equal(merged.isError, false, JSON.stringify(merged.body));
   const pageId = (await call('create_or_update_page', { requirementId: reqId, title: 'P' })).body.page.id as string;
   const read = async () => (await call('get_working_draft', { entityType: 'page_html', entityId: pageId })).body;
   const file = (path: string) => {
@@ -133,7 +142,7 @@ it('v2 working drafts round-trip the head package: content, assets and spec', as
   assert.equal(file('assets/logo.svg')?.toString('utf8'), svg);
 
   // An assets-only save is refused instead of blanking the page; bad base64 is refused, not stored.
-  const base = (await read()).revision;
+  let base = (await read()).revision;
   const assetsOnly = await call('save_page_draft', { pageId, assets: { 'assets/logo.svg': svg }, expectedRevision: base });
   assert.equal(assetsOnly.body.code, 'CONTENT_REQUIRED');
   // Plain strings for binary types stay base64 as clients have always sent them; invalid ones are refused.
@@ -145,6 +154,15 @@ it('v2 working drafts round-trip the head package: content, assets and spec', as
   assert.equal(textAsPng.body.code, 'INVALID_ASSET');
   const percent = await call('save_page_draft', { pageId, content: page, assets: { 'assets/img/a.png': 'data:image/png,%89PNG%0D%0A%zz' }, expectedRevision: base });
   assert.equal(percent.body.code, 'INVALID_ASSET');
+  // data: URL edge cases: emoji between escapes survive as utf-8, and the ;base64 flag is case-insensitive.
+  const edge = await call('save_page_draft', { pageId, content: (await read()).current.content, expectedRevision: base, assets: {
+    'assets/label.json': 'data:application/json,%22🧾 票据%22',
+    'assets/img/a.png': 'data:image/png;BASE64,' + png.toString('base64'),
+  } });
+  assert.equal(edge.isError, false, JSON.stringify(edge.body));
+  assert.equal(file('assets/label.json')?.toString('utf8'), '"🧾 票据"');
+  assert.deepEqual(file('assets/img/a.png'), png);
+  base = (await read()).revision;
   const outside = await call('save_page_draft', { pageId, content: page, assets: { 'logo.svg': svg }, expectedRevision: base });
   assert.equal(outside.body.code, 'INVALID_ASSET');
   const bad = await call('save_page_draft', { pageId, content: page, assets: { 'assets/img/a.png': { encoding: 'base64', data: 'not valid!' } }, expectedRevision: base });

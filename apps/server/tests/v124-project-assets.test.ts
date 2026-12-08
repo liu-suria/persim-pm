@@ -78,6 +78,15 @@ test('page package writes reuse content across names, preserve nested URLs and i
     const release=await post(base+'/snapshots',{versionLabel:'First',activate:true});
     const snapshotId=release.snapshot?.id ?? release.id;
     assert.ok(snapshotId);
+    // The old render path marks its v1 messages only for a published snapshot, so the v2-only stage
+    // follows released buttons but ignores v1 messages from drafts.
+    const formal=await app.inject({url:base+'/review-pages/'+a.id+'/render'});
+    assert.equal(formal.statusCode,200,formal.body);
+    assert.match(formal.body,/\{release:'snapshot'\}/);
+    const draftRender=await app.inject({url:base+'/review-pages/'+a.id+'/render?source=draft'});
+    assert.equal(draftRender.statusCode,200,draftRender.body);
+    assert.match(draftRender.body,/__SURIA_NAVIGATE__/);
+    assert.doesNotMatch(draftRender.body,/release:'snapshot'/);
     const pinned=publicPrefix+'__review/'+snapshotId+'/pages/'+a.id+'/';
     assert.equal((await app.inject({url:pinned+'media/first.svg'})).body,svg);
     assert.deepEqual((await app.inject({url:pinned+'media/banner.png'})).rawPayload,image);

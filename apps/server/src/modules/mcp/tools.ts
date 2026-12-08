@@ -250,6 +250,7 @@ export const PRODUCT_TOOLS = [
         assets: { type: 'object', description: 'path → text | data: URL | {encoding:"base64",data} | null (remove). Unsent files carry over.' },
         note: { type: 'string' },
         specMd: { type: 'string' },
+        baseSpecMd: { type: 'string', description: 'First save only: the spec you started from, when replacing a spec someone else wrote.' },
         workOrderId: { type: 'string' }
       },
       required: ['pageId'],

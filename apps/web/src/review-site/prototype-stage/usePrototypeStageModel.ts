@@ -472,7 +472,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
       const msg = ev.data as { type?: string; v?: number; ref?: NavRef } | null;
-      if (!msg || msg.type !== 'suria:navigate-page' || !msg.ref) return;
+      if (!msg || msg.type !== 'suria:navigate-page' || msg.v !== 2 || !msg.ref) return;
       if (!isCurrentPrototypeMessage(ev, page.id)) return;
 
       if (msg.ref.kind === 'back') {
