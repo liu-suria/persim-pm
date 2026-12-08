@@ -153,7 +153,7 @@ export const BUILTIN_REVIEW_STATUS_ITEMS = [
     darkTextColor: '#d5b7fa',
     isFilled: false,
     enabled: true,
-    isDefault: false
+    isDefault: true
   },
   {
     key: 'designing',
@@ -181,7 +181,7 @@ export const BUILTIN_REVIEW_STATUS_ITEMS = [
     darkTextColor: '#90dfec',
     isFilled: false,
     enabled: true,
-    isDefault: true
+    isDefault: false
   },
   {
     key: 'in_progress',
