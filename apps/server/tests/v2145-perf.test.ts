@@ -1,3 +1,4 @@
+import { legacyPagePut } from './fixtures/legacy-bundle.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,6 +24,9 @@ describe('v2.14.5 performance and merge regressions', () => {
   const request = (method: HTTPMethods, url: string, payload?: Record<string, unknown>, cookie = admin, host = 'localhost') =>
     app.inject({ method, url, payload, headers: { cookie, host } });
   async function ok(method: HTTPMethods, url: string, payload?: Record<string, unknown>, cookie = admin) {
+    // This file is about old legacy pages: a legacy page draft "save" seeds old data (nothing writes it any more).
+    const legacy = legacyPagePut(app.db, join(dir, 'assets'), method, url, payload as Record<string, unknown> | undefined);
+    if (legacy) return legacy;
     const response = await request(method, url, payload, cookie);
     assert.ok(response.statusCode < 300, url + ' ' + response.body);
     return response.json();

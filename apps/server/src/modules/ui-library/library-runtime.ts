@@ -134,7 +134,9 @@ export function pageUiLibraryStatus(db: DatabaseSync, projectId: string, pageId:
   const page = db
     .prepare(
       `SELECT p.endpoint_id, p.ui_library_version, r.status AS requirement_status,
-              (SELECT content FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = p.id AND d.slot = 'current') AS html
+              COALESCE((SELECT CAST(b.bytes AS TEXT) FROM page_heads h JOIN page_package_files f ON f.package_id = h.draft_package_id AND f.path = 'index.html'
+                        JOIN content_blobs b ON b.hash = f.blob_hash WHERE h.page_id = p.id),
+                       (SELECT content FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = p.id AND d.slot = 'current')) AS html
        FROM pages p LEFT JOIN requirements r ON r.id = p.requirement_id
        WHERE p.id = ? AND p.project_id = ? AND p.deleted_at IS NULL`
     )

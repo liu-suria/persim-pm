@@ -11,7 +11,19 @@ export interface LegacyBundleInput {
   entryFile?: string;
 }
 
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+/**
+ * For fixtures about old legacy pages that used to "save" page HTML through `PUT /api/drafts/page_html/:id`
+ * (now refused): the content is seeded as old data instead. Returns undefined for any other request.
+ */
+export function legacyPagePut(db: DatabaseSync, assetsRoot: string, method: string, url: string, payload?: Record<string, unknown>) {
+  const match = method === 'PUT' ? /^\/api\/drafts\/page_html\/([^/?]+)$/.exec(url) : null;
+  if (!match) return undefined;
+  const pageId = decodeURIComponent(match[1]!);
+  const projectId = String(db.prepare('SELECT project_id FROM pages WHERE id = ?').get(pageId)?.project_id);
+  return writeLegacyBundle(db, assetsRoot, { projectId, pageId }, { content: String(payload?.content ?? '') }).draft;
+}
+
+const sha256 =(value: string) => createHash('sha256').update(value).digest('hex');
 
 /**
  * Nothing writes legacy page content any more (prototypes are atomic v2 only), but older projects may still

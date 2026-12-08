@@ -10,6 +10,7 @@ import { resolveAssetsRootDir } from '../src/utils/assets-root.js';
 import { runTransaction } from '../src/db/connection.js';
 import { confirmMilestoneInTx } from '../src/modules/drafts/milestones.js';
 import { saveWorkingDraft } from '../src/modules/drafts/service.js';
+import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
 import { resolveMemberAllowedRequirementIds } from '../src/modules/project-config/permissions.js';
 import { activeReviewSnapshot } from '../src/modules/review-access/snapshot-store.js';
 
@@ -43,7 +44,9 @@ describe('v2.19.0 release gate', () => {
   }
   const confirm = (app: FastifyInstance, projectId: string, entityType: 'page_html' | 'requirement_prd', entityId: string, content: string) => {
     const assetsRootDir = resolveAssetsRootDir(app.db.location());
-    saveWorkingDraft(app.db, { projectId, entityType, entityId, content });
+    // Release-gate cases are about old legacy page packages on disk: a page's draft is seeded as old data.
+    if (entityType === 'page_html') writeLegacyBundle(app.db, assetsRootDir, { projectId, pageId: entityId }, { content });
+    else saveWorkingDraft(app.db, { projectId, entityType, entityId, content });
     runTransaction(app.db, () => confirmMilestoneInTx(app.db, { projectId, entityType, entityId, assetsRootDir }, { skipAutoReleaseLog: true }));
   };
 

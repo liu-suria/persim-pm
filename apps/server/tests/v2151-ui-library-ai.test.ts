@@ -1,3 +1,5 @@
+import { lintPageHtmlDraft } from '../src/modules/drafts/lint.js';
+import { atomicPagePut } from './fixtures/atomic-page.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,6 +22,9 @@ const SCENE_OK = `<!doctype html><html><head><meta charset="utf-8"></head>
 describe('v2.15 UI library for AI: MCP, checks, rendering, briefs', () => {
   let app: FastifyInstance, dir: string, project: string, ep: string, mobileEp: string, req: string, page: string, token: string;
   const api = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: unknown) => {
+    // Page HTML is atomic v2 only: a legacy page draft save is committed as a v2 revision instead.
+    const atomic = atomicPagePut(app.db, method, url, payload as Record<string, unknown> | undefined);
+    if (atomic) return atomic;
     const res = await app.inject({ method, url, payload: payload as Json });
     assert.ok(res.statusCode < 300, `${method} ${url} ${res.statusCode} ${res.body}`);
     return res.json() as Json;
@@ -168,8 +173,8 @@ describe('v2.15 UI library for AI: MCP, checks, rendering, briefs', () => {
     );
     assert.equal(lintPageAgainstUiLibrary(app.db, { endpointId: mobileEp, html: bad }), null);
 
-    // The same checks reach the page problem list on save (warnings, save still succeeds).
-    const saved = await api('PUT', `/api/drafts/page_html/${page}`, { content: bad });
+    // The same checks reach the page problem list (warnings only).
+    const saved = { lint: lintPageHtmlDraft(bad, { db: app.db, projectId: project, entityId: page, endpointKind: 'desktop' }) };
     const lintCodes = (saved.lint.issues as Json[]).map(i => i.code);
     assert.ok(lintCodes.includes('UI_LIB_PRIVATE_STYLE'));
     assert.ok((saved.lint.issues as Json[]).filter(i => i.code.startsWith('UI_LIB_')).every(i => i.severity === 'warning'));

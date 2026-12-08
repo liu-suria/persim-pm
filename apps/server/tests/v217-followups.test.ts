@@ -1,3 +1,4 @@
+import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -33,13 +34,17 @@ describe('v2.17 follow-ups', () => {
     assert.equal(res.statusCode, 200, res.body);
     return res.json() as Graph;
   };
-  const createPage = async (code: string, payload: Record<string, unknown> = {}, reqId = requirements[0].id) => {
+  // These cases scan link markup of old legacy pages: initial HTML is seeded as an older version's draft row.
+  const createPage = async (code: string, { initialHtml, ...payload }: Record<string, unknown> = {}, reqId = requirements[0].id) => {
     const res = await app.inject({
       method: 'POST', url: `/api/requirements/${reqId}/pages`,
       payload: { title: code, code, endpointId: endpoints[0].id, ...payload }
     });
     assert.equal(res.statusCode, 201, res.body);
     const body = res.json();
+    if (typeof initialHtml === 'string') {
+      writeLegacyBundle(app.db, join(dir, 'assets'), { projectId: project.id, pageId: String(body.id ?? body.page?.id) }, { content: initialHtml });
+    }
     return { id: String(body.id ?? body.page?.id), code, entryFile: String(body.entryFile ?? body.entry_file ?? `${code.toLowerCase()}.html`) };
   };
 
@@ -158,13 +163,8 @@ describe('v2.17 follow-ups', () => {
       `INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, content, content_hash, confirmed_at)
        VALUES ('ms_v217_ra', ?, 'page_html', ?, 1, 'v1', ?, 'hash-v217-ra', '2026-11-26T00:00:00.000Z')`
     ).run(project.id, a.id, `<a href="#page=${b.code}">已定稿去 B</a>`);
-    // The normal save path stores auto-scanned links for the unconfirmed draft.
-    const saved = await app.inject({
-      method: 'PUT', url: `/api/drafts/page_html/${a.id}`,
-      payload: { content: `<a href="#page=${c.code}">草稿里去 C</a>`, projectId: project.id }
-    });
-    assert.equal(saved.statusCode, 200, saved.body);
-    assert.ok((app.db.prepare("SELECT COUNT(*) AS n FROM page_links WHERE source_page_id = ? AND source = 'auto_scan'").get(a.id) as { n: number }).n > 0);
+    // An unconfirmed legacy draft (old data) holds a jump the confirmed milestone does not.
+    writeLegacyBundle(app.db, join(dir, 'assets'), { projectId: project.id, pageId: a.id }, { content: `<a href="#page=${c.code}">草稿里去 C</a>` });
 
     const assets = join(dir, 'assets');
     const read = (confirmedOnly: boolean) =>

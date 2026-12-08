@@ -1,3 +1,4 @@
+import { legacyPagePut } from './fixtures/legacy-bundle.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, it } from 'node:test';
@@ -11,6 +12,9 @@ import type { FastifyInstance, HTTPMethods } from 'fastify';
 
 let app: FastifyInstance, root: string, project: string, req: string, a: string, b: string;
 async function call(method: HTTPMethods, url: string, payload?: Record<string, unknown>) {
+  // This file is about old legacy pages: a legacy page draft "save" seeds old data (nothing writes it any more).
+  const legacy = legacyPagePut(app.db, join(root, 'assets'), method, url, payload as Record<string, unknown> | undefined);
+  if (legacy) return legacy;
   const r = await app.inject({ method, url, payload });
   assert.ok(r.statusCode < 300, r.statusCode + ' ' + url + ' ' + r.body.slice(0, 160));
   return r.headers['content-type']?.includes('application/json') ? r.json() : r.body;
