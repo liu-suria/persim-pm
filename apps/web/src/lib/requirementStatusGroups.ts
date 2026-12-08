@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BUILTIN_REVIEW_STATUS_ITEMS,
+  BUILTIN_VERSION_STATUS_ITEMS,
   REVIEW_STATUS_ALIASES,
   builtinReviewStatusLabel,
   type StatusItemConfig,
 } from '@persim/shared';
+import { readStored, writeStored } from './storage';
 
-export type StatusGroupTier = 'active' | 'prep' | 'archive';
+type StatusGroupTier = 'active' | 'prep' | 'archive';
 
 export interface RequirementStatusGroup<T> {
   key: string;
@@ -71,13 +73,13 @@ function compareCodeDesc(a?: string | null, b?: string | null): number {
   return String(b ?? '').localeCompare(String(a ?? ''), undefined, { numeric: true, sensitivity: 'base' });
 }
 
-export function classifyStatusTier(key: string): StatusGroupTier {
+function classifyStatusTier(key: string): StatusGroupTier {
   if (PREP_SET.has(key)) return 'prep';
   if (ARCHIVE_SET.has(key)) return 'archive';
   return 'active';
 }
 
-export function getStatusGroupOrder(key: string): number {
+function getStatusGroupOrder(key: string): number {
   const ai = ACTIVE_STATUS_ORDER.indexOf(key as (typeof ACTIVE_STATUS_ORDER)[number]);
   if (ai !== -1) return ai;
   const pi = PREP_STATUS_ORDER.indexOf(key as (typeof PREP_STATUS_ORDER)[number]);
@@ -88,7 +90,7 @@ export function getStatusGroupOrder(key: string): number {
   return 50;
 }
 
-export interface GroupableRequirement {
+interface GroupableRequirement {
   id: string;
   code?: string | null;
   title?: string | null;
@@ -181,9 +183,7 @@ export function groupRequirementsByStatus<T extends GroupableRequirement>(
 
 function readStoredOverrides(storageKey: string): Record<string, boolean> {
   try {
-    const raw = window.sessionStorage.getItem(storageKey);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(readStored(storageKey, 'session') ?? '{}');
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
   } catch {
     return {};
@@ -191,12 +191,7 @@ function readStoredOverrides(storageKey: string): Record<string, boolean> {
 }
 
 function writeStoredOverrides(storageKey: string, map: Record<string, boolean>): void {
-  try {
-    if (Object.keys(map).length === 0) window.sessionStorage.removeItem(storageKey);
-    else window.sessionStorage.setItem(storageKey, JSON.stringify(map));
-  } catch {
-    // ignore storage quota / privacy mode errors
-  }
+  writeStored(storageKey, Object.keys(map).length === 0 ? null : JSON.stringify(map), 'session');
 }
 
 /**
@@ -302,4 +297,104 @@ export function useStatusGroupExpansion<T>(
     activeCount,
     hasCollapsedDefault,
   };
+}
+
+const VERSION_ACTIVE_ORDER = ['in_progress', 'dev_ready', 'ready'] as const;
+const VERSION_PREP_ORDER = ['planning'] as const;
+const VERSION_ARCHIVE_ORDER = ['published', 'deprecated'] as const;
+
+const VERSION_PREP_SET = new Set<string>(VERSION_PREP_ORDER);
+const VERSION_ARCHIVE_SET = new Set<string>(VERSION_ARCHIVE_ORDER);
+
+const DEFAULT_VERSION_STATUS_BY_KEY = new Map<string, StatusItemConfig>(
+  BUILTIN_VERSION_STATUS_ITEMS.map((s: StatusItemConfig) => [s.key, s])
+);
+
+function getVersionGroupOrder(key: string): number {
+  const ai = VERSION_ACTIVE_ORDER.indexOf(key as (typeof VERSION_ACTIVE_ORDER)[number]);
+  if (ai !== -1) return ai;
+  const pi = VERSION_PREP_ORDER.indexOf(key as (typeof VERSION_PREP_ORDER)[number]);
+  if (pi !== -1) return 100 + pi;
+  const ri = VERSION_ARCHIVE_ORDER.indexOf(key as (typeof VERSION_ARCHIVE_ORDER)[number]);
+  if (ri !== -1) return 200 + ri;
+  return 50;
+}
+
+export interface GroupableVersionSection<V extends { id: string; status?: string | null; code?: string | null }> {
+  version: V | null;
+}
+
+/**
+ * Groups version sections by version status:
+ * - Active (in_progress / dev_ready / ready): expanded by default
+ * - Prep (planning): expanded in internal preview, collapsed in formal review
+ * - Archive (published / deprecated): collapsed by default at the bottom
+ * - Unassigned section (version === null) is returned separately to render at the bottom.
+ */
+export function groupVersionsByStatus<
+  V extends { id: string; status?: string | null; code?: string | null },
+  S extends GroupableVersionSection<V>,
+>(
+  sections: S[],
+  options?: {
+    customStatuses?: StatusItemConfig[];
+    expandPrepByDefault?: boolean;
+  }
+): { groups: RequirementStatusGroup<S>[]; unassigned: S | null } {
+  const customByKey = new Map<string, StatusItemConfig>(
+    (options?.customStatuses ?? []).map((s) => [s.key, s])
+  );
+
+  let unassigned: S | null = null;
+  const buckets = new Map<string, S[]>();
+  for (const sec of sections) {
+    if (!sec.version) {
+      unassigned = sec;
+      continue;
+    }
+    const raw = String(sec.version.status ?? '').trim().toLowerCase();
+    const key = customByKey.has(raw)
+      ? raw
+      : DEFAULT_VERSION_STATUS_BY_KEY.has(raw)
+        ? raw
+        : raw === 'released' || raw === 'done'
+          ? 'published'
+          : raw || 'planning';
+    const list = buckets.get(key);
+    if (list) list.push(sec);
+    else buckets.set(key, [sec]);
+  }
+
+  const groups: RequirementStatusGroup<S>[] = Array.from(buckets.entries()).map(([key, list]) => {
+    const tier: StatusGroupTier = VERSION_PREP_SET.has(key)
+      ? 'prep'
+      : VERSION_ARCHIVE_SET.has(key)
+        ? 'archive'
+        : 'active';
+    const custom = customByKey.get(key);
+    const builtin = DEFAULT_VERSION_STATUS_BY_KEY.get(key);
+    const label = custom?.shortLabel || custom?.label || builtin?.shortLabel || builtin?.label || key;
+    const dotColor = custom?.barColor || custom?.textColor || builtin?.barColor || '#64748b';
+
+    return {
+      key,
+      label,
+      dotColor,
+      tier,
+      defaultExpanded: tier === 'active' || (Boolean(options?.expandPrepByDefault) && tier === 'prep'),
+      items: list,
+    };
+  });
+
+  groups.sort((a, b) => {
+    const diff = getVersionGroupOrder(a.key) - getVersionGroupOrder(b.key);
+    if (diff !== 0) return diff;
+    return a.key.localeCompare(b.key);
+  });
+
+  if (groups.length > 0 && !groups.some((g) => g.defaultExpanded)) {
+    groups[0] = { ...groups[0], defaultExpanded: true };
+  }
+
+  return { groups, unassigned };
 }

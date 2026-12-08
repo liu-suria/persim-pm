@@ -216,26 +216,123 @@ export function ReviewSidebarFilterBar({
         </div>
       )}
 
-      {/* Version & Pages modes */}
-      {viewMode !== 'requirements' && (!isGuest || (viewMode === 'version' && versions.length > 1) || hasActiveFilter) && (
-        <div className="flex flex-wrap gap-1.5">
-          {viewMode === 'version' && (!isGuest || versions.length > 1) && (
-            <select
-              aria-label="按上线版本筛选"
-              value={filters.version}
-              onChange={e => onFiltersChange({ version: e.target.value })}
-              className="flex-1 rounded border border-[#657480] bg-[#34424e] px-2 py-1 text-[11px] text-[#e2e8ee] outline-none focus:border-[#f5aa5c]"
-            >
-              <option value="all">全部上线版本 ({versions.length})</option>
-              {versions.map(v => (
-                <option key={v.id} value={v.id}>
-                  {v.code} · {v.title}
-                </option>
+      {/* Version mode: Active version quick pills + expandable "More" drawer */}
+      {viewMode === 'version' && (!isGuest || versions.length > 1 || hasActiveFilter) && (() => {
+        const activeVersions = versions.filter(v => {
+          const st = String(v.status ?? '').toLowerCase();
+          return st === 'in_progress' || st === 'dev_ready' || st === 'ready' || (isInternalPreview && st === 'planning');
+        });
+        const primaryVersions = (activeVersions.length > 0 ? activeVersions : versions).slice(0, 3);
+        const primaryIdSet = new Set(primaryVersions.map(v => v.id));
+        const extraVersions = versions.filter(v => !primaryIdSet.has(v.id));
+        const hasHiddenVersionFilter = filters.version !== 'all' && !primaryIdSet.has(filters.version);
+        return (
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="按上线版本筛选">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filters.version === 'all'}
+                onClick={() => onFiltersChange({ version: 'all' })}
+                className={pillCls(filters.version === 'all')}
+              >
+                全部
+              </button>
+              {primaryVersions.map(v => (
+                <button
+                  key={v.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={filters.version === v.id}
+                  title={`${v.code} · ${v.title}`}
+                  onClick={() => onFiltersChange({ version: filters.version === v.id ? 'all' : v.id })}
+                  className={pillCls(filters.version === v.id)}
+                >
+                  {v.code}
+                </button>
               ))}
-            </select>
-          )}
+              {extraVersions.length > 0 && (
+                <button
+                  type="button"
+                  aria-expanded={moreOpen}
+                  onClick={() => setMoreOpen(v => !v)}
+                  className={`inline-flex items-center gap-0.5 rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                    moreOpen || hasHiddenVersionFilter
+                      ? 'bg-[#314050] text-[#f5aa5c] ring-1 ring-inset ring-[#f5aa5c]/40'
+                      : 'bg-[#1e2834] text-[#94a3b8] hover:bg-[#2a3746] hover:text-white'
+                  }`}
+                >
+                  <span>更多</span>
+                  {hasHiddenVersionFilter && !moreOpen && (
+                    <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-[#f5aa5c]" />
+                  )}
+                  {moreOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                </button>
+              )}
+              {hasActiveFilter && !moreOpen && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onFiltersChange({
+                      version: 'all',
+                      status: 'all',
+                      priority: 'all',
+                      endpointId: 'all',
+                      search: '',
+                    })
+                  }
+                  title="重置筛选"
+                  className="rounded-md bg-[#1e2834] px-1.5 py-1 text-[11px] text-[#94a3b8] transition hover:bg-[#314050] hover:text-white"
+                >
+                  重置
+                </button>
+              )}
+            </div>
 
-          {viewMode === 'pages' && endpoints.length > 1 && (
+            {moreOpen && extraVersions.length > 0 && (
+              <div className="space-y-1.5 rounded-lg border border-white/[0.08] bg-[#1b242f] p-2">
+                <div className="flex flex-wrap gap-1">
+                  {extraVersions.map(v => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      title={`${v.code} · ${v.title}`}
+                      onClick={() => onFiltersChange({ version: filters.version === v.id ? 'all' : v.id })}
+                      className={pillCls(filters.version === v.id)}
+                    >
+                      {v.code}
+                    </button>
+                  ))}
+                </div>
+                {hasActiveFilter && (
+                  <div className="flex justify-end border-t border-white/[0.06] pt-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onFiltersChange({
+                          version: 'all',
+                          status: 'all',
+                          priority: 'all',
+                          endpointId: 'all',
+                          search: '',
+                        })
+                      }
+                      className="rounded-md bg-[#24303d] px-2 py-1 text-[11px] text-[#cbd5e1] transition hover:bg-[#364758] hover:text-white"
+                    >
+                      重置
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Pages mode */}
+      {viewMode === 'pages' && (endpoints.length > 1 || hasActiveFilter) && (
+        <div className="flex flex-wrap gap-1.5">
+          {endpoints.length > 1 && (
             <div className="flex w-full flex-wrap gap-1" role="tablist" aria-label="按产品端筛选">
               {endpoints.map(ep => {
                 const active = activeEndpointId === ep.id;
@@ -268,7 +365,7 @@ export function ReviewSidebarFilterBar({
                 })
               }
               title="重置筛选"
-              className="rounded border border-[#657480] bg-[#34424e] px-2 py-1 text-[11px] text-[#cbd5e1] hover:bg-[#475569]"
+              className="rounded-md bg-[#1e2834] px-2 py-1 text-[11px] text-[#94a3b8] hover:bg-[#314050] hover:text-white"
             >
               重置
             </button>

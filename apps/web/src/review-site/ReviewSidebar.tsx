@@ -4,7 +4,7 @@ import { indexById } from '../lib/collections';
 import { reviewStatusMenuOpener } from './status-menu-event';
 import { Collapse } from '../components/ui/motion';
 import { useDeferredValue, useMemo, type MouseEvent } from 'react';
-import { ChevronDown, ChevronRight, ChevronsDownUp, GitBranch, Layers } from 'lucide-react';
+import { ChevronDown, ChevronRight, GitBranch, Layers } from 'lucide-react';
 import { ReviewStatusBadge } from './badges';
 import { useReviewStatusConfig } from './statusConfig';
 import type { MainSelection, ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewRequirementPageRef, ReviewVersion, StatusContextMenuState, ViewMode } from './types';
@@ -14,7 +14,8 @@ import { ReviewSidebarFilterBar } from './ReviewSidebarFilterBar';
 import { useSidebarExpansion } from './useSidebarExpansion';
 import { SidebarEndpointHeader, SidebarFlowRow, SidebarMenuTree, SidebarPageRow, SidebarRefPages } from './ReviewSidebarRows';
 import { buildVersionSections, endpointGroupFlows, filterSidebarRequirements, formatMenuPathTag, groupPagesByEndpoint } from './review-sidebar-model';
-import { groupRequirementsByStatus, useStatusGroupExpansion } from '../lib/requirementStatusGroups';
+import { groupRequirementsByStatus, groupVersionsByStatus, useStatusGroupExpansion } from '../lib/requirementStatusGroups';
+import { ReviewRequirementListToolbar, ReviewStatusGroupSection } from './ReviewStatusGroupList';
 
 interface ReviewSidebarProps {
   projectId?: string;
@@ -65,7 +66,7 @@ export function ReviewSidebar({
   onCloseMobile,
   onSwitchToMemberLogin,
 }: ReviewSidebarProps & { onSwitchToMemberLogin?: () => void }) {
-  const { requirementStatuses, pageStatuses, dictionaries } = useReviewStatusConfig();
+  const { versionStatuses, requirementStatuses, pageStatuses, dictionaries } = useReviewStatusConfig();
   const filterStatuses = viewMode === 'pages' ? pageStatuses : requirementStatuses;
   const {
     collapsedFolders, setCollapsedFolders, toggleFolder,
@@ -130,17 +131,42 @@ export function ReviewSidebar({
     [filters.version, pagesByReqId, q, versions, requirements],
   );
 
+  const { groups: versionStatusGroups, unassigned: unassignedVersionSection } = useMemo(
+    () =>
+      groupVersionsByStatus(versionSections, {
+        customStatuses: versionStatuses,
+        expandPrepByDefault: isInternalPreview,
+      }),
+    [versionSections, versionStatuses, isInternalPreview],
+  );
+
+  const activeVersionId = useMemo(() => {
+    if (selection.type === 'version') return selection.versionId;
+    if (expandedVersionId && expandedVersionId !== '__unassigned__') return expandedVersionId;
+    return null;
+  }, [selection, expandedVersionId]);
+
+  const activeVersionGroupKey = useMemo(() => {
+    if (!activeVersionId) return null;
+    return versionStatusGroups.find(g => g.items.some(s => s.version?.id === activeVersionId))?.key ?? null;
+  }, [activeVersionId, versionStatusGroups]);
+
+  const versionGroupExp = useStatusGroupExpansion(
+    `review-ver:${isInternalPreview ? 'preview' : 'formal'}:${projectId ?? 'default'}`,
+    versionStatusGroups,
+    {
+      forceExpandAll: Boolean(q) || filters.version !== 'all',
+      activeGroupKey: activeVersionGroupKey,
+    },
+  );
+
   const filteredRequirements = useMemo(
     () => filterSidebarRequirements({ requirements, pagesByReqId, status: filters.status, priority: filters.priority, q }),
     [filters.priority, filters.status, pagesByReqId, q, requirements],
   );
 
   const requirementStatusGroups = useMemo(
-    () =>
-      groupRequirementsByStatus(filteredRequirements, {
-        customStatuses: requirementStatuses,
-        expandPrepByDefault: isInternalPreview,
-      }),
+    () => groupRequirementsByStatus(filteredRequirements, { customStatuses: requirementStatuses, expandPrepByDefault: isInternalPreview }),
     [filteredRequirements, requirementStatuses, isInternalPreview],
   );
 
@@ -151,11 +177,7 @@ export function ReviewSidebar({
         const fl = requirementFlows.find(f => f.id === selection.flowId);
         if (fl) return fl.requirementId;
       }
-      return (
-        pageById.get(selection.id)?.requirementId ??
-        requirementPageRefs.find(ref => ref.pageId === selection.id)?.requirementId ??
-        null
-      );
+      return pageById.get(selection.id)?.requirementId ?? requirementPageRefs.find(ref => ref.pageId === selection.id)?.requirementId ?? null;
     }
     return null;
   }, [selection, requirementFlows, pageById, requirementPageRefs]);
@@ -533,149 +555,167 @@ export function ReviewSidebar({
             {versionSections.length === 0 ? (
               <div className="p-6 text-center text-xs text-[#94a3b8]">暂无匹配的上线版本</div>
             ) : (
-              versionSections.map(({ version: v, reqs, progress }) => {
-                if (!v) {
+              <>
+                <ReviewRequirementListToolbar
+                  total={versionSections.filter(s => s.version).length}
+                  query={q}
+                  statusFilterAll={filters.version === 'all'}
+                  isInternalPreview={isInternalPreview}
+                  expansion={versionGroupExp}
+                  unitLabel="个版本"
+                  collapseColdLabel={isInternalPreview ? '折叠已发布' : '仅看活跃'}
+                />
+                {versionStatusGroups.map(group => (
+                  <ReviewStatusGroupSection key={group.key} group={group} expansion={versionGroupExp}>
+                    {group.items.map(({ version: v, reqs, progress }) => {
+                      if (!v) return null;
+                      const active = selection.type === 'version' && selection.versionId === v.id;
+                      const isExpanded = Boolean(q) || expandedVersionId === v.id;
+                      const doneWidthPct = progress.total > 0 ? (progress.done / progress.total) * 100 : 0;
+                      const inProgressWidthPct =
+                        progress.total > 0 ? (progress.inProgress / progress.total) * 100 : 0;
+                      return (
+                        <div
+                          key={v.id}
+                          className={`mx-2.5 my-2 overflow-hidden rounded-xl border transition-[border-color,box-shadow,background-color] ${
+                            isExpanded
+                              ? 'border-white/[0.18] bg-[#131b23] shadow-[0_10px_28px_rgba(0,0,0,0.4)]'
+                              : active
+                                ? 'border-white/[0.20] bg-[#1d2834] shadow-[0_4px_14px_rgba(0,0,0,0.28)]'
+                                : 'border-white/[0.07] bg-[#19232e] hover:border-white/[0.14] hover:bg-[#1f2b38]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            data-review-active={active ? 'true' : undefined}
+                            aria-expanded={isExpanded}
+                            onClick={() => {
+                              const willExpand = !isExpanded;
+                              toggleVersion(v.id);
+                              if (willExpand) {
+                                onSelect({ type: 'version', versionId: v.id });
+                              } else {
+                                handleSelect({ type: 'version', versionId: v.id });
+                              }
+                            }}
+                            onContextMenu={e => openStatus(e, 'version', v)}
+                            title={
+                              canChangeStatus
+                                ? `${v.code} ${v.title}（点击展开或收起需求，可修改版本状态）`
+                                : `${v.code} ${v.title}（点击展开/收起需求）`
+                            }
+                            className={`flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition cursor-pointer ${
+                              isExpanded
+                                ? 'border-b border-white/[0.10] bg-gradient-to-b from-[#2f3f52] to-[#263545] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                                : active
+                                  ? 'bg-[#263545] text-white'
+                                  : 'bg-transparent text-[#e2e8ee]'
+                            }`}
+                          >
+                            <div className="flex w-full items-center justify-between gap-2">
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <ChevronRight
+                                  data-open={isExpanded}
+                                  className={`ui-chevron h-3.5 w-3.5 shrink-0 ${isExpanded ? 'text-[#f5aa5c]' : 'text-[#8fa3b4]'}`}
+                                />
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                    isExpanded
+                                      ? 'bg-[#f5aa5c]/20 text-[#ffd7a6] ring-1 ring-inset ring-[#f5aa5c]/40'
+                                      : 'bg-white/[0.08] text-[#b7c7d6]'
+                                  }`}
+                                >
+                                  版本
+                                </span>
+                                <span className="font-mono text-[14px] font-extrabold tracking-tight text-white">
+                                  {v.code}
+                                </span>
+                              </span>
+                            </div>
+                            <div className="truncate pl-5 text-[12px] font-medium text-[#cbd5e1]">{v.title}</div>
+                            <div className="flex items-center justify-between pl-5 text-[10px] text-[#7f95a8]">
+                              <span>{reqs.length} 个需求 · {isExpanded ? '点击收起' : '点击展开'}</span>
+                              {v.plannedDate && <span>计划 {v.plannedDate}</span>}
+                            </div>
+                            {!hideStatus && progress.total > 0 && (
+                              <div
+                                data-testid="review-version-progress"
+                                className="mt-1 space-y-1 pl-5"
+                                title={`已完成 ${progress.done} / 开发中 ${progress.inProgress} / 可开发 ${progress.ready} / 共 ${progress.total} 项需求`}
+                              >
+                                <div className="flex items-center justify-between gap-2 text-[10px] leading-none">
+                                  <span className="font-mono text-[#a3e0b5]">
+                                    已完成 {progress.done}/{progress.total} · {progress.donePct}%
+                                  </span>
+                                  {progress.inProgress > 0 && (
+                                    <span className="shrink-0 font-mono text-sky-300">
+                                      开发中 {progress.inProgress}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                                  {doneWidthPct > 0 && (
+                                    <div style={{ width: `${doneWidthPct}%` }} className="h-full bg-emerald-400 ui-meter" />
+                                  )}
+                                  {inProgressWidthPct > 0 && (
+                                    <div style={{ width: `${inProgressWidthPct}%` }} className="h-full bg-sky-400 ui-meter" />
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </button>
+                          {statusAction(v.title, e => openStatus(e, 'version', v))}
+                          <Collapse open={isExpanded} lazy>
+                            {() => (
+                              <div className="bg-[#131b23]">
+                                {reqs.length === 0 ? (
+                                  <div className="px-3 py-2.5 text-[11px] text-[#8fa3b4]">暂未绑定需求</div>
+                                ) : (
+                                  reqs.map(r => renderRequirementBlock(r, false, false))
+                                )}
+                              </div>
+                            )}
+                          </Collapse>
+                        </div>
+                      );
+                    })}
+                  </ReviewStatusGroupSection>
+                ))}
+                {unassignedVersionSection && (() => {
+                  const reqs = unassignedVersionSection.reqs;
                   const isUnassignedExpanded = Boolean(q) || expandedVersionId === '__unassigned__';
                   return (
-                    <div key="__unassigned__" className="mb-1.5 border-b border-white/15 pb-1 last:border-b-0">
+                    <section key="__unassigned__" className="border-t border-white/[0.06]">
                       <button
                         type="button"
                         aria-expanded={isUnassignedExpanded}
                         onClick={() => toggleVersion('__unassigned__')}
-                        className="flex w-full items-center justify-between bg-[#1c282e] px-3 py-2 text-xs font-semibold text-[#94a3b8] transition hover:bg-[#223038] hover:text-white cursor-pointer"
+                        className="flex w-full items-center justify-between gap-2 bg-[#121922]/95 px-3 py-1.5 text-left text-[#8fa3b4] transition hover:bg-[#18212c] hover:text-[#e6edf4] cursor-pointer"
                       >
-                        <span className="flex items-center gap-1.5">
-                          <ChevronRight
-                            data-open={isUnassignedExpanded}
-                            className={`ui-chevron h-3.5 w-3.5 shrink-0 ${isUnassignedExpanded ? 'text-[#ffbe76]' : 'text-[#94a3b8]'}`}
-                          />
-                          <span>未分配版本的需求</span>
-                        </span>
-                        <span className="font-mono text-[11px]">{reqs.length}</span>
-                      </button>
-                      <Collapse open={isUnassignedExpanded} lazy>{() => (<div className="pt-0.5">{reqs.map(r => renderRequirementBlock(r, false, false))}</div>)}</Collapse>
-                    </div>
-                  );
-                }
-                const active = selection.type === 'version' && selection.versionId === v.id;
-                const isExpanded = Boolean(q) || expandedVersionId === v.id;
-                const doneWidthPct = progress.total > 0 ? (progress.done / progress.total) * 100 : 0;
-                const inProgressWidthPct =
-                  progress.total > 0 ? (progress.inProgress / progress.total) * 100 : 0;
-                return (
-                  <div
-                    key={v.id}
-                    className={`mx-2.5 my-2.5 overflow-hidden rounded-xl border transition-[border-color,box-shadow,background-color] ${
-                      isExpanded
-                        ? 'border-white/[0.18] bg-[#131b23] shadow-[0_10px_28px_rgba(0,0,0,0.4)]'
-                        : active
-                          ? 'border-white/[0.20] bg-[#1d2834] shadow-[0_4px_14px_rgba(0,0,0,0.28)]'
-                          : 'border-white/[0.07] bg-[#19232e] hover:border-white/[0.14] hover:bg-[#1f2b38]'
-                    }`}
-                  >
-                    {/* Level 1: Elevated Version Header (No heavy left stripe; clear contrast against deep sidebar canvas) */}
-                    <button
-                      type="button"
-                      data-review-active={active ? 'true' : undefined}
-                      aria-expanded={isExpanded}
-                      onClick={() => {
-                        const willExpand = !isExpanded;
-                        toggleVersion(v.id);
-                        if (willExpand) {
-                          // Keep mobile drawer open when expanding so requirements inside can be picked.
-                          onSelect({ type: 'version', versionId: v.id });
-                        } else {
-                          handleSelect({ type: 'version', versionId: v.id });
-                        }
-                      }}
-                      onContextMenu={e => openStatus(e, 'version', v)}
-                      title={
-                        canChangeStatus
-                          ? `${v.code} ${v.title}（点击展开或收起需求，可修改版本状态）`
-                          : `${v.code} ${v.title}（点击展开/收起需求）`
-                      }
-                      className={`flex w-full flex-col gap-1.5 px-3 py-3 text-left transition cursor-pointer ${
-                        isExpanded
-                          ? 'border-b border-white/[0.10] bg-gradient-to-b from-[#2f3f52] to-[#263545] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
-                          : active
-                            ? 'bg-[#263545] text-white'
-                            : 'bg-transparent text-[#e2e8ee]'
-                      }`}
-                    >
-                      <div className="flex w-full items-center justify-between gap-2">
                         <span className="flex min-w-0 items-center gap-1.5">
-                          <ChevronRight
-                            data-open={isExpanded}
-                            className={`ui-chevron h-3.5 w-3.5 shrink-0 ${isExpanded ? 'text-[#f5aa5c]' : 'text-[#8fa3b4]'}`}
-                          />
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                              isExpanded
-                                ? 'bg-[#f5aa5c]/20 text-[#ffd7a6] ring-1 ring-inset ring-[#f5aa5c]/40'
-                                : 'bg-white/[0.08] text-[#b7c7d6]'
-                            }`}
-                          >
-                            版本
-                          </span>
-                          <span className="font-mono text-[14px] font-extrabold tracking-tight text-white">
-                            {v.code}
-                          </span>
+                          {isUnassignedExpanded ? (
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6e8499]" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#6e8499]" />
+                          )}
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-[#64748b]" />
+                          <span className="truncate text-[11.5px] font-medium">未分配版本</span>
                         </span>
-                        {!hideStatus && (
-                          <span className="ml-auto shrink-0">
-                            <ReviewStatusBadge status={v.status} kind="version" theme="dark" compact />
-                          </span>
-                        )}
-                      </div>
-                      <div className="truncate pl-5 text-[12px] font-medium text-[#cbd5e1]">{v.title}</div>
-                      <div className="flex items-center justify-between pl-5 text-[10px] text-[#7f95a8]">
-                        <span>{reqs.length} 个需求 · {isExpanded ? '点击收起' : '点击展开'}</span>
-                        {v.plannedDate && <span>计划 {v.plannedDate}</span>}
-                      </div>
-                      {!hideStatus && progress.total > 0 && (
-                        <div
-                          data-testid="review-version-progress"
-                          className="mt-1 space-y-1 pl-5"
-                          title={`已完成 ${progress.done} / 开发中 ${progress.inProgress} / 可开发 ${progress.ready} / 共 ${progress.total} 项需求`}
-                        >
-                          <div className="flex items-center justify-between gap-2 text-[10px] leading-none">
-                            <span className="font-mono text-[#a3e0b5]">
-                              已完成 {progress.done}/{progress.total} · {progress.donePct}%
-                            </span>
-                            {progress.inProgress > 0 && (
-                              <span className="shrink-0 font-mono text-sky-300">
-                                开发中 {progress.inProgress}
-                              </span>
-                            )}
+                        <span className="shrink-0 rounded-full bg-white/[0.07] px-1.5 py-[1px] font-mono text-[10px] leading-tight text-[#9db0c2]">
+                          {reqs.length}
+                        </span>
+                      </button>
+                      <Collapse open={isUnassignedExpanded} lazy>
+                        {() => (
+                          <div className="bg-[#11171e] pt-0.5">
+                            {reqs.map(r => renderRequirementBlock(r, false, false))}
                           </div>
-                          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                            {doneWidthPct > 0 && (
-                              <div
-                                style={{ width: `${doneWidthPct}%` }}
-                                className="h-full bg-emerald-400 ui-meter"
-                              />
-                            )}
-                            {inProgressWidthPct > 0 && (
-                              <div
-                                style={{ width: `${inProgressWidthPct}%` }}
-                                className="h-full bg-sky-400 ui-meter"
-                              />
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </button>
-                    {statusAction(v.title, e => openStatus(e, 'version', v))}
-                    <Collapse open={isExpanded} lazy>{() => (<div className="bg-[#131b23]">
-                        {reqs.length === 0 ? (
-                          <div className="px-3 py-2.5 text-[11px] text-[#8fa3b4]">暂未绑定需求</div>
-                        ) : (
-                          reqs.map(r => renderRequirementBlock(r, false, false))
                         )}
-                      </div>)}</Collapse>
-                  </div>
-                );
-              })
+                      </Collapse>
+                    </section>
+                  );
+                })()}
+              </>
             )}
           </div>
         )}
@@ -686,94 +726,14 @@ export function ReviewSidebar({
               <div className="p-6 text-center text-xs text-[#94a3b8]">暂无匹配的需求</div>
             ) : (
               <>
-                <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-white/10 bg-[#26313b]/95 px-3 py-1.5 text-[11px] backdrop-blur-sm">
-                  <span
-                    className="min-w-0 truncate font-mono text-[10.5px] text-[#8fa3b4]"
-                    title={q ? '搜索时匹配的需求分组自动展开' : `共 ${filteredRequirements.length} 项需求（活跃 ${statusGroupExp.activeCount} 项）`}
-                  >
-                    {q
-                      ? `${filteredRequirements.length} 个匹配`
-                      : `共 ${filteredRequirements.length} 项 · 活跃 ${statusGroupExp.activeCount}`}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {!q && filters.status === 'all' && statusGroupExp.hasCollapsedDefault && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          statusGroupExp.allExpanded
-                            ? statusGroupExp.resetToActiveOnly()
-                            : statusGroupExp.expandAll()
-                        }
-                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium text-[#b9c8d6] outline-none transition hover:bg-white/10 hover:text-white focus-visible:ring-1 focus-visible:ring-[var(--review-brand)]"
-                      >
-                        {statusGroupExp.allExpanded
-                          ? (isInternalPreview ? '折叠已完成' : '仅看活跃')
-                          : '全部展开'}
-                      </button>
-                    )}
-                    {!q && hasExpandedReqInView && (
-                      <button
-                        type="button"
-                        onClick={() => setExpandedReqId(null)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium text-[#f5aa5c] outline-none transition hover:bg-white/10 hover:text-white focus-visible:ring-1 focus-visible:ring-[var(--review-brand)]"
-                      >
-                        <ChevronsDownUp className="h-3 w-3" />
-                        收起
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {requirementStatusGroups.map(group => {
-                  const groupOpen = statusGroupExp.isExpanded(group);
-                  const isCold = group.tier !== 'active';
-                  return (
-                    <section key={group.key} className="border-b border-white/[0.06] last:border-b-0">
-                      <button
-                        type="button"
-                        aria-expanded={groupOpen}
-                        onClick={() => statusGroupExp.toggleGroup(group)}
-                        className={`sticky top-[29px] z-10 flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left transition ${
-                          groupOpen
-                            ? 'bg-[#202a33]/95 text-[#e6edf4] hover:bg-[#1b242d]'
-                            : 'bg-[#232d37]/90 text-[#9db0c2] hover:bg-white/[0.05] hover:text-[#e6edf4]'
-                        } backdrop-blur-sm`}
-                      >
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          {groupOpen ? (
-                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#7f95a8]" />
-                          ) : (
-                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#7f95a8]" />
-                          )}
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{ backgroundColor: group.dotColor }}
-                          />
-                          <span
-                            className={`truncate text-[11.5px] ${
-                              isCold && !groupOpen ? 'font-medium' : 'font-semibold'
-                            }`}
-                          >
-                            {group.label}
-                          </span>
-                        </span>
-                        <span
-                          className={`shrink-0 rounded-full px-1.5 py-[1px] font-mono text-[10px] leading-tight ${
-                            groupOpen
-                              ? 'bg-white/10 text-[#d0dde8]'
-                              : 'bg-white/[0.06] text-[#8fa3b4]'
-                          }`}
-                        >
-                          {group.items.length}
-                        </span>
-                      </button>
-                      <Collapse open={groupOpen}>
-                        <div className="bg-[#26313b]">
-                          {group.items.map(r => renderRequirementBlock(r, !isGuest, true, true))}
-                        </div>
-                      </Collapse>
-                    </section>
-                  );
-                })}
+                <ReviewRequirementListToolbar total={filteredRequirements.length} query={q} statusFilterAll={filters.status === 'all'}
+                  isInternalPreview={isInternalPreview} expansion={statusGroupExp}
+                  showCollapse={!q && hasExpandedReqInView} onCollapse={() => setExpandedReqId(null)} />
+                {requirementStatusGroups.map(group => (
+                  <ReviewStatusGroupSection key={group.key} group={group} expansion={statusGroupExp}>
+                    {group.items.map(r => renderRequirementBlock(r, !isGuest, true, true))}
+                  </ReviewStatusGroupSection>
+                ))}
               </>
             )}
           </div>
