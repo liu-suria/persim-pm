@@ -276,8 +276,12 @@ export function ReviewSidebar({
     const epGroups = groupPagesByEndpoint(reqPages, endpointById);
     const vCodes = showVersionTags ? versionCodesByReqId.get(r.id) ?? [] : [];
     const hasBody = epGroups.length > 0 || reqRefs.length > 0;
-    // While searching, show every match opened up (same as the version tree).
-    const isExpanded = !collapsible || Boolean(q) || expandedReqId === r.id;
+    // While searching, or when an explicit filter narrows the list to a single requirement, show it opened up.
+    const isExpanded =
+      !collapsible ||
+      Boolean(q) ||
+      ((filters.status !== 'all' || filters.priority !== 'all') && filteredRequirements.length === 1) ||
+      expandedReqId === r.id;
     const folded = !collapsible && !q && foldedReqIds.has(r.id);
     const isBodyOpen = collapsible ? isExpanded : !folded;
     const containsSelection =
@@ -570,7 +574,7 @@ export function ReviewSidebar({
                     {group.items.map(({ version: v, reqs, progress }) => {
                       if (!v) return null;
                       const active = selection.type === 'version' && selection.versionId === v.id;
-                      const isExpanded = Boolean(q) || expandedVersionId === v.id;
+                      const isExpanded = Boolean(q) || filters.version === v.id || expandedVersionId === v.id;
                       const doneWidthPct = progress.total > 0 ? (progress.done / progress.total) * 100 : 0;
                       const inProgressWidthPct =
                         progress.total > 0 ? (progress.inProgress / progress.total) * 100 : 0;
