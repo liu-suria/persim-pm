@@ -104,6 +104,7 @@ export function SnapshotsTab({
   const [creating, setCreating] = useState(false);
   // Releases freeze confirmed content only; this is what the next release would leave out.
   const [unconfirmed, setUnconfirmed] = useState<UnconfirmedReleaseItem[] | null>(null);
+  const [preflightLoading, setPreflightLoading] = useState(false);
   const [showUnconfirmed, setShowUnconfirmed] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [refreezing, setRefreezing] = useState(false);
@@ -117,32 +118,43 @@ export function SnapshotsTab({
   const [loadingChangelog, setLoadingChangelog] = useState(false);
   const [changelogDraft, setChangelogDraft] = useState<ChangelogSuggestionResult | null>(null);
   const [copiedChangelog, flashCopiedChangelog] = useFlash(false);
+  const mounted = useMountedRef();
+
+  const loadPreflight = useCallback(async () => {
+    setPreflightLoading(true);
+    try {
+      const preflight = await api.getReleasePreflight(projectId);
+      if (mounted.current) {
+        setUnconfirmed(preflight ? preflight.unconfirmed : null);
+      }
+    } catch {
+      if (mounted.current) setUnconfirmed(null);
+    } finally {
+      if (mounted.current) setPreflightLoading(false);
+    }
+  }, [projectId, mounted]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
+    void loadPreflight();
     try {
-      const [snaps, preflight] = await Promise.all([
-        api.listReviewSnapshots(projectId),
-        api.getReleasePreflight(projectId).catch(() => null),
-      ]);
-      setSnapshots(snaps);
-      setUnconfirmed(preflight ? preflight.unconfirmed : null);
+      const snaps = await api.listReviewSnapshots(projectId);
+      if (mounted.current) setSnapshots(snaps);
     } catch (err) {
       const msg = errorText(err, '加载正式发布记录失败');
-      setLoadError(msg);
+      if (mounted.current) setLoadError(msg);
       onNotify(msg, 'error');
     } finally {
-      setLoading(false);
+      if (mounted.current) setLoading(false);
     }
-  }, [projectId, onNotify]);
+  }, [projectId, onNotify, loadPreflight, mounted]);
 
   const publication = useSnapshotPublication(projectId,currentUserId,() => {
     void loadData();
     void onChanged().catch(() => onNotify('快照已生成，目录暂未刷新，请重新读取。','info'));
   });
   const preflighting = useRef(false);
-  const mounted = useMountedRef();
   useEffect(() => { void loadData(); }, [loadData]);
 
   const handleCreateSnapshot = async (e: FormEvent) => {
@@ -495,6 +507,13 @@ export function SnapshotsTab({
             )}
             {syncChangelog && !note.trim() && (
               <p className="ml-5 text-[11px] text-stone-400">备注为空时不会生成更新日志，可先点「对比上一版生成日志草稿」。</p>
+            )}
+
+            {preflightLoading && !unconfirmed && (
+              <div className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-500 flex items-center gap-2">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-stone-400" />
+                <span>正在后台检查未定稿内容…</span>
+              </div>
             )}
 
             {unconfirmed && unconfirmed.length > 0 && (

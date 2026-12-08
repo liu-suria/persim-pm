@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { pageResourceValidator } from './page-resources.js';
 
-export type SharedPackageFiles = Map<string, Map<string, { hash: string; bytes: Buffer }>>;
+export type SharedPackageFiles = Map<string, Map<string, { hash: string; bytes: Buffer | undefined }>>;
 
 export function pagePackageFingerprint(db: DatabaseSync, assetsRoot: string, id: string, html?: string, sharedFiles?: SharedPackageFiles) {
   const row = db.prepare('SELECT j.slug,p.entry_file FROM pages p JOIN projects j ON j.id=p.project_id WHERE p.id=?').get(id);
@@ -17,33 +17,39 @@ export function pagePackageFingerprint(db: DatabaseSync, assetsRoot: string, id:
   const hashes = new Map<string, string>();
   const dataRoots = ['data/', 'shared/data/', 'shared-data/', 'project-assets/data/'];
   const existingShared = sharedFiles?.get(root);
-  const shared = existingShared ?? new Map<string, { hash: string; bytes: Buffer }>();
+  const shared = existingShared ?? new Map<string, { hash: string; bytes: Buffer | undefined }>();
   const read = (path: string) => {
     const cached = shared.get(path);
-    if (cached) {
+    if (cached !== undefined) {
       hashes.set(path, cached.hash);
       return cached.bytes;
     }
     const bytes = readProjectAsset(root, path);
     const hash = bytes ? sha256(bytes) : 'missing';
     hashes.set(path,hash);
-    if (sharedFiles && bytes && !path.startsWith('pages/')) shared.set(path,{ hash, bytes });
+    if (sharedFiles && !path.startsWith('pages/')) shared.set(path,{ hash, bytes });
     return bytes;
   };
   let dynamic = false;
   const validate = pageResourceValidator(slug, id, read, {
     allowMissingAssets: true, assetsOnly: true, onDynamic: () => { dynamic = true; }
   });
+  const entry = String(row.entry_file || 'index.html');
+  let validatedEntryHash: string | null = null;
+  let realRoot: string | null = null;
   const walk = (dir: string) => {
     const location = join(root, dir);
-    if (realpathSync(location) !== resolve(realpathSync(root), dir)) throw new Error('页面资源目录不能重定向');
+    realRoot ??= realpathSync(root);
+    if (realpathSync(location) !== resolve(realRoot, dir)) throw new Error('页面资源目录不能重定向');
     for (const file of readdirSync(location, { withFileTypes: true })) {
       const path = dir + file.name;
       if (file.isDirectory()) walk(path + '/');
       else {
         const bytes = read(path);
         if (dir.startsWith(prefix) && bytes && /\.(?:html?|svg|css|[cm]?js)$/i.test(path)) {
-          validate(path.slice(prefix.length), bytes.toString(), /\.css$/i.test(path) ? 'css' : /\.[cm]?js$/i.test(path) ? 'js' : 'html');
+          const rel = path.slice(prefix.length);
+          validate(rel, bytes.toString(), /\.css$/i.test(path) ? 'css' : /\.[cm]?js$/i.test(path) ? 'js' : 'html');
+          if (rel === entry) validatedEntryHash = hashes.get(path) ?? null;
         }
       }
     }
@@ -56,11 +62,10 @@ export function pagePackageFingerprint(db: DatabaseSync, assetsRoot: string, id:
     sharedFiles?.set(root, shared);
   } else {
     for (const [path, file] of shared) {
-      if (dataRoots.some(dir => path.startsWith(dir))) hashes.set(path, file.hash);
+      if (file.bytes && dataRoots.some(dir => path.startsWith(dir))) hashes.set(path, file.hash);
     }
   }
-  const entry = String(row.entry_file || 'index.html');
-  if (html) validate(entry, html);
+  if (html && sha256(html) !== validatedEntryHash) validate(entry, html);
   if (!hashes.size && !dynamic) return null;
   const files = [...hashes].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   // The page's own folder, as it was read for this fingerprint.
