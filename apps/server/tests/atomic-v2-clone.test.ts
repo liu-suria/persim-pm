@@ -98,11 +98,26 @@ test('upgrading a flow node on a v2 page copies the whole current package into a
 
 test('cloning a v2 page copies the whole current package into a new atomic head', async (t) => {
   const f = await fixture(t);
-  f.commit(SOURCE_HTML, SOURCE_ASSETS);
+  // A migrated source maps its old entry file to a view (packages are sealed, so set it at commit); the copy keeps it.
+  const prepared = prepareAtomicPage(f.app.db, {
+    projectId: f.project, pageId: f.pageId, html: SOURCE_HTML, assets: SOURCE_ASSETS, endpointKind: 'mobile'
+  });
+  assert.equal(prepared.ok, true, JSON.stringify(prepared.report.errors));
+  prepared.views = prepared.views.map((v) => ({ ...v, legacyFile: 'receipt-detail.html' }));
+  commitAtomicPage(f.app.db, prepared, { projectId: f.project, pageId: f.pageId, actor: 'test', origin: 'editor' });
   const other = (await f.call('POST', f.base + '/requirements', { title: '改版需求' })).id as string;
+  const sourcePkg = readHead(f.app.db, f.pageId)!.draft_package_id;
   const res = await f.call('POST', '/api/requirements/' + other + '/pages/clone', { sourcePageId: f.pageId });
   assert.equal(res.clonedFrom, f.pageId);
   assertSameAtomicPackage(f, res.page.id);
+  const views = (pkg: string) =>
+    (f.app.db.prepare('SELECT view_key, legacy_file FROM page_views WHERE package_id=? ORDER BY view_key').all(pkg) as Array<
+      { view_key: string; legacy_file: string }
+    >).map((v) => ({ ...v }));
+  const cloned = views(readHead(f.app.db, res.page.id)!.draft_package_id);
+  assert.ok(cloned.length > 0);
+  assert.deepEqual(cloned, views(sourcePkg));
+  assert.ok(cloned.every((v) => v.legacy_file === 'receipt-detail.html'));
 });
 
 test('cloning a page without a v2 head keeps the legacy draft copy', async (t) => {

@@ -3,7 +3,7 @@ import { pageEndpointKind } from '@persim/shared';
 import { CommandError } from '../../utils/command.js';
 import { commitAtomicPage, GateRejectedError } from './commit.js';
 import { readHead } from './heads.js';
-import { readPackageFile } from './package-store.js';
+import { listPackageViews, readPackageFile } from './package-store.js';
 import { prepareAtomicPage } from './prepare.js';
 
 /**
@@ -46,6 +46,18 @@ export function cloneAtomicPage(
     const error = new GateRejectedError(prepared.report);
     error.message = '来源页面未通过原子门禁，无法基于它创建改版：' + error.message;
     throw error;
+  }
+  // Old *.html entry names a migrated source mapped to its views are package metadata, not HTML; carry them
+  // over by view key so a flow node or link naming that file still opens the same screen on the copy.
+  const legacyFiles = new Map(
+    listPackageViews(db, head.draft_package_id)
+      .filter((v) => v.legacy_file)
+      .map((v) => [v.view_key, v.legacy_file])
+  );
+  if (legacyFiles.size) {
+    prepared.views = prepared.views.map((v) =>
+      legacyFiles.has(v.viewKey) ? { ...v, legacyFile: legacyFiles.get(v.viewKey) } : v
+    );
   }
   commitAtomicPage(db, prepared, {
     projectId: input.projectId,
