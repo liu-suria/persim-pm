@@ -25,12 +25,19 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
       const preview = await post(route + '/apply-copy', { expectedRevision: bundle.revision, preview: true,
         replacements: [{ from: '确认', to: '确定' }] });
       assert.equal(preview.replacedCount, 2);
-      // Applying copy would write page content outside the atomic v2 save: refused, nothing changes.
+      // Applying copy saves a new v2 revision with exactly the previewed replacements.
       const applied = await app.inject({ method: 'POST', url: route + '/apply-copy', payload: { expectedRevision: bundle.revision,
         replacements: [{ from: '确认', to: '确定' }] } });
-      assert.equal(applied.statusCode, 409, applied.body);
-      assert.equal(applied.json().code, 'LEGACY_WRITE_ON_V2_PAGE');
-      assert.deepEqual(readHead(app.db, page.id), head);
+      assert.equal(applied.statusCode, 200, applied.body);
+      assert.equal(applied.json().replacedCount, 2);
+      assert.equal(readHead(app.db, page.id)!.revision, head!.revision + 1);
+      const saved = (await app.inject({ url: '/api/drafts/page_html/' + page.id })).json().current.content as string;
+      assert.match(saved, /data-state="确认"/);
+      assert.match(saved, /let label="确认"/);
+      // A second apply against the old revision is refused.
+      const stale = await app.inject({ method: 'POST', url: route + '/apply-copy', payload: { expectedRevision: bundle.revision,
+        replacements: [{ from: '确认', to: '确定' }] } });
+      assert.equal(stale.statusCode, 409, stale.body);
     } finally {
       await app.close();
     }
@@ -165,7 +172,7 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
       assert.ok(newPageCheck);
       assert.equal(newPageCheck.lint.passed, false);
 
-      // Copy Humanizer bundle still reads old legacy content; applying copy would write legacy content: refused.
+      // Copy Humanizer bundle still reads old legacy content.
       const copyBundle = await app.inject({
         method: 'GET',
         url: `/api/ai-governance/pages/${legacyPageId}/copy-bundle`
@@ -181,8 +188,10 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
           replacements: [{ from: '创建订单', to: '服务预约' }]
         }
       });
-      assert.equal(applyCopy.statusCode, 409);
-      assert.equal(applyCopy.json().code, 'LEGACY_WRITE_ON_V2_PAGE');
+      // Applying converts the legacy page to v2; this old HTML fails the v2 gate, so nothing is written.
+      assert.equal(applyCopy.statusCode, 422, applyCopy.body);
+      const specAfter = app.db.prepare('SELECT spec_md FROM pages WHERE id=?').get(legacyPageId) as { spec_md: string };
+      assert.ok(!specAfter.spec_md.includes('未选服务项'), 'the spec in the refused request is not saved either');
       const verifyDraftAfterCopy = await app.inject({
         method: 'GET',
         url: `/api/drafts/page_html/${legacyPageId}`

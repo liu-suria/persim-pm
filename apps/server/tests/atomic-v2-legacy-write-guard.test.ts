@@ -84,17 +84,25 @@ test('legacy draft save and restore are refused on a v2 page and write nothing',
   assert.equal(f.rejections(f.v2PageId), 2);
 });
 
-test('copy replacement is refused on a v2 page before touching the spec or the draft', async (t) => {
+test('copy replacement on a v2 page is a new head revision that keeps the package, never a legacy draft', async (t) => {
   const f = await fixture(t);
+  const before = readHead(f.app.db, f.v2PageId)!;
   const res = await f.app.inject({
     method: 'POST',
     url: '/api/ai-governance/pages/' + f.v2PageId + '/apply-copy',
     payload: { specMd: '改过的旁注', replacements: [{ from: 'v2 正文', to: '新文案' }] }
   });
-  assert.equal(res.statusCode, 409, res.body);
-  assert.equal(res.json().code, 'LEGACY_WRITE_ON_V2_PAGE');
-  const spec = f.app.db.prepare('SELECT spec_md FROM pages WHERE id=?').get(f.v2PageId) as { spec_md: string };
-  assert.notEqual(spec.spec_md, '改过的旁注');
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().replacedCount, 1);
+  const after = readHead(f.app.db, f.v2PageId)!;
+  // One new package (the spec update in the same request moves the head revision too).
+  assert.ok(after.revision > before.revision);
+  assert.notEqual(after.draft_package_id, before.draft_package_id);
+  const packages = f.app.db.prepare('SELECT created_by FROM page_packages WHERE page_id=? ORDER BY rowid').all(f.v2PageId) as Array<{ created_by: string }>;
+  assert.deepEqual(packages.map((p) => p.created_by), ['test', 'copy-advisor']);
+  const draft = await f.app.inject({ method: 'GET', url: '/api/drafts/page_html/' + f.v2PageId });
+  assert.match(draft.json().current.content, /新文案/);
+  assert.equal((f.app.db.prepare('SELECT spec_md FROM pages WHERE id=?').get(f.v2PageId) as { spec_md: string }).spec_md, '改过的旁注');
   assert.equal(f.legacyRows(f.v2PageId), 0);
   assert.equal(existsSync(f.folder(f.v2PageId)), false);
 });
@@ -119,19 +127,10 @@ test('pages without a v2 head refuse legacy draft saves, restores and copy edits
   const restore = await f.app.inject({ method: 'POST', url: '/api/drafts/page_html/' + headless + '/restore-previous', payload: {} });
   assert.equal(restore.statusCode, 409, restore.body);
   assert.equal(restore.json().code, 'LEGACY_WRITE_ON_V2_PAGE');
-  const copy = await f.app.inject({
-    method: 'POST',
-    url: '/api/ai-governance/pages/' + headless + '/apply-copy',
-    payload: { specMd: '改过的旁注', replacements: [{ from: '旧稿', to: '新文案' }] }
-  });
-  assert.equal(copy.statusCode, 409, copy.body);
-  assert.equal(copy.json().code, 'LEGACY_WRITE_ON_V2_PAGE');
-
   assert.deepEqual(f.app.db.prepare("SELECT * FROM working_drafts WHERE entity_id=? ORDER BY slot").all(headless), before);
-  assert.notEqual((f.app.db.prepare('SELECT spec_md FROM pages WHERE id=?').get(headless) as { spec_md: string }).spec_md, '改过的旁注');
   assert.equal(readHead(f.app.db, headless), null);
   assert.equal(existsSync(f.folder(headless)), false);
-  assert.equal(f.rejections(headless), 3);
+  assert.equal(f.rejections(headless), 2);
   // Reading the old content still works.
   const read = await f.app.inject({ method: 'GET', url: '/api/drafts/page_html/' + headless });
   assert.match(read.json().current.content, /旧稿/);

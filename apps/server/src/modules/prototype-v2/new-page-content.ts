@@ -3,6 +3,8 @@ import { pageEndpointKind, type PackageOrigin } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { commitAtomicPage, GateRejectedError, type CommitAtomicPageResult } from './commit.js';
 import { ensureDesktopAdminKitForPage } from './desktop-admin-kit.js';
+import { readHead } from './heads.js';
+import { readPackageFile } from './package-store.js';
 import { prepareAtomicPage } from './prepare.js';
 
 export interface NewPageContentInput {
@@ -62,4 +64,48 @@ export function commitNewPageContent(db: DatabaseSync, input: NewPageContentInpu
     db.exec('RELEASE SAVEPOINT new_page_content');
     throw error;
   }
+}
+
+/**
+ * Replaces a page's index.html as a new v2 revision, keeping every other file of its current package (for a
+ * page without a head this is its first content). The gate decides; a refusal is 422 with the caller's prefix.
+ * expectedRevision guards against overwriting a revision the caller did not read.
+ */
+export function commitPageHtmlEdit(
+  db: DatabaseSync,
+  input: Omit<NewPageContentInput, 'assets'> & { expectedRevision?: number }
+): CommitAtomicPageResult {
+  const head = readHead(db, input.pageId);
+  if (!head) return commitNewPageContent(db, input);
+  const assets: Record<string, Uint8Array> = Object.create(null);
+  const paths = db
+    .prepare("SELECT path FROM page_package_files WHERE package_id = ? AND path <> 'index.html' ORDER BY path")
+    .all(head.draft_package_id) as Array<{ path: string }>;
+  for (const { path } of paths) {
+    const file = readPackageFile(db, head.draft_package_id, path);
+    if (file) assets[path] = file.bytes;
+  }
+  const kind = db
+    .prepare('SELECT e.kind FROM pages p LEFT JOIN endpoints e ON e.id = p.endpoint_id WHERE p.id = ?')
+    .get(input.pageId) as { kind?: string | null } | undefined;
+  const prepared = prepareAtomicPage(db, {
+    projectId: input.projectId,
+    pageId: input.pageId,
+    html: input.html,
+    assets,
+    endpointKind: pageEndpointKind(kind?.kind),
+  });
+  if (!prepared.ok) {
+    const error = new GateRejectedError(prepared.report);
+    error.message = input.rejectedPrefix + error.message;
+    throw error;
+  }
+  return commitAtomicPage(db, prepared, {
+    projectId: input.projectId,
+    pageId: input.pageId,
+    expectedRevision: input.expectedRevision ?? head.revision,
+    actor: input.actor,
+    origin: input.origin,
+    originRef: input.originRef,
+  });
 }

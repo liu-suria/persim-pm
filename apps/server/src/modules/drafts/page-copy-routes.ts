@@ -5,7 +5,7 @@ import { callBuiltinLlmJson } from '../builtin-ai/core.js';
 import { MISSING_LLM_ERROR, loadActiveLlmConfig } from '../builtin-ai/model-config.js';
 import { runTransaction } from '../../db/connection.js';
 import { copyRevision, extractPageCopyBundle, readPageCopyHtml, replacePageCopy } from './page-copy.js';
-import { rejectLegacyPageWrite } from '../prototype-v2/legacy-write-guard.js';
+import { commitPageHtmlEdit } from '../prototype-v2/new-page-content.js';
 
 /**
  * A page's interface copy: read it as a bundle, let the built-in model propose plainer wording,
@@ -50,16 +50,25 @@ export function registerPageCopyRoutes(app: FastifyInstance, options: { assetsRo
     if (body.preview === true) {
       return { revision: copyRevision(html, page.spec_md || ''), changes: next.changes, replacedCount: next.count };
     }
-    // Copy replacements would be new page content written as a legacy draft: refused (409) for every page,
-    // before any spec write. Page content changes go through the atomic v2 save. A spec-only update still applies.
+    // Replaced copy is new page content: saved as a v2 revision (other package files kept) through the gate,
+    // in the same transaction as the spec update, so a refusal (422) changes neither.
     runTransaction(app.db, () => {
-      if (pairs.length) rejectLegacyPageWrite(app.db, page.id, 'copy-advisor');
+      if (next.count > 0) {
+        commitPageHtmlEdit(app.db, {
+          projectId: page.project_id,
+          pageId: page.id,
+          html: next.html,
+          actor: 'copy-advisor',
+          origin: 'editor',
+          rejectedPrefix: '替换后的页面未通过原子原型 v2 门禁，未保存：',
+        });
+      }
       if (typeof body.specMd === 'string' && body.specMd.trim() !== page.spec_md) {
         app.db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?')
           .run(body.specMd.trim(), nowIso(), page.id);
       }
     });
-    return { ok: true, replacedCount: 0 };
+    return { ok: true, replacedCount: next.count };
   });
 
   // 3. POST /api/ai-governance/pages/:pageId/humanize-copy — Built-in AI Page Microcopy Humanizer
