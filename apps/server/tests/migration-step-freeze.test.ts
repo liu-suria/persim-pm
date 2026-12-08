@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { it } from 'node:test';
+import { STEPS_2026_H1 } from '../src/db/migrations/steps-2026-h1.js';
+import { STEPS_2026_11A } from '../src/db/migrations/steps-2026-11a.js';
+import { STEPS_2026_11B } from '../src/db/migrations/steps-2026-11b.js';
+import { STEPS_2026_12 } from '../src/db/migrations/steps-2026-12.js';
+
+/**
+ * A shipped migration step never runs again on a database that recorded it, so editing one changes
+ * nothing in production while fresh databases get the new behaviour: the two drift apart. New behaviour
+ * goes in a new step. This test pins each step's source as the test loader sees it.
+ *
+ * Adding a step (or a tooling upgrade that changes how every step prints) refreshes the list:
+ *   UPDATE_MIGRATION_FREEZE=1 npx --workspace=@persim/server tsx --test tests/migration-step-freeze.test.ts
+ */
+const FIXTURE = new URL('./fixtures/migration-step-freeze.json', import.meta.url);
+const steps = [...STEPS_2026_H1, ...STEPS_2026_11A, ...STEPS_2026_11B, ...STEPS_2026_12];
+const current = steps.map(step => [step.version, createHash('sha256').update(step.apply.toString()).digest('hex').slice(0, 16)] as const);
+
+it('shipped migration steps are append-only and never edited', () => {
+  if (process.env.UPDATE_MIGRATION_FREEZE === '1') {
+    writeFileSync(FIXTURE, JSON.stringify(Object.fromEntries(current), null, 2) + '\n');
+    return;
+  }
+  const frozen = Object.entries(JSON.parse(readFileSync(FIXTURE, 'utf8')) as Record<string, string>);
+  assert.deepEqual(current.slice(0, frozen.length).map(([version]) => version), frozen.map(([version]) => version),
+    'steps were removed or reordered; only append new ones');
+  const edited = frozen.filter(([version, hash]) => current.find(([v]) => v === version)?.[1] !== hash).map(([v]) => v);
+  assert.deepEqual(edited, [], 'shipped steps changed; put the change in a new step instead');
+  assert.ok(current.length >= frozen.length);
+});
