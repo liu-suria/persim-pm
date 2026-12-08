@@ -35,6 +35,7 @@ export function SidebarPageRow({
   onContextMenu: (event: MouseEvent<HTMLButtonElement>) => void;
   statusAction: ReactNode;
 }) {
+  const screenCount = Math.max(1, pg.entries?.length ?? 1);
   return (
     <div className="flex items-center">
       <button
@@ -57,15 +58,6 @@ export function SidebarPageRow({
             <span className="whitespace-normal break-words">{pg.title}</span>
           </span>
           <div className="ml-auto flex shrink-0 items-center gap-1 pt-0.5">
-            {pg.code && (
-              <span
-                className={`rounded px-1 py-[1px] font-mono text-[9.5px] leading-none ${
-                  active ? 'bg-[#fde68a]/80 font-semibold text-[#92400e]' : 'bg-[#f5f4f0] text-[#78716c]'
-                }`}
-              >
-                {pg.code}
-              </span>
-            )}
             {versionCount > 1 && (
               <span
                 title={`共 ${versionCount} 个需求迭代版本，默认打开最新版`}
@@ -74,10 +66,34 @@ export function SidebarPageRow({
                 {versionCount}版
               </span>
             )}
+            <span
+              className={`shrink-0 rounded-full px-1.5 py-[1px] font-mono text-[10px] leading-tight ${
+                active
+                  ? 'bg-[#fde68a]/80 font-semibold text-[#92400e]'
+                  : 'bg-[#f5f4f0] text-[#78716c] group-hover:bg-[#e7e5e4]'
+              }`}
+            >
+              {screenCount} 屏
+            </span>
             {showStatusBadge && <ReviewStatusBadge status={pg.status} kind="page" theme="light" compact />}
           </div>
         </div>
-        {menuPathTag && <div className="whitespace-normal break-words pl-[18px] text-[10px] text-[#78716c]">{menuPathTag}</div>}
+        {(pg.code || menuPathTag) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 pl-[18px]">
+            {pg.code && (
+              <span
+                className={`rounded px-1 font-mono text-[9.5px] font-semibold ${
+                  active ? 'bg-white/70 text-[#92400e]' : 'bg-[#f5f4f0] text-[#92400e]/80'
+                }`}
+              >
+                {pg.code}
+              </span>
+            )}
+            {menuPathTag && (
+              <span className="whitespace-normal break-words text-[10px] text-[#78716c]">{menuPathTag}</span>
+            )}
+          </div>
+        )}
         {subtitle && <div className="whitespace-normal break-words pl-[18px] text-[10px] text-[#78716c]">{subtitle}</div>}
       </button>
       {statusAction}
