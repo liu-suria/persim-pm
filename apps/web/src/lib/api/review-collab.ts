@@ -1,4 +1,4 @@
-import type { ImportLegacyApiDocsResponse, RefreezeChangedSnapshotsResponse, UnconfirmedReleaseItem } from '@persim/shared';
+import type { ConfirmPendingReleaseResponse, ImportLegacyApiDocsResponse, RefreezeChangedSnapshotsResponse, UnconfirmedReleaseItem } from '@persim/shared';
 import {
   normalizeAnnotation,
   normalizeContract,
@@ -251,6 +251,20 @@ export const reviewCollabApi = {
     return requestJson<RefreezeChangedSnapshotsResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/review-snapshots/refreeze-changed`,
       { method: 'POST' }
+    );
+  },
+
+  async confirmPendingRelease(
+    projectId: string,
+    input: { scope: 'all' | 'requirement' | 'changed'; requirementId?: string; note?: string }
+  ): Promise<ConfirmPendingReleaseResponse> {
+    return requestJson<ConfirmPendingReleaseResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/review-snapshots/confirm-pending`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      }
     );
   },
 

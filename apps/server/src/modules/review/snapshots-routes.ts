@@ -4,11 +4,12 @@ import { resolveActiveProject } from '../../utils/primitives.js';
 import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
 import { initializeMilestonePackages } from '../drafts/milestone-packages.js';
 import { confirmMilestoneInTx, upsertProjectReleaseLog } from '../drafts/milestones.js';
+import type { SharedPackageFiles } from '../drafts/package-fingerprint.js';
 import { readCurrentDraft, saveWorkingDraft } from '../drafts/service.js';
 import { createNotification } from '../notifications/delivery.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { selectConfirmedRelease } from './confirmed-release.js';
-import type { ChangelogSuggestionsResponse, OkIdResponse, RefreezeChangedSnapshotsResponse, ReviewSnapshotResponse, ReviewSnapshotsListResponse } from '@persim/shared';
+import type { ChangelogSuggestionsResponse, ConfirmPendingReleaseResponse, OkIdResponse, RefreezeChangedSnapshotsResponse, ReviewSnapshotResponse, ReviewSnapshotsListResponse } from '@persim/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
@@ -344,6 +345,125 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
       });
 
       return { ok: true, refrozenCount, remainingUnconfirmed } satisfies RefreezeChangedSnapshotsResponse;
+    }
+  );
+
+  // Path 1c: Batch confirm pending items (by requirement, changed-only, or all project pending items)
+  app.post<{
+    Params: { id: string };
+    Body: { scope?: 'all' | 'requirement' | 'changed'; requirementId?: string; note?: string };
+  }>(
+    '/api/projects/:id/review-snapshots/confirm-pending',
+    async (request, reply) => {
+      const project = resolveActiveProject(app.db, request.params.id);
+      if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
+      if (projectArchived(app.db, project.id)) {
+        return reply.code(423).send({ error: ARCHIVED_MESSAGE });
+      }
+
+      const body = request.body ?? {};
+      const scope = body.scope === 'requirement' || body.scope === 'changed' ? body.scope : 'all';
+      const requirementId = typeof body.requirementId === 'string' ? body.requirementId.trim() : '';
+      if (scope === 'requirement' && !requirementId) {
+        return reply.code(400).send({ error: '按需求定稿时必须提供 requirementId' });
+      }
+
+      const actorInfo = resolveReviewActor(app.db, request, project.id);
+      const actor = workbenchActor(request, actorInfo.actor || 'pm');
+      const confirmNote =
+        (typeof body.note === 'string' && body.note.trim()) ||
+        (scope === 'requirement' ? '按需求一键整包定稿' : scope === 'changed' ? '同步最新页面资源并重新定稿冻结' : '项目发布前一键全部定稿');
+
+      const { confirmedCount, skippedCount, remainingUnconfirmed } = runTransaction(app.db, () => {
+        if (projectArchived(app.db, project.id)) {
+          throw new CommandError(ARCHIVED_MESSAGE, 423);
+        }
+        const initial = selectConfirmedRelease(app.db, project.id, assetsRootDir);
+        const targets = initial.unconfirmed.filter(item => {
+          if (item.reason === 'draft_unverifiable') return false;
+          if (scope === 'changed') return item.reason === 'draft_changed';
+          if (scope === 'requirement') {
+            return item.requirementId === requirementId || (item.type === 'requirement' && item.id === requirementId);
+          }
+          return true;
+        });
+
+        const sharedFiles: SharedPackageFiles = new Map();
+        let confirmed = 0;
+        let skipped = 0;
+        const confirmedIds: string[] = [];
+
+        for (const item of targets) {
+          const entityType = item.type === 'page' ? 'page_html' : 'requirement_prd';
+          try {
+            if (!readCurrentDraft(app.db, entityType, item.id, assetsRootDir)) {
+              let fallbackContent: string | null = null;
+              if (entityType === 'requirement_prd') {
+                const reqRow = app.db
+                  .prepare('SELECT prd_md FROM requirements WHERE id = ? AND project_id = ?')
+                  .get(item.id, project.id) as { prd_md: string | null } | undefined;
+                if (reqRow && typeof reqRow.prd_md === 'string') {
+                  fallbackContent = reqRow.prd_md;
+                }
+              }
+              if (fallbackContent === null) {
+                const latestMs = app.db
+                  .prepare(
+                    `SELECT content FROM milestones
+                     WHERE project_id = ? AND entity_type = ? AND entity_id = ?
+                     ORDER BY version DESC LIMIT 1`
+                  )
+                  .get(project.id, entityType, item.id) as { content: string } | undefined;
+                if (latestMs) fallbackContent = String(latestMs.content);
+              }
+              if (fallbackContent !== null) {
+                saveWorkingDraft(app.db, {
+                  projectId: project.id,
+                  entityType,
+                  entityId: item.id,
+                  content: fallbackContent,
+                  note: confirmNote,
+                });
+              }
+            }
+            confirmMilestoneInTx(
+              app.db,
+              {
+                projectId: project.id,
+                entityType,
+                entityId: item.id,
+                note: confirmNote,
+                confirmedBy: actor,
+                assetsRootDir,
+              },
+              { skipAutoReleaseLog: true, sharedFiles }
+            );
+            confirmed += 1;
+            confirmedIds.push(item.id);
+          } catch (err) {
+            if (err instanceof CommandError) {
+              skipped += 1;
+              continue;
+            }
+            throw err;
+          }
+        }
+
+        if (confirmed > 0) {
+          logAudit(app.db, {
+            projectId: project.id,
+            actor,
+            action: 'review_snapshot.confirm_pending',
+            entityType: scope === 'requirement' ? 'requirement' : 'project',
+            entityId: scope === 'requirement' ? requirementId : project.id,
+            payload: { scope, requirementId: requirementId || undefined, confirmedCount: confirmed, skippedCount: skipped, itemIds: confirmedIds },
+          });
+        }
+        const after = selectConfirmedRelease(app.db, project.id, assetsRootDir);
+        return { confirmedCount: confirmed, skippedCount: skipped, remainingUnconfirmed: after.unconfirmed };
+      });
+
+      return { ok: true, confirmedCount, skippedCount, remainingUnconfirmed } satisfies ConfirmPendingReleaseResponse;
     }
   );
 

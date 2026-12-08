@@ -30,6 +30,7 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
   const readMilestone = db.prepare('SELECT content FROM milestones WHERE id=?');
   const ownFiles = db.prepare('SELECT path,hash FROM milestone_asset_files WHERE milestone_id=? AND path LIKE ? ORDER BY path');
   const sharedFiles: SharedPackageFiles = new Map();
+  const reqMap = new Map(manifest.requirements.map(r => [r.id, { code: r.code, title: r.title }]));
   for (const kind of ['requirements', 'pages'] as const) {
     const page = kind === 'pages';
     const type = page ? 'page_html' : 'requirement_prd';
@@ -73,6 +74,8 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
         item.confirmedAt = ms.confirmed_at;
       }
       if (reason) {
+        const reqId = page ? ('requirementId' in item && item.requirementId ? String(item.requirementId) : undefined) : item.id;
+        const reqMeta = reqId ? reqMap.get(reqId) : undefined;
         unconfirmed.push({
           id: item.id,
           code: item.code,
@@ -80,6 +83,8 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
           type: page ? 'page' : 'requirement',
           reason,
           ...(detail ? { detail } : {}),
+          ...(reqId ? { requirementId: reqId } : {}),
+          ...(reqMeta ? { requirementCode: reqMeta.code, requirementTitle: reqMeta.title } : {}),
         });
       }
     }

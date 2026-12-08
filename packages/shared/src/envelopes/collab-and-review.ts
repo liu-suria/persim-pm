@@ -315,12 +315,23 @@ export interface UnconfirmedReleaseItem {
   type: 'requirement' | 'page';
   reason: 'never_confirmed' | 'draft_changed' | 'draft_unverifiable' | 'milestone_missing' | 'package_unavailable';
   detail?: string;
+  requirementId?: string;
+  requirementCode?: string;
+  requirementTitle?: string;
 }
 
 /** POST /api/projects/:id/review-snapshots/refreeze-changed */
 export interface RefreezeChangedSnapshotsResponse {
   ok: true;
   refrozenCount: number;
+  remainingUnconfirmed: UnconfirmedReleaseItem[];
+}
+
+/** POST /api/projects/:id/review-snapshots/confirm-pending */
+export interface ConfirmPendingReleaseResponse {
+  ok: true;
+  confirmedCount: number;
+  skippedCount: number;
   remainingUnconfirmed: UnconfirmedReleaseItem[];
 }
 
