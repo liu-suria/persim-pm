@@ -3,6 +3,7 @@ import type { DraftEntityType, AcceptanceDecision } from '@persim/shared';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { sha256 } from '../../utils/ids.js';
 import { readCurrentDraft } from './service.js';
+import { readHead } from '../prototype-v2/heads.js';
 import { pagePackageFingerprint, type SharedPackageFiles } from './package-fingerprint.js';
 
 function finalizationBasis(
@@ -37,22 +38,23 @@ function finalizationBasis(
 
 function milestoneDecision(
   draftHash: string | null,
-  latest:
-    { content_hash: string; version: number; package_hash?: string | null; frozen_entry?: string | null } | undefined,
+  latest: { content_hash: string; version: number; package_hash: string | null; frozen_entry: string | null } | undefined,
   currentVersion: number,
   packageHash: string | null,
-  entryFile: string | null
+  entryFile: string | null,
+  v2: { headPackageId: string; frozenPackageId: string | null } | null
 ): AcceptanceDecision {
   if (draftHash === null) {
     return currentVersion
       ? { action: 'keep', resultVersion: currentVersion, actionLabel: '保持版本' }
       : { action: 'no_draft', resultVersion: 0, actionLabel: '无草稿' };
   }
-  if (
+  const same =
+    (!v2 || v2.frozenPackageId === v2.headPackageId) &&
     latest?.content_hash === draftHash &&
     (latest.package_hash ?? null) === packageHash &&
-    (!latest.frozen_entry || latest.frozen_entry === entryFile)
-  ) {
+    (!latest.frozen_entry || latest.frozen_entry === entryFile);
+  if (latest && same) {
     return { action: 'reuse', resultVersion: latest.version, actionLabel: `复用 v${latest.version}` };
   }
   const version = (latest?.version ?? 0) + 1;
@@ -73,26 +75,31 @@ export function inspectMilestone(
   const basis = finalizationBasis(db, type, id, draft, assetsRoot, sharedFiles);
   const latest = db
     .prepare(
-      `SELECT id,version,content_hash,
+      `SELECT id,version,content_hash,package_id,
     CASE WHEN json_valid(summary_json) THEN json_extract(summary_json,'$.packageHash') END AS package_hash,
     CASE WHEN json_valid(summary_json) THEN json_extract(summary_json,'$.entryFile') END AS frozen_entry
     FROM milestones WHERE entity_type=? AND entity_id=? ORDER BY version DESC LIMIT 1`
     )
     .get(type, id) as
-    | { id: string; version: number; content_hash: string; package_hash: string | null; frozen_entry: string | null }
+    | { id: string; version: number; content_hash: string; package_id: string | null; package_hash: string | null; frozen_entry: string | null }
     | undefined;
   if (latest && !latest.content_hash) {
     const frozen = db.prepare('SELECT content FROM milestones WHERE id=?').get(latest.id)!;
     latest.content_hash = sha256(String(frozen.content));
   }
+  // A v2 page is frozen as a whole sealed package: the HTML hash and the disk fingerprint cannot see a change
+  // to a package asset, so the version is reused only if it froze this very package (a legacy milestone
+  // without one never matches), on top of the HTML and page-folder checks.
+  const head = type === 'page_html' ? readHead(db, id) : null;
   const decision = milestoneDecision(
     draft?.content_hash ?? null,
     latest,
     currentVersion,
     basis.packageHash,
-    basis.entryFile
+    basis.entryFile,
+    head && { headPackageId: head.draft_package_id, frozenPackageId: latest?.package_id ?? null }
   );
-  return { basis, latest, decision };
+  return { basis, latest, decision, v2PackageId: head?.draft_package_id ?? null };
 }
 
 export function previewMilestone(

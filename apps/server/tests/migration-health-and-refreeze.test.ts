@@ -87,10 +87,26 @@ describe('migration health, refreeze-changed, legacy api doc import, and version
       assert.equal(pageItem.reason, 'draft_changed');
       assert.equal(pageItem.detail, '磁盘页面资源与已定稿快照不一致');
 
+      // A legacy page is frozen only as a v2 head. Its HTML references a page file by absolute path, which
+      // the atomic gate refuses: nothing is refrozen and nothing is left behind (no head, no new milestone).
+      const milestoneCount = () => Number(app.db.prepare('SELECT COUNT(*) AS n FROM milestones').get()!.n);
+      const before = milestoneCount();
+      const refused = await app.inject({ method: 'POST', url: `/api/projects/${project.id}/review-snapshots/refreeze-changed` });
+      assert.equal(refused.statusCode, 422, refused.body);
+      assert.equal(refused.json().code, 'ATOMIC_GATE_REJECTED');
+      assert.equal(app.db.prepare('SELECT 1 FROM page_heads WHERE page_id=?').get(page.id), undefined);
+      assert.equal(milestoneCount(), before);
+
+      // Once the legacy HTML passes the gate, refreeze converts it and freezes the head's package.
+      writeLegacyBundle(app.db, resolveAssetsRootDir(app.db.location()), { projectId: project.id, pageId: page.id }, { content: '<main>v2</main>' });
       const refreeze = await ok('POST', `/api/projects/${project.id}/review-snapshots/refreeze-changed`);
       assert.equal(refreeze.ok, true);
       assert.equal(refreeze.refrozenCount, 2);
       assert.equal(refreeze.remainingUnconfirmed.length, 0);
+      const head = app.db.prepare('SELECT draft_package_id FROM page_heads WHERE page_id=?').get(page.id);
+      const latest = app.db.prepare("SELECT package_id FROM milestones WHERE entity_type='page_html' AND entity_id=? ORDER BY version DESC LIMIT 1").get(page.id);
+      assert.ok(head);
+      assert.equal(latest?.package_id, head.draft_package_id);
 
       // Re-running refreeze-changed is a no-op
       const refreezeAgain = await ok('POST', `/api/projects/${project.id}/review-snapshots/refreeze-changed`);

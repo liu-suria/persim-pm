@@ -3,7 +3,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { UnconfirmedReleaseItem } from '@persim/shared';
 import { pagePackageFingerprint, type SharedPackageFiles } from '../drafts/package-fingerprint.js';
 import { readHead } from '../prototype-v2/heads.js';
-import { readPackageFile } from '../prototype-v2/package-store.js';
 import { buildCurrentManifest } from './snapshot-manifest.js';
 
 export interface ReleaseMilestone {
@@ -47,19 +46,13 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
       } else {
         ms.content_hash ||= sha256(String(readMilestone.get(ms.id)!.content));
         milestones.set(item.id, ms);
-        let current = draft.get(type, item.id) as { content_hash: string; content: string } | undefined;
+        const current = draft.get(type, item.id) as { content_hash: string; content: string } | undefined;
         const v2Head = page ? readHead(db, item.id) : null;
         if (v2Head) {
-          if (ms.package_id) {
-            if (ms.package_id !== v2Head.draft_package_id) reason = 'draft_changed';
-          } else {
-            const index = readPackageFile(db, v2Head.draft_package_id, 'index.html');
-            if (index) {
-              const content = new TextDecoder().decode(index.bytes);
-              current = { content, content_hash: sha256(content) };
-              if (current.content_hash !== ms.content_hash) reason = 'draft_changed';
-            }
-          }
+          // A frozen package is identified by its id (packages are deduplicated per page by content hash).
+          // A milestone frozen before packages were recorded is never the head's package: finalizing the
+          // head creates a new version, so the head always counts as an unfinalized change here.
+          if (ms.package_id !== v2Head.draft_package_id) reason = 'draft_changed';
         } else if (current && (current.content_hash || sha256(String(current.content))) !== ms.content_hash) {
           reason = 'draft_changed';
         }
@@ -90,7 +83,9 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
         item.confirmedVersion = ms.version;
         item.confirmedAt = ms.confirmed_at;
         if (page) {
-          (item as { packageId?: string | null }).packageId = ms.package_id ?? v2Head?.draft_package_id ?? null;
+          // Only the frozen package. Without one the release carries the milestone's frozen legacy files;
+          // the current head is a draft and must never stand in for it.
+          (item as { packageId?: string | null }).packageId = ms.package_id ?? null;
         }
       }
       if (reason) {

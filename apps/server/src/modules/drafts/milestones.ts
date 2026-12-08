@@ -12,7 +12,6 @@ import type { SharedPackageFiles } from './package-fingerprint.js';
 import { readMilestone, type MilestoneWithContent } from './milestone-history.js';
 import { inspectMilestone } from './milestone-preview.js';
 import { freezeMilestonePackage } from './milestone-packages.js';
-import { readHead } from '../prototype-v2/heads.js';
 import { CommandError } from '../../utils/command.js';
 
 export interface ConfirmMilestoneInput extends DraftPrecondition {
@@ -86,15 +85,12 @@ export function confirmMilestoneInTx(
   if(input.expectedRevision !== undefined && input.expectedRevision !== (currentRow?.revision ?? null))
     throw new CommandError('草稿版本已变化，请核对最新稿后重试。', 409);
   if (!currentRow) throw new CommandError('当前没有可确认为里程碑的工作草稿', 400);
-  const {basis,latest,decision}=inspectMilestone(db,entityType,entityId,0,currentRow,input.assetsRootDir,options.sharedFiles);
+  const {basis,latest,decision,v2PackageId}=inspectMilestone(db,entityType,entityId,0,currentRow,input.assetsRootDir,options.sharedFiles);
   if (input.expectedFinalizationRevision !== undefined && input.expectedFinalizationRevision !== basis.revision) {
     throw new CommandError('页面包已变化，请重新核对后定稿', 409);
   }
-  const v2PackageId = entityType === 'page_html' ? (readHead(db, entityId)?.draft_package_id ?? null) : null;
+  // A v2 page reuses a version only when that version froze this very package (never re-pointed afterwards).
   if (latest && decision.action === 'reuse') {
-    if (v2PackageId) {
-      db.prepare('UPDATE milestones SET package_id = ? WHERE id = ? AND package_id IS NULL').run(v2PackageId, latest.id);
-    }
     if (entityType==='page_html') freezeMilestonePackage(db,projectId,latest.id,input.assetsRootDir,basis);
     return {...readMilestone(db,latest.id),reused:true};
   }

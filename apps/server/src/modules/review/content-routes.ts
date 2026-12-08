@@ -222,14 +222,22 @@ export function registerReviewContentRoutes(
       else html = snapshotFile(app.db, snapshot.id, `assets/pages/${pid}/${effectiveEntry}`)?.toString();
 
       if (!snapPkgId && html !== undefined && readHead(app.db, pid)) {
+        // Older releases of v2 pages recorded no package. A package stands in for the frozen files only when
+        // it is exactly what was frozen: the same index.html and every other file of it frozen with the same
+        // bytes. A later draft sharing the HTML but not its assets is not the release; the frozen files render.
         const matchPkg = app.db
           .prepare(
             `SELECT f.package_id FROM page_package_files f
              JOIN page_packages p ON p.id = f.package_id
              WHERE p.project_id = ? AND p.page_id = ? AND f.path = 'index.html' AND f.blob_hash = ?
+               AND NOT EXISTS (
+                 SELECT 1 FROM page_package_files o WHERE o.package_id = p.id AND o.path <> 'index.html'
+                   AND NOT EXISTS (
+                     SELECT 1 FROM review_snapshot_files s
+                     WHERE s.snapshot_id = ? AND s.path = 'assets/pages/' || p.page_id || '/' || o.path AND s.hash = o.blob_hash))
              ORDER BY p.created_at DESC LIMIT 1`
           )
-          .get(project.id, pid, sha256(html)) as { package_id?: string | null } | undefined;
+          .get(project.id, pid, sha256(html), snapshot.id) as { package_id?: string | null } | undefined;
         snapPkgId = matchPkg?.package_id ?? null;
       }
       if (snapPkgId) {

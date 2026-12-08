@@ -3,10 +3,9 @@ import { parseJsonOr } from '../../utils/json.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
 import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
 import { initializeMilestonePackages } from '../drafts/milestone-packages.js';
-import { confirmMilestoneInTx, upsertProjectReleaseLog } from '../drafts/milestones.js';
+import { upsertProjectReleaseLog } from '../drafts/milestones.js';
 import type { SharedPackageFiles } from '../drafts/package-fingerprint.js';
-import { readCurrentDraft, saveWorkingDraft } from '../drafts/service.js';
-import { commitNewPageContent } from '../prototype-v2/new-page-content.js';
+import { refinalizeReleaseItem } from './refinalize-item.js';
 import { createNotification } from '../notifications/delivery.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { selectConfirmedRelease } from './confirmed-release.js';
@@ -252,31 +251,6 @@ function commitPreparedSnapshot(
   }
 }
 
-
-/**
- * Before re-freezing an item that has no current draft, its latest milestone content becomes the draft again.
- * A PRD gets its working draft back; a page gets an atomic v2 head (origin 'restore'), never a legacy draft:
- * HTML that fails the gate is refused (422) and nothing is written.
- */
-function restoreMissingDraft(
-  db: DatabaseSync,
-  projectId: string,
-  entityType: 'page_html' | 'requirement_prd',
-  entityId: string,
-  content: string,
-  note: string,
-  actor: string
-): void {
-  if (entityType === 'requirement_prd') {
-    saveWorkingDraft(db, { projectId, entityType, entityId, content, note, updatedBy: actor });
-    return;
-  }
-  commitNewPageContent(db, {
-    projectId, pageId: entityId, html: content, actor, origin: 'restore',
-    rejectedPrefix: '页面没有当前草稿，最新定稿转换为原子原型 v2 时未通过门禁，未重新定稿：'
-  });
-}
-
 export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir: string): void {
   initializeMilestonePackages(app.db, assetsRootDir);
 
@@ -320,31 +294,9 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
         const changed = initial.unconfirmed.filter(item => item.reason === 'draft_changed');
         let count = 0;
         for (const item of changed) {
-          const entityType = item.type === 'page' ? 'page_html' : 'requirement_prd';
-          if (!readCurrentDraft(app.db, entityType, item.id, assetsRootDir)) {
-            const latestMs = app.db
-              .prepare(
-                `SELECT content FROM milestones
-                 WHERE project_id = ? AND entity_type = ? AND entity_id = ?
-                 ORDER BY version DESC LIMIT 1`
-              )
-              .get(project.id, entityType, item.id) as { content: string } | undefined;
-            if (latestMs) {
-              restoreMissingDraft(app.db, project.id, entityType, item.id, String(latestMs.content), '同步最新页面资源并重新定稿冻结', actor);
-            }
-          }
-          confirmMilestoneInTx(
-            app.db,
-            {
-              projectId: project.id,
-              entityType,
-              entityId: item.id,
-              note: '同步最新页面资源并重新定稿冻结',
-              confirmedBy: actor,
-              assetsRootDir,
-            },
-            { skipAutoReleaseLog: true }
-          );
+          refinalizeReleaseItem(app.db, {
+            projectId: project.id, type: item.type, id: item.id, note: '同步最新页面资源并重新定稿冻结', actor, assetsRootDir,
+          });
           count += 1;
         }
         if (count > 0) {
@@ -411,44 +363,12 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
         const confirmedIds: string[] = [];
 
         for (const item of targets) {
-          const entityType = item.type === 'page' ? 'page_html' : 'requirement_prd';
+          // Each item converts and freezes in its own savepoint: a refused item is skipped with nothing left behind.
           try {
-            if (!readCurrentDraft(app.db, entityType, item.id, assetsRootDir)) {
-              let fallbackContent: string | null = null;
-              if (entityType === 'requirement_prd') {
-                const reqRow = app.db
-                  .prepare('SELECT prd_md FROM requirements WHERE id = ? AND project_id = ?')
-                  .get(item.id, project.id) as { prd_md: string | null } | undefined;
-                if (reqRow && typeof reqRow.prd_md === 'string') {
-                  fallbackContent = reqRow.prd_md;
-                }
-              }
-              if (fallbackContent === null) {
-                const latestMs = app.db
-                  .prepare(
-                    `SELECT content FROM milestones
-                     WHERE project_id = ? AND entity_type = ? AND entity_id = ?
-                     ORDER BY version DESC LIMIT 1`
-                  )
-                  .get(project.id, entityType, item.id) as { content: string } | undefined;
-                if (latestMs) fallbackContent = String(latestMs.content);
-              }
-              if (fallbackContent !== null) {
-                restoreMissingDraft(app.db, project.id, entityType, item.id, fallbackContent, confirmNote, actor);
-              }
-            }
-            confirmMilestoneInTx(
-              app.db,
-              {
-                projectId: project.id,
-                entityType,
-                entityId: item.id,
-                note: confirmNote,
-                confirmedBy: actor,
-                assetsRootDir,
-              },
-              { skipAutoReleaseLog: true, sharedFiles }
-            );
+            refinalizeReleaseItem(app.db, {
+              projectId: project.id, type: item.type, id: item.id, note: confirmNote, actor, assetsRootDir,
+              sharedFiles, preferPrdText: true,
+            });
             confirmed += 1;
             confirmedIds.push(item.id);
           } catch (err) {
