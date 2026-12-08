@@ -10,6 +10,8 @@ import { CommandError } from '../../utils/command.js';
  */
 
 export interface FlowCanvasUpdateInput {
+  /** Required when the save replaces the edge list or deletes nodes, so a stale canvas cannot overwrite them. */
+  expectedUpdatedAt?: string;
   layoutDirection?: FlowLayoutDirection;
   createNodes?: Array<{
     tempId?: string;
@@ -123,13 +125,14 @@ export function replaceFlowNodes(
 ): void {
   validateBoardNodes(nodes);
   const seen = new Set<string>();
-  const existingNode = db.prepare('SELECT flow_id FROM requirement_flow_nodes WHERE id=?');
+  const existingNode = db.prepare('SELECT flow_id, node_kind FROM requirement_flow_nodes WHERE id=?');
   const validateId = (node: FlowNodeInput) => {
     const id = node.id?.trim();
     if (!id) return;
-    const owner = existingNode.get(id);
+    const owner = existingNode.get(id) as { flow_id: string; node_kind: string } | undefined;
     if (seen.has(id) || (owner && owner.flow_id !== flowId))
       throw new CommandError('节点标识重复或已被其他画板占用', 400);
+    if (owner && owner.node_kind !== 'page') throw new CommandError('入口和判断节点只能在画布中编辑', 400);
     seen.add(id);
   };
   for (const node of nodes) {
@@ -156,11 +159,18 @@ export function replaceFlowNodes(
     }
     return target.id;
   };
+  // Upsert by id: a delete-and-reinsert would cascade away the board's edges, and the canvas-only fields
+  // (position, lane, label, terminal flag) of every node the caller kept.
   const insertStmt = db.prepare(
     `INSERT INTO requirement_flow_nodes
        (id, flow_id, page_id, parent_node_id, node_role, trigger_label, target_flow_id, view_key, sort_order, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       page_id = excluded.page_id, parent_node_id = excluded.parent_node_id, node_role = excluded.node_role,
+       trigger_label = excluded.trigger_label, target_flow_id = excluded.target_flow_id, view_key = excluded.view_key,
+       sort_order = excluded.sort_order, updated_at = excluded.updated_at`
   );
+  const keptIds = new Set<string>();
 
   // Most board callers do not send view keys (set by migration, import or MCP); keep them for nodes that survive.
   const storedViewKeys = new Map(
@@ -173,14 +183,13 @@ export function replaceFlowNodes(
   const viewKeyFor = (id: string, input: string | null | undefined) =>
     input === undefined ? (storedViewKeys.get(id) ?? '') : (input ?? '');
 
-  db.prepare('DELETE FROM requirement_flow_nodes WHERE flow_id = ?').run(flowId);
-
   nodes.forEach((node, idx) => {
     const page = pageExistsStmt.get(node.pageId, projectId) as { id: string } | undefined;
     if (!page) {
       throw new CommandError(`页面不存在或不属于当前项目：${node.pageId}`, 400);
     }
     const mainId = node.id && node.id.trim() ? node.id.trim() : createId('fln');
+    keptIds.add(mainId);
     insertStmt.run(
       mainId,
       flowId,
@@ -202,6 +211,7 @@ export function replaceFlowNodes(
         throw new CommandError(`分支页面不存在或不属于当前项目：${branch.pageId}`, 400);
       }
       const branchId = branch.id && branch.id.trim() ? branch.id.trim() : createId('fln');
+      keptIds.add(branchId);
       insertStmt.run(
         branchId,
         flowId,
@@ -217,6 +227,14 @@ export function replaceFlowNodes(
       );
     });
   });
+
+  // Page nodes the caller left out are removed (their edges go with them); entry and decision nodes are
+  // canvas-only and never part of this list, so they stay.
+  const dropStmt = db.prepare('DELETE FROM requirement_flow_nodes WHERE id = ?');
+  const pageNodes = db
+    .prepare("SELECT id FROM requirement_flow_nodes WHERE flow_id = ? AND node_kind = 'page'")
+    .all(flowId) as Array<{ id: string }>;
+  for (const { id } of pageNodes) if (!keptIds.has(id)) dropStmt.run(id);
 }
 
 /**
@@ -393,7 +411,12 @@ export function updateFlowCanvas(
     }
   }
 
-  const ts = nextBoardRevision(existing.updated_at, undefined);
+  // Edge saves replace the whole list and deletes cascade to edges: both must be based on the current board.
+  const ts = nextBoardRevision(
+    existing.updated_at,
+    input.expectedUpdatedAt,
+    input.edges !== undefined || deleteIds.length > 0
+  );
 
   if (input.layoutDirection !== undefined) {
     db.prepare('UPDATE requirement_flows SET layout_direction = ?, updated_at = ? WHERE id = ?').run(

@@ -23,6 +23,7 @@ type EdgePayload = {
 };
 
 type CanvasPayload = {
+  expectedUpdatedAt?: string;
   layoutDirection?: FlowLayoutDirection;
   createNodes?: Array<{ tempId?: string; nodeKind: 'entry' | 'decision'; nodeLabel: string; laneId?: string | null; laneLabel?: string | null; posX?: number | null; posY?: number | null }>;
   deleteNodeIds?: string[];
@@ -40,6 +41,10 @@ const edgePayloads = (edges: RequirementFlowEdge[]): EdgePayload[] =>
     conditionLabel: e.conditionLabel,
     triggerLabel: e.triggerLabel,
   }));
+
+/** Edge saves replace the whole list and deletes cascade to edges, so both name the board they were based on. */
+const versioned = (payload: CanvasPayload, updatedAt: string): CanvasPayload =>
+  payload.edges !== undefined || payload.deleteNodeIds?.length ? { ...payload, expectedUpdatedAt: updatedAt } : payload;
 
 /**
  * Flow Canvas 2.0 editing: shows changes at once (local edges and per-node overrides), saves them through
@@ -80,7 +85,7 @@ export function useFlowCanvasEditor({ projectId, canEdit, serverFlow }: {
       try {
         const res = await requestJson<{ flow: RequirementFlowView }>(
           `/api/projects/${encodeURIComponent(projectId)}/requirement-flows/${encodeURIComponent(activeFlow.id)}/canvas`,
-          { method: 'PUT', body: JSON.stringify(payload) },
+          { method: 'PUT', body: JSON.stringify(versioned(payload, activeFlow.updatedAt)) },
         );
         if (res.flow) {
           setSavedFlow(res.flow);

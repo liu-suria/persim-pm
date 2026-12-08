@@ -97,6 +97,7 @@ describe('Flow Canvas 2.0: migration, multi-level legacy edge projection & canva
       });
       assert.equal(flowRes.statusCode, 201, flowRes.body);
       const flowId = flowRes.json().flow.id as string;
+      const boardRev = () => (app.db.prepare('SELECT updated_at FROM requirement_flows WHERE id = ?').get(flowId) as { updated_at: string }).updated_at;
 
       // Insert a 2nd-level child node M-015 under M-012 directly in DB to simulate multi-level parent_node_id hierarchy
       const ts = nowIso();
@@ -152,6 +153,7 @@ describe('Flow Canvas 2.0: migration, multi-level legacy edge projection & canva
         method: 'PUT',
         url: `/api/projects/${projectId}/requirement-flows/${flowId}/canvas`,
         payload: {
+          expectedUpdatedAt: boardRev(),
           layoutDirection: 'vertical',
           nodes: [
             { id: 'node-m007', posX: 64, posY: 80, laneId: 'lane-main', laneLabel: '主交易链路' },
@@ -237,6 +239,7 @@ describe('Flow Canvas 2.0: migration, multi-level legacy edge projection & canva
         method: 'PUT',
         url: `/api/projects/${projectId}/requirement-flows/${flowId}/canvas`,
         payload: {
+          expectedUpdatedAt: boardRev(),
           createNodes: [
             { tempId: 'tmp-entry-1', nodeKind: 'entry', nodeLabel: '我的服务包入口', posX: 128, posY: 32 },
             { tempId: 'tmp-dec-1', nodeKind: 'decision', nodeLabel: '是否已实名认证？', posX: 128, posY: 160 }
@@ -319,6 +322,7 @@ describe('Flow Canvas 2.0: migration, multi-level legacy edge projection & canva
         method: 'PUT',
         url: `/api/projects/${projectId}/requirement-flows/${flowId}/canvas`,
         payload: {
+          expectedUpdatedAt: boardRev(),
           nodes: [{ id: decisionNode.id, nodeLabel: '是否完成实名？' }],
           deleteNodeIds: [entryNode.id]
         }
@@ -332,6 +336,26 @@ describe('Flow Canvas 2.0: migration, multi-level legacy edge projection & canva
       );
       const renamedDec = afterDelFlow.nodes.find((n: { id: string }) => n.id === decisionNode.id);
       assert.equal(renamedDec?.nodeLabel, '是否完成实名？');
+
+      // Edge and delete saves must carry the board revision they were based on.
+      const missingRev = await app.inject({
+        method: 'PUT',
+        url: `/api/projects/${projectId}/requirement-flows/${flowId}/canvas`,
+        payload: { edges: [] }
+      });
+      assert.equal(missingRev.statusCode, 428, missingRev.body);
+      const staleRev = await app.inject({
+        method: 'PUT',
+        url: `/api/projects/${projectId}/requirement-flows/${flowId}/canvas`,
+        payload: { expectedUpdatedAt: '2000-01-01T00:00:00.000Z', deleteNodeIds: [decisionNode.id] }
+      });
+      assert.equal(staleRev.statusCode, 409, staleRev.body);
+      assert.ok(afterDelFlow.edges.length > 0);
+      assert.equal(
+        (app.db.prepare('SELECT COUNT(*) AS n FROM requirement_flow_edges WHERE flow_id = ?').get(flowId) as { n: number }).n,
+        afterDelFlow.edges.length,
+        'refused saves leave the edges as they were'
+      );
 
       // 8. Validation checks (self-loop & invalid edgeType)
       const badEdgeRes = await app.inject({

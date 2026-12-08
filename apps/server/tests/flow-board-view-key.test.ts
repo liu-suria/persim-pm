@@ -64,3 +64,66 @@ test('saving a board keeps node view keys unless the input sets them', async (t)
   assert.equal(viewKey(mainId), 'paid');
   assert.equal(viewKey(branchId), '');
 });
+
+test('saving the flow form keeps canvas-only nodes, edges and positions, and drops only left-out page nodes', async (t) => {
+  const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false, logger: false });
+  t.after(() => app.close());
+  async function call(method: 'POST' | 'PUT', url: string, payload: Record<string, unknown>) {
+    const r = await app.inject({ method, url, payload });
+    assert.ok(r.statusCode < 300, r.body);
+    return r.json();
+  }
+  const project = (await call('POST', '/api/projects', { name: '画布', slug: 'board-keep' })).id as string;
+  const base = '/api/projects/' + project;
+  const req = (await call('POST', base + '/requirements', { title: '需求' })).id as string;
+  const page = async (code: string) => (await call('POST', '/api/requirements/' + req + '/pages', { title: code, code })).id as string;
+  const [pageA, pageB, pageC] = [await page('C-001-v1'), await page('C-002-v1'), await page('C-003-v1')];
+  const flow = (
+    await call('POST', base + '/requirements/' + req + '/flows', {
+      title: '流程',
+      nodes: [{ pageId: pageA }, { pageId: pageB }, { pageId: pageC }]
+    })
+  ).flow;
+  const updatedAt = () =>
+    (app.db.prepare('SELECT updated_at FROM requirement_flows WHERE id=?').get(flow.id) as { updated_at: string }).updated_at;
+  const nodeOf = (pageId: string) =>
+    (app.db.prepare('SELECT id FROM requirement_flow_nodes WHERE flow_id=? AND page_id=?').get(flow.id, pageId) as { id: string }).id;
+  const [a, b, c] = [nodeOf(pageA), nodeOf(pageB), nodeOf(pageC)];
+  const canvas = await call('PUT', base + '/requirement-flows/' + flow.id + '/canvas', {
+    expectedUpdatedAt: updatedAt(),
+    createNodes: [{ tempId: 'd', nodeKind: 'decision', nodeLabel: '已登录？' }],
+    nodes: [{ id: a, posX: 10, posY: 20 }],
+    edges: [
+      { sourceNodeId: a, targetNodeId: 'd', edgeType: 'main' },
+      { sourceNodeId: 'd', targetNodeId: b, edgeType: 'main' },
+      { sourceNodeId: b, targetNodeId: c, edgeType: 'main' }
+    ]
+  });
+  const decision = canvas.flow.nodes.find((n: { nodeKind?: string }) => n.nodeKind === 'decision').id as string;
+
+  // The flow form only knows page nodes; it renames A's trigger and leaves C out.
+  await call('PUT', base + '/requirements/' + req + '/flows/' + flow.id, {
+    expectedUpdatedAt: updatedAt(),
+    nodes: [{ id: a, pageId: pageA, triggerLabel: '去登录' }, { id: b, pageId: pageB }]
+  });
+  const ids = (app.db.prepare('SELECT id FROM requirement_flow_nodes WHERE flow_id=?').all(flow.id) as Array<{ id: string }>)
+    .map((r) => r.id)
+    .sort();
+  assert.deepEqual(ids, [a, b, decision].sort());
+  const edges = app.db
+    .prepare('SELECT source_node_id AS s, target_node_id AS t FROM requirement_flow_edges WHERE flow_id=? ORDER BY sort_order')
+    .all(flow.id) as Array<{ s: string; t: string }>;
+  assert.deepEqual(edges.map((e) => [e.s, e.t]), [[a, decision], [decision, b]]);
+  const kept = app.db.prepare('SELECT pos_x, pos_y, trigger_label FROM requirement_flow_nodes WHERE id=?').get(a) as {
+    pos_x: number; pos_y: number; trigger_label: string;
+  };
+  assert.deepEqual([kept.pos_x, kept.pos_y, kept.trigger_label], [10, 20, '去登录']);
+
+  // A form save cannot turn a canvas-only node into a page node.
+  const hijack = await app.inject({
+    method: 'PUT',
+    url: base + '/requirements/' + req + '/flows/' + flow.id,
+    payload: { expectedUpdatedAt: updatedAt(), nodes: [{ id: decision, pageId: pageC }] }
+  });
+  assert.equal(hijack.statusCode, 400, hijack.body);
+});
