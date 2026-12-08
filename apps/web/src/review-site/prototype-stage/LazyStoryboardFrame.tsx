@@ -47,6 +47,7 @@ export function LazyStoryboardFrame({
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [inView, setInView] = useState(eager);
   const [loaded, setLoaded] = useState(false);
+  const [hostSize, setHostSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const readyFiredRef = useRef(false);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
@@ -175,6 +176,29 @@ export function LazyStoryboardFrame({
     return () => io.disconnect();
   }, [inView]);
 
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const syncSize = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        setHostSize(prev => (prev.w === w && prev.h === h ? prev : { w, h }));
+      }
+    };
+    syncSize();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const effectiveScale = hostSize.w > 0 ? hostSize.w / nativeWidth : scale;
+  const effectiveNativeHeight =
+    hostSize.w > 0 && hostSize.h > 0
+      ? Math.round(hostSize.h / effectiveScale)
+      : nativeHeight;
+
   const resolvedKind: EndpointKind =
     endpointKind ?? (nativeWidth <= 500 ? 'mobile' : nativeWidth < 1000 ? 'tablet' : 'desktop');
   const shell = defaultShellProfile(resolvedKind);
@@ -184,7 +208,7 @@ export function LazyStoryboardFrame({
   const showHomeIndicator = shell.homeIndicator && shell.safeBottom > 0 && resolvedKind !== 'desktop';
 
   return (
-    <div ref={hostRef} className="relative h-full w-full bg-white">
+    <div ref={hostRef} className="relative h-full w-full overflow-hidden bg-white">
       {!loaded && (
         <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 bg-slate-50/90 p-4">
           <div className="mx-auto h-3 w-20 animate-pulse rounded-full bg-slate-200/80" />
@@ -198,8 +222,8 @@ export function LazyStoryboardFrame({
           className="relative flex flex-col overflow-hidden bg-white"
           style={{
             width: nativeWidth,
-            height: nativeHeight,
-            transform: `scale(${scale})`,
+            height: effectiveNativeHeight,
+            transform: `scale(${effectiveScale})`,
             transformOrigin: 'top left',
           }}
         >

@@ -598,10 +598,10 @@ export function FlowCanvas2D({
                         style={{ width: item.width, height: item.height }}
                       >
                         {/* External Title Bar (outside the phone bezel so the phone keeps true iPhone proportions) */}
-                        <div className="mb-1.5 flex h-[30px] shrink-0 cursor-grab items-center justify-between gap-1.5 px-0.5 active:cursor-grabbing">
+                        <div className="mb-1.5 flex h-[32px] shrink-0 cursor-grab items-center justify-between gap-1.5 px-0.5 active:cursor-grabbing">
                           <div className="flex min-w-0 flex-1 items-center gap-1.5">
                             <span
-                              className="h-3.5 w-1 shrink-0 rounded-full"
+                              className="h-4 w-1 shrink-0 rounded-full"
                               style={{
                                 backgroundColor: entryHighlight
                                   ? '#cc1f1f'
@@ -611,20 +611,20 @@ export function FlowCanvas2D({
                               }}
                             />
                             <FlowNodeCopyLabels code={displayCode} title={node.page.title} />
-                          </div>
-                          <div className="flex shrink-0 items-center gap-0.5">
-                            {entryHighlight && (
-                              <span className="rounded bg-rose-50 px-1 py-0.2 text-[8.5px] font-bold text-rose-700 ring-1 ring-rose-300/80">
-                                入口
-                              </span>
-                            )}
                             {!assetMapMode && (
                               <span
-                                className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold leading-none ${rolePillClass}`}
+                                className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold leading-tight shadow-2xs ${rolePillClass}`}
                               >
                                 {role === 'new' ? '+ 新增' : roleMeta.shortLabel}
                               </span>
                             )}
+                            {entryHighlight && (
+                              <span className="shrink-0 rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold leading-tight text-rose-700 ring-1 ring-rose-300/80">
+                                入口
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex shrink-0 items-center">
                             <button
                               type="button"
                               onClick={e => {
@@ -634,7 +634,7 @@ export function FlowCanvas2D({
                               title="双击或点击进入全屏单屏精审"
                               className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-800"
                             >
-                              <Maximize2 className="h-3 w-3" />
+                              <Maximize2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </div>
