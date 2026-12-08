@@ -15,7 +15,7 @@ export const VERSION_STATUS_OPTIONS: Array<{ value: string; label: string; cls: 
   { value: 'in_progress', label: '开发中', cls: 'bg-[#245bd6] text-white border-[#1d4ed8]' },
   { value: 'ready', label: '待发布', cls: 'bg-[#ffedbd] text-[#814400] border-[#f5d07a]' },
   { value: 'published', label: '已发布', cls: 'bg-[#d7f2df] text-[#146335] border-[#86efac]' },
-  { value: 'deprecated', label: '已废弃', cls: 'bg-[#f1f5f9] text-[#64748b] border-[#cbd5e1] line-through' },
+  { value: 'deprecated', label: '已废弃', cls: 'bg-slate-100 text-slate-500 border-slate-300 line-through' },
 ];
 
 /** A guest link's expiry; no date means the link never expires. */

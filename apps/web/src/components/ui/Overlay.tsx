@@ -14,7 +14,7 @@ const LAYER = { base: 'z-50', raised: 'z-[1500]', top: 'z-[1550]' } as const;
 // One scrim per surface: dialogs dim the page more than drawers, which keep the page readable.
 const SCRIM = {
   workbench: { dialog: 'bg-stone-900/45', drawer: 'bg-stone-900/40' },
-  review: { dialog: 'bg-[#0f172a]/40', drawer: 'bg-[#0f172a]/25' },
+  review: { dialog: 'bg-slate-900/40', drawer: 'bg-slate-900/25' },
 } as const;
 
 /**

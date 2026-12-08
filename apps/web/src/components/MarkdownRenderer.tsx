@@ -43,7 +43,7 @@ export function renderInline(text: string, keyPrefix = 'inline'): ReactNode[] {
       nodes.push(
         <code
           key={key}
-          className="rounded bg-subtle px-1.5 py-0.5 font-mono text-[0.86em] text-[#44403C]"
+          className="rounded bg-subtle px-1.5 py-0.5 font-mono text-[0.86em] text-ink-body"
         >
           {token.slice(1, -1)}
         </code>
@@ -56,7 +56,7 @@ export function renderInline(text: string, keyPrefix = 'inline'): ReactNode[] {
       );
     } else if (token.startsWith('*') && token.endsWith('*')) {
       nodes.push(
-        <em key={key} className="italic text-[#44403C]">
+        <em key={key} className="italic text-ink-body">
           {renderInline(token.slice(1, -1), key)}
         </em>
       );
@@ -202,7 +202,7 @@ export function MarkdownRenderer({
       } else {
         const Heading = level === 4 ? 'h4' : level === 5 ? 'h5' : 'h6';
         blocks.push(
-          <Heading key={key} className="mb-1.5 mt-4 text-[0.96em] font-semibold text-[#44403C]">
+          <Heading key={key} className="mb-1.5 mt-4 text-[0.96em] font-semibold text-ink-body">
             {renderInline(text, key)}
           </Heading>
         );
@@ -256,7 +256,7 @@ export function MarkdownRenderer({
                 {headers.map((h, ci) => (
                   <th
                     key={ci}
-                    className="px-3.5 py-2.5 text-[0.86em] font-semibold text-[#44403C]"
+                    className="px-3.5 py-2.5 text-[0.86em] font-semibold text-ink-body"
                   >
                     {renderInline(h, `th-${start}-${ci}`)}
                   </th>
@@ -267,7 +267,7 @@ export function MarkdownRenderer({
               {rows.map((row, ri) => (
                 <tr key={ri} className="hover:bg-[#FCFBF9]">
                   {headers.map((_, ci) => (
-                    <td key={ci} className="px-3.5 py-2.5 text-[#44403C]">
+                    <td key={ci} className="px-3.5 py-2.5 text-ink-body">
                       {renderInline(row[ci] ?? '', `td-${start}-${ri}-${ci}`)}
                     </td>
                   ))}
@@ -289,7 +289,7 @@ export function MarkdownRenderer({
         i++;
       }
       blocks.push(
-        <ul key={`ul-${start}`} className="my-3 space-y-1.5 pl-5 text-[1em] leading-relaxed text-[#44403C]">
+        <ul key={`ul-${start}`} className="my-3 space-y-1.5 pl-5 text-[1em] leading-relaxed text-ink-body">
           {items.map((item, idx) => {
             const taskMatch = /^\[( |x|X)\]\s+(.*)$/.exec(item);
             if (taskMatch) {
@@ -313,7 +313,7 @@ export function MarkdownRenderer({
               );
             }
             return (
-              <li key={idx} className="list-disc marker:text-[#A8A29E]">
+              <li key={idx} className="list-disc marker:text-stone-400">
                 {renderInline(item, `ul-${start}-${idx}`)}
               </li>
             );
@@ -334,7 +334,7 @@ export function MarkdownRenderer({
       blocks.push(
         <ol
           key={`ol-${start}`}
-          className="my-3 list-decimal space-y-1.5 pl-5 text-[1em] leading-relaxed text-[#44403C] marker:font-medium marker:text-ink-muted"
+          className="my-3 list-decimal space-y-1.5 pl-5 text-[1em] leading-relaxed text-ink-body marker:font-medium marker:text-ink-muted"
         >
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item, `ol-${start}-${idx}`)}</li>
@@ -361,7 +361,7 @@ export function MarkdownRenderer({
       i++;
     }
     blocks.push(
-      <p key={`p-${start}`} className="my-3 text-[1em] leading-[1.8] text-[#44403C]">
+      <p key={`p-${start}`} className="my-3 text-[1em] leading-[1.8] text-ink-body">
         {paraLines.map((pl, idx) => (
           <Fragment key={idx}>
             {idx > 0 && <br />}
