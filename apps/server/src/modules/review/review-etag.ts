@@ -55,8 +55,17 @@ export function computeReviewDataEtag(
         .get(projectId, projectId) as { s?: string } | undefined)?.s ?? ''
     : '';
 
+  const versionStamp =
+    (db
+      .prepare(
+        `SELECT
+           (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM project_versions WHERE project_id = ?) || '|' ||
+           (SELECT COUNT(*) FROM project_version_requirements vr JOIN project_versions v ON v.id = vr.version_id WHERE v.project_id = ?) AS s`
+      )
+      .get(projectId, projectId) as { s?: string } | undefined)?.s ?? '';
+
   const rawParts = [
-    'review_rev_frozen_storyboard_v1',
+    'review_rev_frozen_storyboard_v2',
     projectId,
     options.lite ? 'lite:1' : 'lite:0',
     options.hidePrd ? 'hidePrd:1' : 'hidePrd:0',
@@ -65,7 +74,8 @@ export function computeReviewDataEtag(
     options.canEditSpec ? 'editSpec:1' : 'editSpec:0',
     options.hideDrafts ? 'drafts:0' : 'drafts:1',
     revision,
-    `flows:${flowStamp}`
+    `flows:${flowStamp}`,
+    `versions:${versionStamp}`
   ];
 
   const digest = createHash('sha1').update(rawParts.join('||')).digest('base64url');
