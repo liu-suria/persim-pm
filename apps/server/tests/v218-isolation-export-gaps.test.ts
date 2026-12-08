@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { withPageFileTransaction } from '../src/modules/drafts/page-files.js';
 import { resolveReviewSiteProject } from '../src/modules/isolation/host-guard.js';
 import { isMainEntryFile } from '../src/modules/review-access/review-actor.js';
 import { snapshotRows } from '../src/modules/review-access/snapshot-store.js';
@@ -131,24 +130,6 @@ describe('v2.18 isolation and exports', () => {
     assert.equal(get.headers.location, head.headers.location);
     assert.ok(get.cookies.some(c => c.name === 'suria_v2_guest'));
     assert.equal(state()?.access_count, 1);
-  });
-
-  it('refreshes a newly listed index mirror until an explicit screen replaces it', async () => {
-    const page = await post('/api/requirements/' + requirementId + '/pages', { code: 'M-1', title: '页', entryFile: 'main.html' });
-    const assets = join(root, 'assets');
-    const save = (html: string, entries?: Array<{ file: string; html?: string }>) =>
-      withPageFileTransaction(app.db, assets, stage => stage({ pageId: page.id, projectId: alpha, entryFile: 'main.html', html, entries, mirrorIndex: true }));
-    const index = () => readFileSync(join(assets, 'alpha', 'pages', page.id, 'index.html'), 'utf8');
-    save('旧主入口');
-    save('新主入口', [{ file: 'index.html' }]);
-    assert.equal(index(), '新主入口');
-    assert.equal(isMainEntryFile(app.db, assets, alpha, page.id, 'index.html'), true);
-    save('第三版');
-    assert.equal(index(), '第三版');
-    save('第四版', [{ file: 'index.html', html: '独立分屏' }]);
-    save('第五版', [{ file: 'index.html' }]);
-    assert.equal(index(), '独立分屏');
-    assert.equal(isMainEntryFile(app.db, assets, alpha, page.id, 'index.html'), false);
   });
 
   it('advertises PATCH in the developer gateway preflight', async () => {

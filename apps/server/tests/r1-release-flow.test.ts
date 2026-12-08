@@ -196,18 +196,6 @@ it('C11 returns the live lifecycle and review status together for a frozen requi
   const row = (await ok('GET', base + '/review-data')).requirements[0];
   assert.deepEqual([row.status, row.reviewStatus], ['shipped', 'done']);
 });
-it('B18 B19 restores all link parameters and variants with the page draft', async () => {
-  const pid = await page();
-  const draft = '/api/drafts/page_html/' + pid;
-  async function save(content: string) {
-    await ok('PUT', draft, { content, expectedRevision: (await ok('GET', draft)).revision });
-  }
-  await save('<a data-page="S1?mode=edit&tab=price">Go</a><a data-page="S1?mode=edit&tab=stock">Go</a>');
-  await save('<a data-page="S2">Go</a>');
-  await ok('POST', draft + '/restore', { expectedRevision: (await ok('GET', draft)).revision });
-  const rows = app.db.prepare('SELECT target_code, params_note FROM page_links WHERE source_page_id=? ORDER BY params_note').all(pid);
-  assert.deepEqual(rows.map(r => [r.target_code, r.params_note]), [['S1', 'mode=edit&tab=price'], ['S1', 'mode=edit&tab=stock']]);
-});
 it('B20 promotes a remaining endpoint when its primary is deleted', async () => {
   const first = (await ok('POST', base + '/endpoints', { name: 'A' })).id;
   const second = (await ok('POST', base + '/endpoints', { name: 'B' })).id;

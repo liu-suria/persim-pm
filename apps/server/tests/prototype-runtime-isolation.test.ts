@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
+import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
 
 describe('isolated prototype runtime', () => {
   let app: FastifyInstance, root: string, project: string, req: string, id: string, admin: string;
@@ -33,16 +34,17 @@ describe('isolated prototype runtime', () => {
     id = (
       await make('/api/requirements/' + req + '/pages', {
         title: 'Demo',
-        entryFile: 'index.html',
-        initialHtml: '<h1>Demo</h1>'
+        entryFile: 'index.html'
       })
     ).id;
+    // An older legacy page on disk: its runtime isolation still applies while it is read as migration input.
+    app.db.prepare("UPDATE projects SET prototype_mode='legacy' WHERE id=?").run(project);
     const pageDir = join(root, 'assets', 'opaque-qa', 'pages', id);
     mkdirSync(pageDir, { recursive: true });
-    writeFileSync(
-      join(pageDir, 'index.html'),
-      '<html><head><link href="/project-assets/opaque-qa/style.css" rel="stylesheet"></head><body><h1>Scoped demo</h1><script type="module" src="module.mjs"></script></body></html>'
-    );
+    writeLegacyBundle(app.db, join(root, 'assets'), { projectId: project, pageId: id }, {
+      content:
+        '<html><head><link href="/project-assets/opaque-qa/style.css" rel="stylesheet"></head><body><h1>Scoped demo</h1><script type="module" src="module.mjs"></script></body></html>'
+    });
     writeFileSync(join(pageDir, 'module.mjs'), 'export const value=7;');
     writeFileSync(join(pageDir, 'data.json'), '{"value":7}');
     writeFileSync(join(root, 'assets', 'opaque-qa', 'style.css'), 'h1{color:green}');

@@ -219,6 +219,7 @@ it('REST create rolls back a failed draft and reports scoped duplicate codes', a
       assert.ok(response.json().error.includes(code));
     }
     app.db.exec("CREATE TRIGGER fail_initial BEFORE INSERT ON working_drafts BEGIN SELECT RAISE(ABORT,'draft unavailable'); END");
+    app.db.exec("CREATE TRIGGER fail_initial_head BEFORE INSERT ON page_heads BEGIN SELECT RAISE(ABORT,'head unavailable'); END");
     for (const [url,table,draft] of [[requirements,'requirements','initialPrdMarkdown'],[pages,'pages','initialHtml']]) {
       assert.equal((await post(url,{title:'Retry',code:'RETRY',[draft]:'content'})).statusCode,500);
       assert.equal(app.db.prepare("SELECT 1 FROM "+table+" WHERE code='RETRY'").get(),undefined);

@@ -1,3 +1,4 @@
+import { legacyPagePut } from './fixtures/legacy-bundle.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import { outbound } from '../src/utils/outbound.js';
 import assert from 'node:assert/strict';
@@ -32,6 +33,9 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     return app.inject({ method, url, payload, headers });
   }
   async function ok(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
+    // This file is about old legacy pages: a legacy page draft "save" seeds old data (nothing writes it any more).
+    const legacy = legacyPagePut(app.db, join(dir, 'assets'), method, url, payload as Record<string, unknown> | undefined);
+    if (legacy) return legacy;
     const res = await request(method, url, payload, cookie, domain);
     assert.ok(res.statusCode < 300, `${method} ${url} ${res.statusCode} ${res.body}`);
     return res.json();

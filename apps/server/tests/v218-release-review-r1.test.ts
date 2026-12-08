@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { withPageFileTransaction } from '../src/modules/drafts/page-files.js';
 
 // v2.18.0 release review, round 1: one regression per blocking finding.
 describe('v2.18 release review round 1', () => {
@@ -58,18 +57,6 @@ describe('v2.18 release review round 1', () => {
     assert.equal(stale.statusCode, 409, stale.body);
     const fresh = (await ok('GET', base)).draftToken as string;
     assert.equal((await ok('POST', base + '/publish', { expectedDraftToken: fresh })).version, 1);
-  });
-
-  it('a separately uploaded index.html is not overwritten when it gets listed as a screen', async () => {
-    const page = await ok('POST', `/api/requirements/${requirementId}/pages`, { code: 'IDX-1', title: '页', entryFile: 'main.html' });
-    const assets = join(root, 'assets');
-    const stage = (input: Record<string, unknown>) =>
-      withPageFileTransaction(app.db, assets, s => s({ pageId: page.id, projectId, entryFile: 'main.html', ...input }));
-    stage({ html: '主入口', assets: { 'index.html': '独立分屏正文' } });
-    stage({ html: '主入口', entries: [{ file: 'index.html' }] });
-    const dir = join(assets, 'r1', 'pages', page.id);
-    assert.equal(readFileSync(join(dir, 'index.html'), 'utf8'), '独立分屏正文');
-    assert.doesNotMatch(readFileSync(join(dir, 'entries.json'), 'utf8'), /mirrorsMain/);
   });
 
   it('endpoint theme writes over REST follow the UI editor roles', async () => {

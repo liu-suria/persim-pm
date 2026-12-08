@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 
 describe('Suria PM v2.4.0 Unique Versioned Page Codes, Milestone Auto-Bump & Context Page Refs', () => {
   it('auto-allocates C-001-v1, bumps to v2 on re-confirm, bumps to v3 on clone, supports context refs & legacy search', async () => {
@@ -68,13 +69,7 @@ describe('Suria PM v2.4.0 Unique Versioned Page Codes, Milestone Auto-Bump & Con
 
       // 5. Update draft & second milestone confirm -> auto-bumps to C-001-v2
       // v2.7.14: an unchanged draft would reuse v1, so the update must actually land (base revision).
-      const baseRev = (await app.inject({ method: 'GET', url: `/api/drafts/page_html/${p1.id}` })).json().revision;
-      const put2 = await app.inject({
-        method: 'PUT',
-        url: `/api/drafts/page_html/${p1.id}`,
-        payload: { projectId, content: '<html><body>Home v2</body></html>', note: '调整Banner', expectedRevision: baseRev }
-      });
-      assert.equal(put2.statusCode, 200);
+      saveAtomicPage(app.db, p1.id, '<html><body>Home v2</body></html>');
       const c2 = await app.inject({
         method: 'POST',
         url: `/api/milestones`,

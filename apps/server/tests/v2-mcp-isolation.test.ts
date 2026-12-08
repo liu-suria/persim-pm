@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from '../src/app.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 
 describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & Dev Gateway', () => {
   let tempDir: string;
@@ -357,11 +358,7 @@ describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & D
     assert.equal(page1Res.statusCode, 201);
     const page1Id = page1Res.json().id;
 
-    await app.inject({
-      method: 'PUT',
-      url: `/api/drafts/page_html/${page1Id}`,
-      payload: { content: '<div>CONFIRMED_PAGE_HTML_V1_MARKER</div>' }
-    });
+    saveAtomicPage(app.db, page1Id, '<div>CONFIRMED_PAGE_HTML_V1_MARKER</div>');
     const confirmPage1 = await app.inject({
       method: 'POST',
       url: `/api/drafts/page_html/${page1Id}/confirm`,
@@ -369,11 +366,7 @@ describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & D
     });
     assert.equal(confirmPage1.statusCode, 201);
 
-    await app.inject({
-      method: 'PUT',
-      url: `/api/drafts/page_html/${page1Id}`,
-      payload: { content: '<div>SECRET_UNCONFIRMED_PAGE_HTML_DO_NOT_LEAK</div>' }
-    });
+    saveAtomicPage(app.db, page1Id, '<div>SECRET_UNCONFIRMED_PAGE_HTML_DO_NOT_LEAK</div>');
 
     // Create Requirement 2: ONLY unconfirmed draft (confirmed_version = 0)
     const req2Res = await app.inject({

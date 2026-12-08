@@ -2,6 +2,7 @@ import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 
 describe('Suria PM v2.7.1 Full System Audit Closure (Snapshot Fidelity, Fast ETag, MCP Closed-Loop & DB Ops)', () => {
   it('1. preserves specMd, docMode, menuPath, changeRole & isReusable across published Review Snapshots and fast ETag 304', async () => {
@@ -38,12 +39,7 @@ describe('Suria PM v2.7.1 Full System Audit Closure (Snapshot Fidelity, Fast ETa
       assert.equal(pageRes.statusCode, 201);
       const pageId = pageRes.json().id;
 
-      const saved = await app.inject({
-        method: 'PUT',
-        url: `/api/drafts/page_html/${pageId}`,
-        payload: { expectedRevision: null, content: '<!doctype html><html><body><h1>退款审核</h1></body></html>' }
-      });
-      assert.equal(saved.statusCode, 200, saved.body);
+      saveAtomicPage(app.db, pageId, '<!doctype html><html><body><h1>退款审核</h1></body></html>');
       const confirmed = await app.inject({
         method: 'POST',
         url: `/api/drafts/page_html/${pageId}/confirm`,

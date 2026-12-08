@@ -8,7 +8,6 @@ import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { assembleWorkOrderBrief } from '../src/modules/work-orders/brief/work-order-brief.js';
-import { withPageFileTransaction } from '../src/modules/drafts/page-files.js';
 import { resolveReviewSiteProject } from '../src/modules/isolation/host-guard.js';
 
 // v2.18.0 release review, round 3.
@@ -51,21 +50,6 @@ describe('v2.18 release review round 3', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('a failed save leaves the live mirror marker untouched', async () => {
-    const page = await ok('POST', `/api/requirements/${requirementId}/pages`, { code: 'IDX-3', title: '页', entryFile: 'main.html' });
-    const assets = join(root, 'assets');
-    const stage = (input: Record<string, unknown>) =>
-      withPageFileTransaction(app.db, assets, s => s({ pageId: page.id, projectId, entryFile: 'main.html', ...input }));
-    const dir = join(assets, 'r3', 'pages', page.id);
-    stage({ html: 'A', mirrorIndex: true });
-    const markerBefore = readFileSync(join(dir, '.suria-index-mirror'), 'utf8');
-    // Uploads its own index.html but lists a screen that is missing → the save fails.
-    assert.throws(() => stage({ html: 'A', assets: { 'index.html': '独立' }, entries: [{ file: 'missing.html' }] }));
-    assert.equal(readFileSync(join(dir, '.suria-index-mirror'), 'utf8'), markerBefore);
-    stage({ html: 'C', mirrorIndex: true });
-    assert.equal(readFileSync(join(dir, 'index.html'), 'utf8'), 'C', 'the mirror keeps following the main document');
-  });
-
   it('two projects cannot share one review domain, in any spelling', async () => {
     for (const domain of ['r3.review.example', 'R3.REVIEW.EXAMPLE', 'r3.review.example.']) {
       assert.equal((await send('PATCH', `/api/projects/${otherProjectId}`, { publicDomain: domain })).statusCode, 409);
@@ -101,20 +85,6 @@ describe('v2.18 release review round 3', () => {
       const stale = await send('PATCH', `/api/requirements/${created.id}`, { title: '乙 ' + i, expectedUpdatedAt: created.updatedAt });
       assert.equal(stale.statusCode, 409, `round ${i}: ${stale.body}`);
     }
-  });
-
-  it('an unmarked index.html from before v2.18 is kept when it is listed for the first time', async () => {
-    const page = await ok('POST', `/api/requirements/${requirementId}/pages`, { code: 'IDX-4', title: '页', entryFile: 'main.html' });
-    const assets = join(root, 'assets');
-    const stage = (input: Record<string, unknown>) =>
-      withPageFileTransaction(app.db, assets, s => s({ pageId: page.id, projectId, entryFile: 'main.html', ...input }));
-    const dir = join(assets, 'r3', 'pages', page.id);
-    stage({ html: 'A', assets: { 'index.html': 'A' } });
-    // Simulate a page saved by the pre-2.18 saver: no identity marker on disk.
-    if (existsSync(join(dir, '.suria-index-mirror'))) unlinkSync(join(dir, '.suria-index-mirror'));
-    stage({ html: 'B', entries: [{ file: 'index.html' }] });
-    assert.equal(readFileSync(join(dir, 'index.html'), 'utf8'), 'A');
-    assert.doesNotMatch(readFileSync(join(dir, 'entries.json'), 'utf8'), /mirrorsMain/);
   });
 
   it('legacy duplicate review domains keep resolving to the project that owned them before the upgrade', () => {

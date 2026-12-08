@@ -7,6 +7,7 @@ import test from 'node:test';
 import { runRestoreDrill, runSqliteMaintenance } from '../src/db/maintenance.js';
 import { createApp } from '../src/app.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
+import { writePageStaticAsset } from '../src/utils/project-assets.js';
 import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
 
 test('page package writes reuse content across names, preserve nested URLs and isolate draft, release and recovery copies', async () => {
@@ -25,8 +26,14 @@ test('page package writes reuse content across names, preserve nested URLs and i
     // Multi-file bundles belong to older projects; they are written through the file kernel.
     app.db.prepare("UPDATE projects SET prototype_mode='legacy' WHERE id=?").run(project);
     const req = (await post(base + '/requirements',{title:'功能范围'})).id;
-    const save = async (pageId: string, input: Parameters<typeof writeLegacyBundle>[3]) =>
+    // Older versions left page static files in the private content pool too; seed them the same way.
+    const save = async (pageId: string, input: Parameters<typeof writeLegacyBundle>[3]) => {
       writeLegacyBundle(app.db, join(dir,'assets'), {projectId:project,pageId}, input);
+      for (const [file, value] of Object.entries(input.assets ?? {})) {
+        const bytes = typeof value === 'string' ? value : Buffer.from(value.data, 'base64');
+        writePageStaticAsset(root, join(root,'pages',pageId,file), bytes, true);
+      }
+    };
     const svg='<svg xmlns="http://www.w3.org/2000/svg"><g id="logo"/></svg>';
     const image=Buffer.from([137,80,78,71,13,10,26,10,0,255]);
     const hash=(s:string | Buffer)=>createHash('sha256').update(s).digest('hex');
@@ -101,8 +108,6 @@ test('page package writes reuse content across names, preserve nested URLs and i
     assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM review_snapshot_files WHERE path LIKE '%/.cas/%'").get()?.n,0);
 
     const draft=async()=> (await app.inject({url:'/api/drafts/page_html/'+a.id})).json();
-    await assert.rejects(save(a.id,{expectedRevision:(await draft()).revision,
-      assets:{'media/banner.png':{encoding:'base64',data:'not valid!'}}}),/base64/);
     assert.deepEqual(readFileSync(local(a.id,'media/banner.png')),image);
     const replacement='<svg>new</svg>';
     await save(a.id,{expectedRevision:(await draft()).revision,
@@ -141,15 +146,17 @@ test('page package writes reuse content across names, preserve nested URLs and i
     assert.ok(existsSync(join(root,'blobs','legacy.svg')));
     assert.ok(!existsSync(join(pool,hash(svg))));
     assert.equal((await app.inject({url:pinned+'media/first.svg'})).body,svg);
-    await post('/api/drafts/page_html/'+a.id+'/restore',{expectedRevision:(await draft()).revision});
-    assert.equal(readFileSync(local(a.id,'media/first.svg'),'utf8'),svg);
+    // Legacy restores are refused (atomic v2 only); the page files stay as they were.
+    const restore=await app.inject({method:'POST',url:'/api/drafts/page_html/'+a.id+'/restore',payload:{expectedRevision:(await draft()).revision}});
+    assert.equal(restore.statusCode,409);
+    assert.equal(readFileSync(local(a.id,'media/first.svg'),'utf8'),replacement);
     assert.equal(readFileSync(local(b.id,'media/second.svg'),'utf8'),'<svg>external edit</svg>');
     const backup = runSqliteMaintenance(app.db,join(dir,'test.sqlite'),{createBackup:true});
     assert.ok(backup.backupFile);
     const dbCopy = join(dir,'backups',backup.backupFile);
     const drill = runRestoreDrill(dbCopy);
     assert.ok(drill.ok, drill.error);
-    assert.equal(readFileSync(join(dbCopy+'.files','assets',slug,'pages',a.id,'media/first.svg'),'utf8'),svg);
+    assert.equal(readFileSync(join(dbCopy+'.files','assets',slug,'pages',a.id,'media/first.svg'),'utf8'),replacement);
   } finally {
     await app.close();
     rmSync(dir,{recursive:true,force:true});

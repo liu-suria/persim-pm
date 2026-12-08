@@ -9,6 +9,7 @@ import { resolveAssetsRootDir } from '../src/utils/assets-root.js';
 import { runTransaction } from '../src/db/connection.js';
 import { confirmMilestoneInTx } from '../src/modules/drafts/milestones.js';
 import { saveWorkingDraft } from '../src/modules/drafts/service.js';
+import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
 
 describe('migration health, refreeze-changed, legacy api doc import, and version draft warning', () => {
   async function withApp(
@@ -41,7 +42,8 @@ describe('migration health, refreeze-changed, legacy api doc import, and version
     content: string
   ) => {
     const assetsRootDir = resolveAssetsRootDir(app.db.location());
-    saveWorkingDraft(app.db, { projectId, entityType, entityId, content });
+    if (entityType === 'page_html') writeLegacyBundle(app.db, assetsRootDir, { projectId, pageId: entityId }, { content });
+    else saveWorkingDraft(app.db, { projectId, entityType, entityId, content });
     runTransaction(app.db, () =>
       confirmMilestoneInTx(app.db, { projectId, entityType, entityId, assetsRootDir }, { skipAutoReleaseLog: true })
     );

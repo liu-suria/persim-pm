@@ -1,3 +1,4 @@
+import { atomicPagePut } from './fixtures/atomic-page.js';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -103,6 +104,12 @@ describe('v2.18 MCP endpoint theme & UI library write tools', () => {
   const reviewHost = 'library.example.test';
 
   const api = async (method: HTTPMethods, url: string, payload?: unknown, headers: Record<string, string> = { cookie: adminCookie }) => {
+
+    // Page HTML is atomic v2 only: a legacy page draft save is committed as a v2 revision instead.
+
+    const atomic = atomicPagePut(app.db, method, url, payload);
+
+    if (atomic) return atomic;
     const res = await app.inject({ method, url, payload: payload as Json, headers: { host: 'localhost', ...headers } });
     assert.ok(res.statusCode < 300, `${method} ${url} -> ${res.statusCode} ${res.body}`);
     return res.json() as Json;

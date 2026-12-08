@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { withPageFileTransaction } from '../src/modules/drafts/page-files.js';
 import { selectContextKnowledgeRules } from '../src/modules/work-orders/brief/work-order-brief.js';
 import { getLibrary, publishLibrary } from '../src/modules/ui-library/service.js';
 
@@ -69,25 +68,6 @@ describe('v2.18 release review round 2', () => {
     assert.throws(() => publishLibrary(app.db, ep, library, { actor: 'test', expectedDraftToken: seen }), /草稿在你查看之后被修改过/);
     const versions = app.db.prepare('SELECT COUNT(*) AS c FROM ui_library_versions WHERE library_id = ?').get(library.id) as { c: number };
     assert.equal(Number(versions.c), 0);
-  });
-
-  it('an uploaded index.html survives a later main-document save and a later listing', async () => {
-    const page = await ok('POST', `/api/requirements/${requirementId}/pages`, { code: 'IDX-2', title: '页', entryFile: 'main.html' });
-    const assets = join(root, 'assets');
-    const stage = (input: Record<string, unknown>) =>
-      withPageFileTransaction(app.db, assets, s => s({ pageId: page.id, projectId, entryFile: 'main.html', ...input }));
-    const index = () => readFileSync(join(assets, 'r2', 'pages', page.id, 'index.html'), 'utf8');
-    stage({ html: '主入口一', mirrorIndex: true });
-    assert.equal(index(), '主入口一', 'the saver mirrors the main document');
-    stage({ html: '主入口一', assets: { 'index.html': '独立分屏' } });
-    stage({ html: '主入口二', mirrorIndex: true });
-    assert.equal(index(), '独立分屏', 'a later main save does not overwrite the uploaded screen');
-    stage({ html: '主入口二', entries: [{ file: 'index.html' }] });
-    assert.equal(index(), '独立分屏', 'listing it does not turn it into a mirror');
-    // Even when the uploaded screen happens to equal the main document, it stays its own file.
-    stage({ html: '同样内容', assets: { 'index.html': '同样内容' } });
-    stage({ html: '主入口三', mirrorIndex: true });
-    assert.equal(index(), '同样内容');
   });
 
   it('endpoint themes cannot be written through the generic specs API, and dev cannot recolour an endpoint', async () => {

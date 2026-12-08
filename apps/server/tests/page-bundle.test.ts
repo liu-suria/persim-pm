@@ -102,78 +102,8 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-it('rejects absent declared screens, missing nested CSS media and duplicate files before changing either store', async () => {
-  const before = slots(),
-    manifest = readFileSync(join(dir(), 'entries.json'), 'utf8');
-  const revision = (await current()).revision;
-  for (const changes of [
-    { entries: [{ code: 'MISSING', file: 'no.html' }] },
-    { entries: [{ file: 'x.html', html: '<link rel="stylesheet" href="absent.css">' }] },
-    { assets: { 'view.css': 'body{background:url("absent.png")}' } },
-    {
-      entries: [
-        { file: 'x.html', html: 'one' },
-        { file: 'x.html', html: 'two' }
-      ]
-    }
-  ]) {
-    assert.throws(() => legacySave(id, { expectedRevision: revision, ...packageContent('B'), ...changes }));
-    assert.deepEqual(slots(), before);
-    assert.equal(readFileSync(join(dir(), 'entries.json'), 'utf8'), manifest);
-    assert.equal(readFileSync(join(dir(), 'state.js'), 'utf8'), 'window.demo="A"');
-    assert.equal(existsSync(join(dir(), 'x.html')), false);
-  }
-  legacySave(id, { expectedRevision: revision, ...packageContent('B') });
-  assert.equal(readFileSync(join(dir(), 'state.js'), 'utf8'), 'window.demo="B"');
-});
 
-it('rolls back draft slots, metadata and all swapped files on a database failure and supports retry', async () => {
-  const before = slots(),
-    rev = (await current()).revision;
-  app.db.exec(
-    "CREATE TRIGGER abort_commit BEFORE INSERT ON page_file_commits BEGIN SELECT RAISE(ABORT,'fixture commit failure');END"
-  );
-  const response = await app.inject({
-    method: 'PUT',
-    url: '/api/drafts/page_html/' + id,
-    payload: { expectedRevision: rev, content: 'restore me' }
-  });
-  assert.ok(response.statusCode >= 400);
-  assert.deepEqual(slots(), before);
-  assert.equal(readFileSync(join(dir(), 'main.html'), 'utf8'), packageContent('A').content);
-  app.db.exec('DROP TRIGGER abort_commit');
-  const ok = await app.inject({
-    method: 'PUT',
-    url: '/api/drafts/page_html/' + id,
-    payload: { expectedRevision: rev, content: 'retried' }
-  });
-  assert.equal(ok.statusCode, 200);
-  assert.equal(readFileSync(join(dir(), 'main.html'), 'utf8'), 'retried');
-});
 
-it('restores the exact previous screen, main file, manifest and JS as a unit; restoration is reversible', async () => {
-  legacySave(id, { ...packageContent('B'), expectedRevision: (await current()).revision });
-  // This auxiliary file is identical across both saves. Even an in-place edit
-  // outside the write route must not change the retained historical inode.
-  writeFileSync(join(dir(), 'icon.svg'), '<svg>external edit</svg>');
-  for (const [url, key] of [
-    ['restore', 'A'],
-    ['restore-previous', 'B']
-  ]) {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/drafts/page_html/' + id + '/' + url,
-      payload: { expectedRevision: (await current()).revision }
-    });
-    assert.equal(res.statusCode, 200, res.body);
-    if (key === 'A') assert.equal(readFileSync(join(dir(), 'icon.svg'), 'utf8'), '<svg/>');
-    assert.equal(res.json().current.content, packageContent(key).content);
-    assert.equal(readFileSync(join(dir(), 'main.html'), 'utf8'), packageContent(key).content);
-    assert.equal(readFileSync(join(dir(), 'second.html'), 'utf8'), packageContent(key).entries[0].html);
-    assert.equal(readFileSync(join(dir(), 'state.js'), 'utf8'), packageContent(key).assets['state.js']);
-    assert.equal(JSON.parse(readFileSync(join(dir(), 'entries.json'), 'utf8'))[0].title, 'screen ' + key);
-  }
-});
 
 it('fails a missing or whitespace-only non-default screen on the live render route', async () => {
   for (const source of ['', '&source=draft']) {
@@ -197,82 +127,7 @@ it('fails a missing or whitespace-only non-default screen on the live render rou
   );
 });
 
-it('rejects legacy multi-phone boards on writes and freeze without rejecting dialogs, templates, or script strings', async () => {
-  const tag = '<script data-suria-single-screen-init="1"></script>';
-  const card = '<article class="item"><div class="phone">业务页面</div></article>';
-  const combined = tag + card + card;
-  const check = pageResourceValidator('bundle', id, () => undefined);
-  assert.throws(() => check('second.html', combined), /second.html.*2.*画板/);
-  check(
-    'single.html',
-    tag +
-      card +
-      '<script>const example=' +
-      JSON.stringify(card) +
-      '</script><style>body:after{content:' +
-      JSON.stringify(card) +
-      '}</style><dialog>' +
-      card +
-      '</dialog><div role="dialog">' +
-      card +
-      '</div><template>' +
-      card +
-      '</template><article class="item"><div class="product-card">A</div></article>'
-  );
-  check('desk.html', '<article class="item">订单1</article><article class="item">订单2</article>');
-  confirmReleaseFixture(app, project);
-  const first = await app.inject({
-    method: 'POST',
-    url: '/api/projects/' + project + '/snapshots',
-    payload: { versionLabel: 'A', activate: true }
-  });
-  assert.equal(first.statusCode, 201, first.body);
-  const rev = (await current()).revision;
-  assert.throws(() => legacySave(id, {
-    expectedRevision: rev,
-    ...packageContent('B'),
-    entries: [{ file: 'second.html', html: combined }]
-  }), /画板/);
-  assert.equal((await current()).revision, rev);
-  writeFileSync(join(dir(), 'second.html'), combined);
-  const next = await app.inject({
-    method: 'POST',
-    url: '/api/projects/' + project + '/snapshots',
-    payload: { versionLabel: 'B', activate: true }
-  });
-  assert.ok(next.statusCode >= 400, next.body);
-  assert.equal(
-    (await app.inject({ url: '/api/projects/' + project + '/review-data?lite=1' })).json().activeSnapshot
-      .versionLabel,
-    'A'
-  );
-});
 
-it('recovers filesystem state after interruption before or after a committed swap', async () => {
-  const journalBase = join(root, 'assets', '.suria-page-transactions');
-  const dbFolder = join(journalBase, readdirSync(journalBase)[0]);
-  for (const committed of [false, true]) {
-    const tx = randomUUID(),
-      folder = join(dbFolder, tx);
-    mkdirSync(folder);
-    renameSync(dir(), join(folder, 'prior-0'));
-    mkdirSync(dir());
-    writeFileSync(join(dir(), 'main.html'), 'interrupted B');
-    writeFileSync(
-      join(folder, 'swaps.json'),
-      JSON.stringify([{ relativePath: 'bundle/pages/' + id, hadPrevious: true }])
-    );
-    if (committed) app.db.prepare('INSERT INTO page_file_commits(id) VALUES(?)').run(tx);
-    await app.close();
-    app = await createApp({ dbPath, requireAuth: false, seedDemo: false });
-    assert.equal(
-      readFileSync(join(dir(), 'main.html'), 'utf8'),
-      committed ? 'interrupted B' : packageContent('A').content
-    );
-    assert.equal(existsSync(folder), true);
-    assert.ok(app.db.prepare("SELECT id FROM manual_cleanup_items WHERE kind='page_journal' AND source_id=?").get(tx));
-  }
-});
 
 it('validates hash-named project media against content before accepting a legacy alias', () => {
   const img = Buffer.from('image contents');
@@ -304,52 +159,8 @@ it('product tools refuse page HTML outside save_page_draft and leave no record o
   assert.equal(readFileSync(join(dir(), 'main.html'), 'utf8'), packageContent('A').content);
 });
 
-it('recovers a process terminated between the directory swap and SQLite commit', async () => {
-  const { spawnSync } = await import('node:child_process');
-  const before = slots();
-  const script = `
-    import { createApp } from './apps/server/src/app.ts';
-    const [dbPath,id]=process.argv.slice(1);
-    const app=await createApp({dbPath,seedDemo:false,requireAuth:false});
-    app.db.function('interrupt_test_transaction',()=>process.exit(77));
-    app.db.exec("CREATE TRIGGER interrupt_disk_swap BEFORE INSERT ON page_file_commits BEGIN SELECT interrupt_test_transaction(); END");
-    const url='/api/drafts/page_html/'+id;
-    const current=(await app.inject({url})).json();
-    await app.inject({method:'PUT',url,payload:{expectedRevision:current.revision,content:'uncommitted'}});
-  `;
-  const child = spawnSync(
-    process.execPath,
-    ['--import', 'tsx', '--input-type=module', '-e', script, dbPath, id],
-    {
-      cwd: new URL('../../../', import.meta.url),
-      encoding: 'utf8',
-      timeout: 15000
-    }
-  );
-  assert.equal(child.status, 77, child.stderr);
-  await app.close();
-  app = await createApp({ dbPath, seedDemo: false, requireAuth: false });
-  assert.deepEqual(slots(), before);
-  assert.equal(readFileSync(join(dir(), 'main.html'), 'utf8'), packageContent('A').content);
-  assert.equal(readFileSync(join(dir(), 'second.html'), 'utf8'), packageContent('A').entries[0].html);
-});
 
-it('preserves the previous package across an identical save', async () => {
-  for (const key of ['B','B']) {
-    legacySave(id, {expectedRevision:(await current()).revision,...packageContent(key)});
-  }
-  const r = await app.inject({method:'POST',url:'/api/drafts/page_html/'+id+'/restore',payload:{expectedRevision:(await current()).revision}});
-  assert.equal(r.statusCode,200,r.body);
-  assert.equal(readFileSync(join(dir(),'second.html'),'utf8'),packageContent('A').entries[0].html);
-});
 
-it('rotates the package when only an auxiliary file changes', async () => {
-  legacySave(id, {expectedRevision:(await current()).revision,
-    ...packageContent('A'),assets:{'state.js':'window.changed=true'}});
-  const r = await app.inject({method:'POST',url:'/api/drafts/page_html/'+id+'/restore',payload:{expectedRevision:(await current()).revision}});
-  assert.equal(r.statusCode,200,r.body);
-  assert.equal(readFileSync(join(dir(),'state.js'),'utf8'),packageContent('A').assets['state.js']);
-});
 
 it('reads shared project data once per batch and detects edits at commit', async t => {
   const {syncBuiltinESMExports}=await import('node:module');
@@ -378,14 +189,6 @@ it('reads shared project data once per batch and detects edits at commit', async
   } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });
 
-it('retains the imported disk package on its first auxiliary-only edit', async () => {
-  app.db.prepare("DELETE FROM working_drafts WHERE entity_type='page_html' AND entity_id=?").run(id);
-  legacySave(id, {expectedRevision:(await current()).revision,
-    ...packageContent('A'),assets:{'state.js':'window.imported=true'}});
-  const r = await app.inject({method:'POST',url:'/api/drafts/page_html/'+id+'/restore',payload:{expectedRevision:(await current()).revision}});
-  assert.equal(r.statusCode,200,r.body);
-  assert.equal(readFileSync(join(dir(),'state.js'),'utf8'),packageContent('A').assets['state.js']);
-});
 
 it('requires fresh authorization for each live review asset read', async () => {
   const res = await app.inject({ url:'/api/projects/'+project+'/review-pages/'+id+'/state.js' });

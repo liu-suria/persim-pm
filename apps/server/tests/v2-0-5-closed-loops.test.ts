@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 
 function extractCookieHeader(setCookies: string | string[] | undefined): string {
   const list = Array.isArray(setCookies) ? setCookies : setCookies ? [setCookies] : [];
@@ -310,15 +311,7 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
     });
     assert.equal(prdDraftRes.statusCode, 200);
 
-    const pageDraftRes = await app.inject({
-      method: 'PUT',
-      url: `/api/drafts/page_html/${pageWithDraftId}`,
-      payload: {
-        content: '<!doctype html><html><body><h1>测试原型</h1></body></html>',
-        note: '原型初稿'
-      }
-    });
-    assert.equal(pageDraftRes.statusCode, 200);
+    saveAtomicPage(app.db, pageWithDraftId, '<!doctype html><html><body><h1>测试原型</h1></body></html>');
 
     // Add an enabled Feishu integration pointing to an unreachable port to ensure notification failure never breaks confirm-all
     await app.inject({
