@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { UnconfirmedReleaseItem } from '@persim/shared';
 import { pagePackageFingerprint, type SharedPackageFiles } from '../drafts/package-fingerprint.js';
 import { readHead } from '../prototype-v2/heads.js';
+import { headMatchesFrozenVersion } from '../prototype-v2/frozen-identity.js';
 import { buildCurrentManifest } from './snapshot-manifest.js';
 
 export interface ReleaseMilestone {
@@ -49,10 +50,8 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
         const current = draft.get(type, item.id) as { content_hash: string; content: string } | undefined;
         const v2Head = page ? readHead(db, item.id) : null;
         if (v2Head) {
-          // A frozen package is identified by its id (packages are deduplicated per page by content hash).
-          // A milestone frozen before packages were recorded is never the head's package: finalizing the
-          // head creates a new version, so the head always counts as an unfinalized change here.
-          if (ms.package_id !== v2Head.draft_package_id) reason = 'draft_changed';
+          // Same rule as finalizing: the version froze this very package (headMatchesFrozenVersion).
+          if (!headMatchesFrozenVersion(db, ms, v2Head.draft_package_id)) reason = 'draft_changed';
         } else if (current && (current.content_hash || sha256(String(current.content))) !== ms.content_hash) {
           reason = 'draft_changed';
         }

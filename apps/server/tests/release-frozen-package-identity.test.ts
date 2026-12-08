@@ -140,3 +140,28 @@ it('confirm-pending rolls back an item whose freeze fails after its head was cre
   assert.equal(head(page), undefined, 'the skipped item leaves no head behind');
   assert.deepEqual(milestones(page), before, 'the skipped item leaves no milestone behind');
 });
+
+it('a legacy version without a package still matches a head that is only the same HTML, but not one with assets', async () => {
+  // The production migration case: every page was finalized as legacy HTML, then converted to an
+  // index-only v2 head with the same bytes. That is not an unfinalized change, and finalizing reuses it.
+  // The gate normalizes HTML; migrated production pages already hold the normalized bytes.
+  saveAtomicPage(app.db, page, '<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body><main>SAME</main></body></html>');
+  const html = Buffer.from(app.db.prepare("SELECT b.bytes FROM page_package_files f JOIN content_blobs b ON b.hash=f.blob_hash WHERE f.package_id=? AND f.path='index.html'")
+    .get(head(page)!.draft_package_id)!.bytes as Uint8Array).toString('utf8');
+  app.db.prepare('DELETE FROM page_heads WHERE page_id=?').run(page);
+  writeLegacyBundle(app.db, assets(), { projectId: project, pageId: page }, { content: html });
+  await confirm('page_html', page);
+  saveAtomicPage(app.db, page, html);
+    assert.deepEqual(milestones(page).map(m => m.package_id), [null]);
+  assert.deepEqual(await pageReasons(), []);
+  const reused = await confirm('page_html', page);
+  assert.equal(reused.reused, true);
+  assert.deepEqual(milestones(page).map(m => m.package_id), [null], 'the frozen version is never re-pointed');
+  // Same HTML plus a package asset is a different package: an unfinalized change, and a new version.
+  saveAtomicPage(app.db, page, html.replace('<main>SAME</main>', '<main>SAME</main><img src="./assets/a.png" alt="">'), {
+    assets: { 'assets/a.png': new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]) },
+  });
+  assert.deepEqual(await pageReasons(), ['draft_changed']);
+  assert.notEqual((await confirm('page_html', page)).reused, true);
+  assert.deepEqual(milestones(page).map(m => [m.version, m.package_id]), [[1, null], [2, head(page)!.draft_package_id]]);
+});

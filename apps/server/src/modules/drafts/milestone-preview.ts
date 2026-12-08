@@ -4,6 +4,7 @@ import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { sha256 } from '../../utils/ids.js';
 import { readCurrentDraft } from './service.js';
 import { readHead } from '../prototype-v2/heads.js';
+import { headMatchesFrozenVersion } from '../prototype-v2/frozen-identity.js';
 import { pagePackageFingerprint, type SharedPackageFiles } from './package-fingerprint.js';
 
 function finalizationBasis(
@@ -42,7 +43,7 @@ function milestoneDecision(
   currentVersion: number,
   packageHash: string | null,
   entryFile: string | null,
-  v2: { headPackageId: string; frozenPackageId: string | null } | null
+  v2FrozenIsHead: boolean | null
 ): AcceptanceDecision {
   if (draftHash === null) {
     return currentVersion
@@ -50,7 +51,7 @@ function milestoneDecision(
       : { action: 'no_draft', resultVersion: 0, actionLabel: '无草稿' };
   }
   const same =
-    (!v2 || v2.frozenPackageId === v2.headPackageId) &&
+    v2FrozenIsHead !== false &&
     latest?.content_hash === draftHash &&
     (latest.package_hash ?? null) === packageHash &&
     (!latest.frozen_entry || latest.frozen_entry === entryFile);
@@ -88,8 +89,9 @@ export function inspectMilestone(
     latest.content_hash = sha256(String(frozen.content));
   }
   // A v2 page is frozen as a whole sealed package: the HTML hash and the disk fingerprint cannot see a change
-  // to a package asset, so the version is reused only if it froze this very package (a legacy milestone
-  // without one never matches), on top of the HTML and page-folder checks.
+  // to a package asset, so the version is reused only if it froze this very package (see
+  // headMatchesFrozenVersion for versions finalized before packages were recorded), on top of the HTML and
+  // page-folder checks.
   const head = type === 'page_html' ? readHead(db, id) : null;
   const decision = milestoneDecision(
     draft?.content_hash ?? null,
@@ -97,7 +99,7 @@ export function inspectMilestone(
     currentVersion,
     basis.packageHash,
     basis.entryFile,
-    head && { headPackageId: head.draft_package_id, frozenPackageId: latest?.package_id ?? null }
+    head && (latest ? headMatchesFrozenVersion(db, latest, head.draft_package_id) : false)
   );
   return { basis, latest, decision, v2PackageId: head?.draft_package_id ?? null };
 }
