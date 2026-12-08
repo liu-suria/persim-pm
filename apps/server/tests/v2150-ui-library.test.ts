@@ -320,11 +320,26 @@ describe('v2.15 UI template library', () => {
     await ok('DELETE', `${base}/endpoints/${ep}?withUiLibrary=1`);
     assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM ui_library_versions').get()!.n, 0);
 
-    // A template skeleton that breaks the colour rules is left out (with a warning) so the draft stays publishable.
+    // The builtin skeletons are atomic v2 and use colour tokens only (hex values appear only as var() fallbacks),
+    // so they join the library as a starter scene.
     const ep3 = (await ok('POST', base + '/endpoints', { code: 'MINI', name: '小程序', kind: 'miniprogram' })).id as string;
     const created = await ok('POST', `${base}/endpoints/${ep3}/ui-library`, { templateId: 'tpl_o2o_mini' });
-    assert.ok(created.warnings.length === 1 && /没有加入/.test(created.warnings[0]));
+    assert.deepEqual(created.warnings, []);
+    assert.ok((await ok('GET', `${base}/endpoints/${ep3}/ui-library`)).items.some((i: { code: string }) => i.code === 'app.tpl-o2o-home-service-mini'));
     assert.equal((await ok('POST', `${base}/endpoints/${ep3}/ui-library/publish`, { expectedDraftToken: (await ok('GET', `${base}/endpoints/${ep3}/ui-library`)).draftToken })).version, 1);
+
+    // A template skeleton that breaks the colour rules is left out (with a warning) so the draft stays publishable.
+    const custom = await ok('POST', '/api/prototype-templates', {
+      name: '自建硬编码配色模板',
+      slug: 'hardcoded-colour-mini',
+      endpointKind: 'miniprogram',
+      skeletonHtml: '<main><h1 style="color: #ff0000">标题</h1></main>'
+    });
+    const ep4 = (await ok('POST', base + '/endpoints', { code: 'MINI2', name: '小程序二', kind: 'miniprogram' })).id as string;
+    const leftOut = await ok('POST', `${base}/endpoints/${ep4}/ui-library`, { templateId: custom.template.id });
+    assert.ok(leftOut.warnings.length === 1 && /没有加入/.test(leftOut.warnings[0]), JSON.stringify(leftOut.warnings));
+    assert.ok(!(await ok('GET', `${base}/endpoints/${ep4}/ui-library`)).items.some((i: { code: string }) => i.code.includes('tpl-hardcoded-colour-mini')));
+    assert.equal((await ok('POST', `${base}/endpoints/${ep4}/ui-library/publish`, { expectedDraftToken: (await ok('GET', `${base}/endpoints/${ep4}/ui-library`)).draftToken })).version, 1);
   });
 
   it('restricts writes to editors and keeps the route snapshot policy', async () => {
