@@ -11,7 +11,7 @@ import { isValidPageChangeRole } from '../project-config/dictionaries.js';
 import type { PageChangeRole } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nextSequentialCode, nowIso } from '../../utils/ids.js';
-import { readLegacyPageHtml } from '../drafts/service.js';
+import { readLegacyPageSource } from '../drafts/legacy-page-source.js';
 import { cloneAtomicPage } from '../prototype-v2/clone-page.js';
 import { normalizeCanonicalKey } from '../page-graph/link-scan.js';
 import { getDefaultProjectStatus } from '../project-config/status-config.js';
@@ -222,6 +222,8 @@ export function registerPageRoutes(
         if (!sourcePage) {
           return reply.code(404).send({ error: '该项目中不存在源页面' });
         }
+        // A headless source is read (and a multi-screen or incomplete one refused) before anything is written.
+        const legacySource = readLegacyPageSource(app.db, assetsRootDir, sourcePage.id);
 
         let canonicalKey = String(sourcePage.canonical_key ?? '').trim();
         if (!canonicalKey) {
@@ -332,7 +334,7 @@ export function registerPageRoutes(
           sourcePageId: sourcePage.id,
           newPageId,
           actor: workbenchActor(request),
-          legacySourceHtml: () => readLegacyPageHtml(app.db, sourcePage.id, assetsRootDir)
+          legacySource
         });
 
         app.db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, req.project_id);

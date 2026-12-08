@@ -7,7 +7,7 @@ import { logAudit } from '../../utils/crypto.js';
 import { normalizeCanonicalKey } from '../page-graph/link-scan.js';
 import { allocateNextVersionNum, formatVersionedCode, parseBaseCodeAndVersion } from '../../utils/page-code.js';
 import { runTransaction } from '../../db/connection.js';
-import { readLegacyPageHtml } from '../drafts/service.js';
+import { readLegacyPageSource } from '../drafts/legacy-page-source.js';
 import { CommandError } from '../../utils/command.js';
 import { cloneAtomicPage } from '../prototype-v2/clone-page.js';
 
@@ -124,6 +124,8 @@ export function upgradeFlowNode(
     if (!sourcePage) throw new CommandError('来源页面不存在', 404);
 
     if (allowed && !allowed.has(sourcePage.requirement_id)) throw new CommandError('来源页面不在授权范围内', 403);
+    // A headless source is read (and a multi-screen or incomplete one refused) before the node is switched.
+    const legacySource = readLegacyPageSource(db, assetsRoot, sourcePage.id);
     const ts = nextBoardRevision(node.boardRevision, input.expectedUpdatedAt);
     const newPageId = createId('pg');
     const sourceParsed = parseBaseCodeAndVersion(sourcePage.code);
@@ -195,13 +197,13 @@ export function upgradeFlowNode(
     });
 
     // The new version is always an atomic v2 head: a v2 source's current package is copied, a legacy source's
-    // HTML is converted through the gate (refused with 422 when it does not pass). Nothing legacy is written.
+    // single screen (HTML + the page files it loads) is converted through the gate (refused with 422 when it does not pass). Nothing legacy is written.
     cloneAtomicPage(db, {
       projectId: project.id,
       sourcePageId: sourcePage.id,
       newPageId,
       actor,
-      legacySourceHtml: () => readLegacyPageHtml(db, sourcePage.id, assetsRoot)
+      legacySource
     });
     db.prepare('INSERT INTO flow_node_upgrade_requests VALUES(?,?,?,?,?,?,?)').run(
       project.id,

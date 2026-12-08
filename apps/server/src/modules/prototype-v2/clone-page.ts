@@ -11,24 +11,26 @@ import { commitNewPageContent } from './new-page-content.js';
  * A revised copy of a page always starts as an atomic v2 head of its own, committed through the
  * write kernel. A v2 source is copied from its current package (index.html + every package asset);
  * the legacy draft or disk folder it may have left behind is stale and never copied.
- * A source without a head is old legacy content: the caller reads its HTML (migration input) and
- * passes it as `legacySourceHtml`; it is converted through the gate into the new page's first head,
+ * A source without a head is old legacy content: the caller reads it before writing anything (its entry
+ * HTML plus every page file it loads, already rewritten to package assets; multi-screen sources are refused
+ * there) and passes it as `legacySource`; it is converted through the gate into the new page's first head,
  * or the copy is refused (422) when it does not pass. The source itself is never touched.
  * Returns false only when a headless source has no content at all (the copy starts empty).
  * Must run inside the caller's transaction so the new page row and its head land together.
  */
 export function cloneAtomicPage(
   db: DatabaseSync,
-  input: { projectId: string; sourcePageId: string; newPageId: string; actor: string; legacySourceHtml?: () => string | undefined }
+  input: { projectId: string; sourcePageId: string; newPageId: string; actor: string; legacySource?: { html: string; assets: Record<string, Uint8Array> } }
 ): boolean {
   const head = readHead(db, input.sourcePageId);
   if (!head) {
-    const html = input.legacySourceHtml?.();
-    if (!html?.trim()) return false;
+    const legacy = input.legacySource;
+    if (!legacy?.html.trim()) return false;
     commitNewPageContent(db, {
       projectId: input.projectId,
       pageId: input.newPageId,
-      html,
+      html: legacy.html,
+      assets: legacy.assets,
       actor: input.actor,
       origin: 'clone',
       originRef: input.sourcePageId,

@@ -71,8 +71,8 @@ test('a DB-only legacy draft upgrades into a v2 head; source preconditions and d
   assert.ok(root);
 });
 
-test('a file-only legacy source upgrades its main document into a v2 head and its folder is never copied', async (t) => {
-  const { app, call, page, url, files } = await fixture(t);
+test('a file-only multi-screen legacy source refuses the upgrade instead of keeping only its home screen', async (t) => {
+  const { app, call, page, url, files, board } = await fixture(t);
   const src = join(files, page);
   mkdirSync(src, { recursive: true });
   const entry = String(app.db.prepare('SELECT entry_file FROM pages WHERE id=?').get(page)?.entry_file);
@@ -80,11 +80,15 @@ test('a file-only legacy source upgrades its main document into a v2 head and it
   writeFileSync(join(src, 'entries.json'), JSON.stringify([{ file: 'details.html', code: 'D', title: '详情' }]));
   writeFileSync(join(src, 'details.html'), '<img src="logo.png">');
   writeFileSync(join(src, 'logo.png'), Buffer.from([0, 5, 255]));
-  const saved = await call('POST', url, { expectedSourcePageId: page, requestId: 'asset-upgrade' });
-  assert.equal(saved.statusCode, 201, saved.body);
-  const head = readHead(app.db, saved.json().pageId);
-  assert.ok(head);
-  assert.match(Buffer.from(readPackageFile(app.db, head.draft_package_id, 'index.html')!.bytes).toString('utf8'), /首页/);
+  const refused = await call('POST', url, { expectedSourcePageId: page, requestId: 'asset-upgrade' });
+  assert.equal(refused.statusCode, 409, refused.body);
+  assert.equal(refused.json().code, 'LEGACY_MULTI_SCREEN');
+  assert.equal(
+    app.db.prepare('SELECT page_id FROM requirement_flow_nodes WHERE id=?').get(board.nodes[0].id)?.page_id,
+    page
+  );
+  assert.equal(app.db.prepare('SELECT count(*) n FROM pages WHERE source_page_id=?').get(page)?.n, 0);
+  assert.equal(app.db.prepare('SELECT count(*) n FROM flow_node_upgrade_requests').get()?.n, 0);
   assert.deepEqual(readdirSync(files), [page]);
   assert.deepEqual(readFileSync(join(src, 'logo.png')), Buffer.from([0, 5, 255]));
 });
