@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { resolveActiveProject, PROJECT_NOT_FOUND, requirementInProject } from '../../../utils/primitives.js';
 import { runTransaction } from '../../../db/connection.js';
 import { createId, nowIso } from '../../../utils/ids.js';
@@ -17,6 +18,50 @@ import { logAudit } from '../../../utils/crypto.js';
 import { loadWorkOrder, recordWorkOrderOutput } from '../../work-order-model/work-order-pipeline.js';
 import { checkExecutionWrite, activeTargetRequiresAttempt, recordStepWrite } from '../../work-orders/step-executions.js';
 import { executionActor, workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
+
+function allocateProjectFlow(
+  db: DatabaseSync,
+  projectId: string,
+  endpointId: string | null,
+  title: string,
+  description: string,
+  ts: string,
+  actor: string
+): { id: string; code: string } {
+  const maxSort = db
+    .prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM project_flows WHERE project_id = ?')
+    .get(projectId) as { m: number };
+  const ep = endpointId
+    ? (db.prepare('SELECT code_prefix FROM endpoints WHERE id = ? AND project_id = ?').get(endpointId, projectId) as
+        | { code_prefix: string | null }
+        | undefined)
+    : undefined;
+  const prefix = ep?.code_prefix ? `F-${ep.code_prefix.toUpperCase()}` : 'F';
+  const used = new Set(
+    (db.prepare('SELECT code FROM project_flows WHERE project_id = ? AND endpoint_id IS ?').all(projectId, endpointId) as Array<{ code: string }>)
+      .map(row => String(row.code).toUpperCase())
+  );
+  let num = 1;
+  let code = '';
+  do {
+    code = `${prefix}-${String(num++).padStart(2, '0')}`;
+  } while (used.has(code));
+  const pfId = createId('pfl');
+  db.prepare(
+    `INSERT INTO project_flows
+       (id, project_id, endpoint_id, code, title, description, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(pfId, projectId, endpointId, code, title, description, Number(maxSort.m) + 1, ts, ts);
+  logAudit(db, {
+    projectId,
+    actor,
+    action: 'project_flow.created',
+    entityType: 'project_flow',
+    entityId: pfId,
+    payload: { code, title, endpointId, source: 'mcp.save_requirement_flow' }
+  });
+  return { id: pfId, code };
+}
 
 export function handleListRequirementFlows(
   ctx: ProductToolContext,
@@ -133,7 +178,14 @@ export function handleSaveRequirementFlow(
           const pages = ctx.db.prepare('SELECT page_id FROM requirement_flow_nodes WHERE flow_id=? AND page_id IS NOT NULL').all(targetFlowId);
           if (pages.some(p => !pageInScope(ctx.db, ctx.auth, String(p.page_id)))) throw new Error('画板含有授权范围外的页面，无法替换');
         }
-        const nextProjectFlowId = hasExplicitProjectFlow ? (resolvedProjectFlowId ?? null) : existing.project_flow_id;
+        let nextProjectFlowId = hasExplicitProjectFlow ? (resolvedProjectFlowId ?? null) : existing.project_flow_id;
+        if (!hasExplicitProjectFlow && !nextProjectFlowId) {
+          const effEndpoint = args.endpointId !== undefined ? endpointId : existing.endpoint_id;
+          const effTitle = title || existing.title;
+          const effDesc = args.description !== undefined ? description : existing.description;
+          const createdPf = allocateProjectFlow(ctx.db, project.id, effEndpoint, effTitle, effDesc, ts, ctx.auth.actor);
+          nextProjectFlowId = createdPf.id;
+        }
         if (nextProjectFlowId && nextProjectFlowId !== existing.project_flow_id) {
           const dup = ctx.db
             .prepare('SELECT id FROM requirement_flows WHERE requirement_id = ? AND project_flow_id = ? AND id != ?')
@@ -184,11 +236,22 @@ export function handleSaveRequirementFlow(
             .get(project.id, endpointId, title, requirementId) as { id: string } | undefined;
           if (matched) insertProjectFlowId = matched.id;
         }
+        if (!hasExplicitProjectFlow && !insertProjectFlowId && title) {
+          const createdPf = allocateProjectFlow(ctx.db, project.id, endpointId, title, description, ts, ctx.auth.actor);
+          insertProjectFlowId = createdPf.id;
+        }
         if (insertProjectFlowId) {
           const dup = ctx.db
             .prepare('SELECT id FROM requirement_flows WHERE requirement_id = ? AND project_flow_id = ?')
             .get(requirementId, insertProjectFlowId) as { id: string } | undefined;
           if (dup) throw new Error('当前需求已绑定该主流程，无法重复绑定');
+        }
+        let insertVersionNo: number | null = null;
+        if (insertProjectFlowId) {
+          const maxVer = ctx.db
+            .prepare('SELECT COALESCE(MAX(version_no), 0) AS n FROM requirement_flows WHERE project_flow_id = ?')
+            .get(insertProjectFlowId) as { n: number };
+          insertVersionNo = Number(maxVer.n) + 1;
         }
         targetFlowId = createId('flw');
         const maxSort = ctx.db
@@ -197,14 +260,15 @@ export function handleSaveRequirementFlow(
         ctx.db
           .prepare(
             `INSERT INTO requirement_flows
-               (id, project_id, requirement_id, project_flow_id, endpoint_id, title, description, sort_order, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+               (id, project_id, requirement_id, project_flow_id, version_no, endpoint_id, title, description, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .run(
             targetFlowId,
             project.id,
             requirementId,
             insertProjectFlowId,
+            insertVersionNo,
             endpointId,
             title,
             description,

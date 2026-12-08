@@ -32,6 +32,7 @@ import {
 import {
   handleCreateOrUpdatePage,
   handleCreateOrUpdateRequirement,
+  handleDeletePage,
   handleGetWorkingDraft,
   handleSavePageDraft,
   handleSavePrdDraft
@@ -255,6 +256,8 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
       return handleCreateOrUpdateRequirement(ctx, args);
     case 'create_or_update_page':
       return handleCreateOrUpdatePage(ctx, args);
+    case 'delete_page':
+      return handleDeletePage(ctx, args);
     case 'link_requirement_context_pages':
       return handleLinkRequirementContextPages(ctx, args);
     case 'resolve_work_order_annotation':

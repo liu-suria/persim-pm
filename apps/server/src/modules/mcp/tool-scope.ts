@@ -137,6 +137,7 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
   save_prd_draft: 'product',
   submit_work_order: 'product',
   create_or_update_page: 'design',
+  delete_page: 'design',
   save_page_draft: 'design',
   upsert_page_flow_rules: 'design',
   report_missing_ui_component: 'design',

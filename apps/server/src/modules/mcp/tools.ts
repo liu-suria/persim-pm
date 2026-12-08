@@ -111,7 +111,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'create_or_update_page',
-    description: 'Create/update prototype page metadata and specMd. HTML goes through save_page_draft. review_status is human-only and ignored.',
+    description: 'Create/update page metadata & specMd. HTML uses save_page_draft.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -124,12 +124,25 @@ export const PRODUCT_TOOLS = [
         endpointId: { type: 'string' },
         menuPath: { type: 'string' },
         canonicalKey: { type: 'string' },
-        sourcePageId: { type: 'string', description: 'Source lineage. Workbench copy inherits the bundle and allocates a version.' },
+        sourcePageId: { type: 'string', description: 'Source page lineage ID.' },
         isReusable: { type: 'boolean' },
         specMd: { type: 'string' },
         changeRole: { type: 'string', description: 'new|modified|context or project key' },
         changeNote: { type: 'string' },
         note: { type: 'string' }
+      }
+    }
+  },
+  {
+    name: 'delete_page',
+    description: 'Trash an unreferenced page after explicit user confirmation (confirm=true).',
+    inputSchema: {
+      type: 'object',
+      required: ['pageId', 'confirm', 'reason'],
+      properties: {
+        pageId: { type: 'string' },
+        confirm: { type: 'boolean' },
+        reason: { type: 'string' }
       }
     }
   },
@@ -320,7 +333,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'save_requirement_flow',
-    description: 'Create/update a requirement main flow storyboard.',
+    description: 'Create/update requirement flow storyboard (auto-assigns code).',
     inputSchema: {
       type: 'object',
       required: ['requirementId'],
@@ -330,10 +343,10 @@ export const PRODUCT_TOOLS = [
         flowId: { type: 'string' },
         workOrderId: { type: 'string' },
         attemptId: { type: 'string' },
-        expectedUpdatedAt: { type: 'string', description: 'Required to replace nodes on an existing board. Read updatedAt from list_requirement_flows.' },
+        expectedUpdatedAt: { type: 'string', description: 'Required to replace nodes on existing board.' },
         endpointId: { type: ['string', 'null'] },
-        projectFlowId: { type: ['string', 'null'], description: 'Optional project main flow ID to bind (assigns projectFlowCode & version number).' },
-        projectFlowCode: { type: 'string', description: 'Optional project main flow code (e.g. F-M-01) to bind to an existing project flow.' },
+        projectFlowId: { type: ['string', 'null'], description: 'Project flow ID.' },
+        projectFlowCode: { type: 'string', description: 'Project flow code (e.g. F-M-01).' },
         title: { type: 'string' },
         description: { type: 'string' },
         sortOrder: { type: 'number' },

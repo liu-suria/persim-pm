@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { pageInScope } from '../../auth/content-scope.js';
 import { createRequirement, updateRequirement, saveRequirementToolOutput, type RequirementPatchTarget, type ProductCommandOptions } from '../../requirements/requirement-commands.js';
 import { createPage, updatePage, savePageToolOutput, type PagePatchTarget } from '../../requirements/page-commands.js';
@@ -670,5 +671,89 @@ function savePageDraft(
     unchanged: committed.unchanged,
     sanitizationActions: prepared.sanitizationActions,
     warnings: prepared.report.warnings,
+  });
+}
+
+export function handleDeletePage(
+  ctx: ProductToolContext,
+  args: Record<string, unknown>
+): ProductToolResult {
+  const pageId = typeof args.pageId === 'string' ? args.pageId.trim() : '';
+  const reason = typeof args.reason === 'string' ? args.reason.trim() : '';
+  if (!pageId) return toolResult({ ok: false, error: '缺少 pageId' }, true);
+  if (args.confirm !== true) {
+    return toolResult(
+      { ok: false, error: '删除页面需要用户明确指令确认，并传入 confirm: true' },
+      true
+    );
+  }
+  if (!reason) return toolResult({ ok: false, error: '请填写删除原因（reason）' }, true);
+
+  const page = ctx.db
+    .prepare('SELECT id, project_id, requirement_id, code, title, deleted_at FROM pages WHERE id = ?')
+    .get(pageId) as
+    | { id: string; project_id: string; requirement_id: string; code: string; title: string; deleted_at: string | null }
+    | undefined;
+  if (!page || page.deleted_at) return toolResult({ ok: false, error: '页面不存在或已删除' }, true);
+  if (!pageInScope(ctx.db, ctx.auth, page.id)) {
+    return toolResult({ ok: false, error: '当前凭据无权删除该页面' }, true);
+  }
+
+  const boardRefs = ctx.db
+    .prepare(
+      `SELECT DISTINCT f.title
+       FROM requirement_flow_nodes n
+       JOIN requirement_flows f ON f.id = n.flow_id
+       JOIN requirements r ON r.id = f.requirement_id
+       WHERE n.page_id = ? AND r.deleted_at IS NULL`
+    )
+    .all(page.id) as Array<{ title: string }>;
+  if (boardRefs.length > 0) {
+    return toolResult(
+      {
+        ok: false,
+        code: 'PAGE_REFERENCED_IN_FLOW',
+        error: `页面仍挂载在流程画板中（${boardRefs.map(b => b.title).join('、')}），请先从画板移除后再删除。`
+      },
+      true
+    );
+  }
+
+  const childRefs = ctx.db
+    .prepare('SELECT code FROM pages WHERE source_page_id = ? AND deleted_at IS NULL')
+    .all(page.id) as Array<{ code: string }>;
+  if (childRefs.length > 0) {
+    return toolResult(
+      {
+        ok: false,
+        code: 'PAGE_HAS_DOWNSTREAM_VERSIONS',
+        error: `页面被下游版本引用（${childRefs.map(c => c.code).join('、')}），不能直接删除。`
+      },
+      true
+    );
+  }
+
+  const ts = nowIso();
+  const batch = randomUUID();
+  runTransaction(ctx.db, () => {
+    ctx.db.prepare('UPDATE pages SET deleted_at = ?, deletion_batch = ? WHERE id = ?').run(ts, batch, page.id);
+    ctx.db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, page.project_id);
+    logAudit(ctx.db, {
+      projectId: page.project_id,
+      actor: ctx.auth.actor,
+      action: 'mcp.delete_page',
+      entityType: 'page',
+      entityId: page.id,
+      payload: { code: page.code, title: page.title, requirementId: page.requirement_id, reason, deletedAt: ts }
+    });
+  });
+
+  return toolResult({
+    ok: true,
+    trashed: true,
+    pageId: page.id,
+    code: page.code,
+    title: page.title,
+    deletedAt: ts
   });
 }
