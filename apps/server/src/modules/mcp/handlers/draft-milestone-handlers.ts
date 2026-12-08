@@ -565,6 +565,7 @@ function savePageDraft(
     html: content,
     assets: rawAssets,
     endpointKind: kind,
+    visibleRequirementIds: ctx.auth.allowedRequirementIds ?? null,
   });
   if (!prepared.ok) {
     return toolResult(

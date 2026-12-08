@@ -55,6 +55,8 @@ export interface PrepareAtomicPageInput {
   requirementId?: string | null;
   pageCatalog?: PageCatalog;
   navContext?: NavContext;
+  /** Requirements the caller may see; the auto-loaded page catalog never reaches past them. */
+  visibleRequirementIds?: ReadonlySet<string> | null;
 }
 
 export interface PreparedAtomicPage {
@@ -250,7 +252,8 @@ function extractNavAndShared(doc: HtmlDocument): {
 function loadActivePageCatalog(
   db: DatabaseSync,
   projectId: string,
-  sourcePageId: string
+  sourcePageId: string,
+  visibleRequirementIds?: ReadonlySet<string> | null
 ): { requirementId: string | null; catalog: PageCatalog } | null {
   try {
     const rows = db
@@ -269,7 +272,11 @@ function loadActivePageCatalog(
       }>;
     const sourceRow = rows.find((r) => r.id === sourcePageId);
     if (!sourceRow) return null;
-    const pages = rows.map((r) => {
+    // A scoped caller must not learn from warnings whether pages outside its requirements exist.
+    const visible = visibleRequirementIds
+      ? rows.filter((r) => r.requirement_id !== null && visibleRequirementIds.has(r.requirement_id))
+      : rows;
+    const pages = visible.map((r) => {
       const rawBase = (r.base_code && r.base_code.trim()) || r.code;
       const familyKey = rawBase.replace(/-v\d+$/i, '').trim().toLowerCase();
       return {
@@ -313,7 +320,7 @@ export function prepareAtomicPage(
 
   const autoCatalog =
     db && input.pageId && !input.pageCatalog && !input.navContext
-      ? loadActivePageCatalog(db, input.projectId, input.pageId)
+      ? loadActivePageCatalog(db, input.projectId, input.pageId, input.visibleRequirementIds)
       : null;
 
   const report = runGate('save', {
