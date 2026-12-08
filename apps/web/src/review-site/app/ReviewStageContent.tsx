@@ -41,6 +41,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
     setContractsOpen,
     setDevCollabOpen,
     canEditSpec,
+    canEditCanvas,
     pinMode,
     setPinMode,
     setStatusMenu,
@@ -223,6 +224,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
             viewMode={effectiveViewMode}
             onOpenSpecialSpecs={!isGuest && reviewData?.specialSpecs?.length ? () => m.setSpecialSpecsOpen(true) : undefined}
             canEditSpec={canEditSpec}
+            canEditCanvas={canEditCanvas}
             onSpecSaved={({ pageId, specMd, changeItems }) => setReviewData(prev => prev ? {
               ...prev,
               pages: prev.pages.map(pg => pg.id === pageId ? { ...pg, specMd, changeItems } : pg),

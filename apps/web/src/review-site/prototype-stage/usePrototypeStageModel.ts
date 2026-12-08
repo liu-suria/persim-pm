@@ -54,6 +54,8 @@ export interface PrototypeStageProps {
   viewMode?: 'requirements' | 'pages' | 'version' | 'home';
   onOpenSpecialSpecs?: () => void;
   canEditSpec?: boolean;
+  /** Whether this viewer may move, connect and add nodes on the flow board (workbench editors only). */
+  canEditCanvas?: boolean;
   onSpecSaved?: (result: SavedPageSpec) => void;
   annotations: ReviewAnnotation[];
   allAnnotations?: ReviewAnnotation[];

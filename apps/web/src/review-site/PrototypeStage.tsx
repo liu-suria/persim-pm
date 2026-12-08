@@ -124,7 +124,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
             matchingRequirementFlows.length > 0 ? (
               <FlowStoryboardCanvas key={JSON.stringify([projectId,m.requirement?.id,m.page.endpointId])}
                 projectId={projectId}
-                canEditCanvas={!readOnly}
+                canEditCanvas={Boolean(props.canEditCanvas)}
                 flows={matchingRequirementFlows}
                 allProjectFlows={props.requirementFlows ?? matchingRequirementFlows}
                 activePageId={page.id}

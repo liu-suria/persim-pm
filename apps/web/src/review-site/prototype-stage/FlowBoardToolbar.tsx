@@ -1,4 +1,5 @@
 import type { FlowNodeView } from '@persim/shared';
+import { FlowBoardEditControls } from './FlowBoardEditControls';
 import { Crosshair, LayoutGrid, Maximize2, Menu, Minimize2, Minus, Network, Plus, RotateCcw } from 'lucide-react';
 
 export type BoardViewMode = 'panorama' | 'flowchart';
@@ -6,11 +7,12 @@ export type BoardViewMode = 'panorama' | 'flowchart';
 /**
  * Flow Canvas controls:
  * - Normal mode: ultra-clean bottom floating dock ONLY on flowchart view (zoom, fit width, reset layout, immersive).
- *   View switching lives in the unified top toolbar; incomplete node/edge editing buttons are removed from review-site.
+ *   View switching lives in the unified top toolbar; workbench editors also get the quick edits (entry, decision, links) and layout reset.
  * - Immersive mode: slim top bar with drawer, flow identity, view switcher, pin comments, exit immersion.
  */
 export function FlowBoardToolbar({
-  viewMode, onViewMode, saving, error, zoomPct, onZoomPct, onFitWidth, onResetLayout,
+  viewMode, onViewMode, canEdit = false, selectedNodeId = null, connectOpen = false, onToggleConnect, nodes, defaultTargetId = '',
+  onCreateNode, saving, error, zoomPct, onZoomPct, onFitWidth, onResetLayout,
   immersive = false, flowBadgeCode, flowHeaderTitle, canAnnotate = false, pinMode = false,
   onTogglePinMode, onToggleSidebarDrawer, onEnterImmersive, onExitImmersive,
 }: {
@@ -39,6 +41,12 @@ export function FlowBoardToolbar({
   onEnterImmersive?: () => void;
   onExitImmersive?: () => void;
 }) {
+  // Quick edits and layout reset save through a workbench-only route, so only editors see them.
+  const editControls = viewMode === 'flowchart' && canEdit && onToggleConnect && onCreateNode ? (
+    <FlowBoardEditControls immersive={immersive} selectedNodeId={selectedNodeId} connectOpen={connectOpen}
+      onToggleConnect={onToggleConnect} nodes={nodes ?? []} defaultTargetId={defaultTargetId}
+      onCreateNode={onCreateNode} saving={saving} />
+  ) : null;
   const viewSwitcher = (
     <div
       className="inline-flex items-center rounded-lg bg-[#efede8] p-0.5"
@@ -118,7 +126,7 @@ export function FlowBoardToolbar({
         <Maximize2 className="h-3 w-3 text-[#78716c]" />
         <span>适应宽度</span>
       </button>
-      <button
+      {canEdit && <button
         type="button"
         onClick={onResetLayout}
         className="inline-flex h-[26px] items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2 text-[11px] font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
@@ -126,7 +134,7 @@ export function FlowBoardToolbar({
       >
         <RotateCcw className="h-3 w-3 text-[#78716c]" />
         <span>重置排布</span>
-      </button>
+      </button>}
     </div>
   ) : null;
 
@@ -192,6 +200,7 @@ export function FlowBoardToolbar({
         {viewMode === 'flowchart' && flowchartZoomControls && (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex justify-center px-4">
             <div className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-[#e2dfd8] bg-white/95 px-2.5 py-1.5 shadow-[0_10px_30px_rgba(28,25,23,0.12)] backdrop-blur-md">
+              {editControls && <>{editControls}<div className="h-4 w-[1px] shrink-0 bg-[#e7e5e0]" /></>}
               {flowchartZoomControls}
             </div>
           </div>
@@ -206,6 +215,7 @@ export function FlowBoardToolbar({
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex justify-center px-4">
       <div className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-[#e2dfd8] bg-white/95 px-2.5 py-1.5 text-[11px] shadow-[0_10px_30px_rgba(28,25,23,0.12)] backdrop-blur-md">
+        {editControls && <>{editControls}<div className="h-4 w-[1px] shrink-0 bg-[#e7e5e0]" /></>}
         {flowchartZoomControls}
         {onEnterImmersive && (
           <>

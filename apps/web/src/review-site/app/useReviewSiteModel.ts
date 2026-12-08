@@ -128,6 +128,10 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
         (explicitCanEditSpec ?? Boolean(member?.role && isConfigAdmin(member.role.toLowerCase()))))
   );
 
+  // The flow board layout is saved by a workbench-only route, so only workbench editors may move or
+  // connect nodes, and never on the frozen release.
+  const canEditCanvas = !viewingFrozenRelease && (authType === null || authType === 'workbench');
+
   useEffect(() => {
     // v2.13: guests have no quick-jump palette, so leave ⌘K to the browser for them.
     if (isGuest) return;
@@ -705,6 +709,7 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
     specialSpecsOpen,
     setSpecialSpecsOpen,
     canEditSpec,
+    canEditCanvas,
     logsModalTab,
     setLogsModalTab,
     toolsMenuOpen,
