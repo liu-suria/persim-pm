@@ -1,32 +1,24 @@
-import type { RequirementFlowView } from '@persim/shared';
-import { prototypePinScope } from '../annotation-utils';
 import { reviewStatusMenuOpener } from '../status-menu-event';
 import { reviewRenderHref } from '../../lib/review-links';
-import type { SavedPageSpec } from '../../components/PageSpecEditorDrawer';
-import { resolvePageEntryCodes, resolveViewTarget, type NavRef, type PageFlowRule, type PageNotificationRule } from '@persim/shared';
-import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-} from 'react';
+import { resolvePageEntryCodes } from '@persim/shared';
+import type { PrototypeStageProps } from './prototype-stage-props';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { normalizePageEntries } from '../page-entry-alignment';
 import { parseSpecSections } from '../../lib/page-spec-sections';
 import type { StoryboardItem } from '../MobileStoryboardView';
 import { useReviewStatusConfig } from '../statusConfig';
-import type { PendingPin, RelatedPageVersion, ReviewAnnotation, ReviewEndpoint, ReviewPage, ReviewPageLink, ReviewRequirement, ReviewRequirementPageRef, StatusContextMenuState } from '../types';
 import { resolveStageViewport } from './stage-viewport';
-import { detectHeroVariants, STYLE_PICK_CATEGORY } from '../hero-variants/heroVariants';
+import { detectHeroVariants } from '../hero-variants/heroVariants';
 import { useInnerPhoneShell } from './useInnerPhoneShell';
 import { useFlowStageState } from './useFlowStageState';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
 import { useDismiss } from '../../hooks/useDismiss';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { buildStoryboardItems, menuBreadcrumbSegments, pageRevisionMap, pinnedAnnotationsForEntry, stagePinPercent } from './prototype-stage-logic';
+import { useEntryStripKeys, useStageShortcutKeys } from './useStageKeyboard';
+import { matchEntryFromUrl, replaceUrlSearchParam } from './stage-url';
+import { useCenterActiveTab, useMobileFitZoom, usePrototypeNavigateMessages } from './useStageFrameEffects';
 
 /**
  * Module-level handoff flag that survives `<PrototypeStage key={activePage.id}>` remounts
@@ -35,52 +27,6 @@ import { useEscapeKey } from '../../hooks/useEscapeKey';
  */
 let modulePendingSinglePageId: string | null = null;
 
-export interface PrototypeStageProps {
-  projectId: string;
-  page: ReviewPage;
-  queryParams?: string;
-  isInternalPreview: boolean;
-  requirement: ReviewRequirement | null;
-  endpoint: ReviewEndpoint | null;
-  siblingPages: ReviewPage[];
-  allPages?: ReviewPage[];
-  requirementPageRefs?: ReviewRequirementPageRef[];
-  pageLinks?: ReviewPageLink[];
-  flowRules?: PageFlowRule[];
-  requirementFlows?: RequirementFlowView[];
-  preferredFlowId?: string;
-  pageNotifications?: PageNotificationRule[];
-  onPageNotificationsChanged?: (pageId: string, next: PageNotificationRule[]) => void;
-  viewMode?: 'requirements' | 'pages' | 'version' | 'home';
-  onOpenSpecialSpecs?: () => void;
-  canEditSpec?: boolean;
-  /** Whether this viewer may move, connect and add nodes on the flow board (workbench editors only). */
-  canEditCanvas?: boolean;
-  onSpecSaved?: (result: SavedPageSpec) => void;
-  annotations: ReviewAnnotation[];
-  allAnnotations?: ReviewAnnotation[];
-  pinMode: boolean;
-  canViewPrd: boolean;
-  canDownloadPrd: boolean;
-  canChangeStatus: boolean;
-  readOnly?: boolean;
-  canAnnotate?: boolean;
-  hideStatus?: boolean;
-  relatedPageVersions?: RelatedPageVersion[];
-  onSelectPageVersion?: (pageId: string) => void;
-  onTogglePinMode: (next: boolean) => void;
-  onCapturePin: (pin: PendingPin) => void;
-  onSelectPage: (pageId: string) => void;
-  onSelectFlow?: (flow: RequirementFlowView, targetPageId?: string) => void;
-  onOpenRequirementPrd: (requirementId: string) => void;
-  onDownloadPrd: (requirement: ReviewRequirement) => void;
-  onOpenAnnotations: () => void;
-  onOpenStatusMenu: (menu: StatusContextMenuState) => void;
-  onCopySuccess: (message: string) => void;
-  /** Who is reviewing (used when recording a hero-variant preference). */
-  reviewerName?: string;
-  reviewerRole?: string;
-}
 
 export function usePrototypeStageModel(props: PrototypeStageProps) {
   const {
@@ -161,83 +107,21 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   );
   const setHeroCompareOpen = useCallback((open: boolean) => {
     setHeroCompareOpenState(open);
-    try {
-      const url = new URL(window.location.href);
-      if (open) url.searchParams.set('compare', 'hero');
-      else url.searchParams.delete('compare');
-      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-    } catch {
-      // ignore URL update errors
-    }
+    replaceUrlSearchParam('compare', open ? 'hero' : null);
   }, []);
 
-  const breadcrumbSegments = useMemo(() => {
-    const raw = (page.menuPath ?? '')
-      .split('/')
-      .map(s => s.trim())
-      .filter(Boolean);
-    if (raw.length === 0) return [];
-    const titleTrimmed = (page.title ?? '').trim();
-    if (titleTrimmed && raw[raw.length - 1] !== titleTrimmed) {
-      return [...raw, titleTrimmed];
-    }
-    return raw;
-  }, [page.menuPath, page.title]);
+  const breadcrumbSegments = useMemo(() => menuBreadcrumbSegments(page.menuPath, page.title), [page.menuPath, page.title]);
 
-  const entryFromUrl = useCallback(() => {
-    const qp = new URLSearchParams(queryParams.replace(/^\?/, ''));
-    const qpFile = qp.get('entry')?.toLowerCase();
-    if (qpFile) {
-      const matched = pageEntries.find(
-        e => e.file.toLowerCase() === qpFile || e.code.toLowerCase() === qpFile
-      );
-      if (matched) return matched;
-    }
-
-    const params = new URLSearchParams(location.search);
-    const resource = params.get('page')?.toLowerCase();
-    const req = params.get('req')?.toLowerCase();
-    if (resource && resource !== page.id.toLowerCase() && resource !== page.code.toLowerCase()) {
-      return undefined;
-    }
-    if (
-      req &&
-      requirement &&
-      req !== requirement.id.toLowerCase() &&
-      req !== requirement.code.toLowerCase()
-    ) {
-      return undefined;
-    }
-    const file = params.get('entry')?.toLowerCase();
-    return pageEntries.find(
-      e => e.file.toLowerCase() === file || e.code.toLowerCase() === file
-    );
-  }, [queryParams, page.id, page.code, requirement?.id, requirement?.code, pageEntries]);
+  const entryFromUrl = useCallback(
+    () => matchEntryFromUrl({ queryParams, search: location.search, page, requirement, pageEntries }),
+    [queryParams, page.id, page.code, requirement?.id, requirement?.code, pageEntries]
+  );
 
   const [activeEntryFile, setActiveEntryFile] = useState<string>(
     () => entryFromUrl()?.file ?? pageEntries[0]?.file ?? ''
   );
-  const {
-    matchingRequirementFlows,
-    activeFlowId,
-    setActiveFlowId,
-    activeRequirementFlow,
-    flowRoleFilter,
-    setFlowRoleFilter,
-    flowViewLatest,
-    setFlowViewLatest,
-    activeFlowCounts,
-    flowLinearScreens,
-    activeFlowScreenIdx,
-    prevFlowScreen,
-    nextFlowScreen,
-    storyboardZoom,
-    setStoryboardZoom,
-    registerScrollToStep,
-    scrollToFlowStep,
-    flowGraphLinks,
-    flowStepNavItems,
-  } = useFlowStageState({ page, requirement, endpoint, requirementFlows, preferredFlowId, viewMode });
+  const flowStage = useFlowStageState({ page, requirement, endpoint, requirementFlows, preferredFlowId, viewMode });
+  const { matchingRequirementFlows, activeRequirementFlow, prevFlowScreen, nextFlowScreen } = flowStage;
 
   // P1.6: Hover-highlight pin between right spec panel and phone screen
   const [highlightedAnnotationId, setHighlightedAnnotationId] = useState<string | null>(null);
@@ -256,43 +140,18 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     }
   }, [preferredFlowId, matchingRequirementFlows.length, setMobileDisplay]);
 
-  const storyboardItems = useMemo<StoryboardItem[]>(() => {
-    if (!isMobile) return [];
-    const baseList = siblingPages.length > 0 ? siblingPages : [page];
-    const items: StoryboardItem[] = baseList
-      .filter(p => !p.endpointId || p.endpointId === (page.endpointId ?? endpoint?.id))
-      .map(p => ({
-        page: p,
-        effectiveRole: p.changeRole ?? 'new',
-        note: p.changeNote || undefined,
-        isContextRef: false,
-      }));
-    if (requirement) {
-      const seenIds = new Set(items.map(i => i.page.id));
-      const pagesById = new Map((allPages.length > 0 ? allPages : baseList).map(p => [p.id, p]));
-      const refs = requirementPageRefs.filter(r => r.requirementId === requirement.id);
-      for (const r of refs) {
-        if (seenIds.has(r.pageId)) continue;
-        const target = pagesById.get(r.pageId);
-        if (!target || (target.endpointId && target.endpointId !== (page.endpointId ?? endpoint?.id))) continue;
-        seenIds.add(target.id);
-        items.push({
-          page: target,
-          effectiveRole: 'context',
-          note: r.note || undefined,
-          isContextRef: true,
-        });
-      }
-    }
-    return items;
-  }, [isMobile, siblingPages, page, endpoint, requirement, allPages, requirementPageRefs]);
+  const storyboardItems = useMemo<StoryboardItem[]>(
+    () => isMobile
+      ? buildStoryboardItems({ page, siblingPages, allPages, endpointId: page.endpointId ?? endpoint?.id, requirementId: requirement?.id ?? null, requirementPageRefs })
+      : [],
+    [isMobile, siblingPages, page, endpoint, requirement, allPages, requirementPageRefs]
+  );
 
   const [copied, flashCopied] = useFlash(false);
   const [allMenuOpen, setAllMenuOpen] = useState(false);
   const frameContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollArea = useRef<HTMLDivElement | null>(null);
   const mobileZoomMode = 'fit' as const;
-  const [mobileFitZoom, setMobileFitZoom] = useState<number>(0.82);
   const mobileRailsVisible = true;
   const [desktopSpecDrawerOpen, setDesktopSpecDrawerOpen] = useState<boolean>(false);
   useEffect(() => {
@@ -306,23 +165,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     [page.specMd]
   );
 
-  const syncEntryParamInUrl = useCallback((entryVal: string | null) => {
-    try {
-      const url = new URL(window.location.href);
-      if (entryVal) {
-        url.searchParams.set('entry', entryVal);
-      } else {
-        url.searchParams.delete('entry');
-      }
-      const nextRelative = `${url.pathname}${url.search}${url.hash}`;
-      const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      if (nextRelative !== currentRelative) {
-        window.history.replaceState(null, '', nextRelative);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
+  const syncEntryParamInUrl = useCallback((entryVal: string | null) => replaceUrlSearchParam('entry', entryVal), []);
 
   const openSingleScreen = useCallback(
     (targetPageId: string) => {
@@ -335,95 +178,36 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     [page.id, onSelectPage, setMobileDisplay]
   );
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (
-        tag === 'INPUT' ||
-        tag === 'TEXTAREA' ||
-        tag === 'SELECT' ||
-        (e.target as HTMLElement | null)?.isContentEditable
-      ) {
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (!isMobile && (e.key === 'i' || e.key === 'I')) {
-        e.preventDefault();
-        setDesktopSpecDrawerOpen(v => !v);
-      } else if (!isMobile && e.key === 'Escape' && desktopSpecDrawerOpen) {
-        e.preventDefault();
-        setDesktopSpecDrawerOpen(false);
-      } else if (isMobile && mobileDisplay === 'single' && e.key === 'Escape' && !pinMode && activeRequirementFlow) {
-        e.preventDefault();
-        setMobileDisplay('storyboard');
-      } else if (isMobile && mobileDisplay === 'single' && pageEntries.length > 1) {
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-          e.preventDefault();
-          const curIdx = Math.max(
-            0,
-            pageEntries.findIndex(en => en.file === (activeEntryFile || pageEntries[0]?.file))
-          );
-          const nextIdx =
-            e.key === 'ArrowRight'
-              ? (curIdx + 1) % pageEntries.length
-              : (curIdx - 1 + pageEntries.length) % pageEntries.length;
-          const target = pageEntries[nextIdx];
-          if (target) {
-            setActiveEntryFile(target.file);
-            syncEntryParamInUrl(target.file);
-          }
-        }
-      } else if (isMobile && mobileDisplay === 'single' && pageEntries.length <= 1 && activeRequirementFlow) {
-        if (e.key === 'ArrowRight' && nextFlowScreen) {
-          e.preventDefault();
-          openSingleScreen(nextFlowScreen.pageId);
-        } else if (e.key === 'ArrowLeft' && prevFlowScreen) {
-          e.preventDefault();
-          openSingleScreen(prevFlowScreen.pageId);
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
+  const selectEntryFile = useCallback((file: string) => {
+    setActiveEntryFile(file);
+    syncEntryParamInUrl(file);
+  }, [syncEntryParamInUrl]);
+
+  useStageShortcutKeys({
     isMobile,
     mobileDisplay,
+    pinMode,
     pageEntries,
     activeEntryFile,
     desktopSpecDrawerOpen,
-    pinMode,
-    setMobileDisplay,
-    syncEntryParamInUrl,
-    activeRequirementFlow,
+    hasActiveFlow: Boolean(activeRequirementFlow),
     prevFlowScreen,
     nextFlowScreen,
+    setDesktopSpecDrawerOpen,
+    setMobileDisplay,
+    selectEntryFile,
     openSingleScreen,
-  ]);
+  });
 
-  useEffect(() => {
-    if (!isMobile) return;
-    const el = scrollArea.current;
-    if (!el) return;
-    const updateZoom = () => {
-      const h = el.clientHeight;
-      const w = el.clientWidth;
-      if (h > 200) {
-        const reserve = 48;
-        const hScale = (h - reserve) / rawOuterH;
-        // The spec panel sits beside the phone only from xl (1280px); below that it stacks underneath.
-        const besidePanel = mobileRailsVisible && window.innerWidth >= 1280;
-        const wAvail = Math.max(360, w - (besidePanel ? 440 : 64));
-        const wScale = wAvail / rawOuterW;
-        const computed = Math.min(1, Math.max(0.42, Math.min(hScale, wScale)));
-        setMobileFitZoom(Math.round(computed * 100) / 100);
-      }
-    };
-    updateZoom();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(updateZoom);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [isMobile, mobileDisplay, pageEntries.length, rawOuterH, rawOuterW, mobileRailsVisible]);
+  const mobileFitZoom = useMobileFitZoom({
+    scrollArea,
+    isMobile,
+    mobileDisplay,
+    entryCount: pageEntries.length,
+    rawOuterW,
+    rawOuterH,
+    railsVisible: mobileRailsVisible,
+  });
 
   useLayoutEffect(() => {
     scrollArea.current?.scrollTo(0, 0);
@@ -471,51 +255,12 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   useDismiss(navRootRef, () => setAllMenuOpen(false), allMenuOpen);
 
   // Single canonical v2 navigation listener for the active prototype iframe (view / page / back).
-  useEffect(() => {
-    const onMessage = (ev: MessageEvent) => {
-      const msg = ev.data as { type?: string; v?: number; ref?: NavRef } | null;
-      if (!msg || msg.type !== 'suria:navigate-page' || msg.v !== 2 || !msg.ref) return;
-      if (!isCurrentPrototypeMessage(ev, page.id)) return;
-
-      if (msg.ref.kind === 'back') {
-        const fallback = pageEntries[0];
-        if (fallback) {
-          syncEntryParamInUrl(fallback.file);
-          setActiveEntryFile(fallback.file);
-          setMobileDisplay('single');
-        }
-        return;
-      }
-
-      if (msg.ref.kind === 'view') {
-        const matched = resolveViewTarget(
-          pageEntries.map(e => ({ key: e.file.replace(/\.html$/i, ''), legacyFile: e.file, code: e.code, entry: e })),
-          msg.ref.view
-        )?.entry;
-        if (matched) {
-          syncEntryParamInUrl(matched.file);
-          setActiveEntryFile(matched.file);
-          setMobileDisplay('single');
-        }
-        return;
-      }
-
-      if (msg.ref.kind === 'page') {
-        const targetKey = msg.ref.pageKey.trim().toLowerCase();
-        const matchPage = (list: ReviewPage[]) =>
-          list.find(pg => {
-            const c = (pg.code ?? '').trim().toLowerCase();
-            return c === targetKey || c.replace(/-v\d+$/i, '') === targetKey;
-          });
-        const target = matchPage(siblingPages) ?? matchPage(allPages);
-        if (target) {
-          onSelectPage(target.id);
-        }
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [page.id, pageEntries, siblingPages, allPages, onSelectPage, syncEntryParamInUrl]);
+  const openEntry = useCallback((file: string) => {
+    syncEntryParamInUrl(file);
+    setActiveEntryFile(file);
+    setMobileDisplay('single');
+  }, [syncEntryParamInUrl, setMobileDisplay]);
+  usePrototypeNavigateMessages({ pageId: page.id, pageEntries, siblingPages, allPages, onSelectPage, openEntry });
 
   useEscapeKey(() => onTogglePinMode(false), pinMode);
 
@@ -549,73 +294,8 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   );
 
   // Keyboard navigation across multi-screen entries (ArrowLeft / ArrowRight / Home / End)
-  useEffect(() => {
-    if (navItems.length <= 1) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      // v2.14.1: the entry handler above already consumed the key, or the phone stage is showing the
-      // storyboard (its own layout) — don't move twice / don't kick it back to the single screen.
-      if (e.defaultPrevented) return;
-      if (isMobile && mobileDisplay !== 'single') return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-
-      if (e.key === 'ArrowLeft') {
-        const prev = navItems[activeNavIdx - 1];
-        if (prev) {
-          e.preventDefault();
-          handleSelectNavItem(prev);
-        }
-      } else if (e.key === 'ArrowRight') {
-        const next = navItems[activeNavIdx + 1];
-        if (next) {
-          e.preventDefault();
-          handleSelectNavItem(next);
-        }
-      } else if (e.key === 'Home') {
-        const first = navItems[0];
-        if (first && activeNavIdx !== 0) {
-          e.preventDefault();
-          handleSelectNavItem(first);
-        }
-      } else if (e.key === 'End') {
-        const last = navItems[navItems.length - 1];
-        if (last && activeNavIdx !== navItems.length - 1) {
-          e.preventDefault();
-          handleSelectNavItem(last);
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeNavIdx, handleSelectNavItem, navItems, isMobile, mobileDisplay]);
-
-  useLayoutEffect(() => {
-    const strip = navStripRef.current;
-    const button = strip?.querySelector<HTMLElement>('[data-active="true"]');
-    if (!strip || !button) return;
-    const align = () => {
-      const tab = button.getBoundingClientRect();
-      const viewport = strip.getBoundingClientRect();
-      strip.scrollTo({
-        left: strip.scrollLeft + tab.left - viewport.left - (strip.clientWidth - tab.width) / 2,
-        behavior: 'instant',
-      });
-    };
-    align();
-    if (!window.ResizeObserver) return;
-    const observer = new ResizeObserver(align);
-    observer.observe(strip);
-    return () => observer.disconnect();
-  }, [activeNavIdx, navItems.length]);
+  useEntryStripKeys({ navItems, activeNavIdx, isMobile, mobileDisplay, onSelect: handleSelectNavItem });
+  useCenterActiveTab(navStripRef, activeNavIdx, navItems.length);
 
   const isFlowStoryboardActive = isMobile && mobileDisplay === 'storyboard' && Boolean(activeRequirementFlow);
 
@@ -625,46 +305,16 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
       ? currentEntry?.code || page.code || page.id.slice(0, 8)
       : page.code || currentEntry?.code || page.id.slice(0, 8);
 
-  const pinnedAnnotations = useMemo(() => {
-    const isMultiEntry = pageEntries.length > 1;
-    const activeCodes = new Set(
-      [displayCode, currentEntry?.code, currentEntry?.file]
-        .filter((v): v is string => Boolean(v && v.trim()))
-        .map(v => v.trim().toLowerCase())
-    );
-    return annotations.filter(a => {
-      if (
-        a.category === STYLE_PICK_CATEGORY ||
-        typeof a.xPct !== 'number' ||
-        typeof a.yPct !== 'number' ||
-        Number.isNaN(a.xPct) ||
-        Number.isNaN(a.yPct) ||
-        // v2.14.1: plain page comments are stored at (0, 0) — they are not pins; resolved pins leave the canvas.
-        (a.xPct === 0 && a.yPct === 0) ||
-        a.status === 'resolved' ||
-        a.status === 'dismissed'
-      ) {
-        return false;
-      }
-      if (!isMultiEntry) return true;
-      const scope = prototypePinScope(a.anchorText);
-      if (scope) return activeCodes.has(scope.toLowerCase());
-      // Legacy pins without a sub-view prefix only display on the default/first sub-view.
-      return currentEntryIdx <= 0;
-    });
-  }, [annotations, pageEntries.length, displayCode, currentEntry?.code, currentEntry?.file, currentEntryIdx]);
+  const pinnedAnnotations = useMemo(
+    () => pinnedAnnotationsForEntry(annotations, {
+      isMultiEntry: pageEntries.length > 1,
+      activeCodes: [displayCode, currentEntry?.code, currentEntry?.file],
+      currentEntryIdx,
+    }),
+    [annotations, pageEntries.length, displayCode, currentEntry?.code, currentEntry?.file, currentEntryIdx]
+  );
 
-  const pageRevById = useMemo(() => {
-    const map = new Map<string, string>();
-    const add = (p?: { id: string; confirmedVersion?: number | null; updatedAt?: string | null } | null) => {
-      if (!p) return;
-      const rev = `r2-${p.confirmedVersion ?? 0}-${p.updatedAt ?? ''}`;
-      if (rev !== 'r2-0-') map.set(p.id, rev);
-    };
-    add(page);
-    for (const p of allPages) add(p);
-    return map;
-  }, [allPages, page]);
+  const pageRevById = useMemo(() => pageRevisionMap(page, allPages), [allPages, page]);
 
   const buildPreviewUrl = useCallback(
     (pageId: string, entryFile?: string | null, mobileViewport = isMobile) =>
@@ -715,15 +365,12 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
 
   const handleCanvasClick = (e: MouseEvent<HTMLDivElement>) => {
     if (!pinMode) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const xPct = Math.round(((e.clientX - rect.left) / rect.width) * 1000) / 10;
-    const yPct = Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10;
+    const pct = stagePinPercent(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
+    if (!pct) return;
     onCapturePin({
       // The pin belongs to this page even if a later refresh moves the selection elsewhere.
       pageId: page.id,
-      xPct: Math.min(98, Math.max(2, xPct)),
-      yPct: Math.min(98, Math.max(2, yPct)),
+      ...pct,
       entryCode: pageEntries.length > 1 ? displayCode : undefined,
       entryFile: pageEntries.length > 1 ? currentEntry?.file : undefined,
       entryTitle: pageEntries.length > 1 ? currentEntry?.title : undefined,
@@ -749,6 +396,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   const skipOuterPhoneBezel = iframeHasInnerPhoneShell && !isMobileScreenPage;
 
   return {
+    ...flowStage,
     projectId,
     page,
     isInternalPreview,
@@ -796,28 +444,9 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     mobileDisplay,
     setMobileDisplay,
     openSingleScreen,
-    matchingRequirementFlows,
-    activeFlowId,
-    setActiveFlowId,
-    activeRequirementFlow,
-    activeFlowCounts,
-    flowLinearScreens,
-    activeFlowScreenIdx,
-    prevFlowScreen,
-    nextFlowScreen,
-    storyboardZoom,
-    setStoryboardZoom,
-    registerScrollToStep,
-    scrollToFlowStep,
-    flowGraphLinks,
-    flowStepNavItems,
     onSelectFlow: props.onSelectFlow,
     highlightedAnnotationId,
     setHighlightedAnnotationId,
-    flowRoleFilter,
-    setFlowRoleFilter,
-    flowViewLatest,
-    setFlowViewLatest,
     isFlowStoryboardActive,
     preferredFlowId,
     storyboardItems,

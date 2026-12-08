@@ -1,17 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { ArrowUpRight, Maximize2, PanelRightOpen } from 'lucide-react';
-import { FlowNodeCopyLabels } from './FlowNodeCopyLabels';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { PanelRightOpen } from 'lucide-react';
 import type { EndpointKind, FlowEdgeType, RequirementFlowEdge, RequirementFlowView, FlowNodeRole } from '@persim/shared';
 import type { PendingPin, ReviewAnnotation } from '../types';
-import { CHANGE_ROLE_META } from '../../lib/flow-roles';
-import { LazyStoryboardFrame } from './LazyStoryboardFrame';
 import type { ResolvedFlowJump } from './flow-links';
-import {
-  computeFlowchartTBLayout,
-  EDGE_STYLE_META,
-  getFlowNodeLabel,
-  type FlowchartNodeLayout,
-} from './flow-dag-layout';
+import { computeFlowchartTBLayout, type FlowchartNodeLayout } from './flow-dag-layout';
 import { resolveStoryboardFrameMetrics } from './stage-viewport';
 import { computeEdgeGeometries } from './flow-edge-routing';
 import { GlobalFlowNavigatorPane } from './GlobalFlowNavigatorPane';
@@ -20,7 +12,11 @@ import { computePortalLayout } from './flow-portal-layout';
 import { useBackgroundPan, useNodeDrag, useViewportFocus } from './useCanvasPointer';
 import type { FlowNodeOverride } from './useFlowCanvasEditor';
 import { useAutoFitZoom, useFlowNavigateAnchors } from './useFlowCanvasViewport';
-import { resolveEntryHighlight } from './flow-entry-highlight';
+import { collectCardJumps, findFinalPageNodeId } from './flow-canvas-cards';
+import { FlowCanvasEdgeLayer } from './FlowCanvasEdgeLayer';
+import { FlowCanvasPageCard } from './FlowCanvasPageCard';
+import { FlowCanvasPortalBlocks } from './FlowCanvasPortalBlocks';
+import { FlowCanvasShapeNode } from './FlowCanvasShapeNode';
 
 interface FlowCanvas2DProps {
   flow: RequirementFlowView;
@@ -68,14 +64,6 @@ interface FlowCanvas2DProps {
   endpointKind?: EndpointKind;
 }
 
-
-
-const ROLE_ACCENT_COLOR: Record<FlowNodeRole, string> = {
-  new: '#16a34a',
-  modified: '#f59e0b',
-  reused: '#94a3b8',
-};
-
 export function FlowCanvas2D({
   flow,
   edges,
@@ -119,7 +107,6 @@ export function FlowCanvas2D({
   const [rightPaneOpen, setRightPaneOpen] = useState(false);
   // Track last selected page node so clicking an entry/decision node doesn't blank the phone preview
   const [lastPageNodeId, setLastPageNodeId] = useState<string | null>(null);
-
 
   // Connect / Edge Editor form state
 
@@ -180,7 +167,6 @@ export function FlowCanvas2D({
     [flow, edges]
   );
 
-
   const { visibleNodeIds, viewportFocusNodeId } = useViewportFocus(viewportRef, layout.nodes, scale);
 
   // Keep lastPageNodeId synced whenever a page node is selected or flow changes
@@ -195,9 +181,6 @@ export function FlowCanvas2D({
       setLastPageNodeId(firstPage?.node.id ?? null);
     }
   }, [selectedNodeId, layout.nodeMap, layout.nodes, lastPageNodeId]);
-
-
-
 
   useAutoFitZoom({
     viewportRef, flowId: flow.id, zoomPct, fitWidthCounter, onZoomPctChange,
@@ -235,8 +218,31 @@ export function FlowCanvas2D({
   }, [layout.edges]);
 
   const edgeGeometries = useMemo(() => computeEdgeGeometries(layout), [layout]);
+  const finalPageNodeId = useMemo(() => findFinalPageNodeId(layout.nodes), [layout.nodes]);
 
+  const handleEntryRect = useCallback((nodeId: string, rect: { top: string; left: string; width: string; height: string }) => {
+    setMeasuredEntryRects(prev => {
+      const cur = prev[nodeId];
+      if (cur && cur.top === rect.top && cur.left === rect.left && cur.width === rect.width && cur.height === rect.height) {
+        return prev;
+      }
+      return { ...prev, [nodeId]: rect };
+    });
+  }, []);
 
+  const handlePortalAnchorYs = useCallback((anchors: Record<string, number>) => {
+    setMeasuredPortalYs(prev => {
+      let changed = false;
+      const next = { ...prev };
+      for (const [k, v] of Object.entries(anchors)) {
+        if (next[k] == null || Math.abs(next[k] - v) > 0.005) {
+          next[k] = v;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
 
   // Resolve active page node for the Right Live Phone Preview Pane
   const activePreviewNodeLayout: FlowchartNodeLayout | null = useMemo(() => {
@@ -323,112 +329,14 @@ export function FlowCanvas2D({
               </div>
             ))}
 
-            {/* 2. SVG 90° Orthogonal Blue Bus Edges + Cross-Flow Portal Connectors */}
-            <svg
+            {/* 2-3. Orthogonal edges, cross-flow connectors and edge pills */}
+            <FlowCanvasEdgeLayer
               width={portalLayout.canvasWidth}
               height={portalLayout.canvasHeight}
-              className="pointer-events-none absolute inset-0 overflow-visible"
-            >
-              <defs>
-                {(Object.keys(EDGE_STYLE_META) as FlowEdgeType[]).map(type => {
-                  const style = EDGE_STYLE_META[type];
-                  return (
-                    <g key={type}>
-                      <marker
-                        id={style.markerId}
-                        viewBox="0 0 10 10"
-                        refX="8.5"
-                        refY="5"
-                        markerWidth="6.5"
-                        markerHeight="6.5"
-                        orient="auto-start-reverse"
-                      >
-                        <path d="M 0 1.4 L 8.8 5 L 0 8.6 z" fill={style.stroke} />
-                      </marker>
-                      <marker
-                        id={style.activeMarkerId}
-                        viewBox="0 0 10 10"
-                        refX="8.5"
-                        refY="5"
-                        markerWidth="7"
-                        markerHeight="7"
-                        orient="auto-start-reverse"
-                      >
-                        <path d="M 0 1.4 L 8.8 5 L 0 8.6 z" fill={style.activeStroke} />
-                      </marker>
-                    </g>
-                  );
-                })}
-              </defs>
-
-              {edgeGeometries.map(({ edge, geom }) => {
-                const style = EDGE_STYLE_META[edge.edgeType] ?? EDGE_STYLE_META.main;
-                const isConnectedToSelection =
-                  Boolean(selectedNodeId) &&
-                  (edge.sourceNodeId === selectedNodeId || edge.targetNodeId === selectedNodeId);
-                return (
-                  <path
-                    key={edge.id}
-                    d={geom.d}
-                    fill="none"
-                    stroke={isConnectedToSelection ? style.activeStroke : style.stroke}
-                    strokeWidth={isConnectedToSelection ? 2.2 : 1.75}
-                    strokeDasharray={style.dasharray}
-                    markerEnd={`url(#${isConnectedToSelection ? style.activeMarkerId : style.markerId})`}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                );
-              })}
-
-              {/* Cross-Flow Portal Dashed Indigo Connectors */}
-              {portalLayout.blocks.map(pb => (
-                <path
-                  key={`line:${pb.key}`}
-                  d={pb.pathD}
-                  fill="none"
-                  stroke="#6366f1"
-                  strokeWidth={1.85}
-                  strokeDasharray="6 4"
-                  markerEnd="url(#flow-arrow-loop)"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              ))}
-            </svg>
-
-            {/* 3. Crisp White Condition / Trigger Pill Labels */}
-            {edgeGeometries.map(({ edge, geom }) => {
-              const style = EDGE_STYLE_META[edge.edgeType] ?? EDGE_STYLE_META.main;
-              const rawText = [edge.conditionLabel, edge.triggerLabel].filter(Boolean).join(' · ');
-              const labelText =
-                rawText ||
-                (edge.edgeType === 'merge'
-                  ? '合流'
-                  : edge.edgeType === 'loop_back'
-                    ? '返回'
-                    : '');
-              if (!labelText) return null;
-              return (
-                <div
-                  key={`lbl:${edge.id}`}
-                  className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2"
-                  style={{ left: geom.labelX, top: geom.labelY }}
-                >
-                  <span
-                    className="inline-block max-w-[140px] truncate rounded-full border px-2 py-0.5 text-[10px] font-semibold shadow-2xs"
-                    style={{
-                      backgroundColor: style.pillBg,
-                      borderColor: style.pillBorder,
-                      color: style.pillText,
-                    }}
-                    title={labelText}
-                  >
-                    {labelText}
-                  </span>
-                </div>
-              );
-            })}
+              edgeGeometries={edgeGeometries}
+              portalBlocks={portalLayout.blocks}
+              selectedNodeId={selectedNodeId}
+            />
 
             {/* 4. Compact Flowchart Nodes (entry / decision / page) */}
             {layout.nodes.map(item => {
@@ -462,9 +370,7 @@ export function FlowCanvas2D({
                 }
               };
 
-              const role = node.nodeRole;
-              const roleMeta = CHANGE_ROLE_META[role];
-              const dimmed = kind === 'page' && roleFilter !== 'all' && role !== roleFilter;
+              const dimmed = kind === 'page' && roleFilter !== 'all' && node.nodeRole !== roleFilter;
 
               return (
                 <div
@@ -475,304 +381,39 @@ export function FlowCanvas2D({
                   } ${dimmed ? 'opacity-30' : ''}`}
                   style={{ left: item.x, top: item.y, width: item.width }}
                 >
-                  {/* ENTRY NODE (160 × 48) */}
-                  {kind === 'entry' && (
-                    <div
+                  {kind === 'page' ? (
+                    <FlowCanvasPageCard
+                      item={item}
+                      isSelected={isSelected}
+                      isHighlighted={isHighlighted}
+                      isDragging={Boolean(dragging)}
+                      cardJumps={collectCardJumps(jumpsByNodeId?.get(node.id), trailingNextFlows, finalPageNodeId === node.id)}
+                      frameMetrics={frameMetrics}
+                      assetMapMode={assetMapMode}
+                      previewNewerScreens={previewNewerScreens}
+                      pinMode={pinMode}
+                      annotations={annotations}
+                      measuredEntryRect={measuredEntryRects[node.id]}
+                      endpointKind={endpointKind}
+                      buildRenderUrl={buildRenderUrl}
+                      onCapturePin={onCapturePin}
+                      onOpenAnnotations={onOpenAnnotations}
+                      onOpenSingle={onOpenSingle}
+                      onEntryRect={handleEntryRect}
+                      onPortalAnchorYs={handlePortalAnchorYs}
                       onMouseDown={startDrag}
                       onClick={handleClick}
-                      title={getFlowNodeLabel(node)}
-                      className={`group relative flex cursor-pointer items-center justify-center rounded-[6px] border px-3 text-center transition ${
-                        isSelected
-                          ? 'border-[#0284c7] bg-[#e2e8f0] ring-2 ring-[#0284c7]/30'
-                          : isHighlighted
-                            ? 'border-violet-500 bg-[#f1f5f9] ring-2 ring-violet-400/40'
-                            : 'border-[#cbd5e1] bg-[#f1f5f9] hover:border-slate-400 hover:bg-[#e5e7eb]'
-                      }`}
-                      style={{ width: item.width, height: item.height }}
-                    >
-                      <span className="line-clamp-2 text-[12px] font-bold leading-tight text-slate-700">
-                        {getFlowNodeLabel(node)}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* DECISION NODE (164 × 64 crisp SVG diamond) */}
-                  {kind === 'decision' && (
-                    <div
+                      onDoubleClick={handleDoubleClick}
+                    />
+                  ) : (
+                    <FlowCanvasShapeNode
+                      item={item}
+                      isSelected={isSelected}
+                      isHighlighted={isHighlighted}
                       onMouseDown={startDrag}
                       onClick={handleClick}
-                      title={getFlowNodeLabel(node)}
-                      className="group relative flex cursor-pointer items-center justify-center"
-                      style={{ width: item.width, height: item.height }}
-                    >
-                      <svg
-                        width={item.width}
-                        height={item.height}
-                        viewBox={`0 0 ${item.width} ${item.height}`}
-                        className="absolute inset-0 overflow-visible drop-shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                      >
-                        <polygon
-                          points={`${item.width / 2},2 ${item.width - 2},${item.height / 2} ${item.width / 2},${item.height - 2} 2,${item.height / 2}`}
-                          fill="#ffffff"
-                          stroke={isSelected ? '#0284c7' : isHighlighted ? '#7c3aed' : '#0ea5e9'}
-                          strokeWidth={isSelected ? 2.4 : 1.75}
-                        />
-                      </svg>
-                      <span className="relative z-10 line-clamp-2 max-w-[116px] px-1 text-center text-[11px] font-semibold leading-tight text-slate-800">
-                        {getFlowNodeLabel(node)}
-                      </span>
-                    </div>
+                    />
                   )}
-
-                  {/* PAGE NODE: Real Live Phone Screen + Header + Terminal Marker */}
-                  {kind === 'page' && node.page && node.pageId && (() => {
-                    const isPreviewingNewer = previewNewerScreens && Boolean(node.latestVersion);
-                    const displayPageId =
-                      isPreviewingNewer && node.latestVersion ? node.latestVersion.pageId : node.pageId;
-                    const displayCode =
-                      isPreviewingNewer && node.latestVersion ? node.latestVersion.code : node.page.code;
-                    const displaySrc = buildRenderUrl(
-                      displayPageId,
-                      isPreviewingNewer ? undefined : node.page.entryFile
-                    );
-                    const pagePins = annotations.filter(
-                      a =>
-                        a.pageId === displayPageId &&
-                        a.status !== 'dismissed' &&
-                        a.xPct != null &&
-                        a.yPct != null &&
-                        (a.xPct > 0 || a.yPct > 0)
-                    );
-                    const handlePhonePinClick = (e: MouseEvent<HTMLDivElement>) => {
-                      if (!pinMode || !onCapturePin) return;
-                      e.preventDefault();
-                      e.stopPropagation();
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      if (rect.width <= 0 || rect.height <= 0) return;
-                      const xPct = Math.min(98, Math.max(2, ((e.clientX - rect.left) / rect.width) * 100));
-                      const yPct = Math.min(98, Math.max(2, ((e.clientY - rect.top) / rect.height) * 100));
-                      onCapturePin({
-                        xPct,
-                        yPct,
-                        pageId: displayPageId,
-                        entryFile: isPreviewingNewer ? undefined : node.page!.entryFile,
-                      });
-                    };
-
-                    const roleShellHalo = assetMapMode
-                      ? 'shadow-[0_6px_20px_rgba(15,23,42,0.10)] hover:shadow-[0_10px_26px_rgba(15,23,42,0.15)]'
-                      : isPreviewingNewer
-                        ? 'shadow-[0_0_0_2px_rgba(14,165,233,0.55),0_10px_28px_rgba(14,165,233,0.28)]'
-                        : role === 'new'
-                          ? 'shadow-[0_0_0_2px_rgba(16,185,129,0.55),0_10px_28px_rgba(16,185,129,0.28)]'
-                          : role === 'modified'
-                            ? 'shadow-[0_0_0_2px_rgba(245,158,11,0.58),0_10px_28px_rgba(245,158,11,0.28)]'
-                            : 'shadow-[0_4px_14px_rgba(15,23,42,0.08)] opacity-[0.82] hover:opacity-100';
-
-                    const rolePillClass =
-                      role === 'new'
-                        ? 'bg-emerald-500 text-white shadow-2xs'
-                        : role === 'modified'
-                          ? 'bg-amber-500 text-white shadow-2xs'
-                          : 'bg-slate-200/80 text-slate-500';
-
-                    const entryHighlight = resolveEntryHighlight(node.nodeLabel);
-                    const lastPageLayout = [...layout.nodes]
-      .filter(n => n.kind === 'page')
-      .sort((a, b) => a.row - b.row || a.col - b.col)
-      .pop();
-                    const isLastPageNode = lastPageLayout?.node.id === node.id;
-                    const cardJumps = [
-                      ...(jumpsByNodeId?.get(node.id) ?? []),
-                      ...(isLastPageNode ? (trailingNextFlows ?? []) : []),
-                    ]
-                      .filter(j => j.source === 'explicit')
-                      .filter((j, idx, arr) => arr.findIndex(x => x.targetFlow.id === j.targetFlow.id) === idx);
-
-                    return (
-                      <div
-                        onMouseDown={startDrag}
-                        onClick={handleClick}
-                        onDoubleClick={handleDoubleClick}
-                        className="group relative flex flex-col overflow-visible"
-                        style={{ width: item.width, height: item.height }}
-                      >
-                        {/* External Title Bar (outside the phone bezel so the phone keeps true iPhone proportions) */}
-                        <div className="mb-1.5 flex h-[32px] shrink-0 cursor-grab items-center justify-between gap-1.5 px-0.5 active:cursor-grabbing">
-                          <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                            <span
-                              className="h-4 w-1 shrink-0 rounded-full"
-                              style={{
-                                backgroundColor: entryHighlight
-                                  ? '#cc1f1f'
-                                  : assetMapMode
-                                    ? '#94a3b8'
-                                    : ROLE_ACCENT_COLOR[role],
-                              }}
-                            />
-                            <FlowNodeCopyLabels code={displayCode} title={node.page.title} />
-                            {!assetMapMode && (
-                              <span
-                                className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold leading-tight shadow-2xs ${rolePillClass}`}
-                              >
-                                {role === 'new' ? '+ 新增' : roleMeta.shortLabel}
-                              </span>
-                            )}
-                            {entryHighlight && (
-                              <span className="shrink-0 rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold leading-tight text-rose-700 ring-1 ring-rose-300/80">
-                                入口
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex shrink-0 items-center">
-                            <button
-                              type="button"
-                              onClick={e => {
-                                e.stopPropagation();
-                                onOpenSingle(node.pageId!);
-                              }}
-                              title="双击或点击进入全屏单屏精审"
-                              className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-800"
-                            >
-                              <Maximize2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Tight Black Titanium Phone Bezel with Direct Ambient Halo (zero outer white gap) */}
-                        <div className="relative flex flex-1 items-center justify-center">
-                          <div
-                            className={`relative overflow-hidden rounded-[26px] border-[4px] border-[#20242c] bg-white transition ${
-                              isHighlighted
-                                ? 'shadow-[0_0_0_3px_rgba(139,92,246,0.55),0_12px_28px_rgba(139,92,246,0.25)]'
-                                : roleShellHalo
-                            } ${isSelected ? 'opacity-100' : ''} ${pinMode ? 'ring-2 ring-amber-400/80' : ''}`}
-                            style={{ width: frameMetrics.canvasFrameW, height: frameMetrics.canvasFrameH }}
-                          >
-                            <LazyStoryboardFrame
-                              src={displaySrc}
-                              title={`${displayCode} ${node.page.title}`}
-                              scale={frameMetrics.canvasScale}
-                              nativeWidth={frameMetrics.nativeW}
-                              nativeHeight={frameMetrics.nativeH}
-                              canLoad
-                              interactive={!pinMode && !dragging}
-                              endpointKind={endpointKind}
-                              entryKeywords={entryHighlight?.keywords}
-                              onEntryRect={
-                                entryHighlight
-                                  ? rect => {
-                                      if (!rect) return;
-                                      setMeasuredEntryRects(prev => {
-                                        const cur = prev[node.id];
-                                        if (
-                                          cur &&
-                                          cur.top === rect.top &&
-                                          cur.left === rect.left &&
-                                          cur.width === rect.width &&
-                                          cur.height === rect.height
-                                        ) {
-                                          return prev;
-                                        }
-                                        return { ...prev, [node.id]: rect };
-                                      });
-                                    }
-                                  : undefined
-                              }
-                              portalTargets={
-                                cardJumps.length > 0
-                                  ? cardJumps.map(j => {
-                                      const raw = (j.triggerLabel || '').replace(/[›>→]/g, '').trim();
-                                      const parts = raw
-                                        .split(/[·・\-\s/]+/)
-                                        .map(s => s.trim())
-                                        .filter(s => s.length >= 2);
-                                      const kws = [...new Set([raw, ...parts].filter(Boolean))];
-                                      return { key: `portal:${node.id}:${j.id}`, keywords: kws };
-                                    })
-                                  : undefined
-                              }
-                              onPortalAnchorYs={
-                                cardJumps.length > 0
-                                  ? anchors => {
-                                      setMeasuredPortalYs(prev => {
-                                        let changed = false;
-                                        const next = { ...prev };
-                                        for (const [k, v] of Object.entries(anchors)) {
-                                          if (next[k] == null || Math.abs(next[k] - v) > 0.005) {
-                                            next[k] = v;
-                                            changed = true;
-                                          }
-                                        }
-                                        return changed ? next : prev;
-                                      });
-                                    }
-                                  : undefined
-                              }
-                            />
-                            {entryHighlight && (() => {
-                              const rect = measuredEntryRects[node.id] ?? entryHighlight.style;
-                              const alignRight = parseFloat(rect.left) > 45;
-                              return (
-                                <div
-                                  className="pointer-events-none absolute z-10 rounded-lg border-2 border-dashed border-rose-500 bg-transparent transition-all duration-150"
-                                  style={{
-                                    ...rect,
-                                    boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.44)',
-                                  }}
-                                >
-                                  <span
-                                    className={`absolute -top-5 ${
-                                      alignRight ? 'right-0' : 'left-0'
-                                    } inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-600 px-2 py-0.5 text-[9px] font-bold text-white shadow-sm`}
-                                  >
-                                    <span>入口</span>
-                                    <span className="opacity-75">·</span>
-                                    <span>{entryHighlight.caption}</span>
-                                  </span>
-                                </div>
-                              );
-                            })()}
-                            {pagePins.map((pin, pIdx) => (
-                              <button
-                                key={pin.id}
-                                type="button"
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  onOpenAnnotations?.();
-                                }}
-                                title={`${pin.authorName}: ${pin.content}`}
-                                style={{ left: `${pin.xPct}%`, top: `${pin.yPct}%` }}
-                                className={`absolute z-20 flex h-4 w-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white text-[8.5px] font-bold text-white shadow ${
-                                  pin.status === 'resolved' ? 'bg-emerald-500' : 'bg-rose-500'
-                                }`}
-                              >
-                                {pIdx + 1}
-                              </button>
-                            ))}
-                            {pinMode && (
-                              <div
-                                role="button"
-                                tabIndex={0}
-                                onClick={handlePhonePinClick}
-                                title={`点击在 ${displayCode} ${node.page.title} 上打点`}
-                                className="absolute inset-0 z-30 cursor-crosshair bg-amber-400/[0.06] transition hover:bg-amber-400/[0.15]"
-                              />
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Terminal Divider Badge */}
-                        {item.isTerminal && cardJumps.length === 0 && (
-                          <div className="pointer-events-none absolute -bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap text-[9.5px] font-semibold text-slate-400">
-                            <span className="h-px w-4 bg-slate-300" />
-                            <span>流程闭环终点</span>
-                            <span className="h-px w-4 bg-slate-300" />
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
 
                   {isConnectOpen && canEditCanvas && (
                     <FlowNodeEditor node={node} kind={kind} nodes={layout.nodes} nodeMap={layout.nodeMap} outgoing={outgoing}
@@ -784,51 +425,7 @@ export function FlowCanvas2D({
             })}
 
             {/* 5. Standalone Cross-Flow Portal Blocks (connected by dashed indigo lines) */}
-            {onJumpToFlow &&
-              portalLayout.blocks.map(pb => {
-                const target = pb.jump.targetFlow;
-                const pageCount = target.nodes.filter(n => Boolean(n.pageId)).length;
-                return (
-                  <button
-                    key={pb.key}
-                    type="button"
-                    data-canvas-interactive
-                    onClick={e => {
-                      e.stopPropagation();
-                      onJumpToFlow(target);
-                    }}
-                    onMouseDown={e => e.stopPropagation()}
-                    style={{
-                      left: pb.x,
-                      top: pb.y,
-                      width: pb.width,
-                      height: pb.height,
-                    }}
-                    title={`点击跳转到流程：${target.projectFlowCode ?? ''} ${target.title}`}
-                    className="group absolute z-20 flex flex-col justify-between rounded-2xl border-2 border-dashed border-indigo-300 bg-white/95 px-3.5 py-2.5 text-left shadow-[0_6px_18px_rgba(79,70,229,0.08)] transition hover:-translate-y-0.5 hover:border-solid hover:border-indigo-500 hover:bg-indigo-50/40 hover:shadow-[0_10px_24px_rgba(79,70,229,0.16)]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200/80">
-                        <span>跳转流程</span>
-                        {target.projectFlowCode && <span>· {target.projectFlowCode}</span>}
-                      </span>
-                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100/80 text-indigo-600 transition group-hover:bg-indigo-600 group-hover:text-white">
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </span>
-                    </div>
-                    <div className="truncate text-[12.5px] font-bold text-slate-900 group-hover:text-indigo-700">
-                      {target.title}
-                    </div>
-                    <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500">
-                      <span className="truncate">
-                        {pb.sourceLabel ? `${pb.sourceLabel} → ` : ''}
-                        {pb.jump.triggerLabel || '点击进入下游流程'}
-                      </span>
-                      {pageCount > 0 && <span className="shrink-0 font-medium text-slate-400">{pageCount} 屏</span>}
-                    </div>
-                  </button>
-                );
-              })}
+            {onJumpToFlow && <FlowCanvasPortalBlocks blocks={portalLayout.blocks} onJumpToFlow={onJumpToFlow} />}
           </div>
         </div>
       </div>

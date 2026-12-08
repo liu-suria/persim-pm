@@ -5,10 +5,8 @@ import type { BoardViewMode } from './prototype-stage/FlowBoardToolbar';
 import { FlowStoryboardCanvas } from './prototype-stage/FlowStoryboardCanvas';
 import { MobileSingleStage } from './prototype-stage/MobileSingleStage';
 import { ToolbarIdentityRow } from './prototype-stage/ToolbarIdentityRow';
-import {
-  usePrototypeStageModel,
-  type PrototypeStageProps,
-} from './prototype-stage/usePrototypeStageModel';
+import { usePrototypeStageModel } from './prototype-stage/usePrototypeStageModel';
+import type { PrototypeStageProps } from './prototype-stage/prototype-stage-props';
 
 const HistoryVersionCompareModal = lazy(() =>
   import('./HistoryVersionCompareModal').then(mod => ({ default: mod.HistoryVersionCompareModal }))
