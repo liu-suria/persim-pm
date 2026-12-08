@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { builtinReviewStatusLabel } from '@persim/shared';
 import { getPrdScoreMeta } from '../../lib/prd-score';
 import { groupRequirementsByStatus, useStatusGroupExpansion } from '../../lib/requirementStatusGroups';
@@ -44,7 +44,7 @@ interface RequirementListPaneProps {
   /** v2.7.14: opens the project's requirement / page trash. */
   onOpenTrash: () => void;
   onSelectRequirement: (reqId: string) => void;
-  resolveReqStatus: (status: string) => { label: string; cls: string; style?: CSSProperties };
+  resolveReqStatus: (status: string) => { label: string; cls: string; colors?: { bgColor: string; textColor: string; borderColor: string } };
 }
 
 /** Left pane of the requirements workspace: create, search, filters and the requirement list. */

@@ -1,4 +1,5 @@
 import { useUnsavedChanges } from '../../components/UnsavedChangesProvider';
+import { StatusPill } from '../../components/ui/StatusPill';
 import { useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -136,14 +137,7 @@ export function RequirementDetailPane({
                 </h2>
                 {(() => {
                   const statusMeta = resolveReqStatus(selectedReq.reviewStatus || selectedReq.status);
-                  return (
-                    <span
-                      style={statusMeta.style}
-                      className={`text-[10.5px] font-medium px-2 py-0.5 rounded-full shrink-0 ${statusMeta.cls}`}
-                    >
-                      {statusMeta.label}
-                    </span>
-                  );
+                  return <StatusPill compact label={statusMeta.label} colors={statusMeta.colors} toneClass={statusMeta.cls} />;
                 })()}
                 {(() => {
                   const epNames = (

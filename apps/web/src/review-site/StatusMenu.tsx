@@ -5,6 +5,7 @@ import {
   type ReviewStatusKey,
   type VersionStatusKey,
 } from './statusConfig';
+import { StatusPill } from '../components/ui/StatusPill';
 import type { StatusContextMenuState } from './types';
 
 interface StatusMenuProps {
@@ -138,21 +139,7 @@ export function StatusMenu({ menu, allowedStatuses, onClose, onSelectStatus }: S
                   <span className="w-5 text-right font-mono text-[11px] text-slate-400">
                     {st.index}.
                   </span>
-                  <span
-                    style={{
-                      backgroundColor: st.bgColor,
-                      color: st.textColor,
-                      borderColor: st.borderColor,
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-medium ${
-                      st.isStrikethrough ? 'border-dashed line-through' : ''
-                    }`}
-                  >
-                    <span className="font-bold leading-none" aria-hidden="true">
-                      {st.mark}
-                    </span>
-                    {st.label}
-                  </span>
+                  <StatusPill label={st.label} mark={st.mark} colors={st} strikethrough={st.isStrikethrough} title="" />
                 </span>
                 {isCurrent && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-review-700">

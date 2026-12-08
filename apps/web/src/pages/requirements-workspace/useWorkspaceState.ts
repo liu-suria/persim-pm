@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   compareRequirementListOrder,
   gradePrdMarkdown,
@@ -75,13 +75,13 @@ export function useWorkspaceState({
     };
   }, [project.id]);
   const resolveReqStatus = useCallback(
-    (status: string): { label: string; cls: string; style?: CSSProperties } => {
+    (status: string): { label: string; cls: string; colors?: { bgColor: string; textColor: string; borderColor: string } } => {
       const custom = customReqStatuses.find(it => it.key === status);
       if (custom) {
         return {
           label: custom.shortLabel || custom.label,
-          cls: 'border',
-          style: { backgroundColor: custom.bgColor, color: custom.textColor, borderColor: custom.borderColor },
+          cls: '',
+          colors: { bgColor: custom.bgColor, textColor: custom.textColor, borderColor: custom.borderColor },
         };
       }
       const builtin = STATUS_META[status];

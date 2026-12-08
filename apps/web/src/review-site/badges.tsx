@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react';
 import { CheckCircle2, Clock } from 'lucide-react';
 import { getPriorityMeta, useReviewStatusConfig } from './statusConfig';
+import { StatusPill } from '../components/ui/StatusPill';
 
 interface ReviewStatusBadgeProps {
   status?: string | null;
@@ -32,31 +33,17 @@ export function ReviewStatusBadge({
     // surfaces; otherwise white text on transparent white background becomes invisible.
     if (theme === 'light' && (def.isFilled || isWhiteText)) {
       return (
-        <span
-          role={interactive ? 'button' : undefined}
-          tabIndex={interactive ? 0 : undefined}
+        <StatusPill
+          variant="page"
+          label={def.label}
+          mark={def.mark}
+          colors={def}
+          compact={compact}
+          strikethrough={def.isStrikethrough}
+          interactive={interactive}
           onClick={onClick}
           title={title ?? (interactive ? '点击或右键修改页面状态' : def.label)}
-          style={{
-            backgroundColor: def.bgColor,
-            color: def.textColor,
-            borderColor: def.borderColor,
-          }}
-          className={[
-            // v2.13.2: status changes (optimistic updates) cross-fade their colours instead of snapping.
-            'inline-flex shrink-0 items-center gap-[3px] rounded-[4px] border font-semibold leading-none select-none transition-[color,background-color,border-color] duration-[var(--dur-fast)] ease-[var(--ease-standard)]',
-            compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11.5px]',
-            def.isStrikethrough ? 'border-dashed line-through' : '',
-            interactive ? 'ui-press cursor-pointer hover:brightness-95' : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-        >
-          <span className="font-bold leading-none" aria-hidden="true">
-            {def.mark}
-          </span>
-          <span>{def.label}</span>
-        </span>
+        />
       );
     }
     const textColor = theme === 'dark' ? def.darkTextColor || def.textColor : def.textColor;
@@ -117,30 +104,16 @@ export function ReviewStatusBadge({
       : def.borderColor;
 
   return (
-    <span
-      role={interactive ? 'button' : undefined}
-      tabIndex={interactive ? 0 : undefined}
+    <StatusPill
+      label={def.label}
+      mark={def.mark}
+      colors={{ bgColor: def.bgColor, textColor: def.textColor, borderColor }}
+      compact={compact}
+      strikethrough={def.isStrikethrough}
+      interactive={interactive}
       onClick={onClick}
       title={title ?? (interactive ? '点击或右键修改状态' : def.label)}
-      style={{
-        backgroundColor: def.bgColor,
-        color: def.textColor,
-        borderColor,
-      }}
-      className={[
-        'inline-flex shrink-0 items-center gap-1 rounded-[4px] border font-semibold leading-none select-none',
-        compact ? 'px-1.5 py-0.5 text-[10.5px]' : 'px-2 py-1 text-xs',
-        def.isStrikethrough ? 'border-dashed line-through' : '',
-        interactive ? 'cursor-pointer transition hover:brightness-95' : '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
-    >
-      <span className="font-bold leading-none" aria-hidden="true">
-        {def.mark}
-      </span>
-      <span>{def.label}</span>
-    </span>
+    />
   );
 }
 
