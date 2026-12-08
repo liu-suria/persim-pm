@@ -75,6 +75,32 @@ it('v2 package assets respect review scope and only serve confirmed packages to 
   const confirmed = await asGuest(assetUrl('pg_1'));
   assert.equal(confirmed.statusCode, 200);
   assert.match(confirmed.body, /<svg/);
+  // Access depends on who asks, so no shared cache may keep it; only a package-pinned URL is immutable.
+  assert.equal(confirmed.headers['cache-control'], 'private, no-cache');
+  assert.match(String(confirmed.headers.vary), /Cookie/);
+  const pinned = await asGuest(assetUrl('pg_1', packages.pg_1));
+  assert.equal(pinned.statusCode, 200);
+  assert.equal(pinned.headers['cache-control'], 'private, max-age=31536000, immutable');
+
+  // A formal review serves only the pages its active snapshot publishes: a page added to the guest's
+  // requirement after the release stays hidden, even once it has a confirmed package.
+  // (The snapshot route cannot yet release v2 pages, so the release is written as data.)
+  const item = (id: string, requirementId: string, code: string) =>
+    ({ id, requirementId, endpointId: 'ep_m', code, title: code, confirmedVersion: 1, reviewStatus: 'ready', updatedAt: NOW });
+  db.prepare(`INSERT INTO review_snapshots (id, project_id, version_label, status, manifest_json, created_at, activated_at)
+    VALUES ('snap_1', 'prj_a', 'R1', 'active', ?, ?, ?)`).run(JSON.stringify({
+    requirements: [item('req_1', 'req_1', 'R-001'), item('req_2', 'req_2', 'R-002')],
+    pages: [item('pg_1', 'req_1', 'C-001'), item('pg_2', 'req_2', 'C-002')],
+  }), NOW, NOW);
+  db.prepare(`INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, created_at, updated_at)
+    VALUES ('pg_3', 'prj_a', 'req_1', 'ep_m', 'C-003', 'Three', ?, ?)`).run(NOW, NOW);
+  const later = prepareAtomicPage(db, { projectId: 'prj_a', pageId: 'pg_3', html: pageHtml('pg_3'), endpointKind: 'mobile',
+    assets: { 'assets/logo.svg': new TextEncoder().encode(SVG) } });
+  const laterPkg = commitAtomicPage(db, later, { projectId: 'prj_a', pageId: 'pg_3', actor: 't', origin: 'editor' }).packageId;
+  db.prepare(`INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, content, content_hash, package_id, confirmed_at)
+    VALUES ('ms_3', 'prj_a', 'page_html', 'pg_3', 1, 'v1', '', 'h', ?, ?)`).run(laterPkg, NOW);
+  assert.equal((await asGuest(assetUrl('pg_3'))).statusCode, 404);
+  assert.equal((await asGuest(assetUrl('pg_1'))).statusCode, 200);
 
   // The standalone v2 render route was removed; pages render through the review render route.
   assert.equal((await app.inject({ url: '/api/projects/prj_a/review-pages/pg_1/v2/render' })).statusCode, 404);

@@ -97,30 +97,26 @@ export function useFlowNavigateAnchors({ pinMode, nodes, flow, allFlows, onJumpT
 
   useEffect(() => {
     const normalizeKey = (raw: string) => raw.trim().toUpperCase().replace(/-V\d+$/i, '');
-    const matchPage = (pg: NavigablePage, key: string, rawCode: string, cleanHref: string) => {
+    const matchPage = (pg: NavigablePage, key: string, rawCode: string) => {
       const pgCode = pg.code.trim().toUpperCase();
       const pgBase = (pg.baseCode ?? '').trim().toUpperCase();
-      if (rawCode && (pgCode === rawCode || pgBase === rawCode)) return true;
-      if (key && (normalizeKey(pgCode) === key || (pgBase && normalizeKey(pgBase) === key))) return true;
-      if (cleanHref && (pg.entryFile ?? '').trim().toLowerCase() === cleanHref) return true;
-      return false;
+      if (pgCode === rawCode || pgBase === rawCode) return true;
+      return normalizeKey(pgCode) === key || (!!pgBase && normalizeKey(pgBase) === key);
     };
     const onMessage = (ev: MessageEvent) => {
       if (pinMode) return;
       const msg = ev.data;
-      if (!msg || typeof msg !== 'object' || msg.type !== 'suria:navigate-page') return;
+      // Pure v2: only the runtime's `{ v: 2, ref: { kind: 'page', pageKey } }` message moves the canvas.
+      if (!msg || typeof msg !== 'object' || msg.type !== 'suria:navigate-page' || msg.v !== 2) return;
       if (!fromPrototypeFrame(ev)) return;
-      const refPageKey =
+      const rawCode =
         msg.ref && typeof msg.ref === 'object' && msg.ref.kind === 'page' && typeof msg.ref.pageKey === 'string'
           ? msg.ref.pageKey.trim().toUpperCase()
           : '';
-      const rawCode = (refPageKey || (typeof msg.pageCode === 'string' ? msg.pageCode : '')).trim().toUpperCase();
-      const key = rawCode ? normalizeKey(rawCode) : '';
-      const rawHref = typeof msg.href === 'string' ? msg.href.trim() : '';
-      const cleanHref = rawHref.split(/[?#]/)[0].replace(/^\.\//, '').toLowerCase();
-      if (!rawCode && !cleanHref) return;
+      if (!rawCode) return;
+      const key = normalizeKey(rawCode);
       const localMatch = nodes.find(
-        item => item.kind === 'page' && item.node.page && matchPage(item.node.page, key, rawCode, cleanHref)
+        item => item.kind === 'page' && item.node.page && matchPage(item.node.page, key, rawCode)
       );
       if (localMatch) {
         onLocalMatchRef.current(localMatch.node.id);
@@ -134,7 +130,7 @@ export function useFlowNavigateAnchors({ pinMode, nodes, flow, allFlows, onJumpT
           const stack = [...fl.nodes];
           while (stack.length) {
             const n = stack.shift()!;
-            if (n.page && n.pageId && matchPage(n.page, key, rawCode, cleanHref)) {
+            if (n.page && n.pageId && matchPage(n.page, key, rawCode)) {
               onJumpToFlow(fl, n.pageId);
               return;
             }

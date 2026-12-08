@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
-import { ATOMIC_PROTOTYPE_DDL } from '../../apps/server/src/db/schema/atomic-prototype.js';
+import { ATOMIC_PROTOTYPE_TABLES_DDL, ATOMIC_PROTOTYPE_TRIGGERS_DDL } from '../../apps/server/src/db/schema/atomic-prototype.js';
 import type { PackageManifestV2 } from '../../packages/shared/src/prototype-v2/contract.js';
 import {
   COMPILER_VERSION,
@@ -32,13 +32,14 @@ function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
   return cols.some((c) => c.name === column);
 }
 
-/** Applies the 9 ALTER columns idempotently and ATOMIC_PROTOTYPE_DDL (12 tables + 30 triggers). */
+/** Applies the 9 ALTER columns idempotently, then the atomic tables and triggers. */
 export function ensureAtomicSchema(db: DatabaseSync): void {
   db.exec('PRAGMA foreign_keys = ON;');
   for (const [table, column, sql] of ALTER_COLUMNS) {
     if (!hasColumn(db, table, column)) db.exec(sql);
   }
-  db.exec(ATOMIC_PROTOTYPE_DDL);
+  db.exec(ATOMIC_PROTOTYPE_TABLES_DDL);
+  db.exec(ATOMIC_PROTOTYPE_TRIGGERS_DDL);
 }
 
 export function putBlob(db: DatabaseSync, bytes: Uint8Array, now: string, precomputedHash?: string): string {

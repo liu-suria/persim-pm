@@ -298,6 +298,8 @@ interface AcceptanceOptions {
   confirmMilestones?: boolean;
   revision?: string;
   acceptWithOpenAnnotations?: boolean;
+  /** Agent-driven acceptance (product MCP): confirm milestones without moving requirement/page status. */
+  keepStatus?: boolean;
 }
 
 export function acceptanceWithBrief(db: DatabaseSync, wo: WorkOrderRow, access: OrderAccess) {
@@ -351,7 +353,7 @@ export function acceptOrder(db: DatabaseSync, wo: WorkOrderRow, actor: string, o
     const note=[options.note,exception && '负责人批准定稿体检例外 · '+exception.reason, exception && '审查版本 · '+exception.revision,
       ...(exception?.findings.map(issue=>issue.entityId+' · '+issue.code+' · '+issue.message) ?? [])].filter(Boolean).join('\n');
     if (exception) logAudit(db,{projectId:wo.project_id,actor,action:'work_order.acceptance_lint_exception',entityType:'work_order',entityId:wo.id,payload:exception});
-    milestones = applyAcceptance(db, wo, scope, actor, options.note ?? '', options.confirmMilestones !== false, batch?.confirmed ?? new Set(), note);
+    milestones = applyAcceptance(db, wo, scope, actor, options.note ?? '', options.confirmMilestones !== false, batch?.confirmed ?? new Set(), note, options.keepStatus === true);
   }
   return { workOrder: mapOrderForReader(readOrder(db, wo.id), access), confirmedMilestones: milestones, confirmedMilestonesCount: milestones.length };
 }
@@ -364,7 +366,8 @@ function applyAcceptance(
   note: string,
   confirm: boolean,
   confirmed: Set<string>,
-  receiptNote:string
+  receiptNote:string,
+  keepStatus = false
 ) {
   const pipeline = ensureWorkOrderPipeline(db, wo);
   const ts = nowIso();
@@ -382,7 +385,7 @@ function applyAcceptance(
         projectId: wo.project_id, entityId: target.id, entityType: target.type,
         expectedFinalizationRevision: target.draftRevision, assetsRootDir: resolveAssetsRootDir(db.location()),
         note: note || wo.title, confirmedBy: actor
-      }, { skipAutoReleaseLog: true });
+      }, { skipAutoReleaseLog: true, keepStatus });
       resultVersion = milestone.version;
       if (milestone.reused) {
         action = 'reuse';

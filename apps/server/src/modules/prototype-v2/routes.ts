@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
 import { readHead } from './heads.js';
 import { readPackage, readPackageFile } from './package-store.js';
-import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
+import { activeReviewSnapshot, snapshotRows } from '../review-access/snapshot-store.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
 import { canViewUnconfirmedDrafts, resolveReviewActor } from '../review-access/review-actor.js';
 import { resolveSharedAsset } from './shared-assets.js';
@@ -102,6 +102,10 @@ export function registerPrototypeV2Routes(app: FastifyInstance, options: { requi
       guestSession,
       reviewHost: Boolean(request.reviewSiteProjectId),
     });
+    // A formal review shows only the pages its active snapshot publishes (as the page render does).
+    if (!draftsAllowed && snapshot && !snapshotRows(snapshot, 'pages').some(row => row.id === page.id)) {
+      return reply.code(404).send({ error: '页面不在当前评审版本中' });
+    }
     const confirmed = (app.db
       .prepare(
         `SELECT package_id FROM milestones
@@ -140,7 +144,10 @@ export function registerPrototypeV2Routes(app: FastifyInstance, options: { requi
 
     return reply
       .header('ETag', etag)
-      .header('Cache-Control', draftsAllowed ? 'private, max-age=31536000, immutable' : 'public, max-age=31536000, immutable')
+      // Access depends on the reader (scope, guest link), so no shared cache may keep it; only a URL
+      // naming its package is immutable, the bare URL follows the latest draft or confirmed package.
+      .header('Cache-Control', requestedPkg ? 'private, max-age=31536000, immutable' : 'private, no-cache')
+      .header('Vary', 'Cookie, Authorization')
       .header('X-Content-Type-Options', 'nosniff')
       .type(file.mime)
       .send(Buffer.from(file.bytes));

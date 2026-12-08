@@ -88,6 +88,8 @@ const INLINE_EVENT_RE = /^on[a-z]+$/i;
 // Pure v2: views switch through data-nav / window.persim.nav, never a ?entry= query or a location jump.
 const QUERY_VIEW_RE = /(?:^|[?&])entry=/i;
 const LOCATION_NAV_RE = /\blocation\s*(?:\.\s*(?:href\s*=(?!=)|assign\s*\(|replace\s*\()|=(?!=))/;
+/** The v1 parent bridge: pages talk to the stage only through window.persim (which posts the v2 message). */
+const V1_NAV_MESSAGE_RE = /suria:navigate-page|__SURIA_NAVIGATE__/;
 const SCRIPT_QUERY_VIEW_RE = /[?&]entry=|\.\s*(?:get|set|has)\s*\(\s*["']entry["']/;
 const ABS_PATH_RE = /(?:^\/project-assets\/|[?&]v=[^&#\s]+|\.\.\/)/i;
 
@@ -242,8 +244,8 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
           emit('P2_NO_LOCAL_CSS_COPY', `Stylesheet link "${val}" must use persim:shared/*`, loc);
         }
       }
-      if (attrName === 'href' && tag === 'a' && HTML_FILE_HREF_RE.test(val) && !/^https?:\/\//i.test(val)) {
-        emit('P2_NO_FILE_NAV', `File-based navigation href="${val}" is forbidden`, loc);
+      if (attrName === 'href' && tag === 'a' && HTML_FILE_HREF_RE.test(val)) {
+        emit('P2_NO_FILE_NAV', `File-based navigation href="${val}" is forbidden; use data-nav="page:<key>" or data-nav="view:<key>"`, loc);
       }
       if (attrName === 'href' && QUERY_VIEW_RE.test(val.split('#')[0]!) && !/^https?:\/\//i.test(val)) {
         emit('P2_NO_FILE_NAV', `Query-string view navigation href="${val}" is forbidden; use data-nav="view:<key>"`, loc);
@@ -345,6 +347,9 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
           emit('P2_NO_FILE_NAV', `Script navigates to HTML file "${fn.value}"`, loc);
         }
         const scriptText = textContent(node);
+        if (V1_NAV_MESSAGE_RE.test(scriptText)) {
+          emit('P2_NO_FILE_NAV', 'Script uses the v1 suria:navigate-page bridge; use window.persim.nav(\'page:<key>\')', loc);
+        }
         if (LOCATION_NAV_RE.test(scriptText) || SCRIPT_QUERY_VIEW_RE.test(scriptText)) {
           emit('P2_NO_FILE_NAV', 'Script navigates via location or ?entry=; use window.persim.nav(\'view:<key>\')', loc);
         }

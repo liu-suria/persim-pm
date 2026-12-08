@@ -151,10 +151,11 @@ export function initializeWorkbenchStandards(db: DatabaseSync): void {
  * them was never edited, so it follows the current default; an edited row is left alone. Add the
  * outgoing hash here whenever a default's markdown changes.
  */
-const SHIPPED_STANDARD_HASHES: Record<string, readonly string[]> = {
+export const SHIPPED_STANDARD_HASHES: Record<string, readonly string[]> = {
   language_fields: [
     '0cd6bacaeca47bf131d2b2f1db19cc3bd3c437d64b3c9424f65d2dc8c31021c6',
-    '0888d75691f8732f5da23b3bc66e3e53eaebef820cfea0a9826c6eeff400242f'
+    '0888d75691f8732f5da23b3bc66e3e53eaebef820cfea0a9826c6eeff400242f',
+    'ce2b2ac90da6a77a84f6b2a53356a29ad8a1785495eab9d11aaf6fd1c299e9ba'
   ],
   interaction_rules: ['9d63432d4bdaf83643a0d5768a66215423613732ca606a63c3fa9d32ebace628'],
   visual_components: [
@@ -162,12 +163,14 @@ const SHIPPED_STANDARD_HASHES: Record<string, readonly string[]> = {
     '06bb676629284fd2b59d60a5df82844db1d1597d7affae4c002254e65c499f1a',
     '92e4c4f2f4a272c6cf8dd46ae8d35bb76a51faffce3e78d23ee169f52833a7a0',
     '987308f378fc9a7c13864b2ec97a20e666e9ac4d3907646ec561b55caf911f49',
-    'cc4250b0be9e2b4ca427beb6533466f4e256da12ce89116f17e8bd0b8d9c2f14'
+    'cc4250b0be9e2b4ca427beb6533466f4e256da12ce89116f17e8bd0b8d9c2f14',
+    '66ce8013347dd06b6018f124385d4f98af27b2b655114d370457ce5774daba84'
   ],
   workflow_ai: [
     '583f072b0ae75b3ee415ff4e2a2392f0c9aedc19a0f157dea9c2e47f3a90361e',
     '8fa018733ee546fa231cc3aedf12eaeadcc581ad26894e10ab9abdc9dfccf7fe',
-    '670f0f01fe81e1a7fb05fae02ccb5a96623ff42d14c71872423c0b87b333f511'
+    '670f0f01fe81e1a7fb05fae02ccb5a96623ff42d14c71872423c0b87b333f511',
+    '59c3e62f6dc0179dead03cc89452f2d66ec4933376891be9e7fb880c0082f34a'
   ]
 };
 

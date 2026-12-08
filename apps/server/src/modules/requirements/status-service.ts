@@ -2,6 +2,7 @@ import { REVIEW_STATUS_ALIASES } from '@persim/shared';
 import { doesPageStatusMatchForCascade } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
+import { CommandError } from '../../utils/command.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
 import { dispatchRoutedNotification, type NotificationActor } from '../notifications/delivery.js';
@@ -75,16 +76,34 @@ export function applyReviewStatusChange(db: DatabaseSync, input: StatusChangeInp
   const actor = input.origin === 'review' ? input.actor.name : input.actor;
   const note = typeof input.note === 'string' ? input.note.trim() : '';
   const prevStatus = (target.review_status || 'ready').trim();
-  const changed = prevStatus.toLowerCase() !== status.trim().toLowerCase();
+  let changed = prevStatus.toLowerCase() !== status.trim().toLowerCase();
   const auditAction = origin === 'review' ? 'review.status_changed' : 'dev_gateway.status_updated';
   const ownerConfirmation = input.origin === 'dev_gateway' ? input.ownerConfirmation.trim() : '';
-  if (input.origin === 'dev_gateway' && changed && !ownerConfirmation) {
-    throw new Error('dev gateway status change requires ownerConfirmation');
-  }
   const syncedPageIds: string[] = [];
 
   runTransaction(db, () => {
     const ts = nowIso();
+    if (input.origin === 'dev_gateway') {
+      // Decided inside the write transaction on the row as it is now: a concurrent change is a conflict,
+      // and a requirement whose lifecycle column would move counts as a change too.
+      const table = kind === 'requirement' ? 'requirements' : 'pages';
+      const fresh = db.prepare(
+        `SELECT review_status${kind === 'requirement' ? ', status' : ''} FROM ${table} WHERE id = ? AND project_id = ?`
+      ).get(target.id, projectId) as { review_status: string | null; status?: string } | undefined;
+      if ((fresh?.review_status ?? null) !== (target.review_status ?? null)) {
+        throw new CommandError('状态已被他人修改，请重新读取最新状态后再提交。', 409);
+      }
+      if (kind === 'requirement' && String(fresh?.status ?? '') !== lifecycleForReviewStatus(status)) changed = true;
+      if (changed && !ownerConfirmation) {
+        const fromLabel = getProjectStatusLabel(db, projectId, kind, prevStatus);
+        const toLabel = getProjectStatusLabel(db, projectId, kind, status);
+        throw new CommandError(
+          `改状态需要负责人明确确认：请先向负责人说明要把 ${target.code} 从「${fromLabel}」改为「${toLabel}」，` +
+            '得到明确同意后，把负责人的原话放进 ownerConfirmation 再提交。状态未改动。',
+          400
+        );
+      }
+    }
     if (kind === 'requirement') {
       db.prepare(
         'UPDATE requirements SET review_status = ?, status = ?, updated_at = ? WHERE id = ? AND project_id = ?'

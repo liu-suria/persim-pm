@@ -14,10 +14,14 @@ import {
 import { recordWorkOrderOutput, type WorkOrderRow, loadWorkOrder } from '../../work-order-model/work-order-pipeline.js';
 import { workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveActiveProject } from '../../../utils/primitives.js';
-import { pageEndpointKind, type PrototypeMode } from '@persim/shared';
-import { readHead } from '../../prototype-v2/heads.js';
+import { ATOMIC_ALLOWED_ASSET_EXTS, isAllowedAssetPath, pageEndpointKind, type PrototypeMode } from '@persim/shared';
+import { bumpHeadRevision, readHead, type PageHeadRow } from '../../prototype-v2/heads.js';
 import { prepareAtomicPage } from '../../prototype-v2/prepare.js';
 import { commitAtomicPage } from '../../prototype-v2/commit.js';
+import { ensureDesktopAdminKitForEndpoint } from '../../prototype-v2/desktop-admin-kit.js';
+import { readPackage, readPackageFile } from '../../prototype-v2/package-store.js';
+import { runTransaction } from '../../../db/connection.js';
+import { CommandError } from '../../../utils/command.js';
 
 export function handleGetWorkingDraft(
   ctx: ProductToolContext,
@@ -37,10 +41,98 @@ export function handleGetWorkingDraft(
   if (type === 'requirement_prd' ? (auth.canViewPrd === false || (allowed && !allowed.has(id))) : !pageInScope(db, auth, id)) {
     return toolResult({ error: '草稿超出令牌签发账号的授权范围' }, true);
   }
-  const draft = readEditableDraft(db, type, id, assetsRootDir);
   const head = type === 'page_html' ? readHead(db, id) : null;
-  // A v2 page is guarded by its page head; save_page_draft takes this revision back as expectedRevision.
-  return toolResult(head ? { ...draft, revision: atomicRevisionToken(head.revision), atomicRevision: head.revision } : draft);
+  // A v2 page's current draft is its head package; save_page_draft takes this revision back as expectedRevision.
+  if (head) return toolResult(atomicWorkingDraft(db, id, head));
+  return toolResult(readEditableDraft(db, type, id, assetsRootDir));
+}
+
+/** The head package's index.html, asset list and spec, tagged with the head revision they belong to. */
+function atomicWorkingDraft(db: ProductToolContext['db'], pageId: string, head: PageHeadRow) {
+  const pkg = readPackage(db, head.draft_package_id);
+  const index = readPackageFile(db, head.draft_package_id, 'index.html');
+  const assets = (db.prepare("SELECT path, mime_type FROM page_package_files WHERE package_id = ? AND path <> 'index.html' ORDER BY path")
+    .all(head.draft_package_id) as Array<{ path: string; mime_type: string }>).map(row => ({ path: row.path, mime: row.mime_type }));
+  const page = db.prepare('SELECT spec_md FROM pages WHERE id = ?').get(pageId) as { spec_md?: string } | undefined;
+  return {
+    format: 'v2',
+    entityType: 'page_html',
+    entityId: pageId,
+    revision: atomicRevisionToken(head.revision),
+    atomicRevision: head.revision,
+    current: {
+      content: index ? new TextDecoder().decode(index.bytes) : '',
+      contentHash: pkg?.package_hash ?? '',
+      packageId: head.draft_package_id,
+      note: '',
+      updatedBy: head.updated_by,
+      updatedAt: head.updated_at,
+    },
+    previous: null,
+    assets,
+    specMd: page?.spec_md ?? '',
+    hint: 'assets 未在保存时重传会沿用当前文件；传 null 删除某个资源。',
+  };
+}
+
+type AssetValue = Uint8Array | null;
+
+/**
+ * Asset values as the manual documents them: a plain string is text (utf-8), a data: URL is decoded,
+ * `{ encoding: 'base64' | 'utf8', data }` is explicit, and null removes the file from the page.
+ */
+function decodeAssetValue(path: string, value: unknown): AssetValue {
+  if (value === null) return null;
+  if (typeof value === 'string') {
+    const dataUrl = /^data:[^,]*?(;base64)?,(.*)$/s.exec(value);
+    if (!dataUrl) return new TextEncoder().encode(value);
+    return dataUrl[1] ? strictBase64(path, dataUrl[2]!) : new TextEncoder().encode(decodeURIComponent(dataUrl[2]!));
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const { encoding, data } = value as { encoding?: unknown; data?: unknown };
+    if (typeof data === 'string' && encoding === 'base64') return strictBase64(path, data);
+    if (typeof data === 'string' && (encoding === 'utf8' || encoding === 'utf-8' || encoding === undefined)) return new TextEncoder().encode(data);
+  }
+  throw new CommandError(`资源 ${path} 格式无效：请传文本字符串、data: URL、{"encoding":"base64","data":"…"}，或 null 删除`, 400, 'INVALID_ASSET');
+}
+
+function strictBase64(path: string, data: string): Uint8Array {
+  const compact = data.replace(/\s+/g, '');
+  if (compact.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(compact)) {
+    throw new CommandError(`资源 ${path} 不是有效的 base64`, 400, 'INVALID_ASSET');
+  }
+  return new Uint8Array(Buffer.from(compact, 'base64'));
+}
+
+/** The page's current assets with the submitted ones applied: unsent files carry over, null removes. */
+function mergedAssets(db: ProductToolContext['db'], head: PageHeadRow | null, submitted: unknown): Record<string, Uint8Array> {
+  const assets: Record<string, Uint8Array> = {};
+  if (head) {
+    const rows = db.prepare("SELECT path FROM page_package_files WHERE package_id = ? AND path <> 'index.html'")
+      .all(head.draft_package_id) as Array<{ path: string }>;
+    for (const { path } of rows) {
+      const file = readPackageFile(db, head.draft_package_id, path);
+      if (file) assets[path] = file.bytes;
+    }
+  }
+  if (submitted === undefined || submitted === null) return assets;
+  if (typeof submitted !== 'object' || Array.isArray(submitted)) {
+    throw new CommandError('assets 须是「路径 → 内容」对象', 400, 'INVALID_ASSET');
+  }
+  for (const [path, value] of Object.entries(submitted as Record<string, unknown>)) {
+    if (path === 'index.html') throw new CommandError('index.html 请放在 content 中提交', 400, 'INVALID_ASSET');
+    if (value !== null && !isAllowedAssetPath(path)) {
+      throw new CommandError(
+        `资源路径 ${path} 不可用：v2 页面资源须放在 assets/ 下，扩展名限 ${ATOMIC_ALLOWED_ASSET_EXTS.join('/')}；样式请用 persim:shared/* 或 <style data-page>。`,
+        400,
+        'INVALID_ASSET'
+      );
+    }
+    const bytes = decodeAssetValue(path, value);
+    if (bytes === null) delete assets[path];
+    else assets[path] = bytes;
+  }
+  return assets;
 }
 
 const ATOMIC_REVISION_PREFIX = 'v2:';
@@ -323,11 +415,19 @@ export function handleSavePageDraft(
       : typeof args.html === 'string'
         ? args.html
         : '';
-  const hasBundle = args.entries !== undefined || args.assets !== undefined;
   const note = typeof args.note === 'string' ? args.note : '';
   const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
-  if (!pageId || (!content.trim() && !hasBundle)) {
-    return toolResult({ error: 'pageId and content (or assets) are required' }, true);
+  if (!pageId) return toolResult({ error: 'pageId is required' }, true);
+  // A v2 page is one whole index.html: a save without it would replace the page with a blank one.
+  if (!content.trim() && args.entries === undefined) {
+    return toolResult(
+      {
+        ok: false,
+        code: 'CONTENT_REQUIRED',
+        error: '请在 content 中提交完整的 index.html。只改资源时，先用 get_working_draft 取回当前正文，连同资源一起提交。',
+      },
+      true
+    );
   }
   const projectId = resolveEntityProjectId(db, 'page_html', pageId);
   if (!projectId) {
@@ -383,15 +483,16 @@ export function handleSavePageDraft(
       true
     );
   }
-  const rawAssets: Record<string, Uint8Array> = {};
-  if (args.assets && typeof args.assets === 'object' && !Array.isArray(args.assets)) {
-    for (const [k, v] of Object.entries(args.assets as Record<string, unknown>)) {
-      if (typeof v === 'string') {
-        rawAssets[k] = Buffer.from(v, v.startsWith('data:') ? 'utf8' : 'base64');
-      }
-    }
+  let rawAssets: Record<string, Uint8Array>;
+  try {
+    rawAssets = mergedAssets(db, existingV2Head, args.assets);
+  } catch (error) {
+    if (error instanceof CommandError) return toolResult({ ok: false, code: error.code, error: error.message }, true);
+    throw error;
   }
   const kind = pageEndpointKind(pageRow?.endpoint_kind);
+  // A PC admin page can only reference the kit once the project has it, whatever endpoint it came from.
+  ensureDesktopAdminKitForEndpoint(db, projectId, kind, auth.actor);
   const prepared = prepareAtomicPage(db, {
     projectId,
     pageId,
@@ -428,20 +529,32 @@ export function handleSavePageDraft(
       true
     );
   }
-  const committed = commitAtomicPage(db, prepared, {
-    projectId,
-    pageId,
-    expectedRevision: expectedRev,
-    actor: auth.actor,
-    origin: 'mcp',
-    originRef: workOrderId || undefined,
-  });
-  if (typeof args.specMd === 'string') {
-    db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?').run(
-      args.specMd.trim(),
-      nowIso(),
-      pageId
-    );
+  const specMd = typeof args.specMd === 'string' ? args.specMd.trim() : undefined;
+  const commit = () => {
+    const result = commitAtomicPage(db, prepared, {
+      projectId,
+      pageId,
+      expectedRevision: expectedRev,
+      actor: auth.actor,
+      origin: 'mcp',
+      originRef: workOrderId || undefined,
+    });
+    if (specMd === undefined) return result;
+    const currentSpec = (db.prepare('SELECT spec_md FROM pages WHERE id = ?').get(pageId) as { spec_md?: string } | undefined)?.spec_md ?? '';
+    if (currentSpec === specMd) return result;
+    // An unchanged package keeps its revision, so the spec change moves the head itself: the next save on the old revision conflicts.
+    const revision = result.unchanged ? bumpHeadRevision(db, pageId, result.revision, auth.actor) : result.revision;
+    db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?').run(specMd, nowIso(), pageId);
+    return { ...result, revision };
+  };
+  let committed: ReturnType<typeof commit>;
+  try {
+    committed = db.isTransaction ? commit() : runTransaction(db, commit);
+  } catch (error) {
+    if (error instanceof CommandError && error.statusCode === 409) {
+      return toolResult({ ok: false, status: 409, code: error.code, error: error.message, currentRevision: atomicRevisionToken(readHead(db, pageId)?.revision ?? 0) }, true);
+    }
+    throw error;
   }
   if (workOrderId) {
     recordWorkOrderOutput(db, workOrderId, {

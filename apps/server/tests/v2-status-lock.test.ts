@@ -111,4 +111,11 @@ it('dev and QA agents change status only with the owner\'s verbatim confirmation
   // Reporting progress without a status change needs no confirmation.
   const report = await call('update_dev_progress', { entityType: 'requirement', entityId: reqId, status: 'in_progress', note: 'half done' });
   assert.equal(report.isError, undefined, report.content[0]!.text);
+
+  // A matching review status with a lifecycle column that would move is still a change.
+  app.db.prepare("UPDATE requirements SET status = 'draft' WHERE id = ?").run(reqId);
+  const lifecycle = await call('update_dev_status', { kind: 'requirement', id: reqId, status: 'in_progress' });
+  assert.equal(lifecycle.isError, true, lifecycle.content[0]!.text);
+  assert.match(lifecycle.content[0]!.text, /ownerConfirmation/);
+  assert.equal((app.db.prepare('SELECT status FROM requirements WHERE id = ?').get(reqId) as { status: string }).status, 'draft');
 });

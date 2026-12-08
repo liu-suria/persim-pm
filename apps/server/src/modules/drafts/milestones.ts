@@ -63,7 +63,12 @@ export function upsertProjectReleaseLog(
 export function confirmMilestoneInTx(
   db: DatabaseSync,
   input: ConfirmMilestoneInput,
-  options: { skipAutoReleaseLog?: boolean; sharedFiles?: SharedPackageFiles } = {}
+  options: {
+    skipAutoReleaseLog?: boolean;
+    sharedFiles?: SharedPackageFiles;
+    /** Confirm the content only: requirement/page status stays as people set it (agent-driven acceptance). */
+    keepStatus?: boolean;
+  } = {}
 ): MilestoneWithContent {
   const {
     projectId,
@@ -128,7 +133,8 @@ export function confirmMilestoneInTx(
   if (entityType === 'page_html') freezeMilestonePackage(db,projectId,milestoneId,input.assetsRootDir,basis);
 
   const kind = entityType === 'requirement_prd' ? 'requirement' : 'page';
-  const readyEnabled = isValidProjectStatus(db, projectId, kind, 'ready');
+  const readyEnabled = !options.keepStatus && isValidProjectStatus(db, projectId, kind, 'ready');
+  const promoteLifecycle = !options.keepStatus;
   if (entityType === 'requirement_prd') {
     const prevReq = db
       .prepare('SELECT code, title, review_status FROM requirements WHERE id = ?')
@@ -138,11 +144,11 @@ export function confirmMilestoneInTx(
       `UPDATE requirements
        SET confirmed_version = ?,
            confirmed_at = ?,
-           status = CASE WHEN status IN ('idea', 'draft', 'in_review') THEN 'confirmed' ELSE status END,
+           status = CASE WHEN ? AND status IN ('idea', 'draft', 'in_review') THEN 'confirmed' ELSE status END,
            review_status = CASE WHEN ? AND review_status IN ('draft', 'organizing') THEN 'ready' ELSE review_status END,
            updated_at = ?
        WHERE id = ?`
-    ).run(nextVersion, ts, Number(readyEnabled), ts, entityId);
+    ).run(nextVersion, ts, Number(promoteLifecycle), Number(readyEnabled), ts, entityId);
 
     queueTransactionalWebhook(db, 'requirement.confirmed', {
       projectId,

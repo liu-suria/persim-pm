@@ -247,13 +247,13 @@ export const PRODUCT_TOOLS = [
             }
           }
         },
-        assets: { type: 'object' },
+        assets: { type: 'object', description: 'path → text | data: URL | {encoding:"base64",data} | null (remove). Unsent files carry over.' },
         note: { type: 'string' },
         specMd: { type: 'string' },
         workOrderId: { type: 'string' }
       },
       required: ['pageId'],
-      anyOf: [{ required: ['content'] }, { required: ['entries'] }, { required: ['assets'] }, { required: ['html'] }]
+      anyOf: [{ required: ['content'] }, { required: ['html'] }]
     }
   },
   {

@@ -67,6 +67,38 @@ it('a new atomic project gets the published kit with its desktop endpoint, and t
   assert.deepEqual(missing, []);
 });
 
+it('a page saved under an endpoint switched to desktop gets the kit before the gate checks it', async t => {
+  const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false });
+  t.after(() => app.close());
+  const post = async (url: string, payload: Record<string, unknown>) => {
+    const res = await app.inject({ method: 'POST', url, payload });
+    assert.ok(res.statusCode < 300, res.body);
+    return res.json();
+  };
+  const { id: projectId } = await post('/api/projects', { name: 'Switch', slug: 'switch-kit' });
+  const project = '/api/projects/' + projectId;
+  const endpoint = await post(project + '/endpoints', { name: 'App', code: 'app', kind: 'mobile', codePrefix: 'A' });
+  const { id: reqId } = await post(project + '/requirements', { title: 'R' });
+  const { token } = await post(project + '/dev-tokens', { label: 'Agent', track: 'product' });
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const res = await app.inject({
+      method: 'POST', url: '/mcp', headers: { authorization: 'Bearer ' + token },
+      payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+    });
+    const result = res.json().result as { isError?: boolean; content: Array<{ text: string }> };
+    return { isError: result.isError === true, body: JSON.parse(result.content[0]!.text) };
+  };
+  const pageId = (await call('create_or_update_page', { requirementId: reqId, title: 'List' })).body.page.id as string;
+  // The endpoint becomes a PC admin after its creation, so no endpoint-creation hook seeded the kit.
+  app.db.prepare("UPDATE endpoints SET kind = 'desktop' WHERE id = ?").run(endpoint.id ?? endpoint.endpoint?.id);
+  assert.equal((app.db.prepare('SELECT COUNT(*) AS n FROM shared_assets WHERE project_id = ?').get(projectId) as { n: number }).n, 0);
+  const list = starterItems('admin').scenes.find(scene => scene.code === 'admin.list')!;
+  const saved = await call('save_page_draft', { pageId, content: list.html });
+  assert.equal(saved.isError, false, JSON.stringify(saved.body));
+  assert.equal((app.db.prepare('SELECT COUNT(*) AS n FROM shared_assets WHERE project_id = ?').get(projectId) as { n: number }).n,
+    DESKTOP_ADMIN_SHARED_ASSETS.length);
+});
+
 it('the gate refuses query-string views and location jumps, and keeps data-nav', () => {
   const page = (body: string) => `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>t</title></head><body>
 <div data-view-outlet></div>
@@ -79,7 +111,10 @@ it('the gate refuses query-string views and location jumps, and keeps data-nav',
   assert.equal(fileNav('<button type="button" onclick="location.href=\'?x=1\'">去</button>').length, 1);
   assert.equal(fileNav('<script>function go(){ window.location.assign("/x"); }</script>').length, 1);
   assert.equal(fileNav('<script>var v = new URLSearchParams(location.search).get("entry");</script>').length, 1);
-  assert.deepEqual(fileNav('<a data-nav="view:detail">详情</a><script>if (location.href === "x") {}</script>'), []);
+  assert.equal(fileNav('<a href="https://example.com/help.html">帮助</a>').length, 1);
+  assert.equal(fileNav('<script>parent.postMessage({ type: "suria:navigate-page", pageCode: "C1" }, "*");</script>').length, 1);
+  assert.equal(fileNav('<script>window.__SURIA_NAVIGATE__({ pageCode: "C1" });</script>').length, 1);
+  assert.deepEqual(fileNav('<a data-nav="view:detail">详情</a><a href="https://example.com/docs">文档</a><script>if (location.href === "x") {}</script>'), []);
 });
 
 it('the production image ships the kit files the seeder reads', async () => {

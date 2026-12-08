@@ -489,6 +489,8 @@ export function handleAcceptWorkOrder({ db, auth }: ProductToolContext, args: Re
     lintExceptionReason:typeof args.lintExceptionReason==='string' ? args.lintExceptionReason : undefined,
     revision: typeof args.revision === 'string' ? args.revision : undefined,
     confirmMilestones: args.confirmMilestones !== false,
-    acceptWithOpenAnnotations: args.acceptWithOpenAnnotations === true
+    acceptWithOpenAnnotations: args.acceptWithOpenAnnotations === true,
+    // Red line: agents never move requirements.status / review_status; people do that in the workbench.
+    keepStatus: true
   }, auth));
 }

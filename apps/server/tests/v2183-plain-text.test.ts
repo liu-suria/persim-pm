@@ -63,19 +63,26 @@ describe('plainTextPreview', () => {
     const rules = Array.from({ length: 20000 }, (_, i) => `- 金额 < ${i} 元且 **库存** > 0 |a|b| <退款`).join('\n');
     const sparse = Array.from({ length: 2000 }, (_, i) => `设备${i}|` + '\t'.repeat(90) + '|年检').join('\n');
     // Compare one copy of the input with eight: linear work takes about 8x as long, quadratic about
-    // 64x. The bound sits between the two (geometric midpoint ~23, 4x headroom over linear), and each
-    // size takes the best of five runs, because load and GC pauses only ever make a run slower. A
-    // wall-clock limit or a tighter ratio failed under the full parallel suite.
-    const best = (text: string) => Math.min(...[0, 1, 2, 3, 4].map(() => {
+    // 64x. The bound sits between the two. Runs alternate 1x and 8x, and the smallest pair ratio wins:
+    // load and GC pauses only ever inflate a pair, so one quiet pair shows the true growth, and a
+    // quadratic implementation stays near 64x in every pair. Separate best-of-N per size still failed
+    // under the full parallel suite, because the long 8x runs absorb more of the interference.
+    const time = (text: string) => {
       const started = performance.now();
       plainTextPreview(text);
       return performance.now() - started;
-    }));
+    };
     for (const input of [rules, sparse]) {
-      plainTextPreview(input); // warm up on the full size
-      const one = Math.max(best(input), 1);
-      const eight = best(Array(8).fill(input).join('\n'));
-      assert.ok(eight / one < 32, `linear on ${input.length} chars: 1x ${one.toFixed(1)}ms, 8x ${eight.toFixed(1)}ms`);
+      const eightfold = Array(8).fill(input).join('\n');
+      time(input); // warm up
+      const pairs = Array.from({ length: 7 }, () => {
+        const one = Math.max(time(input), 1);
+        const eight = time(eightfold);
+        return { one, eight, ratio: eight / one };
+      });
+      const quietest = pairs.reduce((min, pair) => (pair.ratio < min.ratio ? pair : min));
+      assert.ok(quietest.ratio < 32,
+        `linear on ${input.length} chars: 1x ${quietest.one.toFixed(1)}ms, 8x ${quietest.eight.toFixed(1)}ms`);
     }
   });
 
