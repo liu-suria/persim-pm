@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { PRODUCT_EDITORS, type WorkbenchUserRole } from '@persim/shared';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
 import { resolveReviewSiteProject } from '../isolation/host-guard.js';
 import { resolveReviewActor, type EnrichedMemberPermissions } from '../review-access/review-actor.js';
@@ -128,6 +129,11 @@ export function registerSiteContextRoutes(app: FastifyInstance): void {
         // True on a project's own domain, where only member and guest sign-in exist.
         hostPinned: Boolean(hostMatched),
         authType: resolvedAuthType,
+        // The flow board is saved through workbench routes open to product editors only; the review site
+        // shows its edit controls to exactly those people (and on a local workbench without sign-in).
+        canEditBoard: workbenchSession
+          ? PRODUCT_EDITORS.includes(workbenchSession.user.role as WorkbenchUserRole)
+          : !app.authRequired && !activeMember && !guest,
         member: workbenchSession && perms
           ? {
               id: workbenchSession.user.id,

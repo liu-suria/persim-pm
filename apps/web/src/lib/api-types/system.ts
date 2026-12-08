@@ -27,6 +27,8 @@ export interface SiteContextReview {
   /** Served on the project's own domain: workbench sign-in never applies there. */
   hostPinned?: boolean;
   authType: 'workbench' | 'member' | 'guest' | null;
+  /** The server lets this viewer save the flow board (product editors in the workbench). */
+  canEditBoard?: boolean;
   member?: {
     id: string;
     username: string;
