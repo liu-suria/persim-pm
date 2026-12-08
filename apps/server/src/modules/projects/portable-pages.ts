@@ -16,11 +16,11 @@ import { createSharedAsset, publishSharedAsset, resolveSharedAsset, type SharedA
  * imported page's first head (origin 'import'); it never writes legacy page HTML.
  *
  * History is not carried: neither a head's previous package nor a legacy draft's `previous` slot is exported
- * or imported, so every imported page starts at revision 1 with no "restore previous". Legacy `working_drafts`
- * page HTML is exported only for a page that has no head (an unmigrated legacy page, whose current draft is
- * still its content); on a page with a head it is stale pre-migration data and stays behind. A headless page
- * with no current draft whose content survives only in its page folder or latest milestone is read whole
- * (HTML plus the files it loads) and exported as page content, so import gives it a v2 head.
+ * or imported, so every imported page starts at revision 1 with no "restore previous". A page without a head
+ * (an unmigrated legacy page) is read whole through the legacy source reader: its current draft, else its page
+ * folder or latest milestone, as the main document, plus every file it loads; it is exported as page content
+ * so import gives it a v2 head with those files. Legacy `working_drafts` page HTML is never exported; import
+ * still converts it from older (v1) bundles that carried a headless page that way.
  *
  * Views carry every attribute the HTML may not spell out (a migrated package records titles and review-only
  * views in its view rows); import hands them to the gate with the HTML. Mount mode, order and scenario JSON
@@ -114,12 +114,12 @@ export function exportPageContents(
 }
 
 /**
- * Content of headless legacy pages that have no current draft to carry them: their page folder or latest
- * milestone, read whole with the files the screen loads. Such content would otherwise not travel at all, so a
- * source that cannot be read completely (multi-screen, a missing or unsupported file) fails the export with 409
- * naming the page instead of silently leaving the page empty in the imported project.
+ * Content of headless legacy pages: the current draft (else page folder, else latest milestone) as the main
+ * document, read whole with the files the screen loads. A source that cannot be read completely (multi-screen,
+ * a missing or unsupported file) fails the export with 409 naming the page instead of letting the imported
+ * page lose part of its prototype.
  */
-export function exportLegacyOnlyPageContents(
+export function exportHeadlessPageContents(
   db: DatabaseSync,
   assetsRoot: string,
   pages: ReadonlyArray<{ id: string; code: string; title: string }>
@@ -134,7 +134,7 @@ export function exportLegacyOnlyPageContents(
       // The reader words its reasons for a revised copy; keep the reason, drop its copy-specific advice.
       const reason = error.message.replace(/^来源页面/, '').replace(/[，,](?:请|需先)[^，,]*$/, '');
       throw new CommandError(
-        `页面「${page.code} ${page.title}」的原型只保存在旧版页面目录或里程碑中，且无法完整导出（${reason}）。` +
+        `页面「${page.code} ${page.title}」是旧版原型，且无法完整导出（${reason}）。` +
           '为避免导入后该页面原型丢失，导出已取消；请先把该页面迁移为原子原型 v2 后再导出。',
         409,
         'PORTABLE_LEGACY_SOURCE_INCOMPLETE'

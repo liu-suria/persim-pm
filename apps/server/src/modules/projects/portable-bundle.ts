@@ -11,7 +11,7 @@ import { runTransaction } from '../../db/connection.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { ensureDesktopAdminKitForEndpoint } from '../prototype-v2/desktop-admin-kit.js';
-import { countDroppedPageHistory, exportLegacyOnlyPageContents, exportPageContents, importPageContents, importSharedAssets, type PortablePageContent, type PortableSharedAsset } from './portable-pages.js';
+import { countDroppedPageHistory, exportHeadlessPageContents, exportPageContents, importPageContents, importSharedAssets, type PortablePageContent, type PortableSharedAsset } from './portable-pages.js';
 import { formatMiB, PORTABLE_BUNDLE_MAX_BYTES, PORTABLE_IMPORT_BODY_LIMIT } from './portable-limits.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
@@ -99,31 +99,23 @@ export async function registerPortableProjectRoutes(app: FastifyInstance, option
     const livePageIds = new Set(pages.filter((p) => liveReqIds.has(String(p.requirement_id))).map((p) => String(p.id)));
     const livePages = pages.filter((p) => livePageIds.has(String(p.id)));
 
-    // A page's content is its v2 head. Legacy page HTML travels only for a page without a head (its current
-    // draft is still its content); on a v2 page it is stale pre-migration data. History slots are not exported.
+    // A page's content is its v2 head; a headless page's content is its legacy source read whole (current draft
+    // or folder or latest milestone, plus every file it loads) as page content. Legacy page drafts never travel
+    // as HTML-only working drafts: they would lose the page's files. History slots are not exported.
     const { pageContents: headContents, sharedAssets, headPageIds } = exportPageContents(app.db, projectId, livePageIds);
-    const allDrafts = app.db
-      .prepare('SELECT id, entity_type, entity_id, slot, content, content_hash FROM working_drafts WHERE project_id = ?')
-      .all(projectId) as Array<Record<string, unknown>>;
-    const workingDrafts = allDrafts.filter((d) => {
-      const et = String(d.entity_type ?? '');
-      const eid = String(d.entity_id ?? '');
-      return et.startsWith('page')
-        ? livePageIds.has(eid) && !headPageIds.has(eid) && String(d.slot ?? 'current') === 'current'
-        : liveReqIds.has(eid);
-    });
-    // A headless page with no current draft may still hold content in its page folder or latest milestone.
-    const draftedPageIds = new Set(
-      workingDrafts.filter((d) => String(d.entity_type ?? '').startsWith('page') && String(d.content ?? '').trim()).map((d) => String(d.entity_id))
-    );
+    const workingDrafts = (
+      app.db
+        .prepare('SELECT id, entity_type, entity_id, slot, content, content_hash FROM working_drafts WHERE project_id = ?')
+        .all(projectId) as Array<Record<string, unknown>>
+    ).filter((d) => !String(d.entity_type ?? '').startsWith('page') && liveReqIds.has(String(d.entity_id ?? '')));
     let legacyContents: PortablePageContent[] = [];
     if (!isTemplateMode) {
       try {
-        legacyContents = exportLegacyOnlyPageContents(
+        legacyContents = exportHeadlessPageContents(
           app.db,
           options.assetsRootDir,
           livePages
-            .filter((p) => !headPageIds.has(String(p.id)) && !draftedPageIds.has(String(p.id)))
+            .filter((p) => !headPageIds.has(String(p.id)))
             .map((p) => ({ id: String(p.id), code: String(p.code ?? ''), title: String(p.title ?? '') }))
         );
       } catch (error) {
