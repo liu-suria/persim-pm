@@ -186,7 +186,7 @@ export function executeProductTool(
     return toolResult({error:ARCHIVED_MESSAGE},true);
 
   if (typeof args.workOrderId === 'string' && ['create_or_update_requirement', 'create_or_update_page', 'save_prd_draft',
-    'save_page_draft', 'link_requirement_context_pages', 'upsert_page_flow_rules', 'save_requirement_flow'].includes(name)) {
+    'save_page_draft', 'link_requirement_context_pages', 'upsert_page_flow_rules', 'save_requirement_flow', 'delete_page'].includes(name)) {
     const order = loadWorkOrder(db, args.workOrderId);
     if (order && ensureWorkOrderPipeline(db, order).deliveryKind !== 'product') return toolResult({ error: '此工单交付独立报告，关联页面与需求仅供查阅' }, true);
   }

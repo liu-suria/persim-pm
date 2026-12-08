@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { createApp } from '../src/app.js';
+import { prepareAtomicPage } from '../src/modules/prototype-v2/prepare.js';
+import { commitAtomicPage } from '../src/modules/prototype-v2/commit.js';
 
 // An agent trashes a page only with the owner's own words, and only a page nothing depends on.
 it('delete_page needs the owner confirmation and refuses pages others depend on', async t => {
@@ -53,6 +55,26 @@ it('delete_page needs the owner confirmation and refuses pages others depend on'
     pages: [{ id: released, requirementId: reqId, code: 'P', title: 'P', confirmedVersion: 1, reviewStatus: 'ready', updatedAt: '' }],
   }));
   assert.equal((await del(released)).body.code, 'PAGE_IN_ACTIVE_RELEASE');
+
+  // atomic_v2 navigation: a live page's current draft still jumps to this page's family.
+  const navTarget = await newPage('Nav target');
+  const navSource = await newPage('Nav source');
+  const targetKey = (app.db.prepare('SELECT code FROM pages WHERE id = ?').get(navTarget) as { code: string }).code.toLowerCase();
+  const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>S</title></head>
+<body><main><button data-nav="page:${targetKey}">Go</button></main></body></html>`;
+  const prepared = prepareAtomicPage(app.db, { projectId, pageId: navSource, html, endpointKind: 'mobile' });
+  assert.ok(prepared.ok, JSON.stringify(prepared.report.errors));
+  commitAtomicPage(app.db, prepared, { projectId, pageId: navSource, actor: 'tester', origin: 'editor' });
+  assert.equal((await del(navTarget)).body.code, 'PAGE_LINKED');
+  assert.ok(alive(navTarget));
+
+  // Another requirement reuses the page.
+  const reused = await newPage('Reused');
+  const { id: otherReq } = await post(project + '/requirements', { title: 'Other' });
+  app.db.prepare(`INSERT INTO requirement_page_refs (id, project_id, requirement_id, page_id, created_at)
+    VALUES ('rpr_1', ?, ?, ?, datetime('now'))`).run(projectId, otherReq, reused);
+  assert.equal((await del(reused)).body.code, 'PAGE_REFERENCED_BY_REQUIREMENT');
+  assert.ok(alive(reused));
 
   const ok = await del(page);
   assert.equal(ok.isError, false, JSON.stringify(ok.body));

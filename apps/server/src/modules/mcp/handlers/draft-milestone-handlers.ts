@@ -716,47 +716,15 @@ export function handleDeletePage(
     if (!scope) return toolResult({ ok: false, error: '页面不属于工单所在项目或需求' }, true);
   }
   const refuse = (code: string, error: string) => toolResult({ ok: false, code, error }, true);
-  if (Number(page.confirmed_version ?? 0) > 0) {
-    return refuse('PAGE_CONFIRMED', '页面已定稿，Agent 不能删除；请负责人在工作台处理。');
-  }
-  const release = activeReviewSnapshot(ctx.db, page.project_id);
-  if (release && snapshotRows(release, 'pages').some(row => row.id === page.id)) {
-    return refuse('PAGE_IN_ACTIVE_RELEASE', '页面在当前评审版本中，Agent 不能删除；请负责人在工作台处理。');
-  }
-  const boardRefs = ctx.db
-    .prepare(
-      `SELECT DISTINCT f.title
-       FROM requirement_flow_nodes n
-       JOIN requirement_flows f ON f.id = n.flow_id
-       JOIN requirements r ON r.id = f.requirement_id
-       WHERE n.page_id = ? AND r.deleted_at IS NULL`
-    )
-    .all(page.id) as Array<{ title: string }>;
-  if (boardRefs.length > 0) {
-    return refuse('PAGE_REFERENCED_IN_FLOW', `页面仍挂载在流程画板中（${boardRefs.map(b => b.title).join('、')}），请先从画板移除后再删除。`);
-  }
-  const childRefs = ctx.db
-    .prepare('SELECT code FROM pages WHERE source_page_id = ? AND deleted_at IS NULL')
-    .all(page.id) as Array<{ code: string }>;
-  if (childRefs.length > 0) {
-    return refuse('PAGE_HAS_DOWNSTREAM_VERSIONS', `页面被下游版本引用（${childRefs.map(c => c.code).join('、')}），不能直接删除。`);
-  }
-  const linkedFrom = ctx.db
-    .prepare(
-      `SELECT DISTINCT p.code FROM pages p
-       WHERE p.deleted_at IS NULL AND p.id <> ? AND p.id IN (
-         SELECT source_page_id FROM page_links WHERE target_page_id = ?
-         UNION SELECT page_id FROM page_flow_rules WHERE target_page_id = ?)`
-    )
-    .all(page.id, page.id, page.id) as Array<{ code: string }>;
-  if (linkedFrom.length > 0) {
-    return refuse('PAGE_LINKED', `其他页面仍跳转到该页面（${linkedFrom.map(p => p.code).join('、')}），请先改掉这些跳转再删除。`);
-  }
-
   const ts = nowIso();
   const batch = randomUUID();
+  // Checked inside the write transaction, so a confirmation or a new reference committed by another
+  // connection between the checks and the update cannot slip through.
+  let refusal: ProductToolResult | null = null;
   runTransaction(ctx.db, () => {
-    ctx.db.prepare('UPDATE pages SET deleted_at = ?, deletion_batch = ? WHERE id = ?').run(ts, batch, page.id);
+    refusal = deletePageRefusal(ctx, page, refuse);
+    if (refusal) return;
+    ctx.db.prepare('UPDATE pages SET deleted_at = ?, deletion_batch = ? WHERE id = ? AND deleted_at IS NULL').run(ts, batch, page.id);
     ctx.db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, page.project_id);
     logAudit(ctx.db, {
       projectId: page.project_id,
@@ -767,6 +735,7 @@ export function handleDeletePage(
       payload: { code: page.code, title: page.title, requirementId: page.requirement_id, reason, ownerConfirmation, workOrderId: workOrderId || undefined, deletedAt: ts }
     });
   });
+  if (refusal) return refusal;
 
   return toolResult({
     ok: true,
@@ -776,4 +745,74 @@ export function handleDeletePage(
     title: page.title,
     deletedAt: ts
   });
+}
+
+/** Why an agent may not trash this page, read on the rows as they are inside the delete transaction. */
+function deletePageRefusal(
+  ctx: ProductToolContext,
+  page: { id: string; project_id: string },
+  refuse: (code: string, error: string) => ProductToolResult
+): ProductToolResult | null {
+  const db = ctx.db;
+  const codes = (rows: unknown[]) => (rows as Array<{ code: string }>).map(row => row.code).join('、');
+  const fresh = db.prepare('SELECT deleted_at, confirmed_version FROM pages WHERE id = ?').get(page.id) as
+    | { deleted_at: string | null; confirmed_version: number | null } | undefined;
+  if (!fresh || fresh.deleted_at) return toolResult({ ok: false, error: '页面不存在或已删除' }, true);
+  if (Number(fresh.confirmed_version ?? 0) > 0) {
+    return refuse('PAGE_CONFIRMED', '页面已定稿，Agent 不能删除；请负责人在工作台处理。');
+  }
+  const release = activeReviewSnapshot(db, page.project_id);
+  if (release && snapshotRows(release, 'pages').some(row => row.id === page.id)) {
+    return refuse('PAGE_IN_ACTIVE_RELEASE', '页面在当前评审版本中，Agent 不能删除；请负责人在工作台处理。');
+  }
+  const boardRefs = db.prepare(
+    `SELECT DISTINCT f.title
+     FROM requirement_flow_nodes n
+     JOIN requirement_flows f ON f.id = n.flow_id
+     JOIN requirements r ON r.id = f.requirement_id
+     WHERE n.page_id = ? AND r.deleted_at IS NULL`
+  ).all(page.id) as Array<{ title: string }>;
+  if (boardRefs.length > 0) {
+    return refuse('PAGE_REFERENCED_IN_FLOW', `页面仍挂载在流程画板中（${boardRefs.map(b => b.title).join('、')}），请先从画板移除后再删除。`);
+  }
+  const childRefs = db.prepare('SELECT code FROM pages WHERE source_page_id = ? AND deleted_at IS NULL').all(page.id);
+  if (childRefs.length > 0) {
+    return refuse('PAGE_HAS_DOWNSTREAM_VERSIONS', `页面被下游版本引用（${codes(childRefs)}），不能直接删除。`);
+  }
+  const linkedFrom = db.prepare(
+    `SELECT DISTINCT p.code FROM pages p
+     WHERE p.deleted_at IS NULL AND p.id <> ? AND p.id IN (
+       SELECT source_page_id FROM page_links WHERE target_page_id = ?
+       UNION SELECT page_id FROM page_flow_rules WHERE target_page_id = ?
+       UNION SELECT page_id FROM page_notifications WHERE target_page_id = ?)`
+  ).all(page.id, page.id, page.id, page.id);
+  if (linkedFrom.length > 0) {
+    return refuse('PAGE_LINKED', `其他页面仍跳转到该页面（${codes(linkedFrom)}），请先改掉这些跳转再删除。`);
+  }
+  // atomic_v2 navigation (data-nav="page:<family>") targets a page family; refuse when this is the
+  // family's last live page and another live page's current draft still navigates to it.
+  const family = (alias: string) =>
+    `LOWER(COALESCE(NULLIF(${alias}.canonical_key,''), NULLIF(${alias}.base_code,''), ${alias}.code))`;
+  const navFrom = db.prepare(
+    `SELECT DISTINCT p.code
+     FROM page_nav_refs r
+     JOIN page_heads h ON h.draft_package_id = r.package_id
+     JOIN pages p ON p.id = h.page_id
+     WHERE r.project_id = ? AND r.kind = 'page' AND p.deleted_at IS NULL AND p.id <> ?
+       AND r.target_page_key = (SELECT ${family('t')} FROM pages t WHERE t.id = ?)
+       AND NOT EXISTS (
+         SELECT 1 FROM pages o WHERE o.project_id = ? AND o.id <> ? AND o.deleted_at IS NULL
+           AND ${family('o')} = r.target_page_key)`
+  ).all(page.project_id, page.id, page.id, page.project_id, page.id);
+  if (navFrom.length > 0) {
+    return refuse('PAGE_LINKED', `其他页面的原型仍跳转到该页面（${codes(navFrom)}），请先改掉这些跳转再删除。`);
+  }
+  const reqRefs = db.prepare(
+    `SELECT DISTINCT r.code FROM requirement_page_refs ref JOIN requirements r ON r.id = ref.requirement_id
+     WHERE ref.page_id = ? AND r.deleted_at IS NULL`
+  ).all(page.id);
+  if (reqRefs.length > 0) {
+    return refuse('PAGE_REFERENCED_BY_REQUIREMENT', `页面被其他需求引用（${codes(reqRefs)}），请先解除引用再删除。`);
+  }
+  return null;
 }
