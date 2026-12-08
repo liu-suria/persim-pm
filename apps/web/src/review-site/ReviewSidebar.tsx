@@ -3,7 +3,7 @@ import { endpointFormFactor } from '@persim/shared';
 import { indexById } from '../lib/collections';
 import { reviewStatusMenuOpener } from './status-menu-event';
 import { Collapse } from '../components/ui/motion';
-import { useDeferredValue, useMemo, type MouseEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import { ChevronDown, ChevronRight, GitBranch, Layers } from 'lucide-react';
 import { ReviewStatusBadge } from './badges';
 import { useReviewStatusConfig } from './statusConfig';
@@ -174,6 +174,16 @@ export function ReviewSidebar({
       }),
     [filteredRequirements, requirementStatuses, isInternalPreview],
   );
+
+  // In internal preview, auto-open the first "organizing" requirement once on entry so its pages are immediately visible.
+  const autoOpenedPreviewPrepRef = useRef(false);
+  useEffect(() => {
+    if (!isInternalPreview || viewMode !== 'requirements' || autoOpenedPreviewPrepRef.current) return;
+    const prepGroup = requirementStatusGroups.find(g => g.tier === 'prep' && g.items.length > 0);
+    if (!prepGroup) return;
+    autoOpenedPreviewPrepRef.current = true;
+    setExpandedReqId(prev => prev ?? prepGroup.items[0].id);
+  }, [isInternalPreview, viewMode, requirementStatusGroups, setExpandedReqId]);
 
   const activeSelectionReqId = useMemo(() => {
     if (selection.type === 'requirement') return selection.id;

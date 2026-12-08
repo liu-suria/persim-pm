@@ -224,7 +224,7 @@ export function useStatusGroupExpansion<T>(
   } = {}
 ) {
   const { forceExpandAll = false, activeGroupKey = null } = opts;
-  const storageKey = `persim:req-status-groups:${scopeKey}`;
+  const storageKey = `persim:req-status-groups:v2:${scopeKey}`;
   const [overrides, setOverrides] = useState<Record<string, boolean>>(() =>
     typeof window !== 'undefined' ? readStoredOverrides(storageKey) : {}
   );
