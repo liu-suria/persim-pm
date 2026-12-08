@@ -32,6 +32,8 @@ export interface FlowNodeView {
   parentNodeId: string | null;
   nodeKind?: FlowNodeKind;
   nodeLabel?: string;
+  /** The v2 view this step opens; null opens the page's default view. */
+  viewKey?: string | null;
   nodeRole: FlowNodeRole;
   triggerLabel: string;
   targetFlowId?: string | null;

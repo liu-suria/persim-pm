@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApp } from '../src/app.js';
+import { listProjectFlows } from '../src/modules/flows/service.js';
 
 test('saving a board keeps node view keys unless the input sets them', async (t) => {
   const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false, logger: false });
@@ -53,6 +54,10 @@ test('saving a board keeps node view keys unless the input sets them', async (t)
   });
   assert.equal(viewKey(mainId), 'paid');
   assert.equal(viewKey(branchId), '');
+  // The flow read model hands the bound view to the canvas (null when unbound).
+  const listed = listProjectFlows(app.db, project).find((f) => f.id === flow.id)!;
+  assert.equal(listed.nodes[0]!.viewKey, 'paid');
+  assert.equal(listed.nodes[0]!.branches[0]!.viewKey, null);
 
   // An invalid key is refused and changes nothing.
   const bad = await app.inject({

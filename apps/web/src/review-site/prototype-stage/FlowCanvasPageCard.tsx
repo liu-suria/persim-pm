@@ -75,7 +75,10 @@ export function FlowCanvasPageCard({
   const isPreviewingNewer = previewNewerScreens && Boolean(node.latestVersion);
   const displayPageId = isPreviewingNewer && node.latestVersion ? node.latestVersion.pageId : pageId;
   const displayCode = isPreviewingNewer && node.latestVersion ? node.latestVersion.code : page.code;
-  const displaySrc = buildRenderUrl(displayPageId, isPreviewingNewer ? undefined : page.entryFile);
+  // A step bound to a v2 view previews that screen; a newer version keeps the view only if it still has it,
+  // which the renderer resolves (an unknown key falls back to the default view).
+  const entry = node.viewKey || (isPreviewingNewer ? undefined : page.entryFile);
+  const displaySrc = buildRenderUrl(displayPageId, entry);
   const pagePins = annotations.filter(
     a =>
       a.pageId === displayPageId &&
@@ -93,7 +96,7 @@ export function FlowCanvasPageCard({
     onCapturePin({
       ...pct,
       pageId: displayPageId,
-      entryFile: isPreviewingNewer ? undefined : page.entryFile,
+      entryFile: entry,
     });
   };
 

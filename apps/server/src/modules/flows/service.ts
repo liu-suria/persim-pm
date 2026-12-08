@@ -132,7 +132,7 @@ export function listProjectFlows(
       `SELECT n.id, n.flow_id, n.page_id, n.parent_node_id,
               COALESCE(n.node_kind, 'page') AS node_kind,
               COALESCE(n.node_label, '') AS node_label,
-              n.node_role, n.trigger_label, n.target_flow_id,
+              n.node_role, n.trigger_label, n.target_flow_id, COALESCE(n.view_key, '') AS view_key,
               n.lane_id, n.lane_label, n.pos_x, n.pos_y, COALESCE(n.is_terminal, 0) AS is_terminal,
               n.sort_order,
               p.id AS joined_page_id,
@@ -157,6 +157,7 @@ export function listProjectFlows(
     page_id: string | null;
     parent_node_id: string | null;
     node_kind: string;
+    view_key: string;
     node_label: string;
     node_role: FlowNodeRole;
     trigger_label: string;
@@ -327,6 +328,7 @@ export function listProjectFlows(
       parentNodeId: row.parent_node_id,
       nodeKind,
       nodeLabel: row.node_label ?? '',
+      viewKey: row.view_key || null,
       nodeRole: normalizeNodeRole(row.node_role),
       triggerLabel: row.trigger_label,
       targetFlowId: row.target_flow_id ?? null,
