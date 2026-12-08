@@ -16,6 +16,8 @@ import { buildRenderedPageHtml, PAGE_ASSET_MIME } from './helpers.js';
 import { readHead } from '../prototype-v2/heads.js';
 import { readPackageFile } from '../prototype-v2/package-store.js';
 import { renderAtomicDocument } from '../prototype-v2/render.js';
+import { resolveFrozenPackage } from '../prototype-v2/frozen-identity.js';
+import { resolveSnapshotPackage } from './snapshot-package.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { ifNoneMatchHits } from '../../utils/etag.js';
 
@@ -205,41 +207,19 @@ export function registerReviewContentRoutes(
     if (snapshot) {
       const pid = String(page.id);
       const snapPage = snapshot.manifest.pages.find(p => p.id === pid);
-      let snapPkgId: string | null = snapPage?.packageId ?? null;
-      if (!snapPkgId && snapPage?.confirmedVersion) {
-        const msPkg = app.db
-          .prepare(
-            `SELECT package_id FROM milestones
-             WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND version = ? AND package_id IS NOT NULL
-             LIMIT 1`
-          )
-          .get(project.id, pid, snapPage.confirmedVersion) as { package_id?: string | null } | undefined;
-        snapPkgId = msPkg?.package_id ?? null;
+      // The package is resolved from the frozen MAIN document first (resolveSnapshotPackage: only a package
+      // consistent with this snapshot's frozen files); a requested view is then a view of that package, since a
+      // view key is not a frozen file. Only without a package do the frozen files render.
+      let mainHtml: string | undefined;
+      try {
+        mainHtml = snapshotDocument(app.db, project.id, snapshot, 'pages', pid);
+      } catch (error) {
+        if (effectiveEntry === defaultEntry) throw error;
       }
-      let html: string | undefined;
-      if (effectiveEntry === defaultEntry)
-        html = snapshotDocument(app.db, project.id, snapshot, 'pages', pid);
-      else html = snapshotFile(app.db, snapshot.id, `assets/pages/${pid}/${effectiveEntry}`)?.toString();
-
-      if (!snapPkgId && html !== undefined && readHead(app.db, pid)) {
-        // Older releases of v2 pages recorded no package. A package stands in for the frozen files only when
-        // it is exactly what was frozen: the same index.html and every other file of it frozen with the same
-        // bytes. A later draft sharing the HTML but not its assets is not the release; the frozen files render.
-        const matchPkg = app.db
-          .prepare(
-            `SELECT f.package_id FROM page_package_files f
-             JOIN page_packages p ON p.id = f.package_id
-             WHERE p.project_id = ? AND p.page_id = ? AND f.path = 'index.html' AND f.blob_hash = ?
-               AND NOT EXISTS (
-                 SELECT 1 FROM page_package_files o WHERE o.package_id = p.id AND o.path <> 'index.html'
-                   AND NOT EXISTS (
-                     SELECT 1 FROM review_snapshot_files s
-                     WHERE s.snapshot_id = ? AND s.path = 'assets/pages/' || p.page_id || '/' || o.path AND s.hash = o.blob_hash))
-             ORDER BY p.created_at DESC LIMIT 1`
-          )
-          .get(project.id, pid, sha256(html), snapshot.id) as { package_id?: string | null } | undefined;
-        snapPkgId = matchPkg?.package_id ?? null;
-      }
+      const snapPkgId =
+        snapPage && mainHtml !== undefined
+          ? resolveSnapshotPackage(app.db, { projectId: project.id, snapshotId: snapshot.id, page: snapPage, mainHtml }).packageId
+          : null;
       if (snapPkgId) {
         const renderedV2 = renderAtomicDocument(app.db, {
           projectId: project.id,
@@ -253,6 +233,10 @@ export function registerReviewContentRoutes(
         return sendPrototypeHtml(reply, renderedV2.html, bootstrap);
       }
 
+      const html =
+        effectiveEntry === defaultEntry
+          ? mainHtml
+          : snapshotFile(app.db, snapshot.id, `assets/pages/${pid}/${effectiveEntry}`)?.toString();
       if (html === undefined) return reply.code(404).send({ error: '此分屏不在该快照中' });
       const rendered = buildRenderedPageHtml(
         withLibraryRuntime(
@@ -272,29 +256,40 @@ export function registerReviewContentRoutes(
     // Dual-track v2 dispatch: pages with a `page_heads` row render via Atomic Prototype v2 pipeline
     const v2Head = readHead(app.db, String(page.id));
     if (v2Head) {
-      let pkgId = v2Head.draft_package_id;
+      let pkgId: string | null = v2Head.draft_package_id;
       if (!draftsAllowed) {
-        const msPkg = app.db
+        // Finalized-only viewers see the latest version's frozen package (resolveFrozenPackage: its recorded
+        // package, or the index-only package a version finalized before packages were recorded matches).
+        const latest = app.db
           .prepare(
-            `SELECT package_id FROM milestones
-             WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND package_id IS NOT NULL
+            `SELECT package_id, content_hash, content FROM milestones
+             WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ?
              ORDER BY version DESC LIMIT 1`
           )
-          .get(project.id, String(page.id)) as { package_id?: string | null } | undefined;
-        if (!msPkg?.package_id) {
+          .get(project.id, String(page.id)) as
+          | { package_id: string | null; content_hash: string | null; content: string | null }
+          | undefined;
+        if (!latest) {
           return reply.code(404).header('Cache-Control', 'no-store').send({ error: '页面尚未定稿' });
         }
-        pkgId = msPkg.package_id;
+        pkgId = resolveFrozenPackage(
+          app.db,
+          { package_id: latest.package_id, content_hash: latest.content_hash || sha256(String(latest.content ?? '')) },
+          String(page.id)
+        );
       }
-      const renderedV2 = renderAtomicDocument(app.db, {
-        projectId: project.id,
-        pageId: String(page.id),
-        packageId: pkgId,
-        viewKey: requestedEntry || undefined,
-        mode: draftsAllowed ? 'draft' : 'milestone',
-        inlineSharedAssets: true,
-      });
-      return sendPrototypeHtml(reply, renderedV2.html, bootstrap);
+      // Without a frozen package the version froze legacy files only; they render below.
+      if (pkgId) {
+        const renderedV2 = renderAtomicDocument(app.db, {
+          projectId: project.id,
+          pageId: String(page.id),
+          packageId: pkgId,
+          viewKey: requestedEntry || undefined,
+          mode: draftsAllowed ? 'draft' : 'milestone',
+          inlineSharedAssets: true,
+        });
+        return sendPrototypeHtml(reply, renderedV2.html, bootstrap);
+      }
     }
 
     // Workbench-only draft preview: read working_drafts FIRST before falling back to disk/milestones

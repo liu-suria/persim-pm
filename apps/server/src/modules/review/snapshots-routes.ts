@@ -595,6 +595,11 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
       if (checked.emptyPageCodes.length) {
         return reply.code(409).send(new EmptyReleasePages(checked.emptyPageCodes).response());
       }
+      if (checked.inconsistentPackagePageCodes.length) {
+        return reply.code(409).send({
+          error: '旧快照记录的页面包与冻结内容不一致，无法还原定稿页面：' + checked.inconsistentPackagePageCodes.join('、') + '，请重新生成快照',
+        });
+      }
       if (checked.invalidAssetPath) {
         return reply.code(409).send({ error: '旧快照含不在发布范围的页面资源，请迁移依赖并重新冻结：' + checked.invalidAssetPath });
       }

@@ -10,6 +10,8 @@ import { prepareReviewContent, RetiredPageDependency } from './snapshot-content.
 import { diffManifests, endpointStyleHashes, type SnapshotManifest, type SnapshotRow } from './snapshot-manifest.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
+import { snapshotFile } from '../review-access/snapshot-store.js';
+import { resolveSnapshotPackage } from './snapshot-package.js';
 
 export type SnapshotWorkerInput =
   | { op: 'preflight'; dbPath: string; projectId: string; assetsRootDir: string }
@@ -53,6 +55,8 @@ export interface ActivateCheckResult {
   unconfirmed: UnconfirmedReleaseItem[];
   emptyPageCodes: string[];
   invalidAssetPath: string | null;
+  /** Pages whose recorded package disagrees with the snapshot's frozen files and no frozen package stands in. */
+  inconsistentPackagePageCodes: string[];
 }
 
 export interface SnapshotWorkerErrorPayload {
@@ -215,6 +219,7 @@ export function executeSnapshotWorkerOp(
     }
     let emptyPageCodes: string[] = [];
     let invalidAssetPath: string | null = null;
+    let inconsistentPackagePageCodes: string[] = [];
     if (existing.status !== 'active') {
       onProgress?.(75, '校验冻结分屏与资源归属');
       emptyPageCodes = emptyFrozenPageCodes(db, existing.id, manifest.pages ?? []);
@@ -229,6 +234,17 @@ export function executeSnapshotWorkerOp(
           break;
         }
       }
+      // A page item naming a package (possibly a draft head an earlier build recorded) goes live only if that
+      // package, or another frozen package resolveSnapshotPackage accepts, matches the frozen files; rendering
+      // resolves the same package. Otherwise the frozen document alone cannot stand in for a v2 page.
+      inconsistentPackagePageCodes = (manifest.pages ?? [])
+        .filter(page => {
+          if (!page.packageId) return false;
+          const mainHtml = snapshotFile(db, existing.id, 'documents/pages/' + page.id)?.toString() ?? '';
+          const resolved = resolveSnapshotPackage(db, { projectId: project.id, snapshotId: existing.id, page, mainHtml });
+          return resolved.recordedRejected && !resolved.packageId;
+        })
+        .map(page => page.code);
     }
     onProgress?.(100, '激活前校验完成');
     return {
@@ -237,6 +253,7 @@ export function executeSnapshotWorkerOp(
       unconfirmed,
       emptyPageCodes,
       invalidAssetPath,
+      inconsistentPackagePageCodes,
     } satisfies ActivateCheckResult;
   }
 
